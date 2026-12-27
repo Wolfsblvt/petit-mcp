@@ -326,7 +326,7 @@ The container user (UID 10001 on Linux) needs permission to read the mounted pac
 
 Full backups preserve player-reported Neighbor visits (first supported in `petit-player-v9`). It restores each dated report, gift and note to its planet. Readings-only exports and reading imports omit this private journal, including when a full backup is used as the input to an import.
 
-Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, dated ingredient counts, named collection entries and notes, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export. Full exports use v21 or a newer format when the records require it. The Python restore command reads `petit-player-v1` through `petit-player-v25`. Readings-only exports leave player notes, discoveries, targets and bag counts on the original device.
+Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, dated ingredient counts, named collection entries and notes, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export. Full exports use v21 or a newer format when the records require it. The Python restore command reads `petit-player-v1` through `petit-player-v26`. Readings-only exports leave player notes, discoveries, targets and bag counts on the original device.
 
 The v20 packet introduced `recipe_book_entries` with `uid`, `server`, `recipe_id`, `name`, `mark` (`learned` or `locked`) and offset-bearing `observed_at`. It includes all required earlier full-backup fields, even when empty. These observations are separate from collection entries. Restore preserves the selected planet and the recorded time, and readings-only export and ingest omit the recipe book.
 
@@ -335,6 +335,8 @@ Version 23 adds `cooking_reports`. Each report belongs to its UID/server and ret
 Version 24 adds `neighbor_gift_days` alongside the earlier records, including any cooking reports. Each date-only gift keeps its planet, Neighbor, local date, IANA time zone, gift, note and provenance. An exact visit still retains its timestamp in `neighbor_visits`. Readings-only exports omit both types of gift report. Community workspace exports carry their own `neighbor_gift_days` records when present, and reviewed workspace clear covers those records.
 
 Version 25 adds `neighbor_reports` for confirmed chats, requests and Bond Memos. Each row carries the UID, server, report ID and source. Chats keep an exact timestamp or a local date and time zone. Requests keep the reported objective and game status, with a title or observation time when known. A restored request appears in the desktop Neighbor round. On the phone, importing a new report into the matching planet creates its own play goal. Use the native backup to preserve local goal estimates, priorities, and checkmarks.
+
+Version 26 adds Snowfall progress to `neighbor_reports`. Saved reports keep their ID, source, confirmed facts and exact observation time when known. A missing observation time stays unknown after transfer. Backups with chat and request evidence alone keep version 25.
 
 To add just these reports to an existing desktop journal, use `petit-data import-neighbor-reports --file player.json --state-dir PATH --uid UID --server SERVER`. It keeps the desktop version when the same report ID has different facts and reports the conflict. Other planets’ records stay in the source file.
 
@@ -447,6 +449,8 @@ Type `estimate` to try a different goal time. Choose an open goal by number and 
 If several planets are saved, **My Play Plan.cmd** offers a numbered list with each UID and server. Pick one for this visit or press Enter to keep the shared plan. From a terminal, `uv run petit-plan --choose-planet --minutes 15` opens the same picker with a fifteen-minute budget.
 
 Type `keepsake` to list Snowfall Neighbors, then `keepsake Heyu` to compare rewards. Enter the last completed stage, the amount still needed on the next stage and your current Archiboos. For example, `0 ? 4` means no completed stages, unknown partial progress and four on hand. Press Enter to browse without counts. During the season the comparison includes potential earnings from the open Footprints you selected with `tasks`. Run the comparison again after checking off tasks and enter your actual balance. These counts stay out of the saved journal.
+
+Run `petit-plan --uid UID --server SERVER visit reports --type snowfall` to find saved or imported report IDs. In an interactive visit with that planet selected, enter `keepsake saved UUID` to budget from one report. Add `/ REWARD` to narrow the matches. Enter `invitation saved UUID` to check the reported encounters, Bond and timing.
 
 Use `keepsake / NAME` with an exact English reward name or catalogue ID to find it across Neighbors. Use `keepsake Heyu / NAME` to budget for it on Heyu’s track. Each stage shows one cost for both tracks. Extra copies cost more, and Travel Pass rewards require pass access.
 

@@ -19,6 +19,7 @@ import jwt
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+from petit_mcp import neighbor_reports, snowfall
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
@@ -131,6 +132,48 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 "clock": {"next_reset_at": (now + timedelta(hours=2)).isoformat()}})
             self.assertEqual(chat_plan["stops"][0]["status"], "reported_since_reset")
             self.assertEqual(chat_plan["stops"][0]["last_report"]["report"], chat)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_snowfall_packet_feeds_both_planners_for_the_same_workspace(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        reader, writer = self.token(player, READ), self.token(player, f"{READ} {WRITE}")
+        other = self.token(str(uuid4()), READ)
+        role = {"uid": "42", "server": "test"}
+        entry = {**role, "report_id": str(uuid4()), "report": {"type": "snowfall", "neighbor": "Heyu",
+                 "source": "screenshot", "observed_at": "2026-12-11T09:00:00+08:00", "completed_stage": 0,
+                 "remaining_for_next_stage": 5, "available_archiboos": 2, "has_travel_pass": False,
+                 "starsea_encounters": 2, "bond_level": 2}}
+        selection = {"planet": role, "saved_report_id": entry["report_id"]}
+        stage = {"neighbor": [{"name": {"eng": "Heyu"}, "ref": "neighbor.7"}],
+                 "stage": 1, "cost": 6, "track": {"eng": "Travel Pass"}, "reward": [{"name": {"eng": "Snow pear"}}]}
+
+        async def answer(token, tool, args):
+            result = await self.call(token, tool, args)
+            self.assertFalse(result["isError"], result["content"])
+            return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            saved = await answer(writer, "import_neighbor_reports", {**role, "reports": [entry]})
+            self.assertEqual(saved["reports"][0]["status"], "recorded")
+            packet = await answer(reader, "export_neighbor_reports", role)
+            self.assertEqual((packet["format"], packet["neighbor_reports"]), ("petit-player-v26", [entry]))
+            self.assertTrue((await self.call(other, "plan_snowfall_invitation", selection))["isError"])
+            self.assertTrue((await self.call(reader, "plan_snowfall_keepsake", {**selection, "has_travel_pass": False}))["isError"])
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {
+                "sections": [{"id": "neighbor-keepsakes", "rows": [stage]}]}
+            }):
+                plan = await answer(reader, "plan_snowfall_keepsake", selection)
+            self.assertEqual(plan["saved_report"], entry)
+            match, = plan["matches"]
+            self.assertEqual(match["budget"]["additional_archiboos_needed"], 3)
+            self.assertEqual(match["access"], "pass_required")
+            self.assertIn("Recheck", plan["report_action"])
+            with patch.object(neighbor_reports, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = snowfall.END
+                invitation = await answer(reader, "plan_snowfall_invitation", selection)
+            self.assertEqual(invitation["snowfall_invitation"]["status"], "requirements_reported_met")
+            self.assertEqual(invitation["saved_report"], entry)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_withheld_retry_overlaps_reviewed_workspace_clear(self):

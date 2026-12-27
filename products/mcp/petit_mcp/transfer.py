@@ -25,8 +25,19 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 26))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 27))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
+
+
+def neighbor_report_format(reports: list[dict]) -> str:
+    return "petit-player-v26" if any(row["report"]["type"] == "snowfall" for row in reports) else "petit-player-v25"
+
+
+def portable_neighbor_reports(backup: dict) -> list[neighbor_reports.Entry]:
+    entries = TypeAdapter(list[neighbor_reports.Entry]).validate_python(backup["neighbor_reports"])
+    if backup["format"] == "petit-player-v25" and any(entry.report.type == "snowfall" for entry in entries):
+        raise ValueError("Snowfall reports require a version 26 player backup.")
+    return entries
 
 
 def neighbor_report_packet(reports: list[dict]) -> dict:
@@ -34,7 +45,7 @@ def neighbor_report_packet(reports: list[dict]) -> dict:
     empty = ("goals", "observations", "crop_watches", "ingredient_counts", "collection_entries", "home_price_history",
              "home_stock_history", "neighbor_visits", "journal_pages", "saved_task_boards", "recipe_book_entries",
              "museum_donations", "journal_taken_back", "cooking_reports", "neighbor_gift_days")
-    return {"format": "petit-player-v25", "exported_at": now(), "markets": {}, "play_preferences": {},
+    return {"format": neighbor_report_format(reports), "exported_at": now(), "markets": {}, "play_preferences": {},
             **{name: [] for name in empty}, "neighbor_reports": reports}
 
 
@@ -127,7 +138,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup.update(format="petit-player-v24", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days)
         if interactions:
-            backup.update(format="petit-player-v25", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+            backup.update(format=neighbor_report_format(interactions), journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:
@@ -307,7 +318,7 @@ def restore_player(source: Path, directory: Path) -> dict:
     gift_days = backup["neighbor_gift_days"] if version >= 24 else []
     if not isinstance(gift_days, list):
         raise ValueError("Invalid date-only gift reports.")
-    interactions = TypeAdapter(list[neighbor_reports.Entry]).validate_python(backup["neighbor_reports"]) if version >= 25 else []
+    interactions = portable_neighbor_reports(backup) if version >= 25 else []
     memories = backup["journal_pages"] if version >= 16 else []
     taken_back = backup["journal_taken_back"] if version >= 22 else []
     task_boards = backup["saved_task_boards"] if version >= 18 else []
@@ -452,9 +463,9 @@ def import_neighbor_reports(source: Path, directory: Path, role: tuple[str, str]
     """Merge the selected planet's reports into an existing journal without replacing a saved report."""
     planet = PlanetRole(uid=role[0], server=role[1])
     backup = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(backup, dict) or backup.get("format") != "petit-player-v25":
-        raise ValueError("Choose a version 25 player backup with Neighbor reports.")
-    entries = TypeAdapter(list[neighbor_reports.Entry]).validate_python(backup["neighbor_reports"])
+    if not isinstance(backup, dict) or backup.get("format") not in ("petit-player-v25", "petit-player-v26"):
+        raise ValueError("Choose a version 25 or 26 player backup with Neighbor reports.")
+    entries = portable_neighbor_reports(backup)
     selected = [entry for entry in entries if (entry.uid, entry.server) == (planet.uid, planet.server)]
     if len({entry.key() for entry in selected}) != len(selected):
         raise ValueError("The backup contains repeated Neighbor report IDs for this planet.")

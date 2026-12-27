@@ -25,7 +25,7 @@ from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_m
                      journal, list_collection_entries, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
                      plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
-                     plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_keepsake,
+                     plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_invitation, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
                      watch_crop_price, what_should_i_do_next)
@@ -772,12 +772,14 @@ def run_visit(args, parser):
                 if report["type"] == "chat":
                     when = report.get("chatted_at") or f"{report['chatted_on']} ({report['time_zone']}, time unknown)"
                     detail = f"Chat | {report['name']} | {when}"
-                else:
+                elif report["type"] == "request":
                     detail = f"Request ({report['status']}) | {report['neighbor']} | {report['objective']}"
                     detail += " | " + (report.get("observed_at") or "time unknown")
+                else:
+                    detail = f"Snowfall | {report['neighbor']} | {report.get('observed_at') or 'time unknown'}"
                 print(plain(detail) + f" | {report['source']} | {entry['report_id']}")
             if not rows:
-                print("No matching chat or request reports.")
+                print("No matching Neighbor reports.")
         else:
             reported = validate_call(record_neighbor_visit)(**role, name=args.name, visited_at=args.at or datetime.now().astimezone(),
                                                             gift=args.gift, note=args.note)
@@ -1286,7 +1288,7 @@ def keepsake_cost(budget: dict) -> str:
     return text
 
 
-def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> None:
+def session_keepsake(query: str, checklist: daily_tasks.Checklist | None, planet: PlanetRole | None = None) -> None:
     """Compare the current visit's open Footprints without crediting or saving a balance."""
     neighbor, separator, reward = query.partition("/")
     neighbor, reward = neighbor.strip(), reward.strip()
@@ -1294,6 +1296,10 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
         print("After / enter the exact reward name or catalogue ID.")
         return
     counts = [None, None, None]
+    saved_report_id = None
+    if neighbor.startswith("saved "):
+        saved_report_id = neighbor.removeprefix("saved ").strip()
+        neighbor = ""
     if neighbor:
         print("Last completed stage, amount left on the next stage, Archiboos on hand.")
         values = input("Example: 0 3 2. Use ? for unknown or Enter to browse: ").split()
@@ -1313,9 +1319,12 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
         plan = asyncio.run(validate_call(plan_snowfall_keepsake)(
             neighbor=neighbor or None, reward=reward or None,
             completed_stage=counts[0], remaining_for_next_stage=counts[1],
-            available_archiboos=counts[2], checklist=checklist))
+            available_archiboos=counts[2], checklist=checklist, planet=planet, saved_report_id=saved_report_id))
     except ValidationError:
         print("Check the Neighbor, reward name and size of the counts.")
+        return
+    except ValueError as error:
+        print(plain(str(error)))
         return
     if plan["status"] == "choose_neighbor":
         print("Type 'keepsake' followed by a Neighbor: " + ", ".join(plain(p.get("name") or p["ref"]) for p in plan["neighbors"]))
@@ -1327,6 +1336,10 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
         print("Couldn’t load the Keepsake table. Try again later.")
         return
     print("\nSnowfall Keepsakes | Miracle Parade | Verify claims and Travel Pass access in game.")
+    if saved := plan.get("saved_report"):
+        evidence = saved["report"]
+        print(f"Saved {evidence['source']} | {evidence.get('observed_at') or 'time unknown'}")
+        print(plan["report_action"])
     if plan["pass_period"] != "active":
         print("The redemption period is closed." if plan["pass_period"] == "ended" else "The season hasn’t started.")
     else:
@@ -2680,6 +2693,7 @@ def session_help() -> None:
     print("Type 'tasks add' to enter a task by name. 'tasks manual' skips guide lookups while planning. 'tasks guide' restores them.")
     print("Type 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
+    print("Use 'keepsake saved UUID / NAME' or 'invitation saved UUID' with a report from this planet.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
     print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
@@ -2869,7 +2883,26 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                     return "refresh"
                 continue
             if choice == "keepsake" or choice.startswith("keepsake "):
-                session_keepsake(choice[8:].strip(), args.checklist)
+                planet = PlanetRole(uid=args.uid, server=args.server) if args.uid and args.server else None
+                session_keepsake(choice[8:].strip(), args.checklist, planet)
+                continue
+            if command == "invitation":
+                saved, _, report_id = query.strip().partition(" ")
+                if saved != "saved" or not report_id:
+                    print("Use 'invitation saved UUID' with a report from this planet.")
+                    continue
+                planet = PlanetRole(uid=args.uid, server=args.server) if args.uid and args.server else None
+                try:
+                    answer = validate_call(plan_snowfall_invitation)(planet=planet, saved_report_id=report_id.strip())
+                except ValidationError:
+                    print("Use the exact Snowfall report UUID.")
+                    continue
+                except ValueError as error:
+                    print(plain(str(error)))
+                    continue
+                evidence = answer["saved_report"]["report"]
+                print(f"Saved {evidence['source']} | {evidence.get('observed_at') or 'time unknown'}")
+                print(answer["action"])
                 continue
             if choice == "plot" or choice.startswith("plot "):
                 if session_plot(args, choice[4:].strip()):
@@ -3136,9 +3169,9 @@ def main(argv=None):
     history = visit_actions.add_parser("list", help="Read the newest 20 matching reports")
     history.add_argument("name", nargs="?", help="Filter by Neighbor name")
     history.add_argument("--offset", type=int, default=0, help="Continue from the offset shown on the previous page")
-    reports = visit_actions.add_parser("reports", help="Read confirmed chats and requests on this planet")
+    reports = visit_actions.add_parser("reports", help="Read confirmed chats, requests and Snowfall progress on this planet")
     reports.add_argument("name", nargs="?", help="Filter by Neighbor name")
-    reports.add_argument("--type", dest="report_type", choices=("chat", "request"))
+    reports.add_argument("--type", dest="report_type", choices=("chat", "request", "snowfall"))
     undo = visit_actions.add_parser("undo", help="Remove one visit report by its name and exact timestamp")
     undo.add_argument("name")
     undo.add_argument("at", type=datetime.fromisoformat)

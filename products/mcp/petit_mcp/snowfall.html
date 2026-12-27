@@ -1,6 +1,7 @@
     <section id="card" hidden>
       <p class="label">Season of Snowfall · Neighbor Keepsakes</p>
       <p id="season" class="source"></p>
+      <p id="saved-progress" class="source" hidden></p>
       <fieldset id="neighbor-picker" hidden>
         <legend>Choose a Neighbor</legend>
         <div class="options" id="neighbor-options"></div>
@@ -69,7 +70,7 @@
       return JSON.stringify([match.neighbor.ref, match.stage, match.track, rewardTitle(match)]);
     }
     let updateEstimate;
-    function editProgress(match, report) {
+    function editProgress(match, report, savedReport) {
       const progress = byId("progress");
       progress.hidden = !hostCapabilities.serverTools || !toolArguments;
       byId("progress-neighbor").textContent = "Progress with " + match.neighbor.name;
@@ -93,11 +94,14 @@
           stage.reportValidity();
           return;
         }
-        const args = {neighbor: match.neighbor.ref};
-        if (checklist) args.checklist = checklist;
-        for (const input of form.querySelectorAll("input")) args[input.name] = input.value ? input.valueAsNumber : null;
+        const fields = {};
+        for (const input of form.querySelectorAll("input")) fields[input.name] = input.value ? input.valueAsNumber : null;
         const pass = byId("pass").value;
-        args.has_travel_pass = pass ? pass === "yes" : null;
+        fields.has_travel_pass = pass ? pass === "yes" : null;
+        const stillSaved = savedReport && Object.entries(fields).every(([key, value]) => value === (report[key] ?? null));
+        const args = stillSaved ? {neighbor: savedReport.report.neighbor}
+          : {neighbor: match.neighbor.ref, saved_report_id: null, ...fields};
+        if (checklist) args.checklist = checklist;
         choose(match.neighbor.name, args);
       };
       form.onsubmit = event => { event.preventDefault(); updateEstimate(); };
@@ -133,6 +137,14 @@
       const plan = result?.structuredContent;
       if (result?.isError || !plan) return status("Couldn’t open the Keepsake budget. Ask again with a Neighbor or reward.");
       planetStatus("");
+      const saved = byId("saved-progress");
+      saved.hidden = !plan.saved_report;
+      if (plan.saved_report) {
+        const report = plan.saved_report.report;
+        const source = report.source === "screenshot" ? "Saved screenshot report" : "Saved player report";
+        const time = report.observed_at ?? "Observation time unknown";
+        saved.textContent = [source, time, plan.report_action].filter(Boolean).join(" · ");
+      }
       byId("neighbor-picker").hidden = true;
       byId("task-search").hidden = true;
       if (!updated) byId("progress").open = false;
@@ -170,12 +182,12 @@
       const index = updated ? plan.matches.findIndex(m => rewardKey(m) === activeReward) : -1;
       picker.selectedIndex = Math.max(0, index);
       let current = plan.matches[picker.selectedIndex];
-      editProgress(current, plan.player_report);
+      editProgress(current, plan.player_report, plan.saved_report);
       const redemptionOpen = plan.pass_period === "active";
       showReward(current, plan.player_report, redemptionOpen);
       picker.onchange = () => {
         const next = plan.matches[picker.selectedIndex];
-        if (next.neighbor.ref !== current.neighbor.ref) editProgress(next, plan.player_report);
+        if (next.neighbor.ref !== current.neighbor.ref) editProgress(next, plan.player_report, plan.saved_report);
         current = next;
         showReward(current, plan.player_report, redemptionOpen);
       };

@@ -1285,10 +1285,28 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
                                      completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
                                      available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
-                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> snowfall.KeepsakePlan:
-        """Find a seasonal reward and budget it using only the supplied player report."""
+                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None, *,
+                                     planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> snowfall.KeepsakePlan:
+        """Find a seasonal reward and budget it using the supplied progress or one saved report on the chosen planet."""
+        if saved_report_id is not None:
+            role = neighbor_reports.snowfall_plan_scope(planet)
+            rows = await journal.list_neighbor_reports(player_subject(), role.uid, role.server)
+            return await neighbor_reports.keepsake_from_saved(rows, saved_report_id, neighbor, reward, completed_stage,
+                remaining_for_next_stage, available_archiboos, has_travel_pass, language, checklist)
         return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
                                    has_travel_pass, language, checklist)
+
+    @app.tool(title="Check a Snowfall invitation", annotations=READ_LOCAL)
+    async def plan_snowfall_invitation(neighbor: snowfall.Neighbor | None = None, starsea_encounters: ItemCount | None = None,
+                                      bond_level: ItemCount | None = None, observed_at: AwareDatetime | None = None, *,
+                                      planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> dict:
+        """Check Starsea encounters and Bond Level from player observations or one saved report on the chosen planet.
+        Use observed_at for past progress. Saved evidence with unknown time cannot establish when both conditions were met."""
+        rows = ()
+        if saved_report_id is not None:
+            role = neighbor_reports.snowfall_plan_scope(planet)
+            rows = await journal.list_neighbor_reports(player_subject(), role.uid, role.server)
+        return neighbor_reports.plan_invitation(neighbor, starsea_encounters, bond_level, observed_at, saved_report_id, rows)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
     community_pages.register(app, journal, player_subject)
@@ -1333,7 +1351,8 @@ def application(settings: CommunitySettings, keys=None):
             "For an open Gifts for Neighbors task, use plan_neighbor_gift_round with gifted_since at the player's day or round start. "
             "When the player asks to remember a gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
             "If a date overlaps the gift round cutoff, ask the player to check the gift in game. The game shows the task counter. "
-            "Use plan_snowfall_keepsake to budget for a seasonal reward using the player's stage, balance and open Footprints. "
+            "Use plan_snowfall_keepsake for a seasonal reward, or plan_snowfall_invitation for Starsea encounters and Bond. "
+            "Use planet and saved_report_id to plan from an exact saved Snowfall report. Keep its known observation time. "
             "Players can share a dated reading from their collector. To remember a goal, a price watch or a visit, "
             "use the matching write tool when the player requests it and the connection offers it. "
             "get_workspace identifies the connected workspace and its write permission."
@@ -1374,14 +1393,14 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
                                     report_id: UUID | None = None, name: Name | None = None) -> dict:
-        """Read this workspace's confirmed chats and requests for one planet. Read a report by ID before correcting it."""
+        """Read confirmed chats, requests and Snowfall progress for one planet. Read a report by ID before correcting it."""
         rows = await journal.list_neighbor_reports(player_subject(), uid, server)
         return {"reports": neighbor_reports.choose(rows, report_type, report_id, name)}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
                                      replacing: neighbor_reports.Report | None = None) -> dict:
-        """On request save a confirmed chat or request. Use the same ID for retry and the exact previous report for correction."""
+        """On request save a confirmed chat, request or Snowfall report. Use the same ID for retry and the exact previous report for correction."""
         player = player_subject(write=True)
         entry = neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report)
         result, = await journal.record_neighbor_reports(player, [entry], replacing)
@@ -1394,7 +1413,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def export_neighbor_reports(uid: PlanetUid, server: Region) -> dict:
-        """Return this planet's chat and request evidence as a portable player backup for private use."""
+        """Return this planet's chat, request and Snowfall evidence as a portable player backup for private use."""
         return transfer.neighbor_report_packet(await journal.list_neighbor_reports(player_subject(), uid, server))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))

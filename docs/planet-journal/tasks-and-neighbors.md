@@ -44,6 +44,8 @@ To see whether today’s tasks could cover the gap, start in **Daily tasks**. Ad
 
 Report Starsea encounters and Bond level for one Neighbor. Turn on **Use a dated report** when the counts come from a known earlier time. A report showing two encounters and Bond Level 2 before the season ended can help you check the move-in invitation afterward. The invitation rules work offline. Sprout can check the same eligibility, including known dates from on-device picture chat. [Official Snowfall rules](https://planet.hoyoverse.com/en-us/news/168255)
 
+Use **Export listed player records** to copy saved Snowfall reports for the selected planet. The version 26 player file keeps the report ID, source, exact time when known, and confirmed progress. Import the file into the plan for the matching UID and server, then open a saved report to budget a Keepsake or check an invitation. [Desktop transfer](../DEVELOPMENT.md#export-or-restore-a-player)
+
 Open the guide from your planet to save a report. Confirm the progress you saw, choose **Player report** or **Screenshot**, and enter the observation time if you know it. Tap **Save progress report**. Next time, open **Saved reports** on that Neighbor’s Keepsake or invitation check. **Reports by Neighbor** also opens Keepsake progress when the reward table is unavailable. Update a correction in place, start a new report for a later observation, or forget the opened report. Recheck older balances and pass access in game. An unknown observation time leaves past invitation eligibility unknown.
 
 Ask Sprout to save the confirmed facts or to use one of that planet’s saved reports. The native play-plan export in Files includes these reports. The desktop transfer preview lists them among the records that stay on the phone.

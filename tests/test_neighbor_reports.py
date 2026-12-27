@@ -17,6 +17,52 @@ from petit_mcp.transfer import export_player, import_neighbor_reports, neighbor_
 
 
 class NeighborReports(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_snowfall_v26_round_trip_and_invitation_over_stdio(self):
+        role = {"uid": "42", "server": "garden"}
+        entry = {**role, "report_id": str(uuid4()), "report": {"type": "snowfall", "neighbor": "Heyu",
+                 "source": "screenshot", "completed_stage": 0, "has_travel_pass": False,
+                 "starsea_encounters": 2, "bond_level": 2}}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "player.json"
+            path.write_text(json.dumps(neighbor_report_packet([entry])), encoding="utf-8")
+            packet = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(packet["format"], "petit-player-v26")
+            packet["format"] = "petit-player-v25"
+            old_path = Path(temp) / "old.json"
+            old_path.write_text(json.dumps(packet), encoding="utf-8")
+            state = Path(temp) / "player"
+            with self.assertRaisesRegex(ValueError, "version 26"):
+                restore_player(old_path, state)
+            self.assertFalse(state.exists())
+            self.assertEqual(import_neighbor_reports(path, state, ("42", "garden"))["added"], 1)
+            self.assertEqual(import_neighbor_reports(path, state, ("42", "garden"))["already_present"], 1)
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": str(state)})
+            async with stdio_client(params) as pipes, ClientSession(*pipes) as session:
+                await session.initialize()
+                selection = {"planet": role, "saved_report_id": entry["report_id"]}
+                result = await session.call_tool("plan_snowfall_invitation", selection)
+                self.assertFalse(result.isError, result.content)
+                answer = json.loads(result.content[0].text)
+                self.assertEqual(answer["saved_report"], entry)
+                self.assertEqual(answer["snowfall_invitation"]["status"], "check_progress")
+                self.assertIsNone(answer["snowfall_invitation"]["report_as_of"])
+                for args in ({**selection, "planet": {**role, "uid": "43"}}, {**selection, "bond_level": 0},
+                             {**selection, "neighbor": "Rebella"}, {"saved_report_id": entry["report_id"]}):
+                    self.assertTrue((await session.call_tool("plan_snowfall_invitation", args)).isError)
+                dated = {**entry["report"], "observed_at": "2026-12-11T09:00:00.123456789+08:00"}
+                wrong = await session.call_tool("record_neighbor_report", {**entry,
+                    "report": {**dated, "neighbor": "Rebella"}, "replacing": entry["report"]})
+                self.assertTrue(wrong.isError)
+                corrected = await session.call_tool("record_neighbor_report", {**entry, "report": dated, "replacing": entry["report"]})
+                self.assertFalse(corrected.isError, corrected.content)
+                listed = await session.call_tool("list_neighbor_reports", {**role, "report_type": "snowfall"})
+                self.assertFalse(listed.isError, listed.content)
+                self.assertEqual(json.loads(listed.content[0].text)["reports"], [{**entry, "report": dated}])
+            exported = Path(temp) / "export.json"
+            export_player(state, exported)
+            self.assertEqual(json.loads(exported.read_text(encoding="utf-8"))["neighbor_reports"], [{**entry, "report": dated}])
+
     async def test_private_tools_keep_game_day_visits_and_request_reports_separate(self):
         role = {"uid": "42", "server": "garden"}
         chat_id, request_id = str(uuid4()), str(uuid4())

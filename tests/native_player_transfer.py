@@ -11,7 +11,7 @@ from petit_mcp.cooking_progress import CookingReport
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.transfer import export_player, restore_player
 from petit_mcp.journal import Journal
-from petit_mcp.neighbor_reports import Chat, Entry, Request
+from petit_mcp.neighbor_reports import Chat, Entry, Request, Snowfall
 from petit_mcp.visits import DayGift, GiftReports
 
 
@@ -24,6 +24,9 @@ SHARED_ID = UUID("00000000-0000-4000-8000-000000000022")
 KEPT_ID = UUID("00000000-0000-4000-8000-000000000023")
 CHAT_ID = UUID("00000000-0000-4000-8000-000000000025")
 REQUEST_ID = UUID("00000000-0000-4000-8000-000000000026")
+SNOWFALL_ID = UUID("00000000-0000-4000-8000-000000000027")
+UNDATED_SNOWFALL_ID = UUID("00000000-0000-4000-8000-000000000028")
+SNOWFALL_TIME = "2026-12-11T09:00:00.123456789+08:00"
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 
@@ -84,6 +87,14 @@ def prepare(directory: Path) -> None:
     source_book.record_neighbor_report(Entry(**{**ROLE, "uid": "124"}, report_id=CHAT_ID,
         report=Chat(type="chat", name="Other Cove", chatted_at=STAMP, source="player_report")))
     export_player(directory / "python-state", directory / "python-v25.json")
+    snow = Snowfall(type="snowfall", neighbor="Heyu", source="screenshot", observed_at=SNOWFALL_TIME,
+                    completed_stage=0, remaining_for_next_stage=4, available_archiboos=3, has_travel_pass=False,
+                    starsea_encounters=2, bond_level=2)
+    source_book.record_neighbor_report(Entry(**ROLE, report_id=SNOWFALL_ID, report=snow))
+    undated = Snowfall(type="snowfall", neighbor="Rebella", source="player_report", bond_level=0)
+    source_book.record_neighbor_report(Entry(**ROLE, report_id=UNDATED_SNOWFALL_ID, report=undated))
+    source_book.record_neighbor_report(Entry(**{**ROLE, "uid": "124"}, report_id=SNOWFALL_ID, report=undated))
+    export_player(directory / "python-state", directory / "python-v26.json")
 
 
 def verify(directory: Path) -> None:
@@ -128,6 +139,7 @@ def verify(directory: Path) -> None:
 
     verify_gift_days(directory)
     verify_neighbor_reports(directory)
+    verify_snowfall_reports(directory)
 
 
 def verify_gift_days(directory: Path) -> None:
@@ -162,6 +174,18 @@ def verify_neighbor_reports(directory: Path) -> None:
     assert restored["neighbor_reports"] == native["neighbor_reports"] == expected
     assert not restored["goals"]
     print("Python restored and re-exported the selected planet’s chat and request evidence from the native v25 packet.")
+
+
+def verify_snowfall_reports(directory: Path) -> None:
+    source = json.loads((directory / "python-v26.json").read_text(encoding="utf-8"))
+    native = json.loads((directory / "native-v26.json").read_text(encoding="utf-8"))
+    assert source["format"] == native["format"] == "petit-player-v26"
+    restore_player(directory / "native-v26.json", directory / "native-v26-restored")
+    export_player(directory / "native-v26-restored", directory / "roundtrip-v26.json")
+    restored = json.loads((directory / "roundtrip-v26.json").read_text(encoding="utf-8"))
+    expected = [row for row in source["neighbor_reports"] if (row["uid"], row["server"]) == (ROLE["uid"], ROLE["server"])]
+    assert restored["neighbor_reports"] == native["neighbor_reports"] == expected
+    print("Python restored and re-exported the selected planet’s dated and undated Snowfall reports from native v26.")
 
 
 if __name__ == "__main__":

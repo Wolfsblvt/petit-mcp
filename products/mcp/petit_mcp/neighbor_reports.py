@@ -1,15 +1,16 @@
-"""Confirmed Neighbor chats and requests shared by the private, hosted and portable journals."""
+"""Confirmed Neighbor chats, requests and Snowfall progress in the shared player format."""
 
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
+from . import snowfall
 from .before_reset import ClockReport, RESET_GUIDE, VisitClock
 from .collection import Name
-from .ingredients import BagSource, PlanetRole, check_observation_time
+from .ingredients import BagSource, ItemCount, PlanetRole, check_observation_time
 from .visits import local_day_bounds, roster_names
 
 
@@ -24,7 +25,7 @@ def dated_observation(value: str) -> str:
 
 ObservationTime = Annotated[str, Field(strict=True,
     pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$"), AfterValidator(dated_observation)]
-ReportKind = Literal["chat", "request"]
+ReportKind = Literal["chat", "request", "snowfall"]
 
 
 class Chat(BaseModel):
@@ -70,7 +71,33 @@ class Request(BaseModel):
         return self
 
 
-Report = Annotated[Chat | Request, Field(discriminator="type")]
+class Snowfall(BaseModel):
+    """Keep unknown progress and observation time distinct from reported zero or false."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["snowfall"]
+    neighbor: snowfall.Neighbor
+    source: BagSource
+    observed_at: ObservationTime | None = None
+    completed_stage: ItemCount | None = None
+    remaining_for_next_stage: ItemCount | None = None
+    available_archiboos: ItemCount | None = None
+    has_travel_pass: StrictBool | None = None
+    starsea_encounters: ItemCount | None = None
+    bond_level: ItemCount | None = None
+
+    @model_validator(mode="after")
+    def valid_progress(self):
+        if self.remaining_for_next_stage is not None and self.completed_stage is None:
+            raise ValueError("Include the last completed stage. Use zero before stage one.")
+        if all(value is None for value in (self.completed_stage, self.remaining_for_next_stage,
+                                          self.available_archiboos, self.has_travel_pass,
+                                          self.starsea_encounters, self.bond_level)):
+            raise ValueError("Include at least one confirmed Snowfall observation.")
+        return self
+
+
+Report = Annotated[Chat | Request | Snowfall, Field(discriminator="type")]
 
 
 class Entry(PlanetRole):
@@ -89,6 +116,8 @@ class Entry(PlanetRole):
     def replacing(self, previous: Report) -> str:
         if previous.type != self.report.type:
             raise ValueError("A correction must use the same report type.")
+        if isinstance(self.report, Snowfall) and isinstance(previous, Snowfall) and previous.neighbor != self.report.neighbor:
+            raise ValueError("Keep the Snowfall Neighbor when correcting a saved report.")
         return self.model_copy(update={"report": previous}).model_dump_json(exclude_none=True)
 
 
@@ -103,6 +132,49 @@ def choose(entries: Iterable[dict], report_type: ReportKind | None = None, repor
 def open_requests(entries: Iterable[dict]) -> list[dict]:
     """Keep the last reported open objectives visible even if a visit was already logged."""
     return [entry for entry in choose(entries, "request") if entry["report"]["status"] == "open"]
+
+
+def snowfall_plan_scope(planet: PlanetRole | None) -> PlanetRole:
+    if planet is None:
+        raise ValueError("Select the planet that owns the saved Snowfall report.")
+    return planet
+
+
+def saved_snowfall(entries: Iterable[dict], report_id: UUID, neighbor: str | None, *manual_fields: object) -> tuple[dict, Snowfall]:
+    if any(value is not None for value in manual_fields):
+        raise ValueError("Choose a saved Snowfall report or enter observations for this estimate.")
+    rows = choose(entries, "snowfall", report_id, neighbor)
+    if not rows:
+        raise ValueError("No matching Snowfall report on this planet. Check the report ID and Neighbor.")
+    return rows[0], Snowfall.model_validate(rows[0]["report"])
+
+
+async def keepsake_from_saved(entries, report_id, neighbor, reward, stage, remaining, balance, pass_owned, language, checklist) -> snowfall.KeepsakePlan:
+    entry, report = saved_snowfall(entries, report_id, neighbor, stage, remaining, balance, pass_owned)
+    if all(value is None for value in (report.completed_stage, report.available_archiboos, report.has_travel_pass)):
+        raise ValueError("Choose a Snowfall report with Keepsake progress, balance or Travel Pass access.")
+    plan = await snowfall.plan(report.neighbor, reward, report.completed_stage, report.remaining_for_next_stage,
+                               report.available_archiboos, report.has_travel_pass, language, checklist)
+    return {**plan, "saved_report": entry,
+            "report_action": "Recheck the saved stage, Archiboo balance and Travel Pass access in game."}
+
+
+def plan_invitation(neighbor, encounters, bond, observed_at, saved_report_id=None, entries=(), *, now=None) -> dict:
+    instant = now or datetime.now(UTC)
+    if saved_report_id is None:
+        if neighbor is None:
+            raise ValueError("Choose Heyu, Medowlyn or Rebella.")
+        return snowfall.invitation_move(snowfall.Invitation(neighbor=neighbor, starsea_encounters=encounters,
+                                        bond_level=bond, observed_at=observed_at), instant)
+    entry, report = saved_snowfall(entries, saved_report_id, neighbor, encounters, bond, observed_at)
+    if report.starsea_encounters is None and report.bond_level is None:
+        raise ValueError("Choose a Snowfall report with Starsea encounters or Bond progress.")
+    progress = snowfall.Invitation(neighbor=report.neighbor, starsea_encounters=report.starsea_encounters,
+                                  bond_level=report.bond_level)
+    if report.observed_at is not None:
+        # A saved clock reading carries its own time and can include small device clock skew.
+        progress = progress.model_copy(update={"observed_at": datetime.fromisoformat(report.observed_at)})
+    return {**snowfall.invitation_move(progress, instant, live_report=False), "saved_report": entry}
 
 
 def chats_for_round(entries: Iterable[dict], roster: dict, candidates: list[str] | None,

@@ -50,6 +50,7 @@ instructions = (
     "If they give only a day such as yesterday, resolve the local date and time zone and use gifted_on with time_zone. "
     "Clarify an unknown date, time zone or planet. Record only gifts the player says they gave. Use list_neighbor_visits to recall prior reports. "
     "Use plan_neighbor_chats for conversations before reset. Recall confirmed requests with list_neighbor_reports and record only the player's confirmed game observations with record_neighbor_report. Public Memo clues cannot establish current progress. "
+    "List Snowfall reports with report_type=snowfall. Use planet and saved_report_id with plan_snowfall_keepsake or plan_snowfall_invitation to reuse one exact observation. "
     "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
@@ -426,14 +427,34 @@ async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | No
                                  completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
                                  available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
                                  language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
-                                 use_saved_checklist: bool = False, planet: PlanetRole | None = None) -> snowfall.KeepsakePlan:
+                                 use_saved_checklist: bool = False, planet: PlanetRole | None = None, *,
+                                 saved_report_id: UUID | None = None) -> snowfall.KeepsakePlan:
     """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget.
+    Choose planet and saved_report_id to use saved progress in place of manual stage, balance or pass fields.
     Use use_saved_checklist=true to include current confirmed counters from the saved plan (omit planet for personal)."""
     if use_saved_checklist and checklist is None:
         if board := saved_tasks.read(journal(), planet):
             checklist = board.for_plan()
+    if saved_report_id is not None:
+        role = neighbor_reports.snowfall_plan_scope(planet)
+        rows = journal().list_neighbor_reports(role.uid, role.server)
+        return await neighbor_reports.keepsake_from_saved(rows, saved_report_id, neighbor, reward, completed_stage,
+            remaining_for_next_stage, available_archiboos, has_travel_pass, language, checklist)
     return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
                                has_travel_pass, language, checklist)
+
+
+@mcp.tool(title="Check a Snowfall invitation", annotations=READ_LOCAL)
+def plan_snowfall_invitation(neighbor: snowfall.Neighbor | None = None, starsea_encounters: ItemCount | None = None,
+                            bond_level: ItemCount | None = None, observed_at: AwareDatetime | None = None, *,
+                            planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> dict:
+    """Check Starsea encounters and Bond Level using current player observations or one saved report on the chosen planet.
+    Use observed_at for past progress. Saved evidence with unknown time cannot establish when both conditions were met."""
+    rows = ()
+    if saved_report_id is not None:
+        role = neighbor_reports.snowfall_plan_scope(planet)
+        rows = journal().list_neighbor_reports(role.uid, role.server)
+    return neighbor_reports.plan_invitation(neighbor, starsea_encounters, bond_level, observed_at, saved_report_id, rows)
 
 
 @mcp.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
@@ -715,14 +736,14 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 @mcp.tool(annotations=READ_LOCAL)
 def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
                           report_id: UUID | None = None, name: Name | None = None) -> dict:
-    """Read confirmed Neighbor chats and requests on this planet. Read a report by ID before correcting it."""
+    """Read confirmed Neighbor chats, requests and Snowfall progress on this planet. Read a report by ID before correcting it."""
     return {"reports": neighbor_reports.choose(journal().list_neighbor_reports(uid, server), report_type, report_id, name)}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
                            replacing: neighbor_reports.Report | None = None) -> dict:
-    """On request save a confirmed chat or open/completed request as seen in game. Reuse the ID for retries.
+    """On request save a confirmed chat, request or Snowfall report as seen in game. Reuse the ID for retries.
     A correction needs the exact previous report as replacing. Keep the actual time or its known precision and source."""
     return journal().record_neighbor_report(neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report), replacing)
 

@@ -3,6 +3,48 @@ import Foundation
 import XCTest
 
 final class PortablePlayerTests: XCTestCase {
+    func testPythonNativeSnowfallRoundTrip() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
+            throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let source = directory.appendingPathComponent("python-v26.json")
+        let original = try Data(contentsOf: source)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let preview = try await journal.previewPortablePlayer(from: source, in: scope)
+        let plan = try await journal.restore(preview.plan)
+        XCTAssertEqual(plan.snowfallReports.count, 2)
+        let dated = try XCTUnwrap(plan.snowfallReports.first { $0.neighbor == "Heyu" })
+        XCTAssertEqual(dated.id.uuidString, "00000000-0000-4000-8000-000000000027")
+        XCTAssertEqual(dated.source, .screenshot)
+        XCTAssertEqual(dated.observedAt, "2026-12-11T09:00:00.123456789+08:00")
+        XCTAssertEqual(dated.completedStage, 0)
+        XCTAssertEqual(dated.hasTravelPass, false)
+        let undated = try XCTUnwrap(plan.snowfallReports.first { $0.neighbor == "Rebella" })
+        XCTAssertNil(undated.observedAt)
+        XCTAssertEqual(undated.bondLevel, 0)
+        let retry = try await journal.previewPortablePlayer(from: source, in: scope)
+        XCTAssertTrue(retry.added.isEmpty)
+        let exported = try await journal.exportPortablePlayer(in: scope)
+        try exported.data.write(to: directory.appendingPathComponent("native-v26.json"), options: .withoutOverwriting)
+        XCTAssertEqual(try Data(contentsOf: source), original)
+
+        let corrected = SnowfallReport(id: dated.id, neighbor: dated.neighbor, source: dated.source,
+                                       observedAt: dated.observedAt, completedStage: 1)
+        try await journal.saveSnowfall(corrected, replacing: dated, in: scope)
+        let conflict = try await journal.previewPortablePlayer(from: source, in: scope)
+        XCTAssertTrue(conflict.skipped.contains { $0.contains("Snowfall") && $0.contains("different report") })
+        XCTAssertTrue(conflict.plan.incoming.snowfallReports.contains(corrected))
+
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        old["format"] = "petit-player-v25"
+        do {
+            _ = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: old), in: scope)
+            XCTFail("Version 25 cannot carry a Snowfall report.")
+        } catch PortablePlayerError.invalidFile {}
+    }
+
     func testPythonNativeNeighborReportRoundTrip() async throws {
         guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
             throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")

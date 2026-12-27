@@ -13,6 +13,7 @@ START = datetime(2026, 12, 10, 22, tzinfo=UTC)
 PASS_SALES_END = datetime(2027, 2, 21, 19, tzinfo=UTC)
 END = datetime(2027, 2, 21, 22, tzinfo=UTC)
 BOND_TABLE = "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng"
+Neighbor = Literal["Heyu", "Medowlyn", "Rebella"]
 
 
 class KeepsakePlan(TypedDict):
@@ -31,29 +32,33 @@ class KeepsakePlan(TypedDict):
     matches: NotRequired[list[dict] | None]
     footprints_outlook: NotRequired[dict | None]
     earning_activity: NotRequired[str | None]
+    saved_report: NotRequired[dict | None]
+    report_action: NotRequired[str | None]
 
 
 class Invitation(BaseModel):
     """Progress for one seasonal Neighbor. Use observed_at for a past in-game reading."""
 
     model_config = ConfigDict(extra="forbid")
-    neighbor: Literal["Heyu", "Medowlyn", "Rebella"]
+    neighbor: Neighbor
     starsea_encounters: Annotated[int, Field(ge=0, strict=True)] | None = None
     bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None
     observed_at: Annotated[AwareDatetime, PastDatetime] | None = None
 
 
-def invitation_move(report: Invitation, now: datetime) -> dict:
+def invitation_move(report: Invitation, now: datetime, *, live_report: bool = True) -> dict:
     """Choose the first move for the named Neighbor without inferring encounters from ordinary visits."""
     name = report.neighbor
-    at = report.observed_at or now
+    at = report.observed_at or (now if live_report else None)
     encounters = None if report.starsea_encounters is None else max(0, 2 - report.starsea_encounters)
     bond = None if report.bond_level is None else max(0, 2 - report.bond_level)
-    ready = encounters == 0 and bond == 0 and START <= at < END
+    ready = encounters == 0 and bond == 0 and at is not None and START <= at < END and at <= now
     if now < START:
         status, action = "upcoming", f"Look for {name} in the Starsea when the Season of Snowfall begins."
     elif ready:
         status, action = "requirements_reported_met", f"Check the move-in invitation for {name} in game."
+    elif at is None or at > now:
+        status, action = "check_progress", f"Confirm when you observed {name}'s progress to check whether it counts for the season."
     elif now >= END:
         status, action = "season_ended", f"Check whether you had two Starsea encounters and Bond Level 2 with {name} before the season ended."
     elif at < START:
@@ -68,7 +73,7 @@ def invitation_move(report: Invitation, now: datetime) -> dict:
     return {"action": action, "source": "official season rules and player report",
             "reason": f"To invite {name}, the season requires two Starsea encounters and Bond Level 2 before it ends.",
             "snowfall_invitation": {"status": status, "player_report": report.model_dump(mode="json", exclude_none=True),
-                "report_as_of": at.isoformat(), "season_ends_exclusive_utc": END.isoformat(),
+                "report_as_of": at.isoformat() if at is not None else None, "season_ends_exclusive_utc": END.isoformat(),
                 "encounters_missing_at_reading": encounters, "bond_levels_missing_at_reading": bond,
                 "official_notice": NOTICE, "bond_reference": BOND_TABLE}}
 

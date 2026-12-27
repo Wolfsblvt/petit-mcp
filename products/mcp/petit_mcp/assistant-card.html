@@ -1010,7 +1010,10 @@
             (toolName === "plan_seed_shopping" && !matchesOrder(data, args)) ||
             (args.seed_order && data.seed_plan?.status !== "duplicate_crop" &&
               !matchesOrder(data.seed_plan, {...args.seed_order, shop_label: data.shop_label})) ||
-            (toolName === "plan_snowfall_keepsake" && !data.matches?.some(m => m.neighbor.ref === args.neighbor))) {
+            (toolName === "plan_snowfall_keepsake" && (args.saved_report_id
+              ? data.saved_report?.report_id !== args.saved_report_id.toLowerCase() ||
+                !samePlanet(data.saved_report, args.planet) || !data.matches?.length
+              : data.saved_report || !data.matches?.some(m => m.neighbor.ref === args.neighbor)))) {
           if (receipt) {
             status("");
             byId("status").append(visitReceipt(receipt), " Couldn’t refresh the plan. ");
@@ -1116,6 +1119,10 @@
         if (toolName === "plan_snowfall_keepsake") {
           selection.snowfall = data.player_report;
           labels.push("this Keepsake progress " + JSON.stringify(data.player_report));
+          if (data.saved_report) {
+            selection.saved_report = data.saved_report;
+            labels.push("saved observation " + (data.saved_report.report.observed_at ?? "time unknown"));
+          }
         }
         if (planet) {
           selection.selected_planet = planet;
