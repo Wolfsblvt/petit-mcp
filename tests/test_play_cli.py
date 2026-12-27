@@ -1,7 +1,7 @@
 """Use the player's account-free terminal commands against an isolated journal."""
 
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 import json
 import os
@@ -1578,6 +1578,11 @@ class TerminalPlan(unittest.TestCase):
             self.assertIn("Recorded this round: Cove", unpacked)
             self.assertNotIn("Packed for the Neighbor round", unpacked)
             self.assertNotIn("Recorded bag:", unpacked)
+            future = datetime.now(UTC) + timedelta(seconds=90)
+            play.journal().record_ingredient(**role, item_id="crop.1", quantity=2, observed_at=future)
+            waiting = self.run_plan(*args)
+            self.assertIn("dated after the plan before packing: crop.1", waiting)
+            self.assertNotIn("2 x Pear [crop.1]", waiting)
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
             with self.assertRaisesRegex(SystemExit, "check gifts"):
                 self.run_plan(*args)

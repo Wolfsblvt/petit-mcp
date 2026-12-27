@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -642,6 +642,57 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(sale["stacks"][0]["available_to_sell"], 4)
                     self.assertEqual(sale["sale"]["home"]["total_proceeds"], 20)
 
+    async def test_future_count_waits_in_the_shared_gift_recipe_and_sale_bag(self):
+        fixture = CookedGiftBudgetCatalogue()
+        now = datetime.now(UTC).replace(microsecond=0)
+        future = now + timedelta(seconds=90)
+        shop = {"status": "ok", "observed_at": now.isoformat(), "crop_period_expired": False, "facts": {
+            **fixture.facts, "crops": [*fixture.facts["crops"], {"id": 9, "name": "Rice", "unit_price": 5}],
+        }}
+        cutoff = {**fixture.role, "gifted_since": fixture.stamp}
+
+        async def public_data(path, **params):
+            result = await fixture.fetch(path, **params)
+            if path == "/datasets/crop-grades":
+                result["data"]["sections"][0]["rows"].append({"item": [{"ref": "crop.9", "name": "Rice"}]})
+            return result
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                patch.object(server, "get_market_observation", return_value=shop), \
+                patch("petit_mcp.server.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = now
+            server.journal().remember({"role": fixture.role, "observed_at": fixture.stamp, "source": "fixture",
+                "facts": {"neighbors": {"entries": [{"name": name} for name in fixture.names]}}})
+            await server.mcp.call_tool("record_recipe_book", {"entries": [fixture.learned]})
+            await server.mcp.call_tool("record_bag_counts", {
+                **fixture.role, "counts": {"crop.8": 7}, "observed_at": future.isoformat(),
+            })
+            await server.mcp.call_tool("record_bag_counts", {
+                **fixture.role, "counts": {"crop.9": 2}, "observed_at": now.isoformat(),
+            })
+            _, preview = await server.mcp.call_tool("plan_neighbor_gift_round", cutoff)
+            request = {**cutoff, "pack_round_gifts": True, "home_only": True}
+            _, plan = await server.mcp.call_tool("what_should_i_do_next", request)
+            _, recipe = await server.mcp.call_tool("what_should_i_do_next", {**request, "crafts_before_sale": {"bread": 1}})
+
+            for result in (preview, plan["neighbor_round"]):
+                self.assertEqual(result["packing_list"], [])
+                self.assertFalse(result.get("cooking_ingredients_reserved"))
+                self.assertEqual([row["item_id"] for row in result["future_counts"]], ["crop.8"])
+            sale = plan["recorded_harvest"]
+            self.assertEqual([row["item_id"] for row in sale["future_counts"]], ["crop.8"])
+            self.assertEqual([row["item_id"] for row in sale["stacks"]], ["crop.9"])
+            self.assertEqual(sale["sale"]["home"]["total_proceeds"], 10)
+            self.assertEqual(recipe["recorded_harvest"]["status"], "check_recipe_before_sale")
+
+            planner_time.now.return_value = future
+            _, usable = await server.mcp.call_tool("what_should_i_do_next", request)
+            self.assertEqual(usable["neighbor_round"]["packing_list"][0]["id"], "crop.8")
+            self.assertEqual(usable["neighbor_round"]["cooking_ingredients_reserved"], {"crop.8": 2})
+            self.assertEqual(usable["recorded_harvest"]["sale"]["home"]["total_proceeds"], 30)
+            self.assertNotIn("future_counts", usable["neighbor_round"])
+
     async def test_reset_overlap_keeps_an_optional_gift_from_using_the_confirmed_round_budget(self):
         fixture = CookedGiftBudgetCatalogue()
         shop = {"status": "ok", "observed_at": fixture.stamp, "crop_period_expired": False, "facts": fixture.facts}
@@ -801,9 +852,11 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                   "birthday": {"value": {"month": month, "day": day}}, "lovedGifts": [{"id": "item.1"}]}
                  for i, (name, month, day) in enumerate(rows)]
         stamp = "2026-12-30T12:00:00+00:00"
-        with TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), patch(
+        with patch("petit_mcp.server.datetime", wraps=datetime) as planner_time, \
+                TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), patch(
                 "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch, patch(
                 "petit_mcp.catalogue.describe_items", return_value={}) as gifts:
+            planner_time.now.return_value = datetime.fromisoformat(stamp)
             server.journal().remember({"role": {"uid": "42", "server": "one"}, "observed_at": stamp, "source": "fixture",
                                        "facts": {"neighbors": {"entries": [{"name": n} for n in residents],
                                                                "returned_count": len(residents) + 1}}})
@@ -818,6 +871,11 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             fetch.assert_awaited_once_with("/neighbor", langs="eng")
             self.assertNotIn("Private alias", str(gifts.await_args))
             day = date(2026, 12, 31)
+            planner_time.now.return_value = datetime.fromisoformat(stamp) - timedelta(minutes=1)
+            early = await server.what_should_i_do_next(birthdays_on=day)
+            self.assertEqual(early["birthday_plan"]["future_counts"][0]["item_id"], "item.1")
+            self.assertEqual(early["birthday_plan"]["packing_list"], [])
+            planner_time.now.return_value = datetime.fromisoformat(stamp)
             session = await server.what_should_i_do_next(birthdays_on=day)
             first = session["recommendations"][0]
             self.assertIn("Willow", first["action"])

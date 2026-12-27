@@ -1385,6 +1385,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request["id"], result={"structuredContent": {
                         "gift_status": "planned", "roster_status": "observed", "stock_status": "counts_precede_round",
                         "oldest_counted_at": "2026-03-01T06:42:00Z",
+                        "future_counts": [{"item_id": "crop.3", "quantity": 2, "observed_at": "2026-03-01T09:10:00Z"}],
                         "refresh_warnings": {"planet_card": {"status": "source_unavailable",
                                                                "action": "Try updating the current Planet Card."}},
                         "suggestions": [
@@ -1398,6 +1399,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert fresh_evidence[0] == "The last Planet Card refresh failed. Try updating the current Planet Card."
                     assert fresh_evidence[1].startswith("Some bag counts predate this round.")
                     assert fresh_evidence[1] != cautions[2]
+                    assert fresh_evidence[2] == "Check the dates on counts recorded after this plan: crop.3."
                     assert not await panel.get_by_text("The saved roster predates", exact=False).count()
                     assert not await panel.get_by_text("Sign back in on the collector.", exact=False).count()
                     assert "Bring one Wheat (loved)." in await panel.inner_text()
@@ -1547,10 +1549,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(method="ui/notifications/tool-input", params={"arguments": selection})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "matching_planets": planets[:1], "recommendations": [{"action": "Check the date."}],
-                        "birthday_plan": {"starting": "2026-03-01", "suggestions": [
+                        "birthday_plan": {"starting": "2026-03-01",
+                            "future_counts": [{"item_id": "crop.4", "quantity": 3, "observed_at": "2026-03-01T10:00:00Z"}],
+                            "suggestions": [
                             {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved",
                                                      "recount": "Recount Wheat before packing."}}]}}})
                     await birthday.get_by_text("Vale · Recount Wheat before packing.", exact=True).wait_for()
+                    assert "Check the dates on counts recorded after this plan: crop.4." in await birthday.inner_text()
                     assert "Bring one Wheat" not in await birthday.inner_text()
                     await birthday.get_by_label("In-game date").fill("2026-03-02")
                     await birthday.get_by_role("button", name="Check birthdays").click()

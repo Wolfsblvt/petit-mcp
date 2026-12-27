@@ -78,6 +78,17 @@ def available_counts(records: list[dict], set_aside: dict[str, int] | None) -> d
     return {row["item_id"]: max(0, row["quantity"] - reserved.get(row["item_id"], 0)) for row in records}
 
 
+def bag_counts_at(records: list[dict], at: datetime) -> tuple[list[dict], list[dict]]:
+    """Keep later observations visible while excluding them from this plan's usable bag."""
+    current, future = [], []
+    for row in records:
+        if datetime.fromisoformat(row["observed_at"]) > at:
+            future.append(row)
+        else:
+            current.append(row)
+    return current, future
+
+
 def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[str] | None = None,
                     *, reports: "GiftReports | None" = None) -> dict:
     """Report dated counts for a whole bag or the exact items in a player's question."""

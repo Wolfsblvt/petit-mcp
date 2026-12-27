@@ -1845,6 +1845,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         await answer(session, "record_neighbor_visit", {**role, "name": "Guest", "gift": "Wheat",
                             "visited_at": "2026-03-01T10:01:00Z"})
                         stale = await answer(session, "what_should_i_do_next", options)
+                        future = datetime.now(UTC) + timedelta(seconds=90)
+                        await answer(session, "record_bag_counts", {
+                            **role, "counts": {"crop.8": 7}, "observed_at": future.isoformat(),
+                        })
+                        preview = await answer(session, "plan_neighbor_gift_round", {**role, "gifted_since": fixture.stamp})
+                        waiting = await answer(session, "what_should_i_do_next", options)
+                        self.assertEqual(preview["packing_list"], [])
+                        self.assertEqual(waiting["neighbor_round"]["packing_list"], [])
+                        self.assertEqual(preview["future_counts"], waiting["neighbor_round"]["future_counts"])
+                        self.assertEqual(preview["future_counts"][0]["item_id"], "crop.8")
+                        self.assertEqual(waiting["recorded_harvest"]["future_counts"], preview["future_counts"])
+                        self.assertEqual(waiting["recorded_harvest"]["status"], "check_recipe_before_sale")
+                        self.assertNotIn("sale", waiting["recorded_harvest"])
 
         round_plan = plan["neighbor_round"]
         sale = plan["recorded_harvest"]

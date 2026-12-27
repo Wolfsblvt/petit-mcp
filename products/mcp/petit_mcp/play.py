@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 from . import before_reset, catalogue, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, recipes, seed_shopping, visits
 from .collection import Category
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
-from .ingredients import BagCounts, PlanetRole
+from .ingredients import BagCounts, PlanetRole, bag_counts_at
 from .market import unit_bid
 from .planning import is_open_goal
 from .progress import ReadingSource
@@ -348,10 +348,20 @@ def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
     return lines
 
 
+def future_count_warning(records: list[dict]) -> str:
+    """Explain why a saved observation was left out of this visit's budget."""
+    names = ", ".join(plain(row["item_id"]) for row in records)
+    return f"Check these counts dated after the plan before packing: {names}."
+
+
 def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False,
             checklist: daily_tasks.Checklist | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
+    for section in ("neighbor_round", "birthday_plan", "recorded_harvest"):
+        if future := (plan.get(section) or {}).get("future_counts"):
+            lines.append(future_count_warning(future))
+            break
     if plan.get("home_only"):
         lines.append("Home bids only this visit.")
     elif plan.get("skip_buyer_codes"):
@@ -2578,7 +2588,10 @@ def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
     """Pack exactly the displayed stops in birthday order, without sending their names to the catalogue."""
     book = journal()
     itinerary = {"suggestions": [{"name": name} for name in names]}
-    plan = asyncio.run(neighbors.pack_round(itinerary, book.ingredient_counts(**role), "eng", book.gift_reports(**role)))
+    records, future_counts = bag_counts_at(book.ingredient_counts(**role), datetime.now().astimezone())
+    plan = asyncio.run(neighbors.pack_round(itinerary, records, "eng", book.gift_reports(**role)))
+    if future_counts:
+        print(future_count_warning(future_counts))
     if plan["gift_status"] != "planned":
         print("Couldn’t load the gift guide. You can still record visits.")
         return {}

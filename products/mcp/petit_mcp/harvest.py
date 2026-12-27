@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .market import SaleTravel, comparison_deadline, crop_quotes, period
+from .ingredients import bag_counts_at
 from . import catalogue, crop_prices, recipes, visits
 
 
@@ -222,15 +223,18 @@ def recipe_check(crafting: dict) -> tuple[str, str]:
 
 def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict]:
     """Keep bag provenance and unpriced surplus visible when a sale becomes a first move."""
+    future = ", ".join(row["item_id"] for row in result.get("future_counts", []))
+    future_note = f" These counts are dated after this plan: {future}. Check their observation times." if future else ""
     if result["status"] == "check_recipe_before_sale":
         action, reason = recipe_check(result["crafting_plan"])
-        return [*suggestions, {"action": action, "reason": reason,
+        return [*suggestions, {"action": action, "reason": reason + future_note,
                                "source": result["source"], "bag_sale_status": result["status"]}]
     if sale := result.get("sale"):
         estimate = result.get("home_estimate", sale)
         move = harvest_suggestion(estimate, recorded_surplus=True)
         move["source"] = result["source"]
         move["reason"] += " This estimate covers only the priced surplus from your dated bag counts."
+        move["reason"] += future_note
         if estimate.get("buyer_comparison_status"):
             move["reason"] += " " + estimate["coverage"]
         move["unpriced_item_ids"] = result["unmatched_crop_ids"] + [
@@ -244,8 +248,10 @@ def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict
     }
     reason = ("Your keep quantities cover every recorded crop and forage stack." if result["status"] == "all_reserved"
               else "Your recorded bag has no confirmed sale estimate.")
-    return [*suggestions, {"action": actions.get(result["status"], "Check the crop grade catalogue before selling."),
-                          "source": result["source"], "reason": reason,
+    action = actions.get(result["status"], "Check the crop grade catalogue before selling.")
+    if future and result["status"] == "no_positive_crop_or_forage_counts":
+        action = "Check your crop counts and their observation times before choosing a sale."
+    return [*suggestions, {"action": action, "source": result["source"], "reason": reason + future_note,
                           "bag_sale_status": result["status"]}]
 
 
@@ -494,11 +500,9 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         for item, amount in gifts.items():
             reserves[item] = max(reserves.get(item, 0), amount)
     if stock_as_of is not None:
-        future = [row for row in records if datetime.fromisoformat(row["observed_at"]) > stock_as_of]
+        records, future = bag_counts_at(records, stock_as_of)
         if future:
             context["future_counts"] = future
-            future_ids = {row["item_id"] for row in future}
-            records = [row for row in records if row["item_id"] not in future_ids]
     reports = visits.GiftReports.for_times(gift_times)
     if crafts_by_recipe:
         crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records,

@@ -34,7 +34,8 @@ from . import before_reset, community_pages, cooking_progress, crop_breeding, mu
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records
+from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_counts_at,
+                          bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
@@ -1664,7 +1665,9 @@ def application(settings: CommunitySettings, keys=None):
         itinerary.update(timing)
         itinerary.update(roster_refresh_warnings(await journal.latest_card(player, uid, server), roster))
         itinerary["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
-        records = await journal.ingredient_counts(player, uid, server)
+        records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
+        if future_counts:
+            itinerary["future_counts"] = future_counts
         reports = await journal.gift_reports(player, uid, server)
         budget = await gift_budget(player, uid, server, language, records, reports, keep_in_bag, goal_ids)
         itinerary.update(budget)
@@ -2745,6 +2748,7 @@ def application(settings: CommunitySettings, keys=None):
         has_round = visits_since is not None or gifted_since is not None
         if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet or has_round):
             records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
+        records, future_counts = bag_counts_at(records, datetime.now(UTC))
         gift_times = {}
         if records and (pricing_bag or birthdays_on is not None):
             gift_times = await journal.gift_reports(player, roles[0]["uid"], roles[0]["server"])
@@ -2766,8 +2770,12 @@ def application(settings: CommunitySettings, keys=None):
             lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
             history=gift_history, recipe_states=recipe_states,
             cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
+        if birthday_plan is not None and future_counts:
+            birthday_plan["future_counts"] = future_counts
         if neighbor_round is not None:
             neighbor_round.update(timing)
+            if future_counts:
+                neighbor_round["future_counts"] = future_counts
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
             latest_card, card = await journal.card_readings(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
@@ -2838,6 +2846,8 @@ def application(settings: CommunitySettings, keys=None):
                                             gift_times=gift_times,
                                             gift_plan=neighbor_round if pack_round_gifts else birthday_plan,
                                             target_dough=target, travel=travel)
+                if future_counts:
+                    bag_sale["future_counts"] = future_counts
             if action := bag_sale.get("action"):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
             else:

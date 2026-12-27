@@ -395,11 +395,16 @@
         evidence.push([title, refresh.action].filter(Boolean).join(" "));
       }
       if (plan.roster_action) evidence.push(plan.roster_action);
+      const future = plan.future_counts ?? [];
       if (plan.stock_status === "needs_bag_counts") {
-        evidence.push("No bag counts are saved for this planet. Check what you have before packing gifts.");
+        evidence.push(future.length ? "No saved bag counts are usable at this plan’s time."
+          : "No bag counts are saved for this planet. Check what you have before packing gifts.");
       } else if (plan.stock_status === "counts_precede_round") {
         evidence.push("Some bag counts predate this round. Oldest saved count: " +
           seenAt(plan.oldest_counted_at) + ". Recheck the stacks you plan to use.");
+      }
+      if (future.length) {
+        evidence.push("Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + ".");
       }
       for (const prior of stops.querySelectorAll(":scope > .round-evidence")) prior.remove();
       stops.prepend(...evidence.map(note => element("p", note, "round-evidence source")));
@@ -549,6 +554,7 @@
       const stops = byId("birthday-stops");
       stops.replaceChildren();
       const names = plan?.suggestions ?? [];
+      if (plan?.future_counts?.length) showRoundEvidence(plan, stops);
       if ((toolArguments?.visits_since || toolArguments?.gifted_since || toolArguments?.gift_clock) && editable) {
         const note = toolArguments.birthdays_on ? " Changing the date removes this filter." : "";
         const activity = toolArguments.gifted_since || toolArguments.gift_clock ? "gifts" : "visits";

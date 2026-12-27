@@ -27,7 +27,8 @@ from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, Harv
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
-from .ingredients import BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_observation, compare_stock, observation_time, plan_from_records
+from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region,
+                          bag_counts_at, bag_observation, compare_stock, observation_time, plan_from_records)
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits
@@ -865,7 +866,10 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     itinerary.update(timing)
     itinerary.update(_card_warnings(roster))
     itinerary["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
-    records, times = book.ingredient_counts(uid, server), book.gift_reports(uid, server)
+    records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
+    if future_counts:
+        itinerary["future_counts"] = future_counts
+    times = book.gift_reports(uid, server)
     budget = await _gift_budget(book, uid, server, language, records, times, keep_in_bag, goal_ids)
     itinerary.update(budget)
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
@@ -2007,6 +2011,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     needs_wallet = seed_order is not None and seed_order.available_dough is None
     has_round = visits_since is not None or gifted_since is not None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet or has_round) else []
+    records, future_counts = bag_counts_at(records, datetime.now(UTC))
     roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_reports(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
@@ -2018,9 +2023,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
         recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
         cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
+    if birthday_plan is not None and future_counts:
+        birthday_plan["future_counts"] = future_counts
     if neighbor_round is not None:
         neighbor_round.update(timing)
         neighbor_round.update(refresh_warnings(book, planet_card=roster.get("observed_at")))
+        if future_counts:
+            neighbor_round["future_counts"] = future_counts
     shopping = None
     seed_board = {}
     if seed_order is not None:
@@ -2038,6 +2047,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                               gift_times=gift_times,
                                               gift_plan=neighbor_round if pack_round_gifts else birthday_plan,
                                               target_dough=target, travel=travel)
+            if future_counts:
+                bag_sale["future_counts"] = future_counts
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:
             bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles}
