@@ -387,7 +387,7 @@
     }
 
     function showRoundEvidence(plan, stops) {
-      const evidence = [];
+      const evidence = reserveWarnings(plan.reserve_checks);
       const refresh = plan.refresh_warnings?.planet_card;
       if (refresh) {
         const signIn = ["sign_in_required", "regular_chrome_sign_in_required"].includes(refresh.status);

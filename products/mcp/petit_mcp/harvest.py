@@ -7,7 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .market import SaleTravel, comparison_deadline, crop_quotes, observation_pending, period
-from .ingredients import bag_counts_at
+from .ingredients import bag_counts_at, reserve_checks
 from . import catalogue, crop_prices, recipes, visits
 
 
@@ -504,20 +504,6 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
     return details
 
 
-def gift_reserve_checks(records: list[dict], requested: dict[str, int]) -> dict:
-    """Compare promised gifts with usable counts. An absent count leaves the shortfall unknown."""
-    counts = {row["item_id"]: row["quantity"] for row in records}
-    checks = {}
-    for item, amount in requested.items():
-        if not amount:
-            continue
-        if item not in counts:
-            checks[item] = {"requested": amount}
-        elif counts[item] < amount:
-            checks[item] = {"requested": amount, "counted": counts[item], "shortfall": amount - counts[item]}
-    return checks
-
-
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
                           gift_times: visits.GiftTimes, gift_plan: dict | None = None, target_dough: int | None = None,
@@ -541,7 +527,7 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         records, future = bag_counts_at(records, stock_as_of)
         if future:
             context["future_counts"] = future
-    if gift_reserves and (checks := gift_reserve_checks(records, gift_reserves)):
+    if gift_reserves and (checks := reserve_checks(records, gift_reserves)):
         context["gift_reserve_checks"] = checks
     reports = visits.GiftReports.for_times(gift_times)
     if crafts_by_recipe:

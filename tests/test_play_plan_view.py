@@ -1385,6 +1385,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request["id"], result={"structuredContent": {
                         "gift_status": "planned", "roster_status": "observed", "stock_status": "counts_precede_round",
                         "oldest_counted_at": "2026-03-01T06:42:00Z",
+                        "reserve_checks": {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1}},
                         "future_counts": [{"item_id": "crop.3", "quantity": 2, "observed_at": "2026-03-01T09:10:00Z"}],
                         "future_recipe_marks": [{"recipe_id": "recipe.3", "name": "Garden Soup", "observed_at": "2026-03-01T09:10:00Z"}],
                         "refresh_warnings": {"planet_card": {"status": "source_unavailable",
@@ -1397,6 +1398,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                                  "checked": "2026-12-17", "likes": ["desserts"]}}]}})
                     await panel.get_by_text("Other stops need the counted favorites. Check your bag for Pear.").wait_for()
                     fresh_evidence = await panel.locator("#round-stops > p").all_text_contents()
+                    assert fresh_evidence.pop(0) == "forage.1 · 3 counted · 1 short of 4 reserved."
                     assert fresh_evidence[0] == "The last Planet Card refresh failed. Try updating the current Planet Card."
                     assert fresh_evidence[1].startswith("Some bag counts predate this round.")
                     assert fresh_evidence[1] != cautions[2]
@@ -4377,7 +4379,10 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert "Use 3" not in await frame.locator("#card").inner_text()
                     await check.click()
                     request_id, _ = await dish_request(5, "plan_recipe_from_journal")
-                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": {
+                        **stock, "set_aside": {"forage.8": 1},
+                        "reserve_checks": {"forage.8": {"requested": 1, "counted": 0, "shortfall": 1}}}}})
+                    await frame.get_by_text("forage.8 · 0 counted · 1 short of 1 reserved.").wait_for()
                     await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
                     await frame.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     assert "Use 3 × Pear" in await frame.locator("#card").inner_text()
@@ -5863,6 +5868,12 @@ async def gift_browser_specimen(preview: Path | None = None):
                             patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
                             patch("petit_mcp.neighbors.category_hints", return_value=fixture.guide):
                         await fixture.seed(journal_call)
+                        promised = {**fixture.request, "keep_in_bag": {"forage.1": 3, "material.4": 1}}
+                        preview = await journal_call("plan_neighbor_gift_from_journal", promised)
+                        await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": promised}})
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": preview}})
+                        await frame.get_by_text("1 short of 3 reserved", exact=False).wait_for()
+                        assert "Check the count for 1 reserved" in await frame.locator("#gift-date").inner_text()
                         first = await journal_call("plan_neighbor_gift_from_journal", fixture.request)
                         await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": fixture.request}})
                         # A late result from another planet must never paint the current card.

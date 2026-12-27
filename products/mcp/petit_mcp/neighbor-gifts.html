@@ -297,7 +297,8 @@
       const stock = future.length
         ? "Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + "."
         : "Check current quantities and cookware before gifting.";
-      byId("gift-date").textContent = [stock, recipeDateWarning(report.cooking?.future_recipe_marks)].filter(Boolean).join(" ");
+      byId("gift-date").textContent = [stock, ...reserveWarnings(report.reserve_checks),
+        recipeDateWarning(report.cooking?.future_recipe_marks)].filter(Boolean).join(" ");
       const list = byId("gift-list");
       list.replaceChildren();
       for (const gift of [...(report.recorded_choices ?? []), ...(report.check_bag_for ?? []), ...(report.recorded_zero ?? [])]) {

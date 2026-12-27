@@ -22,6 +22,8 @@ For new ideas, **Check the menu** compares five public dishes at a time. Enter a
 
 Open **Plan Chef progress** from the planet’s Recipe guide or after saving [cooking progress from a screenshot](README.md#keep-track-of-learned-recipes). Pick a Chef Level and choose which ingredients to keep. Choose your game server or enter the next reset shown in game to use the Cookbook’s capture times. With an unknown server, you can still choose a confirmed saved game day label. The plan compares two ways to use the same bag, one for proficiency and one for discoveries. Check which dishes need the next reset, a cookware unlock, or a fresh count.
 
+If you set aside four Oats and counted three, the Chef and quest guides keep all three and show that you’re one short. If the count is missing or needs a recheck, check the bag before promising the rest.
+
 If a cooking report is dated ahead of the plan, check the capture time. The journal keeps it and the plan uses earlier readings until that time arrives. If that report is the only one mentioning a pot or other appliance, check it in game before cooking.
 
 The same applies to a recipe marked learned ahead of the plan. Check its time in the journal. If you have an earlier independent discovery for that recipe, the guide can still use it.

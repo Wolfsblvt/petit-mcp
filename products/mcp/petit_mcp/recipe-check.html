@@ -26,6 +26,7 @@
         summary.append(element("p", "Reserved for this visit · " +
           reserved.map(([id, quantity]) => quantity + " × " + (names.get(id) || id)).join(", "), "source"));
       }
+      for (const note of reserveWarnings(stock.reserve_checks)) summary.append(element("p", note, "source"));
       summary.append(element(heading, stockLabels[label] ?? "Check ingredients", "recipe-verdict"));
       for (const check of stock.recount_before_cooking ?? []) summary.append(element("p", check.action));
       output.replaceChildren(summary);

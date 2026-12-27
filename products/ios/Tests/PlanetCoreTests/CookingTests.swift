@@ -322,6 +322,16 @@ final class CookingTests: XCTestCase {
 
         let resumed = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
         let reopenedTools = try await resumed.catalogue()
+        let short = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
+            #"{"game_day":"March day","set_aside":{"material.101":6,"material.102":2}}"#)
+        let shortQuest = try await reopenedTools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Broth","set_aside":{"material.101":6,"material.102":2},"order_reward_dough":12}"#)
+        for result in [short, shortQuest] {
+            XCTAssertTrue(result.contains("material.101 · 5 counted · 1 short of 6 reserved"), result)
+            XCTAssertTrue(result.contains("material.102 · check the count for 2 reserved"), result)
+            XCTAssertFalse(result.contains("Recorded counts cover 1 × Oat Broth"), result)
+        }
+        XCTAssertFalse(shortQuest.contains("Difference before other costs:"), shortQuest)
         let laterDay = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
             #"{"game_day":"Next day","set_aside":{"material.101":2}}"#)
         XCTAssertTrue(laterDay.contains("Displayed Chef XP: 955"), laterDay)

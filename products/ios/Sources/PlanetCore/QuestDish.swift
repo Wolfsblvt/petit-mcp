@@ -55,6 +55,7 @@ extension RecipeGuide {
         if !reserving.isEmpty {
             lines.append("Set aside in each comparison: " + reserving.sorted { $0.key < $1.key }
                 .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+            lines += plan.reserveChecks(reserving, at: now)
         }
         let ingredient = Self.questKey(ingredientClue ?? "")
         let grade = Self.questKey(ingredientGrade ?? "")

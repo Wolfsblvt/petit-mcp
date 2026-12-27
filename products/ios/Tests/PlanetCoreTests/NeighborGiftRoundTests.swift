@@ -205,6 +205,9 @@ final class NeighborGiftRoundTests: XCTestCase {
         let tools = try await session.catalogue()
         let name = "plan_neighbor_gift_from_journal"
         let full = try await tools.perform(name, argumentsJSON: #"{"slug":"aster","keep_in_bag":{"material.3":3}}"#)
+        let promised = try await tools.perform(name, argumentsJSON: #"{"slug":"aster","keep_in_bag":{"material.3":4}}"#)
+        XCTAssertTrue(promised.contains("material.3 · 3 counted · 1 short of 4 reserved"), promised)
+        XCTAssertFalse(promised.contains("Check Oats first."), promised)
         let one = try await tools.perform(name, argumentsJSON: #"{"slug":"aster","keep_in_bag":{"material.3":2}}"#)
         let short = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","learned_only":true,"keep_in_bag":{"material.3":2}}"#)
         let category = try await tools.perform(name, argumentsJSON: #"{"slug":"early","gift_effect":"Joyful Steam","keep_in_bag":{"material.3":2}}"#)

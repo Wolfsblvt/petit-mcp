@@ -125,6 +125,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         menu = await answer("find_dishes_from_my_bag", role)
                         quest = await answer("resolve_quest_dish", {
                             **role, "dish_clue": "Sample Congee", "set_aside": {"forage.1": 6}, "order_reward_dough": 20})
+                        self.assertEqual(quest["reserve_checks"], {"forage.1": {"requested": 6}})
                         ingredients = await answer("plan_crafting_session", {**role, "crafts_by_recipe": {"dish-2": 1}})
                         preview = await answer("plan_recipe_from_journal", {
                             **role, "slug": "dish-3", "counts_for_this_check": {"forage.1": 1}})

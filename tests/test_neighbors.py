@@ -590,6 +590,10 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             await server.mcp.call_tool("record_bag_counts", {**role, "counts": {"crop.8": 2}, "observed_at": now.isoformat()})
             _, waiting = await server.mcp.call_tool("plan_neighbor_gift_round", book_args)
             _, named = await server.mcp.call_tool("plan_neighbor_gift_round", {**book_args, "candidates": ["Aster", "Brook"]})
+            _, promised = await server.mcp.call_tool("plan_neighbor_gift_round", {
+                **book_args, "candidates": ["Aster"], "keep_in_bag": {"crop.8": 3}})
+            self.assertEqual(promised["reserve_checks"], {"crop.8": {"requested": 3, "counted": 2, "shortfall": 1}})
+            self.assertEqual(promised["packing_list"], [])
             _, birthdays = await server.mcp.call_tool("plan_resident_birthdays", {**role, "starting": now.date().isoformat()})
             self.assertEqual(birthdays["status"], "roster_observation_pending")
             self.assertEqual(birthdays["pending_roster_at"], later.isoformat())

@@ -139,13 +139,29 @@ extension PlayGoal {
 }
 
 extension PlayGoals {
+    /// An uncounted or spent stack cannot establish how much of a promise is missing.
+    func reserveChecks(_ requested: [String: Int], at now: Date) -> [String] {
+        let bag = planningBag(at: now).plan
+        return requested.keys.sorted().compactMap { id in
+            guard let amount = requested[id], amount > 0 else { return nil }
+            let grades = bag.cropBag.filter { $0.catalogueItemID == id }
+            let ingredient = RecipeIngredient(id: id, name: id)
+            guard grades.count <= 1, let stack = bag.count(for: ingredient, marketID: grades.first?.itemID),
+                  !bag.needsRecount(stack, ingredientID: id) else {
+                return "\(id) · check the count for \(amount) reserved"
+            }
+            guard stack.quantity < amount else { return nil }
+            return "\(id) · \(stack.quantity) counted · \(amount - stack.quantity) short of \(amount) reserved"
+        }
+    }
+
     /// Keep the player's extra reserve first, then protect one craft and one gift per competing goal.
-    func giftReserves(keeping requested: [String: Int], otherGifts: [SavedGiftVisit])
+    func giftReserves(keeping requested: [String: Int], otherGifts: [SavedGiftVisit], at now: Date = .now)
         -> (reserves: [String: Int], checks: [String]) {
         let recipes = openPackingGoals.compactMap(\.recipe)
         let known = recipes.filter { $0.requirements?.isEmpty == false }
         var reserves = requested
-        var checks: [String] = []
+        var checks = reserveChecks(requested, at: now)
         if !known.isEmpty || !otherGifts.isEmpty {
             let held = RecipePacking.cooking(known.map { ($0, 1) }, holding: otherGifts, in: self, reserving: reserves)
             for (id, amount) in held.ingredientUses { reserves[id, default: 0] += amount }

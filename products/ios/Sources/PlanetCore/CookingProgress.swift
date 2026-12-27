@@ -227,6 +227,7 @@ extension RecipeGuide {
         if !reserving.isEmpty {
             lines.append("Set aside in both rotations: " + reserving.sorted { $0.key < $1.key }
                 .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+            lines += plan.reserveChecks(reserving, at: now)
         }
         lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock.")
         guard let guide = try? await dishGuide() else {

@@ -8,7 +8,7 @@ import re
 
 from . import catalogue, cooking_progress, recipe_book, recipes, reference_tables, sample, visits
 from .harvest import ConflictingHarvest
-from .ingredients import compare_stock
+from .ingredients import compare_stock, reserve_checks
 
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
 HINT_CATEGORIES = {
@@ -310,6 +310,8 @@ async def gift_budget(uid: str, server: str, language: str, records: list[dict],
         if goal_plan["status"] == "ok":
             for item, amount in goal_plan["stock_comparison"]["allocated_counts"].items():
                 reserves[item] = reserves.get(item, 0) + amount
+    if checks := reserve_checks(records, reserves):
+        budget["reserve_checks"] = checks
     return budget
 
 

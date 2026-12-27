@@ -338,6 +338,29 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({row["item_id"]: row["quantity"] for row in server.list_ingredient_counts(**ROLE)["counts"]},
                              {"crop.1": 2, "forage.1": 2})
 
+    async def test_explicit_reserves_separate_recorded_shortfalls_from_unknown_stock(self):
+        reserves = {"forage.1": 4, "material.2": 1, "material.3": 2, "material.4": 0}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await server.mcp.call_tool("record_cooking_report", {"report": REPORT})
+            await server.mcp.call_tool("record_bag_counts", {
+                **ROLE, "counts": {"forage.1": 3, "material.2": 0}, "observed_at": STAMP})
+            _, rotation = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "set_aside": reserves})
+            _, quest = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": "Sample Congee", "set_aside": reserves, "order_reward_dough": 20})
+            _, preview = await server.mcp.call_tool("plan_recipe_from_journal", {
+                **ROLE, "slug": "dish-3", "set_aside": reserves, "counts_for_this_check": {"forage.1": 5}})
+            self.assertEqual(server.list_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
+        expected = {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1},
+                    "material.2": {"requested": 1, "counted": 0, "shortfall": 1},
+                    "material.3": {"requested": 2}}
+        self.assertEqual(rotation["reserve_checks"], expected)
+        self.assertEqual(quest["reserve_checks"], expected)
+        self.assertEqual(quest["matches"][0]["recipe"]["stock_comparison"]["reserve_checks"], {"forage.1": expected["forage.1"]})
+        self.assertNotIn("reserve_checks", preview["stock_comparison"])
+        self.assertEqual(preview["stock_comparison"]["slots"][0]["use"], {"forage.1": 1})
+        self.assertTrue(all(not page["actions"] for page in rotation["rotations"].values()))
+
     async def test_future_pantry_count_waits_for_the_observation_across_cooking_tools(self):
         now = datetime.now(UTC).replace(microsecond=0)
         later = now + timedelta(seconds=90)

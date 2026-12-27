@@ -11,7 +11,7 @@ from . import catalogue, gathering, harvest, memos, recipe_book, recipes
 from .before_reset import ClockReport, VisitClock
 from .collection import Name
 from .ingredients import (BagSource, ItemCount, PlanetRole, available_counts, bag_counts_at, check_observation_time,
-                          compare_stock, largest_batch, plan_from_records)
+                          compare_stock, largest_batch, plan_from_records, reserve_checks)
 
 ReportId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 Percent = Annotated[int, Field(ge=0, le=100, strict=True)]
@@ -303,6 +303,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                               "reported_qualifying_total": proficient_total,
                                               "remaining_from_report": max(0, 8 - proficient_total) if proficient_total is not None else None,
                                               "possibly_more_unreported": True}}}
+    if checks := reserve_checks(records, set_aside):
+        output["reserve_checks"] = checks
     if future_marks := recipe_book.future_recipe_marks(states):
         output["future_recipe_marks"] = future_marks
     if future_counts:
@@ -511,7 +513,9 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         for row in results:
             if row["exact_name"] or row["named_in_memo"]:
                 await gathering.include_recipe_stops(row["recipe"], language)
+    checks = reserve_checks(records, set_aside)
     return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest, "matches": results,
+            **({"reserve_checks": checks} if checks else {}),
             **({"future_counts": future_counts} if future_counts else {}),
             "teacher_reference": teachers, "cooking_teacher_reference": table,
             "total_candidates": len(choices), "coverage": "Confirm the exact quest objective and recipe card. A name match or guessed ingredient never records a learned recipe. A grade slot still needs in-game confirmation. Compare the order reward separately before spending reserved ingredients."}

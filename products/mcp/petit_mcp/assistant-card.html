@@ -561,6 +561,13 @@
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
     }
 
+    function reserveWarnings(checks) {
+      return Object.entries(checks ?? {}).map(([id, check]) => {
+        if (check.shortfall == null) return id + " · Check the count for " + check.requested + " reserved.";
+        return id + " · " + check.counted + " counted · " + check.shortfall + " short of " + check.requested + " reserved.";
+      });
+    }
+
     function recipeDateWarning(marks) {
       if (!marks?.length) return "";
       return "Check recipe observations dated after this plan: " +

@@ -85,7 +85,7 @@ extension NeighborGuide {
             if let cutoff, let name = gifts.first?.neighborName, plan.giftTiming(for: name, since: cutoff) == .recorded { return [] }
             return selected.contains(key) && gifts.count == 1 ? [] : gifts
         }
-        let (reserves, stockChecks) = plan.giftReserves(keeping: requestedReserves, otherGifts: otherGifts)
+        let (reserves, stockChecks) = plan.giftReserves(keeping: requestedReserves, otherGifts: otherGifts, at: now)
         lines += stockChecks
         if !reserves.isEmpty { lines.append("Held outside this round: " + Self.countsLine(reserves)) }
         guard !named.isEmpty || !pending.isEmpty else {

@@ -45,7 +45,8 @@ BAG_GUIDANCE = (
     "Use exact catalogue IDs in keep_in_bag for gift previews and set_aside for cooking or quest dishes. "
     "For a sale from recorded stock use plan_recorded_harvest_sale with keep as the total minimum including packed units. "
     "Before reset pass confirmed gifts in gift_reserves, including ingredients for cooked gifts. "
-    "Count each use once. Explain gift_reserve_checks and any recount before promising surplus. "
+    "Count each use once. Explain reserve_checks, gift_reserve_checks and any recount before promising surplus. "
+    "A missing count means the shortfall is unknown. A recorded zero means the whole reservation is still needed. "
 )
 instructions = (
     "Use what_should_i_do_next for a first move with the player's time and priorities. "

@@ -72,6 +72,20 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_
     return result
 
 
+def reserve_checks(records: list[dict], requested: dict[str, int] | None) -> dict:
+    """Compare explicit holds with usable counts. An absent count leaves the shortfall unknown."""
+    counts = {row["item_id"]: row["quantity"] for row in records}
+    checks = {}
+    for item, amount in (requested or {}).items():
+        if not amount:
+            continue
+        if item not in counts:
+            checks[item] = {"requested": amount}
+        elif counts[item] < amount:
+            checks[item] = {"requested": amount, "counted": counts[item], "shortfall": amount - counts[item]}
+    return checks
+
+
 def available_counts(records: list[dict], set_aside: dict[str, int] | None) -> dict[str, int]:
     """Keep counted zeroes distinct from uncounted stacks after reserving gifts."""
     reserved = set_aside or {}
@@ -132,6 +146,8 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
     comparison = compare_stock(slots, counts, batch_size=batch_size)
     if set_aside:
         comparison["set_aside"] = {key: value for key, value in set_aside.items() if key in relevant}
+        if checks := reserve_checks(selected, comparison["set_aside"]):
+            comparison["reserve_checks"] = checks
     if future_counts:
         comparison["future_counts"] = future_counts
     if reports:

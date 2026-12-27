@@ -26,7 +26,7 @@ public enum SproutVoice {
     public static func gameplayInstructions(in catalogue: LocalPlanetSession.Catalogue) -> String {
         let guidance = [
             ("plan_play_session", "For a general first move, use plan_play_session with the player's available minutes. Use their priorities when choosing from the saved plan. Use the relevant personal tool as well when the player names a specific activity or deadline."),
-            ("get_crop_bag", "Carry the player's reservations and confirmed game server through this visit, using the latest correction. Check dated counts with get_crop_bag. For a combined plan, account for each proposed use once before promising the rest."),
+            ("get_crop_bag", "Carry the player's reservations and confirmed game server through this visit, using the latest correction. Check dated counts with get_crop_bag. Explain any shortfall or missing count for a reservation. For a combined plan, account for each proposed use once before promising the rest."),
             ("lookup_crop_grade", "Use lookup_crop_grade to match a crop and grade to its catalogue ID for ingredients and its market ID for sales. Ask if ambiguous."),
             ("plan_bag_sale", "For surplus from the saved bag, use plan_bag_sale. Pass keep as minimum totals by market ID, including packed units."),
             ("plan_cooking_progress", "For Chef Level, Banquets, proficiency limits or the next dish from this bag, use plan_cooking_progress. Pass reserved ingredients in set_aside by catalogue ID. Use the confirmed server or reported reset in clock, or a confirmed game_day. For more dishes reuse the same inputs and returned offset and previous_game_day_start if given. Start over when the plan changes."),
