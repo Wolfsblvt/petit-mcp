@@ -1741,6 +1741,7 @@ def application(settings: CommunitySettings, keys=None):
                                     previous_game_day_start: AwareDatetime | None = None) -> dict[str, Any]:
         """Plan milestones with saved reports, dated bags and learned recipes. Use either a confirmed game_day label or
         the game server or reported reset in clock. Reserve rare ingredients by ID. Confirm counts, grades and unlocks.
+        If daily_limit_check is present, clarify the conflicting reports before cooking that dish.
         For more candidates, copy the returned next_page fields into the same plan inputs. With a clock, keep
         previous_game_day_start from that page so a new game day starts from the top of its own ranking."""
         player = player_subject()

@@ -1074,6 +1074,7 @@ async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name |
     Give the confirmed game server or reported reset in clock to apply counters by capture time, or pass a confirmed game_day label.
     Reserve rare or promised ingredients by ID.
     Each alternative rotation shares a single budget. Recheck grades, counts, unlocks and current proficiency before cooking.
+    If daily_limit_check is present, clarify the conflicting reports before cooking that dish.
     For more candidates, copy the returned next_page fields into the same plan inputs. With a clock, keep
     previous_game_day_start from that page so a new game day starts from the top of its own ranking."""
     book = journal()

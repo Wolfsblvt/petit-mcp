@@ -94,20 +94,32 @@ struct CookingReadings {
         return tier.date >= percent.date ? tier.value : inferred
     }
 
-    func dailyCapacity(_ id: String) -> (capped: Bool, remaining: Int?) {
-        let cap = fact(true) { $0.dishes?[id]?.dailyCapReached }
-        let remaining = fact(true) { $0.dishes?[id]?.remainingToday }
-        let cooked = fact(true) { $0.dishes?[id]?.cookedToday }
-        let capped: Bool
-        if let cap, let remaining, cap.date != remaining.date {
-            capped = cap.date > remaining.date ? cap.value == true : remaining.value == 0
-        } else {
-            capped = cap?.value == true || remaining?.value == 0
+    enum DailyLimit {
+        case today(Int?), capped, conflicting([String])
+
+        var canTry: Bool {
+            if case .today = self { return true }
+            return false
         }
-        guard !capped, let remaining,
-              cooked.map({ $0.date > remaining.date }) != true,
-              cap.map({ $0.date > remaining.date }) != true else { return (capped, nil) }
-        return (false, remaining.value)
+    }
+
+    /// An absent limit permits a trial. Contradictory reports at the latest capture require a check first.
+    func dailyLimit(_ id: String) -> DailyLimit {
+        let flag = fact(true) { $0.dishes?[id]?.dailyCapReached }
+        let count = fact(true) { $0.dishes?[id]?.remainingToday }
+        let latest = max(flag?.date ?? .distantPast, count?.date ?? .distantPast)
+        let cap = flag?.date == latest ? flag : nil
+        let remaining = count?.date == latest ? count : nil
+        let flagsDisagree = cap.map { $0.value == nil } == true || remaining.map { $0.value == nil } == true
+        let readingsDisagree = cap != nil && remaining != nil && cap?.value != (remaining?.value == 0)
+        if flagsDisagree || readingsDisagree {
+            return .conflicting(Set((cap?.IDs ?? []) + (remaining?.IDs ?? [])).sorted())
+        }
+        if cap?.value == true || remaining?.value == 0 { return .capped }
+        guard let remaining, fact(true, { $0.dishes?[id]?.cookedToday }).map({ $0.date > remaining.date }) != true else {
+            return .today(nil)
+        }
+        return .today(remaining.value)
     }
 
     var summary: [String] {
@@ -229,7 +241,7 @@ extension RecipeGuide {
             return unique.sorted { a, b in
                 func rank(_ dish: DishGuide.Dish) -> (Int, Int, Int, Double, String) {
                     let percent = readings.fact { $0.dishes?[dish.id]?.proficiencyPercent }?.value ?? 0
-                    let later = needsCookwareCheck(dish.cookware) || readings.dailyCapacity(dish.id).capped ||
+                    let later = needsCookwareCheck(dish.cookware) || !readings.dailyLimit(dish.id).canTry ||
                         (proficiency && qualifying.contains(dish.id))
                     return (later ? 1 : 0, dish.cookingCategory == "Simple" ? 0 : 1, proficiency ? -percent : (dish.level ?? Int.max),
                             dish.listedMinSellPrice ?? .infinity, dish.id)
@@ -251,18 +263,21 @@ extension RecipeGuide {
                 lines.append("\(name): exact recipe details unavailable. Check \(dish.conditions).")
                 continue
             }
-            let capacity = readings.dailyCapacity(dish.id)
+            let limit = readings.dailyLimit(dish.id)
             let station = detail.station ?? dish.cookware
             let next: CookingCandidate.Next
+            let remaining: Int?
+            if case .today(let count) = limit { remaining = count } else { remaining = nil }
             if needsCookwareCheck(station) { next = .unlock }
+            else if case .conflicting = limit { next = .checkLimit }
             else if known && qualifying.contains(dish.id) { next = .optional }
-            else if capacity.capped { next = .reset }
+            else if case .capped = limit { next = .reset }
             else if !known && (level == nil || dish.level == nil || detail.sourceType != "chef" ||
                                plan.recipeBookEntries.contains { $0.recipeID == dish.id && $0.mark == .locked }) { next = .unlock }
             else { next = .today }
             let saved = SavedRecipe(detail)
             let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)
-            let candidate = CookingCandidate(recipe: saved, known: known, next: next, remaining: known ? capacity.remaining : nil,
+            let candidate = CookingCandidate(recipe: saved, known: known, next: next, remaining: known ? remaining : nil,
                                              covered: packing.covered)
             candidates.append(candidate)
             lines.append("\(name) [\(dish.id)] · \(candidate.label) · \(dish.conditions)" +
@@ -270,8 +285,11 @@ extension RecipeGuide {
             if let station, let evidence = cookware[station.lowercased()] {
                 lines.append("  " + evidence.line("Cookware · \(station)"))
             }
+            if case .conflicting(let ids) = limit {
+                lines.append("  Check the dish in game before cooking. Reports disagree: " + ids.joined(separator: ", "))
+            }
             if known, next == .today {
-                if let remaining = capacity.remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }
+                if let remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }
                 else { lines.append("  Today's remaining proficiency capacity is unknown. Check after each cook.") }
             }
             if next == .today, packing.canLookUpStops { lines.append("  " + packing.nextAction) }
@@ -332,7 +350,7 @@ extension RecipeGuide {
 }
 
 private struct CookingCandidate {
-    enum Next { case today, reset, unlock, optional }
+    enum Next { case today, reset, unlock, checkLimit, optional }
     let recipe: SavedRecipe
     let known: Bool
     let next: Next
@@ -350,6 +368,7 @@ private struct CookingCandidate {
         switch next {
         case .today: known ? "raise proficiency today" : "discovery candidate today"
         case .reset: "wait for the in-game reset before progressing this dish"
+        case .checkLimit: "check today's conflicting limit reports"
         case .unlock: "check the unlock or cookware first"
         case .optional: "already observed at Tier 3 or higher"
         }

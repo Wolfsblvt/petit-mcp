@@ -100,6 +100,51 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             await record("two-left", 10, remaining_today=2)
             self.assertEqual(await tea_plan(), 2)
 
+    async def test_disagreeing_daily_reports_only_pause_the_affected_dish(self):
+        async def record(report_id, minute, **dish):
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                **ROLE, "report_id": report_id, "source": "screenshot", "observed_at": f"2026-03-01T10:{minute:02}:00Z",
+                "game_day": "day-one", "chef_level": 6, "dishes": {"recipe.2": dish},
+            }})
+
+        async def plan(day="day-one"):
+            _, answer = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "game_day": day})
+            tea = next(row for row in answer["candidates"] if row["recipe_id"] == "recipe.2")
+            rotations = [{row["recipe_id"]: row["crafts"] for row in choice["actions"]}
+                         for choice in answer["rotations"].values()]
+            return tea, rotations
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**ROLE, "recipe_id": "recipe.2", "name": "Sample Tea", "mark": "learned", "observed_at": STAMP}
+            ]})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 12}, "observed_at": STAMP})
+            await record("capped", 0, daily_cap_reached=True)
+            await record("open", 0, daily_cap_reached=False)
+            flags = await plan()
+            await record("two-left", 5, remaining_today=2)
+            await record("none-left", 5, remaining_today=0)
+            counts = await plan()
+            await record("capped-again", 10, daily_cap_reached=True)
+            await record("one-left", 10, remaining_today=1)
+            mixed = await plan()
+            await record("newer", 15, remaining_today=2)
+            restored = await plan()
+            tomorrow = await plan("day-two")
+
+        for (tea, rotations), ids in [(flags, {"capped", "open"}), (counts, {"two-left", "none-left"}),
+                                      (mixed, {"capped-again", "one-left"})]:
+            self.assertEqual(tea["when"], "check_daily_limit")
+            self.assertEqual(set(tea["daily_limit_check"]["report_ids"]), ids)
+            self.assertIsNone(tea["remaining_proficiency_cooks"])
+            for rotation in rotations:
+                self.assertNotIn("recipe.2", rotation)
+                self.assertIn("recipe.1", rotation)
+        self.assertEqual(restored[0]["when"], "today_check")
+        self.assertEqual(restored[1][0]["recipe.2"], 2)
+        self.assertEqual(tomorrow[1][0]["recipe.2"], 1)
+
     async def test_cookware_progress_uses_newer_reports_for_the_same_appliance(self):
         async def record(report_id, minute, **facts):
             await server.mcp.call_tool("record_cooking_report", {"report": {
@@ -312,6 +357,16 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(congee["named_in_memo"])
                         self.assertIsNone(tea["recipe"]["order_reward_comparison"]["listed_raw_sell_value"])
                         self.assertEqual(congee["recipe"]["order_reward_comparison"]["listed_raw_sell_value"], 12)
+                        await call("record_cooking_report", {"report": {
+                            **ROLE, "report_id": "second", "observed_at": STAMP, "game_day": "day-one",
+                            "dishes": {"recipe.2": {"daily_cap_reached": True}},
+                        }})
+                        conflict = await call("plan_cooking_progress", {**ROLE, "game_day": "day-one"})
+                        tea = next(row for row in conflict["candidates"] if row["recipe_id"] == "recipe.2")
+                        self.assertEqual(tea["daily_limit_check"]["report_ids"], ["first", "second"])
+                        for rotation in conflict["rotations"].values():
+                            self.assertEqual([row["recipe_id"] for row in rotation["actions"]], ["recipe.3"])
+                        await call("forget_cooking_report", {**ROLE, "report_id": "second"})
                         await call("record_bag_counts", {
                             **ROLE, "counts": {"forage.1": 7}, "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
                         waiting = await call("plan_cooking_progress", {**ROLE, "game_day": "day-one"})

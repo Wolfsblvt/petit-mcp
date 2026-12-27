@@ -22,6 +22,8 @@ For new ideas, **Check the menu** compares five public dishes at a time. Enter a
 
 Open **Plan Chef progress** from the planet’s Recipe guide or after saving [cooking progress from a screenshot](README.md#keep-track-of-learned-recipes). Pick a Chef Level and choose which ingredients to keep. Choose your game server or enter the next reset shown in game to use the Cookbook’s capture times. With an unknown server, you can still choose a confirmed saved game day label. The plan compares two ways to use the same bag, one for proficiency and one for discoveries. Check which dishes need the next reset, a cookware unlock, or a fresh count.
 
+If two readings from the same time disagree about a dish’s daily limit, check that dish in game. Both rotations leave it out and show the report IDs. A newer reading of the limit or a new game day lets you plan again.
+
 **More recipes** checks another group against the same pantry. If your server has reset, the guide starts with the first group for the new game day. If a reset you entered has passed, enter the next one shown in game or choose your game server.
 
 If a reported gift or finished goal may have used an ingredient the plan needs, it names the stack to recheck. Save a fresh count to include that stack in the rotations again.

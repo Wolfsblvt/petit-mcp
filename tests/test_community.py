@@ -108,6 +108,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             patch("petit_mcp.cooking_progress.datetime", wraps=datetime) as planner_time:
                         planner_time.now.return_value = early
                         before = await answer("plan_cooking_progress", {**role, "clock": clock})
+                        await answer("record_cooking_report", {"report": {**role, "report_id": "remaining",
+                            "observed_at": early.isoformat(), "dishes": {"recipe.1": {"remaining_today": 2}}}})
+                        conflict = await answer("plan_cooking_progress", {**role, "clock": clock})
                         planner_time.now.return_value = reset
                         after = await answer("plan_cooking_progress", {**role, "clock": clock})
                         await answer("record_bag_counts", {
@@ -129,6 +132,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(preview["stock_comparison"]["records_used"][0]["source"], "this_check")
         self.assertNotIn("future_counts", preview["stock_comparison"])
         self.assertTrue(before["repeat_xp_cap_reached"])
+        soup = next(row for row in conflict["candidates"] if row["recipe_id"] == "recipe.1")
+        self.assertEqual(soup["daily_limit_check"]["report_ids"], ["pre-reset", "remaining"])
+        for rotation in conflict["rotations"].values():
+            self.assertNotIn("recipe.1", [row["recipe_id"] for row in rotation["actions"]])
         self.assertEqual([row["recipe_id"] for row in before["later_reset"]], ["recipe.1"])
         self.assertIsNone(after["repeat_xp_cap_reached"])
         self.assertEqual(after["later_reset"], [])

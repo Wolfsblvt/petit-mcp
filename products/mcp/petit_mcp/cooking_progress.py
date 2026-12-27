@@ -109,7 +109,8 @@ def _observe(facts: dict, field: str, reading, stamp: dict) -> None:
     prior = facts.get(field)
     if prior and datetime.fromisoformat(prior["observed_at"]) == datetime.fromisoformat(stamp["observed_at"]):
         if prior.get("value") != reading:
-            facts[field] = {"value": None, **stamp, "conflicting_reports": [prior["report_id"], stamp["report_id"]]}
+            reports = prior.get("conflicting_reports", [prior["report_id"]])
+            facts[field] = {"value": None, **stamp, "conflicting_reports": [*reports, stamp["report_id"]]}
         return
     facts[field] = {"value": reading, **stamp}
 
@@ -203,16 +204,18 @@ def _scaled(requirements: list[dict], amount: int) -> list[dict]:
     return [{**slot, "quantity": slot["quantity"] * amount} for slot in requirements]
 
 
-def _cap_reached(dish: dict) -> bool:
-    cap, remaining = dish.get("daily_cap_reached"), dish.get("remaining_today")
-    if cap and remaining:
-        cap_at = datetime.fromisoformat(cap["observed_at"])
-        remaining_at = datetime.fromisoformat(remaining["observed_at"])
-        if cap_at > remaining_at:
-            return cap["value"] is True
-        if remaining_at > cap_at:
-            return remaining["value"] == 0
-    return value(dish, "daily_cap_reached") is True or value(dish, "remaining_today") == 0
+def _daily_limit(dish: dict) -> tuple[str, list[str]]:
+    """Use the latest cap evidence. Simultaneous contradictions need a check before a trial."""
+    readings = [(key, dish[key]) for key in ("daily_cap_reached", "remaining_today") if key in dish]
+    if not readings:
+        return "today_check", []
+    latest = max(datetime.fromisoformat(row["observed_at"]) for _, row in readings)
+    current = [(key, row) for key, row in readings if datetime.fromisoformat(row["observed_at"]) == latest]
+    capped = {row["value"] is True if key == "daily_cap_reached" else row["value"] == 0 for key, row in current}
+    if len(capped) > 1 or any(row["value"] is None for _, row in current):
+        ids = {report for _, row in current for report in row.get("conflicting_reports", [row["report_id"]])}
+        return "check_daily_limit", sorted(ids)
+    return ("later_reset" if True in capped else "today_check"), []
 
 
 def _remaining_proficiency_cooks(dish: dict) -> int | None:
@@ -284,7 +287,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
              for field in ("chef_xp", "chef_xp_target")):
         output["xp_check"] = "XP was observed before the latest level report. Confirm the current bar and target before estimating progress."
     # Cheap Simple dishes and reported near-threshold dishes are useful even before the next gate opens.
-    priority = {key: 2 if key in qualified else 1 if _cap_reached(dishes.get(key, {}))
+    limits = {key: _daily_limit(dish) for key, dish in dishes.items()}
+    priority = {key: 2 if key in qualified else 1 if key in limits and limits[key][0] != "today_check"
                 else -int(value(dishes.get(key, {}), "proficiency_percent") or 0)
                 for key in learned}
     counts = available_counts(records, set_aside)
@@ -310,7 +314,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         key = candidate["recipe_id"]
         known = key in learned
         dish = dishes.get(key, {})
-        capped = _cap_reached(dish)
+        when, conflicting_ids = limits.get(key, ("today_check", []))
         unknown_unlock = not known and (candidate.get("chef_level") is None or level is None
                                         or candidate["journal_state"] in {"locked", "conflicting"})
         detail = await recipes.plan_dish_card(key, candidate.get("slug"), language)
@@ -318,9 +322,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         cookware = view["cookware"].get(catalogue.name_key(station))
         blocked = cookware is not None and cookware["value"] != "available"
         requirements = detail.get("requirements", [])
-        when = "later_reset" if capped else "today_check"
         action = "discover" if not known else "raise_proficiency" if key not in qualified else "cook_for_other_goals"
-        if action == "cook_for_other_goals":
+        if action == "cook_for_other_goals" and not conflicting_ids:
             when = "optional"
         source = detail.get("recipe_source")
         if (blocked or detail.get("status") != "ok" or unknown_unlock
@@ -332,9 +335,13 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                            "detail_status": detail.get("status", "unavailable"),
                            **({"detail_action": detail["action"]} if detail.get("action") else {}),
                            "blocked_cookware": blocked, "cookware_evidence": cookware,
-                           "remaining_proficiency_cooks": _remaining_proficiency_cooks(dish) if known and not capped else None,
-                           "daily_cap_unknown": value(dish, "daily_cap_reached") is None
-                           and value(dish, "remaining_today") is None})
+                           "remaining_proficiency_cooks": _remaining_proficiency_cooks(dish) if known and when == "today_check" else None,
+                           "daily_cap_unknown": bool(conflicting_ids) or ("daily_cap_reached" not in dish and "remaining_today" not in dish)})
+        if conflicting_ids:
+            candidates[-1]["daily_limit_check"] = {
+                "report_ids": conflicting_ids,
+                "action": "Reports disagree about today's limit. Check the dish in game before cooking it.",
+            }
     named_items = {item["id"]: item.get("name") for row in candidates for slot in row["requirements"] for item in slot["alternatives"]}
     recount = []
     if gift_reports:
