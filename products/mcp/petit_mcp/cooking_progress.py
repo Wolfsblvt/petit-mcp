@@ -11,7 +11,7 @@ from . import catalogue, gathering, harvest, ingredient_groups, memos, recipe_bo
 from .before_reset import ClockReport, VisitClock
 from .collection import Name
 from .ingredients import (BagSource, ItemCount, PlanetRole, available_counts, bag_counts_at, check_observation_time,
-                          compare_stock, largest_batch, plan_from_records, reserve_checks)
+                          compare_stock, largest_batch, observation_time, plan_from_records, reserve_checks)
 
 ReportId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 Percent = Annotated[int, Field(ge=0, le=100, strict=True)]
@@ -40,7 +40,7 @@ class CookingReport(PlanetRole):
 
     model_config = ConfigDict(extra="forbid")
     report_id: ReportId
-    observed_at: AwareDatetime
+    observed_at: AwareDatetime | None = Field(None, description="Omit for progress the player reports now. A screenshot needs its capture time.")
     source: BagSource = "player_report"
     chef_level: recipes.ChefLevel | None = None
     chef_xp: ItemCount | None = None
@@ -59,6 +59,7 @@ class CookingReport(PlanetRole):
 
     @model_validator(mode="after")
     def valid_observation_time(self):
+        self.observed_at = observation_time(self.source, self.observed_at)
         check_observation_time(self.observed_at)
         return self
 
@@ -506,6 +507,14 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     return output
 
 
+def _word_coverage(clue: str, name: str) -> float:
+    """Share of a dish name's words found in the clue in any order. "fruit milk with wheat" covers Fruity Wheat Milk."""
+    clues, words = re.findall(r"\w+", clue), re.findall(r"\w+", name)
+    found = sum(len(word) >= 3 and any(word == part or min(len(word), len(part)) >= 4 and
+                                       (word.startswith(part) or part.startswith(word)) for part in clues) for word in words)
+    return found / len(words) if found >= 2 else 0
+
+
 async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: str, states: dict,
                      records: list[dict], language: str, set_aside: dict | None, gift_reports=None,
                      ingredient_clue: str | None = None, order_reward_dough: int | None = None, *,
@@ -531,7 +540,7 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         output = item.get("output")
         if not (exact or named_in_memo) and isinstance(output, dict) and output.get("kind") == "furniture":
             continue
-        score = max(SequenceMatcher(None, clue, alias).ratio() for alias in aliases)
+        score = max(max(SequenceMatcher(None, clue, alias).ratio(), _word_coverage(clue, alias)) for alias in aliases)
         if exact or named_in_memo or any(clue in alias for alias in aliases) or score >= 0.55:
             choices.append((exact, named_in_memo, score, item))
     choices.sort(key=lambda hit: hit[:3], reverse=True)

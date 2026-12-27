@@ -274,6 +274,8 @@ final class CookingTests: XCTestCase {
             #"{"dish_clue":"Oat Broth","ingredient_grade":"stellar"}"#)
         let memo = try await tools.perform("resolve_quest_dish", argumentsJSON:
             #"{"dish_clue":"Oat Brot","memo_query":"Dinner Bell","ingredient_grade":"stellar"}"#)
+        let described = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"a dream broth with oat"}"#)
         await local.close()
         let directGuide = try await guide.questDish("Oat Brot", memoQuery: nil, ingredientClue: "Grain",
                                                     ingredientGrade: "Stellar", reward: 12,
@@ -294,6 +296,7 @@ final class CookingTests: XCTestCase {
             XCTAssertTrue(report.contains("Raw sell value stays unknown"), report)
         }
         XCTAssertEqual(graded, directGuide)
+        XCTAssertTrue(described.contains("Dreamy Oat Broth [recipe.103] · possible name match"), described)
         XCTAssertFalse(differentSlots.contains("Ingredient clue matches:"), differentSlots)
         XCTAssertTrue(try firstDish(in: exact).contains("Oat Broth [recipe.101] · exact catalogue name"), exact)
         XCTAssertTrue(try firstDish(in: memo).contains("Oat Broth [recipe.101] · possible name match, named in a matching Memo"), memo)

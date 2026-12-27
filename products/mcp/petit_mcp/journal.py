@@ -73,6 +73,9 @@ class Journal:
                         DELETE FROM goal_stories WHERE id=OLD.id;
                     END;
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS told_planets (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, name TEXT, told_at TEXT NOT NULL, PRIMARY KEY(uid,server)
+                    );
                     CREATE TABLE IF NOT EXISTS saved_task_boards (scope TEXT PRIMARY KEY, payload TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
                         observed_at TEXT NOT NULL, checked_in INTEGER NOT NULL, days_claimed INTEGER NOT NULL);
@@ -164,19 +167,20 @@ class Journal:
                         recorded_at TEXT NOT NULL, happened_at TEXT, title TEXT NOT NULL,
                         player_text TEXT NOT NULL, agent_note TEXT NOT NULL,
                         image BLOB, image_format TEXT, image_sha256 TEXT,
-                        correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL, undo_id TEXT,
+                        correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL, undo_id TEXT, place TEXT,
                         PRIMARY KEY(scope,id)
                     );
                     CREATE TABLE IF NOT EXISTS journal_taken_back (
                         scope TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(scope,id)
                     );
                 """)
-                # Existing pages predate save receipts. They remain readable and explicitly forgettable.
-                if "undo_id" not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
-                    db.execute("BEGIN IMMEDIATE")
-                    if "undo_id" not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
-                        db.execute("ALTER TABLE journal_pages ADD COLUMN undo_id TEXT")
-                    db.commit()
+                # Existing pages predate save receipts and places. They remain readable and explicitly forgettable.
+                for column in ("undo_id", "place"):
+                    if column not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
+                        db.execute("BEGIN IMMEDIATE")
+                        if column not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
+                            db.execute(f"ALTER TABLE journal_pages ADD COLUMN {column} TEXT")
+                        db.commit()
                 yield db
         finally:
             db.close()
@@ -748,8 +752,30 @@ class Journal:
                 UNION SELECT uid,server FROM crop_field_reports
                 UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
+                UNION SELECT substr(scope,instr(scope,'/')+1),substr(scope,1,instr(scope,'/')-1) FROM (
+                    SELECT scope FROM saved_task_boards UNION SELECT scope FROM journal_pages WHERE recall=1)
+                    WHERE instr(scope,'/')>0
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups
+                UNION SELECT uid,server FROM told_planets
                 ORDER BY uid,server""")]
+
+    def tell_planet(self, uid: str, server: str, name: str | None) -> dict:
+        """Remember a planet the player named. Telling it again corrects the name."""
+        with self.open() as db:
+            existed = db.execute("SELECT 1 FROM told_planets WHERE uid=? AND server=?", (uid, server)).fetchone()
+            db.execute("""INSERT INTO told_planets VALUES (?,?,?,?) ON CONFLICT(uid,server)
+                DO UPDATE SET name=excluded.name""", (uid, server, name, datetime.now(UTC).isoformat()))
+        return {"status": "updated" if existed else "remembered"}
+
+    def told_planets(self) -> list[dict]:
+        with self.open() as db:
+            return [dict(row) for row in db.execute("SELECT uid,server,name FROM told_planets ORDER BY uid,server")]
+
+    def forget_told_planet(self, uid: str, server: str) -> dict:
+        """Forget only the player's naming. Counts and readings for the planet stay until removed separately."""
+        with self.open() as db:
+            removed = db.execute("DELETE FROM told_planets WHERE uid=? AND server=?", (uid, server)).rowcount
+        return {"uid": uid, "server": server, "removed": bool(removed)}
 
     def remember(self, snap: dict):
         role = snap["role"]

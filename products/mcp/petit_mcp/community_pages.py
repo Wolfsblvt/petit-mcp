@@ -21,7 +21,7 @@ CREATE_PAGES = """CREATE TABLE IF NOT EXISTS petit_journal_pages (
     request_hash text NOT NULL, recorded_at timestamptz NOT NULL, happened_at timestamptz,
     title text NOT NULL, player_text text NOT NULL, agent_note text NOT NULL,
     image bytea, image_format text, image_sha256 text, correction text, corrected_at timestamptz, undo_id text,
-    recall boolean NOT NULL DEFAULT true,
+    recall boolean NOT NULL DEFAULT true, place text,
     PRIMARY KEY (issuer,player,scope,entry_id))"""
 
 CREATE_TAKEN_BACK = """CREATE TABLE IF NOT EXISTS petit_journal_taken_back (
@@ -46,7 +46,7 @@ async def is_taken_back(conn, key) -> bool:
         WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
     return bool(await result.fetchone())
 
-COLUMNS = """scope,entry_id,recorded_at,happened_at,title,player_text,agent_note,
+COLUMNS = """scope,entry_id,recorded_at,happened_at,title,place,player_text,agent_note,
              image_format,image_sha256,correction,corrected_at,recall"""
 
 
@@ -115,16 +115,18 @@ def register(app: FastMCP, journal, player_subject) -> None:
         return journal.settings.issuer, player_subject(write=write)
 
     async def save(player: tuple[str, str], entry_id: UUID, title: str, player_text: str, agent_note: str,
-                   happened_at: datetime | None, image_base64: str | None, planet: PlanetRole | None) -> dict:
+                   happened_at: datetime | None, image_base64: str | None, planet: PlanetRole | None,
+                   place: str | None = None) -> dict:
         if image_base64 and len(image_base64) > 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3):
             raise ValueError("Choose a picture of at most 20 MiB.")
         image, kind, digest = pages.picture(image_base64)
         if image and len(image) > MAX_ATTACHMENT_BYTES:
             raise ValueError("Choose a picture of at most 20 MiB.")
+        place = pages.place_name(place)
         if not (player_text.strip() or agent_note.strip() or image):
             raise ValueError("Include words or an original picture.")
         event = happened_at.isoformat() if happened_at else None
-        fingerprint = pages.fingerprint(title, player_text, agent_note, event, digest)
+        fingerprint = pages.fingerprint(title, player_text, agent_note, event, digest, place)
         key = (*player, pages.scope(planet), str(entry_id))
         undo_id = str(uuid4())
         async with journal.connect() as conn:
@@ -135,9 +137,10 @@ def register(app: FastMCP, journal, player_subject) -> None:
                 return pages.private_receipt(key[2], key[3], "hosted_workspace")
             created = await conn.execute("""INSERT INTO petit_journal_pages
                 (issuer,player,scope,entry_id,request_hash,recorded_at,happened_at,title,player_text,
-                 agent_note,image,image_format,image_sha256,undo_id)
-                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT DO NOTHING""", (*key, fingerprint, happened_at, title, player_text, agent_note, image, kind, digest, undo_id))
+                 agent_note,image,image_format,image_sha256,undo_id,place)
+                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT DO NOTHING""", (*key, fingerprint, happened_at, title, player_text, agent_note, image, kind, digest,
+                                            undo_id, place))
             result = await conn.execute("""SELECT request_hash,recorded_at,player_text,agent_note,correction FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
             row = await result.fetchone()
@@ -145,7 +148,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
                 raise ValueError("This page ID could not be reused. Check the existing page before retrying.")
         return {"status": "saved" if created.rowcount else "already_saved", "scope": pages.scope(planet),
                 "entry_id": str(entry_id), "recorded_at": row["recorded_at"].astimezone(UTC).isoformat(), "happened_at": event,
-                "image_saved": image is not None, "image_sha256": digest, "title": title, "recall": True,
+                "image_saved": image is not None, "image_sha256": digest, "title": title, "place": place, "recall": True,
                 "storage": "hosted_workspace", "player_text": row["player_text"], "agent_note": row["agent_note"],
                 "correction": row["correction"], "undo_id": undo_id if created.rowcount else None}
 
@@ -156,21 +159,24 @@ def register(app: FastMCP, journal, player_subject) -> None:
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                                     happened_at: AwareDatetime | None = None, image_base64: str | None = None,
-                                    planet: PlanetRole | None = None) -> dict[str, Any]:
+                                    planet: PlanetRole | None = None, place: pages.Place | None = None) -> dict[str, Any]:
         """Only on request, save this to the hosted workspace, visible to its authorized readers.
         Tell the player that the page was saved on the workspace server.
         Use a fresh UUID per page, reuse for retries. Separate exact player words from your notes.
         A taken_back result honors Undo. A private result honors withdrawn recall; never bypass it by resaving.
         Use a fresh UUID only on a new explicit keep request.
-        Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file."""
-        return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet)
+        Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file.
+        Use place only for the corner of the planet the player names or the outing they kept a memory of."""
+        return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet,
+                          place)
 
     @app.tool(meta={**pages.KEPT_PAGE_META, "openai/fileParams": ["picture"]},
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
     async def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "",
                                           player_text: str = "", agent_note: str = "",
                                           happened_at: AwareDatetime | None = None,
-                                          planet: PlanetRole | None = None) -> dict[str, Any]:
+                                          planet: PlanetRole | None = None,
+                                          place: pages.Place | None = None) -> dict[str, Any]:
         """When asked to save an attached picture to this hosted workspace, keep the original and both voices.
         Tell the player that the picture was saved on the workspace server.
         Authorized workspace readers can open recallable pages. Reuse the page UUID on retry.
@@ -185,7 +191,7 @@ def register(app: FastMCP, journal, player_subject) -> None:
             if await is_private(conn, key):
                 return pages.private_receipt(key[2], key[3], "hosted_workspace")
         encoded = await asyncio.to_thread(read_attachment, picture)
-        return await save(player, entry_id, title, player_text, agent_note, happened_at, encoded, planet)
+        return await save(player, entry_id, title, player_text, agent_note, happened_at, encoded, planet, place)
 
     @app.tool(annotations=read)
     async def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: UUID | None = None,

@@ -342,11 +342,8 @@ async def cooking_uses(item_id: str, language: str) -> dict:
     if not re.fullmatch(r"(?:crop|forage)\.[0-9]{1,24}", item_id):
         raise ValueError("Choose a public ingredient ID such as forage.30215.")
     langs = "eng" if language == "eng" else f"{language},eng"
-    # Match the player's harvested grade locally against the public crop list.
-    if item_id.startswith("crop."):
-        result = await fetch("/crop", langs=langs)
-    else:
-        result = await fetch("/entities", ids=item_id, langs=langs)
+    # The ingredient can come from a player's bag, so match it locally in the whole public list.
+    result = await fetch(f"/{item_id.split('.')[0]}", langs=langs)
     if result["status"] != "ok":
         return result
     rows = result.pop("data")
@@ -451,6 +448,19 @@ def gift_traits(item: dict, language: str) -> dict[str, str]:
         if isinstance(label, str) and label.casefold() in relevant and isinstance(value, str) and value.strip():
             traits[label.casefold()] = value
     return traits
+
+
+async def held_items(item_ids: set[str], language: str) -> dict:
+    """Find a player's items in the whole public lists, so the source never learns what they hold or have learned."""
+    kinds = sorted({item_id.split(".")[0] for item_id in item_ids if PUBLIC_ITEM.fullmatch(item_id)})
+    items = {}
+    for lookup in await asyncio.gather(*(fetch(f"/{kind}", langs=language) for kind in kinds)):
+        if lookup["status"] != "ok" or not isinstance(lookup.get("data"), list):
+            status = "source_schema_changed" if lookup["status"] == "ok" else lookup["status"]
+            return {**{key: value for key, value in lookup.items() if key != "data"}, "status": status, "source": SOURCE}
+        items.update((row["id"], row) for row in lookup["data"] if isinstance(row, dict) and row.get("id") in item_ids)
+        observed_at = lookup.get("observed_at")
+    return {"status": "ok", "source": SOURCE, "observed_at": observed_at if kinds else None, "items": items}
 
 
 async def describe_items(refs: list[dict], language: str, *, include_gift_traits: bool = False) -> dict:

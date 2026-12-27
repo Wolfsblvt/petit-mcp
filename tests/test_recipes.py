@@ -24,6 +24,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=table)
             if request.url.path == "/v1/entities":
                 return httpx.Response(200, json=entries)
+            if request.url.path == "/v1/forage":
+                return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])
             self.assertIn(request.url.path, ["/v1/recipe/dish-1", "/v1/recipe/dish-2"])
             slug = request.url.path.rsplit("/", 1)[-1]
             card = next(row for row in entries if row["slug"] == slug)
@@ -52,7 +54,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 _, discoveries = await server.mcp.call_tool("plan_dish_discoveries", role)
                 self.assertEqual(len(discoveries["dishes"]), 1)
                 self.assertNotEqual(discoveries["dishes"][0]["recipe_id"], learned_id)
-                scopes.append([request for request in requests if request[0] == "/v1/entities"])
+                scopes.append([request for request in requests if request[0] == "/v1/entities"
+                               and request[1]["ids"].startswith("recipe.")])
         expected = ("/v1/entities", {"ids": "recipe.1,recipe.2", "langs": "eng"})
         self.assertEqual(scopes, [[expected, expected], [expected, expected]])
 
@@ -223,8 +226,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                     "data": {"sections": [{"id": "chef-levels", "rows": rows}]}}
 
         with patch("petit_mcp.catalogue.fetch", side_effect=table):
-            _, answer = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 4})
-            _, missing = await server.mcp.call_tool("plan_chef_progress", {"chef_level": 5})
+            _, answer = await server.mcp.call_tool("get_chef_level_requirements", {"chef_level": 4})
+            _, missing = await server.mcp.call_tool("get_chef_level_requirements", {"chef_level": 5})
         self.assertEqual(answer["next"], {"level": 5, "title": None, "requirement": "Next requirement",
                                           "unlocks": "Next unlock"})
         self.assertEqual(answer["current"]["requirement"], "Current requirement")

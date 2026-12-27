@@ -25,7 +25,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             server.record_bag_counts(**role, counts={"crop.1": 4})
             server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.now(UTC), gift="crop.1")
             server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.fromisoformat("2099-01-01T10:00:00Z"), gift="pantry.2")
-            before = server.list_ingredient_counts(**role)
+            before = server.dated_ingredient_counts(**role)
             args = {**role, "slug": "loaf"}
             observed = datetime.fromisoformat("2026-03-01T10:00:00Z")
             server.record_collection_entry(**{**role, "server": "hill"}, entry_id="recipe.9", name="Loaf",
@@ -45,7 +45,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved["recipe_journal"], {"source": "player collection journal", "state": "discovered",
                              "observed_at": "2026-03-01T10:00:00.000000+00:00"})
             self.assertEqual(saved["stock_comparison"]["status"], "check_unrecorded_counts")
-            self.assertEqual(server.list_ingredient_counts(**role), before)
+            self.assertEqual(server.dated_ingredient_counts(**role), before)
 
     async def test_matching_goals_share_each_stack_and_include_even_nonmatching_recipes(self):
         role = {"uid": "42", "server": "garden"}
@@ -90,7 +90,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                 patch("petit_mcp.recipes.plan", side_effect=fixture) as lookup:
             server.save_goal("one", "Breakfast", crafts={"buns": 2})
             server.record_bag_counts(**role, counts={"crop.1": 8})
-            bag = server.list_ingredient_counts(**role)
+            bag = server.dated_ingredient_counts(**role)
             before = server.list_goals()
             request = {**role, "goal_ids": ["one", "one"], "crafts_by_recipe": {"buns": 2, "pie": 1}}
             trial = await server.plan_crafting_session(**request)
@@ -104,7 +104,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             fits = await server.plan_crafting_session(**request)
             self.assertEqual(fits["stock_comparison"]["status"], "covered_by_recorded_counts")
             self.assertEqual(fits["stock_comparison"]["allocated_counts"], {"crop.1": 8})
-            self.assertEqual(server.list_ingredient_counts(**role), bag)
+            self.assertEqual(server.dated_ingredient_counts(**role), bag)
             server.record_bag_counts(**role, counts={"crop.1": 4})
             request["crafts_by_recipe"] = {"buns": 2}
             short = await server.plan_crafting_session(**request)
@@ -268,7 +268,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(dish["requirements"][0]["stock"]["unfilled"], 1)
             move = next(r for r in short["recommendations"] if r.get("bag_sale_status") == "check_recipe_before_sale")
             self.assertIn("1 × Wheat for buns", move["action"])
-            self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
+            self.assertEqual(server.dated_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
 
     async def test_offer_single_reservation_changes_for_one_dish_shared_across_goals(self):
         def recipe(slug, crafts, language, *, listed=None):
@@ -361,7 +361,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(short["status"], "check_recipe_before_sale")
                 self.assertEqual(short["crafting_plan"]["stock_comparison"]["status"], "need_more_ingredients")
                 sale.assert_not_called()
-            self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 6)
+            self.assertEqual(server.dated_ingredient_counts("42", "one")["counts"][0]["quantity"], 6)
 
     async def test_displayed_names_save_unique_stacks_and_keep_uncertain_counts_out_of_the_journal(self):
         names = [("Unkraut", 0), ("Wildgrass", 0), ("Bambus", 2), ("my nickname", 7),
@@ -378,9 +378,9 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["journal"]["recorded"], ["forage.1"])
             self.assertEqual({row["reason"] for row in result["unresolved"]},
                              {"ambiguous", "no_exact_match", "conflicting_quantities"})
-            saved, = server.list_ingredient_counts("42", "one")["counts"]
+            saved, = server.dated_ingredient_counts("42", "one")["counts"]
             self.assertEqual((saved["quantity"], saved["source"]), (0, "screenshot"))
-            self.assertEqual(server.list_ingredient_counts("42", "two")["counts"], [])
+            self.assertEqual(server.dated_ingredient_counts("42", "two")["counts"], [])
 
     async def test_reference_failure_preserves_bag_and_capture_time_is_checked_before_lookup(self):
         readings = [bag_names.StackReading(name="Wildgrass", quantity=1)]
@@ -407,12 +407,12 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(replay["same_time_counts_preserved"], ["fruit.1", "fruit.2"])
             older = server.record_bag_counts(*role, {"fruit.1": 1}, first.replace(day=1), "screenshot")
             self.assertEqual(older["newer_counts_preserved"], ["fruit.1"])
-            saved = server.list_ingredient_counts(*role)["counts"]
+            saved = server.dated_ingredient_counts(*role)["counts"]
             self.assertEqual([(r["quantity"], r["source"]) for r in saved], [(3, "player_report"), (0, "screenshot")])
             # The shipped Windows reader writes directly to the original five-column table.
             with Journal(Path(temp) / "companion.sqlite3").open() as db:
                 db.execute("UPDATE ingredient_counts SET quantity=7 WHERE item_id='fruit.2'")
-            self.assertEqual(server.list_ingredient_counts(*role)["counts"][1]["source"], "player_report")
+            self.assertEqual(server.dated_ingredient_counts(*role)["counts"][1]["source"], "player_report")
 
     def test_exact_bag_check_reports_missing_items_zero_and_later_gifts(self):
         role = {"uid": "42", "server": "garden"}
@@ -423,7 +423,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                                      observed_at=count_at, source="screenshot")
             server.record_neighbor_visit(**role, name="Orchard friend", visited_at=gift_at, gift="fruit.1")
             server.record_neighbor_visit(uid="42", server="hill", name="Orchard friend", visited_at=gift_at, gift="fruit.3")
-            checked = server.list_ingredient_counts(**role, item_ids=["fruit.1", "fruit.2", "fruit.4"])
+            checked = server.dated_ingredient_counts(**role, item_ids=["fruit.1", "fruit.2", "fruit.4"])
             self.assertEqual(checked["role"], role)
             self.assertEqual(checked["unrecorded_item_ids"], ["fruit.4"])
             fruit, zero = checked["counts"]
@@ -431,7 +431,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(datetime.fromisoformat(fruit["recount"]["gifted_at"]), gift_at)
             self.assertEqual((zero["item_id"], zero["quantity"]), ("fruit.2", 0))
             self.assertNotIn("recount", zero)
-            full = server.list_ingredient_counts(**role)
+            full = server.dated_ingredient_counts(**role)
             self.assertNotIn("unrecorded_item_ids", full)
             self.assertNotIn("recount", full["counts"][-1])
 
@@ -498,7 +498,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             rows = [recipe["requirements"][0]["stock"] for recipe in answer["recipes"]]
             self.assertEqual(sum(row["unfilled"] for row in rows), 1)
             self.assertEqual(sum(row["use"].get("fruit.red", 0) for row in rows), 2)
-            self.assertEqual([r["quantity"] for r in server.list_ingredient_counts("42", "one")["counts"]], [1, 2])
+            self.assertEqual([r["quantity"] for r in server.dated_ingredient_counts("42", "one")["counts"]], [1, 2])
 
     async def test_try_one_smaller_batch_and_keep_the_rest_of_the_picnic(self):
         from petit_mcp.play import crafting_lines
@@ -619,7 +619,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(receipt["recorded"], ["crop.1"])
             self.assertEqual(receipt["newer_counts_preserved"], ["wood.1"])
             self.assertEqual(server.record_bag_counts("42", "one", batch, stamp.replace(day=3)), receipt)
-            self.assertEqual({row["item_id"]: row["quantity"] for row in server.list_ingredient_counts("42", "one")["counts"]},
+            self.assertEqual({row["item_id"]: row["quantity"] for row in server.dated_ingredient_counts("42", "one")["counts"]},
                              {"wood.1": 2, "shell.1": 17, "crop.1": 0})
             recipe = {"status": "ok", "requirements": [slot("Wood", 5, "wood.1")]}
             with patch("petit_mcp.recipes.plan", return_value=recipe):
