@@ -369,13 +369,14 @@ struct CropFieldPlanView: View {
                 let grade: FarmingGuide.Grade = draft.target == .dreamcrown ? .dreamcrown : .radiantCrown
                 let care = sampleGuide?.plan(grade: grade, skill: field.farmingSkill, watered: field.wateredThisStage,
                                              pests: field.pestsPresent, crop: crop)
-                let lines = ["\(crop) · \(draft.target.label)"] + field.report(layout)
+                let skillStatus = care?.skillStatus ?? .unknown
+                let lines = ["\(crop) · \(draft.target.label)"] + field.report(layout, skillStatus: skillStatus)
                     + (care.map { $0.target + $0.care } ?? [])
-                next = FieldResult(layout: layout, lines: lines)
+                next = FieldResult(layout: layout, skillStatus: skillStatus, lines: lines)
             } else {
                 let advice = try await CropBreedingAdvice.preview(crop: crop, target: draft.target, field: field,
                                                                 includeUnreportedTiles: draft.sparse)
-                next = FieldResult(layout: advice.layout, lines: advice.lines)
+                next = FieldResult(layout: advice.layout, skillStatus: advice.skillStatus, lines: advice.lines)
             }
             guard !Task.isCancelled, request == id else { return }
             result = next
@@ -476,13 +477,14 @@ struct CropFieldPlanView: View {
         let lines: [String]
         var actions: [Position: [String]] = [:]
 
-        init(layout: CropFieldReport.Plan, lines: [String]) {
+        init(layout: CropFieldReport.Plan, skillStatus: FarmingGuide.SkillStatus, lines: [String]) {
             self.lines = lines
+            let ready = layout.canPlant(with: skillStatus)
             for parent in layout.parents { actions[parent.tile, default: []].append("Protect") }
             for candidate in layout.candidates {
                 let action: String
                 switch candidate.action {
-                case .sow: action = "Sow if you have seeds"
+                case .sow: action = ready ? "Sow if you have seeds" : "Possible sowing plot"
                 case .keepGrowing: action = "Keep growing"
                 case .harvestThenCheck: action = "Harvest and check"
                 }
@@ -492,7 +494,6 @@ struct CropFieldPlanView: View {
             for tile in layout.harvests where actions[tile] == nil { actions[tile] = ["Harvest"] }
             for tile in layout.crowns { actions[tile, default: []].append("Keep Crown") }
             if let replanting = layout.replanting {
-                let ready = layout.hasReportedSeedsForSowing
                 for move in replanting.moves {
                     if let origin = move.fromTile, ready { actions[origin] = ["Move whole plant"] }
                     actions[move.parent.tile, default: []].append(ready ? "Move parent here" : "Possible parent position")

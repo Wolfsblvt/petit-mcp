@@ -171,13 +171,9 @@ async def plan(crop: str, report: FieldReport | SavedField, target_grade: CrownG
     crowns = [{"tile": position, "grade": grade} for position, grade in sorted(ripe.items())
               if grade in {"dreamcrown", "radiant_crown"}]
     stock = report.seeds_on_hand
+    step = _next_step(opportunities, replanting, check_tiles, parents, report, guide["target"]["skill_status"])
     if replanting is not None:
-        if stock is None:
-            replanting["move_after"] = "Check how many seeds you have before moving either parent."
-        elif stock == 0:
-            replanting["move_after"] = "Get more seeds for this crop before moving either parent."
-        else:
-            replanting["move_after"] = "Prepare the suggested bed with whole plants. Check that both are ripe before sowing."
+        replanting["move_after"] = step
     suggested_sow_tiles = planting_tiles if replanting is None else replanting["candidate_sow_tiles"]
     return {
         "crop": crop,
@@ -195,7 +191,7 @@ async def plan(crop: str, report: FieldReport | SavedField, target_grade: CrownG
         "replanting_option": replanting,
         "harvestable_without_using_a_parent": harvests,
         "ripe_crown_crops": crowns,
-        "next_step": _next_step(opportunities, replanting, check_tiles, parents, report, guide["target"]["skill_status"]),
+        "next_step": step,
         "care_reference": guide,
         "layout_sources": {"in_game_tutorial_transcription": TUTORIAL, "community_layouts": LAYOUT_GUIDE},
         "coverage": (
@@ -285,7 +281,7 @@ def _replanting(field, parents, visible, stock: PairStock) -> dict | None:
                 best_key = key
                 best = {"square": square, "shared_squares": shared,
                         "place_whole_plants": moves, "candidate_sow_tiles": planting,
-                        "sow_after": "Check that both parents are ripe and standing, then sow in the confirmed spaces your seeds cover."}
+                        "sow_after": "Once the grade is unlocked and both parents stand ripe, sow in the confirmed spaces your seeds cover."}
     return best
 
 
@@ -308,7 +304,11 @@ def _next_step(opportunities, replanting, check_tiles, parents, report, skill_st
     if check_tiles:
         return "Check the marked tiles near the existing pair before moving either parent."
     if replanting:
-        return replanting["move_after"]
+        if report.seeds_on_hand is None:
+            return "Check how many seeds you have before moving either parent."
+        if report.seeds_on_hand == 0:
+            return "Get more seeds for this crop before moving either parent."
+        return "Prepare the suggested bed with whole plants. Check that both are ripe before sowing."
     missing = [grade for grade in PARENTS if not parents[grade] and not getattr(report.dug_up_plants, grade)]
     if missing:
         return "Check for whole " + " and ".join(missing) + " plants. Grow Plump crops beside the same crop and Strange crops among different crops."

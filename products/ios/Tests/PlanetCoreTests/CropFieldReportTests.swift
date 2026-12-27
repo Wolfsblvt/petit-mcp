@@ -52,7 +52,7 @@ final class CropFieldReportTests: XCTestCase {
             .init(position: belowLeft, state: .empty), .init(position: belowRight, state: .empty),
         ]
         let confirmed = CropFieldReport(tiles: fixed + [.init(position: aboveRight, state: .empty)],
-                                         source: .playerReport, seedsOnHand: 3, dugUpPlants: .init(strange: 1))
+                                         source: .playerReport, farmingSkill: 7, seedsOnHand: 3, dugUpPlants: .init(strange: 1))
         let plan = try confirmed.plan(crop: "Sunbean")
         let option = try XCTUnwrap(plan.replanting)
         XCTAssertEqual(option.moves.map(\.parent.tile), [placement])
@@ -74,6 +74,16 @@ final class CropFieldReportTests: XCTestCase {
             ["crop": .string("Sunbean"), "field": field], reader: reader, journal: PlayGoalJournal(), scope: .personal)
         XCTAssertTrue(answer.contains("Move the whole strange plant from the dug-up plants to row 1, column 1"), answer)
         XCTAssertTrue(answer.contains("row 0, column 0 / row 0, column 1 / row 2, column 0 / row 2, column 1"), answer)
+        let locked = try await CropBreedingAdvice.preview(crop: "Sunbean", target: .radiantCrown, field: confirmed, reader: reader)
+        XCTAssertTrue(locked.text.contains("Level up first."), locked.text)
+        XCTAssertFalse(locked.text.contains("Move the whole"), locked.text)
+        XCTAssertTrue(locked.text.contains("Possible sowing plots"), locked.text)
+        XCTAssertEqual(locked.layout.replanting?.sowAfterReplanting, option.sowAfterReplanting)
+        let unknownSkill = CropFieldReport(tiles: confirmed.tiles, source: .playerReport,
+                                           seedsOnHand: 3, dugUpPlants: .init(strange: 1))
+        let unchecked = try await CropBreedingAdvice.preview(crop: "Sunbean", target: .dreamcrown, field: unknownSkill, reader: reader)
+        XCTAssertFalse(unchecked.text.contains("Move the whole"), unchecked.text)
+        XCTAssertTrue(unchecked.text.contains("Check your Farming Skill"), unchecked.text)
     }
 
     func testNativeCrownBedKeepsThePlacementConditionalUntilSeedsAreReported() async throws {

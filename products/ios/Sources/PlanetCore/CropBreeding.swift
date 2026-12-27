@@ -152,6 +152,9 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
         public let crowns: [Position]
         public let seedBudget: Int?
         public var hasReportedSeedsForSowing: Bool { (seedBudget ?? 0) > 0 }
+        public func canPlant(with skillStatus: FarmingGuide.SkillStatus) -> Bool {
+            skillStatus == .met && hasReportedSeedsForSowing
+        }
         public let gradesToFind: [Parent.Grade]
     }
 
@@ -307,9 +310,14 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
     }
 
     /// Turn the same field result into lines the companion can use without reinterpreting the layout.
-    public func report(_ plan: Plan) -> [String] {
-        var lines = [provenance,
-                     "Use the layout for Crown planting once the target grade is unlocked."]
+    public func report(_ plan: Plan, skillStatus: FarmingGuide.SkillStatus = .unknown) -> [String] {
+        let ready = plan.canPlant(with: skillStatus)
+        var lines = [provenance]
+        switch skillStatus {
+        case .met: lines.append("Use the layout for Crown planting once the target grade is unlocked.")
+        case .needsHigherLevel: lines.append("Protect the parents. Raise your Farming Skill before planting for this grade.")
+        case .unknown: lines.append("Check your Farming Skill and the grade unlock in GreenNote before moving parents or sowing.")
+        }
         for grade in Parent.Grade.allCases {
             let positions = plan.parents.filter { $0.grade == grade }.map(\.tile.label)
             let title = grade.rawValue.capitalized
@@ -320,7 +328,7 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
         for candidate in plan.candidates {
             let action: String
             switch candidate.action {
-            case .sow: action = "Sow if you have seeds"
+            case .sow: action = ready ? "Sow if you have seeds" : "Possible sowing plot"
             case .keepGrowing: action = "Leave the seedling growing"
             case .harvestThenCheck: action = "Harvest the ordinary crop and check for empty soil before sowing"
             }
@@ -334,12 +342,12 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
         if let replant = plan.replanting {
             if seedsOnHand == nil { lines.append("Check how many seeds you have before moving either parent.") }
             else if seedsOnHand == 0 { lines.append("Get more seeds for this crop before moving either parent.") }
-            let moveAction = plan.hasReportedSeedsForSowing ? "Move" : "When you have seeds, move"
+            let moveAction = ready ? "Move" : "Possible placement for"
             lines += replant.moves.map { move in
                 let from = move.fromTile.map { "from \($0.label)" } ?? "from the dug-up plants"
                 return "\(moveAction) the whole \(move.parent.grade.rawValue) plant \(from) to \(move.parent.tile.label)."
             }
-            let sowAction = plan.hasReportedSeedsForSowing ? "Once both parents stand ripe, choose where to sow" : "Possible sowing plots"
+            let sowAction = ready ? "Once both parents stand ripe, choose where to sow" : "Possible sowing plots"
             lines.append(sowAction + " · " + replant.sowAfterReplanting.map(\.label).joined(separator: " / "))
         } else if plan.candidates.isEmpty && plan.checkTiles.isEmpty {
             let missing = plan.gradesToFind.map { $0.rawValue.capitalized }.joined(separator: " and ")

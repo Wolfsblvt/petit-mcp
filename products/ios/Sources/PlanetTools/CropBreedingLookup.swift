@@ -7,6 +7,7 @@ public struct CropBreedingAdvice: Sendable {
     public typealias Target = CropFieldReport.Target
 
     public let layout: CropFieldReport.Plan
+    public let skillStatus: FarmingGuide.SkillStatus
     public let lines: [String]
     public var text: String { lines.joined(separator: "\n") }
 
@@ -18,18 +19,19 @@ public struct CropBreedingAdvice: Sendable {
         guard !crop.isEmpty else { throw MCPError.invalidParams("Choose an English base crop name.") }
         try field.validateTime()
         let layout = try field.plan(crop: crop, includeUnreportedTiles: includeUnreportedTiles)
-        var lines = ["\(crop) · \(target.label)"] + field.report(layout)
         var care: [String: Value] = ["crop": .string(crop), "target_grade": .string(target.rawValue)]
         if let skill = field.farmingSkill { care["farming_skill"] = .int(skill) }
         if let watered = field.wateredThisStage { care["watered_this_stage"] = .bool(watered) }
         if let pests = field.pestsPresent { care["pests_present"] = .bool(pests) }
+        let assessment: (skillStatus: FarmingGuide.SkillStatus, lines: [String])
         do {
-            lines += try await FarmingLookup.run(care, reader: reader).components(separatedBy: "\n")
+            assessment = try await FarmingLookup.assessment(care, reader: reader)
         } catch {
             try Task.checkCancellation()
-            lines.append("Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote.")
+            assessment = (.unknown, ["Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote."])
         }
-        return CropBreedingAdvice(layout: layout, lines: lines)
+        let lines = ["\(crop) · \(target.label)"] + field.report(layout, skillStatus: assessment.skillStatus) + assessment.lines
+        return CropBreedingAdvice(layout: layout, skillStatus: assessment.skillStatus, lines: lines)
     }
 }
 

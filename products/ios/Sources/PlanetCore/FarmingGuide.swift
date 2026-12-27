@@ -29,7 +29,10 @@ public struct FarmingGuide: Decodable, Sendable {
         }
     }
 
+    public enum SkillStatus: Sendable { case met, needsHigherLevel, unknown }
+
     public struct Plan: Sendable {
+        public let skillStatus: SkillStatus
         public let care, target, nextLevel, fertilizers: [String]
         public let yieldSteps, pestRiskSteps: [String]
     }
@@ -72,10 +75,12 @@ public struct FarmingGuide: Decodable, Sendable {
         }
 
         var target = [grade.label]
+        var skillStatus = SkillStatus.unknown
         if let row = rows("grades").first(where: { $0.grade?["eng"] == grade.label }) {
             if let level = row.level {
                 target.append("Requires Farming Skill \(level).")
                 if let skill {
+                    skillStatus = skill >= level ? .met : .needsHigherLevel
                     target.append(skill >= level ? "Your level meets the requirement." : "Your current level is \(skill). Level up first.")
                 }
             }
@@ -115,7 +120,7 @@ public struct FarmingGuide: Decodable, Sendable {
             guard let points = row.points, let chance = row.chance else { return nil }
             return "\(points) pest points · \((chance / 100).formatted(.percent)) chance"
         }
-        return Plan(care: care, target: target, nextLevel: next, fertilizers: fertilizers,
+        return Plan(skillStatus: skillStatus, care: care, target: target, nextLevel: next, fertilizers: fertilizers,
                     yieldSteps: yieldSteps, pestRiskSteps: pestRiskSteps)
     }
 }

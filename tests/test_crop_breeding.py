@@ -160,11 +160,19 @@ class CropBreeding(unittest.IsolatedAsyncioTestCase):
             _, stocked = await server.mcp.call_tool("plan_crop_breeding", {
                 "crop": "Wheat", "field": {**field, "seeds_on_hand": 1},
             })
+            _, locked = await server.mcp.call_tool("plan_crop_breeding", {
+                "crop": "Wheat", "target_grade": "radiant_crown", "field": {**field, "seeds_on_hand": 1},
+            })
+            _, unchecked = await server.mcp.call_tool("plan_crop_breeding", {
+                "crop": "Wheat", "field": {**field, "seeds_on_hand": 1, "farming_skill": None},
+            })
 
         self.assertIn("Check how many seeds", unknown["next_step"])
         self.assertIn("Get more seeds", empty["next_step"])
         self.assertIn("Prepare the suggested bed", stocked["next_step"])
-        for result, budget in [(unknown, None), (empty, 0), (stocked, 1)]:
+        self.assertIn("Keep the parent plants", locked["next_step"])
+        self.assertIn("Check the Farming Skill", unchecked["next_step"])
+        for result, budget in [(unknown, None), (empty, 0), (stocked, 1), (locked, 1), (unchecked, 1)]:
             self.assertEqual(result["replanting_option"]["place_whole_plants"], [
                 {"grade": "strange", "from": "standing", "from_tile": [5, 5], "to": [0, 1]},
             ])

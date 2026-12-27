@@ -61,6 +61,12 @@ enum FarmingLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+        try await assessment(args, reader: reader).lines.joined(separator: "\n")
+    }
+
+    /// Keep the grade check available to field planning without interpreting rendered advice.
+    static func assessment(_ args: [String: Value], reader: CatalogueReader) async throws
+        -> (skillStatus: FarmingGuide.SkillStatus, lines: [String]) {
         let keys = ["crop", "target_grade", "farming_skill", "watered_this_stage", "pests_present"]
         guard args.keys.allSatisfy(keys.contains),
               case .string(let target) = args["target_grade"] ?? .string("regular"),
@@ -106,6 +112,6 @@ enum FarmingLookup {
         lines += plan.yieldSteps + plan.pestRiskSteps
         if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { lines.append(FarmingGuide.thresholdCoverage) }
         lines += [FarmingGuide.coverage, FarmingGuide.source.absoluteString]
-        return lines.joined(separator: "\n")
+        return (plan.skillStatus, lines)
     }
 }
