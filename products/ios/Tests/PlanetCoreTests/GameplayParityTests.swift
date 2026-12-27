@@ -73,7 +73,10 @@ final class GameplayParityTests: XCTestCase {
     }
 
     func testMuseumTripChecksTheNamedGiftBeforeUsingAnImportedCount() async throws {
-        let guide = try CreatureGuide.sample()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureGuides.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let guide = try await CreatureGuide.load(using: reader)
         let creature = try XCTUnwrap(guide.directory.museumMatch("critter.1"))
         let role = PlanetReading.Role(uid: "7", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)
@@ -88,7 +91,7 @@ final class GameplayParityTests: XCTestCase {
         _ = try await journal.restore(preview.plan)
         let mark = MuseumDonation(role: role, creature: creature, mark: .notDonated, source: .playerReport, at: .now)
         _ = try await journal.recordMuseumDonations([mark], in: scope)
-        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, samplePrices: true)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader)
         let tools = try await local.catalogue()
         let before = try await tools.perform("plan_saved_museum_donations", argumentsJSON: "{}")
         try await journal.recordGift(.init(name: "Vale", gift: creature.title,

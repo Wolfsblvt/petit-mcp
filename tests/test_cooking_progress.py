@@ -338,6 +338,28 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({row["item_id"]: row["quantity"] for row in server.list_ingredient_counts(**ROLE)["counts"]},
                              {"crop.1": 2, "forage.1": 2})
 
+    async def test_a_fully_reserved_stack_keeps_its_recount_after_a_gift(self):
+        reserves = {"forage.1": 3}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await server.mcp.call_tool("record_cooking_report", {"report": REPORT})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 3}, "observed_at": STAMP})
+            await server.mcp.call_tool("record_neighbor_visit", {
+                **ROLE, "name": "Rose", "visited_at": "2026-03-01T10:01:00Z", "gift": "forage.1"})
+            _, rotation = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "set_aside": reserves})
+            _, quest = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": "Sample Congee", "set_aside": reserves})
+            _, recipe = await server.mcp.call_tool("plan_recipe_from_journal", {**ROLE, "slug": "dish-3", "set_aside": reserves})
+            _, corrected = await server.mcp.call_tool("plan_recipe_from_journal", {
+                **ROLE, "slug": "dish-3", "set_aside": reserves, "counts_for_this_check": {"forage.1": 2}})
+        for checks in (rotation["reserve_checks"], quest["reserve_checks"], recipe["stock_comparison"]["reserve_checks"]):
+            check = checks["forage.1"]
+            self.assertEqual((check["requested"], check["counted"]), (3, 3))
+            self.assertNotIn("shortfall", check)
+            self.assertIn("A reported gift may have used that stack", check["recount"]["action"])
+        self.assertEqual(corrected["stock_comparison"]["reserve_checks"],
+                         {"forage.1": {"requested": 3, "counted": 2, "shortfall": 1}})
+
     async def test_explicit_reserves_separate_recorded_shortfalls_from_unknown_stock(self):
         reserves = {"forage.1": 4, "material.2": 1, "material.3": 2, "material.4": 0}
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \

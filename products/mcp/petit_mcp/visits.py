@@ -125,11 +125,21 @@ def reported_visit(uid: PlanetUid, server: Region, name: Name, visited_at: datet
     return Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note)
 
 
-def latest_gifts(exact: dict[str, dict], days: list[DayGift]) -> dict[str, dict]:
+def days_begun(days: list[DayGift], at: datetime) -> list[DayGift]:
+    """Leave out gift days that have not started yet, so a later-dated report waits for its day."""
+    return [report for report in days if report.bounds()[0] <= at]
+
+
+def later_days(days: list[DayGift], at: datetime) -> list[dict]:
+    """Show the gift days that have not started yet."""
+    return [{"name": report.name, "gift": report.gift, **report.evidence()} for report in days if report.bounds()[0] > at]
+
+
+def latest_gifts(exact: dict[str, dict], days: list[DayGift], at: datetime) -> dict[str, dict]:
     """Keep every possible last gift when the recorded times overlap."""
     history = exact.copy()
     by_name: dict[str, list[DayGift]] = {}
-    for report in days:
+    for report in days_begun(days, at):
         by_name.setdefault(report.name.casefold(), []).append(report)
     for name_key, reports in by_name.items():
         dated = [(report, *report.bounds()) for report in reports]
@@ -147,10 +157,10 @@ def latest_gifts(exact: dict[str, dict], days: list[DayGift]) -> dict[str, dict]
 GiftCutoffs = dict[str, str | dict]
 
 
-def gifts_since(exact: GiftCutoffs, days: list[DayGift], since: datetime) -> GiftCutoffs:
+def gifts_since(exact: GiftCutoffs, days: list[DayGift], since: datetime, at: datetime) -> GiftCutoffs:
     """Distinguish a definite gift after the cutoff from one on a day that straddles it."""
     result = exact.copy()
-    for report in days:
+    for report in days_begun(days, at):
         key = report.name.casefold()
         if key in exact:
             continue
@@ -162,6 +172,11 @@ def gifts_since(exact: GiftCutoffs, days: list[DayGift], since: datetime) -> Gif
         if previous is None or (not uncertain and previous.get("cutoff_uncertain")):
             result[key] = {**report.evidence(), "gift_day_start": start.isoformat(), "cutoff_uncertain": uncertain}
     return result
+
+
+def since_reset(latest: list[dict], roster: dict, day_start: datetime, gifts: GiftCutoffs) -> dict:
+    """Keep the whole known round, so the reset plan can say how many Neighbors remain."""
+    return plan(latest, roster, None, None, None, gifted_since=day_start, gift_reports=gifts)
 
 
 def roster_names(roster: dict) -> tuple[dict[str, str], int]:

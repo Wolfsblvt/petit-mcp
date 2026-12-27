@@ -1,6 +1,6 @@
 """Verify ingredient substitutions, incomplete bag knowledge, and the player's local journal."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -23,7 +23,8 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
                 patch.object(recipes, "plan", return_value=recipe):
             server.record_bag_counts(**role, counts={"crop.1": 4})
-            server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.fromisoformat("2099-01-01T10:00:00Z"), gift="crop.1")
+            server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.now(UTC), gift="crop.1")
+            server.record_neighbor_visit(**role, name="Rose", visited_at=datetime.fromisoformat("2099-01-01T10:00:00Z"), gift="pantry.2")
             before = server.list_ingredient_counts(**role)
             args = {**role, "slug": "loaf"}
             observed = datetime.fromisoformat("2026-03-01T10:00:00Z")

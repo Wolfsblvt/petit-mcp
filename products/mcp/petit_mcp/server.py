@@ -45,7 +45,7 @@ BAG_GUIDANCE = (
     "Use exact catalogue IDs in keep_in_bag for gift previews and set_aside for cooking or quest dishes. "
     "For a sale from recorded stock use plan_recorded_harvest_sale with keep as the total minimum including packed units. "
     "Before reset pass confirmed gifts in gift_reserves, including ingredients for cooked gifts. "
-    "Count each use once. Explain reserve_checks, gift_reserve_checks and any recount before promising surplus. "
+    "Count each use once. Explain reserve_checks, gift_reserve_checks and any recount before promising surplus. Check the date on future_gifts. "
     "A missing count means the shortfall is unknown. A recorded zero means the whole reservation is still needed. "
 )
 instructions = (
@@ -72,7 +72,7 @@ instructions = (
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
-    "For what to do before reset, use plan_before_reset with the selected planet to reuse its saved Footprints and bag. "
+    "For what to do before reset, use plan_before_reset with the selected planet to reuse its saved Footprints and bag and see remaining neighbor_visits. "
     "Confirm the game server and local time zone, or pass the reported reset time. "
     f"{BAG_GUIDANCE}"
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
@@ -854,9 +854,12 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
     Use keep_order for a supplied route or lowest_favor_first for the lowest dated Card levels first, unknown last."""
     book = journal()
     roster = _planning_roster(book, uid, server) if candidates is None or lowest_favor_first else {}
-    gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
-    route = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
+    now = datetime.now(UTC)
+    gifts = book.gifted_neighbors_since(uid, server, gifted_since, at=now) if gifted_since is not None else None
+    route = visits.plan(book.latest_visits(uid, server, at=now), roster, candidates, since, limit,
                         keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    if later := book.later_gifts(uid, server, now):
+        route["future_gifts"] = later
     route["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     return {**route, **_card_warnings(roster)}
 
@@ -879,11 +882,14 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
     book = journal()
     roster = _planning_roster(book, uid, server)
-    gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
-    itinerary = neighbors.gift_round_itinerary(uid, server, book.latest_visits(uid, server), roster, candidates, since,
+    now = datetime.now(UTC)
+    gifts = book.gifted_neighbors_since(uid, server, gifted_since, at=now) if gifted_since is not None else None
+    itinerary = neighbors.gift_round_itinerary(uid, server, book.latest_visits(uid, server, at=now), roster, candidates, since,
         limit, keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
     itinerary.update(timing)
     itinerary.update(_card_warnings(roster))
+    if later := book.later_gifts(uid, server, now):
+        itinerary["future_gifts"] = later
     itinerary["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
     if future_counts:
@@ -895,7 +901,7 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
         return {**neighbors.gift_round_stock(records, gifted_since or since), **itinerary,
                 "gift_status": "goal_requirements_unavailable", "packing_list": []}
     return await neighbors.pack_round(itinerary, records, language, times,
-                                      history=book.latest_neighbor_gifts(uid, server), reserves=budget["reserved_counts"],
+                                      history=book.latest_neighbor_gifts(uid, server, at=now), reserves=budget["reserved_counts"],
                                       states=book.recipe_planning_evidence(uid, server),
                                       cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
 
@@ -915,7 +921,8 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     roster = _planning_roster(book, uid, server)
     records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
     result = await neighbors.birthdays(roster, records,
-                                       starting, days, language, book.gift_reports(uid, server), history=book.latest_neighbor_gifts(uid, server))
+                                       starting, days, language, book.gift_reports(uid, server),
+                                       history=book.latest_neighbor_gifts(uid, server, at=datetime.now(UTC)))
     if future_counts:
         result["future_counts"] = future_counts
     return {**result, **_card_warnings(roster)}
@@ -956,7 +963,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
         return {**budget, "status": "goal_requirements_unavailable", "role": {"uid": uid, "server": server}}
     result = await neighbors.gift_from_records(slug, language, records, gift_times,
-                                               history=book.latest_neighbor_gifts(uid, server), reserves=reserves)
+                                               history=book.latest_neighbor_gifts(uid, server, at=datetime.now(UTC)), reserves=reserves)
     result["role"] = {"uid": uid, "server": server}
     if (include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None) and result["status"] == "ok":
         usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
@@ -1821,6 +1828,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                             keep: BagCounts | None = None, gift_reserves: BagCounts | None = None) -> dict[str, Any]:
     """Choose what to do before the next game-day reset. Give the game server or a reported reset time with offset.
     An exact planet supplies its saved board and crop bag unless the player gives a checklist or already-free harvest.
+    It also lists known Neighbors with no gift reported since the last reset. Pass the same clock to plan_neighbor_gift_round.
     Before pricing saved stock, protect open recipe plans and confirmed gift_reserves by exact catalogue item ID. Use keep
     for total minimums including those reservations. Check gift_reserve_checks for shortages or missing counts.
     Use an IANA zone for local deadlines. Set use_saved_plan=false to use only reports in this call."""
@@ -1828,7 +1836,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
     book = journal() if planet is not None and use_saved_plan else None
     if (keep or gift_reserves) and (book is None or harvest is not None):
         raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
-    comparison, bag, saved_board = None, None, None
+    comparison, bag, saved_board, route = None, None, None, None
     if checklist is None and book is not None:
         saved_board = saved_tasks.read(book, planet)
         if saved_board is not None:
@@ -1850,9 +1858,14 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                 planet, book.ingredient_counts(**role), book.list_goals(), book.gift_reports(**role), shop, board,
                 keep=keep, gift_reserves=gift_reserves, home_only=home_only, language=language, now=now)
             comparison = with_market_warning(comparison, shop, board)
+        if day_start := before_reset.VisitClock.from_report(clock, now).day_start:
+            role = planet.model_dump()
+            route = visits.since_reset(book.latest_visits(**role, at=now), _planning_roster(book, **role), day_start,
+                                       book.gifted_neighbors_since(**role, since=day_start, at=now))
     else:
         now = None
-    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag)
+    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag,
+                                     neighbor_route=route)
     if saved_board is not None:
         result["saved_board"] = saved_board.reference()
     return result
@@ -2060,14 +2073,15 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet or has_round) else []
     records, future_counts = bag_counts_at(records, datetime.now(UTC))
     roster = book.observed_neighbors(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else {}
-    latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
+    latest = book.latest_visits(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else []
     gift_times = book.gift_reports(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
-    gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None
+    gift_reports = (book.gifted_neighbors_since(**roles[0], since=gifted_since, at=datetime.now(UTC))
+                    if len(roles) == 1 and gifted_since else None)
     cooking_reports = book.cooking_reports(**roles[0]) if len(roles) == 1 and pack_round_gifts else []
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
         lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
-        history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
+        history=book.latest_neighbor_gifts(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 and pack_round_gifts else None,
         recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
         cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
     if birthday_plan is not None and future_counts:

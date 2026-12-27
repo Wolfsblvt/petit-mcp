@@ -1385,7 +1385,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request["id"], result={"structuredContent": {
                         "gift_status": "planned", "roster_status": "observed", "stock_status": "counts_precede_round",
                         "oldest_counted_at": "2026-03-01T06:42:00Z",
-                        "reserve_checks": {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1}},
+                        "reserve_checks": {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1},
+                                           "crop.2": {"requested": 5, "counted": 3, "recount": True, "minimum_shortfall": 2}},
                         "future_counts": [{"item_id": "crop.3", "quantity": 2, "observed_at": "2026-03-01T09:10:00Z"}],
                         "future_recipe_marks": [{"recipe_id": "recipe.3", "name": "Garden Soup", "observed_at": "2026-03-01T09:10:00Z"}],
                         "refresh_warnings": {"planet_card": {"status": "source_unavailable",
@@ -1399,6 +1400,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await panel.get_by_text("Other stops need the counted favorites. Check your bag for Pear.").wait_for()
                     fresh_evidence = await panel.locator("#round-stops > p").all_text_contents()
                     assert fresh_evidence.pop(0) == "forage.1 · 3 counted · 1 short of 4 reserved."
+                    assert fresh_evidence.pop(0) == ("crop.2 · Recount before using. A gift may have come from the 3 counted. "
+                                                     "5 reserved, at least 2 short.")
                     assert fresh_evidence[0] == "The last Planet Card refresh failed. Try updating the current Planet Card."
                     assert fresh_evidence[1].startswith("Some bag counts predate this round.")
                     assert fresh_evidence[1] != cautions[2]

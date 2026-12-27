@@ -50,6 +50,9 @@ public enum NeighborReportTime: Codable, Hashable, Sendable {
         }
     }
 
+    /// A report dated after the plan waits until its time or day begins.
+    public func hasBegun(by now: Date) -> Bool { earliest.map { $0 <= now } ?? false }
+
     public func mayFollow(_ count: Date) -> Bool {
         switch self {
         case .instant(let date): date > count

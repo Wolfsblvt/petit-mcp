@@ -300,8 +300,8 @@ private struct SnowfallPlan: View {
                     .disabled(changingReport)
             }
             if let reportStatus { Text(reportStatus).foregroundStyle(.secondary) }
-            if let reportProblem {
-                Text(reportProblem)
+            if let problem = reportProblem {
+                Text(problem)
                 Button("Reload saved reports") {
                     Task {
                         do {

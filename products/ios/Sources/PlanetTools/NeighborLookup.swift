@@ -114,7 +114,8 @@ enum NeighborLookup {
             let namedPage = named.dropFirst(offset).prefix(5)
             lines.append("Cooking options from listed favorites · \(named.count) matches")
             for entry in namedPage {
-                lines.append("\(entry.favorite.gift.title) · \(entry.favorite.gift.reaction.rawValue) · recipe \(entry.dish.id) · \(entry.knowledge.rawValue)")
+                lines.append("\(entry.favorite.gift.title) · \(entry.favorite.gift.reaction.rawValue) · recipe \(entry.dish.id) · "
+                             + (entry.knowledge == .conflicting ? "conflicting reports; check in game" : entry.knowledge.rawValue))
                 if let mark = entry.mark { lines.append("Recipe book: \(mark.mark.rawValue) · \(mark.observedAt)") }
                 if let legacy = entry.legacy { lines.append("Collection report: " + legacy.description) }
                 lines += effects(entry.dish).map(\.report)

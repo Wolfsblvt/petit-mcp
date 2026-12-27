@@ -211,7 +211,7 @@ extension RecipeGuide {
                 let name = names[id] ?? count.name
                 // An imported ID alone cannot rule out a later gift reported by name.
                 if count.quantity > 0, name == nil || name == id, plan.giftReports.contains(where: {
-                    $0.timing.mayFollow(count.observedAt) && !Self.isGatheringItemID($0.gift)
+                    $0.timing.hasBegun(by: now) && $0.timing.mayFollow(count.observedAt) && !Self.isGatheringItemID($0.gift)
                 }) {
                     needsName.insert(id)
                 }

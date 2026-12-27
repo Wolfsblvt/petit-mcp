@@ -303,7 +303,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                               "reported_qualifying_total": proficient_total,
                                               "remaining_from_report": max(0, 8 - proficient_total) if proficient_total is not None else None,
                                               "possibly_more_unreported": True}}}
-    if checks := reserve_checks(records, set_aside):
+    if checks := reserve_checks(records, set_aside, gift_reports):
         output["reserve_checks"] = checks
     if future_marks := recipe_book.future_recipe_marks(states):
         output["future_recipe_marks"] = future_marks
@@ -379,6 +379,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     named_items = {item["id"]: item.get("name") for row in candidates for slot in row["requirements"] for item in slot["alternatives"]}
     recount = []
     if gift_reports:
+        if checks := reserve_checks(records, set_aside, gift_reports, named_items):
+            output["reserve_checks"] = checks
         for row in records:
             if gift_reports.after_count(row["item_id"], named_items.get(row["item_id"]), row["observed_at"]):
                 counts.pop(row["item_id"], None)
@@ -513,7 +515,9 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         for row in results:
             if row["exact_name"] or row["named_in_memo"]:
                 await gathering.include_recipe_stops(row["recipe"], language)
-    checks = reserve_checks(records, set_aside)
+    names = {used["item_id"]: used["name"] for row in results
+             for used in row["recipe"].get("stock_comparison", {}).get("records_used", []) if used.get("name")}
+    checks = reserve_checks(records, set_aside, gift_reports, names)
     return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest, "matches": results,
             **({"reserve_checks": checks} if checks else {}),
             **({"future_counts": future_counts} if future_counts else {}),

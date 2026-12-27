@@ -563,6 +563,8 @@
 
     function reserveWarnings(checks) {
       return Object.entries(checks ?? {}).map(([id, check]) => {
+        if (check.recount) return id + " · Recount before using. A gift may have come from the " + check.counted +
+          " counted. " + check.requested + " reserved" + (check.minimum_shortfall ? ", at least " + check.minimum_shortfall + " short." : ".");
         if (check.shortfall == null) return id + " · Check the count for " + check.requested + " reserved.";
         return id + " · " + check.counted + " counted · " + check.shortfall + " short of " + check.requested + " reserved.";
       });

@@ -191,7 +191,8 @@ public struct LocalPlanetSession: Sendable {
 
         /// A question must work on its first tap. Tools needing input stay in the full catalogue.
         public var questions: [Question] {
-            readQuestions { _ in true }
+            // This check needs a named Neighbor or a saved report, so it can't answer from a tap alone.
+            readQuestions { _ in true }.filter { $0.id != SnowfallLookup.invitation.name }
         }
 
         /// Offer a compact typed read only when the reply adapter can pass its full argument set.
@@ -1015,7 +1016,9 @@ public struct LocalPlanetSession: Sendable {
             let priceTime = sampleDate ?? Date.now
             if request.name == BeforeResetLookup.tool.name {
                 let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, shop: homeShop,
-                                                            playerPlan: resetPlan, at: priceTime)
+                                                            playerPlan: resetPlan,
+                                                            roster: PlanetReading.rosterForPlanning(in: selected, at: priceTime).card,
+                                                            at: priceTime)
                 let prefix = if samplePrices { "Sample visit at the time of its saved display.\n" }
                     else if shopUnavailable { "The saved Starmigo display could not be read. Open Home crop bids to check it.\n" }
                     else { "" }
