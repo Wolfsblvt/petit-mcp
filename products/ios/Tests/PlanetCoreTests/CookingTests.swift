@@ -240,6 +240,38 @@ final class CookingTests: XCTestCase {
         XCTAssertFalse(checkedQuest.contains("Check the Cooking Pot in game before cooking."), checkedQuest)
     }
 
+    func testNativeCookingKeepsOneTrialWhenANewerCapReportOmitsTheCount() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        var goal = PlayGoal(title: "Make oat broth")
+        goal.recipe = SavedRecipe(try await guide.recipe("oat-broth"))
+        _ = try await journal.save(goal, in: scope)
+        let observedAt = try XCTUnwrap(PlanetReading.instant(date))
+        _ = try await journal.countIngredients([(goal.id, "material.101", 10)], in: scope, now: observedAt)
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.101",
+                                                     name: "Oat Broth", mark: .learned, observedAt: date)], in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        _ = try await tools.perform("record_cooking_report", argumentsJSON:
+            #"{"report":{"report_id":"three-left","observed_at":"2026-03-01T10:00:00Z","chef_level":6,"game_day":"test-day","dishes":{"recipe.101":{"remaining_today":3}}}}"#)
+        let initial = try await tools.perform("plan_cooking_progress", argumentsJSON: #"{"game_day":"test-day"}"#)
+        _ = try await tools.perform("record_cooking_report", argumentsJSON:
+            #"{"report":{"report_id":"below-cap","observed_at":"2026-03-01T10:05:00Z","game_day":"test-day","dishes":{"recipe.101":{"daily_cap_reached":false}}}}"#)
+        let trial = try await tools.perform("plan_cooking_progress", argumentsJSON: #"{"game_day":"test-day"}"#)
+        _ = try await tools.perform("record_cooking_report", argumentsJSON:
+            #"{"report":{"report_id":"two-left","observed_at":"2026-03-01T10:10:00Z","game_day":"test-day","dishes":{"recipe.101":{"remaining_today":2}}}}"#)
+        let restored = try await tools.perform("plan_cooking_progress", argumentsJSON: #"{"game_day":"test-day"}"#)
+        await local.close()
+
+        XCTAssertTrue(initial.contains("Proficiency first\n3 × Oat Broth"), initial)
+        XCTAssertTrue(trial.contains("Proficiency first\n1 × Oat Broth"), trial)
+        XCTAssertTrue(trial.contains("remaining proficiency capacity is unknown"), trial)
+        XCTAssertTrue(restored.contains("Proficiency first\n2 × Oat Broth"), restored)
+    }
+
     func testCookingReportsKeepTheirScopeAndSurviveNativeAndPortableRestore() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)

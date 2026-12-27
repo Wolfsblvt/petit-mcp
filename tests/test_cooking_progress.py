@@ -75,6 +75,31 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(historical["game_day"])
         self.assertNotIn("daily_cap_reached", view["dishes"]["recipe.1"])
 
+    async def test_newer_cap_flag_without_a_count_only_allows_a_trial(self):
+        async def record(report_id, minute, **dish):
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                **ROLE, "report_id": report_id, "observed_at": f"2026-03-01T10:{minute:02}:00Z",
+                "game_day": "day-one", "chef_level": 6, "dishes": {"recipe.2": dish},
+            }})
+
+        async def tea_plan():
+            _, answer = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "game_day": "day-one"})
+            rotation = answer["rotations"]["proficiency_first"]["actions"]
+            return next(row["crafts"] for row in rotation if row["recipe_id"] == "recipe.2")
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**ROLE, "recipe_id": "recipe.2", "name": "Sample Tea", "mark": "learned", "observed_at": STAMP}
+            ]})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 12}, "observed_at": STAMP})
+            await record("three-left", 0, remaining_today=3)
+            self.assertEqual(await tea_plan(), 3)
+            await record("below-cap", 5, daily_cap_reached=False)
+            self.assertEqual(await tea_plan(), 1)
+            await record("two-left", 10, remaining_today=2)
+            self.assertEqual(await tea_plan(), 2)
+
     async def test_cookware_progress_uses_newer_reports_for_the_same_appliance(self):
         async def record(report_id, minute, **facts):
             await server.mcp.call_tool("record_cooking_report", {"report": {

@@ -174,11 +174,7 @@ def _rotation(candidates: list[dict], counts: dict[str, int]) -> dict:
             chosen.append((row, 1))
             slots = combined
     for index, (row, crafts) in enumerate(chosen):
-        remaining = value(row["reported_dish"], "remaining_today")
-        remaining_at = row["reported_dish"].get("remaining_today", {}).get("observed_at")
-        cooked_at = row["reported_dish"].get("cooked_today", {}).get("observed_at")
-        if remaining_at and cooked_at and datetime.fromisoformat(cooked_at) > datetime.fromisoformat(remaining_at):
-            remaining = None
+        remaining = row["remaining_proficiency_cooks"]
         if row["action"] != "raise_proficiency" or remaining is None or remaining <= crafts:
             continue
         fixed = [slot for other_index, (other, amount) in enumerate(chosen) if other_index != index
@@ -216,6 +212,18 @@ def _cap_reached(dish: dict) -> bool:
         if remaining_at > cap_at:
             return remaining["value"] == 0
     return value(dish, "daily_cap_reached") is True or value(dish, "remaining_today") == 0
+
+
+def _remaining_proficiency_cooks(dish: dict) -> int | None:
+    """A later cap flag or cook count can supersede an exact remaining count."""
+    remaining = dish.get("remaining_today")
+    if remaining is None:
+        return None
+    observed_at = datetime.fromisoformat(remaining["observed_at"])
+    for field in ("daily_cap_reached", "cooked_today"):
+        if field in dish and datetime.fromisoformat(dish[field]["observed_at"]) > observed_at:
+            return None
+    return remaining["value"]
 
 
 async def progression(uid: str, server: str, reports: list[dict], states: dict, records: list[dict],
@@ -316,6 +324,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                            "reference_details": detail.get("reference_details", []),
                            "detail_status": detail.get("status", "unavailable"),
                            "blocked_cookware": blocked, "cookware_evidence": cookware,
+                           "remaining_proficiency_cooks": _remaining_proficiency_cooks(dish) if known and not capped else None,
                            "daily_cap_unknown": value(dish, "daily_cap_reached") is None
                            and value(dish, "remaining_today") is None})
     named_items = {item["id"]: item.get("name") for row in candidates for slot in row["requirements"] for item in slot["alternatives"]}

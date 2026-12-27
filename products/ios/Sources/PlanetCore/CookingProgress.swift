@@ -106,7 +106,7 @@ struct CookingReadings {
         }
         guard !capped, let remaining,
               cooked.map({ $0.date > remaining.date }) != true,
-              cap.map({ $0.date > remaining.date && $0.value == nil }) != true else { return (capped, nil) }
+              cap.map({ $0.date > remaining.date }) != true else { return (capped, nil) }
         return (false, remaining.value)
     }
 
