@@ -155,6 +155,46 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(checked_quest["cookware_evidence"]["value"], "available")
         self.assertNotIn("cookware_action", checked_quest)
 
+    async def test_rotation_waits_for_matching_unlocked_recipe_cards(self):
+        wrong_card = True
+
+        async def catalogue_cards(path, **params):
+            if wrong_card and path == "/recipe/dish-3":
+                return await public_fixture("/recipe/dish-1", **params)
+            return await public_fixture(path, **params)
+
+        async def mark_tea(mark, stamp):
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**ROLE, "recipe_id": "recipe.2", "name": "Sample Tea", "mark": mark, "observed_at": stamp},
+            ]})
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=catalogue_cards):
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                **ROLE, "report_id": "level", "chef_level": 6, "observed_at": STAMP,
+            }})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 5}, "observed_at": STAMP})
+            await mark_tea("locked", STAMP)
+            _, before = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "set_aside": {"forage.1": 1}})
+            wrong_card = False
+            await mark_tea("learned", "2026-03-01T10:01:00Z")
+            _, after = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "set_aside": {"forage.1": 1}})
+
+        candidates = {row["recipe_id"]: row for row in before["candidates"]}
+        with self.subTest(evidence="reported lock"):
+            self.assertEqual(candidates["recipe.2"]["recipe_evidence"]["recipe_book"]["mark"], "locked")
+            self.assertEqual(candidates["recipe.2"]["when"], "check_unlock")
+        with self.subTest(evidence="mismatched detail"):
+            self.assertEqual(candidates["recipe.3"]["detail_status"], "recipe_card_mismatch")
+            self.assertEqual(candidates["recipe.3"]["requirements"], [])
+            self.assertEqual(candidates["recipe.3"]["when"], "check_unlock")
+        for rotation in before["rotations"].values():
+            self.assertEqual([row["recipe_id"] for row in rotation["actions"]], ["recipe.1"])
+            self.assertEqual(rotation["allocated_counts"], {"forage.1": 1})
+        for rotation in after["rotations"].values():
+            self.assertEqual({row["recipe_id"] for row in rotation["actions"]}, {"recipe.1", "recipe.2", "recipe.3"})
+            self.assertEqual(rotation["allocated_counts"], {"forage.1": 4})
+
     async def test_report_and_shared_rotation_across_mcp_restarts(self):
         with TemporaryDirectory() as state:
             params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve())],

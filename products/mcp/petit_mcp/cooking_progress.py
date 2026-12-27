@@ -306,23 +306,29 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         known = key in learned
         dish = dishes.get(key, {})
         capped = _cap_reached(dish)
-        unknown_unlock = not known and (candidate.get("chef_level") is None or level is None)
-        detail = await recipes.plan(candidate["slug"], 1, language) if candidate.get("slug") else {}
+        unknown_unlock = not known and (candidate.get("chef_level") is None or level is None
+                                        or candidate["journal_state"] in {"locked", "conflicting"})
+        detail = await recipes.plan(candidate["slug"], 1, language, dish_only=True) if candidate.get("slug") else {}
+        if detail.get("status") == "ok" and detail.get("recipe_id") != key:
+            detail = {"status": "recipe_card_mismatch",
+                      "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
         station = detail.get("station") or candidate.get("cookware")
         cookware = view["cookware"].get(catalogue.name_key(station))
         blocked = cookware is not None and cookware["value"] != "available"
         requirements = detail.get("requirements", [])
-        when = "later_reset" if capped else "check_unlock" if unknown_unlock else "today_check"
+        when = "later_reset" if capped else "today_check"
         action = "discover" if not known else "raise_proficiency" if key not in qualified else "cook_for_other_goals"
         if action == "cook_for_other_goals":
             when = "optional"
         source = detail.get("recipe_source")
-        if blocked or (not known and isinstance(source, dict) and source.get("type") not in (None, "chef")):
+        if (blocked or detail.get("status") != "ok" or unknown_unlock
+                or (not known and isinstance(source, dict) and source.get("type") not in (None, "chef"))):
             when = "check_unlock"
         candidates.append({**candidate, "when": when, "action": action, "reported_dish": dish,
                            "requirements": requirements, "recipe_source": detail.get("recipe_source"),
                            "reference_details": detail.get("reference_details", []),
                            "detail_status": detail.get("status", "unavailable"),
+                           **({"detail_action": detail["action"]} if detail.get("action") else {}),
                            "blocked_cookware": blocked, "cookware_evidence": cookware,
                            "remaining_proficiency_cooks": _remaining_proficiency_cooks(dish) if known and not capped else None,
                            "daily_cap_unknown": value(dish, "daily_cap_reached") is None
