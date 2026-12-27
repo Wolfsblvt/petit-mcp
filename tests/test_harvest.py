@@ -1,6 +1,6 @@
 """Use prices from one visit to price several stacks without inventing a buyer."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -29,6 +29,21 @@ class HarvestSales(unittest.TestCase):
 
     def plan(self, *stacks):
         return harvest_sale(self.shop, self.board, [HarvestStack(crop=k, quantity=v) for k, v in stacks], 5)
+
+    def test_future_market_observations_cannot_price_a_sale_or_trigger_a_watch(self):
+        self.shop["facts"]["crop_refresh_end_unix"] = 4102444800
+        self.board["facts"]["board_refresh_end_unix"] = 4102444700
+        later = (datetime.now(UTC) + timedelta(seconds=90)).isoformat()
+        self.board["observed_at"] = later
+        watch = {"crop": "Wheat", "minimum_unit_bid": 6}
+        self.assertEqual(watch_result(watch, self.shop, self.board)["status"], "needs_board_read")
+        comparison = server.buyer_comparison(self.shop, self.board, "Wheat", 2, 5)
+        self.assertEqual(comparison["home_estimate"]["proceeds"], 10)
+        self.assertNotIn("alternatives", comparison)
+        self.assertEqual(self.plan(("Wheat", 2))["status"], "needs_fresh_prices")
+        self.shop["observed_at"] = later
+        self.assertEqual(watch_result(watch, self.shop, self.board)["status"], "needs_fresh_prices")
+        self.assertNotIn("home_estimate", server.buyer_comparison(self.shop, self.board, "Wheat", 2, 5))
 
     def test_board_expiry_keeps_home_available_and_outdated_buyers_out_of_alerts(self):
         self.shop["facts"]["crop_refresh_end_unix"] = 4102444800

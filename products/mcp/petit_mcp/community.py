@@ -39,7 +39,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target,
                       visit_crafts)
-from .market import SaleTravel, include_price_watches
+from .market import SaleTravel, include_price_watches, period
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
@@ -980,11 +980,12 @@ class CommunityJournal:
         if not rows:
             return {"status": "no_saved_observation", "label": label}
         record = rows[0]
-        end = record["facts"].get("crop_refresh_end_unix")
+        timing = period(record, "crops")
         return {"status": "saved_observation", "label": label, "source": "player-shared Starmigo shop",
                 "observed_at": record["observed_at"], "first_received_at": record["first_received_at"], "facts": record["facts"],
                 "last_reported_failure": record["last_reported_failure"],
-                "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
+                "crop_period_expired": timing.get("period_expired"),
+                **({"observation_pending": True} if timing.get("observation_pending") else {})}
 
     async def shop_readings(self, player, label, limit, *, crops_only=False, before=None, inclusive=False):
         async with self.connect() as conn:
@@ -2883,7 +2884,7 @@ def application(settings: CommunitySettings, keys=None):
             seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
         elif harvest is None and not pricing_bag and shop_label is not None:
             shop = await get_shared_shop(shop_label)
-            if shop.get("crop_period_expired") is False and datetime.fromisoformat(shop["observed_at"]) <= datetime.now(UTC):
+            if shop.get("crop_period_expired") is False:
                 crops = shop["facts"].get("crops") or []
                 bids = [row for row in crops if row.get("unit_price") is not None]
                 if bids:

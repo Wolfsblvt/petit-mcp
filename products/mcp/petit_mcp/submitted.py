@@ -1,6 +1,6 @@
 """Fields a player may share from their local Planet Card or home shop."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, PastDatetime, StrictBool, model_validator
@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, BaseModel, Field, PastDatetime, StrictBool, 
 from .progress import CATEGORY_NAMES, ReadingSource
 from .collection import Name
 from .ingredients import PlanetRole as Role
-from .market import SaleTravel, crop_quotes, watch_result
+from .market import SaleTravel, crop_quotes, period, watch_result
 
 Count = Annotated[int, Field(ge=0)]
 ShopLabel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
@@ -70,12 +70,10 @@ class SubmittedBoard(BoardDisplay):
 
     def sale_inputs(self) -> tuple[dict, dict]:
         """Reconstruct the two views from this single, explicitly paired submission."""
-        now = datetime.now(UTC)
-        current = (self.home_observed_at <= now and self.board_observed_at <= now and
-                   self.crop_refresh_end_unix is not None and now.timestamp() < self.crop_refresh_end_unix)
         shop = {"visit": self.label, "observed_at": self.home_observed_at.isoformat(),
-                "crop_period_expired": not current, "facts": {"crop_refresh_end_unix": self.crop_refresh_end_unix,
+                "facts": {"crop_refresh_end_unix": self.crop_refresh_end_unix,
                 "crops": [row.model_dump() for row in self.home_bids] if self.home_bids is not None else None}}
+        shop["crop_period_expired"] = period(shop, "crops").get("period_expired")
         board = {"visit": self.label, "observed_at": self.board_observed_at.isoformat(),
                  "facts": {**self.display_facts(), "entries": [row.model_dump() for row in self.listings]}}
         return shop, board
@@ -92,13 +90,11 @@ class ShopFacts(BaseModel):
 
 def workspace_market_inputs(home_at: datetime | None, home_facts: dict | None, pair: SubmittedBoard | None) -> tuple[dict, dict]:
     """Choose current price evidence without attaching an old visit to a newer standalone shop."""
-    now = datetime.now(UTC)
     shop, board = pair.sale_inputs() if pair else ({}, {})
     if home_at is None or (pair and home_at <= pair.home_observed_at):
         return shop, board
-    deadline = home_facts.get("crop_refresh_end_unix")
-    home = {"observed_at": home_at.isoformat(), "facts": home_facts,
-            "crop_period_expired": not (home_at <= now and deadline and now.timestamp() < deadline)}
+    home = {"observed_at": home_at.isoformat(), "facts": home_facts}
+    home["crop_period_expired"] = period(home, "crops").get("period_expired")
     return home, {}
 
 

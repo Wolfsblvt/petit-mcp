@@ -4208,6 +4208,26 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await frame.get_by_role("button", name="Sell one more").is_hidden()
                     assert await page.evaluate("requests.length") == 0
 
+                    # The board alone cannot keep a paired comparison alive after the home price changes.
+                    now = await iframe.evaluate("f => Math.floor(f.contentWindow.Date.now() / 1000)")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "status": "ok", "crop": "Wheat", "item_id": "14", "quantity": 3,
+                        "home_unit_bid": 10, "home_period_ends_unix": now + 120, "home_observed_at": observed,
+                        "board_compared": True, "board_display": {"period_ends_unix": now + 240},
+                        "observed_at": refreshed_at, "best_with_visit_code": {"unit_bid": 14, "visit_code": "Sample"},
+                    }})
+                    await frame.get_by_role("heading", name="42 Dough on a visit").wait_for()
+                    await page.clock.fast_forward(130_000)
+                    await frame.get_by_role("heading", name="No current price confirmed").wait_for()
+                    assert not await frame.get_by_role("button", name="Copy code for Sample").count()
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "status": "needs_fresh_prices", "observation_pending": True, "quantity": 3,
+                        "home_estimate": {"crop": "Wheat", "unit_bid": 10, "observed_at": observed, "period_ends_unix": now + 240},
+                    }})
+                    await frame.get_by_role("heading", name="30 Dough at home").wait_for()
+                    await frame.get_by_text("Check the board observation time", exact=False).wait_for()
+                    assert not await frame.get_by_role("button", name="Copy code for Sample").count()
+
                     # Check an empty bag, then browse, filter and scale one dish without changing any records.
                     role = {"uid": "123", "server": "garden"}
                     saved = await client.call_tool("record_bag_counts", {

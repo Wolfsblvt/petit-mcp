@@ -14,6 +14,8 @@ When a private plan combines your bag or Dough with market readings, check `mark
 
 When the buyer board expires before the home bids, choose **Stay home this time** on the private play card to price the harvest you entered or your recorded surplus. Refresh the market before comparing buyers again. For a sale from recorded surplus, the MCP can return `home_estimate` when the board is expired or out of sync, and the iPhone and iPad bag planner can show that estimate automatically. Those estimates use the dated bag counts and reservations and can work toward a Dough target using current home bids. [Verify the play card from your client](private-origin.md#verify-from-the-players-client)
 
+If a crop board is dated after the plan, check its capture time. `plan_before_reset` can still price the home sale under its own deadline and flag `board_observation_pending`. A later home reading also needs a time check before using its prices. Seed routes and stock searches skip displays dated ahead of the plan and flag `observation_pending` on those readings.
+
 | Question | Current evidence | Limit |
 | --- | --- | --- |
 | Which planet and how far along? | The official Planet Card produced personal profile, total Omnidex and six category totals for a consenting global player. | Upstream update time was unavailable. Discovery counts do not identify individual entries. |

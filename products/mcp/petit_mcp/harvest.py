@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .market import SaleTravel, comparison_deadline, crop_quotes, period
+from .market import SaleTravel, comparison_deadline, crop_quotes, observation_pending, period
 from .ingredients import bag_counts_at
 from . import catalogue, crop_prices, recipes, visits
 
@@ -333,9 +333,15 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
     if not travel.home_only and (not shop.get("visit") or shop["visit"] != board.get("visit")):
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
     display = {} if travel.home_only else period(board, "entries")
+    if display.get("observation_pending"):
+        return {"status": "needs_fresh_prices", "observed_at": board["observed_at"],
+                "action": "Check the board observation time before choosing a buyer. You can compare home bids separately."}
     if display.get("period_expired"):
         return {"status": "needs_fresh_prices", "observed_at": board["observed_at"], "board_display": display,
                 "action": "Refresh the expired crop board and shop together or compare home only."}
+    if observation_pending(shop):
+        return {"status": "needs_fresh_prices", "observed_at": shop["observed_at"],
+                "action": "Check the home shop observation time before using these prices."}
     if shop.get("crop_period_expired") is not False:
         return {"status": "needs_fresh_prices", "observed_at": shop.get("observed_at"),
                 **({"action": "Refresh your home shop before selling."} if travel.home_only else {})}
@@ -584,7 +590,7 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         return {**result, "status": "no_positive_crop_or_forage_counts"}
     if not any(row["available_to_sell"] for row in candidates):
         return {**result, "status": "all_reserved", "stacks": candidates}
-    if shop.get("crop_period_expired") is not False:
+    if shop.get("crop_period_expired") is not False or observation_pending(shop):
         return {**result, "status": "needs_fresh_prices", "stacks": candidates, "shop_observed_at": shop.get("observed_at")}
     reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
     grades = crop_prices.grade_index(reference.pop("data", None), language)

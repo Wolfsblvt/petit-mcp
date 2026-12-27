@@ -290,6 +290,8 @@ A direct crop quote or first-move request can also show the current home price w
 
 For a quick comparison, ask “What would I earn selling three Wheat at home or away?” In the crop price card, use **Sell one fewer** or **Sell one more** to recalculate without writing a bag count. The card removes an expired visit code and falls back to the home bid while its separate period is open.
 
+The comparison ends when either display refreshes. If the home price expires first, recheck both displays before choosing a buyer. If the board is dated ahead of the plan, check its capture time. A current home price can still support a home sale.
+
 If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for a typed harvest or recorded surplus. Choose it to price the same crops at home. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
 
 If you know the recipe, ask “I want to make four Gingerbread Cookies. Which ingredients should I set aside, and where could I sell the rest of my harvest?” The assistant can look up the recipe and compare it with your dated bag. When a required ingredient is missing from those counts, it can tell you what to check before selling.

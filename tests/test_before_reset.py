@@ -69,6 +69,15 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
             server.record_neighbor_visit(**role, name="Rose", visited_at=counted + timedelta(minutes=1), gift="Rice")
             request = {"planet": role, "clock": {"game_server": "europe"}, "home_only": True}
             _, answer = await server.mcp.call_tool("plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
+            board = {"visit": shop["visit"], "observed_at": (NOW + timedelta(seconds=90)).isoformat(), "facts": {
+                "entries": [{"id": 8, "name": "Potato", "unit_price": 9, "visit_code": "buyer", "stale_period": False}],
+                "board_refresh_end_unix": int((NOW + timedelta(minutes=5)).timestamp())}}
+            with patch.object(server, "get_market_observation", side_effect=lambda kind: shop if kind == "shop" else board):
+                combined = {**request, "home_only": False, "gift_reserves": {"crop.8": 1}}
+                _, waiting = await server.mcp.call_tool("plan_before_reset", combined)
+                planner_clock.now.return_value = market_clock.now.return_value = NOW + timedelta(seconds=90)
+                _, available = await server.mcp.call_tool("plan_before_reset", combined)
+                planner_clock.now.return_value = market_clock.now.return_value = NOW
             _, short = await server.mcp.call_tool("plan_before_reset", {
                 **request, "gift_reserves": {"crop.9": 6, "crop.10": 2, "forage.3": 1},
             })
@@ -81,6 +90,16 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
             })
 
         self.assertEqual(answer["minutes_available"], 15)
+        self.assertEqual(waiting["harvest_bid"]["buyer_comparison_status"], "board_observation_pending")
+        self.assertEqual(waiting["harvest_bid"]["home"]["total_proceeds"], 15)
+        self.assertEqual(waiting["harvest_bid"]["complete_trips"], [])
+        self.assertIn("Check the board observation time", waiting["actions"][0]["action"])
+        self.assertEqual(waiting["actions"][0]["deadline_local"], (NOW + timedelta(minutes=8)).isoformat())
+        # The four Wheat also become current after the first minute and sell at home.
+        self.assertEqual(available["harvest_bid"]["complete_trips"][0]["total_proceeds"], 47)
+        self.assertNotIn("future_counts", available["recorded_harvest"])
+        self.assertEqual(available["actions"][0]["deadline_local"], (NOW + timedelta(minutes=5)).isoformat())
+        self.assertEqual(waiting["recorded_harvest"]["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
         self.assertEqual(answer["saved_board"]["planet"], role)
         self.assertEqual(answer["snowfall_footprints"]["potential_archiboos"], 1)
         self.assertIn("Catch a fish", answer["actions"][1]["action"])

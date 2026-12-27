@@ -59,6 +59,9 @@ def sightings(record: dict, section: str, labels: set[str]) -> dict:
         return {"status": "section_unavailable" if "facts" in record else record.get("status", "no_observation"),
                 "observed_at": date}
     timing = period(record, section)
+    if timing.get("observation_pending"):
+        return {**timing, "status": "observation_pending", "observed_at": date,
+                "action": "Check the market observation time before looking for seeds here."}
     if timing.get("period_expired"):
         return {**timing, "status": "period_expired", "observed_at": date,
                 "action": "Refresh this market reading to locate seeds."}

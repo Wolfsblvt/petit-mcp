@@ -31,7 +31,7 @@ from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, Collection
 from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region,
                           bag_counts_at, bag_observation, compare_stock, observation_time, plan_from_records)
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
-                     period, saved_market, stock_matches, unix_seconds, watch_result)
+                     observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits
 from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
@@ -1727,6 +1727,8 @@ def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: i
         warning = warnings.get("market", {})
         if warning.get("status") == "sign_in_required":
             action = warning["action"]
+        elif evidence.get("observation_pending"):
+            action = "Check the display's capture time before using those prices."
         elif evidence.get("board_display"):
             action = "Refresh the expired crop board and shop together."
         else:
@@ -1746,11 +1748,17 @@ def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: i
 
     if not shop.get("visit") or shop.get("visit") != board.get("visit"):
         return refresh_needed("needs_joint_refresh", "There is no matching shop and crop board from one visit.")
+    if observation_pending(shop):
+        return refresh_needed("needs_fresh_prices", "The home shop reading is dated after this plan.",
+                              observed_at=shop["observed_at"], observation_pending=True)
     if shop.get("crop_period_expired") is not False:
         reason = ("The home crop prices have expired." if shop.get("crop_period_expired")
                   else "The home crop prices have no confirmed deadline.")
         return refresh_needed("needs_fresh_prices", reason, observed_at=shop["observed_at"])
     display = period(board, "entries")
+    if display.get("observation_pending"):
+        return refresh_needed("needs_fresh_prices", "The board reading is dated after this plan.",
+                              observed_at=board["observed_at"], observation_pending=True)
     if display.get("period_expired"):
         return refresh_needed("needs_fresh_prices", "The board listings have expired. Home prices have a separate deadline.",
                               observed_at=board["observed_at"], board_display=display)

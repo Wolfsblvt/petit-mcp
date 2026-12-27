@@ -2560,6 +2560,28 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await self.call(other, "share_crop_board", payload))["isError"])
                 self.assertEqual((await answer(writer, "share_crop_board", payload))["status"], "saved")
                 self.assertEqual((await answer(writer, "share_crop_board", payload))["status"], "already_saved")
+                now = datetime.now(UTC)
+                later = {**pair, "label": "later", "home_observed_at": now.isoformat(),
+                         "board_observed_at": (now + timedelta(seconds=90)).isoformat(),
+                         "board_refresh_end_unix": int((now + timedelta(minutes=5)).timestamp()),
+                         "crop_refresh_end_unix": int((now + timedelta(minutes=8)).timestamp())}
+                await answer(writer, "share_crop_board", {"expected_workspace": mine, "board": later})
+                timed = await answer(reader, "plan_before_reset", {**search, "label": "later", "clock": {"game_server": "europe"}})
+                self.assertEqual(timed["harvest_bid"]["home"]["total_proceeds"], 15)
+                self.assertEqual(timed["harvest_bid"]["buyer_comparison_status"], "board_observation_pending")
+                self.assertEqual(timed["harvest_bid"]["complete_trips"], [])
+                self.assertEqual(timed["harvest_bid"]["home_period_ends_unix"], later["crop_refresh_end_unix"])
+                self.assertEqual((await answer(reader, "plan_harvest_sale", {**search, "label": "later"}))["status"],
+                                 "needs_fresh_prices")
+                await answer(writer, "remove_crop_board", {"label": "later"})
+                future_shop = {"source": "Starmigo", "kind": "shop", "label": "later",
+                               "observed_at": later["board_observed_at"],
+                               "facts": {"crops": [crop], "crop_refresh_end_unix": later["crop_refresh_end_unix"]}}
+                await answer(writer, "share_home_shop", {"expected_workspace": mine, "shop": future_shop})
+                saved = await answer(reader, "get_shared_shop", {"label": "later"})
+                self.assertIsNone(saved["crop_period_expired"])
+                self.assertTrue(saved["observation_pending"])
+                await answer(writer, "remove_shared_shop", {"label": "later"})
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["status"], "no_shared_board")
                 await answer(other, "share_crop_board", {"expected_workspace": theirs, "board": {**pair, "listings": []}})
                 trip, = (await answer(reader, "plan_harvest_sale", search))["complete_trips"]

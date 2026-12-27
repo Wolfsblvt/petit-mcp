@@ -232,7 +232,10 @@ async def footprints_opportunity(checklist: daily_tasks.Checklist, clock: VisitC
 def market_travel(shop: dict, board: dict, *, home_only: bool) -> tuple[SaleTravel, str | None]:
     """Choose whether a saved crop board has enough current evidence to support away bids."""
     paired = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
-    expires = period(board, "entries").get("period_expired")
+    display = period(board, "entries")
+    if not home_only and paired and display.get("observation_pending"):
+        return SaleTravel(home_only=True), "board_observation_pending"
+    expires = display.get("period_expired")
     travel = SaleTravel(home_only=home_only or not paired or expires is not False)
     limitation = None
     if travel.home_only and not home_only:
@@ -306,6 +309,8 @@ def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, d
             "Refresh your market before using the displayed price."
         ), None
     step = suggestion["action"] + " " + suggestion["reason"]
+    if comparison.get("buyer_comparison_status") == "board_observation_pending":
+        step += " Check the board observation time before comparing buyers."
     if bag_note:
         step += " " + bag_note
     return {**comparison, "quote_expires_local": clock.local(expires)}, step, expires
