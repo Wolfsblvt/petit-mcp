@@ -11,9 +11,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp import play, snowfall
+from petit_mcp import cooking_progress, play, recipe_book, snowfall
 from petit_mcp.journal import Journal
 from petit_mcp.server import record_collection_entry, record_neighbor_visit, watch_crop_price
+from test_neighbors import CookedGiftBudgetCatalogue
 
 
 class TerminalPlan(unittest.TestCase):
@@ -1572,6 +1573,45 @@ class TerminalPlan(unittest.TestCase):
         offline.assert_awaited_once()
         self.assertIn("You can still record visits.", output)
         self.assertIn("Recorded a visit to Cove", output)
+
+    def test_round_gifts_previews_the_same_learned_dish_and_bond_memo_as_packing(self):
+        fixture = CookedGiftBudgetCatalogue()
+        book = play.journal()
+        book.remember({"role": fixture.role, "source": "card", "observed_at": fixture.stamp,
+                       "facts": {"neighbors": {"entries": [{"name": "Aster"}, {"name": "Brook", "favor_level": 2}]}}})
+        book.record_ingredient(**fixture.role, item_id="crop.8", quantity=3, observed_at=datetime.fromisoformat(fixture.stamp))
+        book.record_recipe_book([recipe_book.RecipeBookEntry.model_validate(fixture.learned)])
+
+        async def public_data(path, **params):
+            if path == "/datasets/bond-levels":
+                return {"status": "ok", "source": "fixture", "data": {"sections": [{"id": "bond-memos",
+                    "columns": [{"key": "neighbor", "type": "items"}, {"key": "level"}, {"key": "memo"}],
+                    "rows": [{"neighbor": [{"ref": "neighbor.2"}], "level": 3, "memo": {"eng": "The Orchard Bell"}}]}]}}
+            return await fixture.fetch(path, **params)
+
+        start = "2026-03-01T10:01:00Z"
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_data):
+            with patch("builtins.input", side_effect=["round gifts", "", "round pack", ""]):
+                result = self.run_plan("--interactive", "--visits-since", start)
+            preview, packed = result.split("Your Petit Planet play plan")[1:]
+            for step in (preview, packed):
+                self.assertIn("The saved roster predates this round", step)
+                self.assertIn("Some bag counts predate this round", step)
+                self.assertIn("1 x Wheat (loved)", step)
+                self.assertIn("Cook one Garden Soup", step)
+                self.assertIn("Set aside 2 x Wheat. Check the Oven before cooking.", step)
+                self.assertIn("Next listed Bond Memo at level 3 · The Orchard Bell", step)
+            self.assertNotIn("Recorded bag:", preview)
+            self.assertIn("3 recorded, keep 3, 0 available", packed)
+
+            book.record_cooking_report(cooking_progress.CookingReport(
+                **fixture.role, report_id="oven", observed_at=fixture.stamp, locked_cookware=["Oven"]))
+            with patch("builtins.input", side_effect=["round gifts", "", ""]):
+                locked = self.run_plan("--interactive", "--visits-since", start)
+            self.assertIn("Unlock it before cooking", locked)
+            self.assertNotIn("Cook one Garden Soup", locked)
+        self.assertEqual(book.ingredient_counts(**fixture.role)[0]["quantity"], 3)
+        self.assertEqual(book.latest_visits(**fixture.role), [])
 
     def test_pack_the_round_before_pricing_and_retry_without_losing_the_round(self):
         role = {"uid": "42", "server": "one"}

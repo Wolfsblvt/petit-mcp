@@ -132,7 +132,7 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
     comparison = compare_stock(slots, counts, batch_size=batch_size)
     if future_counts:
         comparison["future_counts"] = future_counts
-    if reports and reports.latest:
+    if reports:
         # A single-dish capacity can use alternatives outside the first batch's allocation.
         used = {item for slot in comparison["slots"] for item in slot["use"]}
         checks = []

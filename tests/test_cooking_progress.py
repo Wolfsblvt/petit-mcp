@@ -229,6 +229,37 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(check["stock_comparison"]["records_used"][0]["source"], "this_check")
         self.assertNotIn("future_counts", check["stock_comparison"])
 
+    async def test_day_only_gift_requires_a_recount_for_cooking_and_quest_rewards(self):
+        async def call(tool, args):
+            result = await server.mcp.call_tool(tool, {**ROLE, **args})
+            return result[1] if isinstance(result, tuple) else json.loads(result[0].text)
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await call("record_bag_counts", {"counts": {"forage.1": 3}, "observed_at": STAMP})
+            await call("record_neighbor_visit", {"name": "Vale", "gift": "Sample Grain", "gifted_on": "2026-03-01",
+                                                 "time_zone": "Europe/Berlin"})
+            recipe = await call("plan_recipe_from_journal", {"slug": "dish-3"})
+            check = await call("plan_recipe_from_journal", {"slug": "dish-3", "counts_for_this_check": {"forage.1": 1}})
+            menu = await call("find_dishes_from_my_bag", {})
+            session = await call("plan_crafting_session", {"crafts_by_recipe": {"dish-2": 2}})
+            quest = await call("resolve_quest_dish", {"dish_clue": "Sample Congee", "order_reward_dough": 20})
+            self.assertEqual(server.list_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
+            await call("record_bag_counts", {"counts": {"forage.1": 3}, "observed_at": "2026-03-01T23:00:00Z"})
+            recounted = await call("resolve_quest_dish", {"dish_clue": "Sample Congee", "order_reward_dough": 20})
+
+        stock = recipe["stock_comparison"]
+        warning, = stock["recount_before_cooking"]
+        self.assertEqual(warning["item_id"], "forage.1")
+        self.assertTrue(warning["order_uncertain"])
+        self.assertEqual(warning["time_zone"], "Europe/Berlin")
+        self.assertNotIn("gifted_at", warning)
+        self.assertNotIn("recount_before_cooking", check["stock_comparison"])
+        self.assertNotIn("smaller_batches", session["stock_comparison"])
+        self.assertEqual({row["stock_status"] for row in menu["dishes"]}, {"check_recent_gifts"})
+        self.assertIsNone(quest["matches"][0]["recipe"]["order_reward_comparison"]["difference_before_other_costs"])
+        self.assertEqual(recounted["matches"][0]["recipe"]["order_reward_comparison"]["difference_before_other_costs"], 8)
+
     async def test_report_and_shared_rotation_across_mcp_restarts(self):
         with TemporaryDirectory() as state:
             params = StdioServerParameters(command=sys.executable, args=[str(Path(__file__).resolve())],

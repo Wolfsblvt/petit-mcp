@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 from . import before_reset, catalogue, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, recipes, seed_shopping, visits
 from .collection import Category
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
-from .ingredients import BagCounts, PlanetRole, bag_counts_at
+from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
 from .planning import is_open_goal
 from .progress import ReadingSource
@@ -24,7 +24,7 @@ from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_m
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_before_reset, plan_crafting_session, plan_creature_outing,
-                     plan_crop_breeding, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
+                     plan_crop_breeding, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_gift_round, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_invitation, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
@@ -563,6 +563,7 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         lines.append(f"\nNeighbor round | {len(remaining)} left | {len(reported)} reported")
         hints = gift_hints(route.get("gift_stops", []))
         if hints:
+            lines.extend(gift_round_warnings(route))
             lines.append("Gifts checked before cooking and selling. Confirm eligibility in game.")
         for name in remaining:
             level = route.get("favor_levels", {}).get(name)
@@ -2592,14 +2593,26 @@ def show_birthday_week(week: dict) -> None:
     print("Check gift availability in game. Use 'birthdays YYYY-MM-DD' to plan one day.")
 
 
-def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
-    """Pack exactly the displayed stops in birthday order, without sending their names to the catalogue."""
-    book = journal()
-    itinerary = {"suggestions": [{"name": name} for name in names]}
-    records, future_counts = bag_counts_at(book.ingredient_counts(**role), datetime.now().astimezone())
-    plan = asyncio.run(neighbors.pack_round(itinerary, records, "eng", book.gift_reports(**role)))
-    if future_counts:
-        print(future_count_warning(future_counts))
+def gift_round_warnings(plan: dict) -> list[str]:
+    """Show the evidence to check before choosing a gift from the dated bag."""
+    warnings = []
+    if action := plan.get("roster_action"):
+        warnings.append(plain(action))
+    if plan.get("stock_status") == "needs_bag_counts":
+        warnings.append("No saved bag counts. Check your bag before choosing gifts.")
+    elif plan.get("stock_status") == "counts_precede_round":
+        oldest = observation_time(plan["oldest_counted_at"])
+        warnings.append(f"Some bag counts predate this round. Oldest count: {oldest}. Recheck the stacks you plan to use.")
+    return warnings
+
+
+def round_gifts(role: dict, names: list[str], since: datetime) -> dict[str, str]:
+    """Preview the displayed order with the same learned recipes and roster as the gift tool."""
+    plan = asyncio.run(plan_neighbor_gift_round(**role, candidates=names, since=since, keep_order=True))
+    if future := plan.get("future_counts"):
+        print(future_count_warning(future))
+    for warning in gift_round_warnings(plan):
+        print(warning)
     if plan["gift_status"] != "planned":
         print("Couldn’t load the gift guide. You can still record visits.")
         return {}
@@ -2620,7 +2633,13 @@ def gift_hints(stops: list[dict]) -> dict[str, str]:
                 hint = plain(gift["recount"]) + " " + hint
         elif dish := stop.get("cooking_gift"):
             item = plain(dish.get("name") or dish["id"])
-            hint = f"Cook one {item} ({dish['reaction']}). Check the cookware before cooking."
+            hint = f"Cook one {item} ({dish['reaction']})."
+            ingredients = [f"{dish['ingredients_used'][row['item_id']]} x {plain(row.get('name') or row['item_id'])}"
+                           for row in dish.get("counts_used", [])]
+            if ingredients:
+                hint += " Set aside " + ", ".join(ingredients) + "."
+            station = plain(dish.get("station") or "cookware")
+            hint += f" Check the {station} before cooking."
         elif check := stop.get("cookware_check") or stop.get("recipe_card_check"):
             hint = plain(check["dish"]) + " · " + plain(check["action"])
         elif stop["gift_status"] == "recorded_stock_allocated_to_other_visits":
@@ -2667,7 +2686,7 @@ def session_round(args: argparse.Namespace, birthdays: dict | None, *, gifts: bo
     for row in itinerary["already_visited_since"]:
         print("   Visited: " + plain(row["name"]) + " | " + observation_time(row["last_reported_visit"]["visited_at"]))
     remaining, special = visits.round_names(itinerary, birthdays)
-    hints = round_gifts(role, remaining) if gifts and remaining else {}
+    hints = round_gifts(role, remaining, since) if gifts and remaining else {}
     options = {str(i): name for i, name in enumerate(remaining, 1)}
     for number, name in options.items():
         print(f"   {number}. {plain(name)}" + (" (birthday)" if name in special else ""))

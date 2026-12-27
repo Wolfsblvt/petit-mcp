@@ -632,7 +632,7 @@ def _smaller_batches(dishes: list[dict], comparison: dict, set_aside: dict[str, 
                      reports: GiftReports | None, extras: CraftingList | None = None) -> list[dict]:
     """Offer independent ways to keep every dish, without counting possibly gifted substitutes."""
     counts = available_counts(comparison["records_used"], set_aside)
-    if reports and reports.latest:
+    if reports:
         for row in comparison["records_used"]:
             if reports.after_count(row["item_id"], row.get("name"), row["observed_at"]):
                 counts.pop(row["item_id"])
