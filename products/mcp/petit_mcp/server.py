@@ -430,20 +430,27 @@ async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | No
                                  available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
                                  language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                  use_saved_checklist: bool = False, planet: PlanetRole | None = None, *,
-                                 saved_report_id: UUID | None = None) -> snowfall.KeepsakePlan:
+                                 saved_report_id: UUID | None = None,
+                                 clock: before_reset.ClockReport | None = None) -> snowfall.KeepsakePlan:
     """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget.
     Choose planet and saved_report_id to use saved progress in place of manual stage, balance or pass fields.
-    Use use_saved_checklist=true to include current confirmed counters from the saved plan (omit planet for personal)."""
-    if use_saved_checklist and checklist is None:
-        if board := saved_tasks.read(journal(), planet):
-            checklist = board.for_plan()
+    Use use_saved_checklist=true to include current confirmed counters from the saved plan (omit planet for personal).
+    Give clock with the game server or a reported reset to compare those counters with the game day."""
+    board = saved_tasks.read(journal(), planet) if use_saved_checklist and checklist is None else None
+    if board is not None:
+        checklist = board.for_plan()
+    day_start = before_reset.VisitClock.from_report(clock, datetime.now(UTC)).day_start if clock else None
     if saved_report_id is not None:
         role = neighbor_reports.snowfall_plan_scope(planet)
         rows = journal().list_neighbor_reports(role.uid, role.server)
-        return await neighbor_reports.keepsake_from_saved(rows, saved_report_id, neighbor, reward, completed_stage,
-            remaining_for_next_stage, available_archiboos, has_travel_pass, language, checklist)
-    return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
-                               has_travel_pass, language, checklist)
+        plan = await neighbor_reports.keepsake_from_saved(rows, saved_report_id, neighbor, reward, completed_stage,
+            remaining_for_next_stage, available_archiboos, has_travel_pass, language, checklist, game_day_start=day_start)
+    else:
+        plan = await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
+                                   has_travel_pass, language, checklist, game_day_start=day_start)
+    if board is not None and (outlook := plan.get("footprints_outlook")) is not None:
+        outlook["saved_board"] = board.reference()
+    return plan
 
 
 @mcp.tool(title="Check a Snowfall invitation", annotations=READ_LOCAL)

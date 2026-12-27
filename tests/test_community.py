@@ -246,7 +246,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         await CommunityJournal(self.settings).prepare()
         player = str(uuid4())
         reader, writer = self.token(player, READ), self.token(player, f"{READ} {WRITE}")
-        other = self.token(str(uuid4()), READ)
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
         role = {"uid": "42", "server": "test"}
         entry = {**role, "report_id": str(uuid4()), "report": {"type": "snowfall", "neighbor": "Heyu",
                  "source": "screenshot", "observed_at": "2026-12-11T09:00:00+08:00", "completed_stage": 0,
@@ -255,6 +255,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         selection = {"planet": role, "saved_report_id": entry["report_id"]}
         stage = {"neighbor": [{"name": {"eng": "Heyu"}, "ref": "neighbor.7"}],
                  "stage": 1, "cost": 6, "track": {"eng": "Travel Pass"}, "reward": [{"name": {"eng": "Snow pear"}}]}
+        now = datetime(2026, 12, 12, 8, tzinfo=UTC)
+        observed = "2026-12-12T06:00:00+00:00"
+        checklist = {"source": "screenshot", "observed_at": observed, "tasks": [
+            {"board": "footprints", "title": "Open catch", "done": False},
+            {"board": "footprints", "title": "Old gift", "done": False, "confirmed_at": "2026-12-12T04:56:00+00:00"},
+            {"board": "footprints", "title": "Unknown visit"},
+        ]}
+
+        def public_data(path, **params):
+            if path == "/datasets/season-of-snowfall":
+                return {"status": "ok", "data": {"sections": [{"id": "neighbor-keepsakes", "rows": [stage]}]}}
+            return reset_reference(path, **params)
 
         async def answer(token, tool, args):
             result = await self.call(token, tool, args)
@@ -268,15 +280,36 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((packet["format"], packet["neighbor_reports"]), ("petit-player-v26", [entry]))
             self.assertTrue((await self.call(other, "plan_snowfall_invitation", selection))["isError"])
             self.assertTrue((await self.call(reader, "plan_snowfall_keepsake", {**selection, "has_travel_pass": False}))["isError"])
-            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {
-                "sections": [{"id": "neighbor-keepsakes", "rows": [stage]}]}
-            }):
-                plan = await answer(reader, "plan_snowfall_keepsake", selection)
+            stored_board = (await answer(writer, "save_task_checklist", {"planet": role, "checklist": checklist}))["board"]
+            await answer(other, "save_task_checklist", {"planet": role, "checklist": {
+                **checklist, "tasks": [{"board": "footprints", "title": "Claimed", "done": False}]}})
+            using_saved = {**selection, "use_saved_checklist": True, "clock": {"game_server": "europe"}}
+            with patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                    patch("petit_mcp.community.datetime", wraps=datetime) as clock, \
+                    patch.object(snowfall, "datetime", wraps=datetime) as season_clock:
+                clock.now.return_value = season_clock.now.return_value = now
+                plan = await answer(reader, "plan_snowfall_keepsake", using_saved)
+                explicit = await answer(reader, "plan_snowfall_keepsake", {**using_saved, "checklist": {"tasks": []}})
+                manual = {"neighbor": "Heyu", "use_saved_checklist": True}
+                self.assertTrue((await self.call(reader, "plan_snowfall_keepsake", manual))["isError"])
+                other_plan = await answer(other, "plan_snowfall_keepsake", {**manual, "planet": role})
+                other_role = await answer(reader, "plan_snowfall_keepsake", {**manual, "planet": {**role, "uid": "43"}})
             self.assertEqual(plan["saved_report"], entry)
             match, = plan["matches"]
             self.assertEqual(match["budget"]["additional_archiboos_needed"], 3)
+            self.assertEqual(match["budget"]["shortfall_if_listed_rewards_collected"], 2)
             self.assertEqual(match["access"], "pass_required")
             self.assertIn("Recheck", plan["report_action"])
+            outlook = plan["footprints_outlook"]
+            self.assertEqual(outlook["saved_board"]["revision"], stored_board["revision"])
+            self.assertEqual(outlook["player_report"], stored_board["checklist"])
+            self.assertEqual(outlook["game_day_start"], "2026-12-12T05:00:00+00:00")
+            self.assertEqual({row["status"] for row in outlook["unresolved_tasks"]}, {"needs_confirmation", "completion_unknown"})
+            self.assertEqual(explicit["footprints_outlook"]["potential_archiboos"], 0)
+            self.assertNotIn("saved_board", explicit["footprints_outlook"])
+            self.assertIsNone(other_role.get("footprints_outlook"))
+            self.assertEqual(other_plan["footprints_outlook"]["open_tasks_with_listed_rewards"][0]["title"], "Claimed")
+            self.assertEqual((await answer(reader, "get_saved_task_checklist", {"planet": role}))["board"], stored_board)
             with patch.object(neighbor_reports, "datetime", wraps=datetime) as clock:
                 clock.now.return_value = snowfall.END
                 invitation = await answer(reader, "plan_snowfall_invitation", selection)
@@ -1016,7 +1049,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(tools["discover_vignettes"]["annotations"]["readOnlyHint"])
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
-                self.assertNotIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
+                self.assertIn("use_saved_checklist", tools["plan_snowfall_keepsake"]["inputSchema"]["properties"])
                 self.assertIn("search_daily_tasks", tools)
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("edit_goal" in tools, writable)

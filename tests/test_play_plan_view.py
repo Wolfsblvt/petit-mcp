@@ -3099,7 +3099,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await frame.get_by_role("button", name="Remove Garden from estimate").click()
                     await page.wait_for_function("requests.length === 8")
                     remove = await page.evaluate("requests[7]")
-                    assert remove["params"]["arguments"] == {**args, "checklist": {"tasks": []}}
+                    assert remove["params"]["arguments"] == {**args, "checklist": {"tasks": []}}, remove["params"]
                     await deliver(id=remove["id"], result={"structuredContent": partial})
                     await frame.get_by_text("0–4 more Archiboos to earn.", exact=False).wait_for()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**partial, "pass_period": "ended"}})
@@ -3115,15 +3115,26 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     stored = await client.call_tool("record_neighbor_report", {
                         **snow_planet, "report_id": str(snow_id), "report": snow_report})
                     assert not stored.isError, stored.content
-                    snow_args = {"planet": snow_planet, "saved_report_id": str(snow_id), "reward": "Snow pear"}
+                    saved_board = await client.call_tool("save_task_checklist", {
+                        "planet": snow_planet, "checklist": dated_report.player_report()})
+                    assert not saved_board.isError, saved_board.content
+                    snow_args = {"planet": snow_planet, "saved_report_id": str(snow_id), "reward": "Snow pear",
+                                 "use_saved_checklist": True}
                     heyu = {**stage, "neighbor": [{"name": {"eng": "Heyu"}, "ref": "neighbor.8"}],
                             "track": {"eng": "Free"}, "cost": 6, "reward": [{"name": {"eng": "Snow pear"}}]}
-                    heyu_table = {"sections": [{"id": "neighbor-keepsakes", "rows": [heyu]}]}
-                    with patch.dict("os.environ", {"PETIT_STATE_DIR": state}), patch(
-                            "petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": heyu_table}), patch(
-                            "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
-                        clock.now.return_value = simulation_time
-                        saved_snow = await plan_snowfall_keepsake(reward="Snow pear", saved_report_id=snow_id, planet=PlanetRole(**snow_planet))
+                    heyu_tables = {**tables, "/datasets/season-of-snowfall": {"sections": [{"id": "neighbor-keepsakes", "rows": [heyu]}]}}
+
+                    async def heyu_estimate(arguments):
+                        inputs = {**arguments, "planet": PlanetRole.model_validate(arguments["planet"])}
+                        if "checklist" in inputs:
+                            inputs["checklist"] = daily_tasks.Checklist.model_validate(inputs["checklist"])
+                        with patch.dict("os.environ", {"PETIT_STATE_DIR": state}), patch(
+                                "petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {"status": "ok", "data": heyu_tables[path]}), patch(
+                                "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+                            clock.now.return_value = simulation_time
+                            return await plan_snowfall_keepsake(**inputs)
+
+                    saved_snow = await heyu_estimate(snow_args)
                     await page.evaluate("requests.length = 0")
                     await deliver(method="ui/notifications/tool-input", params={"arguments": snow_args})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": saved_snow})
@@ -3137,23 +3148,36 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=saved_call["id"], result={"structuredContent": saved_snow})
                     await page.wait_for_function("requests[0]?.method === 'ui/update-model-context'")
                     await page.evaluate("requests.length = 0")
+                    await frame.get_by_text("Saved Footprints", exact=False).wait_for()
+                    await frame.get_by_text("Open Footprints · 2 possible Archiboos").click()
+                    await frame.get_by_role("button", name="Remove Garden from estimate").click()
+                    await page.wait_for_function("requests.length === 1")
+                    remove_saved = await page.evaluate("requests.shift()")
+                    override_checklist = {**dated_report.player_report(), "tasks": [dated_report.player_report()["tasks"][1]]}
+                    assert remove_saved["params"]["arguments"] == {**snow_args, "neighbor": "Heyu", "checklist": override_checklist}
+                    changed = await heyu_estimate(remove_saved["params"]["arguments"])
+                    await deliver(id=remove_saved["id"], result={"structuredContent": changed})
+                    await frame.get_by_text("Open Footprints · 0 possible Archiboos").wait_for()
+                    await frame.get_by_text("Saved Footprints", exact=False).wait_for(state="hidden")
+                    await page.wait_for_function("requests[0]?.method === 'ui/update-model-context'")
+                    await page.evaluate("requests.length = 0")
                     await frame.get_by_label("Archiboos on hand").fill("3")
                     await recalculate.click()
                     await page.wait_for_function("requests.length === 1")
                     override = await page.evaluate("requests.shift()")
                     edited_args = {**snow_args, "saved_report_id": None, "neighbor": "neighbor.8", "available_archiboos": 3,
-                                   "completed_stage": 0, "remaining_for_next_stage": 5, "has_travel_pass": False}
+                                   "completed_stage": 0, "remaining_for_next_stage": 5, "has_travel_pass": False,
+                                   "checklist": override_checklist}
                     assert override["params"] == {"name": "plan_snowfall_keepsake", "arguments": edited_args}, override["params"]
-                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": heyu_table}), patch(
-                            "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
-                        clock.now.return_value = simulation_time
-                        edited = await plan_snowfall_keepsake(**{**edited_args, "planet": PlanetRole(**snow_planet)})
+                    edited = await heyu_estimate(edited_args)
                     await deliver(id=override["id"], result={"structuredContent": edited})
                     await frame.get_by_text("2 more Archiboos to earn.", exact=True).wait_for()
                     await frame.locator("#saved-progress").wait_for(state="hidden")
                     reopened = await client.call_tool("list_neighbor_reports", {**snow_planet, "report_id": str(snow_id)})
                     assert not reopened.isError, reopened.content
                     assert json.loads(reopened.content[0].text)["reports"] == [saved_snow["saved_report"]]
+                    read_board = await client.call_tool("get_saved_task_checklist", {"planet": snow_planet})
+                    assert read_board.structuredContent["board"] == saved_board.structuredContent["board"]
 
                     await page.evaluate("requests.length = 0")
                     await deliver(method="ui/notifications/tool-input", params={"arguments": snow_args})
@@ -5153,6 +5177,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await form.get_by_role("button", name="Add this task").click()
                     await page.wait_for_function("requests.length === 1")
                     updated = await page.evaluate("requests[0].params.arguments.checklist")
+                    added_at = datetime.fromisoformat(updated["tasks"][-1].pop("confirmed_at"))
+                    assert abs(added_at.timestamp() * 1000 - await page.evaluate("Date.now()")) < 5000
                     assert updated == {**screenshot_report, "tasks": [
                         *screenshot_report["tasks"], {"board": "footprints", "title": "Garden", "done": False}]}
 
@@ -5162,7 +5188,11 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     saved_report = {**screenshot_report, "skip_guide": True, "tasks": [
                         {"board": "footprints", "title": "Wheel", "done": False},
                         {"board": "footprints", "title": "Pond"}]}
-                    stored = await client.call_tool("save_task_checklist", {"planet": planet, "checklist": saved_report})
+                    existing = await client.call_tool("get_saved_task_checklist", {"planet": planet})
+                    assert not existing.isError, existing.content
+                    revision = existing.structuredContent["board"]["revision"]
+                    stored = await client.call_tool("save_task_checklist", {
+                        "planet": planet, "checklist": saved_report, "expected_revision": revision})
                     assert not stored.isError, stored.content
                     args = {**planet, "minutes": 15}
                     read = await client.call_tool("what_should_i_do_next", args)

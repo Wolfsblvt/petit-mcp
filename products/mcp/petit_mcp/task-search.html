@@ -38,14 +38,16 @@
     let listedTasks = [];
     let applyTasks;
     let footprintsOnly;
-    function presentTaskSearch(listed, enabled, apply, onlyFootprints = false) {
+    let taskChecklist = {};
+    function presentTaskSearch(listed, enabled, apply, {onlyFootprints = false, checklist = toolArguments?.checklist} = {}) {
       const search = byId("task-search");
       search.hidden = !enabled;
       byId("shared-tasks").hidden = onlyFootprints;
       byId("manual-task").hidden = onlyFootprints;
       byId("manual-task").open = false;
       taskEntry.reset();
-      byId("skip-task-guide").checked = Boolean(toolArguments?.checklist?.skip_guide);
+      taskChecklist = checklist ?? {};
+      byId("skip-task-guide").checked = Boolean(taskChecklist.skip_guide);
       byId("entry-feedback").textContent = "";
       search.open = false;
       clearMatches();
@@ -106,9 +108,12 @@
       byId("task-matches").onchange = () => { addTasks.disabled = !chosen().length; };
       addTasks.onclick = () => appendTasks(chosen(), feedback);
     }
-    function appendTasks(additions, feedback, report = toolArguments.checklist ?? {}) {
-      // A player adding an open task supplies the checkmark a screenshot may have obscured.
-      if (report.source === "screenshot") additions = additions.map(task => ({...task, done: false}));
+    function appendTasks(additions, feedback, report = taskChecklist) {
+      // The player checks new counters now. Keep the capture date and evidence of the original counters.
+      if (report.source === "screenshot" || report.observed_at) {
+        const confirmed_at = new Date().toISOString();
+        additions = additions.map(task => ({...task, done: false, confirmed_at}));
+      }
       const tasks = [...(report.tasks ?? []), ...additions];
       if (tasks.length > 100) {
         feedback.textContent = "A plan holds up to 100 tasks. Remove some or select fewer.";
@@ -122,13 +127,13 @@
       const task = {board: entryBoard.value, title: byId("entry-title").value.trim()};
       const set = byId("entry-set");
       if (set.value) task.set_number = set.valueAsNumber;
-      const existing = toolArguments.checklist?.tasks ?? [];
+      const existing = taskChecklist.tasks ?? [];
       if (existing.some(t => t.board === task.board && t.title.trim().toLowerCase() === task.title.toLowerCase()
           && (t.set_number ?? null) === (task.set_number ?? null))) {
         feedback.textContent = "Already on your checklist. Check the board and set number.";
         return;
       }
-      const report = {...toolArguments.checklist};
+      const report = {...taskChecklist};
       if (byId("skip-task-guide").checked) report.skip_guide = true;
       else delete report.skip_guide;
       appendTasks([task], feedback, report);

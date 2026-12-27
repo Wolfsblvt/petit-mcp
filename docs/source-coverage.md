@@ -266,6 +266,8 @@ Ask “I want Medowlyn’s Florium Waltz Pillar. I finished stage one, the next 
 
 Each match identifies the free or Travel Pass reward, the cost to reach its stage and any published price for an extra copy. Supply `has_travel_pass` when you know whether either pass is active. The Footprints checklist can show how much of a shortfall collecting confirmed open rewards could cover. The official notice lists February 22, 2027 at 02:59:59 UTC+8 as the final second of pass sales and 05:59:59 UTC+8 as the final second of the Travel Pass period. Check that the seasonal planet is still available in game before redeeming. [Official season rules](https://planet.hoyoverse.com/en-us/news/168255) · [Community Keepsake table](https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng)
 
+Use the selected `planet` and `use_saved_checklist=true` to include its saved Footprints. If you give `clock` with the game server or observed next reset, the estimate uses confirmations from that game day. An explicit `checklist` supplies the counters for this estimate. [Hosted task boards](community-origin.md#save-a-task-board-for-the-next-chat)
+
 ### Inviting a seasonal Neighbor
 
 “I want Rebella to move in. We met once in the Starsea and our Bond is Level 1. What should I do first?” Give `what_should_i_do_next` a `snowfall_invitation` containing the Neighbor's name and any known `starsea_encounters` and `bond_level`. The plan puts the next encounter, Bond objective or invitation check first. Heyu, Medowlyn and Rebella each need two Starsea encounters and Bond Level 2 by the end of the season. An ordinary visit or a name on a Planet Card cannot confirm those requirements.

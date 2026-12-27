@@ -138,12 +138,14 @@ def saved_snowfall(entries: Iterable[dict], report_id: UUID, neighbor: str | Non
     return rows[0], Snowfall.model_validate(rows[0]["report"])
 
 
-async def keepsake_from_saved(entries, report_id, neighbor, reward, stage, remaining, balance, pass_owned, language, checklist) -> snowfall.KeepsakePlan:
+async def keepsake_from_saved(entries, report_id, neighbor, reward, stage, remaining, balance, pass_owned, language,
+                              checklist, *, game_day_start: datetime | None = None) -> snowfall.KeepsakePlan:
     entry, report = saved_snowfall(entries, report_id, neighbor, stage, remaining, balance, pass_owned)
     if all(value is None for value in (report.completed_stage, report.available_archiboos, report.has_travel_pass)):
         raise ValueError("Choose a Snowfall report with Keepsake progress, balance or Travel Pass access.")
     plan = await snowfall.plan(report.neighbor, reward, report.completed_stage, report.remaining_for_next_stage,
-                               report.available_archiboos, report.has_travel_pass, language, checklist)
+                               report.available_archiboos, report.has_travel_pass, language, checklist,
+                               game_day_start=game_day_start)
     return {**plan, "saved_report": entry,
             "report_action": "Recheck the saved stage, Archiboo balance and Travel Pass access in game."}
 

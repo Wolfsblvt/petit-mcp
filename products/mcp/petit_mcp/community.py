@@ -1353,6 +1353,7 @@ def application(settings: CommunitySettings, keys=None):
                       "For what to do before reset, use plan_before_reset with the selected planet and the game server or reported reset. "
                       "Use the player's local time zone and ask which shared shop to price against when needed. "
                       "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
+                      "For a Snowfall Keepsake budget from saved Footprints, call plan_snowfall_keepsake with the exact planet and use_saved_checklist=true. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
                       "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. "
                       "For personal Chef Level, Banquets, caps and what to cook next use plan_cooking_progress. "
@@ -1432,15 +1433,31 @@ def application(settings: CommunitySettings, keys=None):
                                      completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
                                      available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
                                      language: Language = "eng", checklist: daily_tasks.Checklist | None = None, *,
-                                     planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> snowfall.KeepsakePlan:
-        """Find a seasonal reward and budget it using the supplied progress or one saved report on the chosen planet."""
+                                     planet: PlanetRole | None = None, saved_report_id: UUID | None = None,
+                                     use_saved_checklist: bool = False,
+                                     clock: before_reset.ClockReport | None = None) -> snowfall.KeepsakePlan:
+        """Budget a seasonal reward with supplied progress or a saved report on an exact planet.
+        Give planet and use_saved_checklist=true to read its saved Footprints. An explicit checklist is for this estimate.
+        Give clock with the game server or a reported reset to compare the counters with the game day."""
+        board = None
+        if use_saved_checklist and checklist is None:
+            if planet is None:
+                raise ValueError("Select the planet whose saved Footprints you want to use.")
+            board = await journal.task_board(player_subject(), planet)
+            if board is not None:
+                checklist = board.for_plan()
+        day_start = before_reset.VisitClock.from_report(clock, datetime.now(UTC)).day_start if clock else None
         if saved_report_id is not None:
             role = neighbor_reports.snowfall_plan_scope(planet)
             rows = await journal.list_neighbor_reports(player_subject(), role.uid, role.server)
-            return await neighbor_reports.keepsake_from_saved(rows, saved_report_id, neighbor, reward, completed_stage,
-                remaining_for_next_stage, available_archiboos, has_travel_pass, language, checklist)
-        return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
-                                   has_travel_pass, language, checklist)
+            plan = await neighbor_reports.keepsake_from_saved(rows, saved_report_id, neighbor, reward, completed_stage,
+                remaining_for_next_stage, available_archiboos, has_travel_pass, language, checklist, game_day_start=day_start)
+        else:
+            plan = await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
+                                       has_travel_pass, language, checklist, game_day_start=day_start)
+        if board is not None and (outlook := plan.get("footprints_outlook")) is not None:
+            outlook["saved_board"] = board.reference()
+        return plan
 
     @app.tool(title="Check a Snowfall invitation", annotations=READ_LOCAL)
     async def plan_snowfall_invitation(neighbor: snowfall.Neighbor | None = None, starsea_encounters: ItemCount | None = None,

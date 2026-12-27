@@ -199,11 +199,13 @@
       const tasks = byId("footprints");
       tasks.replaceChildren();
       const outlook = plan.footprints_outlook;
+      const report = toolArguments?.checklist ?? outlook?.player_report;
+      if (outlook?.saved_board) tasks.append(element("p", "Saved Footprints · Edits apply to this estimate.", "source"));
       const sourceLabel = checklistSource(outlook?.checklist_observation);
       if (sourceLabel) tasks.append(element("p", sourceLabel, "source"));
       const editable = redemptionOpen && hostCapabilities.serverTools && toolArguments !== null;
       const listed = [...(outlook?.open_tasks_with_listed_rewards ?? []), ...(outlook?.completed_footprints ?? [])];
-      presentTaskSearch(listed, editable, checklist => updateEstimate(checklist), true);
+      presentTaskSearch(listed, editable, checklist => updateEstimate(checklist), {onlyFootprints: true, checklist: report});
       if (outlook?.reference_status === "ok") {
         const details = document.createElement("details");
         details.append(element("summary", "Open Footprints · " + outlook.potential_archiboos + " possible Archiboos"));
@@ -211,7 +213,6 @@
         for (const task of outlook.open_tasks_with_listed_rewards) {
           const item = element("li", "", "options");
           item.append(element("span", task.title + " · " + task.snowfall_archiboos));
-          const report = toolArguments?.checklist;
           if (editable && report?.tasks && task.report_indices?.length) {
             const remove = element("button", "Remove");
             remove.type = "button";

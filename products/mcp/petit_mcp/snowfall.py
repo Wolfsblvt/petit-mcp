@@ -116,7 +116,8 @@ def stage_budget(track, target, completed, remaining_next, balance):
             "additional_archiboos_needed": max(0, amount - balance) if balance is not None else None}
 
 
-async def plan(neighbor, reward, completed_stage, remaining_next, available, has_pass, language, checklist=None):
+async def plan(neighbor, reward, completed_stage, remaining_next, available, has_pass, language, checklist=None, *,
+               game_day_start: datetime | None = None):
     if completed_stage is not None and not neighbor:
         raise ValueError("Name the Neighbor whose last completed stage you are reporting.")
     if remaining_next is not None and completed_stage is None:
@@ -162,8 +163,11 @@ async def plan(neighbor, reward, completed_stage, remaining_next, available, has
                             "extra_copy_archiboos": row.get("repeat"),
                             "budget": stage_budget(track, row["stage"], completed_stage, remaining_next, available)})
     if checklist is not None and period == "active" and results:
-        daily = await daily_tasks.plan(checklist, language, now=now)
-        outlook = {"reference_status": daily["status"], "checklist_observation": daily["checklist_observation"]}
+        daily = await daily_tasks.plan(checklist, language, now=now, game_day_start=game_day_start)
+        outlook = {"reference_status": daily["status"], "checklist_observation": daily["checklist_observation"],
+                   "player_report": checklist.player_report()}
+        if game_day_start is not None:
+            outlook["game_day_start"] = game_day_start.isoformat()
         if daily["status"] == "ok":
             tasks = [task for activity in daily["activities"] for task in activity["tasks"] if task.get("snowfall_archiboos")]
             potential = sum(task["snowfall_archiboos"] for task in tasks)
