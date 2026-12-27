@@ -39,6 +39,13 @@ from .sample import sample_active
 SAMPLE_NOTICE = "Sample planet. Readings and visit codes are fictional. Changes last until the server stops."
 MARKET_SCOPE = ("Starmigo readings have no planet ID. Selecting a planet does not switch shops. "
                 "Check that the shop matches your game before trading.")
+BAG_GUIDANCE = (
+    "Carry the player's latest reservations across questions for this planet. Check dated counts with list_ingredient_counts. "
+    "Use exact catalogue IDs in keep_in_bag for gift previews and set_aside for cooking or quest dishes. "
+    "For a sale from recorded stock use plan_recorded_harvest_sale with keep as the total minimum including packed units. "
+    "Before reset pass confirmed gifts in gift_reserves, including ingredients for cooked gifts. "
+    "Count each use once. Explain gift_reserve_checks and any recount before promising surplus. "
+)
 instructions = (
     "Use what_should_i_do_next for a first move with the player's time and priorities. "
     "For connection checks, call get_connection_status. A successful call confirms tool access. "
@@ -62,7 +69,8 @@ instructions = (
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "For what to do before reset, use plan_before_reset with the selected planet to reuse its saved Footprints and bag. "
-    "Confirm the game server and local time zone, or pass the reported reset time. Include any confirmed gift reserves. "
+    "Confirm the game server and local time zone, or pass the reported reset time. "
+    f"{BAG_GUIDANCE}"
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
@@ -1789,8 +1797,9 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                             keep: BagCounts | None = None, gift_reserves: BagCounts | None = None) -> dict[str, Any]:
     """Choose what to do before the next game-day reset. Give the game server or a reported reset time with offset.
     An exact planet supplies its saved board and crop bag unless the player gives a checklist or already-free harvest.
-    Before pricing saved stock, protect open recipe plans and confirmed gift_reserves by exact item ID. Use keep to set
-    total minimums. Use an IANA zone for local deadlines. Set use_saved_plan=false to use only reports in this call."""
+    Before pricing saved stock, protect open recipe plans and confirmed gift_reserves by exact catalogue item ID. Use keep
+    for total minimums including those reservations. Check gift_reserve_checks for shortages or missing counts.
+    Use an IANA zone for local deadlines. Set use_saved_plan=false to use only reports in this call."""
     clock = clock or before_reset.ClockReport()
     book = journal() if planet is not None and use_saved_plan else None
     if (keep or gift_reserves) and (book is None or harvest is not None):
@@ -1819,11 +1828,9 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
             comparison = with_market_warning(comparison, shop, board)
     else:
         now = None
-    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now)
+    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag)
     if saved_board is not None:
         result["saved_board"] = saved_board.reference()
-    if bag is not None:
-        result["recorded_harvest"] = bag
     return result
 
 

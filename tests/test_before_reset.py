@@ -68,6 +68,9 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
             server.record_neighbor_visit(**role, name="Rose", visited_at=counted + timedelta(minutes=1), gift="Rice")
             request = {"planet": role, "clock": {"game_server": "europe"}, "home_only": True}
             _, answer = await server.mcp.call_tool("plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
+            _, short = await server.mcp.call_tool("plan_before_reset", {
+                **request, "gift_reserves": {"crop.9": 6, "crop.10": 2, "forage.3": 1},
+            })
             _, recount_only = await server.mcp.call_tool("plan_before_reset", {
                 **request, "keep": {"crop.8": 6}, "gift_reserves": {"crop.8": 1},
             })
@@ -83,6 +86,23 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         bag = answer["recorded_harvest"]
         self.assertEqual(bag["recipe_reserve"]["crafts_by_recipe"], {"stew": 1})
         self.assertEqual(bag["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
+        short_bag = short["recorded_harvest"]
+        rice = short_bag["keep_breakdown"]["crop.9"]
+        self.assertEqual(rice["keep_quantity"], 5)
+        self.assertEqual(rice["gift_quantity"], 5)
+        self.assertIn("1 short for gifts", rice["summary"])
+        self.assertEqual(rice["extra_for_minimum"], 0, rice)
+        self.assertEqual(rice["unallocated"], 0)
+        self.assertEqual(short_bag["gift_reserve_checks"], {
+            "crop.9": {"requested": 6, "counted": 5, "shortfall": 1},
+            "crop.10": {"requested": 2},
+            "forage.3": {"requested": 1},
+        })
+        self.assertEqual(short["harvest_bid"]["home"]["total_proceeds"], 20)
+        self.assertIn("crop.9", short["actions"][0]["action"])
+        self.assertIn("1 short", short["actions"][0]["action"])
+        self.assertIn("forage.3", short["actions"][0]["action"])
+        self.assertNotIn("gift_reserve_checks", bag)
         self.assertEqual({row["item_id"]: row["status"] for row in bag["stacks"]},
                          {"crop.8": "priced", "crop.9": "recount_needed"})
         self.assertEqual([row["item_id"] for row in bag["future_counts"]], ["crop.10"])

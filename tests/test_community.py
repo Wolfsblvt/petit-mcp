@@ -263,6 +263,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             with patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
                     patch("petit_mcp.recipes.plan", return_value=recipe):
                 plan = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
+                short = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.9": 6}})
                 without_shop = await answer(reader, "plan_before_reset", {key: value for key, value in request.items() if key != "label"})
                 other_plan = await answer(other, "plan_before_reset", request)
                 session = await answer(reader, "what_should_i_do_next", planet)
@@ -280,6 +281,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertIn("priced surplus", plan["actions"][0]["action"])
             self.assertIn("Recount Rice", plan["actions"][0]["action"])
             self.assertEqual(plan["recorded_harvest"]["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
+            self.assertEqual(short["recorded_harvest"]["gift_reserve_checks"]["crop.9"]["shortfall"], 1)
+            self.assertIn("1 short", short["actions"][0]["action"])
+            self.assertEqual(short["harvest_bid"]["home"]["total_proceeds"], 20)
             self.assertEqual({row["item_id"]: row["status"] for row in plan["recorded_harvest"]["stacks"]},
                              {"crop.8": "priced", "crop.9": "recount_needed"})
             self.assertEqual(without_shop["harvest_bid"]["status"], "choose_shop")

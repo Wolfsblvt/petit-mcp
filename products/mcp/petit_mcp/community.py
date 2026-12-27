@@ -45,7 +45,7 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
-                     GoalId, Language, READ_LOCAL, READ_SOURCE,
+                     BAG_GUIDANCE, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
                      get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
                      match_catalogue_names, narrow_creature_sighting,
@@ -1377,6 +1377,7 @@ def application(settings: CommunitySettings, keys=None):
                       "For crop mutations and harvests, use plan_crop_breeding with a confirmed layout or an exact saved report on the chosen planet. "
                       "For what to do before reset, use plan_before_reset with the selected planet and the game server or reported reset. "
                       "Use the player's local time zone and ask which shared shop to price against when needed. "
+                      f"{BAG_GUIDANCE}"
                       "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
                       "For a Snowfall Keepsake budget from saved Footprints, call plan_snowfall_keepsake with the exact planet and use_saved_checklist=true. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
@@ -2362,7 +2363,8 @@ def application(settings: CommunitySettings, keys=None):
         """Rank actions before reset in the player's local time. Give the game server or reported reset time.
         Select an exact planet to reuse its saved Footprints and bag. A supplied checklist or harvest overrides that part.
         Use use_saved_plan=false for this request's reports only. Set a shop label for prices. Saved stock protects open
-        recipe goals, confirmed gift_reserves and keep minimums. Check current counters and bids before acting."""
+        recipe goals and confirmed gift_reserves by catalogue ID. Use keep for total minimums including those reservations.
+        Check gift_reserve_checks for shortages or missing counts. Check current counters and bids before acting."""
         use_journal = planet is not None and use_saved_plan
         if (keep or gift_reserves) and (not use_journal or harvest is not None):
             raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
@@ -2394,15 +2396,14 @@ def application(settings: CommunitySettings, keys=None):
                 comparison = issue
         if comparison is not None and label is not None:
             comparison = {**comparison, "label": label, "source": "player-shared Starmigo Greenmarket"}
-        result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now)
-        if saved_board is not None:
-            result["saved_board"] = saved_board.reference()
         if bag is not None:
             if label is not None:
                 bag["label"] = label
             if bag.get("source") == "player-recorded bag and Starmigo Greenmarket":
                 bag["source"] = "player-recorded bag and player-shared Starmigo market"
-            result["recorded_harvest"] = bag
+        result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag)
+        if saved_board is not None:
+            result["saved_board"] = saved_board.reference()
         return result
 
     @app.tool(annotations=READ_SOURCE)

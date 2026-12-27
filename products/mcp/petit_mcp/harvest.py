@@ -454,15 +454,17 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
         kept = min(reserves[item], row["quantity"])
         dishes_used = recipes_by_item[item]
         parts = [f"{dish['quantity']} for {dish['name']}" for dish in dishes_used]
-        gift_count = gifts.get(item, 0)
+        gift_count = min(gifts.get(item, 0), kept)
         names = recipients[item]
         cooked = cooked_gifts[item]
         ready_count = gift_count - sum(row["quantity"] for row in cooked)
         if ready_count:
             parts.append(f"{ready_count} for " + (", ".join(names) if len(names) == ready_count else "gifts"))
         parts.extend(f"{row['quantity']} to cook {row['dish']} for {row['neighbor']}" for row in cooked)
+        if gift_count < gifts.get(item, 0):
+            parts.append(f"{gifts[item] - gift_count} short for gifts")
         minimum = minimums.get(item, 0)
-        extra = kept - gift_count - sum(dish["quantity"] for dish in dishes_used)
+        extra = max(0, kept - gift_count - sum(dish["quantity"] for dish in dishes_used))
         if minimum > row["quantity"]:
             if extra and parts:
                 parts.append(f"{extra} extra kept")
@@ -476,6 +478,20 @@ def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: 
                          **({"gift_quantity": gift_count} if gift_count else {}),
                          "extra_for_minimum": extra, "summary": " · ".join(parts)}
     return details
+
+
+def gift_reserve_checks(records: list[dict], requested: dict[str, int]) -> dict:
+    """Compare promised gifts with usable counts. An absent count leaves the shortfall unknown."""
+    counts = {row["item_id"]: row["quantity"] for row in records}
+    checks = {}
+    for item, amount in requested.items():
+        if not amount:
+            continue
+        if item not in counts:
+            checks[item] = {"requested": amount}
+        elif counts[item] < amount:
+            checks[item] = {"requested": amount, "counted": counts[item], "shortfall": amount - counts[item]}
+    return checks
 
 
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
@@ -503,6 +519,8 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         records, future = bag_counts_at(records, stock_as_of)
         if future:
             context["future_counts"] = future
+    if gift_reserves and (checks := gift_reserve_checks(records, gift_reserves)):
+        context["gift_reserve_checks"] = checks
     reports = visits.GiftReports.for_times(gift_times)
     if crafts_by_recipe:
         crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records,

@@ -304,7 +304,7 @@ def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, d
 
 
 async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport | None, checklist: daily_tasks.Checklist | None,
-               comparison: dict | None, language: str, *, now: datetime | None = None) -> dict:
+               comparison: dict | None, language: str, *, now: datetime | None = None, recorded_harvest: dict | None = None) -> dict:
     """Build one short action order and retain the evidence behind each kind of deadline."""
     clock = VisitClock.from_report(clock_report, now or datetime.now(UTC))
     if checklist is None:
@@ -317,6 +317,8 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
               "minutes_available": minutes,
               "reset": clock.reset_evidence(clock_report),
               "featured_crop_rotation": calendar}
+    if recorded_harvest is not None:
+        answer["recorded_harvest"] = recorded_harvest
     if clock.server_zone:
         next_refresh = next_wall_time(clock.now.astimezone(clock.server_zone), PRICE_UPDATE_HOURS)
         answer["next_listed_price_update_local"] = clock.local(next_refresh)
@@ -339,6 +341,11 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
             actions.append(("footprints", "Recheck the open Footprints and their rewards in game.", season_end, True))
     if comparison is not None:
         answer["harvest_bid"], step, expires = trade_opportunity(comparison, clock)
+        for item, check in (recorded_harvest or {}).get("gift_reserve_checks", {}).items():
+            if "shortfall" in check:
+                step += f" Check gifts for {item}: {check['shortfall']} short on the last count."
+            else:
+                step += f" Check {item} before packing {check['requested']} for gifts. No count available for this visit."
         actions.append(("market", step, expires, expires is None))
     if clock.reset is None:
         actions.append(("reset", "Check your game server or give the next reset time shown in game.", None, True))
