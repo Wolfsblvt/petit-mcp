@@ -22,6 +22,14 @@ The HTTP test saves against a simulated file service, closes the session and ope
 
 In a compatible MCP App, the kept page opens the saved original beside the player's words and the companion's note. **Keep just for me** keeps that page on the connected private server and withdraws its text and picture from future assistant recall. The current card may still display the words and original it already received. The earlier ChatGPT conversation and copies already provided to the host may remain. Read the withheld page, copy its original or allow recall again through the [local journal commands](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the server's state directory. A native journal kept on the phone stays on that device unless the player separately shares it. The inline card has been exercised in a compatible-client fixture. Actual ChatGPT rendering, permission prompts and picture delivery still need a live client test.
 
+## Take me somewhere
+
+Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest_journal_outing` returns a hint first. Ask to see the outing for the idea, the page or open saved clue behind it and why it came up. `next_reroll` tries another idea with the same mood and time. The suggestion reads only recallable pages for the chosen planet or the personal journal, plus open goals with a `hint` clue. It never reads prices or bag counts, so “No farming tonight” holds even when prices are excellent. An empty journal still works.
+
+Starting an outing saves nothing. To keep a memory afterwards, the assistant passes the outing’s place to `remember_journal_page`. Pages on this server can carry a `place`, which search matches, full backups preserve and phone packets carry into the journal on the phone.
+
+`make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.
+
 ## Find a web reward
 
 Ask “How many web check-ins until I get more Stone?” The **Web check-in** card uses this month’s HoYoLAB sequence. It starts with the count in your question, then a live account count if available. Otherwise it can estimate from a saved browser count for the same month. Check the date beside the count. The estimate describes the sequence at that reading and leaves today’s status unknown. Ask for a web check-in refresh when you need current status.

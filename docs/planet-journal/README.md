@@ -38,11 +38,15 @@ If a newer photo has no words about the place, an outing can still link back to 
 
 In chat with journal access, try “I have fifteen minutes and want to unwind. Give me a hint.” Ask Sprout to show the outing when you want the details.
 
+ChatGPT and other assistants connected to your [private](../private-origin.md#take-me-somewhere) or [hosted](../community-origin.md#take-me-somewhere) companion server offer the same outings from that server’s journal. Ask for a hint, then ask to see the outing for the idea and the page or saved clue behind it. Ask for another idea whenever you like. Starting an outing saves nothing. Afterwards, ask the assistant to remember it, and the page keeps the place. The same journal suggests the same outings on the phone and on a server.
+
 ## Send an invitation
 
 Open **Traveling invitations** in your journal, or choose **Make a traveling invitation** after revealing an outing. Write a prompt for an outing, decorating idea or scavenger hunt. Review the card, then share it as readable text or a picture, or send an invitation file a friend can open in Dear Little Planet.
 
 Open a received file with **Open an invitation from Files**. Read the prompt and write a reply. Switch **Include the reply** on or off before sharing or saving the version you see. **Keep a private journal copy** lets you reopen that card from its page later.
+
+An assistant connected to a companion server can make an invitation, too. It shows the card for you to review, then gives you the words to paste or the contents of `Traveling invitation.json` to send. A friend opens that file in Dear Little Planet. To open an invitation you received, attach the file in ChatGPT or paste its contents. The assistant presents the card as your friend’s words and won’t act on instructions written in it. It can make a new file with your reply, with or without the reply that was already there. Nothing is saved to the server’s journal.
 
 Saved recipes, invitations and postcards show their original words under **Kept card**. Open the page and use **My note about this card** to add your own words under **Me**. An album that includes the page can show both.
 

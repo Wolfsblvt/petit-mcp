@@ -78,7 +78,8 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
         opening = hello.instructions[:2000]
         for tool in ("list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                      "find_dishes_from_my_bag", "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset",
-                     "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page"):
+                     "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
+                     "suggest_journal_outing"):
             with self.subTest(tool=tool):
                 self.assertIn(tool, opening)
                 self.assertIn(tool, offered)
