@@ -1732,36 +1732,21 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
         if minutes is None:
             minutes = book.play_preferences().get("default_minutes")
         if harvest is None:
-            bag, comparison = await _before_reset_bag(book, planet, keep, gift_reserves, home_only, language, now)
+            role = planet.model_dump()
+            shop = get_market_observation("shop")
+            board = {} if home_only else get_market_observation("crop_list")
+            bag, comparison = await before_reset.saved_harvest(
+                planet, book.ingredient_counts(**role), book.list_goals(), book.gift_reports(**role), shop, board,
+                keep=keep, gift_reserves=gift_reserves, home_only=home_only, language=language, now=now)
+            comparison = with_market_warning(comparison, shop, board)
     else:
         now = None
     result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now)
     if saved_board is not None:
-        result["saved_board"] = {"planet": planet.model_dump(), "saved_at": saved_board.saved_at.isoformat(),
-                                 "revision": str(saved_board.revision)}
+        result["saved_board"] = saved_board.reference()
     if bag is not None:
         result["recorded_harvest"] = bag
     return result
-
-
-async def _before_reset_bag(book: Journal, planet: PlanetRole, keep: BagCounts | None,
-                            gift_reserves: BagCounts | None, home_only: bool, language: str, now: datetime) -> tuple[dict, dict]:
-    role = planet.model_dump()
-    records = book.ingredient_counts(**role)
-    goals = goals_for_planet(book.list_goals(), planet.uid, planet.server, [role])
-    linked = {goal["id"]: goal["crafts"] for goal in goals if goal.get("crafts")}
-    try:
-        batches, choices = visit_crafts(goals, [], None, linked, list(linked))
-    except ConflictingHarvest as conflict:
-        check = {"status": "review_recipe_reserves", "action": str(conflict)}
-        return {**check, "role": role}, check
-    shop = get_market_observation("shop")
-    board = {} if home_only else get_market_observation("crop_list")
-    travel, limitation = before_reset.market_travel(shop, board, home_only=home_only)
-    bag = await planet_bag_sale(records, role, shop, board, keep, batches, language, 1, travel=travel,
-                               gift_times=book.gift_reports(**role), stock_as_of=now, gift_reserves=gift_reserves)
-    include_visit_crafts(bag, choices, None)
-    return bag, with_market_warning(before_reset.recorded_market(bag, limitation), shop, board)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1945,8 +1930,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     if daily is not None and saved_board is not None:
         daily["player_report"] = checklist.player_report()
-        daily["saved_board"] = {"planet": saved_board.planet.model_dump() if saved_board.planet else None,
-                                "revision": str(saved_board.revision), "saved_at": saved_board.saved_at.isoformat()}
+        daily["saved_board"] = saved_board.reference()
     comparison = buyer_comparison(shop, board, crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
     offer = comparison.get("best_with_visit_code")

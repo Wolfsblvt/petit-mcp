@@ -5107,6 +5107,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     read = await client.call_tool("what_should_i_do_next", args)
                     assert not read.isError, read.content
                     await deliver(method="ui/notifications/tool-input", params={"arguments": args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **read.structuredContent, "write_allowed": False}})
+                    await details.locator("summary").wait_for()
+                    if not await details.evaluate("details => details.open"):
+                        await details.locator("summary").click()
+                    await details.get_by_text("Status unknown · Pond", exact=False).wait_for()
+                    assert await details.get_by_role("button", name="Confirm open · Footprints · Wheel").count() == 0
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": read.structuredContent})
                     await details.get_by_text("Changes update your saved checklist.", exact=False).wait_for()
                     await page.evaluate("requests.length = 0")

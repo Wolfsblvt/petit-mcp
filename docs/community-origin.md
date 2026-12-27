@@ -40,6 +40,12 @@ Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track,
 
 Give your assistant the open task titles and board names or use **Find tasks for this visit** on an interactive play-plan card. Pick the tasks you see in game and choose **Add to plan**. **Your task boards** groups common objectives and shows alternatives for ambiguous titles. Mark, reopen or remove one board’s task at a time. If the guide is unavailable, choose **Skip task guide this visit**. The planner uses the entries you report until you choose **Use task guide**. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
 
+### Save a task board for the next chat
+
+Ask the assistant to keep the counters you confirmed for this planet. `save_task_checklist` stores the board in the signed-in workspace. Include the capture time if known and leave unreadable screenshot checkmarks unset. To update one counter, read `get_saved_task_checklist`, then pass its revision and the counter’s zero-based index to `set_saved_task_done`. The original capture time and the other counters stay as recorded. Workspace export and reviewed clear include these boards.
+
+Ask “What should I do before reset?” with the planet’s UID and server, the game server or a reported reset time, and your time zone. The plan can use the saved Footprints and dated bag, keep ingredients for open recipes and explicitly planned gifts, and price the remaining crop stacks using the shared shop you select. A supplied checklist or harvest overrides that part for the visit. The first-move planner can also use your selected planet’s saved board. Check counters marked for recheck before counting on rewards.
+
 To try a shorter visit, change **Minutes for this visit** on the play-plan card and choose **Replan**. Your selected planet and shop carry over. The workspace keeps your usual budget for next time.
 
 Ask “What does my next Luca Arbor level award?” The planner uses the latest tree level you shared for that planet, even when a newer card only contains Omnidex data. You can also name a milestone and give your available Luca to check the remaining cost. [Arbor source coverage](source-coverage.md)

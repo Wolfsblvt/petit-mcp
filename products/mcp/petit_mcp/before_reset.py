@@ -8,10 +8,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, StrictBool, field_validator
 
-from . import catalogue, daily_tasks, snowfall
-from .harvest import HarvestStack, harvest_sale, harvest_suggestion, include_recorded_harvest
-from .ingredients import BagSource, ItemCount
+from . import catalogue, daily_tasks, snowfall, visits
+from .harvest import (ConflictingHarvest, HarvestStack, harvest_sale, harvest_suggestion, include_recorded_harvest,
+                      include_visit_crafts, planet_bag_sale, visit_crafts)
+from .ingredients import BagCounts, BagSource, ItemCount, PlanetRole
 from .market import SaleTravel, period, unix_seconds
+from .planning import goals_for_planet
 
 RESET_GUIDE = "https://miracleparade.com/guides/daily-reset-time"
 SNOWMAN_GUIDE = "https://tooltip.gg/petit-planet/guides/snowman/"
@@ -229,6 +231,25 @@ def recorded_market(bag: dict, limitation: str | None) -> dict:
     if bag["status"] != "check_recipe_before_sale" and (future_harvest or recount):
         return {"status": "needs_bag_recount", "action": "Recheck the current crop counts before choosing a sale."}
     return {"status": bag["status"], "action": advice["action"]}
+
+
+async def saved_harvest(planet: PlanetRole, records: list[dict], goals: list[dict], reports: visits.GiftReports,
+                        shop: dict, board: dict, *, keep: BagCounts | None, gift_reserves: BagCounts | None,
+                        home_only: bool, language: str, now: datetime) -> tuple[dict, dict]:
+    """Produce one reserve calculation and its deadline-ready quote from a selected planet's records."""
+    role = planet.model_dump()
+    active = goals_for_planet(goals, planet.uid, planet.server, [role])
+    linked = {goal["id"]: goal["crafts"] for goal in active if goal.get("crafts")}
+    try:
+        batches, choices = visit_crafts(active, [], None, linked, list(linked))
+    except ConflictingHarvest as conflict:
+        check = {"status": "review_recipe_reserves", "action": str(conflict)}
+        return {**check, "role": role}, check
+    travel, limitation = market_travel(shop, board, home_only=home_only)
+    bag = await planet_bag_sale(records, role, shop, board, keep, batches, language, 1, travel=travel,
+                               gift_times=reports, stock_as_of=now, gift_reserves=gift_reserves)
+    include_visit_crafts(bag, choices, None)
+    return bag, recorded_market(bag, limitation)
 
 
 def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, datetime | None]:

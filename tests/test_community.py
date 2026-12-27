@@ -27,6 +27,7 @@ from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import GiftReports
+from test_before_reset import public_reference as reset_reference
 from test_crop_breeding import reference as farming_reference
 from test_share import FixtureVault
 from test_neighbors import CookingCatalogue
@@ -76,6 +77,112 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_saved_reset_inputs_are_revisioned_and_scoped_to_the_workspace_and_planet(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        reader = self.token(player, READ)
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        planet = {"uid": "42", "server": "garden"}
+        day = datetime.now(UTC).replace(microsecond=0)
+        observed = (day - timedelta(minutes=3)).isoformat()
+        reset = (day + timedelta(minutes=12)).isoformat()
+        expires = int((day + timedelta(minutes=6)).timestamp())
+        checklist = {"source": "screenshot", "observed_at": observed, "tasks": [
+            {"board": "footprints", "title": "Open catch", "done": False},
+            {"board": "footprints", "title": "Old gift"},
+        ]}
+        crops = [(8, "Potato"), (9, "Rice")]
+        quote = {"label": "orchard", "source": "Starmigo", "kind": "shop", "observed_at": observed,
+                 "facts": {"crop_refresh_end_unix": expires,
+                 "crops": [{"id": item, "name": name, "unit_price": 5} for item, name in crops]}}
+        recipe = {"status": "ok", "requirements": [{"label": "Potato", "quantity": 2,
+                                                   "alternatives": [{"id": "crop.8"}]}]}
+
+        def public_data(path, **params):
+            if path == "/datasets/crop-grades":
+                rows = [{"item": [{"ref": f"crop.{item}", "name": {"eng": name}}]} for item, name in crops]
+                return {"status": "ok", "data": {"sections": [{"rows": rows}]}}
+            return reset_reference(path, **params)
+
+        async def answer(token, name, arguments=None):
+            result = await self.call(token, name, arguments)
+            self.assertFalse(result["isError"], result["content"])
+            return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            save = {"planet": planet, "checklist": checklist}
+            self.assertTrue((await self.call(reader, "save_task_checklist", save))["isError"])
+            saved = (await answer(writer, "save_task_checklist", save))["board"]
+            self.assertEqual((await answer(writer, "save_task_checklist", save))["board"], saved)
+            self.assertNotIn("done", saved["checklist"]["tasks"][1])
+            self.assertEqual((await answer(reader, "get_saved_task_checklist", {"planet": {**planet, "uid": "43"}}))["status"], "missing")
+            private_to_other = {**checklist, "tasks": [{"board": "footprints", "title": "Claimed", "done": False}]}
+            other_board = (await answer(other, "save_task_checklist", {**save, "checklist": private_to_other}))["board"]
+            workspace = await answer(reader, "get_workspace", {"include_data_summary": True})
+            self.assertEqual(workspace["counts"]["saved_task_boards"], 1)
+            self.assertEqual(workspace["planning_planets"], [{**planet, "last_seen": None}])
+            check = {"planet": planet, "revision": saved["revision"], "index": 1,
+                     "confirmed_at": (day - timedelta(minutes=1)).isoformat(), "done": True}
+            self.assertTrue((await self.call(reader, "set_saved_task_done", check))["isError"])
+            self.assertTrue((await self.call(other, "set_saved_task_done", check))["isError"])
+            attempts = await asyncio.gather(*(self.call(writer, "set_saved_task_done", check) for _ in range(2)))
+            self.assertEqual(sorted(result["isError"] for result in attempts), [False, True])
+            updated = (await answer(reader, "get_saved_task_checklist", {"planet": planet}))["board"]
+            self.assertNotEqual(updated["revision"], saved["revision"])
+            self.assertEqual(updated["checklist"]["observed_at"], saved["checklist"]["observed_at"])
+            self.assertEqual(updated["checklist"]["tasks"][0], saved["checklist"]["tasks"][0])
+            self.assertTrue((await self.call(writer, "save_task_checklist", {**save, "expected_revision": saved["revision"]}))["isError"])
+            clear = {"expected_workspace": workspace["workspace_id"], "reviewed_revision": workspace["revision"]}
+            self.assertEqual((await answer(writer, "clear_workspace_data", clear))["status"], "workspace_changed")
+
+            await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": 15}})
+            await answer(writer, "save_goal", {"id": "stew", "title": "Make stew", "crafts": {"stew": 1}})
+            await answer(writer, "record_bag_counts", {**planet, "observed_at": observed, "counts": {"crop.8": 6, "crop.9": 5}})
+            await answer(other, "record_bag_counts", {**planet, "observed_at": observed, "counts": {"crop.8": 99}})
+            await answer(writer, "record_neighbor_visit", {**planet, "name": "Vale", "gift": "Rice",
+                "visited_at": (day - timedelta(minutes=2)).isoformat()})
+            await answer(writer, "share_home_shop", {"shop": quote, "expected_workspace": workspace["workspace_id"]})
+            other_workspace = await answer(other, "get_workspace")
+            other_quote = {**quote, "facts": {**quote["facts"], "crops": [{"id": 8, "name": "Potato", "unit_price": 2}]}}
+            await answer(other, "share_home_shop", {"shop": other_quote, "expected_workspace": other_workspace["workspace_id"]})
+            timing = {"next_reset_at": reset, "local_timezone": "America/New_York"}
+            request = {"planet": planet, "clock": timing, "label": "orchard", "home_only": True}
+            with patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                    patch("petit_mcp.recipes.plan", return_value=recipe):
+                plan = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
+                without_shop = await answer(reader, "plan_before_reset", {key: value for key, value in request.items() if key != "label"})
+                other_plan = await answer(other, "plan_before_reset", request)
+                session = await answer(reader, "what_should_i_do_next", planet)
+                manual = await answer(reader, "plan_before_reset", {
+                    **request, "use_saved_plan": False, "harvest": [{"crop": "9", "quantity": 2}],
+                    "checklist": {"tasks": []},
+                })
+
+            self.assertEqual(plan["saved_board"]["revision"], updated["revision"])
+            self.assertEqual(plan["minutes_available"], 15)
+            self.assertEqual([action["kind"] for action in plan["actions"]], ["market", "footprints"])
+            self.assertEqual(plan["actions"][0]["deadline_local"], plan["harvest_bid"]["quote_expires_local"])
+            self.assertEqual(plan["actions"][1]["deadline_local"], plan["reset"]["next_local"])
+            self.assertEqual(plan["harvest_bid"]["home"]["total_proceeds"], 15)
+            self.assertEqual(plan["recorded_harvest"]["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
+            self.assertEqual({row["item_id"]: row["status"] for row in plan["recorded_harvest"]["stacks"]},
+                             {"crop.8": "priced", "crop.9": "recount_needed"})
+            self.assertEqual(without_shop["harvest_bid"]["status"], "choose_shop")
+            self.assertEqual(other_plan["saved_board"]["revision"], other_board["revision"])
+            self.assertEqual(other_plan["harvest_bid"]["home"]["total_proceeds"], 198)
+            self.assertEqual(session["daily_plan"]["saved_board"]["revision"], updated["revision"])
+            self.assertEqual(manual["harvest_bid"]["home"]["total_proceeds"], 10)
+            self.assertNotIn("saved_board", manual)
+            self.assertNotIn("recorded_harvest", manual)
+
+            current = await answer(reader, "export_workspace_data")
+            self.assertEqual(current["records"]["saved_task_boards"], [updated])
+            await answer(writer, "clear_workspace_data", {**clear, "reviewed_revision": current["revision"]})
+            self.assertEqual((await answer(reader, "get_saved_task_checklist", {"planet": planet}))["status"], "missing")
+            self.assertEqual((await answer(other, "get_saved_task_checklist", {"planet": planet}))["board"], other_board)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_neighbor_report_transfer_is_role_and_workspace_bound(self):

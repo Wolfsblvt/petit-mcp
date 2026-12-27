@@ -20,7 +20,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool, ToolAnnotations
-from pydantic import AnyHttpUrl, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import AnyHttpUrl, AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints, TypeAdapter, ValidationError
 import uvicorn
 from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
@@ -29,7 +29,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import before_reset, community_pages, cooking_progress, crop_breeding, museum, neighbor_reports, pages, recipe_book, transfer
+from . import before_reset, community_pages, cooking_progress, crop_breeding, museum, neighbor_reports, pages, recipe_book, saved_tasks, transfer
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -268,6 +268,46 @@ class CommunityJournal:
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_crop_field_reports (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 report_id text NOT NULL, payload text NOT NULL, PRIMARY KEY (issuer,player,uid,server,report_id))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_saved_task_boards (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                payload text NOT NULL, PRIMARY KEY (issuer,player,uid,server))""")
+
+    @staticmethod
+    async def _read_task_board(conn, key) -> saved_tasks.SavedBoard | None:
+        result = await conn.execute("""SELECT payload FROM petit_saved_task_boards
+            WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", key)
+        row = await result.fetchone()
+        return saved_tasks.SavedBoard.model_validate_json(row["payload"]) if row else None
+
+    @staticmethod
+    async def _write_task_board(conn, key, board: saved_tasks.SavedBoard) -> None:
+        await conn.execute("""INSERT INTO petit_saved_task_boards VALUES (%s,%s,%s,%s,%s)
+            ON CONFLICT(issuer,player,uid,server) DO UPDATE SET payload=excluded.payload""", (*key, board.encoded()))
+
+    async def task_board(self, player: str, planet: PlanetRole) -> saved_tasks.SavedBoard | None:
+        async with self.connect() as conn:
+            return await self._read_task_board(conn, (self.settings.issuer, player, planet.uid, planet.server))
+
+    async def save_task_board(self, player: str, planet: PlanetRole, checklist: daily_tasks.Checklist,
+                              expected_revision: UUID | None) -> saved_tasks.SavedBoard:
+        key = (self.settings.issuer, player, planet.uid, planet.server)
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, key[:2])
+            old = await self._read_task_board(conn, key)
+            board = saved_tasks.replacement(old, planet, checklist, expected_revision)
+            if board is not old:
+                await self._write_task_board(conn, key, board)
+        return board
+
+    async def confirm_task(self, player: str, planet: PlanetRole, revision: UUID, index: int, done: bool,
+                           confirmed_at: datetime | None) -> saved_tasks.SavedBoard:
+        key = (self.settings.issuer, player, planet.uid, planet.server)
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, key[:2])
+            old = await self._read_task_board(conn, key)
+            board = saved_tasks.confirmation(old, revision, index, done, confirmed_at)
+            await self._write_task_board(conn, key, board)
+        return board
 
     async def read_preferences(self, conn, player: str) -> dict:
         rows = await conn.execute("""SELECT name,value FROM petit_play_preferences
@@ -661,11 +701,12 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_gift_days WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_reports WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_crop_field_reports WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_saved_task_boards WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 12)
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 13)
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -1233,6 +1274,10 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,report_id""", owner)
             if rows := await fields.fetchall():
                 data["crop_field_reports"] = [json.loads(row["payload"]) for row in rows]
+            task_boards = await conn.execute("""SELECT payload FROM petit_saved_task_boards
+                WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
+            if rows := await task_boards.fetchall():
+                data["saved_task_boards"] = [json.loads(row["payload"]) for row in rows]
             rosters = await conn.execute("""SELECT uid,server,observed_at,names,unnamed_rows,favor_levels FROM petit_neighbor_rosters
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             data["neighbor_rosters"] = await rosters.fetchall()
@@ -1278,6 +1323,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_neighbor_gift_days WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_reports WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_crop_field_reports WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_saved_task_boards WHERE issuer=%s AND player=%s", owner)
             # Clearing the reviewed workspace must not revive a withheld page on a delayed save.
             await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
                 SELECT issuer,player,scope,entry_id FROM petit_journal_pages
@@ -1304,7 +1350,9 @@ def application(settings: CommunitySettings, keys=None):
                       "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied choice and surplus-first choice. "
                       "For cooking use find_dishes_from_my_bag, plan_dish_discoveries or plan_recipe_from_journal. Mention missing or stale player evidence. "
                       "For crop mutations and harvests, use plan_crop_breeding with a confirmed layout or an exact saved report on the chosen planet. "
-                      "For what to do before reset, use plan_before_reset with the selected game server and local time zone or the reported reset. "
+                      "For what to do before reset, use plan_before_reset with the selected planet and the game server or reported reset. "
+                      "Use the player's local time zone and ask which shared shop to price against when needed. "
+                      "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
                       "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. "
                       "For personal Chef Level, Banquets, caps and what to cook next use plan_cooking_progress. "
@@ -1443,7 +1491,8 @@ def application(settings: CommunitySettings, keys=None):
             "Pass the chosen plan_arguments to plan_vignette for acquisition and crafting; use plan_setup_requirements for a screenshot checklist. "
             "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
             "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
-            "Use plan_before_reset to rank current Footprints, snowman builds and a sale from a player-selected shared shop. "
+            "Use plan_before_reset with the selected planet and the player's local clock. The plan can reuse saved Footprints and bag counts. "
+            "Use a player-selected shared shop for harvest prices and confirm any dated counters marked for recheck. "
             "Use get_event_calendar with the player's game date for published reward and event deadlines. "
             "Use get_game_news for recent official announcement links. "
             "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
@@ -2004,8 +2053,31 @@ def application(settings: CommunitySettings, keys=None):
         result = workspace_identity(settings.issuer)
         result["supports_favor_levels"] = True
         if include_data_summary:
-            result.update(await journal.workspace_data(player_subject(), include_records=False))
+            player = player_subject()
+            result.update(await journal.workspace_data(player, include_records=False))
+            result["planning_planets"] = await journal.planning_roles(player)
         return result
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_saved_task_checklist(planet: PlanetRole) -> dict[str, Any]:
+        """Read this planet's saved board, revision and zero-based task indices. Older counters need in-game confirmation."""
+        return saved_tasks.receipt(await journal.task_board(player_subject(), planet))
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def save_task_checklist(planet: PlanetRole, checklist: daily_tasks.Checklist,
+                                  expected_revision: UUID | None = None) -> dict[str, Any]:
+        """On request, keep this planet's board for future chats. Use screenshot and its known capture time for images.
+        Omit done for unreadable marks. To replace or clear a board, first read its revision. Nothing changes in the game."""
+        board = await journal.save_task_board(player_subject(write=True), planet, checklist, expected_revision)
+        return saved_tasks.receipt(board)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+    async def set_saved_task_done(planet: PlanetRole, revision: UUID, index: Annotated[int, Field(ge=0, strict=True)],
+                                  done: StrictBool, confirmed_at: AwareDatetime | None = None) -> dict[str, Any]:
+        """On request, confirm one saved counter as open or done. Read the current revision and zero-based index first.
+        Give the time with its offset if known. This leaves the original capture and other counters untouched."""
+        board = await journal.confirm_task(player_subject(write=True), planet, revision, index, done, confirmed_at)
+        return saved_tasks.receipt(board)
 
     @app.tool(title="Identify my connected workspace", annotations=READ_LOCAL, meta={"openai/profile": True})
     def get_connected_profile() -> ConnectedProfile:
@@ -2209,20 +2281,54 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_before_reset(clock: before_reset.ClockReport, minutes: Minutes | None = None,
                                 snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                                 harvest: Harvest | None = None, label: ShopLabel | None = None,
-                                home_only: bool = False, language: Language = "eng") -> dict[str, Any]:
-        """Rank the next reset's actions from player reports and a selected shared market.
-        Set the game server or observed next reset, and give the IANA time zone for displaying local deadlines.
-        A harvest quote requires the player's shop label. Check current prices before trading."""
-        comparison = None
-        if harvest is not None:
-            player = player_subject()
-            if label is None:
-                comparison = {"status": "choose_shop", "action": "Choose the shared shop to use for these crops."}
-            else:
+                                home_only: bool = False, language: Language = "eng", *, planet: PlanetRole | None = None,
+                                use_saved_plan: bool = True, keep: BagCounts | None = None,
+                                gift_reserves: BagCounts | None = None) -> dict[str, Any]:
+        """Rank actions before reset in the player's local time. Give the game server or reported reset time.
+        Select an exact planet to reuse its saved Footprints and bag. A supplied checklist or harvest overrides that part.
+        Use use_saved_plan=false for this request's reports only. Set a shop label for prices. Saved stock protects open
+        recipe goals, confirmed gift_reserves and keep minimums. Check current counters and bids before acting."""
+        use_journal = planet is not None and use_saved_plan
+        if (keep or gift_reserves) and (not use_journal or harvest is not None):
+            raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
+        comparison, bag, saved_board, now = None, None, None, None
+        player = player_subject()
+        if use_journal:
+            if checklist is None:
+                saved_board = await journal.task_board(player, planet)
+                if saved_board is not None:
+                    checklist = saved_board.for_plan()
+            if minutes is None:
+                minutes = (await journal.preferences(player)).get("default_minutes")
+        if harvest is not None or use_journal:
+            now = datetime.now(UTC)
+            if label is not None:
                 shop, board, issue = await sale_readings(player, label, home_only)
-                comparison = issue or before_reset.market_comparison(harvest, shop, board, home_only=home_only)
-                comparison = {**comparison, "label": label, "source": "player-shared Starmigo Greenmarket"}
-        return await before_reset.plan(clock, minutes, snow, checklist, comparison, language)
+            else:
+                shop, board = {}, {}
+                issue = {"status": "choose_shop", "action": "Choose the shared shop to use for these crops."}
+        if harvest is not None:
+            comparison = issue or before_reset.market_comparison(harvest, shop, board, home_only=home_only)
+        elif use_journal:
+            role = planet.model_dump()
+            bag, comparison = await before_reset.saved_harvest(
+                planet, await journal.ingredient_counts(player, **role), await journal.list(player),
+                await journal.gift_reports(player, **role), shop, board, keep=keep, gift_reserves=gift_reserves,
+                home_only=home_only, language=language, now=now)
+            if issue and bag["status"] == "needs_fresh_prices":
+                comparison = issue
+        if comparison is not None and label is not None:
+            comparison = {**comparison, "label": label, "source": "player-shared Starmigo Greenmarket"}
+        result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now)
+        if saved_board is not None:
+            result["saved_board"] = saved_board.reference()
+        if bag is not None:
+            if label is not None:
+                bag["label"] = label
+            if bag.get("source") == "player-recorded bag and Starmigo Greenmarket":
+                bag["source"] = "player-recorded bag and player-shared Starmigo market"
+            result["recorded_harvest"] = bag
+        return result
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel, keep: BagCounts | None = None,
@@ -2504,10 +2610,12 @@ def application(settings: CommunitySettings, keys=None):
                                     pack_round_gifts: bool = False,
                                     home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
                                     lowest_favor_first: bool = False,
-                                    gifted_since: AwareDatetime | None = None) -> WorkspacePlayPlan:
+                                    gifted_since: AwareDatetime | None = None,
+                                    use_saved_checklist: bool = True) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
         Set done only when the checkmark or open state is clear. Verify current counters before acting.
+        The selected planet's saved board supplies tasks when checklist is omitted. Set use_saved_checklist=false to skip it.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
@@ -2552,7 +2660,18 @@ def application(settings: CommunitySettings, keys=None):
         batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label, travel), minutes)
+        saved_board = None
+        if checklist is None and use_saved_checklist:
+            planet = (PlanetRole(uid=uid, server=server) if uid is not None and server is not None
+                      else PlanetRole.model_validate(roles[0]) if len(roles) == 1 else None)
+            if planet is not None:
+                saved_board = await journal.task_board(player, planet)
+                if saved_board and (saved_board.checklist.tasks or saved_board.checklist.bazaar_first_completed is not None):
+                    checklist = saved_board.for_plan()
         daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
+        if daily is not None and saved_board is not None:
+            daily["player_report"] = checklist.player_report()
+            daily["saved_board"] = saved_board.reference()
         outing_plan = None
         records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
