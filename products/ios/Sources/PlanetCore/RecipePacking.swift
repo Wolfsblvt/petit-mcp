@@ -39,6 +39,8 @@ public struct RecipePacking: Sendable {
     fileprivate var unresolvedMarketItems: [String] = []
     var ingredientUses: [String: Int] = [:]
     var gaps: [Gap] = []
+    /// Stacks to count again before the allocation can be trusted. They may have been spent on a recipe or gift.
+    var recheck: [String] = []
 
     struct Gap: Sendable {
         let goal: String
@@ -502,7 +504,8 @@ extension RecipePacking {
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
                      smallerBatches: alternatives, smallerPreview: smallerPreview,
-                     unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps)
+                     unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps,
+                     recheck: recheck.sorted())
     }
 }
 

@@ -146,6 +146,8 @@ public struct NeighborGuide: Sendable {
                     let label = ingredient.replacingOccurrences(of: #" \((common|uncommon|rare|stellar)\)$"#, with: "", options: .regularExpression)
                     if ["fish", "freshwater fish", "saltwater fish"].contains(label) { traits.insert("dishes containing fish") }
                     if ["seafood", "crab", "lobster", "sea urchin", "shellfish", "shrimp"].contains(label) { traits.insert("dishes containing seafood") }
+                    // A required slot that takes a whole fruit class. Named fruits and "Fruit / Flower" stay unmatched.
+                    if ["fruit", "red fruit", "yellow fruit", "green fruit", "blue fruit"].contains(label) { traits.insert("fruit dishes") }
                 }
                 let matched = traits.intersection(likes)
                 guard !matched.isEmpty else { return nil }

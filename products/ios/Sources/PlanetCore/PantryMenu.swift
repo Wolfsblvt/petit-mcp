@@ -196,6 +196,17 @@ public struct DishGuide: Sendable {
         }
     }
 
+    /// Dishes the recipe book or older Dishes notes show as learned at this time.
+    public func learned(in plan: PlayGoals, at now: Date) -> [Dish] {
+        dishes.filter { dish in
+            let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
+            let legacy = dish.name.flatMap {
+                plan.recipeCollectionEntry(named: $0, recipeID: dish.id, uniqueName: uniquelyIdentifies($0, as: dish.id))
+            }
+            return PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now) == .learned
+        }
+    }
+
     public func recipeBookDish(id: String) -> Dish? {
         dishes.first { $0.id == id }
     }

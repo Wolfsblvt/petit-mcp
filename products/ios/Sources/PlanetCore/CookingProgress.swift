@@ -252,13 +252,7 @@ extension RecipeGuide {
         func needsCookwareCheck(_ station: String?) -> Bool {
             station.flatMap { cookware[$0.lowercased()] }.map { $0.value != .available } ?? false
         }
-        let learned = guide.dishes.filter { dish in
-            let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
-            let legacy = dish.name.flatMap {
-                plan.recipeCollectionEntry(named: $0, recipeID: dish.id, uniqueName: guide.uniquelyIdentifies($0, as: dish.id))
-            }
-            return PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now) == .learned
-        }
+        let learned = guide.learned(in: plan, at: now)
         let discoveries = guide.ideas(in: plan, chefLevel: level, cookware: nil, at: now)
         let future = guide.ideas(in: plan, chefLevel: target, cookware: nil, at: now).filter {
             guard let level, let unlockAt = $0.dish.level else { return false }
