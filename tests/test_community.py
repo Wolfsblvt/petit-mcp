@@ -288,7 +288,22 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     **request, "use_saved_plan": False, "harvest": [{"crop": "9", "quantity": 2}],
                     "checklist": {"tasks": []},
                 })
+                closing = datetime(2027, 2, 21, 22, tzinfo=UTC)
+                now = closing - timedelta(minutes=10)
+                with patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
+                    planner_time.now.return_value = now
+                    seasonal = await answer(reader, "plan_before_reset", {
+                        "clock": {"game_server": "europe"}, "checklist": {"observed_at": now.isoformat(), "tasks": [
+                            {"board": "footprints", "title": "Ordinary", "done": False},
+                            {"board": "footprints", "title": "Open catch", "done": False},
+                            {"board": "footprints", "title": "Claimed", "done": True,
+                             "confirmed_at": (now - timedelta(days=1)).isoformat()},
+                        ]},
+                    })
 
+            self.assertEqual(seasonal["actions"][0]["deadline_local"], closing.isoformat())
+            self.assertIn("Catch a fish", seasonal["actions"][0]["action"])
+            self.assertEqual(seasonal["snowfall_footprints"]["unresolved"][0]["status"], "needs_confirmation")
             self.assertEqual(plan["saved_board"]["revision"], updated["revision"])
             self.assertEqual(plan["minutes_available"], 15)
             self.assertEqual([action["kind"] for action in plan["actions"]], ["market", "footprints"])

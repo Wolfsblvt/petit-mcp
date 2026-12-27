@@ -211,26 +211,35 @@ enum BeforeResetLookup {
         }
         let observedAt = try time(checklist["observed_at"], label: "task report")
         var open: [Value] = []
-        var recheck = false
+        var checks: [String] = []
         for task in tasks {
             guard case .object(var fields) = task else { throw MCPError.invalidParams("Give each task by board and title.") }
             let done = fields.removeValue(forKey: "done")
             let stamp = try time(fields.removeValue(forKey: "confirmed_at"), label: "task confirmation") ?? observedAt
-            let (board, _, _) = try DailyLookup.parseTask(.object(fields))
+            let (board, title, set) = try DailyLookup.parseTask(.object(fields))
             guard board == .footprints || board == .starter else { continue }
+            let confirmedDone: Bool
             if let done {
-                guard case .bool(let confirmedDone) = done else { throw MCPError.invalidParams("Use a checked true or false for done.") }
-                if confirmedDone { continue }
+                guard case .bool(let checked) = done else { throw MCPError.invalidParams("Use a checked true or false for done.") }
+                confirmedDone = checked
+            } else {
+                confirmedDone = false
             }
+            // A checked box only settles the game day in which it was observed.
             if (source == "screenshot" && done == nil) || !(stamp.map(plan.isCurrentReport) ?? (source == "player_report")) {
-                recheck = true
+                let label = board.label + " · " + title + (set.map { " · Set \($0)" } ?? "")
+                checks.append(label + (stamp.map { " · " + plan.local($0) } ?? " · observation time unknown"))
                 continue
             }
-            open.append(.object(fields))
+            if !confirmedDone { open.append(.object(fields)) }
         }
         var details: [String] = []
         var activities: [DailyGuide.Activity] = []
-        if recheck { details.append("Recheck older or unclear Footprints before relying on them.") }
+        var recheck = !checks.isEmpty
+        if recheck {
+            details.append("Recheck older or unclear Footprints before relying on them.")
+            details += checks
+        }
         if !open.isEmpty {
             do {
                 let guide = try await DailyGuide.load(using: reader)

@@ -342,9 +342,15 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
             answer["daily_footprints"] = footprints
         season_end = min(clock.reset or snowfall.END, snowfall.END) if seasonal else clock.reset
         if footprints["activities"]:
-            activity = footprints["activities"][0]
-            end = season_end if any(task.get("snowfall_archiboos") for task in activity["tasks"]) else clock.reset
-            actions.append(("footprints", f"Do this confirmed open Footprint: {activity['action']}", end, False))
+            # A seasonal reward can expire before an ordinary task on the same board.
+            rewarded = next((group for group in footprints["activities"]
+                             if any(task.get("snowfall_archiboos", 0) > 0 for task in group["tasks"])), None)
+            activity = rewarded or footprints["activities"][0]
+            end = season_end if rewarded else clock.reset
+            step = f"Do this confirmed open Footprint: {activity['action']}"
+            if rewarded and end == snowfall.END:
+                step += " The Snowfall reward closes at this deadline."
+            actions.append(("footprints", step, end, False))
         elif footprints["status"] != "ok" or footprints["unresolved"]:
             actions.append(("footprints", "Recheck the open Footprints and their rewards in game.", season_end, True))
     if comparison is not None:

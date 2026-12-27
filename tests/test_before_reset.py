@@ -21,6 +21,7 @@ TASKS = {"sections": [{"id": "footprints", "rows": [
     {"task": "Old gift", "goal": "Give a gift", "reward": REWARD},
     {"task": "Unknown visit", "goal": "Visit a Neighbor", "reward": REWARD},
     {"task": "Claimed", "goal": "Water crops", "reward": REWARD},
+    {"task": "Ordinary", "goal": "Check the orchard"},
 ]}]}
 
 
@@ -119,6 +120,32 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("saved_bag_note", explicit["harvest_bid"])
         self.assertNotIn("recorded_harvest", explicit)
         self.assertNotIn("saved_board", explicit)
+
+    async def test_snowfall_reward_takes_the_earlier_deadline_over_an_ordinary_footprint(self):
+        closing = datetime(2027, 2, 21, 22, tzinfo=UTC)
+        now = closing - timedelta(minutes=10)
+        report = {"source": "screenshot", "observed_at": now.isoformat(), "tasks": [
+            {"board": "footprints", "title": "Ordinary", "done": False},
+            {"board": "footprints", "title": "Open catch", "done": False},
+        ]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference), \
+                patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = now
+            request = {"clock": {"game_server": "europe"}, "checklist": report, "minutes": 15,
+                       "snow": {"snow_on_ground": True, "built_this_game_day": 1, "free_placements": 1}}
+            _, before = await server.mcp.call_tool("plan_before_reset", request)
+            planner_time.now.return_value = closing
+            _, after = await server.mcp.call_tool("plan_before_reset", request)
+
+        self.assertEqual(before["snowfall_footprints"]["potential_archiboos"], 1)
+        self.assertEqual(len(before["snowfall_footprints"]["activities"]), 2)
+        self.assertEqual(before["actions"][0]["kind"], "footprints")
+        self.assertIn("Catch a fish", before["actions"][0]["action"])
+        self.assertEqual(before["actions"][0]["deadline_local"], closing.isoformat())
+        self.assertTrue(before["actions"][0]["deadline_within_visit"])
+        self.assertEqual(after["snowfall_footprints"]["status"], "season_inactive")
+        self.assertEqual(len(after["daily_footprints"]["activities"]), 2)
+        self.assertFalse(any(action["deadline_within_visit"] for action in after["actions"]))
 
     async def test_open_daily_footprints_remain_useful_after_snowfall(self):
         now = datetime(2027, 2, 22, 4, 50, tzinfo=UTC)

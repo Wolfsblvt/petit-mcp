@@ -75,6 +75,36 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertFalse(check.contains("Try building"), check)
     }
 
+    func testNativeBeforeResetRechecksADoneCounterFromAnotherGameDay() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T05:10:00Z"))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: shop,
+                                                       gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        func check(_ confirmed: String) async throws -> String {
+            try await tools.perform("plan_before_reset", argumentsJSON: #"""
+            {"clock":{"game_server":"europe"},"checklist":{"source":"screenshot","observed_at":"2026-12-27T04:50:00Z",
+             "tasks":[{"board":"footprints","title":"Water orchard","set":1,"done":true,"confirmed_at":"\#(confirmed)"}]}}
+            """#)
+        }
+        let earlier = try await check("2026-12-27T04:59:59Z")
+        let later = try await check("2026-12-27T05:11:00Z")
+        let current = try await check("2026-12-27T05:00:00Z")
+        await local.close()
+
+        for answer in [earlier, later] {
+            XCTAssertTrue(answer.contains("Check open Footprints and their rewards in game."), answer)
+            XCTAssertTrue(answer.contains("Water orchard"), answer)
+            XCTAssertFalse(answer.contains("Do a confirmed open Snowfall Footprint"), answer)
+        }
+        XCTAssertFalse(current.contains("Water orchard"), current)
+        XCTAssertFalse(current.contains("Check open Footprints and their rewards in game."), current)
+    }
+
     func testNativeBeforeResetRanksAConfirmedFootprintBeforeASnowCheckAtTheSameDeadline() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         let config = URLSessionConfiguration.ephemeral
@@ -430,9 +460,11 @@ final class BeforeResetJournalTests: XCTestCase {
             XCTAssertTrue(answer.contains("Do this confirmed open Footprint · Water a tree"), answer)
             XCTAssertTrue(answer.contains("Before 2027-02-22 00:00:00 -05:00"), answer)
             XCTAssertFalse(answer.contains("Archiboo"), answer)
-            XCTAssertFalse(answer.contains("Collect fruit"), answer)
+            XCTAssertFalse(answer.contains("Confirmed open · Footprints · Collect fruit"), answer)
+            XCTAssertFalse(answer.contains("Collect an orchard fruit"), answer)
         }
         XCTAssertTrue(suppliedTasks.contains("Recheck older or unclear Footprints"), suppliedTasks)
+        XCTAssertTrue(suppliedTasks.contains("Footprints · Collect fruit · Set 2"), suppliedTasks)
         XCTAssertTrue(staleReport.contains("Check open Footprints and their rewards in game."), staleReport)
         XCTAssertFalse(staleReport.contains("Do this confirmed open Footprint"), staleReport)
         let after = try await journal.read(scope)
