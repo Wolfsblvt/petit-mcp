@@ -4,6 +4,10 @@ import Foundation
 public struct CropFieldReport: Decodable, Sendable {
     public struct Position: Hashable, Comparable, Sendable {
         public let row, column: Int
+        public init(row: Int, column: Int) {
+            self.row = row
+            self.column = column
+        }
         public static func < (left: Self, right: Self) -> Bool {
             (left.row, left.column) < (right.row, right.column)
         }
@@ -15,27 +19,56 @@ public struct CropFieldReport: Decodable, Sendable {
         }
     }
 
-    struct Tile: Decodable, Sendable {
-        enum State: String, Decodable, Sendable { case empty, growing, ripe, untilled, unknown }
-        let row, column: Int
-        let state: State
-        let crop: String?
-        let grade: FarmingGuide.Grade?
-        var position: Position { .init(row: row, column: column) }
+    public struct Tile: Decodable, Equatable, Sendable {
+        public enum State: String, CaseIterable, Decodable, Sendable { case empty, growing, ripe, untilled, unknown }
+        public let row, column: Int
+        public let state: State
+        public let crop: String?
+        public let grade: FarmingGuide.Grade?
+        public var position: Position { .init(row: row, column: column) }
+
+        public init(position: Position, state: State, crop: String? = nil, grade: FarmingGuide.Grade? = nil) {
+            row = position.row
+            column = position.column
+            self.state = state
+            self.crop = crop
+            self.grade = grade
+        }
     }
 
-    struct Stock: Decodable, Sendable {
+    public struct Stock: Decodable, Sendable {
         let plump, strange: Int?
+
+        public init(plump: Int? = nil, strange: Int? = nil) {
+            self.plump = plump
+            self.strange = strange
+        }
+
         subscript(grade: Parent.Grade) -> Int? { grade == .plump ? plump : strange }
     }
 
-    enum Source: String, Decodable, Sendable { case playerReport = "player_report", screenshot }
+    public enum Source: String, Decodable, Sendable { case playerReport = "player_report", screenshot }
     public let observedAt: String?
     public let farmingSkill, seedsOnHand: Int?
     public let wateredThisStage, pestsPresent: Bool?
     let tiles: [Tile]
     let source: Source?
     let dugUpPlants, harvestedProduce: Stock?
+
+    /// Omitted facts carry no evidence about the field or available supplies.
+    public init(tiles: [Tile], source: Source, observedAt: String? = nil, farmingSkill: Int? = nil,
+                seedsOnHand: Int? = nil, wateredThisStage: Bool? = nil, pestsPresent: Bool? = nil,
+                dugUpPlants: Stock? = nil, harvestedProduce: Stock? = nil) {
+        self.tiles = tiles
+        self.source = source
+        self.observedAt = observedAt
+        self.farmingSkill = farmingSkill
+        self.seedsOnHand = seedsOnHand
+        self.wateredThisStage = wateredThisStage
+        self.pestsPresent = pestsPresent
+        self.dugUpPlants = dugUpPlants
+        self.harvestedProduce = harvestedProduce
+    }
 
     enum CodingKeys: String, CodingKey {
         case tiles, source
@@ -91,7 +124,7 @@ public struct CropFieldReport: Decodable, Sendable {
     }
 
     /// Find a ripe same-crop Plump and Strange pair in each shared 2×2 square.
-    public func plan(crop: String) throws -> Plan {
+    public func plan(crop: String, includeUnreportedTiles: Bool = true) throws -> Plan {
         let field = try validatedTiles()
         let targets = field.filter {
             $0.value.crop?.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(crop) == .orderedSame
@@ -104,7 +137,10 @@ public struct CropFieldReport: Decodable, Sendable {
             [tile, .init(row: tile.row - 1, column: tile.column), .init(row: tile.row, column: tile.column - 1),
              .init(row: tile.row - 1, column: tile.column - 1)]
         })
-        let beds = corners.sorted().map { $0.bed() }
+        let beds = corners.sorted().map { $0.bed() }.filter { bed in
+            // An editable grid already enumerates its unknown tiles. Directions outside it are for partial reports.
+            includeUnreportedTiles || bed.allSatisfy { field[$0] != nil }
+        }
         let observedBeds = beds.filter { positions in
             positions.allSatisfy {
                 guard let tile = field[$0] else { return false }

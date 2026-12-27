@@ -1336,11 +1336,16 @@ private struct ScreenshotCard: View {
     }
 }
 
-private struct ScreenshotDetail: View {
+struct ScreenshotDetail: View {
     let image: UIImage
     let close: () -> Void
     @State private var zoom: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
+
+    init(image: UIImage, close: @escaping () -> Void) {
+        self.image = image
+        self.close = close
+    }
 
     var body: some View {
         NavigationStack {

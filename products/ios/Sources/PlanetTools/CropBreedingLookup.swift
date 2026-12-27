@@ -2,10 +2,48 @@ import Foundation
 import MCP
 import PlanetCore
 
+/// A checked plot layout with the published skill and care guidance used by the local tool.
+public struct CropBreedingAdvice: Sendable {
+    public enum Target: String, CaseIterable, Sendable {
+        case dreamcrown, radiantCrown = "radiant_crown"
+        public var label: String { self == .dreamcrown ? "Dreamcrown" : "Radiant Crown" }
+    }
+
+    public let layout: CropFieldReport.Plan
+    public let lines: [String]
+    public var text: String { lines.joined(separator: "\n") }
+
+    /// Evaluate only the confirmed field. The reader supplies public reference tables.
+    public static func preview(crop input: String, target: Target, field: CropFieldReport,
+                               includeUnreportedTiles: Bool = true,
+                               reader: CatalogueReader = .shared) async throws -> Self {
+        let crop = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !crop.isEmpty else { throw MCPError.invalidParams("Choose an English base crop name.") }
+        if let stamp = field.observedAt {
+            guard let at = PlanetReading.instant(stamp), at <= Date.now.addingTimeInterval(120) else {
+                throw MCPError.invalidParams("Use a past field observation time with a UTC offset or leave it unknown.")
+            }
+        }
+        let layout = try field.plan(crop: crop, includeUnreportedTiles: includeUnreportedTiles)
+        var lines = ["\(crop) · \(target.label)"] + field.report(layout)
+        var care: [String: Value] = ["crop": .string(crop), "target_grade": .string(target.rawValue)]
+        if let skill = field.farmingSkill { care["farming_skill"] = .int(skill) }
+        if let watered = field.wateredThisStage { care["watered_this_stage"] = .bool(watered) }
+        if let pests = field.pestsPresent { care["pests_present"] = .bool(pests) }
+        do {
+            lines += try await FarmingLookup.run(care, reader: reader).components(separatedBy: "\n")
+        } catch {
+            try Task.checkCancellation()
+            lines.append("Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote.")
+        }
+        return CropBreedingAdvice(layout: layout, lines: lines)
+    }
+}
+
 enum CropBreedingLookup {
     private static let position: [String: Value] = [
         "row": ["type": "integer"], "column": ["type": "integer"],
-        "state": ["type": "string", "enum": ["empty", "growing", "ripe", "untilled", "unknown"]],
+        "state": ["type": "string", "enum": .array(CropFieldReport.Tile.State.allCases.map { .string($0.rawValue) })],
         "crop": ["type": "string", "description": "Base crop name visible on this tile."],
         "grade": ["type": "string", "enum": .array(FarmingGuide.Grade.allCases.map { .string($0.rawValue) })],
     ]
@@ -29,15 +67,15 @@ enum CropBreedingLookup {
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop", "field"], "properties": [
             "crop": ["type": "string", "minLength": 1, "description": "Choose one English base crop name."],
             "field": ["type": "object", "additionalProperties": false, "required": ["tiles"], "properties": .object(field)],
-            "target_grade": ["type": "string", "enum": ["dreamcrown", "radiant_crown"]],
+            "target_grade": ["type": "string", "enum": .array(CropBreedingAdvice.Target.allCases.map { .string($0.rawValue) })],
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy({ ["crop", "field", "target_grade"].contains($0) }),
               case .string(let input) = arguments["crop"],
               case .object(let values) = arguments["field"],
-              case .string(let target) = arguments["target_grade"] ?? .string("dreamcrown"),
-              target == "dreamcrown" || target == "radiant_crown" else {
+              case .string(let rawTarget) = arguments["target_grade"] ?? .string("dreamcrown"),
+              let target = CropBreedingAdvice.Target(rawValue: rawTarget) else {
             throw MCPError.invalidParams("Give one base crop, its field report, and Dreamcrown or Radiant Crown as the target.")
         }
         let crop = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,34 +83,16 @@ enum CropBreedingLookup {
             throw MCPError.invalidParams("Give unique field positions and only the listed details.")
         }
         let report: CropFieldReport
-        let layout: CropFieldReport.Plan
         do {
             report = try JSONDecoder().decode(CropFieldReport.self, from: JSONEncoder().encode(values))
-            if let stamp = report.observedAt {
-                guard let at = PlanetReading.instant(stamp), at <= Date.now.addingTimeInterval(120) else {
-                    throw MCPError.invalidParams("Use a past field observation time with a UTC offset or leave it unknown.")
-                }
-            }
-            layout = try report.plan(crop: crop)
-        } catch let error as MCPError {
-            throw error
-        } catch let error as CropFieldReport.InvalidReport {
-            throw MCPError.invalidParams(error.localizedDescription)
         } catch {
             throw MCPError.invalidParams("Check the field report. Row, column, skill and counts need whole numbers. Use listed tile states and crop grades.")
         }
-        var lines = ["\(crop) · \(target == "radiant_crown" ? "Radiant Crown" : "Dreamcrown")"] + report.report(layout)
-        var care: [String: Value] = ["crop": .string(crop), "target_grade": .string(target)]
-        if let skill = report.farmingSkill { care["farming_skill"] = .int(skill) }
-        if let watered = report.wateredThisStage { care["watered_this_stage"] = .bool(watered) }
-        if let pests = report.pestsPresent { care["pests_present"] = .bool(pests) }
         do {
-            lines.append(try await FarmingLookup.run(care, reader: reader))
-        } catch {
-            try Task.checkCancellation()
-            lines.append("Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote.")
+            return try await CropBreedingAdvice.preview(crop: crop, target: target, field: report, reader: reader).text
+        } catch let error as CropFieldReport.InvalidReport {
+            throw MCPError.invalidParams(error.localizedDescription)
         }
-        return lines.joined(separator: "\n")
     }
 
     private static func validField(_ values: [String: Value]) -> Bool {

@@ -212,6 +212,31 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(sparse.checkTiles.contains { $0.row == 1 && $0.column == 1 })
     }
 
+    func testNativeFieldGridChecksUnknownTilesInsideTheGridAndSowsOnlyAfterConfirmation() async throws {
+        typealias Tile = CropFieldReport.Tile
+        let plump = Tile(position: .init(row: 1, column: 1), state: .ripe, crop: "Sunbean", grade: .plump)
+        let strange = Tile(position: .init(row: 1, column: 2), state: .ripe, crop: "Sunbean", grade: .strange)
+        let check = CropFieldReport.Position(row: 2, column: 1)
+        let seedling = Tile(position: .init(row: 2, column: 2), state: .growing, crop: "Sunbean")
+        let reader = fixtureReader()
+        let unclear = try await CropBreedingAdvice.preview(crop: "Sunbean", target: .radiantCrown,
+            field: .init(tiles: [plump, strange, .init(position: check, state: .unknown), seedling], source: .playerReport),
+            includeUnreportedTiles: false, reader: reader)
+        XCTAssertEqual(unclear.layout.checkTiles, [check])
+        XCTAssertTrue(unclear.layout.candidates.isEmpty)
+        XCTAssertEqual(unclear.layout.parents.map(\.tile), [plump.position, strange.position])
+
+        let confirmed = try await CropBreedingAdvice.preview(crop: "Sunbean", target: .radiantCrown,
+            field: .init(tiles: [plump, strange, .init(position: check, state: .empty), seedling],
+                         source: .screenshot, observedAt: "2026-03-08T06:00:00Z", farmingSkill: 13, seedsOnHand: 1),
+            includeUnreportedTiles: false, reader: reader)
+        XCTAssertTrue(confirmed.layout.checkTiles.isEmpty)
+        XCTAssertEqual(confirmed.layout.candidates.map(\.tile), [check, seedling.position])
+        XCTAssertEqual(confirmed.layout.candidates.map(\.action), [.sow, .keepGrowing])
+        XCTAssertEqual(confirmed.layout.seedBudget, 1)
+        XCTAssertTrue(confirmed.text.contains("Requires Farming Skill 13."), confirmed.text)
+    }
+
     func testNativeBeforeResetRanksTheSavedBidBeforeTheSeparateGameDeadline() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         var board = CropBoard(observedAt: now, rowsSeen: 1,

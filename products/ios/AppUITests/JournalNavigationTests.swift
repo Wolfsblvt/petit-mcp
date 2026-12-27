@@ -3125,6 +3125,30 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(saved.exists, app.debugDescription)
     }
 
+    func testCropCareChecksTheBedAndClearsAdviceWhenATileBecomesUnknown() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSampleGuide("Crop care", in: app)
+        openJournalRow("Plan a Crown bed", in: app)
+        app.buttons["Try the sample bed"].tap()
+        let check = app.buttons["Check breeding layout"]
+        if !check.isHittable { app.swipeUp() }
+        XCTAssertTrue(check.isHittable, app.debugDescription)
+        check.tap()
+        let tile = app.buttons["row 2, column 1"]
+        if !tile.isHittable { app.swipeDown() }
+        XCTAssertEqual(tile.value as? String, "Empty tilled soil, Sow if you have seeds")
+        tile.tap()
+        app.buttons["crown-bed-tile-state"].tap()
+        app.buttons["Unknown"].tap()
+        app.buttons["Use tile"].tap()
+        XCTAssertEqual(tile.value as? String, "Unknown")
+        if !check.isHittable { app.swipeUp() }
+        check.tap()
+        if !tile.isHittable { app.swipeDown() }
+        XCTAssertEqual(tile.value as? String, "Unknown, Check")
+    }
+
     func testTryASmallerMixWithoutSpendingTheTripBudget() {
         let app = XCUIApplication()
         openSampleGuide("Crop care", in: app)
