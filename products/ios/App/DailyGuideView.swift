@@ -849,7 +849,8 @@ private struct BeforeResetView: View {
     private func plan(using options: Options) async throws -> LocalPlanetSession.Reply {
         let arguments = try options.json()
         let shop = sample ? try HomeShopReading.bundledSample() : nil
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
+        let readings = sample ? [] : try await DeviceJournal.savedReadings(in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: readings, goals: journal, homeShop: shop,
                                                        samplePrices: sample, shopJournal: sample ? nil : .appDisplay)
         do {
             let catalogue = try await session.catalogue()

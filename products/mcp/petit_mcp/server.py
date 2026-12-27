@@ -45,7 +45,7 @@ BAG_GUIDANCE = (
     "Use exact catalogue IDs in keep_in_bag for gift previews and set_aside for cooking or quest dishes. "
     "For a sale from recorded stock use plan_recorded_harvest_sale with keep as the total minimum including packed units. "
     "Before reset pass confirmed gifts in gift_reserves, including ingredients for cooked gifts. "
-    "Count each use once. Explain reserve_checks, gift_reserve_checks and any recount before promising surplus. "
+    "Count each use once. Explain reserve_checks, gift_reserve_checks and any recount before promising surplus. Check the date on future_gifts. "
     "A missing count means the shortfall is unknown. A recorded zero means the whole reservation is still needed. "
 )
 instructions = (
@@ -72,7 +72,7 @@ instructions = (
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
-    "For what to do before reset, use plan_before_reset with the selected planet to reuse its saved Footprints and bag. "
+    "For what to do before reset, use plan_before_reset with the selected planet to reuse its saved Footprints and bag and see remaining neighbor_visits. "
     "Confirm the game server and local time zone, or pass the reported reset time. "
     f"{BAG_GUIDANCE}"
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "

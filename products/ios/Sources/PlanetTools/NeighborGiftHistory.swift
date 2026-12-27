@@ -79,6 +79,7 @@ enum NeighborGiftHistory {
 
     static func roundReport(_ round: NeighborRound, plan: PlayGoals, since cutoff: Date) -> String {
         var lines = ["Gift round since \(cutoff.ISO8601Format()) · \(round.card.source) · \(round.card.observedAt.ISO8601Format())"]
+        if let warning = plan.laterGiftWarning() { lines.append(warning) }
         for stop in round.stops {
             let label = round.card.roster?.label(for: stop.name) ?? stop.name
             switch plan.giftTiming(for: stop.name, since: cutoff) {

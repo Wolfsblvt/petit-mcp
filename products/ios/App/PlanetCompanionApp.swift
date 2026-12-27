@@ -416,6 +416,14 @@ actor DeviceJournal {
         return try readings(for: role)
     }
 
+    /// Read this planet's saved history from the journal it belongs to. The journal ID keeps equal UIDs apart.
+    static func savedReadings(in scope: PlayGoalScope) async throws -> [PlanetReading] {
+        guard let role = scope.role, let id = scope.journalID else { return [] }
+        if let cards = try await connectedCards.connectedReadings(in: scope) { return cards }
+        guard UserDefaults.standard.string(forKey: Origin.files.rawValue).flatMap(UUID.init(uuidString:)) == id else { return [] }
+        return try await DeviceJournal(.files).readings(for: role)
+    }
+
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
         try open().removeReadings(for: role, matching: reviewed)
         if origin == .planetCard, activeCardChecks[role] != nil {

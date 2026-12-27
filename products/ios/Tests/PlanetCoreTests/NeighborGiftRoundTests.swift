@@ -311,6 +311,36 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(unchanged.ingredientBag.first?.quantity, 5)
     }
 
+    func testNativeGiftRoundKeepsAStopOpenUntilAFutureGiftArrives() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let neighbors = NeighborGuide(session: transport)
+        let recipes = RecipeGuide(session: transport)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let now = Date.now
+        let later = now.addingTimeInterval(86_400)
+        let visits = try await neighbors.rosterVisits(for: ["Aster"])
+        let aster = try XCTUnwrap(visits[ReportedVisit.nameKey("Aster")])
+        let empty = try await journal.read(scope)
+        let oats = try XCTUnwrap(aster.favorites(in: empty).first { $0.id == "material.3" })
+        _ = try await journal.countFavorite(oats, quantity: 2, in: scope, now: now.addingTimeInterval(-60))
+        try await journal.recordGift(.init(name: "Aster", gift: "Oats", timing: .instant(later)), in: scope, now: later)
+        let plan = try await journal.read(scope)
+        let cutoff = now.addingTimeInterval(-3600)
+        let open = try await neighbors.planGiftRound(card: nil, in: plan, recipes: recipes, since: cutoff, candidates: ["Aster"], at: now)
+        let done = try await neighbors.planGiftRound(card: nil, in: plan, recipes: recipes, since: cutoff,
+                                                     candidates: ["Aster"], at: later.addingTimeInterval(1))
+
+        XCTAssertEqual(open.stops.map(\.name), ["Aster"])
+        XCTAssertEqual(open.stops.first?.suggestedGiftName, "Oats", open.text)
+        XCTAssertTrue(open.alreadyReported.isEmpty)
+        XCTAssertTrue(open.text.contains("Check the recorded gift time"), open.text)
+        XCTAssertTrue(done.stops.isEmpty)
+        XCTAssertEqual(done.alreadyReported.count, 1)
+    }
+
     func testNativeGiftRoundWaitsForALaterRecipeMark() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

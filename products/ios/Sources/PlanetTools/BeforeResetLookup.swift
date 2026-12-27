@@ -24,7 +24,7 @@ enum BeforeResetLookup {
     ]
 
     static let tool = Tool(name: "plan_before_reset", title: "What should I do before reset?",
-        description: "Order confirmed Footprints, potential snowman builds and a sale by deadline. On a selected planet, use its saved Footprints and bag unless the player supplies a checklist or already-free harvest. Protect open recipe and gift goals, and keep additional minimum crop quantities by exact market ID. Supply the game server or a reported reset time with an offset. With an unknown server, supply the in-game date in clock to see the featured crops in game-server time. Set use_saved_plan to false for a typed-only plan. Give timestamps from screenshots and mark tasks done only when checked.",
+        description: "Order confirmed Footprints, potential snowman builds, remaining Neighbor visits and a sale by deadline. On a selected planet, use its saved Footprints, bag, roster and gift reports unless the player supplies a checklist or already-free harvest. Protect open recipe and gift goals, and keep additional minimum crop quantities by exact market ID. Supply the game server or a reported reset time with an offset. With an unknown server, supply the in-game date in clock to see the featured crops in game-server time. Set use_saved_plan to false for a typed-only plan. Give timestamps from screenshots and mark tasks done only when checked.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(clockFields)],
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
@@ -63,7 +63,7 @@ enum BeforeResetLookup {
     }
 
     static func run(_ args: [String: Value], reader: CatalogueReader, shop: HomeShopReading?, playerPlan: PlayGoals? = nil,
-                    at now: Date) async throws -> Reply {
+                    roster: PlanetReading? = nil, at now: Date) async throws -> Reply {
         guard args.keys.allSatisfy({ ["clock", "minutes", "snow", "checklist", "harvest", "home_only", "keep", "use_saved_plan"].contains($0) }),
               case .object(let clock) = args["clock"] ?? .object([:]),
               case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true) else {
@@ -121,6 +121,10 @@ enum BeforeResetLookup {
             details += result.details
             if let action = result.action { actions.append(action) }
         }
+        if let saved, let visits = remainingVisits(saved, card: roster, plan: plan, at: now) {
+            details += visits.details
+            if let action = visits.action { actions.append(action) }
+        }
         var quoteEnd: Date?
         if args["harvest"] != nil || saved?.cropBag.isEmpty == false ||
             saved?.harvestCountsWithoutMarketGrade.isEmpty == false || !keep.isEmpty {
@@ -134,12 +138,45 @@ enum BeforeResetLookup {
             }
         }
         details += try await cropWindows
-        if actions.isEmpty {
+        // An undated count or price check leaves the daily reminder in place.
+        if actions.isEmpty || (plan.reset != nil && actions.allSatisfy { $0.deadline == nil }) {
             actions.append(.init("Check unfinished Footprints and unclaimed daily rewards.", by: plan.reset, needsCheck: true))
         }
         details += [BeforeResetGuide.resetSource,
                     "Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations."]
         return .init(text: (plan.ordered(actions, minutes: minutes) + details).joined(separator: "\n\n"), quoteEnd: quoteEnd)
+    }
+
+    /// Name roster Neighbors with no gift reported since reset. Presence still needs a look in game.
+    private static func remainingVisits(_ saved: PlayGoals, card: PlanetReading?, plan: BeforeResetGuide, at now: Date)
+        -> (details: [String], action: BeforeResetGuide.Action?)? {
+        let gifts = saved.laterGiftWarning(at: max(now, .now)).map { [$0] } ?? []
+        guard let start = plan.gameDayStart, let card, let names = card.roster?.names, !names.isEmpty else {
+            return gifts.isEmpty ? nil : (gifts, nil)
+        }
+        var seen = Set<String>()
+        var remaining: [String] = []
+        var unclear: [String] = []
+        for name in names where seen.insert(name.lowercased()).inserted {
+            switch saved.giftTiming(for: name, since: start, through: max(now, .now)) {
+            case .unreported: remaining.append(name)
+            case .checkGift: unclear.append(name)
+            case .recorded: break
+            }
+        }
+        func listed(_ names: [String]) -> String {
+            names.prefix(5).joined(separator: ", ") + (names.count > 5 ? " and \(names.count - 5) more" : "")
+        }
+        var details = ["Neighbor roster · \(card.source) · \(card.observedAt.ISO8601Format()). Presence and gift eligibility need a check in game."] + gifts
+        if !unclear.isEmpty { details.append("Check whether an earlier gift already counts today · " + listed(unclear)) }
+        if !remaining.isEmpty {
+            return (details, .init("Visit \(listed(remaining)). No gift is reported since reset. Plan the gift round to choose what to pack.",
+                                   by: plan.reset, needsCheck: true))
+        }
+        if !unclear.isEmpty {
+            return (details, .init("Check whether \(listed(unclear)) still takes a gift today.", by: plan.reset, needsCheck: true))
+        }
+        return (details + ["Gifts are reported for every named Neighbor since reset."], nil)
     }
 
     private static func saleAdvice(_ args: [String: Value], shop: HomeShopReading?, saved: PlayGoals?, keep: [String: Int],
@@ -176,7 +213,7 @@ enum BeforeResetLookup {
             }
         }
         let advice = plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: false,
-                                        reserveGoalIDs: Set(competingGoals.map(\.id)), at: now, travel: travel, confirmedBy: now)
+                                        reserveGoalIDs: Set(competingGoals.map(\.id)), at: now, travel: travel, confirmedBy: max(now, .now))
         return (details + [advice.text], advice.timedQuote)
     }
 

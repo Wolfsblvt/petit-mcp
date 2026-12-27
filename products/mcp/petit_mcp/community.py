@@ -1557,7 +1557,7 @@ def application(settings: CommunitySettings, keys=None):
             "Pass the chosen plan_arguments to plan_vignette for acquisition and crafting; use plan_setup_requirements for a screenshot checklist. "
             "Use search_game_guides for broader public game mechanics. Send only public gameplay search terms and link the returned guide pages. "
             "Use get_game_calendar with the player's game date for upcoming crop rotations and seasons. "
-            "Use plan_before_reset with the selected planet and the player's local clock. The plan can reuse saved Footprints and bag counts. "
+            "Use plan_before_reset with the selected planet and the player's local clock. The plan can reuse saved Footprints and bag counts and list remaining neighbor_visits. Check the date on future_gifts. "
             "Use a player-selected shared shop for harvest prices and confirm any dated counters marked for recheck. "
             "Use get_event_calendar with the player's game date for published reward and event deadlines. "
             "Use get_game_news for recent official announcement links. "

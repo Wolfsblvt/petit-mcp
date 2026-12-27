@@ -58,11 +58,12 @@ extension NeighborGuide {
                      "Game-day start unconfirmed. Verify gifts already given before using the plan.")
         let ordered = candidates != nil && !lowestFavorFirst ? names :
             route(names, roster: roster, reports: plan.visits, lowestFavorFirst: lowestFavorFirst)
+        if let warning = plan.laterGiftWarning(at: now) { lines.append(warning) }
         var eligible: [String] = []
         var pending: [String] = []
         var reported: [String] = []
         for name in ordered {
-            switch cutoff.map({ plan.giftTiming(for: name, since: $0) }) ?? .unreported {
+            switch cutoff.map({ plan.giftTiming(for: name, since: $0, through: now) }) ?? .unreported {
             case .unreported: eligible.append(name)
             case .checkGift: pending.append(name)
             case .recorded: reported.append("\(name) · Gift already reported this round.")
@@ -82,7 +83,7 @@ extension NeighborGuide {
         let byName = Dictionary(grouping: open.compactMap(\.giftVisit)) { ReportedVisit.nameKey($0.neighborName) }
         let otherGifts = byName.flatMap { key, gifts -> [SavedGiftVisit] in
             // A confirmed delivery may retire a hold for this preview, even while the visit goal remains open.
-            if let cutoff, let name = gifts.first?.neighborName, plan.giftTiming(for: name, since: cutoff) == .recorded { return [] }
+            if let cutoff, let name = gifts.first?.neighborName, plan.giftTiming(for: name, since: cutoff, through: now) == .recorded { return [] }
             return selected.contains(key) && gifts.count == 1 ? [] : gifts
         }
         let (reserves, stockChecks) = plan.giftReserves(keeping: requestedReserves, otherGifts: otherGifts, at: now)

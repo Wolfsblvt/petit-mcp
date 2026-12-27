@@ -40,16 +40,23 @@ public struct ReportedGift: Codable, Equatable, Sendable {
 
 extension PlayGoals {
     /// Keep all possibilities when a day-only report and another report overlap.
-    public func possibleLastGifts(for name: String) -> [ReportedGift] {
-        let reports = giftReports.filter { $0.key.name == ReportedVisit.nameKey(name) }
+    public func possibleLastGifts(for name: String, through now: Date = .now) -> [ReportedGift] {
+        let reports = giftReports.filter { $0.key.name == ReportedVisit.nameKey(name) && $0.timing.hasBegun(by: now) }
         guard let latestStart = reports.compactMap({ $0.timing.earliest }).max() else { return [] }
         return reports.filter { $0.timing.mayBeAtOrAfter(latestStart) }
     }
 
-    public func giftTiming(for name: String, since cutoff: Date) -> GiftRoundTiming {
-        let reports = giftReports.filter { $0.key.name == ReportedVisit.nameKey(name) }
+    public func giftTiming(for name: String, since cutoff: Date, through now: Date = .now) -> GiftRoundTiming {
+        let reports = giftReports.filter { $0.key.name == ReportedVisit.nameKey(name) && $0.timing.hasBegun(by: now) }
         if reports.contains(where: { $0.timing.earliest.map { $0 >= cutoff } == true }) { return .recorded }
         return reports.contains { $0.timing.mayBeAtOrAfter(cutoff) } ? .checkGift : .unreported
+    }
+
+    /// Ask about gifts dated after this plan. They don't finish a stop or question a count yet.
+    public func laterGiftWarning(at now: Date = .now) -> String? {
+        let later = giftReports.filter { !$0.timing.hasBegun(by: now) }
+        guard !later.isEmpty else { return nil }
+        return "Check the recorded gift time. These are dated after this plan: " + later.map(\.report).joined(separator: "; ")
     }
 }
 

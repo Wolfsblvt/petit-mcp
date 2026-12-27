@@ -326,6 +326,53 @@ final class BeforeResetJournalTests: XCTestCase {
         await local.close()
     }
 
+    func testNativeBeforeResetPlacesRemainingVisitsByTheDeadline() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let gifted = try XCTUnwrap(PlanetReading.instant("2026-12-26T06:00:00Z"))
+        try await journal.recordGift(.init(name: "Aster", gift: "Pear", timing: .instant(gifted)), in: scope)
+        try await journal.recordGift(.init(name: "Brook", gift: "Pear", timing: .day(date: "2026-12-26", timeZone: "UTC")), in: scope)
+        let future = Date.now.addingTimeInterval(86_400)
+        try await journal.recordGift(.init(name: "Cook", gift: "Pear", timing: .instant(future)), in: scope, now: future)
+        let card = PlanetReading(role: role, source: "Fixture Planet Card", observedAt: gifted, counters: [:],
+                                 roster: .init(names: ["Aster", "Brook", "Cook"], unnamedCount: 0))
+        let local = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal, homeShop: shop,
+                                                      gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        let clock = #""clock":{"game_server":"europe","local_timezone":"America/New_York"}"#
+        let saved = try await tools.perform("plan_before_reset", argumentsJSON: "{\(clock)}")
+        let typed = try await tools.perform("plan_before_reset", argumentsJSON: "{\(clock),\"use_saved_plan\":false}")
+        try await journal.recordGift(.init(name: "Cook", gift: "Apple", timing: .instant(gifted)), in: scope)
+        let unclear = try await tools.perform("plan_before_reset", argumentsJSON: "{\(clock)}")
+        await local.close()
+
+        XCTAssertTrue(saved.contains("Visit Cook. No gift is reported since reset. Plan the gift round to choose what to pack.\nBefore 2026-12-27 00:00:00 -05:00"), saved)
+        XCTAssertTrue(saved.contains("Check whether an earlier gift already counts today · Brook"), saved)
+        XCTAssertTrue(saved.contains("Check the recorded gift time"), saved)
+        XCTAssertFalse(typed.contains("Visit Cook"), typed)
+        XCTAssertFalse(typed.contains("Neighbor roster"), typed)
+        XCTAssertFalse(unclear.contains("Visit Cook"), unclear)
+        XCTAssertTrue(unclear.contains("Check whether Brook still takes a gift today."), unclear)
+    }
+
+    func testNativeReservedStackStillAsksForARecountAfterItsGift() async throws {
+        let counted = try XCTUnwrap(PlanetReading.instant("2026-12-26T06:00:00Z"))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let before = try await journal.recordCrop(itemID: "9", name: "Pear", quantity: 4, in: scope, now: counted)
+        let shop = HomeShopReading(observedAt: counted, endsAt: nil, bids: [])
+        XCTAssertFalse(before.bagSale(using: shop, keep: ["9": 4]).contains("Recount before relying on this reserve"))
+        try await journal.recordGift(.init(name: "Aster", gift: "Pear", timing: .instant(counted.addingTimeInterval(60))), in: scope)
+        let after = try await journal.read(scope).bagSale(using: shop, keep: ["9": 4])
+        XCTAssertTrue(after.contains("keep 4 · 0 available"), after)
+        XCTAssertTrue(after.contains("Recount before relying on this reserve"), after)
+    }
+
     func testNativeSaleWaitsForALaterImportedCount() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(480),
@@ -335,10 +382,13 @@ final class BeforeResetJournalTests: XCTestCase {
         let reader = CatalogueReader(session: URLSession(configuration: config))
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()
+        // Practice prices keep an old clock, so the count must be ahead of the real one.
+        let later = Date.now.addingTimeInterval(90)
+        let stamp = PlanetReading.exportTimestamp(later)
         let packet = Data(#"""
-        {"format":"petit-player-v3","exported_at":"2026-12-27T04:51:00Z","goals":[],"observations":[],
+        {"format":"petit-player-v3","exported_at":"\#(stamp)","goals":[],"observations":[],
          "crop_watches":[],"markets":{},"ingredient_counts":[
-            {"uid":"7","server":"fixture","item_id":"crop.8","quantity":6,"observed_at":"2026-12-27T04:51:00Z"}
+            {"uid":"7","server":"fixture","item_id":"crop.8","quantity":6,"observed_at":"\#(stamp)"}
          ]}
         """#.utf8)
         let preview = try await journal.previewPortablePlayer(packet, in: scope)
@@ -354,8 +404,8 @@ final class BeforeResetJournalTests: XCTestCase {
             XCTAssertTrue(report.contains("newer than the comparison"), report)
         }
         let plan = try await reader.marketSalePlan(restored)
-        let later = plan.bagSale(using: shop, at: now.addingTimeInterval(60))
-        XCTAssertTrue(later.contains("Total: 30 Dough"), later)
+        let counted = plan.bagSaleAdvice(using: shop, at: now, confirmedBy: later.addingTimeInterval(1)).text
+        XCTAssertTrue(counted.contains("Total: 30 Dough"), counted)
         let unchanged = try await journal.read(scope)
         XCTAssertEqual(unchanged, restored)
     }

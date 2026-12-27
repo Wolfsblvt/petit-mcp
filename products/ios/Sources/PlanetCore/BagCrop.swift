@@ -61,7 +61,7 @@ extension PlayGoals {
     private func possibleGiftUse(of stack: BagCrop, ingredientID: String?, ingredientName: String? = nil) -> ReportedGift? {
         guard stack.quantity > 0 else { return nil }
         let labels = [stack.itemID, stack.label] + [ingredientID, ingredientName, stack.catalogueItemID].compactMap { $0 }
-        return giftReports.first { $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
+        return giftReports.first { $0.timing.hasBegun(by: .now) && $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
     }
 
     /// Keep observations visible while excluding uncertain stacks from a current comparison.
@@ -185,12 +185,13 @@ extension PlayGoals {
             let minimum = keep[crop.itemID] ?? 0
             let reserve = min(observation.quantity, max(minimum, allocated))
             let surplus = observation.quantity - reserve
-            let recount = surplus > 0 && needsRecount(observation, ingredientID: crop.catalogueItemID,
-                                                       ingredientName: crop.label)
-            let later = observation.observedAt > (stockDate ?? now)
+            let recount = needsRecount(observation, ingredientID: crop.catalogueItemID, ingredientName: crop.label)
+            // Practice prices keep their recorded time. A count the player has already made still applies.
+            let later = observation.observedAt > (stockDate ?? max(now, .now))
             if later || (stockDate != nil && recount) {
                 let reason = later ? "the count is newer than the comparison" : "a later recipe or gift may have used this stack"
-                lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason).")
+                lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason)."
+                             + (reserve > 0 ? " You set aside \(reserve) from this count." : ""))
                 continue
             }
             if surplus > 0 {
@@ -199,6 +200,7 @@ extension PlayGoals {
             }
             lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · keep \(reserve) · \(surplus) available · \(observation.observedAt.ISO8601Format())")
             var reasons = Self.packingReasons(uses)
+            if recount && surplus == 0 { reasons.append("Recount before relying on this reserve") }
             if minimum > observation.quantity {
                 if reserve > allocated && allocated > 0 { reasons.append("\(reserve - allocated) extra kept") }
                 reasons.append("\(minimum - reserve) short of your minimum of \(minimum)")

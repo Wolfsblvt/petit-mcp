@@ -367,7 +367,7 @@ extension RecipePacking {
         guard Set(marketIDs.values).count == marketIDs.count else {
             return .unavailable("Two items point to the same market stack. Refresh the goals before selling.")
         }
-        let cutoff = stockDate ?? now
+        let cutoff = stockDate ?? max(now, .now)
         let future = counts.filter { $0.value.observedAt > cutoff }.keys.sorted()
         for id in future { counts[id] = nil }
         // A portable count can have only an ID. A gift can name the same item in the recipe.
@@ -384,7 +384,8 @@ extension RecipePacking {
             for (id, row) in counts {
                 let unreserved = max(0, row.quantity - (reserves[id] ?? 0))
                 if recountIDs.contains(id) {
-                    if unreserved > 0 { excludedRecounts.insert(names[id] ?? row.label) }
+                    // A stack held in full still needs its recount before the hold can be trusted.
+                    excludedRecounts.insert(names[id] ?? row.label)
                 } else {
                     usable[id] = unreserved
                 }

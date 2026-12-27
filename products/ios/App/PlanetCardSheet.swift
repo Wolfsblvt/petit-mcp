@@ -528,6 +528,20 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         guard (await refreshNow(in: scope, includeNames: true)).readings != nil, provider.opens == 2,
               let recovered = retained else { return "Failed document was not reacquired" }
 
+        qualificationStage = "checks switched off"
+        let beforeSwitch = try await journal.readings(for: role)
+        let requestsBeforeSwitch = provider.requests
+        BackgroundReadings.setForegroundCardChecks(false)
+        let declined = await refreshNow(in: scope, includeNames: true)
+        guard declined.readings == nil, declined.receipt.contains("are off"), provider.requests == requestsBeforeSwitch,
+              try await journal.readings(for: role) == beforeSwitch else { return "Switched-off checks still read the Card" }
+        BackgroundReadings.setForegroundCardChecks(true)
+        provider.onResponse = { BackgroundReadings.setForegroundCardChecks(false) }
+        let stopped = await refreshNow(in: scope, includeNames: true)
+        guard stopped.readings == nil, stopped.receipt.contains("are off"), provider.requests == requestsBeforeSwitch + 1,
+              try await journal.readings(for: role) == beforeSwitch else { return "Switching off mid-read still saved the Card" }
+        BackgroundReadings.setForegroundCardChecks(true)
+
         let beforeClear = try await journal.readings(for: role)
         qualificationStage = "clear during authenticated GET"
         let requestsBeforeClear = provider.requests
@@ -761,6 +775,10 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         guard let role = scope.role, canCheckAutomatically else {
             return .init(receipt: "Live Card refresh is unavailable in this journal.")
         }
+        // Capture the player's choice for this request. Turning checks off mid-read also refuses the save.
+        let allowed = BackgroundReadings.currentVisitPermission()
+        let switchedOff = "Card checks while using Dear Planet are off. Use the saved reading or tap Refresh Planet Card to check it yourself."
+        guard allowed() else { return .init(receipt: switchedOff) }
         do {
             guard let saved = try await journal.connectedReadings(in: scope), !saved.isEmpty else {
                 return .init(receipt: "This Card is no longer connected to the selected journal.")
@@ -768,7 +786,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60, force: true) else {
                 return .init(receipt: "A Card check may already be running, or live checks may be off. Try again shortly or tap Refresh Planet Card to check it yourself.")
             }
-            guard let updated = try await checkAndSave(for: role, journal: journal, generation: generation),
+            guard let updated = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed),
                   let latest = updated.first else {
                 return .init(receipt: "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection.")
             }
@@ -777,6 +795,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         } catch CardError.differentPlanet {
             return .init(receipt: "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page.")
         } catch {
+            guard allowed() else { return .init(receipt: switchedOff) }
             return .init(receipt: "Couldn’t read this Card right now. Tap Refresh Planet Card to check your sign-in. You can still use the saved readings.")
         }
     }
