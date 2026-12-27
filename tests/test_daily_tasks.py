@@ -54,6 +54,40 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
             report = await server.what_should_i_do_next(checklist=completed, language="deu")
             self.assertNotIn("follow_up", report["daily_plan"]["reported_done"][0])
 
+    async def test_gift_clock_checks_footprints_against_the_game_day(self):
+        table = {"sections": [{"id": "footprints", "rows": [
+            row("Gifts", "Give gifts to Neighbors", 1), row("Wheel", "Play the wheel", 1)]}]}
+        role = {"uid": "1", "server": "fixture"}
+        board = {"source": "screenshot", "observed_at": "2026-03-01T04:55:00Z", "tasks": [
+            task("footprints", "Gifts", set_number=1, done=False),
+            task("footprints", "Wheel", set_number=1, done=True)]}
+        clock = {"game_server": "europe", "local_timezone": "UTC"}
+
+        async def visit(**timing):
+            _, result = await server.mcp.call_tool("what_should_i_do_next", {**role, "checklist": board, **timing})
+            return result
+
+        with (TemporaryDirectory() as state, patch.object(server, "private_dir", return_value=Path(state)),
+              patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}),
+              patch("petit_mcp.before_reset.datetime", wraps=datetime) as reset,
+              patch.object(daily_tasks, "datetime", wraps=datetime) as tasks):
+            reset.now.return_value = tasks.now.return_value = datetime.fromisoformat("2026-03-01T05:05:00Z")
+            stale = await visit(gift_clock=clock)
+            self.assertEqual(stale["daily_plan"]["recheck_indices"], [0, 1])
+            self.assertEqual(stale["daily_plan"]["activities"], [])
+            self.assertEqual(stale["daily_plan"]["reported_done"], [])
+            self.assertFalse(any("follow_up" in r for r in stale["recommendations"]))
+            self.assertIn("2026-03-01T05:00:00+00:00", stale["recommendations"][0]["reason"])
+            custom = await visit(gifted_since="2026-03-01T05:00:00Z")
+            self.assertEqual(custom["daily_plan"]["activities"][0]["action"], "Give gifts to Neighbors")
+            board["tasks"][0]["confirmed_at"] = "2026-03-01T05:00:00Z"
+            fresh = await visit(gift_clock=clock)
+            self.assertEqual(fresh["daily_plan"]["recheck_indices"], [1])
+            self.assertEqual(fresh["recommendations"][0]["follow_up"]["tool"], "plan_neighbor_gift_round")
+            reset.now.return_value = tasks.now.return_value = datetime.fromisoformat("2026-03-02T00:05:00Z")
+            overnight = await visit(gift_clock=clock)
+            self.assertEqual(overnight["daily_plan"]["activities"][0]["action"], "Give gifts to Neighbors")
+
     async def test_saved_board_is_reused_and_restored_without_confirming_other_rows(self):
         board = daily_tasks.Checklist(source="screenshot", observed_at="2026-12-12T18:00:00+01:00", tasks=[
             task("footprints", "Wheel", set_number=3, done=False), task("footprints", "Pond", set_number=1)])

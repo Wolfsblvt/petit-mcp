@@ -200,7 +200,7 @@ def without_snowfall_rewards(task: dict) -> dict:
 
 async def footprints_opportunity(checklist: daily_tasks.Checklist, clock: VisitClock, language: str) -> dict:
     """Keep the open daily tasks useful and count Archiboos only during Snowfall."""
-    boards = {"footprints", "footprints-starter"}
+    boards = daily_tasks.FOOTPRINT_BOARDS
     season_active = snowfall.START <= clock.now < snowfall.END
     report = await daily_tasks.plan(checklist, language, now=clock.now, game_day_start=clock.day_start)
     activities = []

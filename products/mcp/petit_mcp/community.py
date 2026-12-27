@@ -2756,7 +2756,10 @@ def application(settings: CommunitySettings, keys=None):
                 saved_board = await journal.task_board(player, planet)
                 if saved_board and (saved_board.checklist.tasks or saved_board.checklist.bazaar_first_completed is not None):
                     checklist = saved_board.for_plan()
-        daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
+        daily = None
+        if checklist is not None:
+            daily = await daily_tasks.include(suggestions, checklist, language,
+                                              game_day_start=gifted_since if gift_clock else None)
         if daily is not None and saved_board is not None:
             daily["player_report"] = checklist.player_report()
             daily["saved_board"] = saved_board.reference()

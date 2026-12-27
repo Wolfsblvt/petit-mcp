@@ -1873,12 +1873,32 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(session, "record_bag_counts", {**role, "counts": {"crop.8": 7}, "observed_at": fixture.stamp})
                     options = {**role, "shop_label": "orchard", "home_only": True, "pack_round_gifts": True,
                                "gifted_since": fixture.stamp, "crafts_before_sale": {"bread": 1}}
-                    with patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch):
+                    async def with_footprints(path, **params):
+                        if path == "/datasets/daily-tasks":
+                            return {"status": "ok", "source": "fixture", "data": {"sections": [
+                                {"id": "footprints", "rows": [{"task": "Gifts", "goal": "Give gifts to Neighbors"}]}]}}
+                        return await fixture.fetch(path, **params)
+
+                    with patch("petit_mcp.catalogue.fetch", side_effect=with_footprints):
                         plan = await answer(session, "what_should_i_do_next", options)
                         native = await self.http.post("/mcp/v1/play-plan", json=options)
                         self.assertEqual(native.status_code, 200, native.text)
                         self.assertEqual(native.json()["neighbor_round"], plan["neighbor_round"])
                         self.assertEqual(native.json()["recorded_harvest"], plan["recorded_harvest"])
+                        clocked = {**options, "gifted_since": None, "gift_clock": {"game_server": "europe"},
+                                   "checklist": {"source": "screenshot", "observed_at": "2026-03-01T04:55:00Z",
+                                                 "tasks": [{"board": "footprints", "title": "Gifts", "done": False}]}}
+                        with (patch("petit_mcp.before_reset.datetime", wraps=datetime) as reset,
+                              patch("petit_mcp.daily_tasks.datetime", wraps=datetime) as tasks):
+                            reset.now.return_value = tasks.now.return_value = datetime(2026, 3, 1, 10, 5, tzinfo=UTC)
+                            check = await answer(session, "what_should_i_do_next", clocked)
+                            self.assertEqual(check["daily_plan"]["recheck_indices"], [0])
+                            self.assertEqual(check["daily_plan"]["activities"], [])
+                            clocked["checklist"]["tasks"][0]["confirmed_at"] = fixture.stamp
+                            confirmed = await answer(session, "what_should_i_do_next", clocked)
+                            self.assertEqual(confirmed["daily_plan"]["activities"][0]["action"], "Give gifts to Neighbors")
+                            self.assertEqual(confirmed["recorded_harvest"], plan["recorded_harvest"])
+                            self.assertEqual(confirmed["neighbor_round"]["packing_list"], plan["neighbor_round"]["packing_list"])
                         await answer(session, "record_neighbor_visit", {**role, "name": "Guest", "gift": "Wheat",
                             "visited_at": "2026-03-01T10:01:00Z"})
                         stale = await answer(session, "what_should_i_do_next", options)
