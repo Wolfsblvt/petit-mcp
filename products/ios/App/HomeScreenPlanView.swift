@@ -138,7 +138,8 @@ struct HomeScreenPlanView: View {
         HomeScreenPlanCard(plan: plan, date: .now, wide: wide)
             .padding(16)
             .frame(height: 158)
-            .background(HomeScreenPlanCard.night, in: RoundedRectangle(cornerRadius: 22))
+            .background(HomeScreenPlanSky(wide: wide))
+            .clipShape(RoundedRectangle(cornerRadius: 22))
             .accessibilityElement(children: .combine)
     }
 }

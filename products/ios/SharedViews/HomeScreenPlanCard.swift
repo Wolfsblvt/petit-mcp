@@ -9,55 +9,65 @@ struct HomeScreenPlanCard: View {
     let date: Date
     let wide: Bool
 
-    static let night = Color(red: 0.10, green: 0.12, blue: 0.29)
     private let honey = Color(red: 1, green: 0.81, blue: 0.36)
     private let honeyInk = Color(red: 0.19, green: 0.13, blue: 0.23)
     private let paper = Color(red: 1, green: 0.96, blue: 0.84)
     private let quiet = Color(red: 0.79, green: 0.80, blue: 0.92)
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            lead
-            if wide, let plan, plan.steps.count > 1 || plan.nextReset(after: date) != nil { rest(of: plan) }
-        }
-        .foregroundStyle(paper)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var lead: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if let name = plan?.planetName {
-                Text(name).font(.caption).foregroundStyle(quiet).lineLimit(1)
+        VStack(alignment: .leading, spacing: 4) {
+            if plan?.planetName != nil || (wide && plan?.steps.first?.minutes != nil) {
+                HStack(spacing: 8) {
+                    if let name = plan?.planetName {
+                        Text(name).font(.caption).foregroundStyle(quiet).lineLimit(1)
+                    }
+                    if wide { minutes }
+                }
             }
-            Text(title).font(.system(.headline, design: .rounded)).lineLimit(3).minimumScaleFactor(0.8)
-            if let minutes = plan?.steps.first?.minutes {
-                Text("\(minutes) min")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(fresh ? honeyInk : paper)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(fresh ? honey : .white.opacity(0.18), in: Capsule())
-            }
-            Spacer(minLength: 0)
-            Text(footnote).font(.caption2).foregroundStyle(quiet).lineLimit(2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func rest(of plan: HomeScreenPlan) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if plan.steps.count > 1 {
-                Text("After that").font(.caption).foregroundStyle(quiet)
+            Text(title).font(.system(.headline, design: .rounded).weight(.bold))
+                .lineLimit(wide ? 2 : 3).minimumScaleFactor(0.8)
+            if !wide { minutes }
+            if wide, let plan {
                 ForEach(Array(plan.steps.dropFirst().enumerated()), id: \.offset) { _, step in
-                    Text(step.title + (step.minutes.map { " · \($0) min" } ?? "")).font(.footnote).lineLimit(2)
+                    Text("Then: " + step.title + (step.minutes.map { " · \($0) min" } ?? ""))
+                        .font(.footnote).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
-            if let reset = plan.nextReset(after: date) {
-                (Text("Daily reset in ") + Text(reset, style: .timer))
-                    .font(.caption2).foregroundStyle(quiet).monospacedDigit().lineLimit(1)
+            footer
+        }
+        .foregroundStyle(paper)
+        // The little planet fills this corner.
+        .padding(.trailing, wide ? 104 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    @ViewBuilder private var minutes: some View {
+        if let minutes = plan?.steps.first?.minutes {
+            Text("\(minutes) min")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(fresh ? honeyInk : paper)
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(fresh ? honey : .white.opacity(0.18), in: Capsule())
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 0) {
+            if let savedOn {
+                Text(fresh ? savedOn.prefix(1).uppercased() + savedOn.dropFirst() : "From \(savedOn)")
+                    .accessibilityLabel("Plan from \(savedOn)")
+            } else {
+                Text(invitation)
+            }
+            if wide, let reset = plan?.nextReset(after: date) {
+                (Text(" · Daily reset in ") + Text(reset, style: .timer)).monospacedDigit()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .lineLimit(wide ? 1 : 4)
+        .font(.caption2).foregroundStyle(quiet).minimumScaleFactor(0.8)
+        .padding(.trailing, wide ? 0 : 58)
     }
 
     private var fresh: Bool { plan?.isFromToday(at: date) == true }
@@ -68,12 +78,31 @@ struct HomeScreenPlanCard: View {
         return plan.hasOpenGoals ? "No saved goal fits your usual time" : "Nothing left on your plan"
     }
 
-    private var footnote: String {
+    private var savedOn: String? {
+        guard let plan, !fresh || !plan.steps.isEmpty else { return nil }
+        return fresh ? "today, \(plan.savedAt.formatted(date: .omitted, time: .shortened))"
+            : plan.savedAt.formatted(.dateTime.month().day())
+    }
+
+    private var invitation: String {
         guard let plan else { return "Open Today to choose a first step." }
-        guard plan.isFromToday(at: date) else {
-            return "Plan from \(plan.savedAt.formatted(.dateTime.month().day())). Open it to check today."
-        }
-        if plan.steps.isEmpty { return plan.hasOpenGoals ? "Open Today to try more time." : "Add a goal, or just look around." }
-        return "Plan from today, \(plan.savedAt.formatted(date: .omitted, time: .shortened))"
+        return plan.hasOpenGoals ? "Open Today to try more time." : "Add a goal, or just look around."
+    }
+}
+
+/// Dusk over the journal's little planet, reaching the edges of the widget.
+struct HomeScreenPlanSky: View {
+    let wide: Bool
+
+    var body: some View {
+        LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.29), Color(red: 0.17, green: 0.21, blue: 0.45),
+                                Color(red: 0.32, green: 0.28, blue: 0.51)], startPoint: .top, endPoint: .bottom)
+            .overlay(alignment: .bottomTrailing) {
+                Image("WidgetWorld").resizable().scaledToFit()
+                    .frame(width: wide ? 160 : 112)
+                    .offset(x: wide ? 26 : 33, y: wide ? 54 : 38)
+            }
+            .clipped()
+            .accessibilityHidden(true)
     }
 }

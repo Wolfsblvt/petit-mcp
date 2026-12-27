@@ -25,12 +25,13 @@ private struct NextStepView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let card = HomeScreenPlanCard(plan: entry.plan, date: entry.date, wide: family != .systemSmall)
+        let wide = family != .systemSmall
+        let card = HomeScreenPlanCard(plan: entry.plan, date: entry.date, wide: wide)
             .widgetURL(JournalWidgetRoute.today)
         if #available(iOS 17, *) {
-            card.containerBackground(HomeScreenPlanCard.night, for: .widget)
+            card.containerBackground(for: .widget) { HomeScreenPlanSky(wide: wide) }
         } else {
-            card.padding(14).background(HomeScreenPlanCard.night)
+            card.padding(16).background(HomeScreenPlanSky(wide: wide))
         }
     }
 }

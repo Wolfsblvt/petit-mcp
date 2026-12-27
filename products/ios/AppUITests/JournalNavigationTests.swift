@@ -5081,14 +5081,19 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
         app.launch()
         let addGoal = app.buttons["first-move-add-goal"]
-        XCTAssertTrue(addGoal.waitForExistence(timeout: 12), app.debugDescription)
-        addGoal.tap()
-        let title = app.textFields["Goal title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
-        title.tap()
-        title.typeText("Water the test orchard\n")
-        app.buttons["Save"].tap()
-        XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
+        for (name, minutes) in [("Water the test orchard", "5"), ("Pick the ripe pears", "10")] {
+            XCTAssertTrue(addGoal.waitForExistence(timeout: 12), app.debugDescription)
+            addGoal.tap()
+            let title = app.textFields["Goal title"]
+            XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+            title.tap()
+            title.typeText(name + "\n")
+            let estimate = app.textFields["Estimated minutes (optional)"]
+            estimate.tap()
+            estimate.typeText(minutes)
+            app.buttons["Save"].tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
         goBack(in: app)
 
         app.buttons["Connection"].firstMatch.tap()
