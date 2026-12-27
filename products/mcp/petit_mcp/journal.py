@@ -681,13 +681,9 @@ class Journal:
                           next_gift_day_offset=offset + limit if len(days) > limit else None)
         return result
 
-    def gift_times(self, uid, server):
-        """A later visit without a gift must not hide an earlier gift report."""
-        with self.open() as db:
-            return self._gift_times(db, uid, server)
-
     @staticmethod
     def _gift_times(db, uid, server, at: datetime):
+        """A later visit without a gift must not hide an earlier gift report."""
         rows = db.execute("""SELECT gift, MAX(utc_instant(visited_at)) FROM neighbor_visits
             WHERE uid=? AND server=? AND gift IS NOT NULL AND utc_instant(visited_at)<=?
             GROUP BY gift""", (uid, server, utc_instant(at.isoformat())))
