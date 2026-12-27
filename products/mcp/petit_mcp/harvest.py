@@ -84,7 +84,7 @@ def include_visit_crafts(bag: dict, goals: list[dict], extras: recipes.CraftingL
         bag["batch_changes"] = changes
 
 
-def harvest_suggestion(comparison: dict) -> dict:
+def harvest_suggestion(comparison: dict, *, recorded_surplus: bool = False) -> dict:
     """Turn a one-visit calculation into the first actionable step of a play plan."""
     status = comparison["status"]
     source = comparison.get("source", "Starmigo Greenmarket")
@@ -95,12 +95,13 @@ def harvest_suggestion(comparison: dict) -> dict:
                 "source": source, "reason": "A complete sale comparison needs this information.", "market_status": status}
     evidence = {"source": source, "observed_at": comparison["board_observed_at"] or comparison["home_observed_at"],
                 "expires_unix": comparison["period_ends_unix"], "market_status": status}
+    harvest = "the priced surplus" if recorded_surplus else "your harvest"
     if comparison["complete_trips"]:
         trip = comparison["complete_trips"][0]
         reason = f"Selling the indicated stacks at home or on one visit would bring {trip['total_proceeds']} Dough."
         if trip["gain_over_home"] is not None:
             reason += f" That is {trip['gain_over_home']} Dough more than selling everything at home."
-        return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
+        return {**evidence, "action": f"Check the listed buyer before selling {harvest}.", "reason": reason,
                 "visit_code": trip["visit_code"]}
     home = comparison["home"]
     home_evidence = {**evidence, "observed_at": comparison["home_observed_at"],
@@ -110,7 +111,7 @@ def harvest_suggestion(comparison: dict) -> dict:
         why = ""
         if not comparison.get("buyer_comparison_status"):
             why = " You chose to stay home." if comparison.get("home_only") else " No eligible buyer improves that total."
-        return {**home_evidence, "action": "Check the home bid for your harvest.",
+        return {**home_evidence, "action": f"Check the home bid for {harvest}.",
                 "reason": f"Home would pay {total} Dough.{why}"}
     partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
     missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
@@ -227,7 +228,7 @@ def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict
                                "source": result["source"], "bag_sale_status": result["status"]}]
     if sale := result.get("sale"):
         estimate = result.get("home_estimate", sale)
-        move = harvest_suggestion(estimate)
+        move = harvest_suggestion(estimate, recorded_surplus=True)
         move["source"] = result["source"]
         move["reason"] += " This estimate covers only the priced surplus from your dated bag counts."
         if estimate.get("buyer_comparison_status"):

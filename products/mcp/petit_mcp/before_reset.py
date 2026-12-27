@@ -240,16 +240,24 @@ def market_comparison(harvest: list[HarvestStack], shop: dict, board: dict, *, h
 
 
 def recorded_market(bag: dict, limitation: str | None) -> dict:
-    """Keep bag checks visible when the deadline order has no usable sale quote."""
+    """Keep the saved bag's sale scope and outstanding checks in the deadline order."""
+    future_harvest = [row["item_id"] for row in bag.get("future_counts", [])
+                      if row["quantity"] > 0 and row["item_id"].startswith(("crop.", "forage."))]
+    recount = [row["name"] for row in bag.get("stacks", []) if row["status"] == "recount_needed"]
+    checks = []
+    if recount:
+        checks.append(f"Recount {', '.join(recount)} after the reported gift before selling those crops.")
+    if future_harvest:
+        checks.append(f"Check {', '.join(future_harvest)} again. The saved counts are dated after this plan.")
     quote = bag.get("home_estimate") or bag.get("sale")
     if quote:
-        return {**quote, "buyer_comparison_status": limitation} if limitation else quote
+        comparison = {**quote, "saved_bag_note": " ".join(["The quote uses your dated counts after reserves.", *checks])}
+        if limitation:
+            comparison["buyer_comparison_status"] = limitation
+        return comparison
     advice, = include_recorded_harvest([], bag)
-    future_harvest = any(row["quantity"] > 0 and row["item_id"].startswith(("crop.", "forage."))
-                         for row in bag.get("future_counts", []))
-    recount = any(row["status"] == "recount_needed" for row in bag.get("stacks", []))
-    if bag["status"] != "check_recipe_before_sale" and (future_harvest or recount):
-        return {"status": "needs_bag_recount", "action": "Recheck the current crop counts before choosing a sale."}
+    if bag["status"] != "check_recipe_before_sale" and checks:
+        return {"status": "needs_bag_recount", "action": " ".join(checks)}
     return {"status": bag["status"], "action": advice["action"]}
 
 
@@ -278,7 +286,8 @@ def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, d
         warnings = comparison.get("refresh_warnings", {}).get("market", {})
         step = comparison.get("action") or warnings.get("action") or harvest_suggestion(comparison)["action"]
         return comparison, step, None
-    suggestion = harvest_suggestion(comparison)
+    bag_note = comparison.get("saved_bag_note")
+    suggestion = harvest_suggestion(comparison, recorded_surplus=bag_note is not None)
     unix_deadline = unix_seconds(suggestion.get("expires_unix"))
     try:
         expires = datetime.fromtimestamp(unix_deadline, UTC) if unix_deadline else None
@@ -288,9 +297,10 @@ def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, d
         return {"status": "needs_fresh_prices", "last_quote_expired_or_undated": True}, (
             "Refresh your market before using the displayed price."
         ), None
-    return {**comparison, "quote_expires_local": clock.local(expires)}, (
-        suggestion["action"] + " " + suggestion["reason"]
-    ), expires
+    step = suggestion["action"] + " " + suggestion["reason"]
+    if bag_note:
+        step += " " + bag_note
+    return {**comparison, "quote_expires_local": clock.local(expires)}, step, expires
 
 
 async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport | None, checklist: daily_tasks.Checklist | None,

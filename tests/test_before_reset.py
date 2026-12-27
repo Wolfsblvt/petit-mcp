@@ -68,6 +68,9 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
             server.record_neighbor_visit(**role, name="Rose", visited_at=counted + timedelta(minutes=1), gift="Rice")
             request = {"planet": role, "clock": {"game_server": "europe"}, "home_only": True}
             _, answer = await server.mcp.call_tool("plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
+            _, recount_only = await server.mcp.call_tool("plan_before_reset", {
+                **request, "keep": {"crop.8": 6}, "gift_reserves": {"crop.8": 1},
+            })
             _, explicit = await server.mcp.call_tool("plan_before_reset", {
                 **request, "harvest": [{"crop": "11", "quantity": 2}],
                 "checklist": {"source": "player_report", "observed_at": counted.isoformat(), "tasks": []},
@@ -85,7 +88,15 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["item_id"] for row in bag["future_counts"]], ["crop.10"])
         self.assertEqual(answer["harvest_bid"]["home"]["total_proceeds"], 15)
         self.assertEqual(answer["actions"][0]["kind"], "market")
+        sale_action = answer["actions"][0]["action"]
+        self.assertIn("priced surplus", sale_action)
+        self.assertIn("Recount Rice", sale_action)
+        self.assertIn("crop.10", sale_action)
+        self.assertEqual(recount_only["harvest_bid"]["status"], "needs_bag_recount")
+        self.assertIn("Recount Rice", recount_only["actions"][-1]["action"])
+        self.assertIn("crop.10", recount_only["actions"][-1]["action"])
         self.assertEqual(explicit["harvest_bid"]["home"]["total_proceeds"], 10)
+        self.assertNotIn("saved_bag_note", explicit["harvest_bid"])
         self.assertNotIn("recorded_harvest", explicit)
         self.assertNotIn("saved_board", explicit)
 

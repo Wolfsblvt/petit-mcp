@@ -260,6 +260,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(plan["actions"][0]["deadline_local"], plan["harvest_bid"]["quote_expires_local"])
             self.assertEqual(plan["actions"][1]["deadline_local"], plan["reset"]["next_local"])
             self.assertEqual(plan["harvest_bid"]["home"]["total_proceeds"], 15)
+            self.assertIn("priced surplus", plan["actions"][0]["action"])
+            self.assertIn("Recount Rice", plan["actions"][0]["action"])
             self.assertEqual(plan["recorded_harvest"]["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
             self.assertEqual({row["item_id"]: row["status"] for row in plan["recorded_harvest"]["stacks"]},
                              {"crop.8": "priced", "crop.9": "recount_needed"})
@@ -268,6 +270,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(other_plan["harvest_bid"]["home"]["total_proceeds"], 198)
             self.assertEqual(session["daily_plan"]["saved_board"]["revision"], updated["revision"])
             self.assertEqual(manual["harvest_bid"]["home"]["total_proceeds"], 10)
+            self.assertNotIn("saved_bag_note", manual["harvest_bid"])
             self.assertNotIn("saved_board", manual)
             self.assertNotIn("recorded_harvest", manual)
 
