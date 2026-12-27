@@ -283,18 +283,23 @@ extension RecipeGuide {
             }
         }
 
-        var unread: [String] = []
-        func offer(_ shop: ReferenceTable.FurnitureShop, listed: Bool, label: String) async throws -> ReferenceTable.FurnitureOffer? {
-            guard listed else { return nil }
-            do { return try await reader.referenceTable(shop.dataset).furnitureOffers(at: shop, ids: [key])[key] }
+        // Returns the offer, or `unread` when the listed shop table could not be read.
+        func offer(_ shop: ReferenceTable.FurnitureShop, listed: Bool) async throws
+            -> (offer: ReferenceTable.FurnitureOffer?, unread: Bool) {
+            guard listed else { return (nil, false) }
+            do { return (try await reader.referenceTable(shop.dataset).furnitureOffers(at: shop, ids: [key])[key], false) }
             catch {
                 try Task.checkCancellation()
-                unread.append(label)
-                return nil
+                return (nil, true)
             }
         }
-        let giftarium = try await offer(.giftarium, listed: atGiftarium, label: "the Giftarium")
-        let glenn = try await offer(.glenn, listed: atGlenn, label: "Glenn’s Goods")
+        let giftariumRead = try await offer(.giftarium, listed: atGiftarium)
+        let glennRead = try await offer(.glenn, listed: atGlenn)
+        let giftarium = giftariumRead.offer
+        let glenn = glennRead.offer
+        var unread: [String] = []
+        if giftariumRead.unread { unread.append("the Giftarium") }
+        if glennRead.unread { unread.append("Glenn’s Goods") }
         return .found(FurniturePlan(id: key, name: entity.name?.eng ?? key, quantity: quantity, clues: clues,
                                     listedBuyValue: entity.buyPrice?.value, craftingOptions: options,
                                     materials: materials, materialsUnavailable: materialsUnavailable,
