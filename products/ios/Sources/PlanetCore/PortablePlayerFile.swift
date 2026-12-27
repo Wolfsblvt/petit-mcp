@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–27)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–28)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -628,9 +628,10 @@ private struct PortablePlayerPacket {
     init(_ data: Data) throws {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...27).first(where: { format == "petit-player-v\($0)" }),
+              let version = (1...28).first(where: { format == "petit-player-v\($0)" }),
               version >= 25 || object["neighbor_reports"] == nil,
-              version >= 27 || object["crop_field_reports"] == nil else {
+              version >= 27 || object["crop_field_reports"] == nil,
+              version >= 28 || object["told_planets"] == nil else {
             throw PortablePlayerError.invalidFile
         }
         guard let timestamp = object["exported_at"] as? String,
@@ -641,7 +642,8 @@ private struct PortablePlayerPacket {
                       (4, "home_price_history"), (5, "collection_entries"), (8, "home_stock_history"),
                       (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries"),
                       (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"),
-                      (24, "neighbor_gift_days"), (25, "neighbor_reports"), (27, "crop_field_reports")]
+                      (24, "neighbor_gift_days"), (25, "neighbor_reports"), (27, "crop_field_reports"),
+                      (28, "told_planets")]
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
@@ -676,6 +678,13 @@ private struct PortablePlayerPacket {
                 if !rows.isEmpty {
                     let pages = rows.count == 1 ? "1 page stays" : "\(rows.count) pages stay"
                     unmapped.append("Journal archive · \(pages) in the source file with original pictures and metadata.")
+                }
+                continue
+            }
+            if key == "told_planets", let rows = value as? [Any] {
+                if !rows.isEmpty {
+                    let names = rows.count == 1 ? "1 planet named in a conversation stays" : "\(rows.count) planets named in a conversation stay"
+                    unmapped.append("Planet names · \(names) in the source file.")
                 }
                 continue
             }
