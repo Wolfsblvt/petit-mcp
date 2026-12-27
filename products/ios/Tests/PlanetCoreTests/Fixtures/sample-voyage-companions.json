@@ -1,0 +1,17 @@
+{
+  "sections": [
+    {
+      "id": "skills",
+      "columns": [
+        {"key": "neighbor", "type": "items"}, {"key": "mining", "type": "text"},
+        {"key": "fishing", "type": "text"}
+      ],
+      "rows": [
+        {"neighbor": [{"ref": "neighbor.101", "name": {"eng": "Vale"}}], "mining": {"eng": "Expert"}},
+        {"neighbor": [{"ref": "neighbor.102", "name": {"eng": "Nim"}}], "mining": {"eng": "Enthusiast"}},
+        {"neighbor": [{"ref": "neighbor.103", "name": {"eng": "Pip"}}], "mining": {"eng": "Weak"},
+         "fishing": {"eng": "Expert"}}
+      ]
+    }
+  ]
+}

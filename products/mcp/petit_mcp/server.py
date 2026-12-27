@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
+from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, voyage, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -64,7 +64,7 @@ instructions = (
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
-    "For redeem codes, read the redeem-codes table and report listed status, check date and expiry. For voyage choices, read the islets table for the player's galaxy, access, specialties and tier chances. "
+    "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. Avoid inferring voyage access from the home galaxy. "
     "For specific game mechanics, prefer the directly relevant guide or table over unrelated keyword matches. Say when a guide does not establish the requested rule. "
     "For crop mutations and what to harvest, use plan_crop_breeding with the visible field layout or a typed report. "
     "Keep unclear tiles unknown. Ask whether a crop is a standing plant, a dug-up whole plant, or harvested produce. "
@@ -515,6 +515,15 @@ async def get_game_news(since: date | None = None, limit: Annotated[int, Field(g
     """Find recent official Petit Planet announcement links through the public Miracle Parade index, optionally since a calendar date.
     Any supplied summary is from the community index. Read original official notices for exact event periods and participation rules."""
     return await catalogue.recent_news(since, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_starsea_voyage(report: voyage.Report | None = None) -> dict[str, Any]:
+    """Plan a Starsea outing. Report the departure unlock, anchor count, planned landings, current chart zone
+    and only the islets it lets you dock at. Name an islet, resource, creature or Neighbor to find leads.
+    Give companions you can actually select and a gathering skill if you know it. Unreported choices stay unknown.
+    Report a screenshot's actual observation time if known. This spends nothing."""
+    return await voyage.plan(report if report is not None else voyage.Report())
 
 
 @mcp.tool(annotations=READ_SOURCE)

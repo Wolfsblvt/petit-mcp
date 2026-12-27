@@ -921,6 +921,7 @@ struct PlanetJournalView: View {
         }
         Section("Plans") {
             NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+            NavigationLink("Plan a Starsea voyage") { VoyagePlanView() }
             if includeOuting { outingLink(planets: planets, initial: initial) }
         }
         Section("Grow") {
@@ -3651,6 +3652,9 @@ struct JournalAnswerLinks: View {
         }
         if used.contains("list_redeem_codes") {
             NavigationLink("Open redeem codes") { RedeemCodesView() }
+        }
+        if used.contains("plan_starsea_voyage") {
+            NavigationLink("Open the Starsea planner") { VoyagePlanView() }
         }
         if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette", "save_vignette_goal"]) {
             NavigationLink("Browse reference tables") { ReferenceTablesView(journal: goals, scope: scope, sample: sample) }

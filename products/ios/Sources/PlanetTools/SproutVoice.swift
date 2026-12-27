@@ -35,6 +35,7 @@ public enum SproutVoice {
             ("record_neighbor_gift", "Use record_neighbor_gift only when the player asks you to remember a gift they gave. Use date-only precision when they only know the local day, and clarify the time zone if needed. Use list_neighbor_gifts for recall. A visit alone does not establish a gift."),
             ("get_neighbor_wardrobe_guide", "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing."),
             ("list_redeem_codes", "For current redeem codes or a specific code's status, use list_redeem_codes. Give the reported date, expiry if listed and official link. A published code leaves eligibility, remaining uses and the player's prior claims unknown."),
+            ("plan_starsea_voyage", "For Starsea departures and voyage choices use plan_starsea_voyage. Transcribe the actual departure or chart report, using only confirmed dockable islets and selectable crew. Use plan_snowfall_invitation separately for seasonal move-in progress."),
         ]
         return guidance.filter { catalogue.contains($0.0) }.map(\.1).joined(separator: "\n")
     }

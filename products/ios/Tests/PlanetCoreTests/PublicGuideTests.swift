@@ -16,7 +16,9 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
-                        SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes"]
+                        SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/islets?langs=eng")!: "sample-voyage-islets",
+                        VoyageGuide.skillsSource: "sample-voyage-companions"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
               let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
               let data = try? Data(contentsOf: file) else {
@@ -62,6 +64,42 @@ final class PublicGuideTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureGuides.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testVoyageUsesReportedDockingsAndCrewWithoutInferringAccessFromTheCatalogue() async throws {
+        let reader = fixtureReader()
+        let guide = try await VoyageGuide.load(using: reader)
+        let now = try XCTUnwrap(PlanetReading.instant("2027-01-08T01:00:00Z"))
+        let plan = try guide.plan(.init(voyageUnlocked: true, anchors: 1, plannedLandings: 2, zone: "hexia-h83",
+            destination: "Sample Quartz", dockableIslets: ["Moon Ore Islet"], companions: ["Nim", "Pip", "Maybe"],
+            observedAt: "2027-01-08T00:50:00Z"), at: now)
+        XCTAssertEqual(plan.destinations.map(\.islet.name), ["Moon Ore Islet"])
+        XCTAssertEqual(plan.destinations.first?.access, .reportedDockable)
+        XCTAssertEqual(plan.shortage, 1)
+        XCTAssertNil(plan.remaining)
+        XCTAssertEqual(plan.skill, .mining)
+        XCTAssertEqual(plan.crew.map(\.name), ["Nim"])
+        XCTAssertEqual(plan.companions.map(\.name), ["Nim", "Pip"])
+        XCTAssertEqual(plan.unmatchedCompanions, ["Maybe"])
+        XCTAssertEqual(plan.observedAt, "2027-01-08T00:50:00Z")
+        let gated = try guide.plan(.init(voyageUnlocked: true, anchors: 2, zone: "hexia-h83",
+                                         destination: "Pebble Pond Islet", distinctLandings: 7), at: now)
+        XCTAssertEqual(gated.destinations.first?.access, .moreDistinctLandings)
+        let noChart = try guide.plan(.init(voyageUnlocked: true, anchors: 2, zone: "hexia-h83",
+                                           destination: "Pebble Pond Islet", distinctLandings: 8), at: now)
+        XCTAssertEqual(noChart.destinations.first?.access, .checkChart)
+        let closed = try guide.plan(.init(anchors: 2, destination: "Sample Lantern",
+                                          dockableIslets: ["Encounter: Lantern Bay"]), at: Snowfall.end)
+        XCTAssertEqual(closed.destinations.first?.access, .seasonEnded)
+        XCTAssertEqual(closed.destinations.first?.seasonEnd, Snowfall.end)
+
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("plan_starsea_voyage", argumentsJSON: #"{"report":{"anchors":0,"destination":"Moon Ore Islet","companions":["Nim"]}}"#)
+        XCTAssertTrue(answer.contains("Find 1 more Star Anchor"), answer)
+        XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
+        XCTAssertFalse(answer.contains("Vale · Expert"), answer)
+        await session.close()
     }
 
     func testRedeemCodeChecksExpireAtTheirPublishedOffsetAndKeepUncertainReports() async throws {

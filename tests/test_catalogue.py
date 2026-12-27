@@ -13,6 +13,37 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_voyage_keeps_player_chart_and_crew_separate_from_published_leads(self):
+        from petit_mcp.snowfall import END
+        from petit_mcp.voyage import Report, plan
+
+        fixtures = Path(__file__).resolve().parents[1] / "products/ios/Tests/PlanetCoreTests/Fixtures"
+        def table(path, **params):
+            name = path.removeprefix("/datasets/")
+            filename = "sample-voyage-islets" if name == "islets" else "sample-voyage-companions"
+            return {"status": "ok", "data": json.loads((fixtures / f"{filename}.json").read_text(encoding="utf-8"))}
+
+        now = datetime(2027, 1, 8, 1, tzinfo=UTC)
+        with patch("petit_mcp.catalogue.fetch", side_effect=table) as fetch:
+            short = await plan(Report(voyage_unlocked=True, anchors=1, planned_landings=2, zone="hexia-h83",
+                destination="Sample Quartz", dockable_islets=["Moon Ore Islet"], companions=["Nim", "Pip", "Maybe"],
+                observed_at=datetime(2027, 1, 8, 0, 50, tzinfo=UTC)), at=now)
+            self.assertEqual(short["anchor_budget"], {"reported": 1, "needed": 2, "shortfall": 1, "remaining_if_all_dock": None})
+            self.assertEqual([r["islet"] for r in short["destinations"]], ["Moon Ore Islet"])
+            self.assertEqual(short["destinations"][0]["access"], "reported_dockable")
+            self.assertEqual(short["checks"][0]["status"], "get_anchors")
+            self.assertEqual([r["name"] for r in short["crew"]["suggested"]], ["Nim"])
+            self.assertEqual(short["crew"]["unmatched_reports"], ["Maybe"])
+            for count, expected in [(7, "more_distinct_landings"), (8, "check_chart")]:
+                result = await plan(Report(voyage_unlocked=True, anchors=2, zone="hexia-h83",
+                    destination="Pebble Pond Islet", distinct_landings=count), at=now)
+                self.assertEqual(result["checks"][0]["status"], expected)
+            closed = await plan(Report(anchors=2, destination="Sample Lantern",
+                dockable_islets=["Encounter: Lantern Bay"]), at=END)
+            self.assertEqual(closed["destinations"][0]["access"], "season_ended")
+            self.assertTrue(all(call.args in {("/datasets/islets",), ("/datasets/voyage-companions",)}
+                                and call.kwargs == {"langs": "eng"} for call in fetch.await_args_list))
+
     async def test_redeem_codes_compare_offsets_and_keep_uncertain_reports(self):
         from petit_mcp.redeem_codes import list_codes
         from petit_mcp.server import list_redeem_codes

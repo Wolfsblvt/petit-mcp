@@ -47,7 +47,7 @@ from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, list_redeem_codes, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
                      compare_recipe_book, plan_chef_progress, plan_crop_breeding, plan_crop_care, plan_furniture, plan_memo,
                      plan_neighbor_visit,
-                     plan_recipe, search_catalogue, search_game_guides,
+                     plan_recipe, plan_starsea_voyage, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
 
 READ = "planet.read"
@@ -1210,7 +1210,7 @@ def application(settings: CommunitySettings, keys=None):
                       "For crop mutations and harvesting, use plan_crop_breeding with the player's typed field layout or screenshot transcription. "
                       "For what to do before reset, use plan_before_reset with the selected game server and local time zone or the reported reset. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
-                      "For voyage choices use lookup_game_reference with islets; use directly relevant guide passages for mechanics. "
+                      "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. "
                       "For personal Chef Level, Banquets, caps and what to cook next use plan_cooking_progress. "
                       "On request record cooking reports and confirmed learned marks separately. Use resolve_quest_dish for exact quest recipes. "
                       "Use discover_vignettes for choosing a published setup from this planet's dated bag or a desired creature or reward. "
@@ -1226,7 +1226,7 @@ def application(settings: CommunitySettings, keys=None):
                  compare_recipe_book, plan_chef_progress, plan_crop_breeding, plan_crop_care, plan_memo,
                  search_daily_tasks,
                  search_game_guides, get_game_calendar,
-                 get_game_news, list_redeem_codes, lookup_game_reference, narrow_creature_sighting):
+                 get_game_news, list_redeem_codes, plan_starsea_voyage, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
     app.add_tool(show_neighbor_gift_comparison, title="Compare gifts for a Neighbor", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": GIFT_VIEW}})
