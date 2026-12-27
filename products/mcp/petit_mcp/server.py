@@ -567,7 +567,7 @@ async def search_daily_tasks(query: Name | None = None, board: daily_tasks.Board
 
 @mcp.tool(annotations=READ_SOURCE)
 async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=100)],
-                           limit: Annotated[int, Field(ge=1, le=25)] = 8,
+                           limit: Annotated[int, Field(ge=1, le=catalogue.SEARCH_LIMIT)] = 8,
                            language: Language = "eng") -> dict[str, Any]:
     """Find reference entries by name or text. Return stable source IDs, kinds and slugs."""
     return await catalogue.search(query, limit, language)

@@ -3,6 +3,8 @@ import Foundation
 /// Public Miracle Parade catalogue requests, with a separate retry window per API route.
 public actor CatalogueReader {
     public static let shared = CatalogueReader(session: .shared)
+    /// The source refuses a larger page, which would look like an outage to the player.
+    public static let searchLimit = 20
     private let session: URLSession
     private var resumeAt: [String: Date] = [:]
     private var pendingGuides: [URL: Task<Data, Error>] = [:]
@@ -236,7 +238,7 @@ public actor CatalogueReader {
     /// Look up a public name without including a planet or its saved data in the request.
     public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...100).contains(name.count), (1...25).contains(limit) else { throw Failure.invalidQuery }
+        guard (1...100).contains(name.count), (1...Self.searchLimit).contains(limit) else { throw Failure.invalidQuery }
         let reply = try await read(SearchResponse.self, path: "search", route: "search", params: [
             .init(name: "q", value: name), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
         ])
