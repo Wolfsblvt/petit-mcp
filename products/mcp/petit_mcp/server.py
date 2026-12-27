@@ -60,6 +60,7 @@ PLAYER_QUESTIONS = (
     "better crop grades from a field, plan_crop_breeding with the confirmed layout or a saved report; "
     "what to do before reset, plan_before_reset; "
     "selling recorded crops, plan_recorded_harvest_sale; "
+    "furniture or anything to craft, plan_furniture for each piece, then plan_crafting_session to check the whole list against the bag; "
     "conversations before reset, plan_neighbor_chats; "
     "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, so it can draw on its journal, hint first. "
     "When the player asks you to keep something they tell you, use record_cooking_report for a new Chef Level, XP or proficiency, "
