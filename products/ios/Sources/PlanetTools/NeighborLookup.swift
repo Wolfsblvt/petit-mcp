@@ -43,18 +43,19 @@ enum NeighborLookup {
     }
 
     static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",
-        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Set include_cooking for matching dishes, or learned_only for dishes the player's dated book or collection reports identify as learned. Use gift_effect for effects when gifted. Continue named and category dishes with cooking_offset and category_cooking_offset independently. Does not reserve or save anything.",
+        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Use keep_in_bag for extra quantities to protect by catalogue ID. Set include_cooking for matching dishes, or learned_only for dishes the player's dated book or collection reports identify as learned. Use gift_effect for effects when gifted. Continue named and category dishes with cooking_offset and category_cooking_offset independently. Does not reserve or save anything.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug"],
                       "properties": ["slug": ["type": "string", "minLength": 1], "include_cooking": ["type": "boolean"],
                                      "learned_only": ["type": "boolean"], "gift_effect": ["type": "string", "minLength": 1],
                                      "cooking_offset": ["type": "integer", "minimum": 0],
-                                     "category_cooking_offset": ["type": "integer", "minimum": 0]]],
+                                     "category_cooking_offset": ["type": "integer", "minimum": 0],
+                                     "keep_in_bag": NeighborGiftRoundLookup.reserveSchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func bagReport(_ arguments: [String: Value], guide: NeighborGuide, journal: PlayGoalJournal,
                           scope: PlayGoalScope, recipes: RecipeGuide = .shared) async throws -> String {
         guard arguments.keys.allSatisfy(["slug", "include_cooking", "learned_only", "gift_effect",
-                                          "cooking_offset", "category_cooking_offset"].contains),
+                                          "cooking_offset", "category_cooking_offset", "keep_in_bag"].contains),
               case .string(let slug) = arguments["slug"],
               case .bool(let includeCooking) = arguments["include_cooking"] ?? .bool(false),
               case .bool(let learnedOnly) = arguments["learned_only"] ?? .bool(false),
@@ -63,11 +64,17 @@ enum NeighborLookup {
               case .string(let rawEffect) = arguments["gift_effect"] ?? .string("") else {
             throw MCPError.invalidParams("Use a returned Neighbor slug and nonnegative cooking offsets.")
         }
+        let requested = try NeighborGiftRoundLookup.reserves(arguments["keep_in_bag"])
         let effect = rawEffect.trimmingCharacters(in: .whitespacesAndNewlines)
         let visit = try await guide.visit(slug)
         let playerPlan = try await journal.read(scope)
-        let favorites = visit.favorites(in: playerPlan)
+        let (favorites, reserves, checks) = visit.giftComparison(in: playerPlan, keeping: requested)
         var lines = [visit.neighbor.title + " · " + (visit.source?.absoluteString ?? "Sample planet")]
+        if !reserves.isEmpty {
+            lines.append("Held outside this visit: " + reserves.sorted { $0.key < $1.key }
+                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+        }
+        lines += checks
         let history = playerPlan.possibleLastGifts(for: visit.neighbor.title)
         if !history.isEmpty {
             lines.append(history.count == 1 ? "Last reported gift" : "Possible last gifts · order uncertain")
@@ -109,7 +116,7 @@ enum NeighborLookup {
                 if let legacy = entry.legacy { lines.append("Collection report: " + legacy.description) }
                 lines += effects(entry.dish).map(\.report)
                 lines.append(try await cookingStock(entry.slug, id: entry.dish.id, station: entry.dish.cookware,
-                                                    recipes: recipes, plan: playerPlan))
+                                                    recipes: recipes, plan: playerPlan, reserves: reserves))
             }
             if namedPage.isEmpty { lines.append("No matching named favorites on this page.") }
             if offset < named.count - namedPage.count { lines.append("Next named favorites: cooking_offset=\(offset + namedPage.count).") }
@@ -123,7 +130,7 @@ enum NeighborLookup {
                 let dish = book.recipeBookDish(id: entry.id)
                 if let dish { lines += effects(dish).map(\.report) }
                 lines.append(try await cookingStock(entry.slug, id: entry.id, station: dish?.cookware,
-                                                    recipes: recipes, plan: playerPlan))
+                                                    recipes: recipes, plan: playerPlan, reserves: reserves))
             }
             if categoryPage.isEmpty { lines.append("No matching category alternatives on this page.") }
             if categoryOffset < alternatives.count - categoryPage.count {
@@ -145,9 +152,9 @@ enum NeighborLookup {
     }
 
     private static func cookingStock(_ slug: String, id: String, station: String?, recipes: RecipeGuide,
-                                     plan: PlayGoals) async throws -> String {
+                                     plan: PlayGoals, reserves: [String: Int]) async throws -> String {
         if let recipe = try? await recipes.recipe(slug), recipe.id == id {
-            let stock = SavedRecipe(recipe).packing(in: plan).nextAction
+            let stock = RecipePacking.cooking([(SavedRecipe(recipe), 1)], in: plan, reserving: reserves).nextAction
             if let check = plan.cookwareCheck(for: recipe.station ?? station) {
                 return check + "\n" + stock
             }

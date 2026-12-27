@@ -139,6 +139,22 @@ extension PlayGoal {
 }
 
 extension PlayGoals {
+    /// Keep the player's extra reserve first, then protect one craft and one gift per competing goal.
+    func giftReserves(keeping requested: [String: Int], otherGifts: [SavedGiftVisit])
+        -> (reserves: [String: Int], checks: [String]) {
+        let recipes = openPackingGoals.compactMap(\.recipe)
+        let known = recipes.filter { $0.requirements?.isEmpty == false }
+        var reserves = requested
+        var checks: [String] = []
+        if !known.isEmpty || !otherGifts.isEmpty {
+            let held = RecipePacking.cooking(known.map { ($0, 1) }, holding: otherGifts, in: self, reserving: reserves)
+            for (id, amount) in held.ingredientUses { reserves[id, default: 0] += amount }
+            if !held.covered { checks.append("Some open recipes or other gifts need a stock check. Their allocated recorded units are held.") }
+        }
+        if known.count < recipes.count { checks.append("Some open recipes have no exact ingredient list. Check their supplies before gifting.") }
+        return (reserves, checks)
+    }
+
     /// A link can follow renames and fresh counts, but every original recipe or gift must still be open.
     public func matchesPackingTargets(_ expected: [UUID: PlayGoal.PackingTarget]) -> Bool {
         guard !expected.isEmpty else { return true }
@@ -205,7 +221,7 @@ extension PlayGoals {
     }
 
     /// Which stacks can't give up one unit without losing an ingredient? Try one craft per open recipe.
-    func recipeHolds(after visits: [SavedGiftVisit]) -> [String: String] {
+    func recipeHolds(after visits: [SavedGiftVisit], keeping reserves: [String: Int] = [:]) -> [String: String] {
         let now = Date.now
         let recipes = openPackingGoals.compactMap(\.recipe)
         let orders = recipes.flatMap { recipe in (recipe.requirements ?? []).map { (recipe.title, $0) } }
@@ -219,7 +235,7 @@ extension PlayGoals {
                       !needsRecount(row, ingredientID: item.id, ingredientName: item.name) else { continue }
                 let market = recipe.marketIDs?[item.id]
                 let promised = visits.filter { $0.uses(item.id, marketID: market) }.count
-                counts[item.id] = max(0, row.quantity - promised)
+                counts[item.id] = max(0, row.quantity - promised - (reserves[item.id] ?? 0))
             }
         }
         let result = allocate(slots, needed: slots.map(\.quantity), counts: counts)
@@ -267,8 +283,8 @@ extension PlayGoals {
 
 extension RecipePacking {
     /// Preview several unsaved dishes against one bag, protecting explicitly reserved stacks.
-    static func cooking(_ recipes: [(recipe: SavedRecipe, crafts: Int)], holding gifts: [SavedGiftVisit] = [], in plan: PlayGoals,
-                        reserving: [String: Int]) -> Self {
+    public static func cooking(_ recipes: [(recipe: SavedRecipe, crafts: Int)], holding gifts: [SavedGiftVisit] = [],
+                               in plan: PlayGoals, reserving: [String: Int]) -> Self {
         pack(recipes.map { (nil, $0.recipe, $0.crafts) }, gifts: gifts, in: plan, cookingReserves: reserving)
     }
 

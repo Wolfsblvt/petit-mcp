@@ -83,15 +83,8 @@ extension NeighborGuide {
             if let cutoff, let name = gifts.first?.neighborName, plan.giftTiming(for: name, since: cutoff) == .recorded { return [] }
             return selected.contains(key) && gifts.count == 1 ? [] : gifts
         }
-        let openRecipes = open.compactMap(\.recipe)
-        let heldRecipes = openRecipes.filter { $0.requirements?.isEmpty == false }
-        var reserves = requestedReserves
-        if !heldRecipes.isEmpty || !otherGifts.isEmpty {
-            let held = RecipePacking.cooking(heldRecipes.map { ($0, 1) }, holding: otherGifts, in: plan, reserving: reserves)
-            for (id, amount) in held.ingredientUses { reserves[id, default: 0] += amount }
-            if !held.covered { lines.append("Some open recipes or other gifts need a stock check. This round protects their allocated recorded units.") }
-        }
-        if heldRecipes.count < openRecipes.count { lines.append("Some open recipes have no exact ingredient list. Check their supplies before gifting.") }
+        let (reserves, stockChecks) = plan.giftReserves(keeping: requestedReserves, otherGifts: otherGifts)
+        lines += stockChecks
         if !reserves.isEmpty { lines.append("Held outside this round: " + Self.countsLine(reserves)) }
         guard !named.isEmpty || !pending.isEmpty else {
             return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [])

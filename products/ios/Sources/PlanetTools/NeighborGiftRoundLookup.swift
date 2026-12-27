@@ -3,6 +3,8 @@ import MCP
 import PlanetCore
 
 enum NeighborGiftRoundLookup {
+    static let reserveSchema: Value = ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]
+
     static let tool = Tool(name: "plan_neighbor_gift_round", title: "What gifts can I bring everyone today?",
         description: "Use for today's Neighbor gifts or Gifts for Neighbors tasks. Plan loved or liked gifts and learned dishes for the selected planet's dated roster in one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Give the game server or reported reset in clock, or an exact round start in gifted_since. A visit alone does not count. Use candidates for an explicit list, or lowest_favor_first to order by the saved Card. Use single-stop alternatives as swaps. For a date-only report that overlaps the start, verify the gift counter before using its possible gift. Read the game's current eligibility, counts and task credit before acting.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
@@ -11,7 +13,7 @@ enum NeighborGiftRoundLookup {
             "candidates": ["type": "array", "minItems": 1, "maxItems": 100, "items": ["type": "string", "minLength": 1, "maxLength": 300]],
             "lowest_favor_first": ["type": "boolean"],
             "limit": ["type": "integer", "minimum": 1, "maximum": 100],
-            "keep_in_bag": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]
+            "keep_in_bag": reserveSchema
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let wardrobe = Tool(name: "get_neighbor_wardrobe_guide", title: "Can I gift clothes, suggest outfits or dye them?",
@@ -24,10 +26,10 @@ enum NeighborGiftRoundLookup {
                        plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> String {
         guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag"].contains($0) }),
               case .bool(let lowest) = arguments["lowest_favor_first"] ?? .bool(false),
-              case .int(let limit) = arguments["limit"] ?? .int(100), (1...100).contains(limit),
-              case .object(let reserveCounts) = arguments["keep_in_bag"] ?? .object([:]) else {
+              case .int(let limit) = arguments["limit"] ?? .int(100), (1...100).contains(limit) else {
             throw MCPError.invalidParams("Use an optional round start, Neighbor list, favor ordering, limit from 1 to 100 and exact stock reserves.")
         }
+        let reserves = try reserves(arguments["keep_in_bag"])
         let cutoff: Date?
         var dateEvidence = ""
         if let value = arguments["clock"] {
@@ -59,6 +61,15 @@ enum NeighborGiftRoundLookup {
                 return name
             }
         } else { candidates = nil }
+        let round = try await guide.giftRound(card: card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
+                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now)
+        return dateEvidence + round
+    }
+
+    static func reserves(_ value: Value?) throws -> [String: Int] {
+        guard case .object(let reserveCounts) = value ?? .object([:]) else {
+            throw MCPError.invalidParams("Use keep_in_bag with exact catalogue IDs and quantities.")
+        }
         var reserves: [String: Int] = [:]
         for (id, value) in reserveCounts {
             guard RecipeGuide.isGatheringItemID(id), case .int(let count) = value, count >= 0 else {
@@ -66,9 +77,7 @@ enum NeighborGiftRoundLookup {
             }
             if count > 0 { reserves[id] = count }
         }
-        let round = try await guide.giftRound(card: card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
-                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now)
-        return dateEvidence + round
+        return reserves
     }
 
     private static func trimmedName(_ input: String) -> String? {

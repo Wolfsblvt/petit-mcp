@@ -39,6 +39,8 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"neighbor.miller","kind":"neighbor","slug":"miller","name":{"eng":"Miller"},"lovedGifts":[{"id":"material.4"}]}
             ]
             """#
+        case "/v1/neighbor/aster" where keys == ["langs"]:
+            body = #"{"id":"neighbor.aster","kind":"neighbor","slug":"aster","name":{"eng":"Aster"},"lovedGifts":[{"id":"material.3"}]}"#
         case "/v1/neighbor/cook" where keys == ["langs"]:
             body = #"{"id":"neighbor.cook","kind":"neighbor","slug":"cook","name":{"eng":"Cook"},"lovedGifts":[{"id":"recipe.19"}]}"#
         case "/v1/neighbor/early" where keys == ["langs"]:
@@ -106,6 +108,55 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGiftRoundTests: XCTestCase {
+    func testOneNeighborKeepsThePlayersReserveForReadyGiftsAndCooking() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let neighbors = NeighborGuide(session: transport)
+        let recipes = RecipeGuide(session: transport)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let time = "2026-03-08T08:01:00Z"
+        let visit = try await neighbors.visit("aster")
+        let empty = try await journal.read(scope)
+        let oats = try XCTUnwrap(visit.favorites(in: empty).first)
+        _ = try await journal.countFavorite(oats, quantity: 3, in: scope, now: try XCTUnwrap(PlanetReading.instant(time)))
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.19",
+                                                     name: "Oat Broth", mark: .learned, observedAt: time)], in: scope)
+        let before = try await journal.read(scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await session.catalogue()
+        let name = "plan_neighbor_gift_from_journal"
+        let full = try await tools.perform(name, argumentsJSON: #"{"slug":"aster","keep_in_bag":{"material.3":3}}"#)
+        let one = try await tools.perform(name, argumentsJSON: #"{"slug":"aster","keep_in_bag":{"material.3":2}}"#)
+        let short = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","learned_only":true,"keep_in_bag":{"material.3":2}}"#)
+        let category = try await tools.perform(name, argumentsJSON: #"{"slug":"early","gift_effect":"Joyful Steam","keep_in_bag":{"material.3":2}}"#)
+        let spare = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","learned_only":true,"keep_in_bag":{"material.3":1}}"#)
+        let guidance = SproutVoice.gameplayInstructions(in: tools)
+        XCTAssertTrue(guidance.contains("use plan_neighbor_gift_from_journal. Pass extra reserves in keep_in_bag"))
+        for invalid in [#"{"slug":"aster","keep_in_bag":{"material.3":-1}}"#,
+                        #"{"slug":"aster","keep_in_bag":{"Oats":1}}"#] {
+            do {
+                _ = try await tools.perform(name, argumentsJSON: invalid)
+                XCTFail("Accepted an invalid reserve")
+            } catch {
+                XCTAssertTrue(String(describing: error).contains("nonnegative"), String(describing: error))
+            }
+        }
+        await session.close()
+        XCTAssertFalse(full.contains("Check Oats first."), full)
+        XCTAssertTrue(full.contains("3 × material.3"), full)
+        XCTAssertTrue(one.contains("Check Oats first."), one)
+        for answer in [short, category] {
+            XCTAssertTrue(answer.contains("1 unfilled"), answer)
+            XCTAssertFalse(answer.contains("Recorded counts cover 1 × Oat Broth."), answer)
+        }
+        XCTAssertTrue(spare.contains("Recorded counts cover 1 × Oat Broth."), spare)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(before, after)
+    }
+
     func testNativeGiftRoundWaitsForALaterImportedCount() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]
@@ -305,6 +356,14 @@ final class NeighborGiftRoundTests: XCTestCase {
         let held = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Cook"]}"#)
         XCTAssertTrue(held.contains("Held outside this round: 2 × material.3"), held)
         XCTAssertTrue(held.contains("Cook\nNo gift confirmed"), held)
+        let oneStop = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON:
+            #"{"slug":"cook","include_cooking":true}"#)
+        XCTAssertTrue(oneStop.contains("Held outside this visit: 2 × material.3"), oneStop)
+        XCTAssertTrue(oneStop.contains("1 unfilled"), oneStop)
+        let reserved = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON:
+            #"{"slug":"aster","keep_in_bag":{"material.3":1}}"#)
+        XCTAssertFalse(reserved.contains("Check Oats first."), reserved)
+        XCTAssertTrue(reserved.contains("Keep this stack for Oat Broth."), reserved)
         try await journal.recordGift(.init(name: "Apiary", gift: "Pocket Bell", timing: .instant(cutoff.addingTimeInterval(60))), in: scope)
         let updated = try await journal.read(scope)
         let replanned = try await neighbors.planGiftRound(card: card, in: updated, recipes: recipes, since: cutoff)

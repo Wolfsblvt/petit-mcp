@@ -46,16 +46,18 @@ public struct NeighborGuide: Sendable {
         let countIsLater: Bool
         public let needsRecount: Bool
         public let otherVisits: [String]
+        let reserved: Int
         public let neededForRecipe: String?
         public let canCount: Bool
         let marketID: String?
 
         public var canSuggest: Bool {
-            (count?.quantity ?? 0) > otherVisits.count && !countIsLater && !needsRecount && neededForRecipe == nil
+            (count?.quantity ?? 0) - otherVisits.count > reserved && !countIsLater && !needsRecount && neededForRecipe == nil
         }
-        public var usableSurplus: Int { canSuggest ? (count?.quantity ?? 0) - otherVisits.count : 0 }
+        public var usableSurplus: Int { canSuggest ? (count?.quantity ?? 0) - otherVisits.count - reserved : 0 }
         public func detail(localTime: Bool = false) -> String {
-            let plans = otherVisits.isEmpty ? "" : " \(otherVisits.count) needed for \(otherVisits.joined(separator: ", "))."
+            let plans = (reserved > 0 ? " Keep \(reserved) in the bag." : "") +
+                (otherVisits.isEmpty ? "" : " \(otherVisits.count) needed for \(otherVisits.joined(separator: ", ")).")
             if !canCount { return "Couldn’t match the market grade. Check in game." + plans }
             guard let count else { return "No count recorded." + plans }
             let prefix = needsRecount ? "Recount before packing. " : ""
@@ -171,7 +173,20 @@ public struct NeighborGuide: Sendable {
             return favorites(in: plan, allocating: others, recipeHolds: plan.recipeHolds(after: others))
         }
 
-        func favorites(in plan: PlayGoals, allocating others: [SavedGiftVisit], recipeHolds: [String: String]) -> [Favorite] {
+        /// Compare the ready gifts and the ingredients for each possible dish against the same commitments.
+        public func giftComparison(in plan: PlayGoals, keeping requested: [String: Int])
+            -> (favorites: [Favorite], reserves: [String: Int], checks: [String]) {
+            let others = plan.openPackingGoals.compactMap(\.giftVisit).filter { !$0.isFor(self) }
+            let holds = plan.recipeHolds(after: others, keeping: requested)
+            let budget = plan.giftReserves(keeping: requested, otherGifts: others)
+            let choices = favorites(in: plan, allocating: others, recipeHolds: holds, keeping: requested)
+            var checks = budget.checks
+            if let warning = plan.planningBag(at: .now).warning { checks.insert(warning, at: 0) }
+            return (choices, budget.reserves, checks)
+        }
+
+        func favorites(in plan: PlayGoals, allocating others: [SavedGiftVisit], recipeHolds: [String: String],
+                       keeping reserved: [String: Int] = [:]) -> [Favorite] {
             let now = Date.now
             let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
             return favorites.map { gift in
@@ -183,7 +198,8 @@ public struct NeighborGuide: Sendable {
                 return Favorite(gift: gift, count: count,
                                 countIsLater: count.map { $0.observedAt > now } ?? false,
                                 needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id, ingredientName: gift.title) } ?? false,
-                                otherVisits: planned.map(\.neighborName), neededForRecipe: recipeHolds[gift.id],
+                                otherVisits: planned.map(\.neighborName), reserved: reserved[gift.id] ?? 0,
+                                neededForRecipe: recipeHolds[gift.id],
                                 canCount: !missingGrade, marketID: market)
             }
         }
