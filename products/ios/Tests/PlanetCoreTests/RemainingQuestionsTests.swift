@@ -1,0 +1,319 @@
+import Foundation
+@testable import PlanetCore
+import PlanetTools
+import XCTest
+
+/// A synthetic catalogue for the questions Sprout used to send to the servers. Any other request fails,
+/// so a name the player typed can never reach the source.
+private final class RemainingCatalogue: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "api.miracleparade.com" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let route = url.path + "?" + query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
+        var status = 200
+        let body: String
+        switch route {
+        case "/v1/datasets/crop-grades?langs=eng":
+            body = #"""
+            {"sections":[{"id":"crops","rows":[
+              {"crop":{"eng":"Sunbean"},"seed":[{"name":{"eng":"Sun seeds"}}],"stages":2,"seed_price":7,"limit":4},
+              {"crop":{"eng":"Wheat"},"seed":[{"name":{"eng":"Wheat Seeds"}}],"seed_price":2,"limit":9}]}]}
+            """#
+        case "/v1/search-index?lang=eng&langs=eng":
+            body = #"""
+            [{"id":"item.10","kind":"item","name":"Glow Moss","slug":"glow-moss"},
+             {"id":"item.11","kind":"item","name":"Fixture Bark","alt":"Bark"},
+             {"id":"item.12","kind":"item","name":"Twin Reed"},
+             {"id":"furniture.12","kind":"furniture","name":"Twin Reed"},
+             {"id":"recipe.9","kind":"recipe","name":"Moss Tart","slug":"moss-tart"},
+             {"id":"critter.3","kind":"critter","name":"Sample Moth","slug":"sample-moth","catalogNo":42}]
+            """#
+        case "/v1/datasets/cooking?langs=eng":
+            body = #"""
+            {"sections":[{"id":"chef-levels","rows":[
+              {"level":4,"requirement":"Current requirement","unlocks":"Current unlock"},
+              {"level":5,"requirement":"Next requirement","unlocks":"Next unlock"},
+              {"level":7,"unlocks":"Later unlock"}]}]}
+            """#
+        case "/v1/critter/sample-moth?langs=eng":
+            body = #"{"id":"critter.3","kind":"critter","slug":"sample-moth","name":{"eng":"Sample Moth"},"sellPrice":{"value":12}}"#
+        case "/v1/critter/gone?langs=eng":
+            status = 404
+            body = "{}"
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// The same synthetic evidence as tests/test_native_remaining_parity.py.
+final class RemainingQuestionsTests: XCTestCase {
+    private func reader() -> CatalogueReader {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RemainingCatalogue.self]
+        return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    private let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+
+    func testSeedPlanningPricesOnlyCountedShortagesAndKeepsUncountedStacksUnknown() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let plan = try await tools.perform("plan_seed_planting", argumentsJSON:
+            #"{"targets":{"Sunbean":3,"Wheat":5,"Mystery":2},"seed_counts":{"sunbean":1,"Wheat":5},"available_dough":20}"#)
+        XCTAssertTrue(plan.contains("Mystery · target 2 · not counted · check before buying"), plan)
+        XCTAssertTrue(plan.contains("Sunbean · target 3 · counted 1 · buy 2"), plan)
+        XCTAssertTrue(plan.contains("Wheat · target 5 · counted 5 · nothing to buy"), plan)
+        XCTAssertTrue(plan.contains("14 Dough"), plan)
+        XCTAssertFalse(plan.contains("Mystery · no match"), plan)
+        XCTAssertTrue(plan.contains(SeedPlanting.coverage), plan)
+
+        let covered = try await tools.perform("plan_seed_planting", argumentsJSON:
+            #"{"targets":{"Wheat":5},"seed_counts":{"Wheat":5}}"#)
+        XCTAssertTrue(covered.contains("Nothing is known to be short."), covered)
+        XCTAssertFalse(covered.contains("Dough"), covered)
+
+        for invalid in [#"{"targets":{"Wheat":1,"wheat":2},"seed_counts":{}}"#,
+                        #"{"targets":{"Wheat":1},"seed_counts":{"Wheat":1,"WHEAT":2}}"#,
+                        #"{"targets":{"Wheat":0},"seed_counts":{}}"#] {
+            do {
+                _ = try await tools.perform("plan_seed_planting", argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid)")
+            } catch {}
+        }
+        await session.close()
+    }
+
+    func testTwoSuppliedBidsAreOnlyMultiplied() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let visiting = try await tools.perform("compare_crop_bids", argumentsJSON:
+            #"{"crop":"Sunbean","quantity":8,"currency":"Dough","home_unit_bid":32,"visiting_unit_bid":45}"#)
+        XCTAssertTrue(visiting.contains("Home shop · 32 each · 256 Dough"), visiting)
+        XCTAssertTrue(visiting.contains("Visiting buyer · 45 each · 360 Dough"), visiting)
+        XCTAssertTrue(visiting.contains("Selling to the visiting buyer pays 104 Dough more."), visiting)
+        let home = try await tools.perform("compare_crop_bids", argumentsJSON:
+            #"{"crop":"Sunbean","quantity":2,"currency":"Dough","home_unit_bid":9,"visiting_unit_bid":4}"#)
+        XCTAssertTrue(home.contains("Selling at the home shop pays 10 Dough more."), home)
+        let tie = try await tools.perform("compare_crop_bids", argumentsJSON:
+            #"{"crop":"Sunbean","quantity":2,"currency":"Dough","home_unit_bid":5,"visiting_unit_bid":5}"#)
+        XCTAssertTrue(tie.contains("The two bids pay the same."), tie)
+        do {
+            _ = try await tools.perform("compare_crop_bids", argumentsJSON:
+                #"{"crop":"Sunbean","quantity":9223372036854775807,"currency":"Dough","home_unit_bid":2,"visiting_unit_bid":1}"#)
+            XCTFail("Accepted a total that overflows")
+        } catch {}
+        await session.close()
+    }
+
+    func testChefProgressNeverBorrowsALaterLevelAsTheNextOne() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let four = try await tools.perform("plan_chef_progress", argumentsJSON: #"{"chef_level":4}"#)
+        XCTAssertTrue(four.contains("Current: Chef Level 4 · Current requirement · Current unlock"), four)
+        XCTAssertTrue(four.contains("Next: Chef Level 5 · Next requirement · Next unlock"), four)
+        XCTAssertTrue(four.contains("Highest listed level: 7"), four)
+        let five = try await tools.perform("plan_chef_progress", argumentsJSON: #"{"chef_level":5}"#)
+        XCTAssertTrue(five.contains("Next: Chef Level 6 is not listed"), five)
+        XCTAssertTrue(five.contains("Chef Level 7 · Later unlock"), five)
+        await session.close()
+    }
+
+    func testOneCatalogueEntryAndAnEntryTheCatalogueNoLongerLists() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let entry = try await tools.perform("get_catalogue_entry", argumentsJSON: #"{"kind":"critter","slug":"sample-moth"}"#)
+        XCTAssertTrue(entry.contains("catalogue entry critter/sample-moth"), entry)
+        XCTAssertTrue(entry.contains("\"Sample Moth\""), entry)
+        XCTAssertTrue(entry.contains("Community reference entry. Sell prices are static vendor references."), entry)
+        let gone = try await tools.perform("get_catalogue_entry", argumentsJSON: #"{"kind":"critter","slug":"gone"}"#)
+        XCTAssertTrue(gone.contains("lists no entry critter/gone"), gone)
+        do {
+            _ = try await tools.perform("get_catalogue_entry", argumentsJSON: #"{"kind":"critter","slug":"../x"}"#)
+            XCTFail("Accepted a path that is not a catalogue slug")
+        } catch {}
+        await session.close()
+    }
+
+    func testTranscribedNamesResolveOnlyWhenExactlyOneEntryFits() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let matched = try await tools.perform("match_catalogue_names", argumentsJSON:
+            #"{"names":["glow moss","Bark","Twin Reed","Unknown thing"]}"#)
+        XCTAssertTrue(matched.contains("Matched on this device · 2 of 4 names"), matched)
+        XCTAssertTrue(matched.contains("glow moss → Glow Moss · item · catalogue ID item.10 · slug glow-moss"), matched)
+        XCTAssertTrue(matched.contains("Bark → Fixture Bark · item · catalogue ID item.11"), matched)
+        XCTAssertTrue(matched.contains("Twin Reed · ambiguous"), matched)
+        XCTAssertTrue(matched.contains("item.12") && matched.contains("furniture.12"), matched)
+        XCTAssertTrue(matched.contains("Unknown thing · no exact match"), matched)
+        let narrowed = try await tools.perform("match_catalogue_names", argumentsJSON:
+            #"{"names":["Twin Reed"],"kind":"furniture"}"#)
+        XCTAssertTrue(narrowed.contains("Twin Reed → Twin Reed · furniture · catalogue ID furniture.12"), narrowed)
+        await session.close()
+    }
+
+    func testNamedBagCountsRecordOnlyUnambiguousStacksAndKeepNewerCounts() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let saved = try await tools.perform("record_named_bag_counts", argumentsJSON:
+            #"{"readings":[{"name":"glow moss","quantity":4},{"name":"Bark","quantity":0},{"name":"Twin Reed","quantity":2},{"name":"Unknown thing","quantity":1}]}"#)
+        XCTAssertTrue(saved.contains("2 stacks recorded for this planet"), saved)
+        XCTAssertTrue(saved.contains("Glow Moss × 4 · catalogue ID item.10"), saved)
+        XCTAssertTrue(saved.contains("Fixture Bark × 0 · catalogue ID item.11"), saved)
+        XCTAssertTrue(saved.contains("Twin Reed · several entries match"), saved)
+        XCTAssertTrue(saved.contains("Unknown thing · no exact match in the catalogue"), saved)
+        var plan = try await journal.read(planet)
+        XCTAssertEqual(plan.ingredientBag.first { $0.itemID == "item.10" }?.quantity, 4)
+        XCTAssertEqual(plan.ingredientBag.first { $0.itemID == "item.11" }?.quantity, 0)
+        XCTAssertEqual(plan.ingredientBag.count, 2)
+
+        let conflict = try await tools.perform("record_named_bag_counts", argumentsJSON:
+            #"{"readings":[{"name":"Glow Moss","quantity":4},{"name":"glow moss","quantity":5}]}"#)
+        XCTAssertTrue(conflict.contains("0 stacks recorded"), conflict)
+        XCTAssertTrue(conflict.contains("conflicting quantities"), conflict)
+
+        let older = try await tools.perform("record_named_bag_counts", argumentsJSON:
+            #"{"source":"screenshot","observed_at":"2020-01-01T00:00:00Z","readings":[{"name":"Glow Moss","quantity":9}]}"#)
+        XCTAssertTrue(older.contains("A newer count was kept for item.10"), older)
+        plan = try await journal.read(planet)
+        XCTAssertEqual(plan.ingredientBag.first { $0.itemID == "item.10" }?.quantity, 4)
+
+        for invalid in [#"{"source":"screenshot","readings":[{"name":"Glow Moss","quantity":1}]}"#,
+                        #"{"observed_at":"2020-01-01T00:00:00Z","readings":[{"name":"Glow Moss","quantity":1}]}"#,
+                        #"{"readings":[{"name":"Glow Moss","quantity":-1}]}"#] {
+            do {
+                _ = try await tools.perform("record_named_bag_counts", argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid)")
+            } catch {}
+        }
+        await session.close()
+
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, gradeReader: reader())
+        let personalTools = try await personal.catalogue()
+        XCTAssertFalse(personalTools.contains("record_named_bag_counts"))
+        await personal.close()
+    }
+
+    func testDeletingAGoalNamesItAndRepeatsWhatItHeld() async throws {
+        let journal = PlayGoalJournal()
+        let goal = PlayGoal(title: "Long walk", minutes: 30)
+        _ = try await journal.save(goal, in: planet)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        do {
+            _ = try await tools.perform("delete_play_goal", argumentsJSON:
+                #"{"goal_id":"\#(goal.id.uuidString)","title":"Short walk"}"#)
+            XCTFail("Deleted a goal under another goal's title")
+        } catch {
+            XCTAssertTrue(String(describing: error).contains("Long walk"), String(describing: error))
+        }
+        var plan = try await journal.read(planet)
+        XCTAssertEqual(plan.goals.count, 1)
+
+        let deleted = try await tools.perform("delete_play_goal", argumentsJSON:
+            #"{"goal_id":"\#(goal.id.uuidString)","title":"long walk"}"#)
+        XCTAssertTrue(deleted.contains("Deleted “Long walk” from this play plan."), deleted)
+        XCTAssertTrue(deleted.contains("Long walk"), deleted)
+        plan = try await journal.read(planet)
+        XCTAssertTrue(plan.goals.isEmpty)
+
+        let repeated = try await tools.perform("delete_play_goal", argumentsJSON:
+            #"{"goal_id":"\#(goal.id.uuidString)","title":"Long walk"}"#)
+        XCTAssertTrue(repeated.contains("may already be gone"), repeated)
+        await session.close()
+    }
+
+    func testForgettingACollectionNoteNamesItAndCarriesItsOwnRestoreCall() async throws {
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordCollection("Pear Tart", category: .dishes, state: .wanted, note: "Oven",
+                                               replacing: nil, in: planet)
+        _ = try await journal.recordCollection("Pear Tart", category: .plants, state: .discovered, note: "Other category",
+                                               replacing: nil, in: planet)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        let missing = try await tools.perform("forget_collection_entry", argumentsJSON:
+            #"{"category":"creatures","name":"Pear Tart"}"#)
+        XCTAssertTrue(missing.contains("nothing was forgotten"), missing)
+
+        let forgotten = try await tools.perform("forget_collection_entry", argumentsJSON:
+            #"{"category":"dishes","name":"pear tart"}"#)
+        XCTAssertTrue(forgotten.contains("Forgot your note · Pear Tart · Dishes · wanted"), forgotten)
+        XCTAssertTrue(forgotten.contains(#"record_collection_entry with {"category":"dishes","name":"Pear Tart","note":"Oven","state":"wanted"}"#),
+                      forgotten)
+        let plan = try await journal.read(planet)
+        XCTAssertEqual(plan.collectionNotes.map(\.category), [.plants])
+        await session.close()
+    }
+
+    func testJournalPagesCanBeSavedCorrectedUndoneAndForgottenOnlyWhereTheRecallAllows() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+
+        let first = UUID()
+        let saved = try await tools.perform("remember_journal_page", argumentsJSON:
+            #"{"entry_id":"\#(first.uuidString)","title":"Pond day","player_text":"We fished until dusk."}"#)
+        XCTAssertTrue(saved.contains("Saved in this planet’s journal on this device."), saved)
+        let stamp = String(try XCTUnwrap(saved.components(separatedBy: "expected_saved_at ").last).dropLast())
+        let undone = try await tools.perform("undo_journal_save", argumentsJSON:
+            #"{"entry_id":"\#(first.uuidString)","expected_saved_at":"\#(stamp)"}"#)
+        XCTAssertTrue(undone.contains("Took back “Pond day”"), undone)
+        var pages = try await book.pages(in: planet)
+        XCTAssertTrue(pages.isEmpty)
+        let retried = try await tools.perform("remember_journal_page", argumentsJSON:
+            #"{"entry_id":"\#(first.uuidString)","title":"Pond day","player_text":"We fished until dusk."}"#)
+        XCTAssertTrue(retried.contains("taken back in this conversation"), retried)
+        pages = try await book.pages(in: planet)
+        XCTAssertTrue(pages.isEmpty)
+
+        let second = UUID()
+        let kept = try await tools.perform("remember_journal_page", argumentsJSON:
+            #"{"entry_id":"\#(second.uuidString)","title":"Orchard","player_text":"Pears were ready."}"#)
+        let keptStamp = String(try XCTUnwrap(kept.components(separatedBy: "expected_saved_at ").last).dropLast())
+        let corrected = try await tools.perform("correct_journal_page", argumentsJSON:
+            #"{"entry_id":"\#(second.uuidString)","player_correction":"Apples, not pears."}"#)
+        XCTAssertTrue(corrected.contains("Corrected “Orchard”"), corrected)
+        pages = try await book.pages(in: planet)
+        XCTAssertEqual(pages.first?.correction, "Apples, not pears.")
+        XCTAssertEqual(pages.first?.playerText, "Pears were ready.")
+        let refused = try await tools.perform("undo_journal_save", argumentsJSON:
+            #"{"entry_id":"\#(second.uuidString)","expected_saved_at":"\#(keptStamp)"}"#)
+        XCTAssertTrue(refused.contains("can’t be taken back here"), refused)
+        pages = try await book.pages(in: planet)
+        XCTAssertEqual(pages.count, 1)
+
+        let withdrawn = UUID()
+        try await book.save(id: withdrawn, in: planet, title: "Private", playerText: "Only for me.", allowsRecall: false)
+        let hidden = try await tools.perform("forget_journal_page", argumentsJSON: #"{"entry_id":"\#(withdrawn.uuidString)"}"#)
+        XCTAssertTrue(hidden.contains("nothing was removed"), hidden)
+        do {
+            _ = try await tools.perform("correct_journal_page", argumentsJSON:
+                #"{"entry_id":"\#(withdrawn.uuidString)","player_correction":"Changed."}"#)
+            XCTFail("Corrected a page withdrawn from assistant recall")
+        } catch {}
+        pages = try await book.pages(in: planet)
+        XCTAssertEqual(pages.count, 2)
+
+        let removed = try await tools.perform("forget_journal_page", argumentsJSON: #"{"entry_id":"\#(second.uuidString)"}"#)
+        XCTAssertTrue(removed.contains("Removed “Orchard”"), removed)
+        XCTAssertTrue(removed.contains("cannot be undone"), removed)
+        pages = try await book.pages(in: planet)
+        XCTAssertEqual(pages.map(\.id), [withdrawn])
+        await session.close()
+    }
+}

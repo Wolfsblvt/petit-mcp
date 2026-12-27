@@ -26,6 +26,8 @@ Remember the spot but forgot the name? Search **My collection notes** for a word
 
 Choose **My collection notes** from a planet’s play plan or Omnidex progress. Add a name and category, mark it **Wanted** and keep a clue about where to look. Mark it **Discovered** after finding it. You can reopen or remove an entry. The list travels with that planet’s plan. Restoring a plan replaces its notes, including when a file contains none.
 
+Ask Sprout to forget a note only when you mean it, and name it: “Forget my Blue fin note under Creatures.” Sprout removes that one note on this planet (`forget_collection_entry`), repeats what it held and gives the call that records it again with a new report time. Official counts, other entries and recipe book marks stay. A note that doesn’t exist is reported, and nothing else is touched.
+
 The planet overview and **First move** show a wanted entry from the recommended category when possible, then fall back to your most recent other request. Choose **Mark … discovered** to record a find and see the next suggestion. **Return … to wanted** records a correction to the most recent find on this screen. Both keep your clue and leave the dated Omnidex totals unchanged.
 
 If you’re looking for a fish while Dishes is closest to completion, choose **Plan a creature outing** beside your fish or **Discover a dish** for the Omnidex suggestion. A first-move answer in chat also links to both guides. Even without a category reading, the journal offers the guide or notes for your wanted entry. You can still open **My collection notes** from **First move** after finding the last item.
@@ -51,6 +53,8 @@ Review the new names before saving. Repeated lines count once, and names already
 For example, enter Blue fin and Gold beetle on separate lines under **Creatures**, keep **Wanted**, and tap **Save 2 as wanted**. You can now plan an outing for both. The first new name is first among equally relevant wants.
 
 In Planet chat, try “Add Blue fin and Gold beetle to my wanted creatures.” The local MCP tool `add_collection_names` takes one category, one state and a list of names. The result tells you which names it added and which reports it kept. For a discovery you’ve already marked wanted, ask to update that entry individually.
+
+To check names you copied from an Omnidex page against the public catalogue, ask “Which catalogue entries match these names?” Sprout compares each English name with the catalogue index on your device (`match_catalogue_names`), so the names aren’t sent anywhere. Only one exact entry resolves a name. Similar names stay unresolved, with their candidates, until you choose. Matching saves nothing. To read one entry in full, ask Sprout for it after a catalogue search. It shows the entry as Miracle Parade publishes it (`get_catalogue_entry`), or tells you the catalogue lists none.
 
 ## Start with a hint
 
