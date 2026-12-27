@@ -398,7 +398,7 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
     if re.fullmatch(r"furniture\.[0-9]{1,24}", item):
         key = item
     else:
-        match = await catalogue.match_names([item], language, kind="furniture", inventory_only=True)
+        match = await catalogue.match_names([item], language, kind="furniture", inventory_only=True, close=12)
         if match["status"] != "ok":
             return match
         if item not in match["matched"]:

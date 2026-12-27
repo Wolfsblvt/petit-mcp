@@ -270,6 +270,24 @@ async def detail(kind: str, slug: str, language: str) -> dict:
     return result
 
 
+# The source answers in English for a code it does not know, so a near miss would silently lose the player's language.
+LANGUAGES = {
+    "eng": ("en", "english"), "deu": ("de", "ger", "german"), "fra": ("fr", "fre", "french"), "spa": ("es", "spanish"),
+    "por": ("pt", "ptb", "portuguese"), "ita": ("it", "italian"), "rus": ("ru", "russian"), "tur": ("tr", "turkish"),
+    "vie": ("vi", "vietnamese"), "tha": ("th", "thai"), "jpn": ("ja", "jp", "japanese"), "kor": ("ko", "kr", "korean"),
+    "chs": ("zh", "zho", "chi", "zhs", "cn", "zh-hans", "zh-cn", "chinese"), "cht": ("zht", "tw", "zh-hant", "zh-tw", "zh-hk"),
+}
+LANGUAGE_CODES = {alias: code for code, aliases in LANGUAGES.items() for alias in (code, *aliases)}
+
+
+def language_code(value):
+    """Accept the usual ways to name a language, such as de, ger, German or de-DE. Others read the English catalogue."""
+    if not isinstance(value, str):
+        return value
+    parts = value.strip().casefold().replace("_", "-").split("-")
+    return next((code for size in range(len(parts), 0, -1) if (code := LANGUAGE_CODES.get("-".join(parts[:size])))), "eng")
+
+
 def localized(value, language: str) -> str | None:
     if isinstance(value, dict):
         return value.get(language) or value.get("eng")
@@ -281,9 +299,17 @@ def name_key(text):
     return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")
 
 
+def _close(said: str, name: str) -> bool:
+    """"Bridge" is part of "Teak Garden Bridge", and "Kartoffeln" extends "Kartoffel"."""
+    words = said.split()
+    return len(said) > 2 and all(word in name for word in words) or len(name) > 3 and said.startswith(name)
+
+
 async def match_names(names: list[str], language: str, *, kind: str | None = None, inventory_only: bool = False,
-                      selected_ids: set[str] | None = None) -> dict:
-    """Resolve displayed names against a language index without sending player text to the source."""
+                      selected_ids: set[str] | None = None, close: int = 0) -> dict:
+    """Resolve displayed names against a language index without sending player text to the source.
+
+    With `close`, a name without an exact match lists up to that many names it is part of, or that it extends."""
     reference = await fetch("/search-index", lang=language)
     if reference["status"] != "ok":
         return reference
@@ -294,6 +320,7 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
     labels = dict.fromkeys(names)
     index = {name_key(label): {} for label in labels}
     selected = {}
+    near = {label: [] for label in labels}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
             return {"status": "source_schema_changed", "source": SOURCE}
@@ -305,9 +332,12 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
         if not isinstance(row.get("name"), str) or not row["name"].strip():
             return {"status": "source_schema_changed", "source": SOURCE}
         keys = {name_key(alias) for alias in (row["name"], row.get("alt")) if isinstance(alias, str)} & index.keys()
-        if not keys and not (selected_ids and item_id in selected_ids):
+        beside = [label for label in labels if _close(name_key(label), name_key(row["name"]))] if close else []
+        if not keys and not beside and not (selected_ids and item_id in selected_ids):
             continue
         summary = {field: row[field] for field in ("id", "name", "alt", "kind", "slug", "catalogNo") if field in row}
+        for label in beside:
+            near[label].append(summary)
         if selected_ids and item_id in selected_ids:
             selected[item_id] = summary
         for key in keys:
@@ -319,8 +349,10 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
         if len(options) == 1:
             matched[label] = next(iter(options.values()))
         else:
+            nearest = sorted(near[label], key=lambda row: (len(row["name"]), row["name"]))
             unresolved.append({"name": label, "reason": "ambiguous" if options else "no_exact_match",
-                               "candidates": list(options.values())})
+                               "candidates": list(options.values()) or nearest[:close],
+                               **({"more_close_names": len(nearest) - close} if not options and len(nearest) > close else {})})
     result = {**reference, "matched": matched, "unresolved": unresolved}
     if selected_ids:
         result["selected"] = selected
