@@ -26,7 +26,7 @@ public enum SproutVoice {
     public static func gameplayInstructions(in catalogue: LocalPlanetSession.Catalogue) -> String {
         let guidance = [
             ("plan_cooking_progress", "For Chef Level, Banquets, proficiency limits or the next dish to cook from this planet's bag, use plan_cooking_progress. Give the confirmed server or reported reset in clock, or a confirmed saved game-day label."),
-            ("resolve_quest_dish", "For a quest or order that names a dish, use resolve_quest_dish with the player's dish, Memo, ingredient and reward clues. Confirm the exact card in game and keep ingredients the player asked to reserve."),
+            ("resolve_quest_dish", "For a quest or order that names a dish, use resolve_quest_dish with the player's dish, Memo, ingredient name or grade, and reward clues. Confirm the exact card in game and keep ingredients the player asked to reserve."),
             ("record_cooking_report", "When the player asks to remember dated Chef XP or dish counters, use record_cooking_report. Keep learned recipe marks separate. Never invent the capture time or game day."),
             ("plan_crop_breeding", "For a field layout or protecting breeding parents, use plan_crop_breeding with confirmed positions and grades, or an exact saved_report_id. Ask about unclear tiles and distinguish whole plants from produce."),
             ("list_crop_field_reports", "Recall a confirmed Crown bed on this planet with list_crop_field_reports. Keep the saved source and date. Use record_crop_field_report when the player asks to remember or correct the layout."),

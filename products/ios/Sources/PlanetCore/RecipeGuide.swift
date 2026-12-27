@@ -73,6 +73,7 @@ public actor RecipeGuide {
                 public let qty: Int?
                 private let options: [Option]?
                 private let grade: Grade?
+                var gradeName: String? { grade?.name }
                 public var title: String {
                     let name = label.eng ?? "Ingredient"
                     guard let grade else { return name }

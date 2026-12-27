@@ -72,6 +72,32 @@ private class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
     }
 }
 
+private final class QuestCookingCatalogueFixture: CookingCatalogueFixture, @unchecked Sendable {
+    override func startLoading() {
+        switch request.url?.path {
+        case "/v1/datasets/cooking":
+            reply(#"{"sections":[{"id":"dishes","rows":[{"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}},{"ref":"recipe.103","name":{"eng":"Dreamy Oat Broth"}}]}]}]}"#)
+        case "/v1/search-index":
+            reply(#"""
+            [{"id":"recipe.101","kind":"recipe","slug":"oat-broth","name":"Oat Broth"},
+             {"id":"recipe.103","kind":"recipe","slug":"dreamy-oat-broth","name":"Dreamy Oat Broth"}]
+            """#)
+        case "/v1/recipe/dreamy-oat-broth":
+            reply(#"""
+            {"id":"recipe.103","slug":"dreamy-oat-broth","name":{"eng":"Dreamy Oat Broth"},
+             "dish":{"cookware":{"eng":"Cooking Pot"},"slots":[
+                {"label":{"eng":"Grain"},"qty":1,"grade":"stellar","options":[
+                  {"fits":[{"id":"material.103","name":{"eng":"Golden Oats"},"sellPrice":10}]}]},
+                {"label":{"eng":"Milk"},"qty":1,"options":[
+                  {"fits":[{"id":"material.104","name":{"eng":"Milk"},"sellPrice":4}]}]}
+             ]}}
+            """#)
+        default:
+            super.startLoading()
+        }
+    }
+}
+
 private final class PagedCookingCatalogueFixture: CookingCatalogueFixture, @unchecked Sendable {
     private let dishes = (1...10).map { (id: "recipe.20\($0)", slug: "sample-\($0)", name: "Sample dish \($0)") }
 
@@ -103,6 +129,46 @@ private final class PagedCookingCatalogueFixture: CookingCatalogueFixture, @unch
 final class CookingTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
     private let date = "2026-03-01T10:00:00Z"
+
+    func testNativeQuestRanksIngredientCluesAmongPossibleDishes() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [QuestCookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        let possible = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Brot","ingredient_clue":"Golden Oats","order_reward_dough":12}"#)
+        let graded = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Brot","ingredient_clue":"Grain","ingredient_grade":"Stellar","order_reward_dough":12}"#)
+        let differentSlots = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Brot","ingredient_clue":"Milk","ingredient_grade":"stellar"}"#)
+        let exact = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Broth","ingredient_grade":"stellar"}"#)
+        let memo = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Oat Brot","memo_query":"Dinner Bell","ingredient_grade":"stellar"}"#)
+        await local.close()
+        let directGuide = try await guide.questDish("Oat Brot", memoQuery: nil, ingredientClue: "Grain",
+                                                    ingredientGrade: "Stellar", reward: 12,
+                                                    in: journal.read(scope), reserving: [:])
+
+        func firstDish(in report: String) throws -> Substring {
+            try XCTUnwrap(report.split(separator: "\n").first { $0.contains("[recipe.") })
+        }
+
+        for report in [possible, graded] {
+            let first = try firstDish(in: report)
+            XCTAssertTrue(first.hasPrefix("Dreamy Oat Broth [recipe.103]"), report)
+            XCTAssertTrue(first.contains("possible name match"), report)
+            XCTAssertTrue(report.contains("Ingredient clue matches: Grain · stellar grade"), report)
+            XCTAssertTrue(report.contains("Raw sell value stays unknown"), report)
+        }
+        XCTAssertEqual(graded, directGuide)
+        XCTAssertFalse(differentSlots.contains("Ingredient clue matches:"), differentSlots)
+        XCTAssertTrue(try firstDish(in: exact).contains("Oat Broth [recipe.101] · exact catalogue name"), exact)
+        XCTAssertTrue(try firstDish(in: memo).contains("Oat Broth [recipe.101] · possible name match, named in a matching Memo"), memo)
+    }
 
     func testNativeCookingUsesConfirmedDaysAndOnePantryAcrossTwoRotations() async throws {
         let config = URLSessionConfiguration.ephemeral

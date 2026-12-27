@@ -128,7 +128,7 @@ struct CookingPlanView: View {
 
     private enum Query: Equatable {
         case progress(target: Int, day: CookingDay, reserve: [String: Int])
-        case quest(clue: String, memo: String?, ingredient: String?, reward: Int?, reserve: [String: Int])
+        case quest(clue: String, memo: String?, ingredient: String?, grade: String?, reward: Int?, reserve: [String: Int])
 
         func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int,
                  previousGameDayStart: Date?) async throws -> (text: String, nextOffset: Int?, gameDayStart: Date?) {
@@ -153,8 +153,9 @@ struct CookingPlanView: View {
                                                                reserving: reserve, offset: offset, clock: clock,
                                                                previousGameDayStart: previousGameDayStart)
                 return (page.text, page.nextOffset, page.gameDayStart)
-            case .quest(let clue, let memo, let ingredient, let reward, let reserve):
-                let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient, reward: reward,
+            case .quest(let clue, let memo, let ingredient, let grade, let reward, let reserve):
+                let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient,
+                                                     ingredientGrade: grade, reward: reward,
                                                      in: plan, reserving: reserve)
                 return (text, nil, nil)
             }
@@ -187,6 +188,7 @@ struct CookingPlanView: View {
     @State private var clue = ""
     @State private var memo = ""
     @State private var ingredient = ""
+    @State private var grade = ""
     @State private var reward = ""
     @State private var reserves: [PantryReserve] = []
     @State private var request: Check?
@@ -214,11 +216,11 @@ struct CookingPlanView: View {
             guard label.map(CookingReport.validLabel) != false else { return nil }
             return .progress(target: target, day: .savedLabel(label), reserve: counts)
         case .quest:
-            let labels = [clue, memo, ingredient].map(Self.label)
+            let labels = [clue, memo, ingredient, grade].map(Self.label)
             guard let name = labels[0], labels.compactMap({ $0 }).allSatisfy(CookingReport.validLabel) else { return nil }
             let prize = Self.label(reward)
             guard let amount = Int(prize ?? "0"), amount >= 0 else { return nil }
-            return .quest(clue: name, memo: labels[1], ingredient: labels[2],
+            return .quest(clue: name, memo: labels[1], ingredient: labels[2], grade: labels[3],
                           reward: prize == nil ? nil : amount, reserve: counts)
         }
     }
@@ -308,6 +310,7 @@ struct CookingPlanView: View {
             TextField("Dish name or clue", text: $clue)
             TextField("Memo title (optional)", text: $memo)
             TextField("Ingredient clue (optional)", text: $ingredient)
+            TextField("Ingredient grade (optional)", text: $grade)
             TextField("Order reward in Dough (optional)", text: $reward).keyboardType(.numberPad)
             if let prize = Self.label(reward), (Int(prize) ?? -1) < 0 {
                 Text("Use a whole Dough amount of zero or more.").foregroundStyle(.secondary)

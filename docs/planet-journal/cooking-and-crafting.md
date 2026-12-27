@@ -30,7 +30,7 @@ The plan uses the newest report that names each appliance. A newly reported unlo
 
 In Sprout chat, ask for more recipes after a Chef progress plan. When Sprout continues that plan with the game clock, it can pick up where it left off within the same day or start the new day’s shortlist after reset.
 
-In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue or Dough reward you know. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
+In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue, ingredient grade or Dough reward you know. A grade such as Stellar can help order similar dishes. When you enter a name and a grade, the same ingredient slot must match both. Exact dish names and dishes named by the Memo keep their precedence. Sprout can use the same clues in chat. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
 
 ## Save a recipe or a craft
 

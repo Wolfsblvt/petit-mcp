@@ -52,9 +52,9 @@ enum CookingLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static let quest = Tool(name: "resolve_quest_dish", title: "Which cooking recipe does this quest mean?",
-        description: "Compare a misheard or remembered dish name against exact recipe cards and the named Memo. Include an ingredient clue, the reported order reward in Dough and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
+        description: "Compare a misheard or remembered dish name against exact recipe cards and the named Memo. Add an ingredient clue or a visible slot grade such as stellar. If both are given, look for a slot that matches both. Exact title and Memo evidence keep precedence. Include the reported Dough reward and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["dish_clue"], "properties": [
-            "dish_clue": label, "memo_query": label, "ingredient_clue": label, "set_aside": reservesSchema,
+            "dish_clue": label, "memo_query": label, "ingredient_clue": label, "ingredient_grade": label, "set_aside": reservesSchema,
             "order_reward_dough": count
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -122,7 +122,7 @@ enum CookingLookup {
             let fields = String(decoding: try JSONEncoder().encode(continuation), as: UTF8.self)
             return page.text + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields
         case quest.name:
-            guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "set_aside", "order_reward_dough"].contains($0) }),
+            guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "ingredient_grade", "set_aside", "order_reward_dough"].contains($0) }),
                   let clue = try optionalLabel(args, "dish_clue") else {
                 throw MCPError.invalidParams("Supply the quest dish clue.")
             }
@@ -132,7 +132,8 @@ enum CookingLookup {
                 reward = amount
             } else { reward = nil }
             return try await recipes.questDish(clue, memoQuery: optionalLabel(args, "memo_query"),
-                                              ingredientClue: optionalLabel(args, "ingredient_clue"), reward: reward,
+                                              ingredientClue: optionalLabel(args, "ingredient_clue"),
+                                              ingredientGrade: optionalLabel(args, "ingredient_grade"), reward: reward,
                                               in: journal.read(scope), reserving: reserves(args))
         default: throw MCPError.invalidParams("Unknown cooking operation.")
         }

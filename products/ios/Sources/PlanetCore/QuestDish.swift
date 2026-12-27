@@ -2,7 +2,7 @@ import Foundation
 
 extension RecipeGuide {
     /// Compare a quest clue with the public recipe and Memo indexes. The clue, bag and journal stay on the device.
-    public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, reward: Int?,
+    public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, ingredientGrade: String? = nil, reward: Int?,
                           in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
         var lines: [String] = []
         let cookware = CookingReadings(plan.cookingReports).cookware
@@ -30,7 +30,7 @@ extension RecipeGuide {
             let score = aliases.map { Self.questSimilarity(key, $0) }.max() ?? 0
             guard exact || memo || aliases.contains(where: { $0.contains(key) }) || score >= 0.55 else { return nil }
             return QuestCandidate(id: row.id, slug: slug, name: name, exact: exact, memo: memo, score: score)
-        }.sorted { ($0.exact ? 0 : 1, $0.memo ? 0 : 1, -$0.score, $0.id) < ($1.exact ? 0 : 1, $1.memo ? 0 : 1, -$1.score, $1.id) }
+        }.sorted { $0.rank() < $1.rank() }
         let listedDishes = try? await dishGuide()
         try Task.checkCancellation()
         var visited = Set<String>()
@@ -50,12 +50,29 @@ extension RecipeGuide {
             lines.append("Set aside in each comparison: " + reserving.sorted { $0.key < $1.key }
                 .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
         }
-        for row in unique.prefix(8) {
+        let ingredient = Self.questKey(ingredientClue ?? "")
+        let grade = Self.questKey(ingredientGrade ?? "")
+        let hasSlotClue = !ingredient.isEmpty || !grade.isEmpty
+        var matches: [(candidate: QuestCandidate, card: Recipe?, slots: [Recipe.Dish.Slot])] = []
+        for candidate in unique.prefix(8) {
+            let detail = try? await recipe(candidate.slug)
+            try Task.checkCancellation()
+            let card = detail?.id == candidate.id ? detail : nil
+            let slots = hasSlotClue ? (card?.dish?.slots ?? []).filter { slot in
+                (grade.isEmpty || Self.questKey(slot.gradeName ?? "") == grade)
+                    && (ingredient.isEmpty || Self.questKey(slot.title).contains(ingredient)
+                        || slot.examples.contains { Self.questKey($0).contains(ingredient) })
+            } : []
+            matches.append((candidate, card, slots))
+        }
+        if hasSlotClue {
+            matches.sort { $0.candidate.rank(slotMatch: !$0.slots.isEmpty) < $1.candidate.rank(slotMatch: !$1.slots.isEmpty) }
+        }
+        for (row, card, matchingSlots) in matches {
             let evidence = [row.exact ? "exact catalogue name" : "possible name match", row.memo ? "named in a matching Memo" : nil]
                 .compactMap { $0 }.joined(separator: ", ")
             lines.append("\n\(row.name) [\(row.id)] · \(evidence)")
-            guard let detail = try? await recipe(row.slug), detail.id == row.id else {
-                try Task.checkCancellation()
+            guard let detail = card else {
                 lines.append("Exact cooking card unavailable.")
                 continue
             }
@@ -74,14 +91,9 @@ extension RecipeGuide {
             if let check = CookingReadings.cookwareCheck(for: saved.station, in: cookware) {
                 lines.append(check + " The pantry and reward figures below are estimates for after that check.")
             }
-            if let ingredientClue {
-                let ingredient = Self.questKey(ingredientClue)
-                let slots = saved.requirements?.filter {
-                    !ingredient.isEmpty && (Self.questKey($0.label).contains(ingredient) ||
-                    $0.choices.contains { Self.questKey($0.name).contains(ingredient) })
-                } ?? []
-                lines.append(slots.isEmpty ? "The listed slots leave this ingredient clue unconfirmed." :
-                    "Ingredient clue matches: " + slots.map(\.label).joined(separator: ", "))
+            if hasSlotClue {
+                lines.append(matchingSlots.isEmpty ? "The listed slots leave this ingredient clue unconfirmed." :
+                    "Ingredient clue matches: " + matchingSlots.map(\.title).joined(separator: ", "))
             }
             let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)
             lines.append(packing.report)
@@ -145,4 +157,8 @@ private struct QuestCandidate {
     let id, slug, name: String
     let exact, memo: Bool
     let score: Double
+
+    func rank(slotMatch: Bool = false) -> (Int, Int, Int, Double, String) {
+        (exact ? 0 : 1, memo ? 0 : 1, slotMatch ? 0 : 1, -score, id)
+    }
 }
