@@ -25,11 +25,14 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"neighbor.apiary","kind":"neighbor","slug":"apiary","name":{"eng":"Apiary"},
                "lovedGifts":[{"id":"material.1"},{"id":"material.9"}],"likedGifts":[{"id":"material.2"}]},
               {"id":"neighbor.aster","kind":"neighbor","slug":"aster","name":{"eng":"Aster"},"lovedGifts":[{"id":"material.3"}]},
+              {"id":"neighbor.baker","kind":"neighbor","slug":"baker","name":{"eng":"Baker"},"lovedGifts":[{"id":"recipe.20"}]},
               {"id":"neighbor.brook","kind":"neighbor","slug":"brook","name":{"eng":"Brook"},"lovedGifts":[{"id":"material.1"}]},
               {"id":"neighbor.cook","kind":"neighbor","slug":"cook","name":{"eng":"Cook"},"lovedGifts":[{"id":"recipe.19"}]},
+              {"id":"neighbor.dyer","kind":"neighbor","slug":"dyer","name":{"eng":"Dyer"},"lovedGifts":[{"id":"recipe.21"}]},
               {"id":"neighbor.early","kind":"neighbor","slug":"early","name":{"eng":"Early"},
                "extra":[{"label":{"eng":"Also likes"},"value":{"eng":"Stews"}}]},
-              {"id":"neighbor.late","kind":"neighbor","slug":"late","name":{"eng":"Late"},"lovedGifts":[{"id":"recipe.19"}]}
+              {"id":"neighbor.late","kind":"neighbor","slug":"late","name":{"eng":"Late"},"lovedGifts":[{"id":"recipe.19"}]},
+              {"id":"neighbor.miller","kind":"neighbor","slug":"miller","name":{"eng":"Miller"},"lovedGifts":[{"id":"material.4"}]}
             ]
             """#
         case "/v1/neighbor/early" where keys == ["langs"]:
@@ -37,8 +40,9 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/entities" where keys == ["ids", "langs"]:
             body = #"""
             [{"id":"material.1","name":{"eng":"Shared Button"}},{"id":"material.2","name":{"eng":"Pocket Bell"}},
-             {"id":"material.3","name":{"eng":"Oats"}},
-             {"id":"material.9","name":{"eng":"Dried Pear"}},{"id":"recipe.19","name":{"eng":"Oat Broth"}}]
+             {"id":"material.3","name":{"eng":"Oats"}},{"id":"material.4","name":{"eng":"Plump Barley"}},
+             {"id":"material.9","name":{"eng":"Dried Pear"}},{"id":"recipe.19","name":{"eng":"Oat Broth"}},
+             {"id":"recipe.20","name":{"eng":"Garden Broth 20"}},{"id":"recipe.21","name":{"eng":"Garden Broth 21"}}]
             """#
         case "/v1/datasets/bond-levels" where keys == ["langs"]:
             body = #"""
@@ -69,6 +73,16 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
             body = #"""
             {"id":"recipe.19","slug":"oat-broth","name":{"eng":"Oat Broth"},"dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},
               "slots":[{"label":{"eng":"Grain"},"qty":2,"options":[{"fits":[{"id":"material.3","name":{"eng":"Oats"}}]}]}]}}
+            """#
+        case "/v1/recipe/garden-broth-20" where keys == ["langs"]:
+            body = #"""
+            {"id":"recipe.20","slug":"garden-broth-20","name":{"eng":"Garden Broth 20"},"dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},
+              "slots":[{"label":{"eng":"Grain"},"qty":2,"grade":"rare","options":[{"partial":true,"fits":[{"id":"material.3","name":{"eng":"Oats"}}]}]}]}}
+            """#
+        case "/v1/recipe/garden-broth-21" where keys == ["langs"]:
+            body = #"""
+            {"id":"recipe.21","slug":"garden-broth-21","name":{"eng":"Garden Broth 21"},"dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},
+              "slots":[{"label":{"eng":"Barley"},"qty":1,"grade":"rare","options":[{"partial":false,"fits":[{"id":"material.4","name":{"eng":"Plump Barley"}}]}]}]}}
             """#
         default:
             guard keys == ["langs"], url.path.hasPrefix("/v1/recipe/"),
@@ -279,6 +293,50 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(current.contains("reported reset"), current)
         XCTAssertTrue(current.contains("Apiary · Gift already reported"), current)
         await local.close()
+    }
+
+    func testNativeGiftRoundKeepsGradeChecksOutOfTheSharedPackingBudget() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let recipes = RecipeGuide(session: transport)
+        let neighbors = NeighborGuide(session: transport)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let observedAt = "2026-03-08T08:01:00Z"
+        let time = try XCTUnwrap(PlanetReading.instant(observedAt))
+        _ = try await journal.recordRecipeBook([
+            .init(uid: role.uid, server: role.server, recipeID: "recipe.19", name: "Oat Broth", mark: .learned, observedAt: observedAt),
+            .init(uid: role.uid, server: role.server, recipeID: "recipe.20", name: "Garden Broth 20", mark: .learned, observedAt: observedAt),
+            .init(uid: role.uid, server: role.server, recipeID: "recipe.21", name: "Garden Broth 21", mark: .learned, observedAt: observedAt),
+        ], in: scope)
+        let visits = try await neighbors.rosterVisits(for: ["Aster", "Miller"])
+        let aster = try XCTUnwrap(visits[ReportedVisit.nameKey("Aster")])
+        let miller = try XCTUnwrap(visits[ReportedVisit.nameKey("Miller")])
+        let snapshot = try await journal.read(scope)
+        let oats = try XCTUnwrap(aster.favorites(in: snapshot).first { $0.id == "material.3" })
+        let withOats = try await journal.countFavorite(oats, quantity: 2, in: scope, now: time)
+        let barley = try XCTUnwrap(miller.favorites(in: withOats).first { $0.id == "material.4" })
+        let saved = try await journal.countFavorite(barley, quantity: 1, in: scope, now: time)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await local.catalogue()
+        let report = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","candidates":["Baker","Cook","Dyer"]}"#)
+        let native = try await neighbors.planGiftRound(card: nil, in: saved, recipes: recipes, since: time.addingTimeInterval(-60),
+                                                       candidates: ["Baker", "Cook", "Dyer"])
+        await local.close()
+
+        XCTAssertTrue(report.contains("Check the ingredient grades before cooking Garden Broth 20"), report)
+        XCTAssertTrue(report.contains("Grain · rare grade"), report)
+        XCTAssertTrue(report.contains("Cook\nCook 1 × Oat Broth"), report)
+        XCTAssertTrue(report.contains("Dyer\nCook 1 × Garden Broth 21"), report)
+        XCTAssertTrue(report.contains("Keep 1 × Plump Barley [material.4]"), report)
+        XCTAssertFalse(report.contains("Cook 1 × Garden Broth 20"), report)
+        XCTAssertNil(native.stops.first { $0.name == "Baker" }?.suggestedGiftName)
+        XCTAssertEqual(native.text, report)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after, saved)
     }
 
     func testPublicWardrobeGuideDistinguishesARealGiftFromChangingAppearance() async throws {

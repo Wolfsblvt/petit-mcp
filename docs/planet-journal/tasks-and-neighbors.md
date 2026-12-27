@@ -86,6 +86,8 @@ Choose **Plan gifts for the whole round** from the planet’s Neighbor gift guid
 
 Under **Check whether a gift is still needed**, the guide can suggest what to bring or cook from the bag left after planning the other stops. These are possible gifts. The packing list covers the stops already in the round.
 
+When the catalogue leaves the choices incomplete for a graded gift ingredient, the round shows the recipe and the grade to check in game. Its ingredients stay available for confirmed gifts. A counted item from a complete list of qualifying ingredients can still cover the recipe.
+
 After giving a gift in game, tap **Record a gift I gave** in the Neighbor’s guide or record it from their stop in the round. Choose **I only know the date** when the time is unknown. A gift report leaves the bag counts and visit checkmarks untouched. It can flag a count for recheck. You can also ask Sprout to record, recall, correct or forget a gift. For clothes, open **Clothing gifts, outfits and dyeing** to see how the daily gift differs from suggesting an outfit or changing a color.
 
 Open **Resident birthdays** from **First move** or **Resident roster** and choose the in-game date. A birthday on that date offers a visit stop. Marking or undoing it updates the same device-day report as **Plan Neighbor visits**. A visit leaves any gift goal open until you finish it. The next seven days include that date. The phone matches the dated names locally against the English Miracle Parade calendar. Missing birthdays and uncertain names appear separately. The local assistant can use **plan_resident_birthdays** with the same starting date.

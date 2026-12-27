@@ -928,6 +928,44 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["remaining_counts"]["forage.1"]["usable_quantity"], 0)
         self.assertEqual(aster["gift"]["remaining_after_round"], 1)
 
+    async def test_round_packs_complete_grade_matches_without_reserving_incomplete_ones(self):
+        at = "2026-03-01T10:00:00+00:00"
+        oat = {"id": "forage.1", "name": "Oat"}
+        barley = {"id": "forage.2", "name": "Plump Barley"}
+        refs = {
+            "recipe.1": {"id": "recipe.1", "name": "Grade Soup", "slug": "grade-soup"},
+            "recipe.2": {"id": "recipe.2", "name": "Oat Soup", "slug": "oat-soup"},
+            "recipe.3": {"id": "recipe.3", "name": "Barley Bun", "slug": "barley-bun"},
+        }
+        entries = {}
+        for name, recipe in zip(("Baker", "Cook", "Dyer"), refs.values()):
+            entry = {"kind": "neighbor", "id": f"neighbor.{name}", "name": {"eng": name}, "lovedGifts": [recipe]}
+            entries[name.casefold()] = [(entry, neighbors.preferences_for(entry))]
+        slots = {
+            "grade-soup": {"label": "Grain", "quantity": 2, "grade": "rare", "options_partial": True, "alternatives": [oat]},
+            "oat-soup": {"label": "Oat", "quantity": 2, "alternatives": [oat]},
+            "barley-bun": {"label": "Barley", "quantity": 1, "grade": "rare", "options_partial": False, "alternatives": [barley]},
+        }
+        records = [{"item_id": oat["id"], "quantity": 2, "observed_at": at},
+                   {"item_id": barley["id"], "quantity": 1, "observed_at": at}]
+        states = dict.fromkeys(refs, "discovered")
+        with patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"}, entries, list(refs.values()))), \
+                patch.object(neighbors, "gift_names", return_value=refs), patch.object(
+                    recipes, "plan", side_effect=lambda slug, *_: {"status": "ok", "requirements": [slots[slug]]}
+                ):
+            preview = await neighbors.pack_round({"suggestions": [{"name": "Baker"}]}, records, "eng", {}, states=states)
+            itinerary = {"suggestions": [{"name": name} for name in ("Baker", "Cook", "Dyer")]}
+            round_plan = await neighbors.pack_round(itinerary, records, "eng", {}, states=states)
+
+        choice, = preview["suggestions"][0]["cooking_choices"]
+        self.assertEqual(choice["stock_status"], "check_ingredient_grades")
+        self.assertEqual(preview["cooking_ingredients_reserved"], {})
+        baker, cook, dyer = round_plan["suggestions"]
+        self.assertNotIn("cooking_gift", baker)
+        self.assertEqual(cook["cooking_gift"]["id"], "recipe.2")
+        self.assertEqual(dyer.get("cooking_gift", {}).get("id"), "recipe.3")
+        self.assertEqual(round_plan["cooking_ingredients_reserved"], {oat["id"]: 2, barley["id"]: 1})
+
     async def test_round_protects_selected_goal_and_keeps_other_planets_out(self):
         at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
         root = {"id": "forage.1", "name": "Root"}

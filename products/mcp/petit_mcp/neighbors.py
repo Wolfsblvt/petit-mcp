@@ -935,7 +935,9 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
             costs = Counter()
             for slot in comparison["slots"]:
                 costs.update(slot["use"])
-            grade_checks = [slot["label"] for slot in detail["requirements"] if slot.get("grade")]
+            # Exact items from a complete graded list can cover the slot.
+            grade_checks = [slot["label"] for slot in detail["requirements"]
+                            if slot.get("grade") and slot.get("options_partial") is not False]
             recounts = sorted({option["id"] for slot in detail["requirements"] for option in slot["alternatives"]
                                if option["id"] in bag and option["id"] not in counts})
             status = comparison["status"]

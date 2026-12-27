@@ -205,6 +205,7 @@ extension NeighborGuide {
         var protected = reserves
         var uses: [String: Int] = [:]
         var prepared: [Int: PreparedGift] = [:]
+        var gradeChecks: [Int: PreparedGift] = [:]
         // Confirmed favorites have first use of the pantry across the whole round.
         for allowClues in [false, true] {
             for index in missing where prepared[index] == nil {
@@ -222,16 +223,22 @@ extension NeighborGuide {
                     guard let recipe = reference.cards[dish.id] else { continue }
                     let packed = RecipePacking.cooking([(recipe, 1)], in: plan, reserving: protected)
                     guard packed.covered else { continue }
+                    let gift = PreparedGift(dish: dish, recipe: recipe, packing: packed)
+                    // Counts can cover the quantity while the catalogue still leaves graded choices incomplete.
+                    if gift.requiresGradeCheck {
+                        if gradeChecks[index] == nil { gradeChecks[index] = gift }
+                        continue
+                    }
                     for (id, amount) in packed.ingredientUses {
                         protected[id, default: 0] += amount
                         uses[id, default: 0] += amount
                     }
-                    prepared[index] = PreparedGift(dish: dish, recipe: recipe, packing: packed)
+                    prepared[index] = gift
                     break
                 }
             }
         }
-        return (prepared, uses)
+        return (prepared.merging(gradeChecks) { confirmed, _ in confirmed }, uses)
     }
 
     private func route(_ names: [String], roster: ResidentRoster?, reports: [ReportedVisit], lowestFavorFirst: Bool) -> [String] {
@@ -319,6 +326,11 @@ private struct GiftRoundStop {
                plentiful.id != id, mayRepeat(id: plentiful.id, name: plentiful.gift.title) {
                 lines.append("Surplus-first swap: \(plentiful.gift.title) · \(substitutes[plentiful.id] ?? 0) usable here · possible repeat.")
             }
+        } else if let gift = prepared, gift.requiresGradeCheck {
+            let action = needsGiftCheck ? "If a gift is still needed, check the ingredient grades before cooking"
+                : "Check the ingredient grades before cooking"
+            lines.append("\(action) \(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason). Check what is left in the bag after the other stops.")
+            lines += gift.recipe.instructions.dropFirst()
         } else if let gift = prepared {
             suggestion = gift.dish.name
             let action = if needsGiftCheck { "If a gift is still needed, consider cooking" }
@@ -354,6 +366,7 @@ private struct PreparedGift {
     let dish: GiftDish
     let recipe: SavedRecipe
     let packing: RecipePacking
+    var requiresGradeCheck: Bool { recipe.requirements?.contains { $0.requiresGradeCheck == true && $0.partial } == true }
 }
 
 private struct GiftRecipeReference {
