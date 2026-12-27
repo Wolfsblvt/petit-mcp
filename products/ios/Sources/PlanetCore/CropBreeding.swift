@@ -276,6 +276,10 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
     private func replant(in beds: [[Position]], field: [Position: Tile], parents: [Parent]) -> Replanting? {
         var best: Replanting?
         var bestRank: (Int, Int, Int)?
+        var bedsByPosition: [Position: [[Position]]] = [:]
+        for bed in beds {
+            for position in bed { bedsByPosition[position, default: []].append(bed) }
+        }
         for bed in beds {
             let empty = bed.filter { field[$0]?.state == .empty }
             guard !empty.isEmpty else { continue }
@@ -283,9 +287,13 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
             let strangePlacements = placements(.strange, bed: bed, empty: empty, parents: parents)
             for plump in plumpPlacements {
                 for strange in strangePlacements where strange.tile != plump.tile {
-                    let sow = empty.filter { $0 != plump.tile && $0 != strange.tile }
                     let moves = [plump.move, strange.move].compactMap { $0 }
-                    guard !sow.isEmpty, !moves.isEmpty else { continue }
+                    guard !moves.isEmpty else { continue }
+                    let shared = bedsByPosition[plump.tile, default: []].filter { $0.contains(strange.tile) }
+                    let sow = Set(shared.joined()).filter {
+                        $0 != plump.tile && $0 != strange.tile && field[$0]?.state == .empty
+                    }.sorted()
+                    guard !sow.isEmpty else { continue }
                     let rank = (moves.count, moves.filter { $0.fromTile != nil }.count, -sow.count)
                     if bestRank.map({ rank < $0 }) ?? true {
                         bestRank = rank
@@ -327,7 +335,7 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
                 let from = move.fromTile.map { "from \($0.label)" } ?? "from the dug-up plants"
                 return "Move the whole \(move.parent.grade.rawValue) plant \(from) to \(move.parent.tile.label)."
             }
-            lines.append("Once both parents stand ripe, sow at " + replant.sowAfterReplanting.map(\.label).joined(separator: " / ") + ".")
+            lines.append("Once both parents stand ripe, choose where to sow · " + replant.sowAfterReplanting.map(\.label).joined(separator: " / "))
         } else if plan.candidates.isEmpty && plan.checkTiles.isEmpty {
             let missing = plan.gradesToFind.map { $0.rawValue.capitalized }.joined(separator: " and ")
             if !missing.isEmpty { lines.append("Check for whole \(missing) plants. Grow Plump crops among the same crop and Strange crops among different crops.") }

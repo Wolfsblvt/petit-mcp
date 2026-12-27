@@ -242,9 +242,13 @@ def _opportunities(field, target_plants, parents, squares, visible) -> tuple[dic
 
 
 def _replanting(field, parents, visible, stock: PairStock) -> dict | None:
-    """Pick a feasible bed using observed whole plants, with the fewest relocations first."""
+    """Pick a feasible pair, favoring fewer moves and room to sow around both parents."""
     best = None
     best_key = None
+    squares_by_position = {}
+    for square in visible:
+        for position in square:
+            squares_by_position.setdefault(position, []).append(square)
     for square in sorted(visible):
         empty = [position for position in square if field[position].state == "empty"]
         if not empty:
@@ -261,15 +265,20 @@ def _replanting(field, parents, visible, stock: PairStock) -> dict | None:
                           for position in empty] if away is not None else [])
             placements[grade] = in_square + moves
         for (plump, plump_move), (strange, strange_move) in product(placements["plump"], placements["strange"]):
-            planting = [position for position in empty if position not in (plump, strange)]
             moves = [move for move in (plump_move, strange_move) if move is not None]
-            if plump == strange or not planting or not moves:
+            if plump == strange or not moves:
+                continue
+            shared = sorted(bed for bed in squares_by_position[plump] if strange in bed)
+            planting = sorted({position for bed in shared for position in bed
+                               if position not in (plump, strange) and field[position].state == "empty"})
+            if not planting:
                 continue
             key = (len(moves), sum(move["from"] == "standing" for move in moves), -len(planting))
             if best_key is None or key < best_key:
                 best_key = key
-                best = {"square": square, "place_whole_plants": moves, "candidate_sow_tiles": planting,
-                        "sow_after": "Check that both parents are ripe and standing before sowing."}
+                best = {"square": square, "shared_squares": shared,
+                        "place_whole_plants": moves, "candidate_sow_tiles": planting,
+                        "sow_after": "Check that both parents are ripe and standing, then sow in the confirmed spaces your seeds cover."}
     return best
 
 

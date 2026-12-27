@@ -37,6 +37,45 @@ final class CropFieldReportTests: XCTestCase {
         XCTAssertEqual(Set(try XCTUnwrap(move.replanting).moves.compactMap(\.fromTile)), [plump, strange])
     }
 
+    func testOneDugUpParentOpensBothConfirmedSquares() async throws {
+        typealias Tile = CropFieldReport.Tile
+        typealias Position = CropFieldReport.Position
+        let plump = Position(row: 1, column: 0)
+        let placement = Position(row: 1, column: 1)
+        let aboveLeft = Position(row: 0, column: 0)
+        let aboveRight = Position(row: 0, column: 1)
+        let belowLeft = Position(row: 2, column: 0)
+        let belowRight = Position(row: 2, column: 1)
+        let fixed: [Tile] = [
+            .init(position: plump, state: .ripe, crop: "Sunbean", grade: .plump),
+            .init(position: placement, state: .empty), .init(position: aboveLeft, state: .empty),
+            .init(position: belowLeft, state: .empty), .init(position: belowRight, state: .empty),
+        ]
+        let confirmed = CropFieldReport(tiles: fixed + [.init(position: aboveRight, state: .empty)],
+                                         source: .playerReport, seedsOnHand: 3, dugUpPlants: .init(strange: 1))
+        let plan = try confirmed.plan(crop: "Sunbean")
+        let option = try XCTUnwrap(plan.replanting)
+        XCTAssertEqual(option.moves.map(\.parent.tile), [placement])
+        XCTAssertEqual(option.moves.map(\.parent.grade), [.strange])
+        XCTAssertNil(option.moves.first?.fromTile)
+        XCTAssertEqual(option.sowAfterReplanting, [aboveLeft, aboveRight, belowLeft, belowRight])
+        XCTAssertEqual(plan.parents.map(\.tile), [plump])
+        XCTAssertEqual(plan.seedBudget, 3)
+
+        let uncertain = CropFieldReport(tiles: fixed + [.init(position: aboveRight, state: .unknown)],
+                                         source: .playerReport, seedsOnHand: 3, dugUpPlants: .init(strange: 1))
+        XCTAssertEqual(try uncertain.plan(crop: "Sunbean").replanting?.sowAfterReplanting, [belowLeft, belowRight])
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureGuides.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let field = try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(confirmed))
+        let answer = try await CropBreedingLookup.run(CropBreedingLookup.tool.name,
+            ["crop": .string("Sunbean"), "field": field], reader: reader, journal: PlayGoalJournal(), scope: .personal)
+        XCTAssertTrue(answer.contains("Move the whole strange plant from the dug-up plants to row 1, column 1"), answer)
+        XCTAssertTrue(answer.contains("row 0, column 0 / row 0, column 1 / row 2, column 0 / row 2, column 1"), answer)
+    }
+
     func testSavedLayoutReopensWithItsExactEvidenceAndSurvivesNativeBackup() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

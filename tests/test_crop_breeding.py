@@ -129,6 +129,26 @@ class CropBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(move["replanting_option"]["place_whole_plants"],
                          [{"grade": "strange", "from": "standing", "from_tile": [5, 5], "to": [0, 1]}])
 
+    async def test_one_dug_up_parent_opens_both_confirmed_squares(self):
+        fixed = [tile(1, 0, "ripe", "Wheat", "plump"), tile(1, 1, "empty"),
+                 tile(0, 0, "empty"), tile(2, 0, "empty"), tile(2, 1, "empty")]
+        field = {"farming_skill": 7, "seeds_on_hand": 3, "dug_up_plants": {"strange": 1}}
+        with patch("petit_mcp.catalogue.fetch", side_effect=reference):
+            _, confirmed = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "field": {
+                **field, "tiles": fixed + [tile(0, 1, "empty")],
+            }})
+            _, uncertain = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "field": {
+                **field, "tiles": fixed + [tile(0, 1, "unknown")],
+            }})
+        option = confirmed["replanting_option"]
+        self.assertEqual(option["place_whole_plants"], [{"grade": "strange", "from": "dug_up", "to": [1, 1]}])
+        self.assertEqual(option["candidate_sow_tiles"], [[0, 0], [0, 1], [2, 0], [2, 1]])
+        self.assertEqual(len(option["shared_squares"]), 2)
+        self.assertEqual(confirmed["protect_ripe_parents"]["plump"], [[1, 0]])
+        self.assertEqual(confirmed["seed_budget"], {"candidate_spaces": 4, "covered_by_reported_seeds": 3})
+        self.assertEqual(uncertain["replanting_option"]["candidate_sow_tiles"], [[2, 0], [2, 1]])
+        self.assertEqual(len(uncertain["replanting_option"]["shared_squares"]), 1)
+
     async def test_sparse_and_mixed_crop_reports_keep_unseen_tiles_unknown(self):
         field = crop_breeding.FieldReport(source="screenshot", tiles=[
             tile(0, 0, "ripe", "Wheat", "plump"), tile(0, 1, "ripe", "Wheat", "strange"), tile(1, 0, "empty"),
