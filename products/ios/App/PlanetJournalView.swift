@@ -2687,7 +2687,7 @@ private struct PlanetTimeline: View {
                                 ForEach(roster.names, id: \.self) { name in
                                     NavigationLink(roster.label(for: name)) {
                                         NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
-                                                          sample: sample, initialName: name)
+                                                          sample: sample, initialName: name, rosterCard: card)
                                     }
                                 }
                                 if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
@@ -2727,7 +2727,8 @@ private struct PlanetTimeline: View {
                     MemoGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
                 NavigationLink("Neighbor gift guide") {
-                    NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                    NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample,
+                                      rosterCard: cards.first { $0.roster != nil })
                 }
                 NavigationLink("Game guides") {
                     GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
@@ -3060,6 +3061,11 @@ struct NeighborRoundView: View {
                                 NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name)
                             }
                         } else { Text(round.advice) }
+                        if !sample {
+                            NavigationLink("Plan gifts for the whole round") {
+                                NeighborGiftRoundView(journal: journal, scope: scope, rosterCard: card)
+                            }
+                        }
                     } footer: { Text("\(card.source) · \(card.observedAt.formatted()). Today follows your device calendar.") }
                     if let first = gifts.first {
                         Section {
@@ -3617,9 +3623,9 @@ struct JournalAnswerLinks: View {
             }
         }
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
-                                   "record_neighbor_gift_count"]) {
+                                   "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift"]) {
             NavigationLink("Open Neighbor gift guide") {
-                NeighborGuideView(journal: goals, scope: scope, sample: sample)
+                NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil })
             }
         }
         if used.contains("plan_luca_arbor") {

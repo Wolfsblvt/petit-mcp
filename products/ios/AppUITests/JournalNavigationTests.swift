@@ -6074,6 +6074,16 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         XCTAssertTrue(app.buttons["gift-choice"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.buttons["Save gift visit"].isEnabled, app.debugDescription)
+        openJournalRow("Record a gift I gave", in: app)
+        let gift = app.textFields["Gift I gave"]
+        XCTAssertTrue(gift.waitForExistence(timeout: 8), app.debugDescription)
+        gift.tap()
+        gift.typeText("Wheat")
+        changeSwitch(app.switches["I only know the date"], to: "1")
+        app.buttons["Save gift report"].tap()
+        let report = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Wheat")).matching(NSPredicate(format: "label CONTAINS %@", "time unknown")).firstMatch
+        XCTAssertTrue(report.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["Save gift visit"].isEnabled, app.debugDescription)
     }
 
     func testPackASampleGiftAndCountAnAlternativeForTheNextStop() {

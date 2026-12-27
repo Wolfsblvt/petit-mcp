@@ -30,6 +30,10 @@ public enum SproutVoice {
             ("record_cooking_report", "When the player asks to remember dated Chef XP or dish counters, use record_cooking_report. Keep learned recipe marks separate. Never invent the capture time or game day."),
             ("plan_crop_breeding", "For a field layout or a request to protect rare breeding parents, use plan_crop_breeding with reported positions and grades. Ask about unclear tiles and distinguish whole plants from produce."),
             ("plan_before_reset", "For what to do before the game resets, use plan_before_reset. Use saved Footprints and market observations when available. Ask about an unknown game clock or unchecked tasks instead of assuming they are current."),
+            ("plan_neighbor_gift_round", "For gifts across the current roster or Gifts for Neighbors tasks, use plan_neighbor_gift_round with the confirmed round start if known. State stale or missing counts and any failed Card refresh before recommending an allocation. Offer a substitute as a swap for one stop."),
+            ("plan_neighbor_gift_from_journal", "For a gift for one Neighbor, resolve their public slug with lookup_neighbor_gifts and use plan_neighbor_gift_from_journal."),
+            ("record_neighbor_gift", "Use record_neighbor_gift only when the player asks you to remember a gift they gave. Use date-only precision when they only know the local day, and clarify the time zone if needed. Use list_neighbor_gifts for recall. A visit alone does not establish a gift."),
+            ("get_neighbor_wardrobe_guide", "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing."),
         ]
         return guidance.filter { catalogue.contains($0.0) }.map(\.1).joined(separator: "\n")
     }

@@ -116,8 +116,9 @@ final class NeighborGiftRoundTests: XCTestCase {
                                           timing: .day(date: "2026-03-08", timeZone: "UTC")), in: scope)
         _ = try await journal.setVisited(true, name: "Brook", in: scope)
         let recipes = RecipeGuide(session: transport)
+        let neighbors = NeighborGuide(session: transport)
         let opened = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal,
-                                                       recipes: recipes, neighbors: NeighborGuide(session: transport))
+                                                       recipes: recipes, neighbors: neighbors)
         let tools = try await opened.catalogue()
         let report = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
             #"{"gifted_since":"2026-03-08T08:00:00Z","keep_in_bag":{"material.1":1,"material.3":1},"lowest_favor_first":true}"#)
@@ -134,6 +135,14 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(report.contains("Cook\nCook 1 × Oat Broth"), report)
         XCTAssertTrue(report.contains("Late\nNo gift confirmed"), report)
         XCTAssertFalse(report.contains("2 × Shared Button"), report)
+        let cutoff = try XCTUnwrap(PlanetReading.instant("2026-03-08T08:00:00Z"))
+        let native = try await neighbors.planGiftRound(card: card, in: journal.read(scope), recipes: recipes, since: cutoff,
+                                                       lowestFavorFirst: true, keeping: ["material.1": 1, "material.3": 1])
+        XCTAssertEqual(native.text, report)
+        XCTAssertTrue(native.summary.contains { $0.contains("Some bag counts predate this round") })
+        XCTAssertEqual(native.stops.first?.visit?.neighbor.slug, "brook")
+        XCTAssertEqual(native.stops.first?.suggestedGiftName, "Shared Button")
+        XCTAssertEqual(native.alreadyReported.count, 2)
         let explicit = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early","Cook"]}"#)
         XCTAssertTrue(explicit.contains("Early\nNo individual favorites listed"), explicit)
         XCTAssertTrue(explicit.contains("Cook\nCook 1 × Oat Broth"), explicit)
@@ -150,6 +159,13 @@ final class NeighborGiftRoundTests: XCTestCase {
         let held = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Cook"]}"#)
         XCTAssertTrue(held.contains("Held outside this round: 2 × material.3"), held)
         XCTAssertTrue(held.contains("Cook\nNo gift confirmed"), held)
+        try await journal.recordGift(.init(name: "Apiary", gift: "Pocket Bell", timing: .instant(cutoff.addingTimeInterval(60))), in: scope)
+        let updated = try await journal.read(scope)
+        let replanned = try await neighbors.planGiftRound(card: card, in: updated, recipes: recipes, since: cutoff)
+        XCTAssertFalse(replanned.stops.contains { $0.name == "Apiary" })
+        XCTAssertTrue(replanned.alreadyReported.contains { $0.contains("Apiary · Gift already reported") })
+        XCTAssertEqual(updated.visits.map(\.name), ["Brook"])
+        XCTAssertEqual(updated.ingredientBag.map(\.quantity).sorted(), [1, 2, 3, 4])
         await opened.close()
     }
 

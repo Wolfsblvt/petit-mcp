@@ -118,12 +118,6 @@ struct CookingPlanView: View {
         }
     }
 
-    private struct Reserve: Identifiable {
-        let id: String
-        let name: String
-        var amount = "1"
-    }
-
     private enum Query: Equatable {
         case progress(target: Int, day: String?, reserve: [String: Int])
         case quest(clue: String, memo: String?, ingredient: String?, reward: Int?, reserve: [String: Int])
@@ -163,8 +157,7 @@ struct CookingPlanView: View {
     @State private var memo = ""
     @State private var ingredient = ""
     @State private var reward = ""
-    @State private var countedItems: [Reserve] = []
-    @State private var reserves: [Reserve] = []
+    @State private var reserves: [PantryReserve] = []
     @State private var request: Check?
     @State private var result: Result?
     @State private var problem: String?
@@ -176,11 +169,7 @@ struct CookingPlanView: View {
     }
 
     private var query: Query? {
-        var counts: [String: Int] = [:]
-        for reserve in reserves {
-            guard let amount = Int(reserve.amount), amount > 0 else { return nil }
-            counts[reserve.id] = amount
-        }
+        guard let counts = PantryReserve.quantities(reserves) else { return nil }
         switch mode {
         case .progress:
             let day = Self.label(gameDay)
@@ -203,7 +192,7 @@ struct CookingPlanView: View {
                 case .progress: chefOptions
                 case .quest: questOptions
                 }
-                reserveOptions
+                PantryReserveOptions(journal: journal, scope: scope, reserves: $reserves)
             }
             .disabled(request != nil)
             if request != nil {
@@ -232,7 +221,7 @@ struct CookingPlanView: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
         .task(id: request?.id) { await runCheck() }
-        .task { await loadSavedChoices() }
+        .task { await loadSavedDays() }
     }
 
     private var chefOptions: some View {
@@ -267,48 +256,11 @@ struct CookingPlanView: View {
         }
     }
 
-    private var reserveOptions: some View {
-        Section("Set ingredients aside") {
-            ForEach($reserves) { $reserve in
-                LabeledContent(reserve.name) {
-                    TextField("Quantity to keep", text: $reserve.amount)
-                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                }
-            }.onDelete { reserves.remove(atOffsets: $0) }
-            if !countedItems.isEmpty {
-                Menu("Choose from counted items") {
-                    ForEach(countedItems) { item in
-                        Button(item.name + " · " + item.id) { addReserve(id: item.id, name: item.name) }
-                            .disabled(reserves.contains { $0.id == item.id })
-                    }
-                }
-            }
-            NavigationLink("Find an ingredient in the catalogue") {
-                BackpackItemPicker { item in addReserve(id: item.id, name: item.name) }
-            }
-            if reserves.contains(where: { (Int($0.amount) ?? 0) <= 0 }) {
-                Text("Use a positive whole number for each ingredient you’re keeping.").foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func addReserve(id: String, name: String) {
-        guard RecipeGuide.isGatheringItemID(id), !reserves.contains(where: { $0.id == id }) else { return }
-        reserves.append(Reserve(id: id, name: name))
-    }
-
-    private func loadSavedChoices() async {
-        guard let plan = try? await journal.read(scope), !Task.isCancelled else { return }
-        var known = Set<String>()
-        let ingredients = plan.recordedIngredients.map { Reserve(id: $0.itemID, name: $0.label) }
-        let crops = plan.cropBag.compactMap { stack in stack.catalogueItemID.map { Reserve(id: $0, name: stack.label) } }
-        countedItems = (ingredients + crops).filter { RecipeGuide.isGatheringItemID($0.id) && known.insert($0.id).inserted }
-            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
-        if mode == .progress {
-            var seen = Set<String>()
-            savedDays = plan.cookingReports.sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
-                .compactMap(\.gameDay).filter { seen.insert($0).inserted }
-        }
+    private func loadSavedDays() async {
+        guard mode == .progress, let plan = try? await journal.read(scope), !Task.isCancelled else { return }
+        var seen = Set<String>()
+        savedDays = plan.cookingReports.sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
+            .compactMap(\.gameDay).filter { seen.insert($0).inserted }
     }
 
     private func start(_ query: Query, offset: Int = 0) {
@@ -333,6 +285,71 @@ struct CookingPlanView: View {
     private static func label(_ text: String) -> String? {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return clean.isEmpty ? nil : clean
+    }
+}
+
+/// A temporary keep quantity for one exact catalogue item.
+struct PantryReserve: Identifiable {
+    let id: String
+    let name: String
+    var amount = "1"
+
+    static func quantities(_ reserves: [Self]) -> [String: Int]? {
+        var counts: [String: Int] = [:]
+        for reserve in reserves {
+            guard let amount = Int(reserve.amount), amount > 0 else { return nil }
+            counts[reserve.id] = amount
+        }
+        return counts
+    }
+}
+
+/// Pick reserved items from the saved bag or the public catalogue without changing either.
+struct PantryReserveOptions: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @Binding var reserves: [PantryReserve]
+    @State private var countedItems: [PantryReserve] = []
+
+    var body: some View {
+        Section("Set items aside") {
+            ForEach($reserves) { $reserve in
+                LabeledContent(reserve.name) {
+                    TextField("Quantity to keep", text: $reserve.amount)
+                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        .accessibilityLabel("Quantity of \(reserve.name) to keep")
+                }
+            }.onDelete { reserves.remove(atOffsets: $0) }
+            if !countedItems.isEmpty {
+                Menu("Choose from counted items") {
+                    ForEach(countedItems) { item in
+                        Button(item.name + " · " + item.id) { add(id: item.id, name: item.name) }
+                            .disabled(reserves.contains { $0.id == item.id })
+                    }
+                }
+            }
+            NavigationLink("Find an item in the catalogue") {
+                BackpackItemPicker { item in add(id: item.id, name: item.name) }
+            }
+            if PantryReserve.quantities(reserves) == nil {
+                Text("Use a positive whole number for each item you’re keeping.").foregroundStyle(.secondary)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func add(id: String, name: String) {
+        guard RecipeGuide.isGatheringItemID(id), !reserves.contains(where: { $0.id == id }) else { return }
+        reserves.append(PantryReserve(id: id, name: name))
+    }
+
+    private func load() async {
+        guard let plan = try? await journal.read(scope), !Task.isCancelled else { return }
+        var known = Set<String>()
+        let ingredients = plan.recordedIngredients.map { PantryReserve(id: $0.itemID, name: $0.label) }
+        let crops = plan.cropBag.compactMap { stack in stack.catalogueItemID.map { PantryReserve(id: $0, name: stack.label) } }
+        countedItems = (ingredients + crops).filter { RecipeGuide.isGatheringItemID($0.id) && known.insert($0.id).inserted }
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 }
 
