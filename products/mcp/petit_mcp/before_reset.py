@@ -158,12 +158,17 @@ def snow_opportunity(report: SnowReport, clock: VisitClock) -> tuple[dict, str |
         return {**evidence, "status": "needs_current_report"}, "Check today's snow, builds and free spaces on your planet."
     built = report.built_this_game_day
     left = max(0, DAILY_SNOWMEN - built) if built is not None else None
+    # Open ground can be plentiful even when the planet has reached its placement limit.
+    placed = report.snowmen_placed
     free = report.free_placements
-    if free is None and report.snowmen_placed is not None and report.snowmen_placed <= PLACED_SNOWMEN:
-        free = PLACED_SNOWMEN - report.snowmen_placed
-    evidence.update(remaining_builds_today=left, free_placements=free,
-                    placement_basis="player_report" if report.free_placements is not None else
-                    "published_cap_and_player_count" if free is not None else "unknown")
+    basis = "player_report" if free is not None else "unknown"
+    if placed is not None:
+        capacity = PLACED_SNOWMEN - placed
+        if capacity < 0:
+            free, basis = None, "unknown"
+        elif free is None or capacity < free:
+            free, basis = capacity, "published_cap_and_player_count"
+    evidence.update(remaining_builds_today=left, free_placements=free, placement_basis=basis)
     if left == 0:
         return {**evidence, "status": "daily_limit_reached", "possible_pure_snowflakes": 0}, None
     if report.snow_on_ground is False:
@@ -173,6 +178,8 @@ def snow_opportunity(report: SnowReport, clock: VisitClock) -> tuple[dict, str |
     if left is None or report.snow_on_ground is None or (built == 0 and report.building_unlocked is None):
         return {**evidence, "status": "needs_conditions"}, "Check the snow, Mobai's unlock and how many snowmen you made today."
     if free is None:
+        if placed is not None and placed > PLACED_SNOWMEN:
+            return {**evidence, "status": "needs_placement_check"}, "Recount the snowmen on your planet. The guide lists a limit of eight at once."
         return {**evidence, "status": "needs_placement_check"}, "Check the open snowy space and how many snowmen you can place."
     possible = min(left, free)
     if not possible:
@@ -180,8 +187,9 @@ def snow_opportunity(report: SnowReport, clock: VisitClock) -> tuple[dict, str |
             "There are still builds available today. If you want another Pure Snowflake, make room only if you "
             "are willing to lose an old snowman. Cleaning up a snowman never restores a used build."
         )
+    label = "snowman" if possible == 1 else "snowmen"
     return {**evidence, "status": "possible", "possible_pure_snowflakes": possible}, (
-        f"Try building up to {possible} small snowmen for Pure Snowflakes. Check that the open ground is snowy."
+        f"Try building up to {possible} small {label} for Pure Snowflakes. Check that the open ground is snowy."
     )
 
 

@@ -136,6 +136,8 @@ To try it offline, open **Explore a sample planet → Memos and unlocks** and pl
 
 Open **Daily tasks → Plan before reset** or start from your **Saved checklist**. Choose the game server or enter the reset time shown in your game. You can add the snowman figures you know and set minimum crop counts to keep before considering a sale. The plan reads the selected planet’s saved checklist and bag, then puts the earliest deadlines first. At the same deadline, a confirmed action comes before a check, such as counting free snowman spaces. If a saved bid has expired, open **Home crop bids** to check the display and run the plan again.
 
+The [snowman guide](https://tooltip.gg/petit-planet/guides/snowman/) lists three builds per day and eight snowmen on the planet at once. If you have seven standing and two open snowy spots, there’s room for one more. Cleaning up an old snowman frees a place while today’s used builds stay spent.
+
 If you enter a reset time with an unknown server, the plan can still show your local reset deadline. Enter the date shown in game to see the featured crops and their published times. Choose a server to see which rotation is current and when it changes in your local time.
 
 An imported crop count can enter the sale estimate as soon as the public catalogue identifies its exact market grade. The estimate uses its original date and keeps supplies for selected recipes and gifts. Counts whose grade is unresolved get a check before pricing. They stay in your bag as recorded.

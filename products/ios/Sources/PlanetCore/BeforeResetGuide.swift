@@ -134,7 +134,13 @@ public struct BeforeResetGuide: Sendable {
             return ("Snowman report needs a current game-day check.", .init(step, by: reset, needsCheck: true))
         }
         let remaining = report.builtThisGameDay.map { max(0, 3 - $0) }
-        let free = report.freePlacements ?? report.snowmenPlaced.flatMap { $0 <= 8 ? 8 - $0 : nil }
+        let free: Int?
+        if let placed = report.snowmenPlaced {
+            let capacity = 8 - placed
+            free = capacity < 0 ? nil : min(capacity, report.freePlacements ?? capacity)
+        } else {
+            free = report.freePlacements
+        }
         let detail = "Snowman builds left today · \(remaining.map(String.init) ?? "unknown"). "
             + "Free placement space · \(free.map(String.init) ?? "unknown")."
         if remaining == 0 { return (detail + " Cleaning up a snowman does not restore a used build.", nil) }
@@ -147,6 +153,9 @@ public struct BeforeResetGuide: Sendable {
             return (detail, .init("Check the snow, Mobai’s unlock and builds already used today.", by: reset, needsCheck: true))
         }
         guard let free else {
+            if let placed = report.snowmenPlaced, placed > 8 {
+                return (detail, .init("Recount the snowmen on your planet. The guide lists a limit of eight at once.", by: reset, needsCheck: true))
+            }
             return (detail, .init("Check the open snowy space and available placements.", by: reset, needsCheck: true))
         }
         if free == 0 {

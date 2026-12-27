@@ -46,6 +46,35 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
 final class BeforeResetJournalTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
 
+    func testNativeBeforeResetLimitsSnowmenEvenWithOpenSnowyGround() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: shop,
+                                                       gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        func plan(_ placed: Int) async throws -> String {
+            try await tools.perform("plan_before_reset", argumentsJSON: #"""
+            {"clock":{"game_server":"europe"},"minutes":15,
+             "snow":{"snow_on_ground":true,"built_this_game_day":1,"snowmen_placed":\#(placed),"free_placements":2}}
+            """#)
+        }
+        let one = try await plan(7)
+        let full = try await plan(8)
+        let check = try await plan(9)
+        await local.close()
+
+        XCTAssertTrue(one.contains("Try building up to 1 small snowman"), one)
+        XCTAssertTrue(full.contains("Free placement space · 0"), full)
+        XCTAssertTrue(full.contains("only if you’re willing to lose an old snowman"), full)
+        XCTAssertFalse(full.contains("Try building"), full)
+        XCTAssertTrue(check.contains("Recount the snowmen on your planet"), check)
+        XCTAssertFalse(check.contains("Try building"), check)
+    }
+
     func testNativeBeforeResetRanksAConfirmedFootprintBeforeASnowCheckAtTheSameDeadline() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         let config = URLSessionConfiguration.ephemeral

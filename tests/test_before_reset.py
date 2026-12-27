@@ -201,6 +201,30 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({call.args[0] for call in public.await_args_list}, {"/datasets/calendar", "/datasets/daily-tasks"})
         self.assertTrue(all("fields" not in call.kwargs and "Potato" not in str(call) for call in public.await_args_list))
 
+    async def test_snowman_limit_caps_even_a_reported_open_space(self):
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference), patch(
+                "petit_mcp.before_reset.datetime", wraps=datetime) as clock:
+            clock.now.return_value = NOW
+            for placed, expected in [(7, 1), (8, 0)]:
+                _, plan = await server.mcp.call_tool("plan_before_reset", {
+                    "clock": {"game_server": "europe"}, "minutes": 15,
+                    "snow": {"snow_on_ground": True, "built_this_game_day": 1,
+                             "snowmen_placed": placed, "free_placements": 2}})
+                snow = plan["snowmen"]
+                self.assertEqual(snow["player_report"]["free_placements"], 2)
+                self.assertEqual(snow["remaining_builds_today"], 2)
+                self.assertEqual(snow["free_placements"], expected)
+                self.assertEqual(snow["possible_pure_snowflakes"], expected)
+                self.assertEqual(snow["status"], "possible" if expected else "placement_full")
+                self.assertEqual(plan["actions"][0]["deadline_local"], plan["reset"]["next_local"])
+                self.assertEqual("Try building" in plan["actions"][0]["action"], expected > 0)
+            _, check = await server.mcp.call_tool("plan_before_reset", {
+                "clock": {"game_server": "europe"},
+                "snow": {"snow_on_ground": True, "built_this_game_day": 1,
+                         "snowmen_placed": 9, "free_placements": 2}})
+            self.assertEqual(check["snowmen"]["status"], "needs_placement_check")
+            self.assertNotIn("possible_pure_snowflakes", check["snowmen"])
+
     def test_snowman_placement_never_restores_a_used_build(self):
         clock = before_reset.VisitClock.from_report(before_reset.ClockReport(game_server="europe"), NOW)
         snow = before_reset.SnowReport(snow_on_ground=True, built_this_game_day=3, snowmen_placed=2)
