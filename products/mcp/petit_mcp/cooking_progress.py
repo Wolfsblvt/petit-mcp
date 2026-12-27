@@ -587,7 +587,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                   candidate_detail=f"Ingredient lines cover the first {DETAILED_DISHES} dishes. Check another dish's slots with plan_recipe_from_journal.",
                   rotations={"proficiency_first": _rotation(proficiency_first, counts),
                              "discovery_first": _rotation(discovery_first, counts)},
-                  later_reset=[{"recipe_id": row["recipe_id"], "name": row["name"]} for row in ranked
+                  later_reset=[{"recipe_id": row["recipe_id"], "name": row["name"],
+                                "wait": "Reported at its daily cap. Cook it after the reset that follows that report."} for row in ranked
                                if row["when"] == "later_reset"],
                   **({"cookware_unlock": unlocks} if unlocks else {}),
                   future_discoveries=future, recount_after_gifts=recount,

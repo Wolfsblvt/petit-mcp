@@ -93,7 +93,17 @@ class VisitClock:
         return {"game_server": report.game_server, "basis": self.reset_basis, "reference": RESET_GUIDE,
                 "reference_checked_on": REFERENCE_CHECKED_ON, "next_local": self.local(self.reset),
                 "game_day_started_local": self.local(self.day_start), "reported_next_reset_at": report.next_reset_at,
-                "reported_reset_used": self.reset_basis == "player_report" if report.next_reset_at else None}
+                "reported_reset_used": self.reset_basis == "player_report" if report.next_reset_at else None,
+                "now_local": self.local(self.now), **({"in_words": words} if (words := self.game_day_in_words()) else {})}
+
+    def game_day_in_words(self) -> str | None:
+        """Say where the current moment falls, so an answer never guesses whether today's reset has passed."""
+        if self.reset is None:
+            return None
+        now, start, end = (instant.astimezone(self.local_zone) for instant in (self.now, self.day_start, self.reset))
+        hours, minutes = divmod(int((self.reset - self.now).total_seconds()) // 60, 60)
+        return (f"It is {now:%a %d %b %H:%M} ({self.local_zone.key}). This game day began {start:%a %d %b %H:%M} and the next reset is "
+                f"{end:%a %d %b %H:%M}, in {hours} h {minutes} min. Gifts, cooks and daily caps reported since it began still count for today.")
 
 
 def gift_round_timing(report: ClockReport | None, gifted_since: datetime | None,
