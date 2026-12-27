@@ -2571,7 +2571,9 @@ def show_birthday_week(week: dict) -> None:
         print(plain(week.get("action") or "Couldn’t check this week. Check your resident list and try again."))
         return
     print(f"Seven days from {week['starting']} | Roster observed {observation_time(week['roster_observed_at'])}")
-    print("Preview only. Uses the full bag. Your current round, cooking and sale plans stay the same.")
+    if future := week.get("future_counts"):
+        print(future_count_warning(future))
+    print("Preview only. Uses the bag as of now. Your current round, cooking and sale plans stay the same.")
     hints = gift_hints(week["suggestions"])
     for stop in week["suggestions"]:
         print(f"   {stop['birthday_on']} | {plain(stop['name'])} | {hints[stop['name']]}")

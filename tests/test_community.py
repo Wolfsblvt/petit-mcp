@@ -1826,7 +1826,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.http.headers["Authorization"] = "Bearer " + authenticated
             async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
                 async with ClientSession(read, write) as session:
-                    await session.initialize()
+                    initialized = await session.initialize()
+                    self.assertIn("future_counts", initialized.instructions)
                     workspace = (await answer(session, "get_workspace"))["workspace_id"]
                     await answer(session, "share_neighbor_roster", {"expected_workspace": workspace, "roster": {
                         "role": role, "observed_at": fixture.stamp, "names": fixture.names}})
@@ -1858,6 +1859,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(waiting["recorded_harvest"]["future_counts"], preview["future_counts"])
                         self.assertEqual(waiting["recorded_harvest"]["status"], "check_recipe_before_sale")
                         self.assertNotIn("sale", waiting["recorded_harvest"])
+                        single = await answer(session, "plan_neighbor_gift_from_journal", {**role, "slug": "aster"})
+                        week = await answer(session, "plan_resident_birthdays", {**role, "starting": "2026-03-01"})
+                        sale = await answer(session, "plan_recorded_harvest_sale", {**role, "label": "orchard", "home_only": True})
+                        for result in (single, week, sale):
+                            self.assertEqual(result["future_counts"], preview["future_counts"])
+                        self.assertIsNone(single["suggestion"])
+                        self.assertEqual(week["packing_list"], [])
+                        self.assertEqual(sale["stacks"], [])
+                        self.assertNotIn("sale", sale)
 
         round_plan = plan["neighbor_round"]
         sale = plan["recorded_harvest"]

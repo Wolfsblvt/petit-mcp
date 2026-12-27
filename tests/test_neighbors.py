@@ -85,6 +85,8 @@ class CookedGiftBudgetCatalogue:
                      for index, (name, gift) in enumerate(zip(self.names, (self.stalk, self.soup, self.pie)), 1)]
         if path == "/neighbor":
             data = residents
+        elif path == "/neighbor/aster":
+            data = residents[0]
         elif path == "/entities":
             data = [item for item in (self.stalk, self.soup, self.pie) if item["id"] in params["ids"].split(",")]
         elif path == "/datasets/crop-grades":
@@ -95,7 +97,7 @@ class CookedGiftBudgetCatalogue:
                 "options": [{"fits": [self.stalk]}]}]}}
         else:
             raise AssertionError(path)
-        return {"status": "ok", "source": "fixture", "data": data}
+        return {"status": "ok", "source": "fixture", "observed_at": self.stamp, "data": data}
 
     @property
     def learned(self):
@@ -686,7 +688,18 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sale["sale"]["home"]["total_proceeds"], 10)
             self.assertEqual(recipe["recorded_harvest"]["status"], "check_recipe_before_sale")
 
+            _, single = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**fixture.role, "slug": "aster"})
+            direct_sale = await server.plan_recorded_harvest_sale(**fixture.role, home_only=True)
+            self.assertIsNone(single["suggestion"])
+            self.assertEqual(direct_sale["sale"]["home"]["total_proceeds"], 10)
+            self.assertEqual(single["future_counts"], preview["future_counts"])
+            self.assertEqual(direct_sale["future_counts"], preview["future_counts"])
+            self.assertEqual(direct_sale["stacks"], sale["stacks"])
+
             planner_time.now.return_value = future
+            _, single = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**fixture.role, "slug": "aster"})
+            self.assertEqual(single["suggestion"]["id"], "crop.8")
+            self.assertNotIn("future_counts", single)
             _, usable = await server.mcp.call_tool("what_should_i_do_next", request)
             self.assertEqual(usable["neighbor_round"]["packing_list"][0]["id"], "crop.8")
             self.assertEqual(usable["neighbor_round"]["cooking_ingredients_reserved"], {"crop.8": 2})
@@ -875,6 +888,10 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             early = await server.what_should_i_do_next(birthdays_on=day)
             self.assertEqual(early["birthday_plan"]["future_counts"][0]["item_id"], "item.1")
             self.assertEqual(early["birthday_plan"]["packing_list"], [])
+            week = await server.plan_resident_birthdays("42", "one", day)
+            self.assertEqual(week["future_counts"], early["birthday_plan"]["future_counts"])
+            self.assertEqual(week["packing_list"], [])
+            self.assertEqual(week["suggestions"][0]["name"], "Willow")
             planner_time.now.return_value = datetime.fromisoformat(stamp)
             session = await server.what_should_i_do_next(birthdays_on=day)
             first = session["recommendations"][0]

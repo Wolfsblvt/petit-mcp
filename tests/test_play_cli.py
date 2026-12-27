@@ -1539,6 +1539,14 @@ class TerminalPlan(unittest.TestCase):
             output = self.run_plan("--interactive")
         preview, first, second = output.split("Gift preview |")
         self.assertIn("2026-03-01 | Vale | 1 x Pear (loved)", preview)
+        with patch("builtins.input", side_effect=["birthdays week 2026-03-01", ""]), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}), patch(
+                "petit_mcp.catalogue.describe_items", return_value={"item.1": {"id": "item.1", "name": "Pear"}}), patch(
+                "petit_mcp.server.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = datetime.fromisoformat("2026-03-01T09:59:00Z")
+            early = self.run_plan("--interactive")
+        self.assertIn("Check these counts dated after the plan before packing: item.1", early)
+        self.assertNotIn("1 x Pear (loved)", early)
         self.assertIn("2026-03-02 | Cove | The counted favorites are set aside", preview)
         self.assertIn("1. Vale (birthday)\n      1 x Pear (loved)", first)
         self.assertIn("2. Cove\n      The counted favorites are set aside", first)

@@ -1367,6 +1367,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Resolve the shared planet with list_planets and the dated roster with list_shared_neighbor_rosters. "
                       "For personal gifts use plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking. "
                       "Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
+                      "For gifts, birthdays and sales, flag future_counts before suggesting what to pack or sell. Ask the player to check those observation times. "
                       "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
                       "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
                       "For today's gift round pass the confirmed game server or reported reset in clock. "
@@ -1695,9 +1696,13 @@ def application(settings: CommunitySettings, keys=None):
         roster = await journal.roster(player, uid, server)
         if roster["status"] != "observed":
             return {**roster, "action": "Share a roster for this planet to check birthdays."}
-        return await neighbors.birthdays(roster, await journal.ingredient_counts(player, uid, server), starting, days,
-                                         language, await journal.gift_reports(player, uid, server),
-                                         history=await journal.latest_neighbor_gifts(player, uid, server))
+        records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
+        result = await neighbors.birthdays(roster, records, starting, days, language,
+                                           await journal.gift_reports(player, uid, server),
+                                           history=await journal.latest_neighbor_gifts(player, uid, server))
+        if future_counts:
+            result["future_counts"] = future_counts
+        return result
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def record_recipe_book(entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
@@ -2003,9 +2008,11 @@ def application(settings: CommunitySettings, keys=None):
         Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.
         They never establish individual reactions or reserve gifts. Missing trait coverage remains unknown."""
         player = player_subject()
-        records = await journal.ingredient_counts(player, uid, server)
+        records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
         reports = await journal.gift_reports(player, uid, server)
         budget = await gift_budget(player, uid, server, language, records, reports, keep_in_bag, goal_ids)
+        if future_counts:
+            budget["future_counts"] = future_counts
         reserves = budget["reserved_counts"]
         role = {"uid": uid, "server": server}
         if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
@@ -2410,10 +2417,13 @@ def application(settings: CommunitySettings, keys=None):
         keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds.
         If the buyer comparison needs a refresh, use home_estimate for the current home bids only."""
         player = player_subject()
-        records = await journal.ingredient_counts(player, uid, server)
-        return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit,
-                               gift_times=await journal.gift_reports(player, uid, server), target_dough=target_dough,
-                               travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
+        records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
+        result = await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language,
+                                 limit, gift_times=await journal.gift_reports(player, uid, server), target_dough=target_dough,
+                                 travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
+        if future_counts:
+            result["future_counts"] = future_counts
+        return result
 
     async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *,
                         gift_times, gift_plan=None, target_dough=None, travel=SaleTravel()):

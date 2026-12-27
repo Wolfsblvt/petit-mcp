@@ -55,6 +55,7 @@ instructions = (
     "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
     "Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
+    "For gifts, birthdays and sales, flag future_counts before suggesting what to pack or sell. Ask the player to check those observation times. "
     "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
@@ -894,8 +895,11 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
     book = journal()
     roster = get_observed_neighbors(uid, server)
-    result = await neighbors.birthdays(roster, book.ingredient_counts(uid, server),
+    records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
+    result = await neighbors.birthdays(roster, records,
                                        starting, days, language, book.gift_reports(uid, server), history=book.latest_neighbor_gifts(uid, server))
+    if future_counts:
+        result["future_counts"] = future_counts
     return {**result, **_card_warnings(roster)}
 
 
@@ -924,8 +928,11 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     Category candidates from positive counts are clues to check, with separate sources, avoid hints and recounts.
     They never establish individual reactions or reserve gifts. Missing trait coverage remains unknown."""
     book = journal()
-    records, gift_times = book.ingredient_counts(uid, server), book.gift_reports(uid, server)
+    records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
+    gift_times = book.gift_reports(uid, server)
     budget = await _gift_budget(book, uid, server, language, records, gift_times, keep_in_bag, goal_ids)
+    if future_counts:
+        budget["future_counts"] = future_counts
     reserves = budget["reserved_counts"]
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
         return {**budget, "status": "goal_requirements_unavailable", "role": {"uid": uid, "server": server}}
@@ -1835,9 +1842,12 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     book = journal()
     shop = get_market_observation("shop")
     board = get_market_observation("crop_list")
-    result = await planet_bag_sale(book.ingredient_counts(**role), role, shop, board, keep, crafts_by_recipe,
+    records, future_counts = bag_counts_at(book.ingredient_counts(**role), datetime.now(UTC))
+    result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe,
                                    language, limit, gift_times=book.gift_reports(**role), target_dough=target_dough,
                                    travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
+    if future_counts:
+        result["future_counts"] = future_counts
     return with_market_warning(result, shop, board)
 
 

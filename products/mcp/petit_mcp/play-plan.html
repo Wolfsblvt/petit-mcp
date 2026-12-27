@@ -525,7 +525,8 @@
           return;
         }
         birthdayWeek.replaceChildren(element("h3", "Seven days from " + starting));
-        birthdayWeek.append(element("p", "Preview only · Uses the full bag. Your current round, cooking and sale plans stay the same.", "source"));
+        birthdayWeek.append(element("p", "Preview only · Uses the bag as of now. Your current round, cooking and sale plans stay the same.", "source"));
+        if (data.future_counts?.length) showRoundEvidence(data, birthdayWeek);
         if (data.suggestions.length) {
           const list = element("ol", "");
           for (const stop of data.suggestions) {

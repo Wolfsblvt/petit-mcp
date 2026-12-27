@@ -288,7 +288,10 @@
       byId("gift-neighbor").textContent = "Gifts for " + (report.neighbor?.name || args.slug);
       byId("gift-birthday").textContent = report.birthday?.month && report.birthday?.day ? `Birthday ${report.birthday.day}/${report.birthday.month}` : "";
       byId("gift-answer").textContent = "From your recorded bag and recipes";
-      byId("gift-date").textContent = "Check current quantities and cookware before gifting.";
+      const future = report.future_counts ?? [];
+      byId("gift-date").textContent = future.length
+        ? "Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + "."
+        : "Check current quantities and cookware before gifting.";
       const list = byId("gift-list");
       list.replaceChildren();
       for (const gift of [...(report.recorded_choices ?? []), ...(report.check_bag_for ?? []), ...(report.recorded_zero ?? [])]) {

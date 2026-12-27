@@ -1,7 +1,7 @@
 """Exercise the companion cards in an isolated browser with real local MCP resources."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -1584,10 +1584,17 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         request = await page.evaluate("requests[9]")
                         assert request["params"] == {"name": "plan_resident_birthdays", "arguments": {
                             "uid": "42", "server": "sample", "starting": "2026-12-31", "days": 7, "language": "eng"}}
+                        saved = await sample.call_tool("record_bag_counts", {
+                            "uid": "42", "server": "sample", "counts": {"crop.2": 1},
+                            "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                        assert not saved.isError
                         week = await sample.call_tool(request["params"]["name"], request["params"]["arguments"])
                         await deliver(id=request["id"], result=week.model_dump(mode="json", by_alias=True))
                         preview = birthday.locator("#birthday-week")
                         await preview.get_by_text("Seven days from 2026-12-31").wait_for()
+                        assert "crop.2" in await preview.locator(".round-evidence").inner_text()
+                        assert await preview.locator(".round-evidence").evaluate(
+                            "el => el.offsetTop < el.parentNode.querySelector('ol').offsetTop")
                         rows = await preview.locator("li").all_text_contents()
                         assert rows[0].startswith("2026-12-31 · Cove") and rows[1].startswith("2027-01-01 · Dawn")
                         assert all("Bring one Wheat (loved)." in row for row in rows)
@@ -5823,6 +5830,14 @@ async def gift_browser_specimen(preview: Path | None = None):
                         assert await category.get_by_text("Unlock unknown", exact=False).count() >= 1
                         assert await category.get_by_text("When gifted · Joy · 50% chance", exact=True).count() >= 1
                         await page.set_viewport_size({"width": 390, "height": 844})
+                        await journal_call("record_bag_counts", {
+                            **fixture.role, "counts": {"forage.1": 2},
+                            "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})
+                        later = await journal_call("plan_neighbor_gift_from_journal", all_args)
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": later}})
+                        await frame.get_by_text("forage.1", exact=False).first.wait_for()
+                        assert "forage.1" in await frame.locator("#gift-date").inner_text()
+                        assert not await category.get_by_text("Covered by dated counts", exact=False).count()
                         assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                         assert not failures, failures
                 finally:
