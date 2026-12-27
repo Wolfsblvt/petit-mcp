@@ -88,7 +88,14 @@ extension RecipeGuide {
             lines.append("Recipe book: " + String(describing: PlayGoals.recipeKnowledge(recorded, legacy: legacy)))
             lines += saved.instructions.dropFirst()
             if let teacher = detail.neighborTeacher { lines.append("Recipe teacher: " + teacher) }
-            else if let source = detail.sourceType { lines.append("Listed recipe source: " + source) }
+            else if let source = detail.sourceText ?? detail.sourceType { lines.append("Listed recipe source: " + source) }
+            let teachers = listedDishes?.recipeBookDish(id: row.id)?.secretTeachers ?? []
+            if !teachers.isEmpty {
+                lines.append("Secret recipe teacher: " + teachers.joined(separator: ", ") + " · Miracle Parade cooking table")
+                if let teacher = detail.neighborTeacher, !teachers.contains(teacher) {
+                    lines.append("The card and cooking table name different teachers. Check the in-game event.")
+                }
+            }
             if let cookwareMemo = detail.cookwareMemo { lines.append("Cookware Memo: " + cookwareMemo) }
             if let check = CookingReadings.cookwareCheck(for: saved.station, in: cookware) {
                 lines.append(check + " The pantry and reward figures below are estimates for after that check.")

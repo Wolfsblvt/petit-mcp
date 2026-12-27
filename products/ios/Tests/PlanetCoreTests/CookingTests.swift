@@ -76,7 +76,14 @@ private final class QuestCookingCatalogueFixture: CookingCatalogueFixture, @unch
     override func startLoading() {
         switch request.url?.path {
         case "/v1/datasets/cooking":
-            reply(#"{"sections":[{"id":"dishes","rows":[{"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}},{"ref":"recipe.103","name":{"eng":"Dreamy Oat Broth"}}]}]}]}"#)
+            reply(#"""
+            {"sections":[
+              {"id":"dishes","rows":[{"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}},
+                {"ref":"recipe.103","name":{"eng":"Dreamy Oat Broth"}}]}]},
+              {"id":"secret-recipes","rows":[{"dish":[{"ref":"recipe.103","name":{"eng":"Alternate title"}}],
+                "neighbor":[{"ref":"neighbor.7","name":{"eng":"Vale"}}]}]}
+            ]}
+            """#)
         case "/v1/search-index":
             reply(#"""
             [{"id":"recipe.101","kind":"recipe","slug":"oat-broth","name":"Oat Broth"},
@@ -85,7 +92,7 @@ private final class QuestCookingCatalogueFixture: CookingCatalogueFixture, @unch
         case "/v1/recipe/dreamy-oat-broth":
             reply(#"""
             {"id":"recipe.103","slug":"dreamy-oat-broth","name":{"eng":"Dreamy Oat Broth"},
-             "dish":{"cookware":{"eng":"Cooking Pot"},"slots":[
+             "dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"obtained","text":{"eng":"Neighbor activity"}},"slots":[
                 {"label":{"eng":"Grain"},"qty":1,"grade":"stellar","options":[
                   {"fits":[{"id":"material.103","name":{"eng":"Golden Oats"},"sellPrice":10}]}]},
                 {"label":{"eng":"Milk"},"qty":1,"options":[
@@ -244,6 +251,9 @@ final class CookingTests: XCTestCase {
             XCTAssertTrue(first.hasPrefix("Dreamy Oat Broth [recipe.103]"), report)
             XCTAssertTrue(first.contains("possible name match"), report)
             XCTAssertTrue(report.contains("Ingredient clue matches: Grain · stellar grade"), report)
+            XCTAssertTrue(report.contains("Secret recipe teacher: Vale"), report)
+            XCTAssertTrue(report.contains("Neighbor activity"), report)
+            XCTAssertEqual(report.components(separatedBy: "Secret recipe teacher: Vale").count, 2)
             XCTAssertTrue(report.contains("Raw sell value stays unknown"), report)
         }
         XCTAssertEqual(graded, directGuide)

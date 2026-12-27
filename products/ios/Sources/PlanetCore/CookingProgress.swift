@@ -301,7 +301,10 @@ extension RecipeGuide {
             }
             if next == .today, packing.canLookUpStops { lines.append("  " + packing.nextAction) }
             if let teacher = detail.neighborTeacher { lines.append("  Recipe teacher: " + teacher) }
-            else if let source = detail.sourceType { lines.append("  Listed recipe source: " + source) }
+            else if let source = detail.sourceText ?? detail.sourceType { lines.append("  Listed recipe source: " + source) }
+            if !dish.secretTeachers.isEmpty {
+                lines.append("  Secret recipe teacher: " + dish.secretTeachers.joined(separator: ", ") + " · Check the Neighbor event in game.")
+            }
             if let memo = detail.cookwareMemo { lines.append("  Cookware Memo: " + memo) }
             if let tier = readings.tier(dish.id, thresholds: guide.tierThresholds) { lines.append("  Observed proficiency tier: \(tier)") }
             if let progress = readings.fact(false, { $0.dishes?[dish.id]?.proficiencyPercent }) { lines.append("  " + progress.line("Proficiency %")) }

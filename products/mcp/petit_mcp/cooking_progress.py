@@ -465,16 +465,22 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         # A slot clue can break a tie in name evidence, but it does not confirm the requested dish.
         results.sort(key=lambda row: (row["exact_name"], row["named_in_memo"],
                                       bool(row["recipe"].get("ingredient_clue_matches"))), reverse=True)
+    dishes = [row for row in results if row["recipe"].get("status") == "ok"]
+    table = teachers = None
+    if dishes:
+        table = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
+        by_id = recipes.secret_recipe_teachers(table.pop("data", {}), language)
+        for dish in dishes:
+            if listed := by_id.get(dish["recipe_id"]):
+                dish["listed_recipe_teachers"] = listed
+        # Older profiles may carry a title where the table has no link.
+        if any("listed_recipe_teachers" not in row for row in dishes):
+            teachers = await recipes._include_recipe_teachers(dishes, language)
     if results:
-        # The catalogue's named teacher labels are useful even when the dish source is just "Secret recipe".
-        dishes = [row for row in results if row["recipe"].get("status") == "ok"]
-        teachers = await recipes._include_recipe_teachers(dishes, language) if dishes else None
         for row in results:
             if row["exact_name"] or row["named_in_memo"]:
                 await gathering.include_recipe_stops(row["recipe"], language)
-    else:
-        teachers = None
     return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest, "matches": results,
             **({"future_counts": future_counts} if future_counts else {}),
-            "teacher_reference": teachers,
+            "teacher_reference": teachers, "cooking_teacher_reference": table,
             "total_candidates": len(choices), "coverage": "Confirm the exact quest objective and recipe card. A name match or guessed ingredient never records a learned recipe. A grade slot still needs in-game confirmation. Compare the order reward separately before spending reserved ingredients."}

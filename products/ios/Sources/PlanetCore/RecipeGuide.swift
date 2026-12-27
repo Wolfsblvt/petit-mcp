@@ -26,6 +26,7 @@ public actor RecipeGuide {
         public var station: String? { dish?.cookware?.eng ?? fact("Cooked in") }
         public var neighborTeacher: String? { dish?.neighborTeacher }
         var sourceType: String? { dish?.sourceType }
+        var sourceText: String? { dish?.sourceText }
         public var cookwareMemo: String? {
             // These Memos name an appliance explicitly. Recipe discovery levels are separate.
             switch station?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -57,6 +58,7 @@ public actor RecipeGuide {
             fileprivate let cookware: LocalText?
             private let source: Source?
             fileprivate var sourceType: String? { source?.type }
+            fileprivate var sourceText: String? { source?.text?.eng }
             fileprivate var neighborTeacher: String? {
                 guard source?.type == "neighbor" else { return nil }
                 return source?.neighbor?.name?.eng
@@ -64,6 +66,7 @@ public actor RecipeGuide {
 
             private struct Source: Decodable, Sendable {
                 let type: String?
+                let text: LocalText?
                 let neighbor: Neighbor?
                 struct Neighbor: Decodable, Sendable { let name: LocalText? }
             }

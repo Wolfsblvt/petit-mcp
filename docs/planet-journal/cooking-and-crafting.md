@@ -36,6 +36,8 @@ In Sprout chat, ask for more recipes after a Chef progress plan. When Sprout con
 
 In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue, ingredient grade or Dough reward you know. A grade such as Stellar can help order similar dishes. When you enter a name and a grade, the same ingredient slot must match both. Exact dish names and dishes named by the Memo keep their precedence. Sprout can use the same clues in chat. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
 
+The cooking table can name a teacher for an exact recipe even when the recipe card only mentions an activity. Check the Neighbor’s event and your own recipe book before cooking. A listed teacher gives you a place to look for the unlock.
+
 ## Save a recipe or a craft
 
 Already have a goal like “Reading corner by the pond”? Open it and tap **Choose a recipe**, search for the seat you want to make, then tap **Use this recipe** and **Save**. You can also ask chat to attach the recipe to that goal. Your title, notes, bookmark and estimate stay together. The same recipe on two goals counts as two crafts when you pack both.

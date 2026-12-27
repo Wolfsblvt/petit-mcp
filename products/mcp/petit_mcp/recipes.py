@@ -10,7 +10,7 @@ from pydantic import Field
 from . import catalogue, giftarium, recipe_book, reference_tables
 from .catalogue import localized
 from .collection import Name
-from .farming import rows
+from .farming import named, rows
 from .planning import is_open_goal
 from .ingredients import available_counts, bag_counts_at, largest_batch, plan_from_records
 from .visits import GiftReports
@@ -46,6 +46,22 @@ def _cookware_guidance(cookware) -> dict:
     }}
 
 
+def secret_recipe_teachers(table: dict, language: str) -> dict[str, list[dict]]:
+    """The cooking table links secret recipes to Neighbors by ID, including variants omitted from profiles."""
+    teachers = {}
+    for row in rows(table, "secret-recipes"):
+        for dish in named(row.get("dish"), language):
+            recipe_id = dish.get("ref")
+            if not isinstance(recipe_id, str) or not re.fullmatch(r"recipe\.[0-9]+", recipe_id):
+                continue
+            for neighbor in named(row.get("neighbor"), language):
+                neighbor_id = neighbor.get("ref")
+                if isinstance(neighbor_id, str) and neighbor_id.startswith("neighbor."):
+                    teachers.setdefault(recipe_id, {})[neighbor_id] = {
+                        "id": neighbor_id, "name": neighbor["name"], "kind": "neighbor", "source": "secret-recipes"}
+    return {key: list(entries.values()) for key, entries in teachers.items()}
+
+
 async def _include_recipe_teachers(locked: list[dict], language: str) -> dict:
     """Match public Secret Recipe labels without passing any player book contents to the catalogue."""
     guide = await catalogue.fetch("/neighbor", langs=language if language == "eng" else f"{language},eng")
@@ -73,7 +89,7 @@ async def _include_recipe_teachers(locked: list[dict], language: str) -> dict:
                 title = remainder.strip()
             teachers.setdefault(catalogue.name_key(title), {})[teacher["id"]] = teacher
     for row in locked:
-        if matches := teachers.get(catalogue.name_key(row["name"])):
+        if not row.get("listed_recipe_teachers") and (matches := teachers.get(catalogue.name_key(row["name"]))):
             row["listed_recipe_teachers"] = list(matches.values())
     return {**guide, "coverage": "Exact titles listed under a Neighbor’s Secret Recipe. Check their event in game for the unlock. "
                                 "An absent match leaves the source unknown."}
@@ -109,6 +125,8 @@ async def compare_book(marks: RecipeMarks, language: str, *, include_unlocks: bo
             locked[dish["recipe_id"]]["listed_cooking"] = {key: dish[key] for key in ("chef_level", "cookware", "category")}
             if unlock := dish.get("cookware_unlock"):
                 locked[dish["recipe_id"]]["cookware_unlock"] = unlock
+            if teachers := dish.get("listed_recipe_teachers"):
+                locked[dish["recipe_id"]]["listed_recipe_teachers"] = teachers
         result["cooking_reference"] = reference
         without_level = [row for row in locked.values() if row.get("listed_cooking", {}).get("chef_level") is None]
         if without_level:
@@ -209,6 +227,7 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
         return {**result, "status": "meal_effects_unavailable",
                 "action": "The catalogue did not supply meal effects. Try your effect again later or compare all dishes."}
     effects = _meal_effects_by_recipe(data, language, meal_effect, gifted_only=gifted_effects_only)
+    teachers = secret_recipe_teachers(data, language)
     links = None
     if ingredient_id is not None:
         cooking = await catalogue.cooking_uses(ingredient_id, language)
@@ -274,6 +293,7 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                             "journal_state": state, "unconfirmed_conditions": unknown,
                             **({"recipe_evidence": evidence} if isinstance(evidence, dict) and "recipe_book" in evidence else {}),
                             **({"meal_effects": effects[key]} if key in effects else {}),
+                            **({"listed_recipe_teachers": teachers[key]} if key in teachers else {}),
                             **_cookware_guidance(row.get("cookware"))})
     choices.sort(key=lambda c: ((recipe_priority or {}).get(c["recipe_id"], 0),
                                 bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted" and

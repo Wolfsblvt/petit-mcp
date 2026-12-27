@@ -103,11 +103,11 @@ private struct CookingTable: Decodable, Sendable {
         let title, requirement, unlocks, category: Text?
         let priceLow: Double?
         let cookware: Text?
-        let dish: [Reference]?
+        let dish, neighbor: [Reference]?
         let effect, gift, what, length: Text?
         let chance, giftChance: Double?
         enum CodingKeys: String, CodingKey {
-            case chef, level, from, title, requirement, unlocks, category, priceLow, cookware, dish, effect, gift, what, length, chance
+            case chef, level, from, title, requirement, unlocks, category, priceLow, cookware, dish, neighbor, effect, gift, what, length, chance
             case giftChance = "gift_chance"
         }
     }
@@ -146,6 +146,7 @@ public struct DishGuide: Sendable {
         var dishType: String? = nil
         var cookingCategory: String? = nil
         var listedMinSellPrice: Double? = nil
+        var secretTeachers: [String] = []
         public internal(set) var mealEffects: [MealEffect] = []
 
         public var conditions: String {
@@ -258,6 +259,20 @@ public struct DishGuide: Sendable {
 }
 
 private extension CookingTable {
+    /// Secret recipes are linked by public recipe ID, including variants omitted from Neighbor profiles.
+    var secretTeachers: [String: [String]] {
+        var result: [String: [String]] = [:]
+        for row in sections.first(where: { $0.id == "secret-recipes" })?.rows ?? [] {
+            let names = (row.neighbor ?? []).compactMap { $0.name?.eng ?? $0.ref }
+            for id in (row.dish ?? []).compactMap(\.ref) {
+                for name in names where result[id]?.contains(name) != true {
+                    result[id, default: []].append(name)
+                }
+            }
+        }
+        return result
+    }
+
     /// Index effects by the exact published recipe ID, independently of names and ingredient grades.
     var effectsByDish: [String: [DishGuide.MealEffect]] {
         var details: [String: Row] = [:]
@@ -322,6 +337,7 @@ extension RecipeGuide {
         let index = try await reader.read([Listing].self, path: "recipe", route: "recipe-list", params: [])
         let listings = Dictionary(grouping: index, by: \.id)
         let effects = table.effectsByDish
+        let teachers = table.secretTeachers
         var dishes: [DishGuide.Dish] = []
         for row in rows {
             for item in row.dish ?? [] {
@@ -333,7 +349,7 @@ extension RecipeGuide {
                                     level: row.chef.flatMap { $0 > 0 ? $0 : nil },
                                     cookware: station?.isEmpty == true ? nil : station, ingredients: link?.ingredients ?? [],
                                     dishType: link?.dishType, cookingCategory: row.category?.eng, listedMinSellPrice: row.priceLow,
-                                    mealEffects: effects[id] ?? []))
+                                    secretTeachers: teachers[id] ?? [], mealEffects: effects[id] ?? []))
             }
         }
         let milestones = (table.sections.first { $0.id == "chef-levels" }?.rows ?? []).compactMap { row -> CookingMilestone? in

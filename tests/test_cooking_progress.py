@@ -474,6 +474,39 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             export_player(root / "original", root / "readings.json", readings_only=True)
             self.assertNotIn("cooking_reports", json.loads((root / "readings.json").read_text(encoding="utf-8")))
 
+    async def test_quest_uses_the_cooking_table_teacher_for_the_exact_card(self):
+        async def with_teacher(path, **params):
+            result = await public_fixture(path, **params)
+            if path == "/datasets/cooking":
+                result["data"]["sections"].append({"id": "secret-recipes", "rows": [{
+                    "dish": [{"ref": "recipe.2", "name": {"eng": "Alternate title"}}],
+                    "neighbor": [{"ref": "neighbor.7", "name": {"eng": "Vale"}}]}]})
+            elif path == "/recipe/dish-2":
+                result["data"]["dish"]["source"] = {"type": "obtained", "text": {"eng": "Neighbor activity"}}
+            return result
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=with_teacher):
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 3}, "observed_at": STAMP})
+            await server.mcp.call_tool("record_cooking_report", {"report": {**ROLE, "report_id": "pot",
+                "observed_at": STAMP, "locked_cookware": ["Cooking Pot"]}})
+            await server.mcp.call_tool("record_recipe_book", {"entries": [{**ROLE, "recipe_id": "recipe.2",
+                "name": "Sample Tea", "mark": "locked", "observed_at": STAMP}]})
+            _, answer = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": "Sample Te", "ingredient_grade": "Normal",
+                "set_aside": {"forage.1": 1}, "order_reward_dough": 30})
+            tea = answer["matches"][0]
+            self.assertEqual(tea["recipe_id"], "recipe.2")
+            self.assertEqual(tea["listed_recipe_teachers"][0]["id"], "neighbor.7")
+            self.assertEqual(tea["listed_recipe_teachers"][0]["name"], "Vale")
+            self.assertEqual(tea["learned_evidence"]["state"], "locked")
+            self.assertIn("Unlock", tea["recipe"]["cookware_action"])
+            self.assertEqual(tea["recipe"]["order_reward_comparison"]["difference_before_other_costs"], 6)
+            self.assertTrue(all("listed_recipe_teachers" not in row for row in answer["matches"][1:]))
+            _, short = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": "Sample Tea", "set_aside": {"forage.1": 2}, "order_reward_dough": 30})
+            self.assertIsNone(short["matches"][0]["recipe"]["order_reward_comparison"]["listed_raw_sell_value"])
+
     async def test_quest_dish_exposes_card_and_allocated_price_disagreement(self):
         async def conflicting_catalogue(path, **params):
             result = await public_fixture(path, **params)
