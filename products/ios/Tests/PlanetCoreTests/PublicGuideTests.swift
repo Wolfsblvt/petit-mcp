@@ -102,6 +102,34 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testVoyageChecksAnchorPurchasesAndCarryingCapacity() async throws {
+        let reader = fixtureReader()
+        let guide = try await VoyageGuide.load(using: reader)
+        let first = try guide.plan(.init(voyageUnlocked: false, anchors: 0, plannedLandings: 5))
+        XCTAssertTrue(first.actions[0].contains("two free"))
+        XCTAssertEqual(first.shortage, 5)
+        let split = try guide.plan(.init(voyageUnlocked: true, anchors: 10, plannedLandings: 11))
+        XCTAssertTrue(split.actions[0].contains("another departure"))
+        let invalid = try guide.plan(.init(voyageUnlocked: true, anchors: 11))
+        XCTAssertNil(invalid.remaining)
+        XCTAssertNil(invalid.shortage)
+        XCTAssertTrue(invalid.actions[0].contains("Recount"))
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("plan_starsea_voyage", argumentsJSON: #"""
+        {"report":{"voyage_unlocked":true,"anchors":1,"planned_landings":5,"destination":"Moon Ore Islet",
+                   "dockable_islets":["Moon Ore Islet"],"companions":["Nim"]}}
+        """#)
+        await session.close()
+        XCTAssertTrue(answer.contains("4 more needed"), answer)
+        XCTAssertTrue(answer.contains("three per day"), answer)
+        XCTAssertTrue(answer.contains("more than one day"), answer)
+        XCTAssertTrue(answer.contains("fewer landings"), answer)
+        XCTAssertTrue(answer.contains("100") && answer.contains("200"), answer)
+        XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
+        XCTAssertFalse(answer.contains("Prepare to dock"), answer)
+    }
+
     func testRedeemCodeChecksExpireAtTheirPublishedOffsetAndKeepUncertainReports() async throws {
         let reader = fixtureReader()
         let guide = try await RedeemCodes.load(using: reader)

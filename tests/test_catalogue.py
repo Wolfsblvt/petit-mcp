@@ -44,6 +44,33 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(all(call.args in {("/datasets/islets",), ("/datasets/voyage-companions",)}
                                 and call.kwargs == {"langs": "eng"} for call in fetch.await_args_list))
 
+    async def test_voyage_anchor_shortfall_respects_the_shop_and_bag_limits(self):
+        from petit_mcp import server
+
+        async def voyage(anchors, landings, unlocked=True):
+            _, answer = await server.mcp.call_tool("plan_starsea_voyage", {"report": {
+                "anchors": anchors, "planned_landings": landings, "voyage_unlocked": unlocked}})
+            return answer
+
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+            short = await voyage(1, 5)
+            self.assertEqual(short["anchor_budget"]["shortfall"], 4)
+            self.assertIn("three per day", short["checks"][0]["action"])
+            self.assertIn("more than one day", short["checks"][0]["action"])
+            self.assertIn("fewer landings", short["checks"][0]["action"])
+            self.assertIn("100", short["checks"][0]["action"])
+            self.assertIn("200", short["checks"][0]["action"])
+            first = await voyage(0, 5, unlocked=False)
+            self.assertIn("two free", first["checks"][0]["action"])
+            self.assertEqual(first["anchor_budget"]["shortfall"], 5)
+            split = await voyage(10, 11)
+            self.assertIn("another departure", split["checks"][0]["action"])
+            invalid = await voyage(11, 1)
+            self.assertEqual(invalid["checks"][0]["status"], "check_anchors")
+            self.assertIsNone(invalid["anchor_budget"]["remaining_if_all_dock"])
+            self.assertIsNone(invalid["anchor_budget"]["shortfall"])
+            self.assertEqual(invalid["anchor_budget"]["reported"], 11)
+
     async def test_redeem_codes_compare_offsets_and_keep_uncertain_reports(self):
         from petit_mcp.redeem_codes import list_codes
         from petit_mcp.server import list_redeem_codes

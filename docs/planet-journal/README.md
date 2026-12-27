@@ -264,6 +264,8 @@ Open **Almanac → Redeem codes** to check Miracle Parade’s last reported veri
 
 Open **Almanac → Plan a Starsea voyage** to budget one Star Anchor per docking and check islets against your current chart. Enter a material, creature, Neighbor or islet name to find published leads. Name the islets you can dock at and the Neighbors you can select to get a plan based on your actual choices. Leave either list blank if you are unsure. If on-device picture chat is available, you can show Sprout your chart or departure screen and ask for the same plan. Published tiers describe islet variants. Confirm encounters and resources in game. Seasonal move-in has its own check under **Season of Snowfall**.
 
+Check the two free introductory anchors during Travel Preparations. Loomix Mart sells up to three per day, and your bag holds ten. Check today’s remaining stock before planning a longer trip. [Star Anchor prices and limits](https://allthings.how/petit-planet-star-anchors/)
+
 Open **Latest game announcements** to browse the official notice links indexed by Miracle Parade. Tap a title for the original notice. When available, a short community summary appears beside the link. Pull down to check for updates.
 
 Open **Gameplay reference tables** to browse the public tables for detailed progression, achievements, Neighbor requests, weather, Vignettes and other game facts. Choose a table and filter its rows by a name or keyword. Where a table has sections, choose one to narrow the results. The phone fetches the public table; your filter stays on-device. Sprout can use the same reference lookup.

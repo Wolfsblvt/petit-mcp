@@ -9,6 +9,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, St
 from . import catalogue, reference_tables, snowfall
 
 PREPARATION = "https://tooltip.gg/petit-planet/guides/starsea-travel/"
+ANCHOR_GUIDE = "https://allthings.how/petit-planet-star-anchors/"
+ANCHOR_CAPACITY = 10
 MAP = "https://miracleparade.com/starsea"
 SKILLS = catalogue.BASE + "/datasets/voyage-companions?langs=eng"
 SNOWFALL_ZONE = "season-of-snowfall-h84"
@@ -124,12 +126,20 @@ def _crew(data: dict, skill: str | None, names: list[str] | None) -> dict:
 def _departure(report: Report, shortfall: int | None, assessment: dict | None) -> list[dict]:
     checks = []
     if report.voyage_unlocked is False:
-        checks.append({"status": "unlock_voyage", "action": "Follow Travel Preparations with Elsasani and check the Starboat at the Planet Station."})
+        checks.append({"status": "unlock_voyage", "action": "Follow Travel Preparations with Elsasani and check the Starboat at the Planet Station. Check for the two free introductory anchors before buying any."})
     elif report.voyage_unlocked is None:
         checks.append({"status": "check_voyage_unlock", "action": "Open the Starboat with Elsasani and check whether you can depart."})
-    if shortfall:
+    if report.anchors is not None and report.anchors > ANCHOR_CAPACITY:
+        checks.append({"status": "check_anchors", "action": "Recount your Star Anchors. The guide lists a bag limit of ten."})
+    elif report.planned_landings > ANCHOR_CAPACITY:
+        checks.append({"status": "split_departures", "action": "A bag holds ten Star Anchors. Plan another departure for the remaining landings and check the shop before sailing again."})
+    elif shortfall:
         unit = "Star Anchor" if shortfall == 1 else "Star Anchors"
-        checks.append({"status": "get_anchors", "action": f"Find {shortfall} more {unit} at Loomix Mart or plan fewer landings."})
+        action = f"Find {shortfall} more {unit} or plan fewer landings. Check today’s remaining stock at Loomix Mart."
+        if shortfall > 3:
+            action += " If you’ve claimed the introductory anchors, this takes more than one day of purchases."
+        action += " The shop sells up to three per day. The first costs 100 Footprints and each of the next two costs 200."
+        checks.append({"status": "get_anchors", "action": action})
     elif shortfall is None:
         checks.append({"status": "check_anchors", "action": "Count your Star Anchors before setting out."})
     if assessment is None:
@@ -165,16 +175,18 @@ async def plan(report: Report, *, at: datetime | None = None) -> dict:
     target = targets[0] if targets else None
     assessment = target if report.destination or (target and target["access"] == "reported_dockable") else None
     anchors = report.anchors
-    shortfall = max(0, report.planned_landings - anchors) if anchors is not None else None
+    valid_count = anchors is not None and anchors <= ANCHOR_CAPACITY
+    shortfall = max(0, report.planned_landings - anchors) if valid_count else None
     return {"status": "ok", "player_report": report.model_dump(mode="json", exclude_none=True),
             "anchor_budget": {"needed": report.planned_landings, "reported": anchors, "shortfall": shortfall,
-                              "remaining_if_all_dock": max(0, anchors - report.planned_landings) if anchors is not None and not shortfall else None},
+                              "remaining_if_all_dock": anchors - report.planned_landings if valid_count and not shortfall else None},
             "checks": _departure(report, shortfall, assessment), "destination_matches": len(targets),
             "destinations": targets[:6], "crew_for": assessment["islet"] if assessment and report.skill is None else None,
             "crew": _crew(companions, report.skill or (SKILL_FOR_KIND.get(assessment["kind"]) if assessment else None),
                           report.companions),
             "reference": {"islets": islets["status"], "companions": companions["status"], "map": MAP,
-                          "skills": SKILLS, "voyage_preparation": PREPARATION, "snowfall_notice": snowfall.NOTICE},
+                          "skills": SKILLS, "voyage_preparation": PREPARATION, "anchor_guide": ANCHOR_GUIDE,
+                          "anchor_rules_checked_on": "2026-12-27", "snowfall_notice": snowfall.NOTICE},
             "coverage": "Allow one Star Anchor per docking, including a return to the same islet. Published tiers describe "
                         "islet variants, not drop or sighting odds. Destination and crew access depend on the reported chart and the game. "
                         "Seasonal Neighbor move-in has separate encounter and Bond requirements."}

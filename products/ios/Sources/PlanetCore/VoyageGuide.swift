@@ -3,6 +3,8 @@ import Foundation
 /// Check a reported departure against public islets and companion talents.
 public struct VoyageGuide: Sendable {
     public static let preparation = URL(string: "https://tooltip.gg/petit-planet/guides/starsea-travel/")!
+    public static let anchorGuide = URL(string: "https://allthings.how/petit-planet-star-anchors/")!
+    private static let anchorCapacity = 10
     public static let map = URL(string: "https://miracleparade.com/starsea")!
     public static let skillsSource = URL(string: "https://api.miracleparade.com/v1/datasets/voyage-companions?langs=eng")!
     private static let snowfallZone = "season-of-snowfall-h84"
@@ -108,7 +110,8 @@ public struct VoyageGuide: Sendable {
             let cost = needed == 1 ? "One Star Anchor for one docking" : "\(needed) Star Anchors for \(needed) dockings"
             guard let anchors else { return cost + " · Your count is unknown." }
             if let shortage, shortage > 0 { return cost + " · \(anchors) reported · \(shortage) more needed." }
-            return cost + " · \(anchors) reported · \(remaining ?? 0) left if you make every landing."
+            guard let remaining else { return cost + " · \(anchors) reported · Check this count." }
+            return cost + " · \(anchors) reported · \(remaining) left if you make every landing."
         }
     }
 
@@ -194,8 +197,9 @@ public struct VoyageGuide: Sendable {
         let target = query != nil || top?.access == .reportedDockable ? top : nil
         let skill = report.skill ?? target?.islet.kind.flatMap { Self.kindSkills[$0] }
         let (crew, unmatched) = crew(for: skill, reported: report.companions)
-        let shortage = report.anchors.map { max(0, needed - $0) }
-        let remaining = report.anchors.flatMap { $0 >= needed ? $0 - needed : nil }
+        let validCount = report.anchors.flatMap { $0 <= Self.anchorCapacity ? $0 : nil }
+        let shortage = validCount.map { max(0, needed - $0) }
+        let remaining = validCount.flatMap { $0 >= needed ? $0 - needed : nil }
         return Plan(checkedAt: now, observedAt: report.observedAt, anchors: report.anchors, shortage: shortage,
                     remaining: remaining, needed: needed, actions: actions(report, shortage: shortage, target: target),
                     destinations: destinations, skill: skill, crewFor: report.skill == nil ? target?.islet.name : nil,
@@ -216,13 +220,22 @@ public struct VoyageGuide: Sendable {
     private func actions(_ report: Report, shortage: Int?, target: Destination?) -> [String] {
         var lines: [String] = []
         if report.voyageUnlocked == false {
-            lines.append("Follow Travel Preparations with Elsasani and check the Starboat at the Planet Station.")
+            lines.append("Follow Travel Preparations with Elsasani and check the Starboat at the Planet Station. Check for the two free introductory anchors before buying any.")
         } else if report.voyageUnlocked == nil {
             lines.append("Open the Starboat with Elsasani and check whether you can depart.")
         }
-        if let shortage, shortage > 0 {
+        if let anchors = report.anchors, anchors > Self.anchorCapacity {
+            lines.append("Recount your Star Anchors. The guide lists a bag limit of ten.")
+        } else if (report.plannedLandings ?? 1) > Self.anchorCapacity {
+            lines.append("A bag holds ten Star Anchors. Plan another departure for the remaining landings and check the shop before sailing again.")
+        } else if let shortage, shortage > 0 {
             let unit = shortage == 1 ? "Star Anchor" : "Star Anchors"
-            lines.append("Find \(shortage) more \(unit) at Loomix Mart or plan fewer landings.")
+            var action = "Find \(shortage) more \(unit) or plan fewer landings. Check today’s remaining stock at Loomix Mart."
+            if shortage > 3 {
+                action += " If you’ve claimed the introductory anchors, this takes more than one day of purchases."
+            }
+            action += " The shop sells up to three per day. The first costs 100 Footprints and each of the next two costs 200."
+            lines.append(action)
         } else if shortage == nil {
             lines.append("Count your Star Anchors before setting out.")
         }

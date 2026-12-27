@@ -69,7 +69,8 @@ enum VoyageLookup {
         lines += [
             "Allow one Star Anchor per docking, including a return to the same islet. Published tiers describe islet variants. Confirm resources and encounters when you arrive.",
             "Seasonal move-in has separate encounter and Bond requirements. Use plan_snowfall_invitation for a named Snowfall Neighbor.",
-            VoyageGuide.preparation.absoluteString, VoyageGuide.map.absoluteString, VoyageGuide.skillsSource.absoluteString,
+            VoyageGuide.preparation.absoluteString, VoyageGuide.anchorGuide.absoluteString,
+            VoyageGuide.map.absoluteString, VoyageGuide.skillsSource.absoluteString,
             Snowfall.notice.absoluteString,
         ]
         return lines.joined(separator: "\n")
