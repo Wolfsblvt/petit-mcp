@@ -30,6 +30,7 @@ from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gath
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
+from .compact import CompactMCP
 from . import before_reset, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, recipe_book, saved_tasks, starting, transfer, traveling_recipes
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
@@ -110,7 +111,7 @@ class PlayerTokenVerifier:
                            expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"])
 
 
-class PlayerWorkspaceMCP(FastMCP):
+class PlayerWorkspaceMCP(CompactMCP):
     """Advertise tools the current player can use. Each handler enforces its own required grant."""
 
     async def list_tools(self) -> list[Tool]:

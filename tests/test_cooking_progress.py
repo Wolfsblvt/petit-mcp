@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -446,7 +446,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(server.dated_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
         expected = {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1},
                     "material.2": {"requested": 1, "counted": 0, "shortfall": 1},
-                    "material.3": {"requested": 2}}
+                    "material.3": {"requested": 2, "action": ANY}}
         self.assertEqual(rotation["reserve_checks"], expected)
         self.assertEqual(quest["reserve_checks"], expected)
         self.assertEqual(quest["matches"][0]["recipe"]["stock_comparison"]["reserve_checks"], {"forage.1": expected["forage.1"]})

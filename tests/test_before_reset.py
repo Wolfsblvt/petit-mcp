@@ -3,7 +3,7 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from petit_mcp import before_reset, daily_tasks, saved_tasks, server
 from petit_mcp.before_reset import ClockReport, VisitClock
@@ -130,8 +130,8 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Recount Rice before relying on the 6 set aside", short["actions"][0]["action"])
         self.assertEqual(short_bag["gift_reserve_checks"], {
             "crop.9": {"requested": 6, "counted": 5, "minimum_shortfall": 1},
-            "crop.10": {"requested": 2},
-            "forage.3": {"requested": 1},
+            "crop.10": {"requested": 2, "action": ANY},
+            "forage.3": {"requested": 1, "action": ANY},
         })
         self.assertEqual(short["harvest_bid"]["home"]["total_proceeds"], 20)
         self.assertIn("1 short", short["actions"][0]["action"])

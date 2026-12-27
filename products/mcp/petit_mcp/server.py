@@ -26,6 +26,7 @@ from .connection_status import (regular_collector_configured, connection_status,
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target,
                       visit_crafts)
+from .compact import CompactMCP
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region,
@@ -134,7 +135,7 @@ instructions = (
 )
 if sample_active.get():
     instructions = f"Tell the player this is practice. {SAMPLE_NOTICE} {instructions}"
-mcp = FastMCP("Petit Planet (sample)" if sample_active.get() else "Petit Planet", instructions=instructions)
+mcp = CompactMCP("Petit Planet (sample)" if sample_active.get() else "Petit Planet", instructions=instructions)
 GoalId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
 READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
