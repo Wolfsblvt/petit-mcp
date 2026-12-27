@@ -474,6 +474,11 @@ def gift_round_itinerary(uid: str, server: str, latest: list[dict], roster: dict
     """Keep the roster's scope and coverage with the stops selected for packing."""
     itinerary = visits.plan(latest, roster, candidates, since, limit, keep_order=keep_order,
                             lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    if candidates is not None:
+        levels = visits.favor_levels(roster)
+        for stop in itinerary["suggestions"]:
+            if (level := levels.get(stop["name"].casefold())) is not None:
+                stop["favor_level"] = level
     itinerary.update(gift_round_roster(roster, gifted_since or since))
     itinerary["role"] = {"uid": uid, "server": server}
     return itinerary
@@ -528,14 +533,8 @@ async def pack_round(itinerary: dict, records: list[dict], language: str, gift_t
                 for stop in answer["suggestions"]
             ]
         return answer
-    result = await pack_stops(answer, by_name, refs, records, language, gift_times,
-                              history=history, reserves=reserves, states=states, cookware=cookware)
-    if not sample.sample_active.get():
-        for stop in result["suggestions"]:
-            if "favor_level" in stop and (neighbor_id := stop.get("catalogue_neighbor", {}).get("id")):
-                stop["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, stop["favor_level"], language)
-                stop["next_bond"]["source_level"] = "Dated Planet Card favor level. Confirm current Bond and Memo in game."
-    return result
+    return await pack_stops(answer, by_name, refs, records, language, gift_times,
+                            history=history, reserves=reserves, states=states, cookware=cookware)
 
 
 async def neighbor_index(language: str) -> tuple[dict, dict, list]:
@@ -684,6 +683,7 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
         return birthday, route, moves
     cutoff = gifted_since or since
     route.update(gift_round_roster(roster, cutoff), **gift_round_stock(records, cutoff))
+    route["role"] = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
     if index is None:
         return birthday, route, moves
 
@@ -691,9 +691,11 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
     names = route["remaining"]
     if names and reference["status"] != "ok":
         raise GiftGuideUnavailable("Couldn’t check gifts. Retry before using the remaining bag for cooking or selling.")
-    # Build from displayed names only. A visit note never belongs in the play card.
+    # Carry the displayed roster evidence without exposing visit notes in the play card.
     uncertain = route.get("gift_timing_uncertain", {})
-    stops = [{"name": name, **({"gift_timing_uncertain": uncertain[name]} if name in uncertain else {})} for name in names]
+    levels = route.get("favor_levels", {})
+    stops = [{"name": name, **({"gift_timing_uncertain": uncertain[name]} if name in uncertain else {}),
+              **({"favor_level": levels[name]} if name in levels else {})} for name in names]
     packed = await pack_stops({"suggestions": stops}, by_name, refs, records, language, gift_times,
                               history=history, states=recipe_states, cookware=cookware) if stops else {}
     hints = []
@@ -709,7 +711,7 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["category_hints"] = stop["category_hints"]
         for field in ("gift_timing_uncertain", "gift_if_needed", "cooking_gift_if_needed", "category_candidates", "category_reference",
                       "catalogue_category_hints", "category_coverage", "unsupported_category_hints", "exact_avoid_items",
-                      "cookware_check"):
+                      "cookware_check", "favor_level", "next_bond"):
             if field in stop:
                 hint[field] = stop[field]
         hints.append(hint)
@@ -808,6 +810,10 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
     for stop, _ in options:
         stop.update(distinct_gift_options(stop["recorded_choices"]))
     if not sample.sample_active.get():
+        for stop in stops:
+            if "favor_level" in stop and (neighbor_id := stop.get("catalogue_neighbor", {}).get("id")):
+                stop["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, stop["favor_level"], language)
+                stop["next_bond"]["source_level"] = "Dated Planet Card favor level. Confirm current Bond and Memo in game."
         packed_quantities = {row["id"]: row["pack_quantity"] for row in packing}
         corpus = None
         for stop, _ in options:

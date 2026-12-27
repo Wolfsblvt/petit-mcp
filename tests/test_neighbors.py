@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from petit_mcp import neighbors, recipes, server
 from petit_mcp.journal import Journal
@@ -510,6 +510,41 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(visit["category_hints"]["checked"], "2026-12-16")
             self.assertIsNone(visit["suggestion"])
 
+    async def test_packed_play_plan_keeps_the_next_bond_memo_from_the_roster(self):
+        role = {"uid": "42", "server": "test"}
+        observed_at = "2026-03-01T10:00:00Z"
+        resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "fixture",
+                    "name": {"eng": "Fixture Neighbor"}, "lovedGifts": []}
+        memos = {"sections": [{"id": "bond-memos",
+                               "columns": [{"key": "neighbor", "type": "items"}, {"key": "level"}, {"key": "memo"}],
+                               "rows": [{"neighbor": [{"ref": "neighbor.1"}], "level": 3,
+                                         "memo": {"eng": "The Orchard Bell"}}]}]}
+        async def public_data(path, **_):
+            return {"status": "ok", "source": "fixture", "observed_at": observed_at,
+                    "data": {"/neighbor": [resident], "/datasets/bond-levels": memos}[path]}
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                patch.object(server, "get_market_observation", return_value={"status": "no_observation"}):
+            server.journal().remember({"role": role, "observed_at": observed_at, "source": "fixture",
+                "facts": {"neighbors": {"entries": [{"name": "Fixture Neighbor", "favor_level": 2}]}}})
+            _, play = await server.mcp.call_tool("what_should_i_do_next", {
+                **role, "gifted_since": observed_at, "pack_round_gifts": True,
+            })
+            _, standalone = await server.mcp.call_tool("plan_neighbor_gift_round", {
+                **role, "gifted_since": observed_at, "candidates": ["Fixture Neighbor"], "keep_order": True,
+            })
+        route = play["neighbor_round"]
+        stop, = route["gift_stops"]
+        self.assertIn("next_bond", stop)
+        self.assertEqual(route["role"], role)
+        self.assertEqual(stop["favor_level"], 2)
+        self.assertEqual(stop["next_bond"]["requirements"], ["The Orchard Bell"])
+        self.assertEqual(stop["next_bond"]["target_bond_level"], 3)
+        self.assertEqual(stop["next_bond"], standalone["suggestions"][0]["next_bond"])
+        self.assertEqual(datetime.fromisoformat(route["roster_observed_at"]), datetime.fromisoformat(observed_at))
+        self.assertEqual(route["packing_list"], [])
+
     def test_dated_favor_in_round_and_comparison_requires_two_known_levels(self):
         role = {"uid": "42", "server": "test"}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}):
@@ -638,7 +673,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             fetch.reset_mock()
             server.record_bag_counts(**role, counts={"crop.1": 1, "crop.2": 1})
             result = await server.what_should_i_do_next(**choices)
-            fetch.assert_awaited_once_with("/neighbor", langs="eng")
+            self.assertEqual(fetch.await_args_list, [call("/neighbor", langs="eng"),
+                                                    call("/datasets/bond-levels", langs="eng")])
             route, bag = result["neighbor_round"], result["recorded_harvest"]
             self.assertEqual(route["remaining"], ["Vale", "Brook"])
             self.assertEqual([s["gift"]["id"] for s in route["gift_stops"]], ["crop.2", "crop.1"])

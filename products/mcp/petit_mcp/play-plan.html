@@ -214,6 +214,14 @@
     }
 
     function giftHint(stop, showTiming = true) {
+      const gift = giftAdvice(stop, showTiming);
+      const bond = stop.next_bond;
+      if (bond?.status !== "listed" || !bond.requirements?.length) return gift;
+      const memo = `Next listed Bond Memo at level ${bond.target_bond_level} · ${bond.requirements.join(" / ")}. Check the current Memo in game.`;
+      return [gift, memo].filter(Boolean).join(" ");
+    }
+
+    function giftAdvice(stop, showTiming) {
       const checkCookware = stop.cookware_check;
       const cookware = checkCookware ? `${checkCookware.dish}: ${checkCookware.action}` : "";
       if (stop.gift_timing_uncertain) {

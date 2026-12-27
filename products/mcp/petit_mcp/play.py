@@ -2588,6 +2588,11 @@ def gift_hints(stops: list[dict]) -> dict[str, str]:
             hint = f"1 x {item} ({gift['reaction']}) | {gift['counted_quantity']} counted {observation_time(gift['counted_at'])}"
             if gift.get("recount"):
                 hint = plain(gift["recount"]) + " " + hint
+        elif dish := stop.get("cooking_gift"):
+            item = plain(dish.get("name") or dish["id"])
+            hint = f"Cook one {item} ({dish['reaction']}). Check the cookware before cooking."
+        elif check := stop.get("cookware_check"):
+            hint = plain(check["dish"]) + " · " + plain(check["action"])
         elif stop["gift_status"] == "recorded_stock_allocated_to_other_visits":
             hint = "The counted favorites are set aside for other stops."
         elif choices := stop.get("check_bag_for"):
@@ -2596,6 +2601,10 @@ def gift_hints(stops: list[dict]) -> dict[str, str]:
             hint = "Your last counts for these favorites were zero."
         else:
             hint = "Check preferences in game. No confirmed favorite."
+        bond = stop.get("next_bond", {})
+        if bond.get("status") == "listed" and (requirements := bond.get("requirements")):
+            memos = " / ".join(plain(memo) for memo in requirements)
+            hint += f" Next listed Bond Memo at level {bond['target_bond_level']} · {memos}. Check the current Memo in game."
         hints[stop["name"]] = hint
     return hints
 
