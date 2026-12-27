@@ -422,6 +422,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
+    fileprivate var reportedNeighborChats: [NeighborChatReport]?
+    public var neighborChats: [NeighborChatReport] { reportedNeighborChats ?? [] }
     fileprivate var reportedGifts: [ReportedGift]?
     public var giftReports: [ReportedGift] { reportedGifts ?? [] }
     fileprivate var savedCookingReports: [CookingReport]?
@@ -944,6 +946,33 @@ public actor PlayGoalJournal {
             else { reports.removeAll(where: matchesToday) }
             plan.reportedVisits = reports
         }
+    }
+
+    /// Save a confirmed chat in this planet's journal and require the old snapshot to correct it.
+    public func recordNeighborChat(_ report: NeighborChatReport, replacing previous: NeighborChatReport? = nil,
+                                   in scope: PlayGoalScope, now: Date = .now) throws -> PlayGoals {
+        guard scope.role != nil, report.valid, report.timing.earliest.map({ $0 <= now }) == true,
+              previous.map({ $0.id == report.id }) != false else { throw NeighborChatError.invalidReport }
+        let plan = try read(scope)
+        var reports = plan.neighborChats
+        let index = reports.firstIndex { $0.id == report.id }
+        let current = index.map { reports[$0] }
+        if current == report { return plan }
+        guard current == previous else { throw NeighborChatError.changedReport }
+        if let index { reports[index] = report }
+        else { reports.append(report) }
+        return try update(scope) { $0.reportedNeighborChats = reports }
+    }
+
+    /// Forget a reviewed chat without removing any other reports or goals.
+    public func forgetNeighborChat(_ report: NeighborChatReport, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard scope.role != nil else { throw NeighborChatError.invalidReport }
+        let plan = try read(scope)
+        var reports = plan.neighborChats
+        guard let index = reports.firstIndex(where: { $0.id == report.id }) else { return plan }
+        guard reports[index] == report else { throw NeighborChatError.changedReport }
+        reports.remove(at: index)
+        return try update(scope) { $0.reportedNeighborChats = reports.isEmpty ? nil : reports }
     }
 
     /// Saving the same Neighbor and precision-specific time corrects the actual gift report.

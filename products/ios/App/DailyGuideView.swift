@@ -747,11 +747,9 @@ private struct BeforeResetView: View {
         Section("Game clock") {
             Picker("Server", selection: $server) {
                 Text("Unknown").tag(BeforeResetGuide.Server?.none)
-                Text("America").tag(Optional(BeforeResetGuide.Server.america))
-                Text("Europe").tag(Optional(BeforeResetGuide.Server.europe))
-                Text("Asia").tag(Optional(BeforeResetGuide.Server.asia))
-                Text("TW / HK / MO").tag(Optional(BeforeResetGuide.Server.twHKMO))
-                Text("Heart of Luca").tag(Optional(BeforeResetGuide.Server.heartOfLuca))
+                ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
+                    Text(server.displayName).tag(Optional(server))
+                }
             }
             Toggle("Use the reset time shown in game", isOn: $overrideReset)
             if overrideReset { DatePicker("Next reset (local time)", selection: $reset) }

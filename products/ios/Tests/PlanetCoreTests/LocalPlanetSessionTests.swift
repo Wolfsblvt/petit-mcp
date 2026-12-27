@@ -4,6 +4,32 @@ import PlanetTools
 import XCTest
 
 final class LocalPlanetSessionTests: XCTestCase {
+    func testChatsAppearOnTheSelectedPlanetAndReopenInTheNextSession() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "111", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let id = UUID().uuidString
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("plan_neighbor_chats"))
+        let time = Date.now.addingTimeInterval(-15).ISO8601Format()
+        _ = try await tools.perform("record_neighbor_chat", argumentsJSON:
+            #"{"report":{"id":"\#(id)","name":"Cove Friend","source":"player_report","chatted_at":"\#(time)"}}"#)
+        await session.close()
+
+        let returning = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let returningTools = try await returning.catalogue()
+        let remembered = try await returningTools.perform("list_neighbor_chats", argumentsJSON: #"{"id":"\#(id)"}"#)
+        XCTAssertTrue(remembered.contains("Cove Friend"))
+        XCTAssertTrue(remembered.contains(time))
+        await returning.close()
+
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let personalTools = try await personal.catalogue()
+        XCTAssertFalse(personalTools.contains("record_neighbor_chat"))
+        XCTAssertFalse(personalTools.contains("list_neighbor_chats"))
+        await personal.close()
+    }
+
     func testRefreshCardUpdatesLaterOperationsAndExactReadingEvidence() async throws {
         let role = PlanetReading.Role(uid: "card-fixture", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)

@@ -5,6 +5,16 @@ public struct BeforeResetGuide: Sendable {
     public enum Server: String, CaseIterable, Sendable {
         case america, europe, asia, twHKMO = "tw_hk_mo", heartOfLuca = "heart_of_luca"
 
+        public var displayName: String {
+            switch self {
+            case .america: "America"
+            case .europe: "Europe"
+            case .asia: "Asia"
+            case .twHKMO: "TW / HK / MO"
+            case .heartOfLuca: "Heart of Luca"
+            }
+        }
+
         var zone: TimeZone {
             let hours = switch self {
             case .america: -5

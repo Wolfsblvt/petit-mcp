@@ -40,6 +40,7 @@ public enum SproutVoice {
             ("plan_snowfall_keepsake", "For a Snowfall Keepsake use plan_snowfall_keepsake. Include reported Travel Pass access if known. Give the stage budget, access requirement and current redemption window separately."),
             ("list_snowfall_reports", "For saved Snowfall progress read list_snowfall_reports on this planet. Reuse an exact saved_report_id in the invitation or Keepsake planner when the player wants that report. Keep earlier progress separate from current counts."),
             ("record_snowfall_report", "Save Snowfall progress with record_snowfall_report only when the player asks. Reuse the report UUID on retry, choose the actual source and leave an unknown observation time unknown."),
+            ("plan_neighbor_chats", "For who to chat with today, use plan_neighbor_chats with their game server or a confirmed next reset. Visits, gifts and Bond levels alone do not establish today's chat. Use list_neighbor_chats to recall specific reports and record_neighbor_chat only when the player asks to save a confirmed chat. Preserve the known time or date precision."),
         ]
         return guidance.filter { catalogue.contains($0.0) }.map(\.1).joined(separator: "\n")
     }

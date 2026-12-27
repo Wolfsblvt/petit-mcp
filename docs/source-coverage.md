@@ -248,6 +248,10 @@ On the single-player MCP, ask “Save this task board for my next chat.” `save
 
 Sources include the [official Planet Card](https://act.hoyolab.com/app/hyg-game-record/index.html), [official Starmigo link](https://hoyo.link/AdzZrKdB8), [pinned Chronicle client](https://github.com/seriaati/genshin.py/blob/002cb7b676c8121b48ff23d85c5fb244e6d92581/genshin/client/components/chronicle/planet.py) and [Miracle Parade API](https://api.miracleparade.com/docs).
 
+### Daily Neighbor chats
+
+On a selected native planet, `plan_neighbor_chats` compares confirmed conversations with the chosen game server’s reset or a player-supplied next reset. `record_neighbor_chat` and `list_neighbor_chats` keep the source and a time or calendar date. A date that crosses reset yields uncertain timing. A dated roster, a visit mark and a gift tell the assistant different things. Check presence, Bond and task credit in game. [Neighbor chats on iPhone and iPad](planet-journal/tasks-and-neighbors.md#plan-a-neighbor-visit)
+
 ### Season of Snowfall Keepsakes
 
 Ask “I want Medowlyn’s Florium Waltz Pillar. I finished stage one, the next stage needs six Archiboos, and I have four. Can my open Footprints cover the rest?” `plan_snowfall_keepsake` finds the reward by its English name, localized name or catalogue ID. Give the Neighbor, last completed stage (zero at the start), remaining amount shown for the next stage and your current balance. Without a remaining amount it can still show the full cost from the stage boundary. Give only a Neighbor to browse that track, or just a reward to find the Neighbors offering it.

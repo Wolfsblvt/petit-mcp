@@ -254,6 +254,9 @@ extension PlayGoalJournal {
         if !plan.snowfallReports.isEmpty {
             omitted.append("\(plan.snowfallReports.count) Snowfall reports stay in the native play plan. Use Export this plan to Files.")
         }
+        if !plan.neighborChats.isEmpty {
+            omitted.append("\(plan.neighborChats.count) Neighbor chat reports stay in the native play plan. Use Export this plan to Files.")
+        }
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
             guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {

@@ -139,18 +139,7 @@ private struct ReportNeighborGiftSheet: View {
     private var report: ReportedGift? {
         let label = gift.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...300).contains(label.count), time <= .now else { return nil }
-        let timing: ReportedGift.Timing
-        if dateOnly {
-            let zone = TimeZone.current
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.calendar = Calendar(identifier: .gregorian)
-            formatter.timeZone = zone
-            formatter.dateFormat = "yyyy-MM-dd"
-            timing = .day(date: formatter.string(from: time), timeZone: zone.identifier)
-        } else {
-            timing = .instant(time)
-        }
+        let timing: ReportedGift.Timing = dateOnly ? .day(containing: time, in: .current) : .instant(time)
         return ReportedGift(name: name, gift: label, timing: timing)
     }
 

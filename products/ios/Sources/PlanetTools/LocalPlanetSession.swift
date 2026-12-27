@@ -611,7 +611,7 @@ public struct LocalPlanetSession: Sendable {
             Tool(name: "plan_play_session", title: "What should I do next?",
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
-        let planetTools = [
+        let planetTools = NeighborChatLookup.tools + [
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -778,6 +778,11 @@ public struct LocalPlanetSession: Sendable {
             let selected = await readingState.snapshot()
             let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
             let rosterCard = selected.first { $0.roster != nil }
+            if NeighborChatLookup.tools.contains(where: { $0.name == request.name }) {
+                let report = try await NeighborChatLookup.run(request.name, request.arguments ?? [:], journal: goals,
+                                                                scope: scope, card: rosterCard)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             if request.name == "search_journal_pages", let memories {
                 let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
                                                                     memories: memories, goals: goals)

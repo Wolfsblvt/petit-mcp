@@ -2682,6 +2682,10 @@ private struct PlanetTimeline: View {
                 NavigationLink("Crop bag") {
                     CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
+                NavigationLink("Neighbor chats") {
+                    NeighborChatsView(journal: goals, scope: .init(journalID: journalID, role: role),
+                                      card: cards.first { $0.roster != nil })
+                }
                 if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
                     NavigationLink("Resident roster") {
                         List {
@@ -3045,6 +3049,9 @@ struct NeighborRoundView: View {
                                                        now: clock.date, lowestFavorFirst: visitOrder?.wrappedValue ?? localOrder) {
                     let gifts = round.remainingGiftIDs
                     Section {
+                        NavigationLink("Check daily chats") {
+                            NeighborChatsView(journal: journal, scope: scope, card: card)
+                        }
                         if let roster = card.roster, roster.names.contains(where: { roster.favorLevel(for: $0) != nil }) {
                             Toggle("Lowest favor first", isOn: visitOrder ?? $localOrder)
                             if visitOrder?.wrappedValue ?? localOrder {
@@ -3662,6 +3669,11 @@ struct JournalAnswerLinks: View {
         if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake", "list_snowfall_reports", "record_snowfall_report"]) {
             NavigationLink("Season of Snowfall") {
                 SnowfallView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if scope.role != nil, !used.isDisjoint(with: ["plan_neighbor_chats", "list_neighbor_chats", "record_neighbor_chat", "forget_neighbor_chat"]) {
+            NavigationLink("Open Neighbor chats") {
+                NeighborChatsView(journal: goals, scope: scope, card: cards.first { $0.roster != nil })
             }
         }
         if !used.isDisjoint(with: ["get_web_check_in_calendar", "get_saved_web_check_in", "check_web_check_in_now"]) {
