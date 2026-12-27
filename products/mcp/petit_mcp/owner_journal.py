@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from html import escape
 from importlib.resources import files
+import json
 import os
 from secrets import compare_digest, token_urlsafe
 from string import Template
@@ -13,6 +14,7 @@ from urllib.parse import quote_plus, urlencode, urlsplit
 from uuid import UUID
 import warnings
 
+from cryptography.fernet import Fernet, InvalidToken
 import httpx
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
@@ -26,6 +28,7 @@ LOGOUT = HOME + "/sign-out"
 ORIGINAL = HOME + "/original"
 FLOW_COOKIE = "__Host-petit-owner-flow"
 SESSION_COOKIE = "__Host-petit-owner-session"
+FLOW_SECONDS = 600
 PRIVATE = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
            "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY"}
 
@@ -77,7 +80,6 @@ def owner_recovery_from_environment() -> tuple[OwnerOAuth | None, bool]:
 class LoginFlow:
     state: str = field(repr=False)
     verifier: str = field(repr=False)
-    expires: float
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,10 @@ class Visit:
 
 
 class OwnerJournal:
-    """In-memory browser visits; the cookie identifies the visit, never carries OAuth credentials."""
+    """In-memory browser visits; the cookie identifies the visit, never carries OAuth credentials.
+
+    Anyone can start a sign-in, so an unfinished one stays in that browser's sealed cookie and costs the server nothing.
+    """
 
     def __init__(self, settings, journal, verifier, scopes):
         self.settings = settings
@@ -96,7 +101,7 @@ class OwnerJournal:
         self.scopes = scopes
         self.oauth = settings.owner_oauth
         self.origin = str(httpx.URL(settings.resource).copy_with(path="/")).rstrip("/")
-        self.flows: dict[str, LoginFlow] = {}
+        self.flow_seal = Fernet(Fernet.generate_key())
         self.visits: dict[str, Visit] = {}
         self.template = Template(files("petit_mcp").joinpath("templates", "owner-journal.html").read_text(encoding="utf-8"))
 
@@ -107,7 +112,6 @@ class OwnerJournal:
 
     def prune(self):
         now = time()
-        self.flows = {key: value for key, value in self.flows.items() if value.expires > now}
         self.visits = {key: value for key, value in self.visits.items() if value.expires > now}
 
     @staticmethod
@@ -121,6 +125,17 @@ class OwnerJournal:
     @classmethod
     def clear_cookie(cls, response, name):
         cls.cookie(response, name, "", 0)
+
+    def seal_flow(self, flow):
+        return self.flow_seal.encrypt(json.dumps([flow.state, flow.verifier]).encode()).decode()
+
+    def open_flow(self, request):
+        """Read the unfinished sign-in this server sealed for the browser, while it is still fresh."""
+        try:
+            sealed = request.cookies.get(FLOW_COOKIE, "").encode()
+            return LoginFlow(*json.loads(self.flow_seal.decrypt(sealed, ttl=FLOW_SECONDS)))
+        except InvalidToken:
+            return None
 
     def same_origin(self, request):
         return request.headers.get("origin") == self.origin
@@ -150,16 +165,15 @@ class OwnerJournal:
             return self.redirect()
         self.prune()
         self.visits.pop(request.cookies.get(SESSION_COOKIE), None)
-        self.flows.pop(request.cookies.get(FLOW_COOKIE), None)
-        key = token_urlsafe(32)
-        flow = LoginFlow(token_urlsafe(32), token_urlsafe(48), time() + 600)
-        self.flows[key] = flow
+        flow = LoginFlow(token_urlsafe(32), token_urlsafe(48))
         challenge = base64.urlsafe_b64encode(sha256(flow.verifier.encode()).digest()).decode().rstrip("=")
         query = urlencode({"response_type": "code", "client_id": self.settings.private_journal_client_id,
             "redirect_uri": self.origin + CALLBACK, "resource": self.settings.resource, "scope": " ".join(self.scopes),
-            "state": flow.state, "code_challenge": challenge, "code_challenge_method": "S256"})
+            "state": flow.state, "code_challenge": challenge, "code_challenge_method": "S256",
+            # Signing out here leaves the issuer's own session open. Ask for the account again on a shared browser.
+            "prompt": "login"})
         response = self.redirect(self.oauth.authorization_url + "?" + query)
-        self.cookie(response, FLOW_COOKIE, key, 600)
+        self.cookie(response, FLOW_COOKIE, self.seal_flow(flow), FLOW_SECONDS)
         self.clear_cookie(response, SESSION_COOKIE)
         return response
 
@@ -196,14 +210,13 @@ class OwnerJournal:
 
     async def callback(self, request):
         self.prune()
-        flow_key = request.cookies.get(FLOW_COOKIE)
-        flow = self.flows.get(flow_key)
+        flow = self.open_flow(request)
         params = request.query_params
         if (not self.oauth or not flow or len(params.getlist("state")) != 1
                 or not compare_digest(flow.state.encode(), params["state"].encode())):
             return self.redirect(HOME + "?status=reconnect")
-        # Consume only the matching flow. An unrelated callback must not sign out an existing visit.
-        self.flows.pop(flow_key)
+        # Only the matching flow continues. An unrelated callback must not sign out an existing visit.
+        # The issuer accepts its code once, and this response clears the flow from the browser.
         result = "reconnect"
         visit = None
         if params.get("error") == "access_denied":
@@ -243,7 +256,6 @@ class OwnerJournal:
         if not self.same_origin(request):
             return self.page("Sign-out refused", "<p>Open your journal to sign out.</p>", status=403)
         self.visits.pop(request.cookies.get(SESSION_COOKIE), None)
-        self.flows.pop(request.cookies.get(FLOW_COOKIE), None)
         response = self.redirect()
         self.clear_cookie(response, SESSION_COOKIE)
         self.clear_cookie(response, FLOW_COOKIE)

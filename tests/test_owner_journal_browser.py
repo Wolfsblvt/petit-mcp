@@ -102,6 +102,8 @@ class SyntheticIssuer:
         fields = dict(request.query_params)
         assert fields["client_id"] == "owner-client" and fields["redirect_uri"] == self.redirect
         assert fields["resource"] == self.resource and fields["scope"] == f"{READ} {PRIVATE_JOURNAL}"
+        # A remembered issuer session alone must not reopen private pages.
+        assert fields["prompt"] == "login"
         assert fields["response_type"] == "code" and fields["code_challenge_method"] == "S256"
         hidden = "".join(f'<input type="hidden" name="{escape(k)}" value="{escape(v)}">' for k, v in fields.items())
         return HTMLResponse('<h1>Choose your synthetic account</h1><form action="/consent" method="post">' + hidden +

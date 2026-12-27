@@ -1,9 +1,11 @@
 """Use authenticated HTTP to exercise distinct player workspaces and optional write grants."""
 
 import asyncio
+from base64 import urlsafe_b64encode
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from importlib.util import find_spec
 import json
 import os
@@ -12,6 +14,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -19,10 +22,11 @@ import httpx
 import jwt
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from starlette.applications import Starlette
 
 from petit_mcp import neighbor_reports, snowfall
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
-from petit_mcp.owner_journal import OwnerOAuth
+from petit_mcp.owner_journal import OwnerJournal, OwnerOAuth
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
@@ -93,6 +97,49 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    async def test_unfinished_owner_sign_ins_stay_in_their_own_browser(self):
+        self.enable_owner_recovery()
+        owner = OwnerJournal(self.settings, None, None, [READ, PRIVATE_JOURNAL])
+        app = Starlette(routes=owner.routes())
+
+        def browser():
+            return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://community.example.test",
+                                     headers={"Origin": "https://community.example.test"})
+
+        async def start(client):
+            query = parse_qs(urlsplit((await client.post("/journal/sign-in")).headers["location"]).query)
+            self.assertEqual(query["prompt"], ["login"])
+            return query["state"][0], query["code_challenge"][0]
+
+        grant = {"access_token": "fixture-access", "token_type": "Bearer"}
+        token = SimpleNamespace(expires_at=int(datetime.now(UTC).timestamp()) + 300)
+        with patch.object(owner, "provider_post", return_value=grant) as exchange, \
+                patch.object(owner, "owner_token", return_value=token):
+            async with browser() as alice, browser() as bob, browser() as late:
+                state, challenge = await start(alice)
+                sealed = alice.cookies["__Host-petit-owner-flow"]
+                self.assertNotIn(state, sealed)
+                others = [await start(bob) for _ in range(20)]
+                self.assertEqual(owner.visits, {})
+                # Another browser's state, a changed cookie and an old one all have to start again.
+                for cookie, given in ((sealed, others[-1][0]), (sealed[:-8] + "AAAAAAA=", state), ("", state)):
+                    async with browser() as stranger:
+                        wrong = await stranger.get("/journal/callback", params={"state": given, "code": "one"},
+                                                   headers={"Cookie": "__Host-petit-owner-flow=" + cookie})
+                    self.assertEqual(wrong.headers["location"], "/journal?status=reconnect")
+                old = json.dumps(["old-state", "old-verifier"]).encode()
+                stale = owner.flow_seal.encrypt_at_time(old, int(datetime.now(UTC).timestamp()) - 601).decode()
+                expired = await late.get("/journal/callback", params={"state": "old-state", "code": "one"},
+                                         headers={"Cookie": "__Host-petit-owner-flow=" + stale})
+                self.assertEqual(expired.headers["location"], "/journal?status=reconnect")
+                exchange.assert_not_awaited()
+                done = await alice.get("/journal/callback", params={"state": state, "code": "one"})
+                self.assertEqual(done.headers["location"], "/journal")
+                verifier = exchange.await_args.args[1]["code_verifier"]
+                self.assertEqual(urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("="), challenge)
+                self.assertIn("__Host-petit-owner-session", alice.cookies)
+                self.assertNotIn("__Host-petit-owner-flow", alice.cookies)
 
     async def test_owner_bearer_recovery_configuration_does_not_downgrade_revocation(self):
         """The actual startup settings must not turn a broken web grant into legacy access."""
