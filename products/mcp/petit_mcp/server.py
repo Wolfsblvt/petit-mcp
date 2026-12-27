@@ -67,6 +67,8 @@ PLAYER_QUESTIONS = (
     "a recipe dare for a friend, make_traveling_recipe. "
     "When the player asks you to keep something they tell you, use record_cooking_report for a new Chef Level, XP or proficiency, "
     "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, and remember_journal_page for a moment, with the planet it happened on. "
+    "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under the player's own name for it, "
+    "then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
 )
@@ -1480,6 +1482,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
               bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
               setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
     """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them.
+    A local legend, such as a creature that keeps getting away, is a goal too. Add each attempt with edit_goal story_entry.
     Use setup for a saved screenshot checklist or the setup_draft returned by plan_vignette for one planet.
     A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
