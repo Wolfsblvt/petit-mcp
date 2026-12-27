@@ -207,6 +207,52 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             self.assertTrue(all(source["url"].startswith("https://") for source in answer["sources"]))
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_personal_board_needs_no_planet_and_stays_out_of_planet_plans(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer, reader = self.token(player, f"{READ} {WRITE}"), self.token(player, READ)
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        planet = {"uid": "42", "server": "garden"}
+
+        async def answer(token, name, arguments=None):
+            result = await self.call(token, name, arguments)
+            self.assertFalse(result["isError"], result["content"])
+            return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+        def report(title):
+            return {"checklist": {"tasks": [{"board": "footprints", "title": title, "done": False}]}}
+
+        async with self.running():
+            self.assertTrue((await self.call(reader, "save_task_checklist", report("Open catch")))["isError"])
+            saved = (await answer(writer, "save_task_checklist", report("Open catch")))["board"]
+            self.assertIsNone(saved["planet"])
+            self.assertEqual((await answer(other, "get_saved_task_checklist"))["status"], "missing")
+            self.assertEqual((await answer(reader, "get_saved_task_checklist", {"planet": planet}))["status"], "missing")
+            workspace = await answer(reader, "get_workspace", {"include_data_summary": True})
+            self.assertEqual((workspace["counts"]["saved_task_boards"], workspace["planning_planets"]), (1, []))
+
+            check = {"revision": saved["revision"], "index": 0, "done": False}
+            updated = (await answer(writer, "set_saved_task_done", check))["board"]
+            self.assertTrue((await self.call(writer, "set_saved_task_done", check))["isError"])
+            self.assertTrue((await self.call(writer, "save_task_checklist", report("Replaced")))["isError"])
+
+            with patch("petit_mcp.catalogue.fetch", side_effect=reset_reference):
+                visit = await answer(reader, "what_should_i_do_next")
+                for skipped in (planet, {"use_saved_checklist": False}):
+                    self.assertIsNone((await answer(reader, "what_should_i_do_next", skipped)).get("daily_plan"))
+                self.assertEqual(visit["daily_plan"]["saved_board"]["revision"], updated["revision"])
+                # A planet with its own board comes first. The personal board remains for unscoped plans without one.
+                garden = (await answer(writer, "save_task_checklist", {**report("Old gift"), "planet": planet}))["board"]
+                visit = await answer(reader, "what_should_i_do_next")
+                self.assertEqual(visit["daily_plan"]["saved_board"]["revision"], garden["revision"])
+
+            exported = await answer(reader, "export_workspace_data")
+            self.assertEqual(exported["records"]["saved_task_boards"], [updated, garden])
+            await answer(writer, "clear_workspace_data", {"expected_workspace": exported["workspace_id"],
+                                                          "reviewed_revision": exported["revision"]})
+            self.assertEqual((await answer(reader, "get_saved_task_checklist"))["status"], "missing")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_saved_reset_inputs_are_revisioned_and_scoped_to_the_workspace_and_planet(self):
         await CommunityJournal(self.settings).prepare()
         player = str(uuid4())
@@ -441,7 +487,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 plan = await answer(reader, "plan_snowfall_keepsake", using_saved)
                 explicit = await answer(reader, "plan_snowfall_keepsake", {**using_saved, "checklist": {"tasks": []}})
                 manual = {"neighbor": "Heyu", "use_saved_checklist": True}
-                self.assertTrue((await self.call(reader, "plan_snowfall_keepsake", manual))["isError"])
+                personal = await answer(reader, "plan_snowfall_keepsake", manual)
+                personal_board = (await answer(writer, "save_task_checklist", {"checklist": checklist}))["board"]
+                from_personal = await answer(reader, "plan_snowfall_keepsake", manual)
                 other_plan = await answer(other, "plan_snowfall_keepsake", {**manual, "planet": role})
                 other_role = await answer(reader, "plan_snowfall_keepsake", {**manual, "planet": {**role, "uid": "43"}})
             self.assertEqual(plan["saved_report"], entry)
@@ -458,6 +506,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(explicit["footprints_outlook"]["potential_archiboos"], 0)
             self.assertNotIn("saved_board", explicit["footprints_outlook"])
             self.assertIsNone(other_role.get("footprints_outlook"))
+            self.assertIsNone(personal.get("footprints_outlook"))
+            self.assertEqual(from_personal["footprints_outlook"]["saved_board"]["revision"], personal_board["revision"])
             self.assertEqual(other_plan["footprints_outlook"]["open_tasks_with_listed_rewards"][0]["title"], "Claimed")
             self.assertEqual((await answer(reader, "get_saved_task_checklist", {"planet": role}))["board"], stored_board)
             with patch.object(neighbor_reports, "datetime", wraps=datetime) as clock:
@@ -1564,6 +1614,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             with patch.object(CommunityJournal, "planets", return_value=[]), \
                     patch.object(CommunityJournal, "shops", return_value=[]), \
                     patch.object(CommunityJournal, "planning_roles", return_value=[]), \
+                    patch.object(CommunityJournal, "task_board", return_value=None), \
                     patch.object(CommunityJournal, "list", return_value=[]), \
                     patch.object(CommunityJournal, "watch_results", return_value=[]):
                 plan = await self.call(reader, "what_should_i_do_next", {"use_saved_preferences": False})
