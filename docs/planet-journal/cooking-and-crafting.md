@@ -18,6 +18,12 @@ On a planet, choose **Recipe guide for this planet → What can I make?** to try
 
 For new ideas, **Check the menu** compares five public dishes at a time. Enter an optional Chef Level and choose cookware. Missing requirements stay unconfirmed. The phone requests Miracle Parade’s cooking table, recipe index, the selected page of recipe details and applicable crop grades. Bag quantities stay on the phone. The native `find_dishes_from_my_bag` tool uses saved recipes by default. For the public menu set `browse` to true and optionally pass `chef_level`, `cookware` and the previous page’s next `offset`.
 
+## Plan Chef progress or identify a quest dish
+
+Open **Plan Chef progress** from the planet’s Recipe guide or after saving [cooking progress from a screenshot](README.md#keep-track-of-learned-recipes). Pick a Chef Level, choose which ingredients to keep, and enter the game day if you can confirm it. The plan compares two ways to use the same bag, one for proficiency and one for discoveries. Check which dishes need the next reset, a cookware unlock, or a fresh count. **More recipes** checks another group against the same pantry.
+
+In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue or Dough reward you know. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
+
 ## Save a recipe or a craft
 
 Already have a goal like “Reading corner by the pond”? Open it and tap **Choose a recipe**, search for the seat you want to make, then tap **Use this recipe** and **Save**. You can also ask chat to attach the recipe to that goal. Your title, notes, bookmark and estimate stay together. The same recipe on two goals counts as two crafts when you pack both.

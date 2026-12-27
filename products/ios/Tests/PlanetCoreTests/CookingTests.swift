@@ -3,7 +3,7 @@ import PlanetCore
 import PlanetTools
 import XCTest
 
-private final class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
+private class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -59,7 +59,7 @@ private final class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
         reply(body)
     }
 
-    private func reply(_ body: String) {
+    fileprivate func reply(_ body: String) {
         guard let url = request.url, !request.httpShouldHandleCookies,
               url.query == "langs=eng", request.httpBody == nil else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -69,6 +69,34 @@ private final class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private final class PagedCookingCatalogueFixture: CookingCatalogueFixture, @unchecked Sendable {
+    private let dishes = (1...10).map { (id: "recipe.20\($0)", slug: "sample-\($0)", name: "Sample dish \($0)") }
+
+    override func startLoading() {
+        switch request.url?.path {
+        case "/v1/datasets/cooking":
+            let rows = dishes.map { dish in
+                #"{"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"\#(dish.id)","name":{"eng":"\#(dish.name)"}}]}"#
+            }
+            reply(#"{"sections":[{"id":"dishes","rows":[\#(rows.joined(separator: ","))]}]}"#)
+        case "/v1/recipe":
+            let rows = dishes.map { #"{"id":"\#($0.id)","slug":"\#($0.slug)","name":{"eng":"\#($0.name)"}}"# }
+            reply("[" + rows.joined(separator: ",") + "]")
+        default:
+            guard request.url?.path.hasPrefix("/v1/recipe/") == true,
+                  let dish = dishes.first(where: { $0.slug == request.url?.lastPathComponent }) else {
+                super.startLoading()
+                return
+            }
+            reply(#"""
+            {"id":"\#(dish.id)","slug":"\#(dish.slug)","name":{"eng":"\#(dish.name)"},
+             "dish":{"source":{"type":"chef"},"slots":[{"label":{"eng":"Grain"},"qty":1,
+              "options":[{"fits":[{"id":"material.101","name":{"eng":"Oats"}}]}]}]}}
+            """#)
+        }
     }
 }
 
@@ -111,6 +139,10 @@ final class CookingTests: XCTestCase {
             #"{"game_day":"March day","set_aside":{"material.101":2}}"#)
         XCTAssertTrue(sameDay.contains("wait for the in-game reset before progressing this dish"), sameDay)
         XCTAssertTrue(sameDay.contains("Proficiency first\n1 × Pear Soup"), sameDay)
+        let guidePage = try await guide.cookingProgressPage(in: journal.read(scope), gameDay: "March day",
+                                                           target: 8, reserving: ["material.101": 2])
+        XCTAssertEqual(guidePage.text, sameDay)
+        XCTAssertNil(guidePage.nextOffset)
         let quest = try await reopenedTools.perform("resolve_quest_dish", argumentsJSON:
             #"{"dish_clue":"Ot Broth","memo_query":"Dinner Bell","ingredient_clue":"Oats","order_reward_dough":12,"set_aside":{"material.101":2}}"#)
         XCTAssertTrue(quest.contains("possible name match, named in a matching Memo"), quest)
@@ -156,5 +188,27 @@ final class CookingTests: XCTestCase {
         XCTAssertTrue(forgotten)
         let after = try await reopened.read(scope)
         XCTAssertTrue(after.cookingReports.isEmpty)
+    }
+
+    func testNativeCookingGuidePagesKeepTheTargetDayAndReserves() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PagedCookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let report = try CookingReport.decodeReport(["report_id": "first", "observed_at": date, "chef_level": 6])
+        _ = try await journal.recordCooking(report, in: scope)
+        let plan = try await journal.read(scope)
+        let first = try await guide.cookingProgressPage(in: plan, gameDay: "March day", target: 8, reserving: ["material.101": 2])
+        let next = try XCTUnwrap(first.nextOffset)
+        let second = try await guide.cookingProgressPage(in: plan, gameDay: "March day", target: 8,
+                                                       reserving: ["material.101": 2], offset: next)
+        XCTAssertEqual(next, 8)
+        XCTAssertNil(second.nextOffset)
+        XCTAssertTrue(first.text.contains("Sample dish 1 [recipe.201]"), first.text)
+        XCTAssertFalse(second.text.contains("Sample dish 1 [recipe.201]"), second.text)
+        XCTAssertTrue(second.text.contains("Sample dish 9 [recipe.209]"), second.text)
+        XCTAssertTrue(second.text.contains("Chef progression to Level 8\nGame day: March day"), second.text)
+        XCTAssertTrue(second.text.contains("Set aside in both rotations: 2 × material.101"), second.text)
     }
 }

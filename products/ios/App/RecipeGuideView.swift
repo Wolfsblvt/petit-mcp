@@ -47,6 +47,14 @@ struct RecipeGuideView: View {
                 NavigationLink("What can I make?") {
                     PantryView(journal: journal, scope: scope, sample: sample)
                 }
+                if !sample {
+                    NavigationLink("Plan Chef progress") {
+                        CookingPlanView(journal: journal, scope: scope, mode: .progress)
+                    }
+                    NavigationLink("Identify a quest dish") {
+                        CookingPlanView(journal: journal, scope: scope, mode: .quest)
+                    }
+                }
             }
             Section {
                 TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)
@@ -94,6 +102,237 @@ struct RecipeGuideView: View {
         message = nil
         busy = true
         searchID = UUID()
+    }
+}
+
+/// Run either cooking comparison against the open planet without a model session.
+struct CookingPlanView: View {
+    enum Mode {
+        case progress, quest
+
+        var title: String {
+            switch self {
+            case .progress: "Plan Chef progress"
+            case .quest: "Identify a quest dish"
+            }
+        }
+    }
+
+    private struct Reserve: Identifiable {
+        let id: String
+        let name: String
+        var amount = "1"
+    }
+
+    private enum Query: Equatable {
+        case progress(target: Int, day: String?, reserve: [String: Int])
+        case quest(clue: String, memo: String?, ingredient: String?, reward: Int?, reserve: [String: Int])
+
+        func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int) async throws -> (text: String, nextOffset: Int?) {
+            switch self {
+            case .progress(let target, let day, let reserve):
+                let page = try await guide.cookingProgressPage(in: plan, gameDay: day, target: target, reserving: reserve, offset: offset)
+                return (page.text, page.nextOffset)
+            case .quest(let clue, let memo, let ingredient, let reward, let reserve):
+                let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient, reward: reward,
+                                                     in: plan, reserving: reserve)
+                return (text, nil)
+            }
+        }
+    }
+
+    private struct Check {
+        let id = UUID()
+        let query: Query
+        let offset: Int
+    }
+
+    private struct Result {
+        let check: Check
+        let sections: [String]
+        let nextOffset: Int?
+    }
+
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let mode: Mode
+    @State private var target = 8
+    @State private var gameDay = ""
+    @State private var savedDays: [String] = []
+    @State private var clue = ""
+    @State private var memo = ""
+    @State private var ingredient = ""
+    @State private var reward = ""
+    @State private var countedItems: [Reserve] = []
+    @State private var reserves: [Reserve] = []
+    @State private var request: Check?
+    @State private var result: Result?
+    @State private var problem: String?
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, mode: Mode) {
+        self.journal = journal
+        self.scope = scope
+        self.mode = mode
+    }
+
+    private var query: Query? {
+        var counts: [String: Int] = [:]
+        for reserve in reserves {
+            guard let amount = Int(reserve.amount), amount > 0 else { return nil }
+            counts[reserve.id] = amount
+        }
+        switch mode {
+        case .progress:
+            let day = Self.label(gameDay)
+            guard day.map(CookingReport.validLabel) != false else { return nil }
+            return .progress(target: target, day: day, reserve: counts)
+        case .quest:
+            let labels = [clue, memo, ingredient].map(Self.label)
+            guard let name = labels[0], labels.compactMap({ $0 }).allSatisfy(CookingReport.validLabel) else { return nil }
+            let prize = Self.label(reward)
+            guard let amount = Int(prize ?? "0"), amount >= 0 else { return nil }
+            return .quest(clue: name, memo: labels[1], ingredient: labels[2],
+                          reward: prize == nil ? nil : amount, reserve: counts)
+        }
+    }
+
+    var body: some View {
+        List {
+            Group {
+                switch mode {
+                case .progress: chefOptions
+                case .quest: questOptions
+                }
+                reserveOptions
+            }
+            .disabled(request != nil)
+            if request != nil {
+                ProgressView("Checking the recipe guide and your bag…")
+                Button("Stop check") { request = nil }
+            } else {
+                Button(mode.title) {
+                    guard let query else { return }
+                    result = nil
+                    start(query)
+                }.disabled(query == nil)
+            }
+            if let problem { Text(problem) }
+            if let result, result.check.query == query {
+                Section(mode == .progress ? "Your cooking plan" : "Possible matches") {
+                    ForEach(Array(result.sections.enumerated()), id: \.offset) { _, section in
+                        Text(section).textSelection(.enabled)
+                    }
+                    if let nextOffset = result.nextOffset {
+                        Button("More recipes") { start(result.check.query, offset: nextOffset) }.disabled(request != nil)
+                    }
+                }
+            }
+        }
+        .navigationTitle(mode.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
+        .task(id: request?.id) { await runCheck() }
+        .task { await loadSavedChoices() }
+    }
+
+    private var chefOptions: some View {
+        Section {
+            Picker("Target Chef Level", selection: $target) {
+                ForEach(1...10, id: \.self) { level in
+                    Text(level == 8 ? "8 · Banquets" : String(level)).tag(level)
+                }
+            }
+            TextField("Game day (optional)", text: $gameDay).textInputAutocapitalization(.never)
+            if !savedDays.isEmpty {
+                Menu("Use a saved game day") {
+                    ForEach(savedDays, id: \.self) { day in Button(day) { gameDay = day } }
+                }
+            }
+        } footer: {
+            Text("Daily limits apply only to the same game day. Check the game before choosing a saved day.")
+        }
+    }
+
+    private var questOptions: some View {
+        Section {
+            TextField("Dish name or clue", text: $clue)
+            TextField("Memo title (optional)", text: $memo)
+            TextField("Ingredient clue (optional)", text: $ingredient)
+            TextField("Order reward in Dough (optional)", text: $reward).keyboardType(.numberPad)
+            if let prize = Self.label(reward), (Int(prize) ?? -1) < 0 {
+                Text("Use a whole Dough amount of zero or more.").foregroundStyle(.secondary)
+            }
+        } footer: {
+            Text("Compare names, the recipe card and your pantry against the actual order before spending ingredients.")
+        }
+    }
+
+    private var reserveOptions: some View {
+        Section("Set ingredients aside") {
+            ForEach($reserves) { $reserve in
+                LabeledContent(reserve.name) {
+                    TextField("Quantity to keep", text: $reserve.amount)
+                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                }
+            }.onDelete { reserves.remove(atOffsets: $0) }
+            if !countedItems.isEmpty {
+                Menu("Choose from counted items") {
+                    ForEach(countedItems) { item in
+                        Button(item.name + " · " + item.id) { addReserve(id: item.id, name: item.name) }
+                            .disabled(reserves.contains { $0.id == item.id })
+                    }
+                }
+            }
+            NavigationLink("Find an ingredient in the catalogue") {
+                BackpackItemPicker { item in addReserve(id: item.id, name: item.name) }
+            }
+            if reserves.contains(where: { (Int($0.amount) ?? 0) <= 0 }) {
+                Text("Use a positive whole number for each ingredient you’re keeping.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func addReserve(id: String, name: String) {
+        guard RecipeGuide.isGatheringItemID(id), !reserves.contains(where: { $0.id == id }) else { return }
+        reserves.append(Reserve(id: id, name: name))
+    }
+
+    private func loadSavedChoices() async {
+        guard let plan = try? await journal.read(scope), !Task.isCancelled else { return }
+        var known = Set<String>()
+        let ingredients = plan.recordedIngredients.map { Reserve(id: $0.itemID, name: $0.label) }
+        let crops = plan.cropBag.compactMap { stack in stack.catalogueItemID.map { Reserve(id: $0, name: stack.label) } }
+        countedItems = (ingredients + crops).filter { RecipeGuide.isGatheringItemID($0.id) && known.insert($0.id).inserted }
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        if mode == .progress {
+            var seen = Set<String>()
+            savedDays = plan.cookingReports.sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
+                .compactMap(\.gameDay).filter { seen.insert($0).inserted }
+        }
+    }
+
+    private func start(_ query: Query, offset: Int = 0) {
+        problem = nil
+        request = Check(query: query, offset: offset)
+    }
+
+    private func runCheck() async {
+        guard let check = request else { return }
+        defer { if request?.id == check.id { request = nil } }
+        do {
+            let plan = try await journal.read(scope)
+            let report = try await check.query.run(in: plan, using: .shared, offset: check.offset)
+            guard !Task.isCancelled, request?.id == check.id else { return }
+            result = Result(check: check, sections: report.text.components(separatedBy: "\n\n"), nextOffset: report.nextOffset)
+        } catch {
+            guard !Task.isCancelled, request?.id == check.id else { return }
+            problem = "Couldn’t complete this check. Try again with the same details. " + error.localizedDescription
+        }
+    }
+
+    private static func label(_ text: String) -> String? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? nil : clean
     }
 }
 

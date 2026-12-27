@@ -1650,7 +1650,12 @@ private struct CookingBookProgressReview: View {
                 }
                 Button("Save cooking progress") { save() }.disabled(capture == nil || saving)
                 if saving { ProgressView("Saving cooking progress…") }
-                if saved { Text("Cooking progress saved to this planet.") }
+                if saved {
+                    Text("Cooking progress saved to this planet.")
+                    NavigationLink("Plan Chef progress") {
+                        CookingPlanView(journal: .device, scope: scope, mode: .progress)
+                    }
+                }
             } else if problem == nil {
                 ProgressView("Reading cooking progress…")
             } else {

@@ -102,10 +102,22 @@ private struct CookingReadings {
 }
 
 extension RecipeGuide {
+    /// One shortlist, with both alternative rotations calculated from the same pantry.
+    public struct CookingProgressPage: Sendable {
+        public let text: String
+        public let nextOffset: Int?
+    }
+
     /// Plan Chef progression from the selected planet and the public cooking reference.
     /// Only public recipe slugs are requested from the catalogue.
     public func cookingProgress(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
                                 offset: Int = 0) async throws -> String {
+        try await cookingProgressPage(in: plan, gameDay: gameDay, target: target, reserving: reserving, offset: offset).text
+    }
+
+    /// Keep the native guide's next-page action tied to the shortlist actually evaluated.
+    public func cookingProgressPage(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
+                                    offset: Int = 0) async throws -> CookingProgressPage {
         let readings = CookingReadings(plan.cookingReports, gameDay: gameDay)
         let level = readings.fact { $0.chefLevel }?.value
         let ids = Set(plan.cookingReports.flatMap { ($0.dishes ?? [:]).keys })
@@ -128,7 +140,8 @@ extension RecipeGuide {
         lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Check both in game. Published XP, cap and reset figures disagree, so follow the displayed XP target and promotion counters.")
         guard let guide = try? await dishGuide() else {
             try Task.checkCancellation()
-            return (lines + ["Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations."]).joined(separator: "\n")
+            lines.append("Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations.")
+            return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nil)
         }
         let qualifying = ids.filter { (readings.tier($0, thresholds: guide.tierThresholds) ?? 0) >= 3 }
         lines.append("Observed Tier 3 or higher: \(qualifying.count). Unreported dishes may add to that count.")
@@ -162,10 +175,10 @@ extension RecipeGuide {
             lines.append("After leveling: " + future.prefix(5).map { "\($0.title) (\($0.dish.conditions))" }.joined(separator: ", "))
         }
 
-        func shortList(_ dishes: [DishGuide.Dish], proficiency: Bool) -> [DishGuide.Dish] {
+        func rankedDishes(_ dishes: [DishGuide.Dish], proficiency: Bool) -> [DishGuide.Dish] {
             var seen = Set<String>()
             let unique = dishes.filter { seen.insert($0.id).inserted }
-            let ordered = unique.sorted { a, b in
+            return unique.sorted { a, b in
                 func rank(_ dish: DishGuide.Dish) -> (Int, Int, Int, Double, String) {
                     let percent = readings.fact { $0.dishes?[dish.id]?.proficiencyPercent }?.value ?? 0
                     let later = stationLocked(dish) || readings.dailyCapacity(dish.id).capped ||
@@ -175,10 +188,12 @@ extension RecipeGuide {
                 }
                 return rank(a) < rank(b)
             }
-            return Array(ordered.dropFirst(offset).prefix(8))
         }
-        let selected = shortList(learned, proficiency: true).map { ($0, true) } +
-            shortList(discoveries.map(\.dish), proficiency: false).map { ($0, false) }
+        let pageSize = 8
+        let proficiencyDishes = rankedDishes(learned, proficiency: true)
+        let discoveryDishes = rankedDishes(discoveries.map(\.dish), proficiency: false)
+        let selected = proficiencyDishes.dropFirst(offset).prefix(pageSize).map { ($0, true) } +
+            discoveryDishes.dropFirst(offset).prefix(pageSize).map { ($0, false) }
 
         var candidates: [CookingCandidate] = []
         for (dish, known) in selected {
@@ -215,14 +230,15 @@ extension RecipeGuide {
             lines += saved.instructions.dropFirst().map { "  " + $0 }
         }
         if selected.isEmpty { lines.append("No recipe candidates on this page. Confirm learned cards separately from cooking progress.") }
-        if offset < max(learned.count, discoveries.count) - 8 { lines.append("More recipe candidates at offset \(offset + 8).") }
+        let nextOffset = offset < max(proficiencyDishes.count, discoveryDishes.count) - pageSize ? offset + pageSize : nil
+        if let nextOffset { lines.append("More recipe candidates at offset \(nextOffset).") }
         let eligible = candidates.filter { $0.next == .today && $0.covered }.sorted {
             ($0.cost, $0.recipe.slug) < ($1.cost, $1.recipe.slug)
         }
         lines += ["", "Proficiency first", Self.cookingRotation(eligible.filter(\.known) + eligible.filter { !$0.known }, plan, reserving),
                   "", "Discovery first", Self.cookingRotation(eligible.filter { !$0.known } + eligible.filter(\.known), plan, reserving),
                   "These are alternatives using the same pantry. Try one cook at a time when the cap is unknown. Use plan_gathering_trip for missing exact ingredients. No counts or recipe marks changed."]
-        return lines.joined(separator: "\n")
+        return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nextOffset)
     }
 
     private static func cookingRotation(_ candidates: [CookingCandidate], _ plan: PlayGoals, _ reserves: [String: Int]) -> String {
