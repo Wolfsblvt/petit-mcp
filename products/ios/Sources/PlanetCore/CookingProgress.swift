@@ -208,6 +208,7 @@ extension RecipeGuide {
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
             headings.append("Game day started \(clock.local(start)) · \(basis).")
             headings.append("Next game reset · \(clock.local(reset))")
+            if let words = clock.inWords { headings.append(words) }
             if !clock.usedReportedReset { headings.append(BeforeResetGuide.resetSource) }
         } else {
             headings.append("Game day: " + (gameDay ?? "unconfirmed"))
@@ -226,7 +227,7 @@ extension RecipeGuide {
         }
         if !reserving.isEmpty {
             lines.append("Set aside in both rotations: " + reserving.sorted { $0.key < $1.key }
-                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+                .map { "\($0.value) × \(plan.stackLabel($0.key))" }.joined(separator: ", "))
             lines += plan.reserveChecks(reserving, at: now)
         }
         lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock.")
@@ -325,6 +326,11 @@ extension RecipeGuide {
             }
             if case .conflicting(let ids) = limit {
                 lines.append("  Check the dish in game before cooking. Reports disagree: " + ids.joined(separator: ", "))
+            }
+            if next == .reset {
+                var again = ""
+                if let clock, let reset = clock.reset { again = " The next reset is \(clock.local(reset))." }
+                lines.append("  Reported at its daily cap. Cook it after the reset that follows that report." + again)
             }
             if known, next == .today {
                 if let remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }

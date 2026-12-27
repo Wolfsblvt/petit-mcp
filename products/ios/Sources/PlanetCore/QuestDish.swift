@@ -3,13 +3,15 @@ import Foundation
 extension RecipeGuide {
     /// Compare a quest clue with the public recipe and Memo indexes. The clue, bag and journal stay on the device.
     public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, ingredientGrade: String? = nil, reward: Int?,
-                          in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
+                          chefLevel: Int? = nil, in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
         let now = Date.now
         let (plan, warning) = plan.planningBag(at: now)
         var lines: [String] = []
         if let warning { lines.append(warning) }
         let readings = CookingReadings(plan.cookingReports, at: now)
         if let warning = readings.timeWarning { lines.append(warning) }
+        let evidence = plan.chefLevelEvidence(stated: chefLevel, at: now)
+        if let evidence { lines.append(evidence.line) }
         if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
         let cookware = readings.cookware
         var memoText: [String] = []
@@ -54,7 +56,7 @@ extension RecipeGuide {
         }
         if !reserving.isEmpty {
             lines.append("Set aside in each comparison: " + reserving.sorted { $0.key < $1.key }
-                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+                .map { "\($0.value) × \(plan.stackLabel($0.key))" }.joined(separator: ", "))
             lines += plan.reserveChecks(reserving, at: now)
         }
         let ingredient = Self.questKey(ingredientClue ?? "")
@@ -91,6 +93,7 @@ extension RecipeGuide {
             let recorded = plan.recipeBookEntries.first { $0.recipeID == row.id }
             let legacy = plan.recipeCollectionEntry(named: row.name, recipeID: row.id, uniqueName: false)
             lines.append("Recipe book: " + String(describing: PlayGoals.recipeKnowledge(recorded, legacy: legacy, at: now)))
+            if let check = evidence?.check(required: detail.chefLevel) { lines.append("Recipe source · " + check) }
             lines += saved.instructions.dropFirst()
             if let teacher = detail.neighborTeacher { lines.append("Recipe teacher: " + teacher) }
             else if let source = detail.sourceText ?? detail.sourceType { lines.append("Listed recipe source: " + source) }

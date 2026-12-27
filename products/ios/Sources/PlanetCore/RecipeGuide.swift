@@ -42,6 +42,7 @@ public actor RecipeGuide {
         public var station: String? { dish?.cookware?.eng ?? fact("Cooked in") }
         public var neighborTeacher: String? { dish?.neighborTeacher }
         var sourceType: String? { dish?.sourceType }
+        var chefLevel: Int? { dish?.sourceChefLevel }
         var sourceText: String? { dish?.sourceText }
         public var cookwareMemo: String? {
             // These Memos name an appliance explicitly. Recipe discovery levels are separate.
@@ -75,6 +76,8 @@ public actor RecipeGuide {
             private let source: Source?
             fileprivate var sourceType: String? { source?.type }
             fileprivate var sourceText: String? { source?.text?.eng }
+            /// The Chef Level a recipe taught by the Chef track asks for. Any other source lists none.
+            fileprivate var sourceChefLevel: Int? { source?.type == "chef" ? source?.chefLevel?.value : nil }
             fileprivate var neighborTeacher: String? {
                 guard source?.type == "neighbor" else { return nil }
                 return source?.neighbor?.name?.eng
@@ -84,7 +87,13 @@ public actor RecipeGuide {
                 let type: String?
                 let text: LocalText?
                 let neighbor: Neighbor?
+                let chefLevel: Level?
                 struct Neighbor: Decodable, Sendable { let name: LocalText? }
+                /// An unfamiliar shape leaves the level unknown. It never hides the whole card.
+                struct Level: Decodable, Sendable {
+                    let value: Int?
+                    init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(Int.self) }
+                }
             }
 
             public struct Slot: Decodable, Sendable {

@@ -75,6 +75,8 @@ enum PantryLookup {
             ingredient = match
         }
         let now = Date.now
+        let (plan, nameNote) = await guide.naming(plan)
+        let evidence = plan.chefLevelEvidence(stated: level, at: now)
         if discoveries {
             let table: DishGuide
             if sample { table = .sample }
@@ -84,6 +86,7 @@ enum PantryLookup {
             let source = sample ? "Sample menu" : "Miracle Parade"
             var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
                          "Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game."]
+            if let evidence { lines.append(evidence.line) }
             if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
             if page.isEmpty { lines.append("No dish ideas on this page.") }
             for idea in page {
@@ -91,6 +94,7 @@ enum PantryLookup {
                 var line = [idea.title, idea.status, idea.dish.conditions, key].joined(separator: " · ")
                 if let lead = idea.ingredientLead { line += " · " + lead + ". Check the listed options before cooking." }
                 if idea.conditionsUnknown { line += " · filter unconfirmed" }
+                if let check = evidence?.mark(required: idea.dish.level) { line += " · " + check }
                 if let entry = idea.entry { line += "\nYour collection report: " + entry.description }
                 lines.append(line)
                 lines += idea.dish.mealEffects.map(\.report)
@@ -108,6 +112,8 @@ enum PantryLookup {
         var lines = [browse ? "Miracle Parade · \(menu.total) possible dishes across all pages."
                             : "Offline · \(menu.total) saved cooking goals, including completed ones."]
         lines.append("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed.")
+        if let nameNote { lines.append(nameNote) }
+        if browse, let evidence { lines.append(evidence.line) }
         if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
         if menu.dishes.isEmpty {
             lines.append(browse ? "No dishes checked on this page." : "Save a cooking goal or use browse to check the public menu.")
@@ -123,7 +129,9 @@ enum PantryLookup {
             shown += 1
             let key = dish.goalID.map { "saved_goal_id: " + $0.uuidString } ?? "slug: " + dish.recipe.slug
             let parts = [dish.recipe.title, key, dish.conditions, dish.ingredientEvidence ?? "", choice.packing.nextAction]
-            lines.append(parts.filter { !$0.isEmpty }.joined(separator: " · "))
+            var line = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+            if let check = evidence?.mark(required: dish.level) { line += " · " + check }
+            lines.append(line)
             if knowledge == .conflicting { lines.append("Conflicting recipe book and collection reports. Check the recipe in game.") }
             if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
             if let legacy { lines.append("Collection report: " + legacy.description) }

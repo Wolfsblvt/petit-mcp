@@ -88,7 +88,7 @@ extension NeighborGuide {
         }
         let (reserves, stockChecks) = plan.giftReserves(keeping: requestedReserves, otherGifts: otherGifts, at: now)
         lines += stockChecks
-        if !reserves.isEmpty { lines.append("Held outside this round: " + Self.countsLine(reserves)) }
+        if !reserves.isEmpty { lines.append("Held outside this round: " + Self.countsLine(reserves, in: plan)) }
         guard !named.isEmpty || !pending.isEmpty else {
             return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [])
         }
@@ -268,8 +268,8 @@ extension NeighborGuide {
         return names.sorted { priority($0) < priority($1) }
     }
 
-    private static func countsLine(_ counts: [String: Int]) -> String {
-        counts.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: ", ")
+    private static func countsLine(_ counts: [String: Int], in plan: PlayGoals) -> String {
+        counts.sorted { $0.key < $1.key }.map { "\($0.value) × \(plan.stackLabel($0.key))" }.joined(separator: ", ")
     }
 }
 

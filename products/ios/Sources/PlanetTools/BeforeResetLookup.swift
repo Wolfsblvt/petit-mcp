@@ -69,7 +69,13 @@ enum BeforeResetLookup {
               case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true) else {
             throw MCPError.invalidParams("Choose the game clock, saved plan and reports you want to use.")
         }
-        let saved = useSaved ? playerPlan : nil
+        let saved: PlayGoals?
+        var nameNote: String?
+        if useSaved, let playerPlan {
+            let named = await reader.naming(playerPlan)
+            saved = named.plan
+            nameNote = named.note
+        } else { saved = nil }
         let keep = try CropBagTools.quantitiesToKeep(args["keep"])
         if !keep.isEmpty && (saved == nil || args["harvest"] != nil) {
             throw MCPError.invalidParams("Use keep for the selected planet’s saved bag, or report only quantities already available to sell.")
@@ -87,10 +93,12 @@ enum BeforeResetLookup {
         async let cropWindows = rotations(starting: gameDate, plan: plan, reader: reader)
 
         var details = ["Local time · \(local.identifier)"]
+        if let nameNote { details.append(nameNote) }
         var actions: [BeforeResetGuide.Action] = []
         if let reset = plan.reset {
             let basis = plan.usedReportedReset ? "player report" : "published server schedule"
             details.append("Next game reset · \(plan.local(reset)) · \(basis)")
+            if let words = plan.inWords { details.append(words) }
         } else {
             details.append("Next game reset unconfirmed.")
             actions.append(.init("Check the game server or give the next reset time shown in game.", by: nil, needsCheck: true))

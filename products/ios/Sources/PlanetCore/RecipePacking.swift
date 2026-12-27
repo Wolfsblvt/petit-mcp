@@ -153,10 +153,10 @@ extension PlayGoals {
             let ingredient = RecipeIngredient(id: id, name: id)
             guard grades.count <= 1, let stack = bag.count(for: ingredient, marketID: grades.first?.itemID),
                   !bag.needsRecount(stack, ingredientID: id) else {
-                return "\(id) · check the count for \(amount) reserved"
+                return "\(bag.stackLabel(id)) · check the count for \(amount) reserved"
             }
             guard stack.quantity < amount else { return nil }
-            return "\(id) · \(stack.quantity) counted · \(amount - stack.quantity) short of \(amount) reserved"
+            return "\(bag.stackLabel(id)) · \(stack.quantity) counted · \(amount - stack.quantity) short of \(amount) reserved"
         }
     }
 
