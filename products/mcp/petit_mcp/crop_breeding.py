@@ -166,7 +166,7 @@ async def plan(crop: str, report: FieldReport | SavedField, target_grade: CrownG
 
     opportunities, check_tiles = _opportunities(field, target_plants, parents, squares, visible)
     planting_tiles = sorted(position for position, opportunity in opportunities.items() if opportunity["action"] == "sow")
-    replanting = None if opportunities else _replanting(field, parents, visible, report.dug_up_plants)
+    replanting = None if opportunities or check_tiles else _replanting(field, parents, visible, report.dug_up_plants)
     harvests = sorted(position for position, grade in ripe.items() if grade in {"regular", "stunted"})
     crowns = [{"tile": position, "grade": grade} for position, grade in sorted(ripe.items())
               if grade in {"dreamcrown", "radiant_crown"}]

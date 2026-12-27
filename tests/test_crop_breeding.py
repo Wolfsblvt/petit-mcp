@@ -143,6 +143,32 @@ class CropBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(answer["observation"]["observed_at"])
         self.assertEqual(answer["care_reference"]["target"]["skill_status"], "unknown")
 
+    async def test_check_existing_pair_before_moving_whole_parents(self):
+        fixed_tiles = [
+            tile(0, 0, "ripe", "Wheat", "plump"), tile(0, 1, "ripe", "Wheat", "strange"),
+            tile(1, 0, "empty"), tile(-1, 0, "untilled"),
+            tile(0, 3, "empty"), tile(0, 4, "empty"), tile(1, 3, "empty"), tile(1, 4, "empty"),
+        ]
+        with patch("petit_mcp.catalogue.fetch", side_effect=reference):
+            unknown_field = {"tiles": [*fixed_tiles, tile(1, 1, "unknown")], "farming_skill": 6, "seeds_on_hand": 2}
+            _, unknown = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "field": unknown_field})
+            cleared_field = {**unknown_field, "tiles": [*fixed_tiles, tile(1, 1, "empty")]}
+            _, cleared = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "field": cleared_field})
+            blocked_field = {**unknown_field, "tiles": [*fixed_tiles, tile(1, 1, "untilled")]}
+            _, blocked = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "field": blocked_field})
+
+        self.assertEqual(unknown["check_tiles"], [[1, 1]])
+        self.assertEqual(unknown["protect_ripe_parents"], {"plump": [[0, 0]], "strange": [[0, 1]]})
+        self.assertIsNone(unknown["replanting_option"])
+        self.assertEqual(unknown["seed_budget"]["candidate_spaces"], 0)
+        self.assertEqual([row["tile"] for row in cleared["candidate_tiles"]], [[1, 0], [1, 1]])
+        self.assertIsNone(cleared["replanting_option"])
+        self.assertEqual(blocked["check_tiles"], [])
+        self.assertEqual(
+            {tuple(move["from_tile"]) for move in blocked["replanting_option"]["place_whole_plants"]},
+            {(0, 0), (0, 1)},
+        )
+
     async def test_ordinary_ripe_crop_is_a_possible_planting_tile_after_harvest(self):
         field = crop_breeding.FieldReport(farming_skill=7, seeds_on_hand=2, tiles=[
             tile(0, 0, "ripe", "Wheat", "plump"), tile(0, 1, "ripe", "Wheat", "strange"),

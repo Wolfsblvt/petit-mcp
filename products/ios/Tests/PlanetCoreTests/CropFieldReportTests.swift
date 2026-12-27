@@ -5,6 +5,38 @@ import MCP
 import XCTest
 
 final class CropFieldReportTests: XCTestCase {
+    func testCheckExistingPairBeforeMovingWholeParents() throws {
+        typealias Tile = CropFieldReport.Tile
+        let plump = CropFieldReport.Position(row: 0, column: 0)
+        let strange = CropFieldReport.Position(row: 0, column: 1)
+        let check = CropFieldReport.Position(row: 1, column: 1)
+        let otherEmpty = CropFieldReport.Position(row: 1, column: 0)
+        let fixed: [Tile] = [
+            .init(position: plump, state: .ripe, crop: "Sunbean", grade: .plump),
+            .init(position: strange, state: .ripe, crop: "Sunbean", grade: .strange),
+            .init(position: otherEmpty, state: .empty), .init(position: .init(row: -1, column: 0), state: .untilled),
+            .init(position: .init(row: 0, column: 3), state: .empty), .init(position: .init(row: 0, column: 4), state: .empty),
+            .init(position: .init(row: 1, column: 3), state: .empty), .init(position: .init(row: 1, column: 4), state: .empty),
+        ]
+        let uncertain = CropFieldReport(tiles: fixed + [.init(position: check, state: .unknown)], source: .playerReport, seedsOnHand: 2)
+        let needsCheck = try uncertain.plan(crop: "Sunbean")
+        XCTAssertEqual(needsCheck.checkTiles, [check])
+        XCTAssertEqual(needsCheck.parents.map(\.tile), [plump, strange])
+        XCTAssertNil(needsCheck.replanting)
+        XCTAssertEqual(needsCheck.seedBudget, 0)
+        XCTAssertFalse(uncertain.report(needsCheck).contains { $0.hasPrefix("Move the whole") })
+
+        let cleared = CropFieldReport(tiles: fixed + [.init(position: check, state: .empty)], source: .playerReport, seedsOnHand: 2)
+        let sow = try cleared.plan(crop: "Sunbean")
+        XCTAssertEqual(sow.candidates.map(\.tile), [otherEmpty, check])
+        XCTAssertNil(sow.replanting)
+
+        let blocked = CropFieldReport(tiles: fixed + [.init(position: check, state: .untilled)], source: .playerReport, seedsOnHand: 2)
+        let move = try blocked.plan(crop: "Sunbean")
+        XCTAssertTrue(move.checkTiles.isEmpty)
+        XCTAssertEqual(Set(try XCTUnwrap(move.replanting).moves.compactMap(\.fromTile)), [plump, strange])
+    }
+
     func testSavedLayoutReopensWithItsExactEvidenceAndSurvivesNativeBackup() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

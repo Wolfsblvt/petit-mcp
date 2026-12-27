@@ -224,7 +224,7 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
             }
         }
         let ordered = candidates.values.sorted { $0.tile < $1.tile }
-        let replanting = ordered.isEmpty ? replant(in: observedBeds, field: field, parents: parents) : nil
+        let replanting = ordered.isEmpty && check.isEmpty ? replant(in: observedBeds, field: field, parents: parents) : nil
         let sowCount = replanting?.sowAfterReplanting.count ?? ordered.filter { $0.action == .sow }.count
         let missing = Parent.Grade.allCases.filter { grade in
             !parents.contains { $0.grade == grade } && (dugUpPlants?[grade] ?? 0) == 0
@@ -320,6 +320,7 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
         }
         if !plan.checkTiles.isEmpty {
             lines.append("Check unclear tiles · " + plan.checkTiles.map(\.label).joined(separator: " / "))
+            if plan.candidates.isEmpty { lines.append("Check those squares before moving either parent.") }
         }
         if let replant = plan.replanting {
             lines += replant.moves.map { move in
