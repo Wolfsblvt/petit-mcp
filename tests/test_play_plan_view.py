@@ -1383,24 +1383,38 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "keep_order": True, "language": "eng"}}
                     assert await check.is_disabled()
                     await deliver(id=request["id"], result={"structuredContent": {
-                        "gift_status": "planned", "suggestions": [
+                        "gift_status": "planned", "roster_status": "observed", "stock_status": "counts_precede_round",
+                        "oldest_counted_at": "2026-03-01T06:42:00Z",
+                        "refresh_warnings": {"planet_card": {"status": "source_unavailable",
+                                                               "action": "Try updating the current Planet Card."}},
+                        "suggestions": [
                             {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved", "counted_quantity": 1,
                              "counted_at": "2026-03-01T07:42:00Z"}, "last_reported_visit": {"note": "Private clue"}},
                             {"name": "Rue", "gift_status": "recorded_stock_allocated_to_other_visits",
                              "check_bag_for": [{"name": "Pear"}], "category_hints": {
                                  "checked": "2026-12-17", "likes": ["desserts"]}}]}})
                     await panel.get_by_text("Other stops need the counted favorites. Check your bag for Pear.").wait_for()
+                    fresh_evidence = await panel.locator("#round-stops > p").all_text_contents()
+                    assert fresh_evidence[0] == "The last Planet Card refresh failed. Try updating the current Planet Card."
+                    assert fresh_evidence[1].startswith("Some bag counts predate this round.")
+                    assert fresh_evidence[1] != cautions[2]
+                    assert not await panel.get_by_text("The saved roster predates", exact=False).count()
+                    assert not await panel.get_by_text("Sign back in on the collector.", exact=False).count()
                     assert "Bring one Wheat (loved)." in await panel.inner_text()
                     assert "Community guides checked 2026-12-17. May like desserts." in await panel.inner_text()
                     assert "1 counted" in await panel.inner_text()
                     assert "Private clue" not in await panel.inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-preview-current-evidence.png"))
                     await check.click()
                     await page.wait_for_function("requests.length === 6")
                     await deliver(id=await page.evaluate("requests[5].id"), result={"structuredContent": {
-                        "gift_status": "planned", "suggestions": [{"name": "Rue"}]}})
+                        "gift_status": "planned", "stock_status": "needs_bag_counts", "suggestions": [{"name": "Rue"}]}})
                     await panel.get_by_text("The open stops changed. Update the round to check gifts.").wait_for()
                     assert "1 counted" not in await panel.inner_text()
+                    assert await panel.get_by_text("Try updating the current Planet Card.", exact=False).is_visible()
+                    assert not await panel.get_by_text("No bag counts are saved", exact=False).count()
                     pack = panel.get_by_role("button", name="Pack gifts and price surplus")
                     assert not await pack.count()
                     assert await panel.locator("li").all_text_contents() == ["Vale · Birthday", "Rue"]
@@ -1471,6 +1485,9 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **planets[0], "gifted_since": since, "candidates": ["Vale", "Rue", "June"],
                         "limit": 3, "keep_order": True, "language": "eng"}}
                     day = {"gift_status": "planned", "gifted_since": "2026-03-01T08:00:41Z",
+                           "roster_status": "observed", "stock_status": "counts_precede_round",
+                           "oldest_counted_at": "2026-03-01T07:42:00Z",
+                           "roster_action": "A newer roster could not be read.",
                            "suggestions": [{"name": "Rue", "gift_timing_uncertain": {"gifted_on": "2026-03-01",
                                             "time_zone": "UTC", "cutoff_uncertain": True},
                                             "gift_if_needed": {"id": "forage.1", "name": "Pear"}}, {"name": "June", "gift": wheat}],
@@ -1478,6 +1495,9 @@ async def browser_specimen(recipe_preview: Path | None = None):
                                                      "gift_day_start": "2026-03-01T09:00:00Z", "cutoff_uncertain": False}]}
                     await deliver(id=daily_request["id"], result={"structuredContent": day})
                     await panel.get_by_role("heading", name="2 to check or visit").wait_for()
+                    daily_evidence = panel.get_by_text("A newer roster could not be read.", exact=True)
+                    assert await daily_evidence.is_visible()
+                    assert await daily_evidence.evaluate("e => Boolean(e.compareDocumentPosition(e.parentElement.querySelector('ul')) & Node.DOCUMENT_POSITION_FOLLOWING)")
                     await panel.get_by_text("Gift reported on 2026-03-01 (UTC). Check whether it counts for this round.").wait_for()
                     await panel.get_by_text("If a gift is still needed, consider one Pear.", exact=False).wait_for()
                     await panel.get_by_text("Gifts recorded · Vale", exact=True).wait_for()
