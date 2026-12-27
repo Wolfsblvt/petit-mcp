@@ -688,7 +688,7 @@ public struct LocalPlanetSession: Sendable {
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
-                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping,
+                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping, FarmingLookup.planting,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -888,14 +888,16 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await ArborLookup.run(request.arguments ?? [:], readings: selected, role: scope.role, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if request.name == FarmingLookup.shopping.name {
+            if request.name == FarmingLookup.shopping.name || request.name == FarmingLookup.planting.name {
                 let args = request.arguments ?? [:]
-                var saved: BagCrop?
-                if scope.role != nil && args["available_dough"] == nil {
-                    saved = try await goals.read(scope).dough
+                let saved = try await FarmingLookup.savedDough(args, goals: goals, scope: scope)
+                let canPriceBag = tools.contains { $0.name == CropBagTools.sale.name }
+                let report: String
+                if request.name == FarmingLookup.planting.name {
+                    report = try await FarmingLookup.plantingReport(args, reader: gradeReader, saved: saved, canPriceBag: canPriceBag)
+                } else {
+                    report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved, canPriceBag: canPriceBag)
                 }
-                let report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved,
-                    canPriceBag: tools.contains { $0.name == CropBagTools.sale.name })
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.tool.name {

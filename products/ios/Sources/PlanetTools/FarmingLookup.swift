@@ -51,6 +51,57 @@ enum FarmingLookup {
         return (lines + [CropTable.source.absoluteString]).joined(separator: "\n")
     }
 
+    static let planting = Tool(name: "plan_seed_planting", title: "Which seeds do I still need to buy?",
+        description: "Plan seed purchases for planting targets. Give targets by English crop or seed name and seed_counts keyed by the same names, from stacks the player actually counted. Use 0 when they counted none and leave out a stack they did not check. The estimate prices only the known shortages at Miracle Parade reference prices. A one-trip budget overrides the selected planet’s last Dough count. Saves nothing and makes no live stock check.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["targets", "seed_counts"], "properties": [
+            "targets": ["type": "object", "minProperties": 1, "maxProperties": 100,
+                        "additionalProperties": ["type": "integer", "minimum": 1]],
+            "seed_counts": ["type": "object", "maxProperties": 100,
+                            "additionalProperties": ["type": "integer", "minimum": 0]],
+            "available_dough": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    /// The selected planet's last Dough count, unless the visit gives its own budget.
+    static func savedDough(_ args: [String: Value], goals: PlayGoalJournal, scope: PlayGoalScope) async throws -> BagCrop? {
+        guard scope.role != nil, args["available_dough"] == nil else { return nil }
+        return try await goals.read(scope).dough
+    }
+
+    static func plantingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
+                               canPriceBag: Bool) async throws -> String {
+        guard args.keys.allSatisfy({ ["targets", "seed_counts", "available_dough"].contains($0) }),
+              case .object(let targetValues) = args["targets"], !targetValues.isEmpty, targetValues.count <= 100,
+              case .object(let countValues) = args["seed_counts"], countValues.count <= 100 else {
+            throw MCPError.invalidParams("Give planting targets and the checked seed counts for the same crop names.")
+        }
+        func quantities(_ values: [String: Value], minimum: Int) throws -> [String: Int] {
+            try values.mapValues { value in
+                guard case .int(let count) = value, count >= minimum else {
+                    throw MCPError.invalidParams("Use whole seed counts: at least 1 for a target, 0 or more for a checked count.")
+                }
+                return count
+            }
+        }
+        let planting: SeedPlanting
+        do {
+            planting = try SeedPlanting(targets: quantities(targetValues, minimum: 1),
+                                        counts: quantities(countValues, minimum: 0))
+        } catch let problem as SeedPlanting.Problem {
+            throw MCPError.invalidParams(problem.localizedDescription)
+        }
+        var lines = ["Planting targets and checked seed counts"] + planting.lines
+        let order = planting.purchases
+        if order.isEmpty {
+            lines.append("Nothing is known to be short. Count any unchecked seeds before buying.")
+        } else {
+            var shopping: [String: Value] = ["crops": .object(order.mapValues { .int($0) })]
+            if let budget = args["available_dough"] { shopping["available_dough"] = budget }
+            lines.append("")
+            lines.append(try await shoppingReport(shopping, reader: reader, saved: saved, canPriceBag: canPriceBag))
+        }
+        return (lines + [SeedPlanting.coverage]).joined(separator: "\n")
+    }
+
     static let tool = Tool(name: "plan_crop_care", title: "Plan the next step for a plot",
         description: "Check watering, pests, target grade, Farming Skill and fertilizer options. Only supply conditions the player reports. Crop is an optional English base crop name. Miracle Parade receives fixed table requests only.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
