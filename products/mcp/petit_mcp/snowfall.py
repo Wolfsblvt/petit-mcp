@@ -10,6 +10,7 @@ from .farming import named, rows
 
 NOTICE = "https://planet.hoyoverse.com/en-us/news/168255"
 START = datetime(2026, 12, 10, 22, tzinfo=UTC)
+PASS_SALES_END = datetime(2027, 2, 21, 19, tzinfo=UTC)
 END = datetime(2027, 2, 21, 22, tzinfo=UTC)
 BOND_TABLE = "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng"
 
@@ -22,6 +23,8 @@ class KeepsakePlan(TypedDict):
     official_notice: str
     pass_period: Literal["upcoming", "active", "ended"]
     ends_exclusive_utc: str
+    pass_sales_period: Literal["upcoming", "active", "ended"]
+    pass_sales_end_exclusive_utc: str
     player_report: dict
     coverage: str
     neighbors: NotRequired[list[dict] | None]
@@ -117,10 +120,13 @@ async def plan(neighbor, reward, completed_stage, remaining_next, available, has
     table = guide.pop("data", {})
     now = datetime.now(UTC)
     period = "upcoming" if now < START else "ended" if now >= END else "active"
+    sales = "upcoming" if now < START else "ended" if now >= PASS_SALES_END else "active"
     answer = {"reference": guide, "official_notice": NOTICE, "pass_period": period,
+              "pass_sales_period": sales, "pass_sales_end_exclusive_utc": PASS_SALES_END.isoformat(),
               "ends_exclusive_utc": END.isoformat(), "player_report": {"neighbor": neighbor, "completed_stage": completed_stage,
                   "remaining_for_next_stage": remaining_next, "available_archiboos": available, "has_travel_pass": has_pass},
-              "coverage": "A stage cost is paid once for its listed tracks. The balance and progress belong to the "
+              "coverage": "A stage cost is paid once for its listed tracks. Travel Pass sales end before redemption. "
+                          "The pass feature opens after First Starsea Voyage. The balance and progress belong to the "
                           "player's report. Confirm the current redemption screen and whether a reward has been claimed."}
     if guide["status"] != "ok":
         return {**answer, "status": guide["status"]}

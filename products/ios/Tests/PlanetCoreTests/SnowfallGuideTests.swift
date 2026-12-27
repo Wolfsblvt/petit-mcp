@@ -36,10 +36,11 @@ final class SnowfallGuideTests: XCTestCase {
         let guide = try sample()
         let reward = try XCTUnwrap(guide.search("sail", neighbor: "Heyu").first)
         XCTAssertEqual(reward.track, "Travel Pass")
-        XCTAssertTrue(guide.budget(for: reward, completed: nil, remaining: nil, balance: 3).hasPrefix("14 Archiboos from the start"))
-        XCTAssertTrue(guide.budget(for: reward, completed: 0, remaining: nil, balance: 3).hasPrefix("5–11 more"))
-        XCTAssertEqual(guide.budget(for: reward, completed: 0, remaining: 2, balance: 3), "7 more Archiboos to earn.")
-        XCTAssertTrue(guide.budget(for: reward, completed: 1, remaining: 0, balance: 0).contains("covers this stage"))
+        let now = Snowfall.start
+        XCTAssertTrue(guide.budget(for: reward, completed: nil, remaining: nil, balance: 3, at: now).hasPrefix("14 Archiboos from the start"))
+        XCTAssertTrue(guide.budget(for: reward, completed: 0, remaining: nil, balance: 3, at: now).hasPrefix("5–11 more"))
+        XCTAssertEqual(guide.budget(for: reward, completed: 0, remaining: 2, balance: 3, at: now), "7 more Archiboos to earn.")
+        XCTAssertTrue(guide.budget(for: reward, completed: 1, remaining: 0, balance: 0, at: now).contains("covers this stage"))
         XCTAssertTrue(guide.budget(for: reward, completed: 1, remaining: 10, balance: nil).contains("full cost is 8"))
         XCTAssertTrue(guide.budget(for: reward, completed: 2, remaining: nil, balance: nil).contains("Stage reached"))
         let scarf = try XCTUnwrap(guide.search("pear", neighbor: "Heyu").first { $0.stage == 2 })
@@ -47,6 +48,42 @@ final class SnowfallGuideTests: XCTestCase {
         let boots = try XCTUnwrap(guide.search("boots", neighbor: nil).first)
         XCTAssertTrue(guide.budget(for: boots, completed: 0, remaining: nil, balance: nil).contains("cost of stage 1"))
         XCTAssertTrue(guide.budget(for: boots, completed: 1, remaining: nil, balance: nil).contains("cost of stage 2"))
+    }
+
+    func testPassSalesAndRewardAccessAreSeparateFromTheStageBudget() throws {
+        let guide = try sample()
+        let sail = try XCTUnwrap(guide.search("sail", neighbor: "Heyu").first)
+        let free = try XCTUnwrap(guide.freeAlternatives(for: sail).first)
+        XCTAssertEqual(free.title, "Pear scarf")
+        let cutoff = Snowfall.passSalesEnd
+        XCTAssertTrue(Snowfall.passSales(at: cutoff.addingTimeInterval(-1)).contains("sales close "))
+        XCTAssertTrue(Snowfall.passSales(at: cutoff).contains("sales closed "))
+        XCTAssertTrue(Snowfall.period(at: cutoff).contains("Redeem before"))
+        XCTAssertTrue(sail.access(hasTravelPass: false, at: cutoff).contains("reported no Travel Pass"))
+        XCTAssertTrue(sail.access(hasTravelPass: nil, at: cutoff).contains("Check whether"))
+        XCTAssertTrue(sail.access(hasTravelPass: true, at: cutoff).contains("covers this reward track"))
+        XCTAssertTrue(free.access(hasTravelPass: false, at: cutoff).contains("free track"))
+        XCTAssertTrue(sail.access(hasTravelPass: true, at: Snowfall.end).contains("redemption has closed"))
+        let historical = guide.budget(for: sail, completed: 0, remaining: 2, balance: 3, at: Snowfall.end)
+        XCTAssertTrue(historical.contains("gap of 7 Archiboos"))
+        XCTAssertFalse(historical.contains("to earn"))
+    }
+
+    func testDatedInvitationRetainsEvidenceAtTheSeasonBoundary() throws {
+        let lastReading = Snowfall.end.addingTimeInterval(-1)
+        let beforeStart = Snowfall.start.addingTimeInterval(-1)
+        let afterEnd = Snowfall.end.addingTimeInterval(1)
+        let reached = Snowfall.invitation("Heyu", encounters: 2, bond: 2, observedAt: lastReading, at: afterEnd)
+        XCTAssertTrue(reached.contains("dated report shows both requirements"))
+        XCTAssertTrue(reached.contains("Check the move-in invitation"))
+        let atEnd = Snowfall.invitation("Heyu", encounters: 2, bond: 2, observedAt: Snowfall.end, at: afterEnd)
+        XCTAssertTrue(atEnd.contains("Check whether"))
+        let undated = Snowfall.invitation("Heyu", encounters: 2, bond: 2, at: afterEnd)
+        XCTAssertEqual(undated, atEnd)
+        let incomplete = Snowfall.invitation("Heyu", encounters: 1, bond: 2, observedAt: lastReading, at: afterEnd)
+        XCTAssertEqual(incomplete, atEnd)
+        let early = Snowfall.invitation("Heyu", encounters: 2, bond: 2, observedAt: beforeStart, at: Snowfall.start)
+        XCTAssertTrue(early.contains("since the season began"))
     }
 
     func testInvitationNeedsBothReadingsWithinTheSeason() async throws {
@@ -64,6 +101,9 @@ final class SnowfallGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Medowlyn"))
         XCTAssertTrue(answer.contains(Snowfall.notice.absoluteString))
         XCTAssertTrue(answer.contains(Snowfall.requirements))
+        let dated = try await catalogue.perform("plan_snowfall_invitation", argumentsJSON:
+            #"{"neighbor":"Medowlyn","bond_level":2,"starsea_encounters":2,"observed_at":"2026-12-11T09:00:00+08:00"}"#)
+        XCTAssertTrue(dated.contains("Player report from 2026-12-11T01:00:00Z."), dated)
         await session.close()
     }
 }

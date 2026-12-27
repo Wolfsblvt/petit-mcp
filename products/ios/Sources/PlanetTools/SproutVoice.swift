@@ -36,6 +36,8 @@ public enum SproutVoice {
             ("get_neighbor_wardrobe_guide", "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing."),
             ("list_redeem_codes", "For current redeem codes or a specific code's status, use list_redeem_codes. Give the reported date, expiry if listed and official link. A published code leaves eligibility, remaining uses and the player's prior claims unknown."),
             ("plan_starsea_voyage", "For Starsea departures and voyage choices use plan_starsea_voyage. Transcribe the actual departure or chart report, using only confirmed dockable islets and selectable crew. Use plan_snowfall_invitation separately for seasonal move-in progress."),
+            ("plan_snowfall_invitation", "For a seasonal move-in use plan_snowfall_invitation. Keep Starsea encounters separate from visits and use observed_at only for a known report time."),
+            ("plan_snowfall_keepsake", "For a Snowfall Keepsake use plan_snowfall_keepsake. Include reported Travel Pass access if known. Give the stage budget, access requirement and current redemption window separately."),
         ]
         return guidance.filter { catalogue.contains($0.0) }.map(\.1).joined(separator: "\n")
     }

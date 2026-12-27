@@ -717,7 +717,7 @@ final class PublicGuideTests: XCTestCase {
             #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3}"#)
         XCTAssertTrue(answer.contains("Frost sail"))
         XCTAssertTrue(answer.contains("Stage 2 · Travel Pass"))
-        XCTAssertTrue(answer.contains("7 more Archiboos to earn."))
+        XCTAssertTrue(answer.contains("7 more Archiboos to earn.") || answer.contains("gap of 7 Archiboos"), answer)
         XCTAssertTrue(answer.contains(SnowfallGuide.source.absoluteString))
         let projected = try await catalogue.perform("plan_snowfall_keepsake", argumentsJSON:
             #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"open":[{"board":"footprints","title":"Garden day"},{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"},{"board":"mingle","title":"Water the pear trees"}]}"#)
@@ -921,7 +921,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(result.contains("Archiboos"))
         let after = try await tools.perform("plan_snowfall_keepsake", argumentsJSON: budget)
         XCTAssertTrue(after.contains("No unchecked Archiboo rewards"))
-        XCTAssertTrue(after.contains("7 more Archiboos to earn."))
+        XCTAssertTrue(after.contains("7 more Archiboos to earn.") || after.contains("gap of 7 Archiboos"), after)
         let retry = try await tools.perform("set_saved_task_done", argumentsJSON: check)
         XCTAssertEqual(retry, result)
         let marked = try await journal.read(.personal)
