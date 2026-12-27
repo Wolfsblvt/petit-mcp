@@ -421,6 +421,14 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     return output
 
 
+def _word_coverage(clue: str, name: str) -> float:
+    """Share of a dish name's words found in the clue in any order. "fruit milk with wheat" covers Fruity Wheat Milk."""
+    clues, words = re.findall(r"\w+", clue), re.findall(r"\w+", name)
+    found = sum(len(word) >= 3 and any(word == part or min(len(word), len(part)) >= 4 and
+                                       (word.startswith(part) or part.startswith(word)) for part in clues) for word in words)
+    return found / len(words) if found >= 2 else 0
+
+
 async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: str, states: dict,
                      records: list[dict], language: str, set_aside: dict | None, gift_reports=None,
                      ingredient_clue: str | None = None, order_reward_dough: int | None = None, *,
@@ -446,7 +454,7 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         output = item.get("output")
         if not (exact or named_in_memo) and isinstance(output, dict) and output.get("kind") == "furniture":
             continue
-        score = max(SequenceMatcher(None, clue, alias).ratio() for alias in aliases)
+        score = max(max(SequenceMatcher(None, clue, alias).ratio(), _word_coverage(clue, alias)) for alias in aliases)
         if exact or named_in_memo or any(clue in alias for alias in aliases) or score >= 0.55:
             choices.append((exact, named_in_memo, score, item))
     choices.sort(key=lambda hit: hit[:3], reverse=True)

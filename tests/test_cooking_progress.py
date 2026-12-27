@@ -375,6 +375,15 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(corrected["stock_comparison"]["reserve_checks"],
                          {"forage.1": {"requested": 3, "counted": 2, "shortfall": 1}})
 
+    async def test_a_described_quest_dish_matches_its_words_in_any_order(self):
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            _, found = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "a congee of samples, please"})
+            _, single = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "anything with a sample in it"})
+        self.assertEqual(found["matches"][0]["name"], "Sample Congee")
+        self.assertFalse(found["matches"][0]["exact_name"])
+        self.assertEqual(single["status"], "no_matches")
+
     async def test_explicit_reserves_separate_recorded_shortfalls_from_unknown_stock(self):
         reserves = {"forage.1": 4, "material.2": 1, "material.3": 2, "material.4": 0}
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
