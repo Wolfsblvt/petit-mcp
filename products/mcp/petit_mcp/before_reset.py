@@ -278,7 +278,8 @@ def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, d
         warnings = comparison.get("refresh_warnings", {}).get("market", {})
         step = comparison.get("action") or warnings.get("action") or harvest_suggestion(comparison)["action"]
         return comparison, step, None
-    unix_deadline = unix_seconds(comparison.get("period_ends_unix"))
+    suggestion = harvest_suggestion(comparison)
+    unix_deadline = unix_seconds(suggestion.get("expires_unix"))
     try:
         expires = datetime.fromtimestamp(unix_deadline, UTC) if unix_deadline else None
     except (OverflowError, OSError, ValueError):
@@ -287,7 +288,6 @@ def trade_opportunity(comparison: dict, clock: VisitClock) -> tuple[dict, str, d
         return {"status": "needs_fresh_prices", "last_quote_expired_or_undated": True}, (
             "Refresh your market before using the displayed price."
         ), None
-    suggestion = harvest_suggestion(comparison)
     return {**comparison, "quote_expires_local": clock.local(expires)}, (
         suggestion["action"] + " " + suggestion["reason"]
     ), expires

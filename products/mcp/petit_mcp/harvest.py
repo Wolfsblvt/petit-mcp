@@ -103,12 +103,14 @@ def harvest_suggestion(comparison: dict) -> dict:
         return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
                 "visit_code": trip["visit_code"]}
     home = comparison["home"]
+    home_evidence = {**evidence, "observed_at": comparison["home_observed_at"],
+                     "expires_unix": comparison.get("home_period_ends_unix", comparison["period_ends_unix"])}
     total = home["total_proceeds"]
     if total is not None:
         why = ""
         if not comparison.get("buyer_comparison_status"):
             why = " You chose to stay home." if comparison.get("home_only") else " No eligible buyer improves that total."
-        return {**evidence, "action": "Check the home bid for your harvest.",
+        return {**home_evidence, "action": "Check the home bid for your harvest.",
                 "reason": f"Home would pay {total} Dough.{why}"}
     partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
     missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
@@ -119,7 +121,7 @@ def harvest_suggestion(comparison: dict) -> dict:
     action = f"Check buyer {code} for the priced part of your harvest." if code else "Check the priced stacks at home."
     where = "at home or on this visit" if code else "at home"
     subtotal = partial["known_proceeds"]
-    return {**evidence, **({"visit_code": code} if code else {}), "action": action,
+    return {**(evidence if code else home_evidence), **({"visit_code": code} if code else {}), "action": action,
             "reason": f"The priced stacks would earn {subtotal} Dough {where}. Still unpriced: {', '.join(missing)}.",
             "known_proceeds": subtotal, "unpriced_crops": missing}
 
@@ -374,6 +376,7 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             "complete_trip_count": len(complete), "partial_trip_count": len(partial),
             "source": "Starmigo Greenmarket", "home_observed_at": shop["observed_at"],
             "board_observed_at": None if travel.home_only else board["observed_at"],
+            "home_period_ends_unix": comparison_deadline(shop, {}),
             "period_ends_unix": comparison_deadline(shop, {} if travel.home_only else board),
             **({"board_display": display} if display else {}),
             **({"crops_outside_board_filter": outside_board_filter} if outside_board_filter else {}),

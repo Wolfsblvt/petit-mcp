@@ -152,6 +152,18 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertFalse(override.contains("Player-reported counts"), override)
         await local.close()
 
+        let strongerHome = HomeShopReading(observedAt: now, endsAt: shop.endsAt,
+                                           bids: [.init(itemID: "8", name: "Sunbean", unitPrice: 12)], board: board)
+        let atHome = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: strongerHome,
+                                                       gradeReader: reader, samplePrices: true)
+        let homeTools = try await atHome.catalogue()
+        let homePlan = try await homeTools.perform("plan_before_reset", argumentsJSON:
+            #"{"clock":{"game_server":"europe","local_timezone":"America/New_York"}}"#)
+        await atHome.close()
+        XCTAssertTrue(homePlan.contains("Sell the priced stacks at home.\nBefore 2026-12-26 23:58:00 -05:00"), homePlan)
+        XCTAssertTrue(homePlan.contains("Total: 36 Dough"), homePlan)
+        XCTAssertTrue(homePlan.contains("Buyer comparison expires: 2026-12-27T04:55:00Z"), homePlan)
+
         let atExpiry = try XCTUnwrap(board.endsAt)
         let homeAfterBid = HomeShopReading(observedAt: atExpiry, endsAt: shop.endsAt, bids: shop.bids, board: board)
         let expired = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: homeAfterBid,

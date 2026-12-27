@@ -59,9 +59,9 @@ public struct MarketAdvice: Equatable, Sendable {
         timedQuote = sale.timedQuote
     }
 
-    init(_ breakdown: HarvestBreakdown, evidence: String) {
+    init(_ breakdown: HarvestBreakdown, evidence: String, recommendedExpiry: Date) {
         harvest = breakdown
-        timedQuote = breakdown.total.map { _ in TimedQuote(headline: breakdown.headline, endsAt: breakdown.endsAt) }
+        timedQuote = breakdown.total.map { _ in TimedQuote(headline: breakdown.headline, endsAt: recommendedExpiry) }
         visitCode = breakdown.buyer
         backupVisitCode = breakdown.backupBuyer?.buyer
         text = breakdown.report(evidence: evidence)
@@ -105,7 +105,8 @@ public struct HarvestBreakdown: Equatable, Sendable {
         result += lines.map(\.report)
         result += [comparison, backupBuyer?.summary, backupBuyer?.details,
                    homeAlternative?.summary, homeAlternative?.details, warning].compactMap { $0 }
-        result += [evidence, "Period ends: " + endsAt.ISO8601Format()]
+        let expiryLabel = boardTime == nil ? "Home bid expires: " : "Buyer comparison expires: "
+        result += [evidence, expiryLabel + endsAt.ISO8601Format()]
         return result.joined(separator: "\n")
     }
 }
@@ -170,7 +171,7 @@ extension HomeShopReading {
         let source = "Starmigo home shop · \(observedAt.ISO8601Format())"
         let market = travel.homeOnly ? nil : board
         let evidence = [travel.note, source, market?.coverage].compactMap { $0 }.joined(separator: "\n")
-        guard let endsAt = travel.homeOnly ? self.endsAt : comparisonEnd,
+        guard let homeEndsAt = self.endsAt, let endsAt = travel.homeOnly ? homeEndsAt : comparisonEnd,
               now < endsAt, observedAt <= now, (market?.observedAt ?? observedAt) <= now else {
             let refresh = travel.homeOnly ? "Refresh the shop before selling." : "Refresh the shop and board before choosing where to sell."
             return MarketAdvice("\(evidence)\n\(refresh)")
@@ -257,7 +258,8 @@ extension HomeShopReading {
         return MarketAdvice(HarvestBreakdown(headline: headline, buyer: best.buyer, total: total, lines: best.lines,
             comparison: comparison, backupBuyer: backupBuyer, homeAlternative: homeAlternative,
             warning: warnings.isEmpty ? nil : warnings.joined(separator: "\n"),
-            homeTime: observedAt, endsAt: endsAt, boardTime: market?.observedAt, listings: market?.rowsSeen ?? 0), evidence: evidence)
+            homeTime: observedAt, endsAt: endsAt, boardTime: market?.observedAt, listings: market?.rowsSeen ?? 0),
+            evidence: evidence, recommendedExpiry: best.buyer == nil ? homeEndsAt : endsAt)
     }
 
     private func saleOption(_ stacks: [PricedStack], buyer: String?, target: Int?) -> SaleOption? {

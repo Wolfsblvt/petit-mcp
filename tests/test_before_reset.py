@@ -122,13 +122,16 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
                 "petit_mcp.market.datetime", wraps=datetime) as market_clock, patch.object(
                 server, "get_market_observation", side_effect=lambda kind: shop if kind == "shop" else board):
             clock.now.return_value = market_clock.now.return_value = NOW
-            _, answer = await server.mcp.call_tool("plan_before_reset", {
+            request = {
                 "clock": {"game_server": "europe", "local_timezone": "America/New_York"},
                 "minutes": 12,
                 "snow": {"snow_on_ground": True, "built_this_game_day": 1, "snowmen_placed": 7},
                 "checklist": report,
                 "harvest": [{"crop": "8", "quantity": 3}],
-            })
+            }
+            _, answer = await server.mcp.call_tool("plan_before_reset", request)
+            board["facts"]["entries"][0]["unit_price"] = 4
+            _, staying_home = await server.mcp.call_tool("plan_before_reset", request)
         self.assertEqual(answer["reset"]["next_local"], "2026-12-27T00:00:00-05:00")
         window = answer["featured_crop_rotation"]
         self.assertEqual(window["current_rotation"]["featured_crops"], ["Potato"])
@@ -143,6 +146,11 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
                          {"needs_confirmation", "completion_unknown"})
         self.assertEqual([row["kind"] for row in answer["actions"]], ["market", "snowmen", "footprints"])
         self.assertTrue(all(row["deadline_within_visit"] for row in answer["actions"]))
+        home_bid = staying_home["harvest_bid"]
+        self.assertEqual(home_bid["home"]["total_proceeds"], 15)
+        self.assertEqual(home_bid["period_ends_unix"], board["facts"]["board_refresh_end_unix"])
+        self.assertEqual(home_bid["quote_expires_local"], "2026-12-26T23:58:00-05:00")
+        self.assertEqual(staying_home["actions"][0]["deadline_local"], home_bid["quote_expires_local"])
         self.assertEqual({call.args[0] for call in public.await_args_list}, {"/datasets/calendar", "/datasets/daily-tasks"})
         self.assertTrue(all("fields" not in call.kwargs and "Potato" not in str(call) for call in public.await_args_list))
 
@@ -173,7 +181,11 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
 
     async def test_expired_quote_and_undated_screenshot_remain_checks(self):
         checklist = daily_tasks.Checklist(source="screenshot", tasks=[{"board": "footprints", "title": "Open catch", "done": False}])
-        past_quote = {"status": "compared", "period_ends_unix": int((NOW - timedelta(seconds=1)).timestamp())}
+        past_quote = before_reset.market_comparison([HarvestStack(crop="8", quantity=2)], {
+            "observed_at": (NOW - timedelta(minutes=5)).isoformat(), "crop_period_expired": False,
+            "facts": {"crops": [{"id": 8, "name": "Potato", "unit_price": 5}],
+                      "crop_refresh_end_unix": int((NOW - timedelta(seconds=1)).timestamp())},
+        }, {}, home_only=True)
         with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
             answer = await before_reset.plan(before_reset.ClockReport(), 5, None, checklist, past_quote, "eng", now=NOW)
         self.assertEqual(answer["reset"]["basis"], "unknown")
