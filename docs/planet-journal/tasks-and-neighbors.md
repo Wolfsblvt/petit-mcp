@@ -84,6 +84,8 @@ Finishing a play goal checks it off in the companion. To report a change in game
 
 Choose **Plan gifts for the whole round** from the planet’s Neighbor gift guide or its resident visits. Confirm when the gift round started if you know it. Use the saved roster or enter the names you checked in game, then set aside items needed for other plans. The guide uses one bag for every stop and shows swaps, cooking options and gifts you already reported. If only a date is known and it overlaps the round start, check that gift in game before packing.
 
+If a later gift may have used a counted stack, the round can suggest a learned dish whose ingredients still fit. For a stop without a ready gift, the guide can specify which favorite to recount. The old count limits how many stops can share those possible gifts. Recount suggestions stay out of the packing list and the cooking budget until you check the bag.
+
 Under **Check whether a gift is still needed**, the guide can suggest what to bring or cook from the bag left after planning the other stops. These are possible gifts. The packing list covers the stops already in the round.
 
 When the catalogue leaves the choices incomplete for a graded gift ingredient, the round shows the recipe and the grade to check in game. Its ingredients stay available for confirmed gifts. A counted item from a complete list of qualifying ingredients can still cover the recipe.

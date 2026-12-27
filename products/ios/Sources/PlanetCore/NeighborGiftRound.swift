@@ -101,6 +101,7 @@ extension NeighborGuide {
         var reference = GiftRecipeReference()
         let planned = try await Self.allocateStops(stops, using: recipes, reference: &reference, in: plan, reserving: reserves)
         let protected = reserves.merging(planned.direct, uniquingKeysWith: +).merging(planned.ingredients, uniquingKeysWith: +)
+            .merging(planned.recountChoices, uniquingKeysWith: +)
         let conditional = try await Self.allocateStops(checks, using: recipes, reference: &reference, in: plan,
                                                       reserving: protected, needsGiftCheck: true)
         let recounts = Set(planned.recounts + conditional.recounts).sorted()
@@ -125,19 +126,32 @@ extension NeighborGuide {
 
     private static func allocateStops(_ stops: [GiftRoundStop], using recipes: RecipeGuide, reference: inout GiftRecipeReference,
                                       in plan: PlayGoals, reserving reserves: [String: Int], needsGiftCheck: Bool = false) async throws
-        -> (stops: [GiftRoundPlan.Stop], direct: [String: Int], ingredients: [String: Int], recounts: [String]) {
+        -> (stops: [GiftRoundPlan.Stop], direct: [String: Int], ingredients: [String: Int],
+            recountChoices: [String: Int], recounts: [String]) {
         let packed = packCountedGifts(stops, reserving: reserves)
-        let direct = Dictionary(grouping: packed.assignments.compactMap { $0 }, by: { $0 }).mapValues(\.count)
+        let direct = giftQuantities(packed.assignments)
         let missing = stops.indices.filter { packed.assignments[$0] == nil && stops[$0].planned.count <= 1 && stops[$0].visit != nil }
+        let cookingReserves = reserves.merging(direct, uniquingKeysWith: +).merging(packed.recountStock, uniquingKeysWith: +)
         let prepared = try await prepareGifts(for: missing, stops: stops, using: recipes, reference: &reference,
-                                             in: plan, reserving: reserves.merging(direct, uniquingKeysWith: +))
+                                             in: plan, reserving: cookingReserves)
+        // The last count can suggest a stack to check. It cannot cover a cooking ingredient or a second stop.
+        let fallbackChoices = stops.indices.map { index -> [RecipeIngredient] in
+            guard packed.assignments[index] == nil, stops[index].planned.count <= 1,
+                  prepared.gifts[index]?.requiresCheck != false else { return [] }
+            return stops[index].availableFavorites(packed.recountStock).map { RecipeIngredient(id: $0.id, name: $0.gift.title) }
+        }
+        let recount = RecipePacking.giftAssignments(fallbackChoices, counts: packed.recountStock)
         var counts = packed.remaining
         for (id, used) in prepared.uses { counts[id] = max(0, (counts[id] ?? 0) - used) }
         let visits = stops.indices.map { index in
-            stops[index].plan(assigned: packed.assignments[index], prepared: prepared.gifts[index], remaining: counts,
-                              needsGiftCheck: needsGiftCheck)
+            stops[index].plan(assigned: packed.assignments[index], prepared: prepared.gifts[index],
+                              recount: recount[index], remaining: counts, needsGiftCheck: needsGiftCheck)
         }
-        return (visits, direct, prepared.uses, packed.recounts)
+        return (visits, direct, prepared.uses, giftQuantities(recount), packed.recounts)
+    }
+
+    private static func giftQuantities(_ assignments: [String?]) -> [String: Int] {
+        Dictionary(grouping: assignments.compactMap { $0 }, by: { $0 }).mapValues(\.count)
     }
 
     private func giftStops(_ names: [String], roster: ResidentRoster?, planned: [String: [SavedGiftVisit]],
@@ -166,7 +180,7 @@ extension NeighborGuide {
     }
 
     private static func packCountedGifts(_ stops: [GiftRoundStop], reserving reserves: [String: Int])
-        -> (assignments: [String?], remaining: [String: Int], recounts: [String]) {
+        -> (assignments: [String?], remaining: [String: Int], recountStock: [String: Int], recounts: [String]) {
         var counts: [String: Int] = [:]
         var recount: [String: String] = [:]
         for stop in stops where stop.planned.count <= 1 {
@@ -176,7 +190,8 @@ extension NeighborGuide {
                 counts[favorite.id] = max(0, count.quantity - (reserves[favorite.id] ?? 0))
             }
         }
-        for id in recount.keys { counts[id] = nil }
+        let recountStock = counts.filter { recount[$0.key] != nil }
+        for id in recountStock.keys { counts[id] = nil }
         let choices = stops.map { stop in
             stop.planned.count > 1 ? [] : stop.favorites.map { RecipeIngredient(id: $0.id, name: $0.gift.title) }
         }
@@ -192,7 +207,7 @@ extension NeighborGuide {
             direct[index] = choice
             counts[choice, default: 0] -= 1
         }
-        return (direct, counts, recount.values.sorted())
+        return (direct, counts, recountStock, recount.values.sorted())
     }
 
     private static func prepareGifts(for missing: [Int], stops: [GiftRoundStop], using recipes: RecipeGuide,
@@ -226,7 +241,7 @@ extension NeighborGuide {
                     guard packed.covered else { continue }
                     let gift = PreparedGift(dish: dish, recipe: recipe, packing: packed, cookwareCheck:
                         CookingReadings.cookwareCheck(for: recipe.station, in: cookware))
-                    if gift.cookwareCheck != nil || gift.requiresGradeCheck {
+                    if gift.requiresCheck {
                         if cookingChecks[index] == nil { cookingChecks[index] = gift }
                         continue
                     }
@@ -300,7 +315,7 @@ private struct GiftRoundStop {
         }
     }
 
-    func plan(assigned id: String?, prepared: PreparedGift?, remaining: [String: Int],
+    func plan(assigned id: String?, prepared: PreparedGift?, recount: String?, remaining: [String: Int],
               needsGiftCheck: Bool) -> NeighborGuide.GiftRoundPlan.Stop {
         var lines: [String] = []
         if needsGiftCheck { lines.append("A date-only report overlaps the start. Check whether it counts before packing.") }
@@ -312,6 +327,10 @@ private struct GiftRoundStop {
         if !previous.isEmpty {
             lines.append(previous.count == 1 ? "Last reported gift:" : "Possible last gifts · order uncertain:")
             lines += previous.map(\.report)
+        }
+        if let recount, let favorite = favorites.first(where: { $0.id == recount }), let count = favorite.count {
+            let action = needsGiftCheck ? "If a gift is still needed, recount" : "Recount"
+            lines.append("\(action) \(favorite.gift.title) [\(favorite.id)] before packing. Last count: \(count.quantity) · \(count.observedAt.ISO8601Format()) · \(count.sourceLabel).")
         }
         if let id, let chosen = favorites.first(where: { $0.id == id }) {
             suggestion = chosen.gift.title
@@ -344,21 +363,24 @@ private struct GiftRoundStop {
             lines.append("\(action) 1 × \(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason).")
             lines += gift.recipe.instructions.dropFirst()
             lines.append(gift.packing.report)
-        } else if planned.count > 1 {
-            lines.append("Several open gift goals match this name. Check the selected gift before packing.")
-        } else if let gift = planned.first {
-            lines.append("Existing gift plan: \(gift.giftName). Check the bag, recipe or current eligibility.")
-        } else if visit == nil {
-            lines.append("An exact public Neighbor guide could not be matched. Check the name in game.")
-        } else {
-            let names = favorites.prefix(5).map { $0.gift.title }
-            lines.append(names.isEmpty ? "No individual favorites listed." :
-                "No gift confirmed from the remaining counted supplies. Check your bag for " + names.joined(separator: ", ") + ".")
+        } else if recount == nil {
+            lines.append(noPackedGiftLine)
         }
         if !memos.isEmpty { lines.append("Next listed Bond Memo: " + memos.joined(separator: " / ")) }
         else if favor != nil { lines.append("Next Bond Memo unavailable; check the current stage in game.") }
         if let source = visit?.source { lines.append(source.absoluteString) }
         return .init(name: name, heading: heading, lines: lines, visit: visit, suggestedGiftName: suggestion)
+    }
+
+    private var noPackedGiftLine: String {
+        if planned.count > 1 {
+            return "Several open gift goals match this name. Check the selected gift before packing."
+        }
+        if let gift = planned.first { return "Existing gift plan: \(gift.giftName). Check the bag, recipe or current eligibility." }
+        if visit == nil { return "An exact public Neighbor guide could not be matched. Check the name in game." }
+        let names = favorites.prefix(5).map { $0.gift.title }
+        return names.isEmpty ? "No individual favorites listed." :
+            "No gift confirmed from the remaining counted supplies. Check your bag for " + names.joined(separator: ", ") + "."
     }
 }
 
@@ -373,6 +395,7 @@ private struct PreparedGift {
     let packing: RecipePacking
     let cookwareCheck: String?
     var requiresGradeCheck: Bool { recipe.requirements?.contains { $0.requiresGradeCheck == true && $0.partial } == true }
+    var requiresCheck: Bool { cookwareCheck != nil || requiresGradeCheck }
 }
 
 private struct GiftRecipeReference {

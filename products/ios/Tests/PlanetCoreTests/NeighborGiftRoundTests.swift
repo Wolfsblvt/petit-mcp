@@ -31,7 +31,11 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"neighbor.dyer","kind":"neighbor","slug":"dyer","name":{"eng":"Dyer"},"lovedGifts":[{"id":"recipe.21"}]},
               {"id":"neighbor.early","kind":"neighbor","slug":"early","name":{"eng":"Early"},
                "extra":[{"label":{"eng":"Also likes"},"value":{"eng":"Stews"}}]},
+              {"id":"neighbor.fern","kind":"neighbor","slug":"fern","name":{"eng":"Fern"},
+               "lovedGifts":[{"id":"material.9"}],"likedGifts":[{"id":"recipe.19"}]},
               {"id":"neighbor.late","kind":"neighbor","slug":"late","name":{"eng":"Late"},"lovedGifts":[{"id":"recipe.19"}]},
+              {"id":"neighbor.linden","kind":"neighbor","slug":"linden","name":{"eng":"Linden"},"lovedGifts":[{"id":"material.9"}]},
+              {"id":"neighbor.mallow","kind":"neighbor","slug":"mallow","name":{"eng":"Mallow"},"lovedGifts":[{"id":"material.9"}]},
               {"id":"neighbor.miller","kind":"neighbor","slug":"miller","name":{"eng":"Miller"},"lovedGifts":[{"id":"material.4"}]}
             ]
             """#
@@ -100,6 +104,63 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGiftRoundTests: XCTestCase {
+    func testNativeGiftRoundOffersOneRecountAfterPackingCoveredGifts() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let recipes = RecipeGuide(session: transport)
+        let neighbors = NeighborGuide(session: transport)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let counted = try XCTUnwrap(PlanetReading.instant("2026-03-07T08:00:00Z"))
+        let cutoff = try XCTUnwrap(PlanetReading.instant("2026-03-08T08:00:00Z"))
+        let visits = try await neighbors.rosterVisits(for: ["Apiary", "Aster"])
+        let snapshot = try await journal.read(scope)
+        let favorites = visits.values.flatMap { $0.favorites(in: snapshot) }
+        for id in ["material.1", "material.3", "material.9"] {
+            let favorite = try XCTUnwrap(favorites.first { $0.id == id })
+            _ = try await journal.countFavorite(favorite, quantity: id == "material.3" ? 2 : 1, in: scope, now: counted)
+        }
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.19",
+                                                     name: "Oat Broth", mark: .learned, observedAt: PlanetReading.exportTimestamp(counted))], in: scope)
+        try await journal.recordGift(.init(name: "Apiary", gift: "Dried Pear", timing: .instant(counted.addingTimeInterval(60))), in: scope)
+        try await journal.recordGift(.init(name: "Mallow", gift: "Other gift", timing: .day(date: "2026-03-08", timeZone: "UTC")), in: scope)
+        let saved = try await journal.read(scope)
+        let names = ["Fern", "Linden", "Mallow", "Brook", "Late"]
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: neighbors)
+        let tools = try await local.catalogue()
+        let ready = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","candidates":["Fern","Linden","Mallow","Brook","Late"]}"#)
+        let held = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","candidates":["Fern","Linden","Mallow","Brook","Late"],"keep_in_bag":{"material.3":1}}"#)
+        let lock = try CookingReport.decodeReport(["report_id": "pot-locked", "observed_at": PlanetReading.exportTimestamp(cutoff),
+                                                   "locked_cookware": ["Cooking Pot"]])
+        _ = try await journal.recordCooking(lock, in: scope)
+        let locked = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","candidates":["Fern","Linden"]}"#)
+        await local.close()
+        let native = try await neighbors.planGiftRound(card: nil, in: saved, recipes: recipes, since: cutoff, candidates: names)
+
+        XCTAssertEqual(native.text, ready)
+        XCTAssertTrue(ready.contains("Fern\nCook 1 × Oat Broth"), ready)
+        XCTAssertTrue(ready.contains("Linden\nRecount Dried Pear [material.9]"), ready)
+        XCTAssertTrue(ready.contains("Bring Shared Button"), ready)
+        XCTAssertEqual(ready.components(separatedBy: "Recount Dried Pear [material.9]").count, 2, ready)
+        XCTAssertFalse(ready.contains("Late\nCook"), ready)
+        XCTAssertNil(native.stops.first { $0.name == "Linden" }?.suggestedGiftName)
+        XCTAssertEqual(native.needsGiftCheck.map(\.name), ["Mallow"])
+        XCTAssertTrue(held.contains("Fern\nRecount Dried Pear [material.9]"), held)
+        XCTAssertFalse(held.contains("Cook 1 × Oat Broth"), held)
+        XCTAssertEqual(held.components(separatedBy: "Recount Dried Pear [material.9]").count, 2, held)
+        XCTAssertTrue(locked.contains("Fern\nRecount Dried Pear [material.9]"), locked)
+        XCTAssertTrue(locked.contains("Unlock the Cooking Pot before cooking."), locked)
+        XCTAssertFalse(locked.contains("Cook 1 × Oat Broth"), locked)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.ingredientBag, saved.ingredientBag)
+        XCTAssertEqual(after.giftReports, saved.giftReports)
+    }
+
     func testGiftRoundUsesConfirmedMemoAlongsideCatalogueAndStillPlansTheGift() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]
