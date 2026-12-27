@@ -241,6 +241,7 @@ extension PlayGoalJournal {
             donations.append(entry)
             added.append("Museum donation · " + entry.report)
         }
+        let marketCrops = Self.portableMarketCrops(in: current)
         for (index, row) in packet.rows("ingredient_counts").enumerated() {
             guard let entry = try? PortablePlayerPacket.decode(PortableIngredient.self, row),
                   PortablePlayerPacket.keys(row, required: ["uid", "server", "item_id", "quantity", "observed_at"], optional: ["source"]),
@@ -268,9 +269,18 @@ extension PlayGoalJournal {
                     continue
                 }
             }
-            if let old = ingredients.first(where: { $0.itemID == entry.itemID }) {
-                if old.quantity == entry.quantity && old.observedAt == date && old.origin == origin { continue }
-                skipped.append("Ingredient · \(entry.itemID): a different count is already saved.")
+            let marketCrop = marketCrops[entry.itemID]
+            let marketCountToKeep = marketCrop.flatMap { $0.observedAt >= date ? $0 : nil }
+            let ingredient = ingredients.first { $0.itemID == entry.itemID }
+            if let old = ingredient ?? marketCountToKeep {
+                // Both native screenshot origins use the same source value in the portable file.
+                let sameSource = (old.origin == nil) == (origin == nil)
+                if old.quantity == entry.quantity && old.observedAt == date && sameSource { continue }
+                let label = marketCrop?.name.map { "\($0) [\(entry.itemID)]" } ?? entry.itemID
+                let savedIn = ingredient == nil ? "market bag" : "ingredient bag"
+                let savedDate = PlanetReading.exportTimestamp(old.observedAt)
+                let incomingSource = origin == nil ? "player count" : "screenshot"
+                skipped.append("Bag · \(label). Kept \(old.quantity) from \(savedDate) (\(old.sourceLabel)) in the \(savedIn). The file has \(entry.quantity) from \(entry.observedAt) (\(incomingSource)).")
                 continue
             }
             var stack = BagCrop(itemID: entry.itemID, name: nil, quantity: entry.quantity, observedAt: date)
@@ -346,14 +356,11 @@ extension PlayGoalJournal {
         }
         var counts: [String: (stack: BagCrop, marketLabel: String?)] = Dictionary(uniqueKeysWithValues:
             plan.ingredientBag.map { ($0.itemID, ($0, nil)) })
-        let marketLinks = Dictionary(grouping: plan.cropBag, by: \.catalogueItemID)
-        var linkedCrops = 0
-        for (link, crops) in marketLinks {
-            guard let id = link, crops.count == 1, let crop = crops.first else { continue }
+        let marketCrops = Self.portableMarketCrops(in: plan)
+        for (id, crop) in marketCrops {
             let ingredient = RecipeIngredient(id: id, name: crop.label)
             let latest = plan.count(for: ingredient, marketID: crop.itemID) ?? crop
             counts[id] = (latest, crop.label)
-            linkedCrops += 1
         }
         var ingredients: [[String: Any]] = []
         for (id, count) in counts.sorted(by: { $0.key < $1.key }) {
@@ -374,11 +381,11 @@ extension PlayGoalJournal {
                                 "quantity": stack.quantity, "observed_at": PlanetReading.exportTimestamp(stack.observedAt),
                                 "source": stack.origin == nil ? "player_report" : "screenshot"])
         }
-        let nativeOnlyCrops = plan.cropBag.count - linkedCrops
+        let nativeOnlyCrops = plan.cropBag.count - marketCrops.count
         if nativeOnlyCrops > 0 {
             omitted.append("Crop stacks without an unambiguous catalogue link stay in the native plan (\(nativeOnlyCrops)).")
         }
-        if linkedCrops > 0 { omitted.append("Market-grade details stay in the native plan.") }
+        if !marketCrops.isEmpty { omitted.append("Market-grade details stay in the native plan.") }
         var collection: [[String: Any]] = []
         let claimed = Set(plan.collectionNotes.compactMap(\.portableEntryID))
         let associations = plan.collectionNotes.compactMap { note -> (String, String)? in
@@ -529,6 +536,16 @@ extension PlayGoalJournal {
                      "\(visits.count) visit report\(visits.count == 1 ? "" : "s")", "\(donations.count) museum donation marks"]
         return PortablePlayerExport(data: try JSONSerialization.data(withJSONObject: packet, options: [.prettyPrinted, .sortedKeys]),
                                     included: included, omitted: omitted)
+    }
+
+    private static func portableMarketCrops(in plan: PlayGoals) -> [String: BagCrop] {
+        let byCatalogueID = Dictionary(grouping: plan.cropBag, by: \.catalogueItemID)
+        var crops: [String: BagCrop] = [:]
+        for (link, matches) in byCatalogueID {
+            guard let id = link, matches.count == 1 else { continue }
+            crops[id] = matches.first
+        }
+        return crops
     }
 }
 

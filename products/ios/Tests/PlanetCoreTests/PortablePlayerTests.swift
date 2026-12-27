@@ -353,6 +353,53 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertEqual((object["ingredient_counts"] as? [Any])?.count, 0)
     }
 
+    func testPortablePreviewKeepsNewerMarketCountsAndShowsSameTimeConflicts() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let saved = try XCTUnwrap(PlanetReading.instant("2026-12-26T14:00:00Z"))
+        let grade = CropGrade(id: "crop.8", itemID: "8", name: "Sunbean")
+        let readings = ["Inventory", "Sunbean × 5"]
+        let screenshot = ScreenshotText(lines: readings, confident: readings)
+        let update = try await journal.applyScreenshot(screenshot, grades: [grade], takenAt: saved, in: scope)
+        XCTAssertEqual(update?.applied.first?.origin, .automaticScreenshot)
+        func transfer(_ date: String, quantity: Int, source: String = "screenshot") -> Data {
+            Data("""
+            {"format":"petit-player-v3","exported_at":"2026-12-26T16:00:00Z","goals":[],"observations":[],
+             "crop_watches":[],"markets":{},"ingredient_counts":[
+                {"uid":"123","server":"fixture","item_id":"crop.8","quantity":\(quantity),
+                 "observed_at":"\(date)","source":"\(source)"}
+             ]}
+            """.utf8)
+        }
+
+        for date in ["2026-12-26T13:00:00Z", "2026-12-26T14:00:00Z"] {
+            let preview = try await journal.previewPortablePlayer(transfer(date, quantity: 2), in: scope)
+            XCTAssertTrue(preview.added.isEmpty)
+            XCTAssertTrue(preview.plan.incoming.recordedIngredients.isEmpty)
+            XCTAssertEqual(preview.plan.incoming.cropBag.first?.quantity, 5)
+            XCTAssertTrue(preview.skipped.contains { $0.contains("Sunbean") && $0.contains("crop.8")
+                && $0.contains("5 from 2026-12-26T14:00:00Z") && $0.contains("2 from \(date)") })
+        }
+        let duplicate = try await journal.previewPortablePlayer(transfer("2026-12-26T14:00:00Z", quantity: 5), in: scope)
+        XCTAssertTrue(duplicate.added.isEmpty)
+        XCTAssertFalse(duplicate.skipped.contains { $0.contains("crop.8") })
+        let playerCount = transfer("2026-12-26T14:00:00Z", quantity: 5, source: "player_report")
+        let mismatchedSource = try await journal.previewPortablePlayer(playerCount, in: scope)
+        XCTAssertTrue(mismatchedSource.added.isEmpty)
+        XCTAssertTrue(mismatchedSource.skipped.contains { $0.contains("automatically read from screenshot")
+            && $0.contains("player count") })
+
+        let newer = try await journal.previewPortablePlayer(transfer("2026-12-26T15:00:00Z", quantity: 3), in: scope)
+        XCTAssertFalse(newer.added.isEmpty)
+        let restored = try await journal.restore(newer.plan)
+        XCTAssertEqual(restored.cropBag.first?.quantity, 5)
+        XCTAssertEqual(restored.recordedIngredients.first?.quantity, 3)
+
+        let conflict = try await journal.previewPortablePlayer(transfer("2026-12-26T16:00:00Z", quantity: 4), in: scope)
+        XCTAssertTrue(conflict.added.isEmpty)
+        XCTAssertEqual(conflict.plan.incoming.recordedIngredients.first?.quantity, 3)
+    }
+
     func testPortablePreviewLeavesCurrentConflictsAndNewerPlanIntact() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
         let journal = PlayGoalJournal()
