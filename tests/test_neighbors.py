@@ -173,6 +173,24 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({path for path, _ in fixture.calls if path.startswith("/recipe/")},
                              {"/recipe/dish-10", "/recipe/dish-11", "/recipe/dish-12"})
 
+            async def report(key, day):
+                await call("record_cooking_report", {"report": {**fixture.role, "report_id": f"{key}-{day}",
+                    "observed_at": f"2026-03-{day:02d}T10:00:00Z", key: ["Oven"]}})
+                return (await call("plan_neighbor_gift_from_journal", fixture.request))["cooking"]
+
+            blocked = await report("locked_cookware", 3)
+            self.assertIsNone(blocked["suggested_recipe_id"])
+            dish = next(row for row in blocked["dishes"] if row["recipe_id"] == "recipe.10")
+            self.assertEqual(dish["stock_status"], "check_cookware")
+            self.assertEqual(dish["cookware_evidence"]["report_id"], "locked_cookware-3")
+            self.assertEqual(dish["counts_used"][0]["quantity"], 2)
+            self.assertTrue(all(row["cookware_action"] for row in blocked["category_cooking"]["dishes"]))
+            conflict = await report("cookware", 3)
+            self.assertIsNone(conflict["suggested_recipe_id"])
+            self.assertIn("disagree", conflict["dishes"][0]["cookware_action"])
+            usable = await report("cookware", 4)
+            self.assertEqual(usable["suggested_recipe_id"], "recipe.10")
+
     async def test_gift_comparison_checks_required_fish_and_seafood_slots(self):
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
         hints = {"likes": ["desserts"], "avoids": ["dishes containing fish", "dishes containing seafood"]}

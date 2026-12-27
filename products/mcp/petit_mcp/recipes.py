@@ -617,6 +617,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
                  for row in comparison["slots"]]
         if recipe_source := detail.get("recipe_source"):
             candidate = {**candidate, "recipe_source": recipe_source}
+        if station := detail.get("station"):
+            candidate = {**candidate, "cookware": station}
         alternatives.append({**candidate, "stock_status": status, "check_grades_for": grades, "slots": slots,
                              "counts_used": comparison["records_used"]})
         if first_covered and status == "covered_by_recorded_counts":

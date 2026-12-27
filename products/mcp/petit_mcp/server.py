@@ -928,6 +928,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
     Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+    Respect cookware_action on any dish with a reported lock or conflicting appliance reports.
     Category cooking alternatives have unknown individual reactions; check their learned status, ingredient counts,
     cookware and avoid clues before trying them. They do not reserve ingredients or gifts.
     Use cooking_offset with cooking.next_offset to continue named favorites. For category_cooking.next_offset,
@@ -951,7 +952,8 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
         usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
         result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
             book.recipe_planning_evidence(uid, server), usable_records, gift_times, language, cooking_offset,
-            learned_only=learned_only, gift_effect=gift_effect, category_offset=category_cooking_offset)
+            learned_only=learned_only, gift_effect=gift_effect, category_offset=category_cooking_offset,
+            cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
     result.update(budget)
     return result
 

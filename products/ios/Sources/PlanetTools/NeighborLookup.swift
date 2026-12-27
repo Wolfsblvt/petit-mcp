@@ -108,7 +108,8 @@ enum NeighborLookup {
                 if let mark = entry.mark { lines.append("Recipe book: \(mark.mark.rawValue) · \(mark.observedAt)") }
                 if let legacy = entry.legacy { lines.append("Collection report: " + legacy.description) }
                 lines += effects(entry.dish).map(\.report)
-                lines.append(try await cookingStock(entry.slug, id: entry.dish.id, recipes: recipes, plan: playerPlan))
+                lines.append(try await cookingStock(entry.slug, id: entry.dish.id, station: entry.dish.cookware,
+                                                    recipes: recipes, plan: playerPlan))
             }
             if namedPage.isEmpty { lines.append("No matching named favorites on this page.") }
             if offset < named.count - namedPage.count { lines.append("Next named favorites: cooking_offset=\(offset + namedPage.count).") }
@@ -119,8 +120,10 @@ enum NeighborLookup {
             lines.append("Category-based alternatives · \(alternatives.count) matches · individual reactions unknown. Check the gift in game.")
             for entry in categoryPage {
                 lines.append(entry.report)
-                if let dish = book.recipeBookDish(id: entry.id) { lines += effects(dish).map(\.report) }
-                lines.append(try await cookingStock(entry.slug, id: entry.id, recipes: recipes, plan: playerPlan))
+                let dish = book.recipeBookDish(id: entry.id)
+                if let dish { lines += effects(dish).map(\.report) }
+                lines.append(try await cookingStock(entry.slug, id: entry.id, station: dish?.cookware,
+                                                    recipes: recipes, plan: playerPlan))
             }
             if categoryPage.isEmpty { lines.append("No matching category alternatives on this page.") }
             if categoryOffset < alternatives.count - categoryPage.count {
@@ -141,9 +144,14 @@ enum NeighborLookup {
         let legacy: CollectionNote?
     }
 
-    private static func cookingStock(_ slug: String, id: String, recipes: RecipeGuide, plan: PlayGoals) async throws -> String {
+    private static func cookingStock(_ slug: String, id: String, station: String?, recipes: RecipeGuide,
+                                     plan: PlayGoals) async throws -> String {
         if let recipe = try? await recipes.recipe(slug), recipe.id == id {
-            return SavedRecipe(recipe).packing(in: plan).nextAction
+            let stock = SavedRecipe(recipe).packing(in: plan).nextAction
+            if let check = plan.cookwareCheck(for: recipe.station ?? station) {
+                return check + "\n" + stock
+            }
+            return stock
         }
         try Task.checkCancellation()
         return "Ingredient details unavailable. Check the recipe in game."

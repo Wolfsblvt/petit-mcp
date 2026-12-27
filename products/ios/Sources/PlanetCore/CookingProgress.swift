@@ -144,6 +144,13 @@ struct CookingReadings {
     }
 }
 
+extension PlayGoals {
+    /// Explain a reported lock or disagreement before suggesting a dish as a gift.
+    public func cookwareCheck(for station: String?) -> String? {
+        CookingReadings.cookwareCheck(for: station, in: CookingReadings(cookingReports).cookware)
+    }
+}
+
 extension RecipeGuide {
     /// One shortlist, with both alternative rotations calculated from the same pantry.
     public struct CookingProgressPage: Sendable {

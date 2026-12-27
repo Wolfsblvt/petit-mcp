@@ -5860,6 +5860,13 @@ async def gift_browser_specimen(preview: Path | None = None):
                         assert await category.get_by_text("Unlock unknown", exact=False).count() >= 1
                         assert await category.get_by_text("When gifted · Joy · 50% chance", exact=True).count() >= 1
                         await page.set_viewport_size({"width": 390, "height": 844})
+                        await journal_call("record_cooking_report", {"report": {**fixture.role, "report_id": "oven",
+                            "observed_at": "2026-03-03T10:00:00Z", "locked_cookware": ["Oven"]}})
+                        blocked = await journal_call("plan_neighbor_gift_from_journal", all_args)
+                        await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": blocked}})
+                        await named.get_by_text("The Oven was reported locked", exact=False).first.wait_for()
+                        assert await category.get_by_text("Unlock it before cooking", exact=False).count() > 0
+                        assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                         await journal_call("record_bag_counts", {
                             **fixture.role, "counts": {"forage.1": 2},
                             "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat()})

@@ -2003,6 +2003,7 @@ def application(settings: CommunitySettings, keys=None):
         Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
         Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
         If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
+        Respect cookware_action on any dish with a reported lock or conflicting appliance reports.
         Category cooking alternatives have unknown individual reactions and do not reserve gifts or ingredients.
         Use cooking_offset with cooking.next_offset to continue named favorites. For category_cooking.next_offset,
         pass category_cooking_offset while keeping cooking_offset and all other cooking options unchanged.
@@ -2026,7 +2027,8 @@ def application(settings: CommunitySettings, keys=None):
             usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
             result["cooking"] = await neighbors.cooking_gifts(result, role,
                     states, usable_records, reports, language, cooking_offset, learned_only=learned_only, gift_effect=gift_effect,
-                    category_offset=category_cooking_offset)
+                    category_offset=category_cooking_offset,
+                    cookware=cooking_progress.report_view(await journal.cooking_reports(player, uid, server), None)["cookware"])
         return {**result, **budget, "role": role}
 
     async def museum_plan(reports: list[hunting.MuseumReport], language: Language,

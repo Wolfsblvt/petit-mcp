@@ -842,6 +842,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(all(dish["reaction"] == "unknown" and dish["plausible"] for dish in a["dishes"]))
                 self.assertEqual((b["dishes"][-1]["recipe_id"], b["dishes"][-1]["plausible"]), ("recipe.22", False))
                 self.assertEqual(a["dishes"][0]["stock_status"], "covered_by_recorded_counts")
+                await answer(writer, "record_bag_counts", {**fixture.role, "counts": {"forage.11": 2},
+                                                            "observed_at": "2026-03-02T10:00:00Z"})
+                await answer(writer, "record_cooking_report", {"report": {**fixture.role, "report_id": "oven",
+                    "observed_at": "2026-03-03T10:00:00Z", "locked_cookware": ["Oven"]}})
+                locked = (await answer(reader, "plan_neighbor_gift_from_journal", fixture.request))["cooking"]
+                self.assertIsNone(locked["suggested_recipe_id"])
+                self.assertEqual(locked["dishes"][0]["cookware_evidence"]["report_id"], "oven")
+                self.assertEqual(locked["category_cooking"]["dishes"][0]["stock_status"], "check_cookware")
                 empty = await answer(other, "plan_neighbor_gift_from_journal", fixture.request)
                 self.assertEqual(empty["cooking"]["matching_or_unconfirmed"], 0)
                 self.assertEqual(empty["cooking"]["category_cooking"]["matching_or_unconfirmed"], 0)
