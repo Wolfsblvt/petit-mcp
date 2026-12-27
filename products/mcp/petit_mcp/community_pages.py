@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import pages
+from . import book, pages
 from .attachments import ChatAttachment, MAX_ATTACHMENT_BYTES, read_attachment
 from .ingredients import PlanetRole
 
@@ -69,6 +69,20 @@ async def records(conn, owner: tuple[str, str], scope: str | None = None, entry_
     return rows
 
 
+async def book_rows(conn, owner: tuple[str, str], scope: str) -> list[dict]:
+    """Recallable pages with their originals, for a keepsake this player asked an assistant to make."""
+    result = await conn.execute(f"""SELECT {COLUMNS},image FROM petit_journal_pages
+        WHERE issuer=%s AND player=%s AND scope=%s AND recall""", (*owner, scope))
+    rows = await result.fetchall()
+    for row in rows:
+        row["recall"] = bool(row["recall"])
+        row["image"] = bytes(row["image"]) if row["image"] is not None else None
+        for field in ("recorded_at", "happened_at", "corrected_at"):
+            if row[field]:
+                row[field] = row[field].astimezone(UTC).isoformat()
+    return rows
+
+
 PRIVATE_PAGE_LIMIT = 20
 
 
@@ -109,7 +123,7 @@ async def is_private(conn, key) -> bool:
     return bool(await result.fetchone())
 
 
-def register(app: FastMCP, journal, player_subject) -> None:
+def register(app: FastMCP, journal, player_subject) -> book.Shelf:
     """Bind the same verified issuer and subject as the workspace's other stored observations."""
     def owner(*, write: bool = False) -> tuple[str, str]:
         return journal.settings.issuer, player_subject(write=write)
@@ -286,3 +300,45 @@ def register(app: FastMCP, journal, player_subject) -> None:
                 await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
                     VALUES (%s,%s,%s,%s)""", key)
         return {"status": "removed" if result.rowcount else "not_undoable", "entry_id": str(entry_id), "scope": pages.scope(planet)}
+
+    shelf = book.Shelf()
+    view = {"ui": {"resourceUri": "ui://petit-planet/journal-book-v1.html"}}
+    made = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+
+    async def rows_for(player: tuple[str, str], planet: PlanetRole | None) -> list[dict]:
+        async with journal.connect() as conn:
+            return await book_rows(conn, player, pages.scope(planet))
+
+    @app.tool(title="Make a little book to keep", meta=view, annotations=made, description=book.BOOK_DESCRIPTION)
+    async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
+                                before: AwareDatetime | None = None, voice: pages.Voice = "all",
+                                pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                                leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                                opening_words: book.Words = "", assistant_words: book.Words = "",
+                                assistant_name: book.AssistantName = "",
+                                time_zone: book.TimeZone | None = None) -> dict[str, Any]:
+        player = owner()
+        rows = await rows_for(player, planet)
+        return await asyncio.to_thread(book.make_book, rows, shelf, player, title=title, voice=voice, since=since,
+                                       before=before, pages=pages_in_order, leave_out=leave_out,
+                                       opening_words=opening_words, assistant_words=assistant_words,
+                                       assistant_name=assistant_name, time_zone_name=time_zone)
+
+    @app.tool(title="Make a postcard", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
+    async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(min_length=1, max_length=2)],
+                                    caption: book.Caption = "", reply_caption: book.Caption = "",
+                                    planet: PlanetRole | None = None) -> dict[str, Any]:
+        player = owner()
+        rows = await rows_for(player, planet)
+        return await asyncio.to_thread(book.make_postcard, rows, shelf, player, pages=picture_pages,
+                                       caption=caption, reply_caption=reply_caption)
+
+    @app.tool(meta=pages.APP_ACTION_META, annotations=read, description=book.FILE_TOOL_DOC)
+    async def get_journal_book_file(book_id: Annotated[str, Field(max_length=64)]) -> dict[str, Any]:
+        return shelf.file(owner(), book_id)
+
+    @app.tool(meta=pages.APP_ACTION_META, annotations=read, description=book.LINK_TOOL_DOC)
+    async def get_journal_book_link(book_id: Annotated[str, Field(max_length=64)]) -> dict[str, Any]:
+        return shelf.link(owner(), book_id)
+
+    return shelf

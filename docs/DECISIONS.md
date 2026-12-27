@@ -74,6 +74,12 @@ On 27 December 2026 the Petit Planet Lead selected conversation-first help for t
 
 The servers now answer from counts said in chat without saving them, rank sales by the catalogue's normal prices with a plain caveat when no market reading exists, and keep a planet the player names. A told planet is keyed by the UID and game server the player gives, so a later collector reading joins the same planet instead of creating a second one. It carries no reading date or profile. A name-only planet was not chosen because nothing could join it to a later reading. The [source coverage](source-coverage.md) table states the current limits, including the region mapping and personal backups.
 
+### Hand a made book over through the owner's session
+
+On 28 December 2026 the Petit Planet Lead asked for a book a player can keep from any assistant, with the file really reaching the player on both servers and only its owner able to fetch it on the hosted one. Hosts differ. Claude implements the MCP Apps `ui/download-file` request. ChatGPT documents no way for a server to hand the user a generated file. The book card therefore collects the file through an app-only tool on the player's own authenticated connection and asks the host to save it. In a host that can only open links, it makes a single-use link that expires after ten minutes. On the private origin that link sits behind the same Access sign-in. On the hosted server the link itself is the credential, because a browser carries no workspace token. The stdio companion also writes the file beside the journal on the player's computer.
+
+Made files stay in memory for half an hour and are never stored, so no copy of a book stays behind in the workspace. Rendering again from saved state was the alternative. It would need either stored books or a signed request that anyone holding the link could replay. The cost is that a restart forgets unfinished handovers, and a hosted deployment with several instances would have to route the card back to the same one.
+
 ### Give Planet Journal a face
 
 The first sunrise over an open journal caught the mood, but Wolf wanted a cuter connection to the planet. He chose Sprout with the wider orbit. The ring makes the smiling sunrise read as a little planet even at Home Screen size. The [drawing](../brand/bundle/planet-journal/assets/icon-application/universal.svg) is original to the companion and uses no game artwork.

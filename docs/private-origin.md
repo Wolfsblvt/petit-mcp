@@ -32,6 +32,16 @@ Starting an outing saves nothing. To keep a memory afterwards, the assistant pas
 
 `make_traveling_recipe` starts a **Pass the Bowl** card, and `pass_traveling_recipe` opens one a friend sent and can change a single ingredient. Both use the phone’s recipe file, so either side can continue the chain. Every version must differ from the one before it by exactly one ingredient. `open_traveling_recipe_attachment` opens the file from ChatGPT under the same limits as an invitation. The cards hold only the words chosen for the exchange. They never touch the saved bag, recipe book or journal.
 
+## A little book to keep
+
+Ask “Make me a little recap of my planet so far, something I could keep.” `make_journal_book` makes one HTML file from the chosen pages, with their dates, places and original pictures. It opens offline in any browser, prints with one page per memory and needs no app, model or service later. Choose the planet or the personal journal, a time span with `since` and `before`, and whose words to include. To set the order, pass the exact page IDs in `pages_in_order`. Use `leave_out` to drop pages. The title and `opening_words` are the player’s own. Words the assistant writes for the book go in `assistant_words` and are marked as an assistant’s. So are the assistant notes saved on each page. `time_zone` prints dates in the player’s zone. The saved journal stays unchanged.
+
+Pages kept just for the player never go into a book an assistant makes. The book says so in one plain line and never describes them. At your own computer, `petit-book --state-dir … --title … --out book.html --include-private` makes a book that also contains your private pages, marked **Just for me**.
+
+`make_journal_postcard` puts one or two pictures from pages with pictures, plus the player’s caption, into a file a friend can open without the app. No dates, places, notes or other journal details go with it.
+
+The file reaches you in one of three ways. The book card collects it over the same authenticated connection and saves it through the host where the host supports MCP Apps file downloads. In hosts that can only open links, the card makes a link that works once and expires after ten minutes. It sits under the Access-protected `/mcp/books/` path, so your own Access sign-in guards it as well. Assistants never see the link. Started from a stdio client such as a desktop app, the companion also writes the file into `books` in its state directory. A made file waits in memory for 30 minutes. A restart forgets it, and you can ask for the book again.
+
 ## Find a web reward
 
 Ask “How many web check-ins until I get more Stone?” The **Web check-in** card uses this month’s HoYoLAB sequence. It starts with the count in your question, then a live account count if available. Otherwise it can estimate from a saved browser count for the same month. Check the date beside the count. The estimate describes the sequence at that reading and leaves today’s status unknown. Ask for a web check-in refresh when you need current status.

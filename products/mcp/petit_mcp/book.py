@@ -1,0 +1,507 @@
+"""A little book to keep: one offline, printable HTML file made from chosen journal pages.
+
+The file carries its pictures inline and runs no script. Every word from a page or the player is escaped,
+so nothing in a title or note can become markup. The phone's printable album has the same shape.
+"""
+
+import argparse
+import base64
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from html import escape
+import json
+from pathlib import Path
+import re
+import secrets
+import threading
+import time
+import unicodedata
+from typing import Annotated, Iterable, Literal
+from urllib.parse import quote
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import Field
+
+Voice = Literal["all", "player", "agent"]
+Title = Annotated[str, Field(min_length=1, max_length=120)]
+Words = Annotated[str, Field(max_length=4000)]
+Caption = Annotated[str, Field(max_length=600)]
+AssistantName = Annotated[str, Field(max_length=40)]
+TimeZone = Annotated[str, Field(max_length=64, description="IANA time zone for printed dates, such as Europe/Berlin")]
+MAX_BOOK_PAGES = 200
+MAX_BOOK_BYTES = 40 * 1024 * 1024
+MIME_TYPE = "text/html"
+CONTENT_SECURITY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+PRIVATE_NOTE = "Pages you keep just for yourself never go into a book an assistant makes."
+LEFT_OUT_NOTE = ("Pages kept just for you are never included or described. Pages you left out, or that have nothing "
+                 "in the chosen voices, are listed by ID only so you can put them back.")
+
+
+class BookProblem(ValueError):
+    pass
+
+
+def moment(page: dict, zone: ZoneInfo | None = None) -> datetime:
+    stamp = datetime.fromisoformat(page["happened_at"] or page["recorded_at"])
+    return stamp.astimezone(zone) if zone else stamp
+
+
+def time_zone(name: str | None) -> ZoneInfo | None:
+    if not name:
+        return None
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise BookProblem("Use an IANA time zone such as Europe/Berlin, or leave it out.") from None
+
+
+def has_words(page: dict, voice: Voice) -> bool:
+    """A page belongs in the book when the chosen voices or its picture have something to show."""
+    if page.get("image"):
+        return True
+    mine = bool(page["player_text"].strip() or (page.get("correction") or "").strip())
+    theirs = bool(page["agent_note"].strip())
+    return {"all": mine or theirs, "player": mine, "agent": theirs}[voice]
+
+
+def choose(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None, before: datetime | None = None,
+           order: list[UUID] | None = None, leave_out: list[UUID] | None = None) -> tuple[list[dict], list[str]]:
+    """Pick the book's pages. An explicit order wins over the time span. Unknown IDs are reported, never explained."""
+    if since and before and since >= before:
+        raise BookProblem("Choose a start earlier than the end of the span.")
+    available = {page["entry_id"].lower(): page for page in rows}
+    skipped = []
+    if order:
+        chosen = []
+        for entry in dict.fromkeys(str(entry_id) for entry_id in order):
+            page = available.get(entry)
+            if page is None or not has_words(page, voice):
+                skipped.append(entry)
+            else:
+                chosen.append(page)
+    else:
+        chosen = [page for page in available.values()
+                  if (not since or moment(page) >= since) and (not before or moment(page) < before)]
+        chosen.sort(key=lambda page: (moment(page).astimezone(UTC), page["recorded_at"], page["entry_id"]))
+        skipped = [page["entry_id"] for page in chosen if not has_words(page, voice)]
+        chosen = [page for page in chosen if has_words(page, voice)]
+    left = {str(entry_id) for entry_id in leave_out or []}
+    skipped += [page["entry_id"] for page in chosen if page["entry_id"] in left]
+    chosen = [page for page in chosen if page["entry_id"] not in left]
+    if not chosen:
+        raise BookProblem("No pages fit this book. Try a wider span, another voice or the planet the pages were kept under.")
+    if len(chosen) > MAX_BOOK_PAGES:
+        raise BookProblem(f"A book holds at most {MAX_BOOK_PAGES} pages. Choose a shorter span or leave some out.")
+    return chosen, skipped
+
+
+def long_date(stamp: datetime) -> str:
+    return f"{stamp.day} {stamp:%B %Y}"
+
+
+def span(pages: list[dict], zone: ZoneInfo | None = None) -> str:
+    first, last = (min(moment(page, zone) for page in pages), max(moment(page, zone) for page in pages))
+    if first.date() == last.date():
+        return long_date(first)
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}–{last.day} {last:%B %Y}"
+    if first.year == last.year:
+        return f"{first.day} {first:%B} – {long_date(last)}"
+    return f"{long_date(first)} – {long_date(last)}"
+
+
+def file_name(title: str) -> str:
+    """A readable name that is safe on every system the file may travel to."""
+    name = re.sub(r"[^\w .,'()-]+", " ", title, flags=re.UNICODE)
+    name = " ".join(name.split()).strip(" .")[:80].strip(" .")
+    return (name or "Planet journal") + ".html"
+
+
+def content_disposition(name: str) -> str:
+    fallback = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    fallback = " ".join(fallback.split()) if fallback.removesuffix(".html").strip() else "Planet journal.html"
+    fallback = fallback.replace('"', "'").replace("\\", " ")
+    return f'attachment; filename="{fallback}"; filename*=UTF-8\'\'{quote(name)}'
+
+
+STYLE = """
+:root { --paper: #fbf7ec; --ink: #27231d; --soft: #6c6558; --rule: #d8cfbb; --leaf: #4f6f57; --ember: #b5543a;
+  --agent: #efe8d6; }
+* { box-sizing: border-box; }
+html { background: #ece5d3; }
+body { margin: 0 auto; max-width: 44rem; padding: clamp(1rem, 4vw, 2.5rem); color: var(--ink); background: var(--paper);
+  font: 1.08rem/1.6 Georgia, "Iowan Old Style", "Palatino Linotype", serif; min-height: 100vh;
+  box-shadow: 0 0 0 1px var(--rule), 0 1.5rem 3rem -2rem rgb(60 45 20 / .35); }
+h1, h2, h3 { font-weight: normal; overflow-wrap: anywhere; line-height: 1.15; }
+p { overflow-wrap: anywhere; }
+.cover { min-height: min(88vh, 46rem); display: flex; flex-direction: column; justify-content: center;
+  padding: 3rem 0; text-align: center; }
+.planet { width: 4.5rem; height: 4.5rem; margin: 0 auto 2rem; border-radius: 50%; position: relative;
+  background: radial-gradient(circle at 35% 30%, #f3dfa2, #c9a25a 55%, #8d6b38); }
+.planet::after { content: ""; position: absolute; inset: 42% -38%; border: 2px solid var(--leaf); border-radius: 50%;
+  transform: rotate(-14deg); }
+.cover h1 { font-size: clamp(2.4rem, 9vw, 4.25rem); margin: 0 0 .75rem; letter-spacing: -.01em; }
+.cover .dates { color: var(--soft); letter-spacing: .08em; text-transform: uppercase; font-size: .85rem; margin: 0; }
+.opening { margin: 2.5rem auto 0; max-width: 32rem; font-size: 1.15rem; font-style: italic; white-space: pre-wrap; }
+.from-assistant { margin: 2rem auto 0; max-width: 32rem; text-align: start; }
+.contents { border-top: 1px solid var(--rule); padding: 1.5rem 0; }
+.contents h2 { font-size: .85rem; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); margin: 0 0 .75rem; }
+.contents ol { margin: 0; padding: 0; list-style: none; }
+.contents li { display: flex; gap: 1rem; justify-content: space-between; padding: .2rem 0; border-bottom: 1px dotted var(--rule); }
+.contents a { color: inherit; text-decoration: none; }
+.contents time { color: var(--soft); white-space: nowrap; font-size: .9rem; }
+article { border-top: 1px solid var(--rule); padding: 2.25rem 0 1.5rem; }
+article header { margin-bottom: 1rem; }
+.when { color: var(--soft); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+.place { color: var(--leaf); margin: .15rem 0 0; font-style: italic; }
+article h2 { font-size: 1.7rem; margin: .4rem 0 0; }
+.just-for-me { display: inline-block; margin-top: .4rem; font-size: .8rem; color: var(--ember); }
+figure { margin: 1.25rem 0; }
+img { display: block; max-width: 100%; max-height: 36rem; margin: 0 auto; object-fit: contain; border-radius: .2rem;
+  box-shadow: 0 .6rem 1.4rem -1rem rgb(40 30 10 / .6); }
+.voice { margin: 1.1rem 0; }
+.voice .who { margin: 0 0 .2rem; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+.voice .words { margin: 0; white-space: pre-wrap; }
+.voice.assistant { background: var(--agent); border-inline-start: 3px solid var(--leaf); padding: .7rem 1rem;
+  border-radius: 0 .4rem .4rem 0; }
+.voice.assistant .words { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: .95rem; }
+.voice.correction { border-inline-start: 3px solid var(--ember); padding-inline-start: 1rem; }
+.colophon { border-top: 1px solid var(--rule); margin-top: 2rem; padding-top: 1.25rem; color: var(--soft); font-size: .85rem; }
+.colophon p { margin: .3rem 0; }
+@media print {
+  @page { margin: 18mm 16mm; }
+  html, body { background: white; box-shadow: none; }
+  body { max-width: none; padding: 0; color: black; }
+  .cover { min-height: 0; padding: 30vh 0 0; break-after: page; }
+  .contents { break-after: page; }
+  article { break-before: page; border-top: 0; padding-top: 0; }
+  article header, figure, .voice { break-inside: avoid; }
+  img { max-height: 150mm; box-shadow: none; }
+  .voice.assistant { background: none; border-inline-start-width: 2px; }
+  .colophon { break-before: page; }
+}
+"""
+
+POSTCARD_STYLE = """
+* { box-sizing: border-box; }
+html { background: #e9e2cf; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: clamp(1rem, 4vw, 3rem);
+  font: 1.15rem/1.55 Georgia, "Iowan Old Style", serif; color: #2a251e; }
+.postcard { width: min(100%, 40rem); background: #fdf9ef; padding: clamp(1rem, 4vw, 2rem); border-radius: .4rem;
+  box-shadow: 0 0 0 1px #d8cfbb, 0 2rem 3rem -2rem rgb(60 45 20 / .5); }
+.pictures { display: grid; gap: .75rem; }
+.pictures.two { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+img { display: block; width: 100%; height: auto; border-radius: .2rem; }
+.caption { margin: 1.25rem .25rem .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { margin: .75rem .25rem; white-space: pre-wrap; overflow-wrap: anywhere; color: #4f6f57; }
+.stamp { margin: 1.25rem .25rem 0; padding-top: .75rem; border-top: 1px dashed #d8cfbb; color: #6c6558; font-size: .8rem; }
+@media print { html { background: white; } body { display: block; padding: 0; } .postcard { box-shadow: none; margin: 0 auto; } }
+"""
+
+
+def text(value: str) -> str:
+    """Escape every supplied word for both element content and attribute values."""
+    return escape(value, quote=True)
+
+
+def picture_tag(page: dict, alt: str) -> str:
+    image = page.get("image")
+    if not image:
+        return ""
+    if sha256(image).hexdigest() != page["image_sha256"]:
+        raise BookProblem("A saved picture differs from its original bytes. Nothing was made.")
+    mime = {"png": "image/png", "jpeg": "image/jpeg"}[page["image_format"]]
+    return f'<img alt="{text(alt)}" src="data:{mime};base64,{base64.b64encode(image).decode("ascii")}">'
+
+
+def voice_block(label: str, words: str, kind: str = "") -> str:
+    if not words.strip():
+        return ""
+    return (f'<section class="voice {kind}"><p class="who">{text(label)}</p>'
+            f'<p class="words">{text(words.strip())}</p></section>')
+
+
+def document(title: str, style: str, body: str, *, lang: str = "en") -> str:
+    return (f'<!doctype html>\n<html lang="{lang}"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<meta http-equiv="Content-Security-Policy" content="{CONTENT_SECURITY}">'
+            '<meta name="referrer" content="no-referrer">'
+            f"<title>{text(title)}</title><style>{style}</style></head><body>{body}</body></html>\n")
+
+
+def render(title: str, pages: list[dict], voice: Voice, *, opening_words: str = "", assistant_words: str = "",
+           assistant_name: str = "", made_at: datetime | None = None, private_included: bool = False,
+           zone: ZoneInfo | None = None) -> str:
+    """Lay out the cover, contents, pages and colophon. The player's words lead; an assistant's are marked."""
+    made_at = (made_at or datetime.now(UTC)).astimezone(zone) if zone else (made_at or datetime.now(UTC))
+    helper = assistant_name.strip() or "Assistant"
+    parts = ['<main><header class="cover"><div class="planet" aria-hidden="true"></div>',
+             f"<h1>{text(title.strip())}</h1>",
+             f'<p class="dates">{text(span(pages, zone))}</p>']
+    if opening_words.strip():
+        parts.append(f'<p class="opening">{text(opening_words.strip())}</p>')
+    if assistant_words.strip():
+        parts.append(f'<div class="from-assistant">{voice_block(helper + " · written for this book", assistant_words, "assistant")}</div>')
+    parts.append("</header>")
+    if len(pages) > 3:
+        parts.append('<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>')
+        for number, page in enumerate(pages, 1):
+            label = page["title"].strip() or page.get("place") or "A page"
+            parts.append(f'<li><a href="#page-{number}">{text(label)}</a>'
+                         f'<time datetime="{text(moment(page).isoformat())}">{text(long_date(moment(page, zone)))}</time></li>')
+        parts.append("</ol></nav>")
+    for number, page in enumerate(pages, 1):
+        when = moment(page, zone)
+        saved_only = "" if page["happened_at"] else "Saved "
+        parts.append(f'<article id="page-{number}"><header>'
+                     f'<p class="when"><time datetime="{text(when.isoformat())}">{saved_only}{text(long_date(when))}</time></p>')
+        if page.get("place"):
+            parts.append(f'<p class="place">{text(page["place"])}</p>')
+        if page["title"].strip():
+            parts.append(f"<h2>{text(page['title'].strip())}</h2>")
+        if not page["recall"]:
+            parts.append('<span class="just-for-me">Just for me</span>')
+        parts.append("</header>")
+        if page.get("image"):
+            alt = "Picture from " + (page["title"].strip() or long_date(when))
+            parts.append(f"<figure>{picture_tag(page, alt)}</figure>")
+        if voice != "agent":
+            parts.append(voice_block("Me", page["player_text"]))
+        if voice != "player":
+            # A page's note may come from an earlier assistant, so it never borrows this book's assistant name.
+            parts.append(voice_block("Assistant’s note", page["agent_note"], "assistant"))
+        if voice != "agent" and page.get("correction"):
+            parts.append(voice_block("My correction", page["correction"], "correction"))
+        parts.append("</article>")
+    voices = {"all": "your words and the assistant’s notes", "player": "your own words",
+              "agent": "the assistant’s notes"}[voice]
+    parts.append('<footer class="colophon">'
+                 f"<p>{len(pages)} {'page' if len(pages) == 1 else 'pages'} from your Dear Little Planet journal, "
+                 f"with {voices}. Made {text(long_date(made_at))}.</p>"
+                 "<p>Words marked as an assistant’s were written by an assistant. Everything else is yours.</p>")
+    if not private_included:
+        parts.append(f"<p>{text(PRIVATE_NOTE)}</p>")
+    parts.append("<p>This file opens offline in any browser and prints from there. It needs no app, account or service.</p>"
+                 "</footer></main>")
+    return document(title.strip(), STYLE, "".join(parts))
+
+
+def postcard(pages: list[dict], caption: str, reply_caption: str = "") -> str:
+    """One or two pictures and the player's words, for a friend without the app. No journal details travel with it."""
+    if not 1 <= len(pages) <= 2 or any(not page.get("image") for page in pages):
+        raise BookProblem("A postcard needs one or two pages that each have a picture.")
+    pictures = "".join(picture_tag(page, f"Picture {number}") for number, page in enumerate(pages, 1))
+    message = caption.strip() or "A postcard for you"
+    body = (f'<main class="postcard"><div class="pictures{" two" if len(pages) == 2 else ""}">{pictures}</div>'
+            f'<p class="caption">{text(message)}</p>')
+    if reply_caption.strip():
+        body += f'<p class="reply">{text(reply_caption.strip())}</p>'
+    body += '<p class="stamp">Sent from a little planet. This postcard opens in any browser, without an app.</p></main>'
+    return document(message.splitlines()[0][:80], POSTCARD_STYLE, body)
+
+
+def summary(kind: str, title: str, html: str, pages: list[dict], skipped: list[str], voice: Voice | None,
+            zone: ZoneInfo | None = None) -> dict:
+    """What the assistant needs to describe the file. The file itself travels separately."""
+    data = html.encode("utf-8")
+    if len(data) > MAX_BOOK_BYTES:
+        raise BookProblem("This would be too large to hand over in one file. Choose fewer pages or a shorter span.")
+    result = {"status": "made", "kind": kind, "title": title, "file_name": file_name(title), "mime_type": MIME_TYPE,
+              "bytes": len(data), "sha256": sha256(data).hexdigest(), "page_count": len(pages),
+              "picture_count": sum(bool(page.get("image")) for page in pages),
+              "pages": [{"entry_id": page["entry_id"], "title": page["title"], "place": page.get("place"),
+                         "date": moment(page).isoformat(), "picture": bool(page.get("image"))} for page in pages],
+              "not_included": skipped}
+    if voice:
+        result["voice"] = voice
+        result["dates"] = span(pages, zone)
+        result["left_out_note"] = LEFT_OUT_NOTE
+    return result
+
+
+def make_book(rows: list[dict], shelf: "Shelf", owner, *, title: str, voice: Voice = "all",
+              since: datetime | None = None, before: datetime | None = None, pages: list[UUID] | None = None,
+              leave_out: list[UUID] | None = None, opening_words: str = "", assistant_words: str = "",
+              assistant_name: str = "", time_zone_name: str | None = None, folder: Path | None = None) -> dict:
+    """Render the chosen pages once and hold the file for its owner. Both servers share this path."""
+    zone = time_zone(time_zone_name)
+    chosen, skipped = choose(rows, voice, since=since, before=before, order=pages, leave_out=leave_out)
+    html = render(title, chosen, voice, opening_words=opening_words, assistant_words=assistant_words,
+                  assistant_name=assistant_name, zone=zone)
+    return deliver(shelf, owner, summary("book", title.strip(), html, chosen, skipped, voice, zone), html, folder)
+
+
+def make_postcard(rows: list[dict], shelf: "Shelf", owner, *, pages: list[UUID], caption: str,
+                  reply_caption: str = "", folder: Path | None = None) -> dict:
+    available = {row["entry_id"].lower(): row for row in rows}
+    chosen = [available.get(str(entry_id)) for entry_id in dict.fromkeys(pages)]
+    if not 1 <= len(chosen) <= 2 or any(row is None or not row.get("image") for row in chosen):
+        raise BookProblem("Choose one or two pages with pictures from this journal. Nothing was made.")
+    html = postcard(chosen, caption, reply_caption)
+    title = (caption.strip() or "A postcard for you").splitlines()[0][:60]
+    return deliver(shelf, owner, summary("postcard", title, html, chosen, [], None), html, folder)
+
+
+def deliver(shelf: "Shelf", owner, result: dict, html: str, folder: Path | None) -> dict:
+    """Hold the file for the card. A local stdio companion also writes it beside the player's journal."""
+    from .private_files import write_private
+
+    result.update(shelf.put(owner, result["file_name"], html))
+    if folder is not None:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        stem = result["file_name"].removesuffix(".html")
+        target = folder / f"{stem} {datetime.now().strftime('%Y-%m-%d %H%M%S')}.html"
+        write_private(target, html.encode("utf-8"))
+        result["saved_to"] = str(target)
+    return result
+
+
+@dataclass
+class Shelved:
+    owner: object
+    file_name: str
+    data: bytes
+    until: float
+
+
+class Shelf:
+    """Made files wait briefly in memory for their owner's own session to collect them. Nothing is written to the journal."""
+
+    def __init__(self, *, keep_for: float = 30 * 60, link_for: float = 10 * 60, max_bytes: int = 256 * 1024 * 1024):
+        self.keep_for, self.link_for, self.max_bytes = keep_for, link_for, max_bytes
+        self.books: dict[str, Shelved] = {}
+        self.links: dict[str, tuple[str, float]] = {}
+        self.public_base: str | None = None
+        self.lock = threading.Lock()
+
+    def _expire(self, now: float) -> None:
+        for key in [key for key, item in self.books.items() if item.until <= now]:
+            del self.books[key]
+        for key in [key for key, (book, until) in self.links.items() if until <= now or book not in self.books]:
+            del self.links[key]
+
+    def put(self, owner, name: str, html: str) -> dict:
+        data = html.encode("utf-8")
+        now = time.monotonic()
+        with self.lock:
+            self._expire(now)
+            while self.books and sum(len(item.data) for item in self.books.values()) + len(data) > self.max_bytes:
+                del self.books[next(iter(self.books))]
+            book_id = secrets.token_urlsafe(18)
+            self.books[book_id] = Shelved(owner, name, data, now + self.keep_for)
+        expires = datetime.now(UTC) + timedelta(seconds=self.keep_for)
+        return {"book_id": book_id, "collect_before": expires.isoformat(timespec="seconds")}
+
+    def get(self, owner, book_id: str) -> Shelved:
+        with self.lock:
+            self._expire(time.monotonic())
+            item = self.books.get(book_id)
+        if item is None or item.owner != owner:
+            raise BookProblem("This file is no longer waiting. Ask your assistant to make it again.")
+        return item
+
+    def file(self, owner, book_id: str) -> dict:
+        item = self.get(owner, book_id)
+        return {"status": "ready", "file_name": item.file_name, "mime_type": MIME_TYPE, "bytes": len(item.data),
+                "sha256": sha256(item.data).hexdigest(), "text": item.data.decode("utf-8")}
+
+    def link(self, owner, book_id: str) -> dict:
+        """A single-use address for hosts that can open a link but cannot save a file."""
+        item = self.get(owner, book_id)
+        if not self.public_base:
+            return {"status": "no_link", "file_name": item.file_name}
+        ticket = secrets.token_urlsafe(32)
+        with self.lock:
+            self.links[ticket] = (book_id, time.monotonic() + self.link_for)
+        expires = datetime.now(UTC) + timedelta(seconds=self.link_for)
+        return {"status": "ready", "url": self.public_base + ticket, "file_name": item.file_name, "single_use": True,
+                "expires_at": expires.isoformat(timespec="seconds")}
+
+    def redeem(self, ticket: str) -> Shelved | None:
+        with self.lock:
+            self._expire(time.monotonic())
+            book_id, _ = self.links.pop(ticket, (None, 0))
+            return self.books.get(book_id) if book_id else None
+
+
+def download_response(shelf: Shelf, ticket: str):
+    """Serve a waiting file once, as a download, with the same no-script policy as the file itself."""
+    from starlette.responses import HTMLResponse, Response
+
+    private = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+               "Content-Security-Policy": CONTENT_SECURITY}
+    item = shelf.redeem(ticket) if len(ticket) < 100 else None
+    if item is None:
+        page = document("Link already used", "body{font:1.1rem/1.5 Georgia,serif;max-width:32rem;margin:3rem auto;padding:0 1rem}",
+                        "<h1>This link has been used or has expired</h1><p>Each link opens once, for ten minutes. "
+                        "Ask your assistant to make the book or postcard again.</p>")
+        return HTMLResponse(page, status_code=404, headers=private)
+    return Response(item.data, media_type="text/html; charset=utf-8",
+                    headers={**private, "Content-Disposition": content_disposition(item.file_name)})
+
+
+FILE_TOOL_DOC = """Card-only: collect a made book or postcard over this authenticated session."""
+LINK_TOOL_DOC = """Card-only: make a single-use, ten-minute download link for a made book or postcard."""
+BOOK_DESCRIPTION = """On request, make a little book to keep: one HTML file with the chosen journal pages, dates, places
+and original pictures. It opens offline in a browser and prints well. Omit planet for the personal journal.
+Use since (inclusive) and before (exclusive) with time zones for a season or year, or pass pages_in_order as the exact
+page IDs in the player's order. Add leave_out for pages the player removes. Choose voice all, player or agent.
+title and opening_words are the player's own words, exactly. Put anything you wrote yourself in assistant_words, which
+the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
+Pages kept just for the player are never included or described. not_included lists only IDs the player chose to
+leave out or that had nothing in the chosen voices.
+The book card lets the player save the file. Tell them where it is, and never paste the file or invent a link."""
+POSTCARD_DESCRIPTION = """On request, make a postcard a friend can open without the app: one or two pictures from
+journal pages with the player's own caption, as one HTML file. Pass the page IDs whose pictures the player chose and
+the same planet. reply_caption is an optional second line in the player's words. No dates, places, notes or other
+journal details travel with it. The postcard card lets the player save the file. Never paste it or invent a link."""
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Make a book from the local private journal, at the player's own computer."""
+    from .ingredients import PlanetRole
+    from .journal import Journal
+    from .pages import book_rows
+    from .private_files import write_private
+
+    parser = argparse.ArgumentParser(prog="petit-book", description="Make an offline, printable book from your journal.")
+    parser.add_argument("--state-dir", required=True, type=Path)
+    parser.add_argument("--title", required=True)
+    parser.add_argument("--out", required=True, type=Path, help="New HTML file to write")
+    parser.add_argument("--uid")
+    parser.add_argument("--server")
+    parser.add_argument("--since", type=datetime.fromisoformat, help="ISO date and time with offset, included")
+    parser.add_argument("--before", type=datetime.fromisoformat, help="ISO date and time with offset, excluded")
+    parser.add_argument("--voice", choices=["all", "player", "agent"], default="all")
+    parser.add_argument("--page", type=UUID, action="append", help="Exact page ID in book order; repeat")
+    parser.add_argument("--leave-out", type=UUID, action="append")
+    parser.add_argument("--opening", default="", help="Your opening words")
+    parser.add_argument("--include-private", action="store_true", help="Include pages kept just for you")
+    args = parser.parse_args(argv)
+    if (args.uid is None) != (args.server is None):
+        parser.error("Give both --uid and --server, or neither for the personal journal.")
+    for stamp in (args.since, args.before):
+        if stamp and stamp.utcoffset() is None:
+            parser.error("Include a timezone offset in --since and --before.")
+    if args.out.exists():
+        parser.error("Choose a new --out filename.")
+    try:
+        role = PlanetRole(uid=args.uid, server=args.server) if args.uid is not None else None
+        rows = book_rows(Journal(args.state_dir / "companion.sqlite3"), role, include_private=args.include_private)
+        chosen, skipped = choose(rows, args.voice, since=args.since, before=args.before, order=args.page,
+                                 leave_out=args.leave_out)
+        html = render(args.title, chosen, args.voice, opening_words=args.opening,
+                      private_included=args.include_private)
+        receipt = summary("book", args.title, html, chosen, skipped, args.voice)
+        write_private(args.out, html.encode("utf-8"))
+    except BookProblem as problem:
+        parser.exit(1, f"{problem}\n")
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"The book was not written ({type(error).__name__}). Check the journal, planet and file.\n")
+    print(json.dumps({**receipt, "written_to": str(args.out)}))
+
+
+if __name__ == "__main__":
+    main()

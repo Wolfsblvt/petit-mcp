@@ -31,6 +31,7 @@ petit-private-http = "petit_mcp.remote:main"
 petit-community-http = "petit_mcp.community:main"
 petit-share = "petit_mcp.share:main"
 petit-data = "petit_mcp.transfer:main"
+petit-book = "petit_mcp.book:main"
 
 [tool.hatch.metadata]
 allow-direct-references = true

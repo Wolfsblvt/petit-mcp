@@ -30,6 +30,8 @@ Ask “Take me somewhere” with a mood and how many minutes you have. The works
 
 Traveling invitations and **Pass the Bowl** recipes work the same as on the [private origin](private-origin.md#take-me-somewhere). Making or opening a card stores nothing in the workspace.
 
+A [little book to keep](private-origin.md#a-little-book-to-keep) and a postcard work as on the private origin, from your own recallable pages only. A read-only connection can make one. Only the session that made the file can collect it through the card. In hosts that can only open links, the card makes a link under `/books/` that works once and expires after ten minutes. A browser carries no workspace token, so this link is the one handover that the owner's sign-in does not guard. The link is made inside the owner's session and never reaches the assistant. Made files stay in the server's memory only. A restart or a second server instance forgets them, and you can ask for the book again.
+
 ## Look up a web check-in reward
 
 Ask for this month’s HoYoLAB web rewards. In the card, choose **Find a reward** to see its first appearance. Enter the number you’ve claimed this month to find the next occurrence and how many more check-ins it takes. The workspace uses the public calendar. It can’t check your account or claim rewards. Edits inside the card stay there.
