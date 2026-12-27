@@ -389,6 +389,9 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         exact = clue in aliases
         named_in_memo = any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", description)
                             for alias in aliases for description in memo_descriptions)
+        output = item.get("output")
+        if not (exact or named_in_memo) and isinstance(output, dict) and output.get("kind") == "furniture":
+            continue
         score = max(SequenceMatcher(None, clue, alias).ratio() for alias in aliases)
         if exact or named_in_memo or any(clue in alias for alias in aliases) or score >= 0.55:
             choices.append((exact, named_in_memo, score, item))
@@ -404,8 +407,8 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         }
     results = []
     for exact, named, _, item in choices[:8]:
-        detail = await recipes.plan(item["slug"], 1, language)
-        if detail.get("status") == "ok" and detail.get("recipe_id") != item["id"]:
+        detail = await recipes.plan(item["slug"], 1, language, dish_only=True)
+        if detail.get("status") in ("ok", "craft_recipe", "dish_card_unconfirmed") and detail.get("recipe_id") != item["id"]:
             detail = {"status": "recipe_card_mismatch", "indexed_id": item["id"], "card_id": detail.get("recipe_id"),
                       "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
         elif detail.get("status") == "ok":
@@ -442,7 +445,8 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
                         "recipe": detail})
     if results:
         # The catalogue's named teacher labels are useful even when the dish source is just "Secret recipe".
-        teachers = await recipes._include_recipe_teachers(results, language)
+        dishes = [row for row in results if row["recipe"].get("status") == "ok"]
+        teachers = await recipes._include_recipe_teachers(dishes, language) if dishes else None
         for row in results:
             if row["exact_name"] or row["named_in_memo"]:
                 await gathering.include_recipe_stops(row["recipe"], language)

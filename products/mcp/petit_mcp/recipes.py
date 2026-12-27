@@ -410,7 +410,7 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
     return result
 
 
-async def plan(slug: str, crafts: int, language: str) -> dict:
+async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False) -> dict:
     """Keep interchangeable dish ingredients in one slot and scale each slot once."""
     result = await catalogue.detail("recipe", slug, language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
@@ -418,8 +418,15 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
     recipe = result.pop("data")
     if not isinstance(recipe, dict) or recipe.get("kind") != "recipe":
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
-    requirements = []
     dish = recipe.get("dish") or {}
+    if dish_only and (not isinstance(dish, dict) or not dish):
+        output = recipe.get("output")
+        if recipe.get("materials") or (isinstance(output, dict) and output.get("kind") == "furniture"):
+            return {**result, "status": "craft_recipe", "recipe_id": recipe.get("id"),
+                    "action": "The card lists a craft. Check the current objective for the name of the dish."}
+        return {**result, "status": "dish_card_unconfirmed", "recipe_id": recipe.get("id"),
+                "action": "The public card does not provide cooking details. Check the exact recipe card in game."}
+    requirements = []
     for slot in dish.get("slots") or []:
         options = slot.get("options") or []
         choices = {item["id"]: {**catalogue.item_summary(item, language),

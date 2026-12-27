@@ -331,6 +331,36 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(price["listed_raw_sell_value"])
         self.assertIsNone(price["difference_before_other_costs"])
 
+    async def test_furniture_cards_do_not_get_quest_cooking_plans(self):
+        craft = {"id": "recipe.20", "kind": "recipe", "slug": "sample-tea-cart",
+                 "name": "Inspo Card: Sample Tea Cart", "output": {"id": "furniture.1", "kind": "furniture"}}
+
+        async def catalogue_with_craft(path, **params):
+            if path == "/search-index":
+                return await public_fixture(path, entries=[craft, *ENTRIES], **params)
+            if path == "/recipe/sample-tea-cart":
+                return {"status": "ok", "source": catalogue.SOURCE, "data": {**craft,
+                    "materials": [{"item": {"id": "forage.1", "name": "Sample Grain"}, "qty": 1}]}}
+            return await public_fixture(path, **params)
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=catalogue_with_craft):
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 7}, "observed_at": STAMP})
+            _, exact = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": craft["name"], "order_reward_dough": 30,
+            })
+            _, nearby = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "Sample Tea"})
+            craft_plan = await server.plan_recipe(craft["slug"], crafts=1)
+
+        craft_match = exact["matches"][0]
+        self.assertEqual(craft_match["recipe_id"], craft["id"])
+        self.assertEqual(craft_match["recipe"]["status"], "craft_recipe")
+        self.assertNotIn("stock_comparison", craft_match["recipe"])
+        self.assertNotIn("order_reward_comparison", craft_match["recipe"])
+        self.assertEqual(nearby["matches"][0]["recipe_id"], "recipe.2")
+        self.assertNotIn(craft["id"], [match["recipe_id"] for match in nearby["matches"]])
+        self.assertEqual(craft_plan["requirements"][0]["quantity"], 1)
+
 
 if __name__ == "__main__":
     fixture = paged_catalogue if "--paged" in sys.argv else public_fixture
