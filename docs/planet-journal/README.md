@@ -270,7 +270,7 @@ Open **Gameplay reference tables** to browse the public tables for detailed prog
 
 On a Vignette entry, tap **Plan this setup** to add its published checklist to the open play plan. You can also ask Sprout to save a named Vignette as a goal in the current journal. Its source and read date stay with the goal. Specific public items keep their catalogue IDs; flexible categories ask you to choose an item that qualifies in game. If a newer screenshot shows different requirements, use the screenshot checklist for your plan.
 
-In the Vignettes table, **Rank by my saved bag** puts checklists with comparable dated counts first. Known shortages, unchecked units and flexible categories remain visible. Each checklist is compared independently, so the ranking does not reserve anything or confirm completion.
+In the Vignettes table, **Rank by my saved bag** puts checklists with comparable dated counts first. Known shortages, unchecked units and flexible categories remain visible. The setup, gathering and catch guides flag counts dated after the plan and stacks a later gift may have used. A gift reported by name can match an imported item through its public catalogue ID. Check those counts in game before relying on them. Each checklist is compared independently, so the ranking does not reserve anything or confirm completion.
 
 Open **Omni-Gallery donation progress** from Gameplay reference tables or the creature collection guide. Find a creature, choose the mark you observed, and save its source and date. Unmarked creatures stay unknown. The catch trip uses only explicitly undonated marks, published creature conditions and dated bag counts. Forgetting a mark leaves discovery notes intact.
 

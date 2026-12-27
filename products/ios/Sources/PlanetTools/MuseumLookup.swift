@@ -96,8 +96,10 @@ enum MuseumLookup {
         for creature in outing.targets {
             let stack = saved.recordedIngredients.first { $0.itemID == creature.id }
             lines.append(creature.title + " · " + creature.clues)
-            if let stack, !saved.needsRecount(stack, ingredientID: creature.id) {
-                lines.append("\(stack.quantity) counted · \(stack.sourceLabel) · \(stack.observedAt.ISO8601Format()). Check bag before catching.")
+            if let stack {
+                let check = saved.countWarning(stack, ingredientID: creature.id, ingredientName: creature.title)
+                lines.append("\(stack.quantity) counted · \(stack.sourceLabel) · \(stack.observedAt.ISO8601Format()). " +
+                             (check ?? "Check bag before catching."))
             } else { lines.append("No comparable bag count. Check in game.") }
         }
         for stop in outing.stops { lines.append(stop.title + " · " + stop.summary(for: filters.conditions)) }

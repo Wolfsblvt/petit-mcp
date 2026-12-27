@@ -139,12 +139,9 @@ public struct ReferenceTable: Decodable, Sendable {
                     continue
                 }
                 let dated = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
-                if count.observedAt > now {
+                if let warning = plan.countWarning(count, ingredientID: id, ingredientName: target.name, at: now) {
                     unknown += target.quantity
-                    evidence.append(label + " · " + dated + " · Check the count dated after this plan.")
-                } else if plan.needsRecount(count, ingredientID: id) {
-                    unknown += target.quantity
-                    evidence.append(label + " · " + dated + " · Recount")
+                    evidence.append(label + " · " + dated + " · " + warning)
                 } else {
                     let covered = min(target.quantity, max(0, count.quantity))
                     available += covered

@@ -182,7 +182,8 @@ extension RecipeGuide {
 
     /// Compare desired final quantities with one planet's saved ingredient and exact-grade counts.
     /// Keep a count that needs checking distinct from a definite shortage.
-    public func gathering(targets: [String: Int], in plan: PlayGoals, sample: Bool = false) async throws -> String {
+    public func gathering(targets: [String: Int], in plan: PlayGoals, sample: Bool = false,
+                          names: [String: String] = [:]) async throws -> String {
         let now = Date.now
         let targets = targets.filter { Self.isGatheringItemID($0.key) && $0.value > 0 }
         var savedLinks: [String: Set<String>] = [:]
@@ -200,13 +201,22 @@ extension RecipeGuide {
         else { lookedUp = try await reader.marketIDs(for: unresolved) }
         var counts: [String: BagCrop] = [:]
         var pending: Set<String> = []
+        var needsName: Set<String> = []
         for (id, target) in targets {
             let saved = savedLinks[id]
             let marketID = saved?.count == 1 ? saved?.first : lookedUp?[id]
             let ingredient = RecipeIngredient(id: id, name: id)
             if let count = plan.count(for: ingredient, marketID: marketID) {
                 counts[id] = count
-                if count.observedAt <= now && count.quantity >= target && !plan.needsRecount(count, ingredientID: id) { continue }
+                let name = names[id] ?? count.name
+                // An imported ID alone cannot rule out a later gift reported by name.
+                if count.quantity > 0, name == nil || name == id, plan.giftReports.contains(where: {
+                    $0.timing.mayFollow(count.observedAt) && !Self.isGatheringItemID($0.gift)
+                }) {
+                    needsName.insert(id)
+                }
+                if !needsName.contains(id), count.quantity >= target,
+                   plan.countWarning(count, ingredientID: id, ingredientName: name, at: now) == nil { continue }
             }
             pending.insert(id)
         }
@@ -234,15 +244,15 @@ extension RecipeGuide {
         for (id, target) in targets.sorted(by: { $0.key < $1.key }) {
             let item = items[id]
             let count = counts[id]
-            let name = item?.name?.eng ?? count?.name ?? id
+            let name = item?.name?.eng ?? names[id] ?? count?.name ?? id
             let label = name == id ? id : "\(name) [\(id)]"
             var shortage: Int?
             if let count {
                 let evidence = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
-                if count.observedAt > now {
-                    lines.append("\(label) · target \(target) · \(evidence) · Check the count dated after this plan.")
-                } else if plan.needsRecount(count, ingredientID: id) {
-                    lines.append("\(label) · target \(target) · \(evidence) · Recount after finishing a recipe or gift.")
+                if let warning = plan.countWarning(count, ingredientID: id, ingredientName: name, at: now) {
+                    lines.append("\(label) · target \(target) · \(evidence) · \(warning)")
+                } else if needsName.contains(id), name == id {
+                    lines.append("\(label) · target \(target) · \(evidence) · Check the item name against the later gift before using this count.")
                 } else {
                     let short = max(0, target - max(0, count.quantity))
                     lines.append("\(label) · target \(target) · \(evidence) · \(short == 0 ? "covered by saved count" : "gather \(short)")")
@@ -251,7 +261,7 @@ extension RecipeGuide {
             } else {
                 lines.append("\(label) · target \(target) · No saved count. Check bag first.")
             }
-            guard pending.contains(id) else { continue }
+            guard pending.contains(id), shortage != 0 else { continue }
             let methods = item?.methods ?? []
             if !methods.isEmpty { lines.append("  " + methods.joined(separator: " · ")) }
             if let offer = giftarium?[id] {

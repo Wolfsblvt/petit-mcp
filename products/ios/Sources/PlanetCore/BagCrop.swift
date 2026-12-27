@@ -64,6 +64,16 @@ extension PlayGoals {
         return giftReports.first { $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
     }
 
+    /// Keep observations visible while excluding uncertain stacks from a current comparison.
+    public func countWarning(_ stack: BagCrop, ingredientID: String, ingredientName: String?,
+                             at date: Date = .now) -> String? {
+        if stack.observedAt > date { return "Check the count dated after this plan." }
+        if needsRecount(stack, ingredientID: ingredientID, ingredientName: ingredientName) {
+            return "Recount after finishing a recipe or gift."
+        }
+        return nil
+    }
+
     public var bagReport: String {
         guard !cropBag.isEmpty else { return "No crop counts recorded for this planet." }
         return (["Player-reported crop bag"] + cropBag.map(cropReport)).joined(separator: "\n")

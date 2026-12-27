@@ -1,8 +1,106 @@
 import Foundation
 @testable import PlanetCore
+import PlanetTools
 import XCTest
 
+private final class SetupCatalogue: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let body: String
+        switch request.url?.path {
+        case "/v1/datasets/vignettes":
+            body = #"{"sections":[{"id":"eco","columns":[{"key":"name"},{"key":"items"}],"rows":[{"name":"Sample Garden","items":[{"name":{"eng":"Bench"},"ref":"furniture.1","qty":2}]}]}]}"#
+        case "/v1/entities" where request.url?.query == "ids=furniture.1&langs=eng":
+            body = #"[{"id":"furniture.1","name":{"eng":"Bench"}}]"#
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 final class GameplayParityTests: XCTestCase {
+    func testNamedGiftAfterImportRequiresASetupRecount() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SetupCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let reader = CatalogueReader(session: transport)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-03-01T10:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"furniture.1","quantity":2,"observed_at":"2026-03-01T10:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        _ = try await journal.restore(preview.plan)
+        try await journal.recordGift(.init(name: "Vale", gift: "Bench",
+                                           timing: .day(date: "2026-03-01", timeZone: "Europe/Berlin")), in: scope)
+        let plan = try await journal.read(scope)
+        let table = try await reader.referenceTable("vignettes")
+        let setup = try XCTUnwrap(table.matches(query: "Sample Garden").first?.vignetteGoal(readAt: .now)?.setup)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+                                                       recipes: RecipeGuide(session: transport), gradeReader: reader)
+        let tools = try await local.catalogue()
+        let trip = try await tools.perform("plan_gathering_trip", argumentsJSON: #"{"targets":{"furniture.1":2}}"#)
+        let ranked = try await tools.perform("discover_vignettes", argumentsJSON: "{}")
+        let named = try await tools.perform("plan_vignette", argumentsJSON: #"{"name":"Sample Garden"}"#)
+        let unavailable = try await RecipeGuide(session: transport).gathering(targets: ["furniture.1": 2], in: plan, sample: true)
+        XCTAssertTrue(unavailable.contains("Check the item name against the later gift"), unavailable)
+        XCTAssertFalse(unavailable.contains("covered by saved count"), unavailable)
+        let unchanged = try await journal.read(scope)
+        XCTAssertEqual(unchanged, plan)
+        try await journal.recordGift(.init(name: "Vale", gift: "Lamp",
+                                           timing: .day(date: "2026-03-01", timeZone: "Europe/Berlin")), in: scope)
+        let unrelated = try await tools.perform("plan_gathering_trip", argumentsJSON: #"{"targets":{"furniture.1":2}}"#)
+        await local.close()
+        XCTAssertTrue(unrelated.contains("covered by saved count"), unrelated)
+        XCTAssertFalse(unrelated.contains("Recount"), unrelated)
+        XCTAssertTrue(setup.comparisonReport(in: plan).contains("Recount"))
+        XCTAssertTrue(ranked.contains("0 of 2 exact units counted · 0 known short · 2 unchecked"), ranked)
+        for report in [trip, named] {
+            XCTAssertTrue(report.contains("Recount"), report)
+            XCTAssertFalse(report.contains("covered by saved count"), report)
+        }
+    }
+
+    func testMuseumTripChecksTheNamedGiftBeforeUsingAnImportedCount() async throws {
+        let guide = try CreatureGuide.sample()
+        let creature = try XCTUnwrap(guide.directory.museumMatch("critter.1"))
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-03-01T10:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"7","server":"fixture","item_id":"critter.1","quantity":1,"observed_at":"2026-03-01T10:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        _ = try await journal.restore(preview.plan)
+        let mark = MuseumDonation(role: role, creature: creature, mark: .notDonated, source: .playerReport, at: .now)
+        _ = try await journal.recordMuseumDonations([mark], in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, samplePrices: true)
+        let tools = try await local.catalogue()
+        let before = try await tools.perform("plan_saved_museum_donations", argumentsJSON: "{}")
+        try await journal.recordGift(.init(name: "Vale", gift: creature.title,
+                                           timing: .day(date: "2026-03-01", timeZone: "Europe/Berlin")), in: scope)
+        let after = try await tools.perform("plan_saved_museum_donations", argumentsJSON: "{}")
+        await local.close()
+        XCTAssertTrue(before.contains("1 counted"), before)
+        XCTAssertTrue(after.contains("Recount"), after)
+        XCTAssertTrue(after.contains(creature.title), after)
+        XCTAssertTrue(after.contains("1 marked not donated"), after)
+    }
+
     func testMuseumMarksKeepPlanetAndDateSeparateFromDiscovery() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-outing", withExtension: "json", subdirectory: "Fixtures"))
         let guide = try JSONDecoder().decode(CreatureGuide.self, from: Data(contentsOf: url))
@@ -46,6 +144,8 @@ final class GameplayParityTests: XCTestCase {
         XCTAssertEqual(future.available, 0)
         XCTAssertEqual(future.unknown, 2)
         XCTAssertTrue(future.evidence.contains { $0.contains("dated after this plan") })
+        let setup = try XCTUnwrap(future.match.vignetteGoal(readAt: .now)?.setup)
+        XCTAssertTrue(setup.comparisonReport(in: futurePlan).contains("dated after this plan"))
     }
 
     func testCookingCategoryCluesDoNotInventReactionsOrRecipeKnowledge() throws {

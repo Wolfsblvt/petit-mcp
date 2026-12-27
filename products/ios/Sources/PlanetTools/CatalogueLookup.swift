@@ -231,6 +231,7 @@ enum CatalogueLookup {
         var lines = ["Miracle Parade · \(ReferenceTable.source("vignettes").absoluteString)", match.report]
         let required = match.fields.first { $0.id == "items" }?.items ?? []
         var targets: [String: Int] = [:]
+        var names: [String: String] = [:]
         for item in required {
             guard let ref = item.ref, RecipeGuide.isGatheringItemID(ref),
                   let quantity = item.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else {
@@ -240,17 +241,20 @@ enum CatalogueLookup {
             let sum = targets[ref, default: 0].addingReportingOverflow(quantity)
             guard !sum.overflow else { throw MCPError.invalidParams("The published item count is too large to compare.") }
             targets[ref] = sum.partialValue
+            names[ref] = item.title
         }
         if !targets.isEmpty, scope.role != nil || !sample {
             let plan = try await goals.read(scope)
-            lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample))
+            lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample, names: names))
             if includeCrafting && !sample {
                 do {
                     let leads = try await recipes.craftingRecipes(for: Set(targets.keys))
                     for lead in leads {
                         guard let output = lead.outputID, let target = targets[output] else { continue }
                         let stack = plan.recordedIngredients.first { $0.itemID == output }
-                        let known = stack.flatMap { plan.needsRecount($0, ingredientID: output) ? nil : $0.quantity }
+                        let known = stack.flatMap {
+                            plan.countWarning($0, ingredientID: output, ingredientName: names[output]) == nil ? $0.quantity : nil
+                        }
                         let missing = max(0, target - max(0, known ?? 0))
                         if missing == 0 { continue }
                         let detail = try await recipes.recipe(lead.slug)

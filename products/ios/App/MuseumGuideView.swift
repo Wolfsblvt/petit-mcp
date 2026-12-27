@@ -156,8 +156,11 @@ private struct MuseumCatchTripView: View {
                     VStack(alignment: .leading) {
                         Text(creature.title).font(.headline)
                         Text(creature.clues).font(.footnote)
-                        if let count = plan.recordedIngredients.first(where: { $0.itemID == creature.id }), !plan.needsRecount(count, ingredientID: creature.id) {
+                        if let count = plan.recordedIngredients.first(where: { $0.itemID == creature.id }) {
                             Text("\(count.quantity) counted · \(count.observedAt.formatted()) · \(count.sourceLabel)").font(.caption)
+                            if let warning = plan.countWarning(count, ingredientID: creature.id, ingredientName: creature.title) {
+                                Text(warning).font(.footnote)
+                            }
                         } else { Text("Bag count unknown").font(.caption) }
                     }
                 }
