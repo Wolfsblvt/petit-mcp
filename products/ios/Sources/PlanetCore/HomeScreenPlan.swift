@@ -58,7 +58,7 @@ public struct HomeScreenPlanFile: Sendable {
                 .appendingPathComponent(journey.uuidString, isDirectory: true))
         }
         #endif
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.wolfsblvt.petitplanet.journal")
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.wolfsblvt.petitplanet.journal")
             .map { Self(directory: $0.appendingPathComponent("HomeScreen", isDirectory: true)) }
     }
 
