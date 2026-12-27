@@ -263,3 +263,7 @@ For an older reading, include its time as `observed_at`. After the season, a dat
 ## In-game launch rewards
 
 Ask **Where do I check the launch rewards?** The `get_launch_reward_rules` tool reads the bundled official notices for the launch letter, Seven Cups of Tea and Planet Growth Rewards. Planet Journal has the same guide under **Daily tasks → In-game launch rewards**. After the launch letter leaves the Event Center, the guide points to the PuffPost Box for unclaimed rewards. It shows published rules while your own eligibility, counts and claims remain visible in game. HoYoLAB web check-in is a separate reward activity. [Launch letter](https://planet.hoyoverse.com/en-us/news/167634) · [Seven Cups of Tea](https://planet.hoyoverse.com/en-us/news/167612) · [Planet Growth Rewards](https://planet.hoyoverse.com/en-us/news/167611)
+
+## Redeem codes
+
+Ask **Which redeem codes can I try?** `list_redeem_codes` reads the public table and compares published deadlines with the current time. It keeps the date a code was last checked separate from the date it last worked. Use `code` to check one exact code, including after it expires, or `include_closed` to see expired and fully claimed codes in the complete list. Codes without a published deadline or a confirmation keep that uncertainty. Claiming and seeing whether your account received the reward happen in game or through the official redemption page. [Miracle Parade’s dated code list](https://miracleparade.com/redeemable-codes) · [HoYoverse redemption](https://planet.hoyoverse.com/en-us/redeem)

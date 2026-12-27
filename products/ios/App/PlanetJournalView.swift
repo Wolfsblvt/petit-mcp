@@ -931,6 +931,7 @@ struct PlanetJournalView: View {
         }
         Section("This season") {
             NavigationLink("Game calendar") { GameEventCalendarView() }
+            NavigationLink("Redeem codes") { RedeemCodesView() }
             NavigationLink("Season of Snowfall") {
                 SnowfallView(journal: .device, scope: .personal, sample: false)
             }
@@ -3647,6 +3648,9 @@ struct JournalAnswerLinks: View {
         }
         if used.contains("get_game_news") {
             NavigationLink("Open game news") { GameNewsView() }
+        }
+        if used.contains("list_redeem_codes") {
+            NavigationLink("Open redeem codes") { RedeemCodesView() }
         }
         if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette", "save_vignette_goal"]) {
             NavigationLink("Browse reference tables") { ReferenceTablesView(journal: goals, scope: scope, sample: sample) }

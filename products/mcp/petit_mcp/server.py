@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
+from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -85,6 +85,7 @@ instructions = (
     "Save confirmed rows on request with record_museum_donations, and use plan_saved_museum_donations in later conversations. "
     "If the player wants to remember a task board across chats, use save_task_checklist. Read its revision before replacing or checking a counter. "
     "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
+    "Use list_redeem_codes for published redeem codes. Give earlier verification dates and deadlines, and leave the player's claim status unknown. "
     "Use get_returning_player_brief for changes since a visit. "
     "Mention refresh_warnings when relying on affected data. If a refresh requires sign-in, explain how to reconnect before retrying. "
     "Respect market_scope when combining a planet's bag or budget with Starmigo prices. "
@@ -514,6 +515,15 @@ async def get_game_news(since: date | None = None, limit: Annotated[int, Field(g
     """Find recent official Petit Planet announcement links through the public Miracle Parade index, optionally since a calendar date.
     Any supplied summary is from the community index. Read original official notices for exact event periods and participation rules."""
     return await catalogue.recent_news(since, limit, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def list_redeem_codes(code: Name | None = None, include_closed: StrictBool = False,
+                            language: Language = "eng") -> dict[str, Any]:
+    """Look up one exact free game code or list codes to try, with last check and expiry when known.
+    Use for current code questions. A past confirmation does not guarantee redemption for this player.
+    Expired and fully claimed codes are hidden in the general list unless requested. This never redeems a code."""
+    return await redeem_codes.list_codes(code, include_closed, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)

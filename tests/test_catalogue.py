@@ -1,7 +1,9 @@
 """Verify that cached reference data and provider backoff survive repeated agent calls."""
 
 import asyncio
-from datetime import date
+from datetime import UTC, date, datetime
+import json
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +13,34 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_redeem_codes_compare_offsets_and_keep_uncertain_reports(self):
+        from petit_mcp.redeem_codes import list_codes
+        from petit_mcp.server import list_redeem_codes
+
+        fixture = (Path(__file__).resolve().parents[1] /
+                   "products/ios/Tests/PlanetCoreTests/Fixtures/sample-redeem-codes.json")
+        raw = json.loads(fixture.read_text(encoding="utf-8"))
+        earlier = datetime(2026, 3, 11, 23, 59, 59, tzinfo=UTC)
+        deadline = datetime(2026, 3, 12, tzinfo=UTC)
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *args, **kwargs: {"status": "ok", "data": raw}) as fetch:
+            result = await list_codes(None, False, "eng", at=earlier)
+            self.assertEqual([(r["code"], r["status"]) for r in result["entries"]],
+                             [("SAMPLEWINDOW", "previously_verified"),
+                              ("SAMPLEFUTURE", "unconfirmed"), ("SAMPLEUNKNOWN", "unconfirmed")])
+            self.assertEqual(result["entries"][0]["expires_at"], "2026-03-12T08:00:00+08:00")
+            self.assertEqual(result["entries"][2]["expiry_evidence"], "unclear")
+            after = await list_codes(None, False, "eng", at=deadline)
+            self.assertNotIn("SAMPLEWINDOW", [r["code"] for r in after["entries"]])
+            exact = await list_codes("samplewindow", False, "eng", at=deadline)
+            self.assertEqual(exact["entries"][0]["status"], "expired")
+            self.assertIsNone(exact["entries"][0]["redemption_url"])
+            all_codes = await list_codes(None, True, "eng", at=deadline)
+            self.assertEqual({r["status"] for r in all_codes["entries"]}, {"expired", "fully_claimed", "unconfirmed"})
+            found = await list_redeem_codes(" samplelimit ")
+            self.assertEqual(found["entries"][0]["status"], "fully_claimed")
+            self.assertTrue(all(call.args == ("/datasets/redeem-codes",) and call.kwargs == {"langs": "eng"}
+                                for call in fetch.await_args_list))
+
     async def test_reference_table_search_keeps_named_items_and_searches_locally(self):
         from petit_mcp.server import lookup_game_reference
 

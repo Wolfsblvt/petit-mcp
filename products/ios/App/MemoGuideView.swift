@@ -425,6 +425,83 @@ struct GameNewsView: View {
 }
 
 /// The same public data index available to Sprout is browsable without a model.
+/// Inspect dated public code reports, then open a code on the official site.
+struct RedeemCodesView: View {
+    @State private var table: RedeemCodes?
+    @State private var query = ""
+    @State private var includeClosed = false
+    @State private var issue: String?
+
+    var body: some View {
+        List {
+            Section {
+                TextField("Find a code", text: $query)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                Toggle("Show expired and fully claimed", isOn: $includeClosed)
+            }
+            if let table {
+                let search = query.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                let entries = table.entries(includeClosed: includeClosed || !search.isEmpty)
+                    .filter { search.isEmpty || $0.code.contains(search) }
+                if let cachedAt = table.cachedAt {
+                    Text("Saved reference from \(cachedAt.formatted()).").foregroundStyle(.secondary)
+                }
+                if entries.isEmpty { Text("No matching codes in the catalogue.") }
+                ForEach(RedeemCodes.Status.allCases, id: \.self) { status in
+                    let group = entries.filter { $0.status == status }
+                    if !group.isEmpty {
+                        Section(status.title) {
+                            ForEach(group) { entry in codeRow(entry) }
+                        }
+                    }
+                }
+            } else if let issue {
+                Section {
+                    Text(issue)
+                    Button("Try again") { Task { await load() } }
+                }
+            } else {
+                ProgressView("Opening redeem codes…")
+            }
+            Section {
+                Text(RedeemCodes.coverage)
+                Link("Miracle Parade · Code list", destination: RedeemCodes.guide)
+                Link("Official redemption page", destination: RedeemCodes.official)
+            }
+        }
+        .navigationTitle("Redeem codes")
+        .scrollDismissesKeyboard(.immediately)
+        .task { if table == nil { await load() } }
+        .refreshable { await load() }
+    }
+
+    private func codeRow(_ entry: RedeemCodes.Entry) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(entry.code).font(.headline.monospaced()).textSelection(.enabled)
+            if let reward = entry.reward { Text(reward) }
+            Text(entry.deadlineLabel)
+            if let checked = entry.checkedOn { Text("Last checked \(checked)") }
+            if let verified = entry.verifiedOn { Text("Last worked \(verified)") }
+            if let url = entry.redeemURL { Link("Open official redemption", destination: url) }
+        }
+    }
+
+    private func load() async {
+        issue = nil
+        do {
+            let result = try await RedeemCodes.load()
+            guard !Task.isCancelled else { return }
+            table = result
+        } catch {
+            if !Task.isCancelled {
+                table = nil
+                issue = "Couldn’t load the code list. You can still open the official redemption page."
+            }
+        }
+    }
+}
+
 struct ReferenceTablesView: View {
     @State private var listings: [ReferenceTable.Listing]?
     @State private var query = ""

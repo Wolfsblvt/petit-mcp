@@ -16,7 +16,7 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
-                        SnowfallGuide.source: "sample-snowfall"]
+                        SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
               let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
               let data = try? Data(contentsOf: file) else {
@@ -62,6 +62,33 @@ final class PublicGuideTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureGuides.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testRedeemCodeChecksExpireAtTheirPublishedOffsetAndKeepUncertainReports() async throws {
+        let reader = fixtureReader()
+        let guide = try await RedeemCodes.load(using: reader)
+        let earlier = try XCTUnwrap(PlanetReading.instant("2026-03-11T23:59:59Z"))
+        let deadline = try XCTUnwrap(PlanetReading.instant("2026-03-12T00:00:00Z"))
+        let candidates = guide.entries(at: earlier)
+        XCTAssertEqual(candidates.map(\.code), ["SAMPLEWINDOW", "SAMPLEFUTURE", "SAMPLEUNKNOWN"])
+        XCTAssertEqual(candidates.map(\.status), [.previouslyVerified, .unconfirmed, .unconfirmed])
+        XCTAssertEqual(candidates[0].verifiedOn, "2026-03-09")
+        XCTAssertEqual(candidates[0].expiry, deadline)
+        XCTAssertEqual(candidates[0].redeemURL?.absoluteString, "https://planet.hoyoverse.com/en-us/redeem?code=SAMPLEWINDOW")
+        XCTAssertEqual(candidates[2].deadlineLabel, "Listed deadline unclear")
+        XCTAssertFalse(guide.entries(at: deadline).contains { $0.code == "SAMPLEWINDOW" })
+        XCTAssertEqual(guide.entries(code: "SAMPLEWINDOW", at: deadline).first?.status, .expired)
+        XCTAssertNil(guide.entries(code: "SAMPLEWINDOW", at: deadline).first?.redeemURL)
+        XCTAssertEqual(guide.entries(code: "SAMPLELIMIT", at: deadline).first?.status, .fullyClaimed)
+
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("list_redeem_codes", argumentsJSON: #"{"code":" samplewindow "}"#)
+        XCTAssertTrue(answer.contains("SAMPLEWINDOW · Expired"), answer)
+        XCTAssertTrue(answer.contains("Checked 2026-03-10"), answer)
+        XCTAssertTrue(answer.contains("Listed deadline 2026-03-12T00:00:00Z"), answer)
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools).contains("list_redeem_codes"))
+        await session.close()
     }
 
     func testCropCareKeepsUnknownConditionsSeparateFromReportedProblems() async throws {

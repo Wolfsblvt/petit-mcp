@@ -260,6 +260,8 @@ In **Crop care**, choose a crop for its published yield and pest risk thresholds
 
 Open **Event deadlines** in Game guides or **Check event deadlines** in the play plan to see the published events in order of their closing dates, followed by until-claimed and future events. Timing notes from the event listing appear when available. Sprout can look up the same event calendar. Preserve the offset when the source supplies one, and check the original announcement and in-game eligibility before relying on a deadline.
 
+Open **Almanac → Redeem codes** to check Miracle Parade’s last reported verification and the listed deadline for each code. Search for a code to check it even after it closes. Sprout can use the same list. Tap **Open official redemption** to take the code to HoYoverse, or enter it in game and check your in-game mail. The guide keeps earlier confirmations separate from current success on your account.
+
 Open **Latest game announcements** to browse the official notice links indexed by Miracle Parade. Tap a title for the original notice. When available, a short community summary appears beside the link. Pull down to check for updates.
 
 Open **Gameplay reference tables** to browse the public tables for detailed progression, achievements, Neighbor requests, weather, Vignettes and other game facts. Choose a table and filter its rows by a name or keyword. Where a table has sections, choose one to narrow the results. The phone fetches the public table; your filter stays on-device. Sprout can use the same reference lookup.

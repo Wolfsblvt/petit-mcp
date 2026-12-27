@@ -3,6 +3,43 @@ import MCP
 import PlanetCore
 
 enum CatalogueLookup {
+    static let redeemCodes = Tool(name: "list_redeem_codes", title: "Check free game redeem codes",
+        description: "Look up a specific code or find codes to try, with last check and expiry where known. Verify eligibility and remaining uses in game. Expired and fully claimed codes are hidden in the general list unless requested. This never redeems a code.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "code": ["type": "string"], "include_closed": ["type": "boolean"],
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func redeemCodeReport(_ arguments: [String: Value], reader: CatalogueReader, at referenceTime: Date? = nil) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "code" || $0 == "include_closed" }),
+              case .bool(let includeClosed) = arguments["include_closed"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Give one optional code and a true or false include_closed value.")
+        }
+        var code: String?
+        if let value = arguments["code"] {
+            guard case .string(let input) = value else { throw MCPError.invalidParams("Enter a redeem code.") }
+            let candidate = input.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard RedeemCodes.isCode(candidate) else { throw MCPError.invalidParams("Enter the letters and digits of one redeem code.") }
+            code = candidate
+        }
+        let table = try await RedeemCodes.load(using: reader)
+        let now = referenceTime ?? .now
+        let entries = table.entries(code: code, includeClosed: includeClosed, at: now)
+        var lines = ["Miracle Parade · Redeem codes · \(RedeemCodes.guide.absoluteString)",
+                     "Deadline comparison at \(now.ISO8601Format())."]
+        if let cachedAt = table.cachedAt { lines.append("Saved reference from \(cachedAt.ISO8601Format()).") }
+        if entries.isEmpty { lines.append("No matching codes in the returned table.") }
+        for entry in entries {
+            let facts: [String?] = [
+                entry.code, entry.status.title, entry.reward ?? "Reward unlisted",
+                entry.checkedOn.map { "Checked \($0)" }, entry.verifiedOn.map { "Worked on \($0)" },
+                entry.expiry.map { "Listed deadline \($0.ISO8601Format())" } ?? entry.deadlineLabel,
+                entry.redeemURL?.absoluteString,
+            ]
+            lines.append(facts.compactMap { $0 }.joined(separator: " · "))
+        }
+        return (lines + [RedeemCodes.coverage, RedeemCodes.official.absoluteString]).joined(separator: "\n")
+    }
+
     static let tool = Tool(name: "search_catalogue", title: "Find a game item by name",
         description: "Find public items, materials, crops, recipes and other entries by name. Use it when the player names an item and you need its exact catalogue ID for a gathering trip. This sends the search term to Miracle Parade. Use only a public game name and clarify if multiple entries match.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
