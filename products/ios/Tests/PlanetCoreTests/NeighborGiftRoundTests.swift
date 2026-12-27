@@ -108,6 +108,41 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGiftRoundTests: XCTestCase {
+    func testNativeGiftRoundChecksSavedFootprintsAgainstTheGameReset() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let now = Date.now
+        let start = now.addingTimeInterval(-3600)
+        let reset = start.addingTimeInterval(86400).ISO8601Format()
+        let old = try DailyGuide.Checklist(adding: "Gifts for Neighbors", on: .footprints, setNumber: 1, to: nil,
+                                           observation: .screenshot(capturedAt: start.addingTimeInterval(-300)), at: now)
+        try await journal.saveChecklist(old, replacing: nil, in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+                                                      recipes: RecipeGuide(session: transport), neighbors: NeighborGuide(session: transport))
+        let tools = try await local.catalogue()
+        let arguments = #"{"candidates":["Aster"],"clock":{"next_reset_at":"\#(reset)","local_timezone":"UTC"}}"#
+        let stale = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: arguments)
+        let open = old.changing(old.entries[0].id, done: false, at: start.addingTimeInterval(60))
+        try await journal.saveChecklist(open, replacing: old, in: scope)
+        let confirmed = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: arguments)
+        let done = open.changing(open.entries[0].id, done: true, at: start.addingTimeInterval(120))
+        try await journal.saveChecklist(done, replacing: open, in: scope)
+        let completed = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: arguments)
+        let custom = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"candidates":["Aster"],"gifted_since":"\#(start.ISO8601Format())"}"#)
+        let saved = try await journal.read(scope)
+        await local.close()
+
+        XCTAssertTrue(stale.contains("Recheck Footprints · Gifts for Neighbors · Set 1"), stale)
+        XCTAssertTrue(confirmed.contains("Reported open · Footprints · Gifts for Neighbors · Set 1"), confirmed)
+        XCTAssertTrue(completed.contains("Reported done · Footprints · Gifts for Neighbors · Set 1"), completed)
+        XCTAssertFalse(custom.contains("Footprints · Gifts for Neighbors"), custom)
+        XCTAssertEqual(saved.checklist, done)
+    }
+
     func testOneNeighborKeepsThePlayersReserveForReadyGiftsAndCooking() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

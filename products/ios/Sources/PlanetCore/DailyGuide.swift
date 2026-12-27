@@ -320,18 +320,37 @@ public struct DailyGuide: Decodable, Sendable {
             DailyGuide.group(entries.filter { !completed.contains($0.id) && !needsRecheck($0, at: date) })
         }
 
+        private func confirmed(_ entry: Entry, since start: Date?, through now: Date) -> Bool {
+            guard let start, let stamp = lastConfirmed(entry) else { return false }
+            return start <= stamp && stamp <= now
+        }
+
         /// Game-day work uses the actual observation window instead of the device's civil date.
         public func footprints(since start: Date?, through now: Date) -> (open: [Activity], needsRecheck: Bool) {
             let tasks = entries.filter { $0.board == .footprints || $0.board == .starter }
             var recheck = false
             let open = tasks.filter { entry in
-                guard let start, let stamp = lastConfirmed(entry), start <= stamp, stamp <= now else {
+                guard confirmed(entry, since: start, through: now) else {
                     recheck = true
                     return false
                 }
                 return !completed.contains(entry.id)
             }
             return (DailyGuide.group(open), recheck)
+        }
+
+        /// A saved counter describes the task board. The gift journal separately describes deliveries.
+        public func giftFootprints(since start: Date, through now: Date) -> [String] {
+            entries.compactMap { entry in
+                guard entry.board == .footprints || entry.board == .starter else { return nil }
+                guard entry.title.caseInsensitiveCompare("Gifts for Neighbors") == .orderedSame ||
+                        entry.action.caseInsensitiveCompare("Give gifts to Neighbors") == .orderedSame else { return nil }
+                guard confirmed(entry, since: start, through: now) else {
+                    return "Recheck " + entry.label + " in game for this reset."
+                }
+                let state = completed.contains(entry.id) ? "Reported done" : "Reported open"
+                return state + " · " + entry.label
+            }
         }
 
         private func lastConfirmed(_ entry: Entry) -> Date? {

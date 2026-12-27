@@ -43,6 +43,9 @@ enum NeighborGiftRoundLookup {
             cutoff = start
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
             dateEvidence = "Game day started \(clock.local(start)) · \(basis).\n"
+            if let counters = plan.checklist?.giftFootprints(since: start, through: now), !counters.isEmpty {
+                dateEvidence += counters.joined(separator: "\n") + "\nCheck task credit in game. Gift reports are separate.\n"
+            }
         } else if let value = arguments["gifted_since"] {
             guard case .string(let stamp) = value, let date = PlanetReading.instant(stamp) else {
                 throw MCPError.invalidParams("Give the gift round start with a time zone offset.")

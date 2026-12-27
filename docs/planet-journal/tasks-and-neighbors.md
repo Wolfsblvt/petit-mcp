@@ -102,6 +102,8 @@ Try it offline on the sample planet. Open **Resident roster → Resident birthda
 
 In Sprout chat, try “What can I bring everyone for Gifts for Neighbors? Keep two oats for tomorrow.” Give your game-day or round start and its time zone. Sprout compares the saved roster, gifts you reported giving and one shared bag. It can suggest an individually listed favorite or a dish you’ve marked learned, with ingredients kept for other open goals. A suggestion based on dish type remains a possibility to check in game. If you ask for a different gift, treat it as a swap for one stop, then check the in-game task counter after giving it.
 
+Give the game server or the next reset shown in game to check saved **Gifts for Neighbors** counters against that game day. Sprout shows the individual Footprints or Starter Footprints sets you reported open or done. It asks you to recheck older screenshots and those without a capture time. A custom round start only filters gifts.
+
 In **Plan Neighbor visits**, tap **Check gifts for this round** to compare the remaining stops with one bag. If two Neighbors need the same gift and you counted only one, the first stop gets it in the preview. You can update your counts there. Marking a visit takes it out of the round without deducting an item or finishing the gift goal. Undo brings it back.
 
 The round matches a displayed name to one open gift goal, ignoring letter case. If several goals match, it flags the stop and leaves those gifts out of the check. **What should I do first?** keeps gift visits in your timed plan so a skipped visit or one that won’t fit can’t come back as an extra suggestion. If you’ve already reported a visit today, the scheduled gift still appears with a reminder that it’s open.
