@@ -178,6 +178,11 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                     "observed_at": f"2026-03-{day:02d}T10:00:00Z", key: ["Oven"]}})
                 return (await call("plan_neighbor_gift_from_journal", fixture.request))["cooking"]
 
+            await call("record_cooking_report", {"report": {**fixture.role, "report_id": "later-oven",
+                "observed_at": (datetime.now(UTC) + timedelta(seconds=90)).isoformat(), "cookware": ["Oven"]}})
+            waiting = (await call("plan_neighbor_gift_from_journal", fixture.request))["cooking"]
+            self.assertIsNone(waiting["suggested_recipe_id"])
+            self.assertIn("dated after this plan", waiting["dishes"][0]["cookware_action"])
             blocked = await report("locked_cookware", 3)
             self.assertIsNone(blocked["suggested_recipe_id"])
             dish = next(row for row in blocked["dishes"] if row["recipe_id"] == "recipe.10")

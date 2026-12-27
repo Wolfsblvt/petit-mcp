@@ -145,6 +145,49 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restored[1][0]["recipe.2"], 2)
         self.assertEqual(tomorrow[1][0]["recipe.2"], 1)
 
+    async def test_cooking_reports_dated_after_the_plan_wait_for_their_capture(self):
+        now = datetime.now(UTC)
+        later = now + timedelta(seconds=90)
+
+        async def plan():
+            _, answer = await server.mcp.call_tool("plan_cooking_progress", {**ROLE, "game_day": "day-one"})
+            _, quest = await server.mcp.call_tool("resolve_quest_dish", {**ROLE, "dish_clue": "Sample Soup"})
+            return answer, quest["matches"][0]["recipe"]
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            await server.mcp.call_tool("record_recipe_book", {"entries": [
+                {**ROLE, "recipe_id": "recipe.1", "name": "Sample Soup", "mark": "learned", "observed_at": STAMP}
+            ]})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 7}, "observed_at": STAMP})
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                **ROLE, "report_id": "locked", "observed_at": STAMP, "chef_level": 6, "locked_cookware": ["Cooking Pot"],
+            }})
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                **ROLE, "report_id": "later", "observed_at": later.isoformat(), "chef_level": 8, "cookware": ["Cooking Pot"],
+                "game_day": "day-one", "repeat_xp_cap_reached": True,
+                "dishes": {"recipe.2": {"proficiency_percent": 60, "remaining_today": 0}},
+            }})
+            with patch.object(cooking_progress, "datetime", wraps=datetime) as planner_time:
+                planner_time.now.return_value = now
+                before, earlier_quest = await plan()
+                planner_time.now.return_value = later
+                after, later_quest = await plan()
+            _, saved = await server.mcp.call_tool("list_cooking_reports", ROLE)
+
+        self.assertEqual(before["report"]["facts"]["chef_level"]["value"], 6)
+        self.assertEqual(before["report"]["future_reports"][0]["report_id"], "later")
+        self.assertNotIn("recipe.2", before["report"]["dishes"])
+        self.assertIsNone(before["repeat_xp_cap_reached"])
+        self.assertEqual(earlier_quest["cookware_evidence"]["value"], "locked")
+        self.assertEqual(before["rotations"]["proficiency_first"]["actions"], [])
+        self.assertEqual(after["report"]["facts"]["chef_level"]["value"], 8)
+        self.assertEqual(after["observed_tier_3_or_higher"], ["recipe.2"])
+        self.assertTrue(after["repeat_xp_cap_reached"])
+        self.assertEqual(later_quest["cookware_evidence"]["value"], "available")
+        self.assertEqual(after["rotations"]["proficiency_first"]["actions"][0]["recipe_id"], "recipe.1")
+        self.assertEqual({row["report_id"] for row in saved["reports"]}, {"locked", "later"})
+
     async def test_cookware_progress_uses_newer_reports_for_the_same_appliance(self):
         async def record(report_id, minute, **facts):
             await server.mcp.call_tool("record_cooking_report", {"report": {

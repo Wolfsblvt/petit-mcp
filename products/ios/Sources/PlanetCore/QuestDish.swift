@@ -4,10 +4,13 @@ extension RecipeGuide {
     /// Compare a quest clue with the public recipe and Memo indexes. The clue, bag and journal stay on the device.
     public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, ingredientGrade: String? = nil, reward: Int?,
                           in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
-        let (plan, warning) = plan.planningBag(at: .now)
+        let now = Date.now
+        let (plan, warning) = plan.planningBag(at: now)
         var lines: [String] = []
         if let warning { lines.append(warning) }
-        let cookware = CookingReadings(plan.cookingReports).cookware
+        let readings = CookingReadings(plan.cookingReports, at: now)
+        if let warning = readings.timeWarning { lines.append(warning) }
+        let cookware = readings.cookware
         var memoText: [String] = []
         if let memoQuery {
             if let guide = try? await MemoGuide.load(using: reader) {

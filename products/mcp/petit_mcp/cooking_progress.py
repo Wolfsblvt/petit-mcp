@@ -66,13 +66,24 @@ class CookingReport(PlanetRole):
         return self.uid, self.server, self.report_id, self.model_dump_json(exclude_none=True)
 
 
-def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | None = None) -> dict:
+def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | None = None, *,
+                now: datetime | None = None) -> dict:
     """Retain the latest observation of each independent fact across partial screenshots."""
     facts, dishes, last_daily, cookware = {}, {}, {}, {}
+    future_reports = []
+    instant = clock.now if clock else now or datetime.now(UTC)
     daily_fields = {"cooked_today", "daily_cap_reached", "remaining_today"}
     day_start = clock.day_start if clock else None
     for report in sorted(reports, key=lambda row: datetime.fromisoformat(row["observed_at"])):
         stamp = {"observed_at": report["observed_at"], "report_id": report["report_id"], "source": report["source"]}
+        observed = datetime.fromisoformat(report["observed_at"])
+        if observed > instant:
+            future_reports.append(stamp)
+            # A future-only appliance reading needs a check before a dish can use it.
+            for field in ("cookware", "locked_cookware"):
+                for appliance in report.get(field) or ():
+                    cookware.setdefault(catalogue.name_key(appliance), {**stamp, "value": "pending"})
+            continue
         for field in ("chef_level", "chef_xp", "chef_xp_target", "chef_xp_basis", "learned_total", "cooked_total", "proficient_total",
                       "cookware", "locked_cookware", "milestone_notes"):
             if field in report:
@@ -83,7 +94,7 @@ def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | N
                 _observe(cookware, catalogue.name_key(appliance), status, stamp)
         daily_stamp = {**stamp, "game_day": report.get("game_day")}
         if clock is not None:
-            today = day_start is not None and day_start <= datetime.fromisoformat(report["observed_at"]) <= clock.now
+            today = day_start is not None and day_start <= observed
         else:
             today = game_day is not None and report.get("game_day") == game_day
         if "repeat_xp_cap_reached" in report:
@@ -98,6 +109,7 @@ def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | N
                 if field not in daily_fields or today:
                     _observe(dish, field, value, stamp)
     return {"facts": facts, "dishes": dishes, "cookware": cookware, "game_day": game_day,
+            **({"future_reports": future_reports} if future_reports else {}),
             "last_daily_observations": last_daily,
             "daily_coverage": ("Daily counters apply only to reports captured in the current game reset window. "
                                "Earlier counters remain historical." if clock else
@@ -120,11 +132,13 @@ def value(facts: dict, key: str):
 
 
 def cookware_check(station: str | None, evidence: dict | None) -> str | None:
-    """Turn an explicit lock or contradictory appliance reports into a next action."""
+    """Explain why an appliance needs a check before cooking."""
     if not station or evidence is None or evidence["value"] == "available":
         return None
     if evidence["value"] == "locked":
         return f"The {station} was reported locked. Unlock it before cooking."
+    if evidence["value"] == "pending":
+        return f"The {station} report is dated after this plan. Check its time and the appliance in game before cooking."
     return f"Reports disagree about the {station}. Check it in game before cooking."
 
 
@@ -135,9 +149,12 @@ async def visit_dish(role: dict, language: str, states: dict, records: list[dict
         return {"status": "check_reservations",
                 "action": "Check the ingredients for your planned recipes before choosing another dish for the reward."}
     cooking = report_view(reports, None)
-    return await recipes.reward_dish(states, language, records, role["uid"], role["server"],
+    result = await recipes.reward_dish(states, language, records, role["uid"], role["server"],
                                      reports=gift_reports, set_aside=harvest.reward_reserves(bag, keep, gifts),
                                      cookware=cooking["cookware"], chef_level=value(cooking["facts"], "chef_level"))
+    if cooking.get("future_reports"):
+        result["future_reports"] = cooking["future_reports"]
+    return result
 
 
 def proficiency_level(dish: dict, tiers: list[dict]) -> int | None:
@@ -261,7 +278,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         raise ValueError("Use next_page with a game clock to continue, or start a fresh cooking plan without it.")
     page_restarted = previous_game_day_start is not None and previous_game_day_start != day_start
     page_offset = 0 if page_restarted else offset
-    view = report_view(reports, game_day, visit_clock)
+    view = report_view(reports, game_day, visit_clock, now=now)
     facts, dishes = view["facts"], view["dishes"]
     level = value(facts, "chef_level")
     reference = await recipes.chef_progress(level, language)

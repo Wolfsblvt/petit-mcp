@@ -64,6 +64,7 @@ instructions = (
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
     "Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
     "Flag future_counts on the plan or stock_comparison before suggesting what to pack, cook or sell. Ask the player to check those observation times. "
+    "Check future_reports in the cooking report or reward check. Ask about the capture times before using those readings. "
     "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "

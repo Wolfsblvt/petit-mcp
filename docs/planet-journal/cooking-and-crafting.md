@@ -22,6 +22,8 @@ For new ideas, **Check the menu** compares five public dishes at a time. Enter a
 
 Open **Plan Chef progress** from the planet’s Recipe guide or after saving [cooking progress from a screenshot](README.md#keep-track-of-learned-recipes). Pick a Chef Level and choose which ingredients to keep. Choose your game server or enter the next reset shown in game to use the Cookbook’s capture times. With an unknown server, you can still choose a confirmed saved game day label. The plan compares two ways to use the same bag, one for proficiency and one for discoveries. Check which dishes need the next reset, a cookware unlock, or a fresh count.
 
+If a cooking report is dated ahead of the plan, check the capture time. The journal keeps it and the plan uses earlier readings until that time arrives. If that report is the only one mentioning a pot or other appliance, check it in game before cooking.
+
 For discoveries, the phone checks public cooking links for up to three of your largest unreserved crop or forage stacks before choosing the first page. With Pineapple and Carrot, for example, look for Pinecarrot Blaze and check the Blender. The recipe card and your counts decide whether the dish fits the rotation. The phone matches the public lists locally.
 
 If two readings from the same time disagree about a dish’s daily limit, check that dish in game. Both rotations leave it out and show the report IDs. A newer reading of the limit or a new game day lets you plan again.

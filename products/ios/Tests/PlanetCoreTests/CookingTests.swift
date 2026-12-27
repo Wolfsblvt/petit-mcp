@@ -351,6 +351,42 @@ final class CookingTests: XCTestCase {
         await resumed.close()
     }
 
+    func testNativeCookingWaitsForTheReportTime() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        var goal = PlayGoal(title: "Make oat broth")
+        goal.recipe = SavedRecipe(try await guide.recipe("oat-broth"))
+        _ = try await journal.save(goal, in: scope)
+        _ = try await journal.countIngredients([(goal.id, "material.101", 5)], in: scope, now: try XCTUnwrap(PlanetReading.instant(date)))
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.101",
+                                                     name: "Oat Broth", mark: .learned, observedAt: date)], in: scope)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        let later = Date.now.addingTimeInterval(90)
+        let stamp = PlanetReading.exportTimestamp(later)
+        _ = try await tools.perform("record_cooking_report", argumentsJSON:
+            #"{"report":{"report_id":"locked","observed_at":"2026-03-01T10:00:00Z","chef_level":6,"locked_cookware":["Cooking Pot"]}}"#)
+        _ = try await tools.perform("record_cooking_report", argumentsJSON:
+            #"{"report":{"report_id":"later","observed_at":"\#(stamp)","chef_level":8,"cookware":["Cooking Pot"]}}"#)
+        let before = try await tools.perform("plan_cooking_progress", argumentsJSON: "{}")
+        let quest = try await tools.perform("resolve_quest_dish", argumentsJSON: #"{"dish_clue":"Oat Broth"}"#)
+        await local.close()
+        let plan = try await journal.read(scope)
+        let clock = BeforeResetGuide(now: later.addingTimeInterval(1), server: .europe, localZone: .current, reportedReset: nil)
+        let after = try await guide.cookingProgress(in: plan, gameDay: nil, target: 8, reserving: [:], clock: clock)
+
+        XCTAssertEqual(plan.cookingReports.count, 2)
+        XCTAssertTrue(before.contains("Chef Level: 6"), before)
+        XCTAssertTrue(before.contains("later") && before.contains(stamp), before)
+        XCTAssertTrue(before.contains("No cook in this shortlist is covered"), before)
+        XCTAssertTrue(quest.contains("Unlock the Cooking Pot before cooking."), quest)
+        XCTAssertTrue(after.contains("Chef Level: 8"), after)
+        XCTAssertTrue(after.contains("Proficiency first\n1 × Oat Broth"), after)
+    }
+
     func testNativeCookingKeepsLaterCookwareEvidencePerAppliance() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CookingCatalogueFixture.self]

@@ -25,17 +25,27 @@ struct CookingMilestone: Sendable {
 
 struct CookingReadings {
     let dated: [(report: CookingReport, date: Date)]
+    let future: [(report: CookingReport, date: Date)]
     let today: [(report: CookingReport, date: Date)]
     let historical: [(report: CookingReport, date: Date)]
 
-    init(_ reports: [CookingReport], gameDay: String? = nil, clock: BeforeResetGuide? = nil) {
-        dated = reports.compactMap { report in report.instant.map { (report, $0) } }
+    init(_ reports: [CookingReport], gameDay: String? = nil, clock: BeforeResetGuide? = nil, at now: Date = .now) {
+        let instant = clock?.now ?? now
+        let captures = reports.compactMap { report in report.instant.map { (report: report, date: $0) } }
+        dated = captures.filter { $0.date <= instant }
+        future = captures.filter { $0.date > instant }
         func isCurrent(_ row: (report: CookingReport, date: Date)) -> Bool {
             if let clock { return clock.isCurrentReport(row.date) }
             return gameDay != nil && row.report.gameDay == gameDay
         }
         today = dated.filter(isCurrent)
         historical = dated.filter { !isCurrent($0) }
+    }
+
+    var timeWarning: String? {
+        guard !future.isEmpty else { return nil }
+        let reports = future.map { "\($0.report.reportID) · \($0.report.observedAt)" }
+        return "Check cooking reports dated after this plan: " + reports.joined(separator: ", ") + "."
     }
 
     struct Fact<Value: Equatable> {
@@ -60,12 +70,13 @@ struct CookingReadings {
                     date: latest.date, IDs: sameTime.map(\.id).sorted())
     }
 
-    enum CookwareStatus: Equatable { case available, locked, conflicting }
+    enum CookwareStatus: Equatable { case available, locked, conflicting, pending }
 
     /// An omitted appliance in a partial report supplies no new evidence about it.
     var cookware: [String: Fact<CookwareStatus>] {
         let names = Set(dated.flatMap { ($0.report.cookware ?? []) + ($0.report.lockedCookware ?? []) }.map { $0.lowercased() })
-        return names.reduce(into: [:]) { facts, name in
+        var facts: [String: Fact<CookwareStatus>] = [:]
+        for name in names {
             facts[name] = fact { report in
                 let available = report.cookware?.contains { $0.lowercased() == name } == true
                 let locked = report.lockedCookware?.contains { $0.lowercased() == name } == true
@@ -77,6 +88,16 @@ struct CookingReadings {
                 }
             }
         }
+        // A future-only reading is a reason to check this appliance, never an unlock.
+        for (report, date) in future.sorted(by: { $0.date < $1.date }) {
+            for appliance in (report.cookware ?? []) + (report.lockedCookware ?? []) {
+                let name = appliance.lowercased()
+                if facts[name] == nil {
+                    facts[name] = Fact(value: .pending, date: date, IDs: [report.reportID])
+                }
+            }
+        }
+        return facts
     }
 
     static func cookwareCheck(for station: String?, in evidence: [String: Fact<CookwareStatus>]) -> String? {
@@ -127,6 +148,7 @@ struct CookingReadings {
         let xp = fact { $0.chefXP }
         let target = fact { $0.chefXPTarget }
         var lines = [
+            timeWarning,
             level?.line("Chef Level"), xp?.line("Displayed Chef XP"), target?.line("Displayed XP target"),
             fact { $0.chefXPBasis?.rawValue }?.line("XP basis"),
             fact { $0.learnedTotal }?.line("Recipes learned"),
@@ -170,13 +192,14 @@ extension RecipeGuide {
     public func cookingProgressPage(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
                                     offset: Int = 0, clock: BeforeResetGuide? = nil,
                                     previousGameDayStart: Date? = nil) async throws -> CookingProgressPage {
-        let (plan, warning) = plan.planningBag(at: clock?.now ?? .now)
+        let now = clock?.now ?? Date.now
+        let (plan, warning) = plan.planningBag(at: now)
         let dayStart = clock?.gameDayStart
         let gameDayChanged = offset > 0 && dayStart != nil && previousGameDayStart.map { $0 != dayStart } == true
         let pageOffset = gameDayChanged ? 0 : offset
-        let readings = CookingReadings(plan.cookingReports, gameDay: gameDay, clock: clock)
+        let readings = CookingReadings(plan.cookingReports, gameDay: gameDay, clock: clock, at: now)
         let level = readings.fact { $0.chefLevel }?.value
-        let ids = Set(plan.cookingReports.flatMap { ($0.dishes ?? [:]).keys })
+        let ids = Set(readings.dated.flatMap { ($0.report.dishes ?? [:]).keys })
         var headings = ["Chef progression to Level \(target)"]
         if let warning { headings.append(warning) }
         if gameDayChanged { headings.append("A new game day started. Showing the first group of recipes again.") }

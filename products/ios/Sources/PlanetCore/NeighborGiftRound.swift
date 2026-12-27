@@ -93,7 +93,9 @@ extension NeighborGuide {
         let (matched, hasBondReference) = try await giftStops(named + pending, roster: roster, planned: byName, in: plan)
         let stops = Array(matched.prefix(named.count))
         let checks = Array(matched.dropFirst(named.count))
-        var reference = GiftRecipeReference()
+        let readings = CookingReadings(plan.cookingReports, at: now)
+        if let warning = readings.timeWarning { lines.append(warning) }
+        var reference = GiftRecipeReference(cookware: readings.cookware)
         let planned = try await Self.allocateStops(stops, using: recipes, reference: &reference, in: plan, reserving: reserves)
         let protected = reserves.merging(planned.direct, uniquingKeysWith: +).merging(planned.ingredients, uniquingKeysWith: +)
             .merging(planned.recountChoices, uniquingKeysWith: +)
@@ -216,7 +218,6 @@ extension NeighborGuide {
         var uses: [String: Int] = [:]
         var prepared: [Int: PreparedGift] = [:]
         var cookingChecks: [Int: PreparedGift] = [:]
-        let cookware = CookingReadings(plan.cookingReports).cookware
         // Confirmed favorites have first use of the pantry across the whole round.
         for allowClues in [false, true] {
             for index in missing where prepared[index] == nil {
@@ -235,7 +236,7 @@ extension NeighborGuide {
                     let packed = RecipePacking.cooking([(recipe, 1)], in: plan, reserving: protected)
                     guard packed.covered else { continue }
                     let gift = PreparedGift(dish: dish, recipe: recipe, packing: packed, cookwareCheck:
-                        CookingReadings.cookwareCheck(for: recipe.station, in: cookware))
+                        CookingReadings.cookwareCheck(for: recipe.station, in: reference.cookware))
                     if gift.requiresCheck {
                         if cookingChecks[index] == nil { cookingChecks[index] = gift }
                         continue
@@ -394,6 +395,7 @@ private struct PreparedGift {
 }
 
 private struct GiftRecipeReference {
+    let cookware: [String: CookingReadings.Fact<CookingReadings.CookwareStatus>]
     var book: DishGuide?
     var cards: [String: SavedRecipe] = [:]
 }

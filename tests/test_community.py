@@ -110,6 +110,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         before = await answer("plan_cooking_progress", {**role, "clock": clock})
                         await answer("record_cooking_report", {"report": {**role, "report_id": "remaining",
                             "observed_at": early.isoformat(), "dishes": {"recipe.1": {"remaining_today": 2}}}})
+                        await answer("record_cooking_report", {"report": {**role, "report_id": "next-day",
+                            "observed_at": (reset + timedelta(minutes=1)).isoformat(), "chef_level": 7,
+                            "dishes": {"recipe.1": {"proficiency_percent": 60}}}})
                         conflict = await answer("plan_cooking_progress", {**role, "clock": clock})
                         planner_time.now.return_value = reset
                         after = await answer("plan_cooking_progress", {**role, "clock": clock})
@@ -142,6 +145,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(after["cooking_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
         self.assertTrue(after["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
         self.assertEqual(after["report"]["dishes"]["recipe.1"]["proficiency_percent"]["value"], 40)
+        self.assertEqual(after["report"]["facts"]["chef_level"]["value"], 6)
+        self.assertEqual(after["report"]["future_reports"][0]["report_id"], "next-day")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_cooking_continuation_restarts_at_the_server_reset(self):
