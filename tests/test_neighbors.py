@@ -566,6 +566,51 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ingredient["stock"]["unfilled"], 1)
         self.assertNotIn("sale", shortage)
 
+    async def test_reset_overlap_keeps_an_optional_gift_from_using_the_confirmed_round_budget(self):
+        fixture = CookedGiftBudgetCatalogue()
+        shop = {"status": "ok", "observed_at": fixture.stamp, "crop_period_expired": False, "facts": fixture.facts}
+        cutoff = {**fixture.role, "gifted_since": fixture.stamp}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                patch.object(server, "get_market_observation", return_value=shop):
+            server.journal().remember({"role": fixture.role, "observed_at": fixture.stamp, "source": "fixture", "facts": {
+                "neighbors": {"entries": [{"name": name} for name in fixture.names]}}})
+            await server.mcp.call_tool("record_recipe_book", {"entries": [fixture.learned]})
+            await server.mcp.call_tool("record_neighbor_visit", {**fixture.role, "name": "Aster", "gift": "Sample button",
+                "gifted_on": "2026-03-01", "time_zone": "UTC"})
+            await server.mcp.call_tool("record_bag_counts", {**fixture.role, "counts": {"crop.8": 3}, "observed_at": fixture.stamp})
+            _, standalone = await server.mcp.call_tool("plan_neighbor_gift_round", cutoff)
+            _, visit = await server.mcp.call_tool("what_should_i_do_next", {**cutoff, "pack_round_gifts": True, "home_only": True})
+            _, first_only = await server.mcp.call_tool("plan_neighbor_gift_round", {**cutoff, "limit": 1})
+            await server.mcp.call_tool("record_bag_counts", {**fixture.role, "counts": {"crop.8": 2},
+                                                              "observed_at": "2026-03-01T10:00:01Z"})
+            _, scarce = await server.mcp.call_tool("plan_neighbor_gift_round", cutoff)
+            await server.mcp.call_tool("record_neighbor_visit", {**fixture.role, "name": "Brook", "gift": "Sample ribbon",
+                "gifted_on": "2026-03-01", "time_zone": "UTC"})
+            await server.mcp.call_tool("record_bag_counts", {**fixture.role, "counts": {"crop.8": 3},
+                                                              "observed_at": "2026-03-01T10:00:02Z"})
+            _, possible = await server.mcp.call_tool("plan_neighbor_gift_round", cutoff)
+
+        for result, stops in ((standalone, standalone["suggestions"]), (visit["neighbor_round"], visit["neighbor_round"]["gift_stops"])):
+            by_name = {stop["name"]: stop for stop in stops}
+            pending = by_name["Aster"]
+            self.assertTrue(pending["gift_timing_uncertain"]["cutoff_uncertain"])
+            self.assertNotIn("gift", pending)
+            self.assertEqual(pending["gift_if_needed"]["id"], "crop.8")
+            self.assertEqual(by_name["Brook"]["cooking_gift"]["id"], "recipe.1")
+            self.assertEqual(result["packing_list"], [])
+            self.assertEqual(result["cooking_ingredients_reserved"], {"crop.8": 2})
+        self.assertEqual(visit["recorded_harvest"]["stacks"][0]["available_to_sell"], 1)
+        self.assertEqual(first_only["suggestions"][0]["name"], "Brook")
+        scarce_stops = {stop["name"]: stop for stop in scarce["suggestions"]}
+        self.assertNotIn("gift_if_needed", scarce_stops["Aster"])
+        self.assertEqual(scarce_stops["Brook"]["cooking_gift"]["id"], "recipe.1")
+        possible_stops = {stop["name"]: stop for stop in possible["suggestions"]}
+        self.assertEqual(possible_stops["Brook"]["cooking_gift_if_needed"]["ingredients_used"], {"crop.8": 2})
+        self.assertNotIn("cooking_gift", possible_stops["Brook"])
+        self.assertEqual(possible["cooking_ingredients_reserved"], {})
+        self.assertEqual(possible["remaining_counts"]["crop.8"]["usable_quantity"], 3)
+
     async def test_reserve_the_whole_round_before_cooking_and_selling(self):
         day = date(2026, 3, 1)
         since = datetime.fromisoformat("2026-03-01T10:00:00+00:00")

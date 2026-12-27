@@ -1472,12 +1472,14 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "limit": 3, "keep_order": True, "language": "eng"}}
                     day = {"gift_status": "planned", "gifted_since": "2026-03-01T08:00:41Z",
                            "suggestions": [{"name": "Rue", "gift_timing_uncertain": {"gifted_on": "2026-03-01",
-                                            "time_zone": "UTC", "cutoff_uncertain": True}}, {"name": "June", "gift": wheat}],
+                                            "time_zone": "UTC", "cutoff_uncertain": True},
+                                            "gift_if_needed": {"id": "forage.1", "name": "Pear"}}, {"name": "June", "gift": wheat}],
                            "already_gifted_since": [{"name": "Vale", "gifted_on": "2026-03-01", "time_zone": "America/Anchorage",
                                                      "gift_day_start": "2026-03-01T09:00:00Z", "cutoff_uncertain": False}]}
                     await deliver(id=daily_request["id"], result={"structuredContent": day})
                     await panel.get_by_role("heading", name="2 to check or visit").wait_for()
                     await panel.get_by_text("Gift reported on 2026-03-01 (UTC). Check whether it counts for this round.").wait_for()
+                    await panel.get_by_text("If a gift is still needed, consider one Pear.", exact=False).wait_for()
                     await panel.get_by_text("Gifts recorded · Vale", exact=True).wait_for()
                     assert "Wheat · 3 for this round" in await frame.locator("#bag").text_content()
                     await gift_check.click()
@@ -1496,6 +1498,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}]}, "neighbor_round": {
                         "since": None, "gifted_since": since, "birthdays": [], "remaining": ["Rue", "June"],
                         "reported": ["Vale"], "candidate_source": "a sample roster", "gift_stops": day["suggestions"],
+                        "gift_timing_uncertain": {"Rue": day["suggestions"][0]["gift_timing_uncertain"]},
                     }, "birthday_plan": {"starting": "2026-03-01", "suggestions": []}}
                     await deliver(id=daily_pack["id"], result={"structuredContent": daily_packed_plan})
                     await page.wait_for_function("requests.length === 13")
@@ -1505,7 +1508,12 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     }
                     await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
                     assert "Gift round" in await panel.locator("summary").text_content()
+                    assert "1 left · 1 reported · 1 to check" in await panel.locator("summary").text_content()
                     assert await panel.get_by_text("Gifts recorded · Vale", exact=True).is_visible()
+                    assert await panel.get_by_text("The bag and sale still include these supplies.", exact=False).is_visible()
+                    assert await frame.locator("#bag").get_by_text("Check possible gifts before cooking or selling.", exact=False).is_visible()
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-gift-timing.png"))
                     await page.evaluate("requests.splice(4)")
                     await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")

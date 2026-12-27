@@ -260,6 +260,8 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
     if lowest_favor_first:
         # Stable sort retains the usual visit order within a level and among unknowns.
         options.sort(key=lambda row: ("favor_level" not in row, row.get("favor_level", 0)))
+    if gifted_since is not None and not keep_order:
+        options.sort(key=lambda row: "gift_timing_uncertain" in row)
     already_visited.sort(key=lambda row: row["name"].casefold())
     already_gifted.sort(key=lambda row: row["name"].casefold())
     return {"status": "planned" if by_name else "no_named_candidates", "candidate_source": source,
@@ -326,9 +328,10 @@ def first_visit(itinerary: dict) -> dict | None:
               if stamp else f"Your dated roster includes {stop['name']}, and your journal has no visit recorded for them.")
     if "favor_level" in stop:
         reason += f" The Planet Card reported favor level {stop['favor_level']}."
+    action = f"Look for {stop['name']} for " + ("a gift." if itinerary.get("gifted_since") else "a Neighbor visit.")
     if stop.get("gift_timing_uncertain"):
         reason += " A date-only report may fall within this round. Check whether they already received a gift."
-    purpose = "a gift" if itinerary.get("gifted_since") else "a Neighbor visit"
-    return {"action": f"Look for {stop['name']} for {purpose}.", "reason": reason,
+        action = f"Check whether {stop['name']} already got a gift."
+    return {"action": action, "reason": reason,
             "source": itinerary["candidate_source"], "neighbor": stop["name"],
             "roster_observed_at": itinerary["roster_observed_at"], "last_reported_visit_at": stamp}

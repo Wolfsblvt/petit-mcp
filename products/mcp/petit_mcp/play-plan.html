@@ -201,15 +201,28 @@
       if (hints.caution) lines.push(hints.caution);
       return lines.join(" ");
     }
-    function cookedGiftHint(dish) {
+    function cookedGiftHint(dish, lead = "Cook one ") {
       const ingredients = (dish.counts_used ?? []).map(row =>
         `${dish.ingredients_used[row.item_id]} × ${row.name || row.item_id}`);
-      return [`Cook one ${dish.name || dish.id} (${dish.reaction}).`,
+      return [`${lead}${dish.name || dish.id} (${dish.reaction}).`,
         ingredients.length ? `Set aside ${ingredients.join(", ")}.` : "",
         dish.station ? `Check the ${dish.station} before cooking.` : "Check your cookware before cooking."].filter(Boolean).join(" ");
     }
 
-    function giftHint(stop) {
+    function giftTimingNote(timing) {
+      return `Gift reported on ${timing.gifted_on} (${timing.time_zone}). Check whether it counts for this round.`;
+    }
+
+    function giftHint(stop, showTiming = true) {
+      if (stop.gift_timing_uncertain) {
+        const note = showTiming ? giftTimingNote(stop.gift_timing_uncertain) : "";
+        const gift = stop.gift_if_needed;
+        const dish = stop.cooking_gift_if_needed;
+        let option = gift ? "If a gift is still needed, consider one " + (gift.name || gift.id) + "." : "";
+        if (gift?.recount) option += " " + gift.recount;
+        if (dish) option = cookedGiftHint(dish, "If a gift is still needed, consider cooking one ");
+        return [note, option, option ? "The bag and sale still include these supplies." : ""].filter(Boolean).join(" ");
+      }
       const gift = stop.gift;
       if (gift) {
         const label = (gift.name || gift.id) + " (" + gift.reaction + ")";
@@ -284,7 +297,13 @@
               if (clues) list.children[i].append(element("p", clues, "gift-hint source"));
             });
           } else {
-            data.suggestions.forEach((stop, i) => list.children[i].append(element("p", giftHint(stop), "gift-hint source")));
+            data.suggestions.forEach((stop, i) => {
+              const row = list.children[i];
+              row.querySelector(".gift-timing")?.remove();
+              if (stop.gift_timing_uncertain) row.append(element("p", giftTimingNote(stop.gift_timing_uncertain), "gift-timing source"));
+              const hint = giftHint(stop, false);
+              if (hint) row.append(element("p", hint, "gift-hint source"));
+            });
             feedback.textContent = "Check your counts and today’s gift eligibility in game.";
             if (data.suggestions.some(stop => stop.gift || stop.cooking_gift) && !toolArguments.harvest && !toolArguments.crop) {
               actions.append(pack);
@@ -328,11 +347,9 @@
             const list = element("ul", "");
             for (const stop of waiting) {
               const row = element("li", stop.name);
-              if (stop.gift_timing_uncertain) {
-                const {gifted_on, time_zone} = stop.gift_timing_uncertain;
-                row.append(element("p", `Gift reported on ${gifted_on} (${time_zone}). Check whether it counts for this round.`, "source"));
-              }
-              const hint = data.gift_status === "planned" ? giftHint(stop) : categoryClues(stop.category_hints);
+              const hint = data.gift_status === "planned" ? giftHint(stop) : [
+                stop.gift_timing_uncertain && giftTimingNote(stop.gift_timing_uncertain), categoryClues(stop.category_hints)
+              ].filter(Boolean).join(" ");
               if (hint) row.append(element("p", hint, "source"));
               list.append(row);
             }
@@ -392,7 +409,9 @@
       else if (start.getTime() === localMidnight().getTime()) summary.textContent = "Today’s round";
       else summary.textContent = "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
       if (plan) {
-        summary.textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
+        const toCheck = Object.keys(plan.gift_timing_uncertain ?? {}).length;
+        summary.textContent += " · " + (plan.remaining.length - toCheck) + " left · " + plan.reported.length + " reported";
+        if (toCheck) summary.textContent += " · " + toCheck + " to check";
         showRoundEvidence(plan, stops);
         if (plan.gift_reset) {
           const basis = plan.gift_reset.basis === "player_report" ? "the reset you entered" : "published server schedule";
@@ -402,7 +421,10 @@
         for (const name of plan.remaining) {
           const level = plan.favor_levels?.[name];
           const favor = Number.isInteger(level) ? " · Favor " + level : plan.lowest_favor_first ? " · Favor unknown" : "";
-          list.append(element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "") + favor));
+          const row = element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "") + favor);
+          const timing = plan.gift_timing_uncertain?.[name];
+          if (timing && !plan.gift_stops) row.append(element("p", giftTimingNote(timing), "gift-timing source"));
+          list.append(row);
         }
         if (list.childElementCount) stops.append(list);
         else stops.append(element("p", plan.reported.length
@@ -516,6 +538,10 @@
       if (names.length) {
         const list = element("ul", "");
         for (const stop of names) {
+          if (stop.gift_timing_uncertain) {
+            list.append(element("li", stop.name + " · " + giftHint(stop)));
+            continue;
+          }
           const gift = stop.gift;
           const item = gift?.recount || (gift ? "Bring one " + (gift.name || gift.id) + " · " + gift.reaction
             : stop.cooking_gift ? cookedGiftHint(stop.cooking_gift) : "Check your bag for a gift");
@@ -2585,6 +2611,9 @@
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,
         editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale, planet && plan.write_allowed === true,
         planet && findGoals));
+      if (plan.recorded_harvest && plan.neighbor_round?.gift_stops?.some(stop => stop.gift_if_needed || stop.cooking_gift_if_needed)) {
+        byId("bag").prepend(element("p", "Check possible gifts before cooking or selling. Their supplies are still in this bag plan.", "source"));
+      }
       showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);
       showSaleTravel(plan, sale);
       const budget = plan.session_plan;

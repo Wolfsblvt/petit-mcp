@@ -690,7 +690,8 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
     if names and reference["status"] != "ok":
         raise GiftGuideUnavailable("Couldn’t check gifts. Retry before using the remaining bag for cooking or selling.")
     # Build from displayed names only. A visit note never belongs in the play card.
-    stops = [{"name": name} for name in names]
+    uncertain = route.get("gift_timing_uncertain", {})
+    stops = [{"name": name, **({"gift_timing_uncertain": uncertain[name]} if name in uncertain else {})} for name in names]
     packed = await pack_stops({"suggestions": stops}, by_name, refs, records, language, gift_times,
                               history=history, states=recipe_states) if stops else {}
     hints = []
@@ -704,7 +705,8 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["check_bag_for"] = stop["check_bag_for"][:1]
         if stop.get("category_hints"):
             hint["category_hints"] = stop["category_hints"]
-        for field in ("category_candidates", "category_reference", "catalogue_category_hints", "category_coverage", "unsupported_category_hints", "exact_avoid_items"):
+        for field in ("gift_timing_uncertain", "gift_if_needed", "cooking_gift_if_needed", "category_candidates", "category_reference",
+                      "catalogue_category_hints", "category_coverage", "unsupported_category_hints", "exact_avoid_items"):
             if field in stop:
                 hint[field] = stop[field]
         hints.append(hint)
@@ -731,7 +733,9 @@ def birthday_moves(plan: dict) -> list[dict]:
     for stop in plan.get("suggestions", []):
         gift = stop.get("gift")
         reason = f"Their catalogue birthday matches the in-game date you supplied ({stop['birthday_on']})."
-        if gift and gift.get("recount"):
+        if stop.get("gift_timing_uncertain"):
+            reason += " A date-only report overlaps the start of this round. Check whether a gift is still needed."
+        elif gift and gift.get("recount"):
             reason += f" {gift['recount']} If you still have one, it’s a {gift['reaction']} gift."
         elif gift:
             label = gift.get("name") or gift["id"]
@@ -777,10 +781,27 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
         planned["check_bag_for"] = [{**descriptions.get(item, {"id": item}), "reaction": reaction}
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
-    packing = allocate_gifts(options, bag, descriptions, visits.GiftReports.for_times(gift_times), reserves or {})
+    reports = visits.GiftReports.for_times(gift_times)
+    reserves = reserves or {}
+    required = [(stop, eligible) for stop, eligible in options if not stop.get("gift_timing_uncertain")]
+    pending = [(stop, eligible) for stop, eligible in options if stop.get("gift_timing_uncertain")]
+    packing = allocate_gifts(required, bag, descriptions, reports, reserves)
     if states is not None:
-        answer.update(await cook_round(options, packing, bag, descriptions, visits.GiftReports.for_times(gift_times),
-                                       reserves or {}, states, language))
+        answer.update(await cook_round(required, packing, bag, descriptions, reports, reserves, states, language))
+    if pending:
+        # Compare a fallback only after definite gifts. A possible gift uses no stock in the actual plan.
+        unavailable = Counter(reserves)
+        unavailable.update({gift["id"]: gift["pack_quantity"] for gift in packing})
+        unavailable.update(answer.get("cooking_ingredients_reserved", {}))
+        possible = allocate_gifts(pending, bag, descriptions, reports, unavailable)
+        if states is not None:
+            await cook_round(pending, possible, bag, descriptions, reports, unavailable, states, language)
+        for stop, _ in pending:
+            stop["gift_status"] = "check_prior_gift"
+            if gift := stop.pop("gift", None):
+                stop["gift_if_needed"] = gift
+            if dish := stop.pop("cooking_gift", None):
+                stop["cooking_gift_if_needed"] = dish
     for stop, _ in options:
         stop.update(distinct_gift_options(stop["recorded_choices"]))
     if not sample.sample_active.get():
@@ -810,9 +831,10 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
                 stop["category_candidates"].sort(key=lambda row: (not row["plausible"], "recount" in row,
                     -row["planned_usable_quantity"], could_repeat(row)))
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
-            "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
-                             "counts and today's gift eligibility in game. Unallocated choices are substitutions. "
-                             "Planning leaves your recorded bag unchanged."}
+            "gift_coverage": "One loved or liked item per named stop without a gift report this round, where recorded quantities allow. "
+                             "Check the dated counts and today's gift eligibility in game. Unallocated choices are substitutions. "
+                             "A date-only report that overlaps the reset has possible choices from the remaining bag, without a gift "
+                             "reservation. Planning leaves your recorded bag unchanged."}
 
 
 def allocate_gifts(options, bag, descriptions, reports: visits.GiftReports, reserves: dict):

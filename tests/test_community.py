@@ -1849,12 +1849,25 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((options["variety_first"]["id"], options["variety_first"]["usable_quantity"]), ("forage.2", 2))
                 packed = await answer(reader, "plan_neighbor_gift_round", {**round_args, "keep_in_bag": {"forage.2": 2}})
                 self.assertEqual(packed["suggestions"][0]["gift_options"]["variety_first"]["id"], "forage.2")
+                self.assertEqual(packed["suggestions"][0]["gift_if_needed"]["id"], "forage.1")
+                self.assertNotIn("gift", packed["suggestions"][0])
+                self.assertEqual(packed["packing_list"], [])
                 budgeted = await answer(reader, "plan_neighbor_gift_round", {**round_args, "goal_ids": ["make-tea"],
                                                                            "keep_in_bag": {"forage.2": 2}})
                 self.assertEqual(budgeted["reserved_counts"], {"forage.2": 3})
                 session = {**role, "birthdays_on": key["gifted_on"], "gifted_since": overlap}
                 birthday = await answer(reader, "what_should_i_do_next", session)
                 self.assertTrue(birthday["birthday_plan"]["suggestions"][0]["gift_timing_uncertain"]["cutoff_uncertain"])
+                self.assertEqual(birthday["birthday_plan"]["packing_list"], [])
+                combined = await answer(reader, "what_should_i_do_next", {**session, "pack_round_gifts": True})
+                round_plan = combined["neighbor_round"]
+                self.assertEqual(round_plan["packing_list"], [])
+                self.assertEqual(round_plan["gift_stops"][0]["gift_status"], "check_prior_gift")
+                self.assertIn("gift_if_needed", round_plan["gift_stops"][0])
+                response = await self.http.post("/mcp/v1/play-plan", headers={"Authorization": "Bearer " + reader},
+                                                json={**session, "pack_round_gifts": True})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["neighbor_round"], round_plan)
                 completed = await answer(reader, "what_should_i_do_next", {**session, "gifted_since": start})
                 birthday_gift, = completed["birthday_plan"]["already_visited"]
                 self.assertEqual(birthday_gift["gifted_on"], key["gifted_on"])
