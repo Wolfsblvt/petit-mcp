@@ -8,13 +8,27 @@ import Security
 public struct CompanionConnection: Equatable, Sendable {
     public struct Workspace: Equatable, Sendable {
         public let name: String
+        let identity: WorkspaceIdentity?
+        /// The short ID a multi-player service gives the signed-in player. A single-player companion has none.
+        public var workspaceID: String? { identity?.display }
         public let canSavePages: Bool
         public let canSaveMultiplePictures: Bool
+    }
+
+    struct WorkspaceIdentity: Decodable, Equatable, Sendable {
+        let id: String
+        let display: String
+        let canWrite: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case id = "workspace_id", display, canWrite = "write_allowed"
+        }
     }
 
     public enum Problem: Error, Equatable {
         case invalidAddress, invalidCallback, missingJournal, authorizationRequired, secureStorage, issuerChanged
         case readOnlyWorkspace, unsupportedPage, pictureRequired, unsupportedPicture, unconfirmedSave
+        case unidentifiedWorkspace, workspaceChanged, keptPrivate, takenBack
     }
 
     public let endpoint: URL
@@ -26,7 +40,7 @@ public struct CompanionConnection: Equatable, Sendable {
         self.endpoint = endpoint
     }
 
-    /// Ask for the connected journal's capabilities without reading or sending player data.
+    /// Ask which workspace this sign-in opens and what it supports, without reading or sending journal pages.
     public func inspect(callback: URL, authorize: @escaping @Sendable (URL) async throws -> URL) async throws -> Workspace {
         guard let registeredCallback = Self.httpsURL(callback.absoluteString), !registeredCallback.path.isEmpty else {
             throw Problem.invalidCallback
@@ -53,14 +67,30 @@ public struct CompanionConnection: Equatable, Sendable {
             let authorized = tokens.load() != nil
             if tokens.failed { throw Problem.secureStorage }
             guard authorized else { throw Problem.authorizationRequired }
+            let identity = names.contains("get_workspace") ? try await Self.workspaceIdentity(from: client) : nil
             await client.disconnect()
             let saveTool = tools.first { $0.name == "remember_journal_page" }
-            return Workspace(name: server.serverInfo.name, canSavePages: saveTool != nil,
+            return Workspace(name: server.serverInfo.name, identity: identity,
+                             canSavePages: saveTool != nil && identity?.canWrite != false,
                              canSaveMultiplePictures: Self.supportsPictureList(saveTool))
         } catch {
             await client.disconnect()
             throw error
         }
+    }
+
+    private static func workspaceIdentity(from client: Client) async throws -> WorkspaceIdentity {
+        let response = try await client.callTool(name: "get_workspace", arguments: [:])
+        guard response.isError != true, let identity = decoded(WorkspaceIdentity.self, in: response.content),
+              !identity.id.isEmpty, !identity.display.isEmpty else { throw Problem.unidentifiedWorkspace }
+        return identity
+    }
+
+    private static func decoded<Reply: Decodable>(_ type: Reply.Type, in content: [Tool.Content]) -> Reply? {
+        for case .text(let json, _, _) in content {
+            if let reply = try? JSONDecoder().decode(type, from: Data(json.utf8)) { return reply }
+        }
+        return nil
     }
 
     /// Forget the retained grant for this exact destination.
@@ -108,6 +138,21 @@ public struct CompanionConnection: Equatable, Sendable {
         }
     }
 
+    /// The companion remembers a copy the player withheld or took back. That reply omits the page's content.
+    struct PageDecision: Decodable, Equatable, Sendable {
+        let entryID: UUID
+        let scope: String
+        let status: String
+
+        private enum CodingKeys: String, CodingKey { case entryID = "entry_id", scope, status }
+    }
+
+    /// The companion has no separate author field, so the copied note names who wrote it.
+    public static func agentNote(copiedFrom page: MemoryPage) -> String {
+        guard !page.agentNote.isEmpty, let name = page.agentName else { return page.agentNote }
+        return "Written by \(name)\n\n\(page.agentNote)"
+    }
+
     /// Copy the exact reviewed page fields and selected originals to the confirmed workspace.
     public func send(page: MemoryPage, in scope: PlayGoalScope, pictures indices: [Int],
                      from book: MemoryBook, authorized grant: PageAuthorization) async throws -> PageReceipt {
@@ -119,16 +164,20 @@ public struct CompanionConnection: Equatable, Sendable {
                                                authorizer: ConfirmedBearer(endpoint: endpoint, value: grant.bearer))
         do {
             _ = try await client.connect(transport: transport)
+            if let reviewed = grant.workspace.identity {
+                guard try await Self.workspaceIdentity(from: client) == reviewed else { throw Problem.workspaceChanged }
+            }
             let material = try await pageCopy(page, in: scope, pictures: indices, from: book,
                                               acceptsPictureList: grant.workspace.canSaveMultiplePictures)
             guard tokens.load()?.value == grant.bearer else { throw Problem.authorizationRequired }
             let response = try await client.callTool(name: "remember_journal_page", arguments: material.arguments)
             guard response.isError != true else { throw Problem.unconfirmedSave }
-            let receipt = response.content.compactMap { content -> PageReceipt? in
-                guard case .text(let json, _, _) = content else { return nil }
-                return try? JSONDecoder().decode(PageReceipt.self, from: Data(json.utf8))
-            }.first
-            guard let receipt, material.matches(receipt) else { throw Problem.unconfirmedSave }
+            if let reply = Self.decoded(PageDecision.self, in: response.content), let decision = material.decision(in: reply) {
+                throw decision
+            }
+            guard let receipt = Self.decoded(PageReceipt.self, in: response.content), material.matches(receipt) else {
+                throw Problem.unconfirmedSave
+            }
             await client.disconnect()
             return receipt
         } catch {
@@ -159,17 +208,18 @@ public struct CompanionConnection: Equatable, Sendable {
         guard try await book.pages(in: scope).contains(page) else { throw Problem.unsupportedPage }
         let event = page.happenedAt?.ISO8601Format()
         let hashes = indices.map { page.pictures[$0] }
+        let agentNote = Self.agentNote(copiedFrom: page)
         let role = scope.role.map { $0.server + "/" + $0.uid } ?? "personal"
         // The same reviewed snapshot retries with the same UUID, even after restarting the app.
         let fingerprint = try JSONEncoder().encode([page.id.uuidString, page.title, page.playerText,
-                                                    page.agentNote, event ?? "", hashes.joined(separator: ","), role])
+                                                    agentNote, event ?? "", hashes.joined(separator: ","), role])
         var digest = Array(SHA256.hash(data: fingerprint).prefix(16))
         digest[6] = (digest[6] & 0x0F) | 0x80
         digest[8] = (digest[8] & 0x3F) | 0x80
         let id = UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
                              digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
         var arguments: [String: Value] = ["entry_id": .string(id.uuidString), "title": .string(page.title),
-                                          "player_text": .string(page.playerText), "agent_note": .string(page.agentNote)]
+                                          "player_text": .string(page.playerText), "agent_note": .string(agentNote)]
         if let event { arguments["happened_at"] = .string(event) }
         if originals.count == 1 { arguments["image_base64"] = originals[0] }
         if originals.count > 1 { arguments["pictures_base64"] = .array(originals) }
@@ -182,6 +232,16 @@ public struct CompanionConnection: Equatable, Sendable {
         let scope: String
         let hashes: [String]
         let arguments: [String: Value]
+
+        /// A repeat of this copy cannot change a choice the player already made on the companion.
+        func decision(in reply: PageDecision) -> Problem? {
+            guard reply.entryID == id, reply.scope == scope else { return nil }
+            switch reply.status {
+            case "private": return .keptPrivate
+            case "taken_back": return .takenBack
+            default: return nil
+            }
+        }
 
         func matches(_ receipt: PageReceipt) -> Bool {
             guard receipt.entryID == id, receipt.scope == scope, ["saved", "already_saved"].contains(receipt.status),

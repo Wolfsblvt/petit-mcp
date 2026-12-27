@@ -32,6 +32,9 @@ struct CompanionConnectionView: View {
                     }
                     if let workspace {
                         LabeledContent("Connected to", value: workspace.name)
+                        if let id = workspace.workspaceID {
+                            LabeledContent("Your workspace ID") { Text(id).textSelection(.enabled) }
+                        }
                         Text(workspace.canSavePages ? "This connection can save journal pages." : "This connection can read journal pages.")
                             .font(.footnote)
                     }
@@ -97,6 +100,8 @@ struct CompanionConnectionView: View {
                     message = "Couldn’t save the connection in this device’s Keychain."
                 } else if (error as? CompanionConnection.Problem) == .issuerChanged {
                     message = "This companion reports a different sign-in provider. Disconnect and reconnect if you expect that change."
+                } else if (error as? CompanionConnection.Problem) == .unidentifiedWorkspace {
+                    message = "This companion couldn’t say which workspace your sign-in opens. Try again later."
                 } else {
                     message = "Couldn’t connect. Check the address and complete the sign-in before trying again."
                 }

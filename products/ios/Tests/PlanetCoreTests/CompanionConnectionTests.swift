@@ -39,14 +39,14 @@ final class CompanionConnectionTests: XCTestCase {
         let original = try XCTUnwrap(Data(base64Encoded: png))
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "100000001", server: "fixture"))
         let page = try await book.save(id: UUID(), in: scope, title: "Garden", playerText: "My words",
-                                       agentNote: "Sprout's words", pictures: [original])
+                                       agentNote: "A quiet garden", agentName: "Claude", pictures: [original])
         let copy = try await connection.pageCopy(page, in: scope, pictures: [0], from: book)
         let retry = try await connection.pageCopy(page, in: scope, pictures: [0], from: book)
         XCTAssertEqual(copy.id, retry.id)
         XCTAssertEqual(copy.scope, "fixture/100000001")
         XCTAssertEqual(copy.arguments["image_base64"], .string(png))
         XCTAssertEqual(copy.arguments["player_text"], .string("My words"))
-        XCTAssertEqual(copy.arguments["agent_note"], .string("Sprout's words"))
+        XCTAssertEqual(copy.arguments["agent_note"], .string("Written by Claude\n\nA quiet garden"))
         XCTAssertNil(copy.arguments["happened_at"])
     }
 
@@ -82,6 +82,37 @@ final class CompanionConnectionTests: XCTestCase {
         let wrong = try JSONDecoder().decode(CompanionConnection.PageReceipt.self,
                                               from: JSONSerialization.data(withJSONObject: saved))
         XCTAssertFalse(copy.matches(wrong))
+    }
+
+    func testACompanionDecisionIsNeverMistakenForAFailedSave() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let connection = try CompanionConnection(address: "https://companion.example.test/mcp")
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "A quiet evening")
+        let copy = try await connection.pageCopy(page, in: .personal, pictures: [], from: book)
+        func decision(_ status: String, id: UUID, scope: String) throws -> CompanionConnection.Problem? {
+            let reply: [String: Any] = ["entry_id": id.uuidString.lowercased(), "scope": scope, "status": status,
+                                        "storage": "hosted_workspace", "undo_id": NSNull()]
+            return copy.decision(in: try JSONDecoder().decode(CompanionConnection.PageDecision.self,
+                                                              from: JSONSerialization.data(withJSONObject: reply)))
+        }
+        XCTAssertEqual(try decision("private", id: copy.id, scope: copy.scope), .keptPrivate)
+        XCTAssertEqual(try decision("taken_back", id: copy.id, scope: copy.scope), .takenBack)
+        XCTAssertNil(try decision("saved", id: copy.id, scope: copy.scope))
+        XCTAssertNil(try decision("private", id: UUID(), scope: copy.scope))
+        XCTAssertNil(try decision("taken_back", id: copy.id, scope: "fixture/100000001"))
+    }
+
+    func testWorkspaceIdentitySeparatesTwoPlayersOfOneService() throws {
+        func identity(_ id: String) throws -> CompanionConnection.WorkspaceIdentity {
+            try JSONDecoder().decode(CompanionConnection.WorkspaceIdentity.self, from: Data("""
+                {"workspace_id": "\(id)", "display": "\(id.prefix(12))", "write_allowed": true, "supports_favor_levels": true}
+                """.utf8))
+        }
+        let first = try identity(String(repeating: "a1", count: 32))
+        XCTAssertEqual(first.display, "a1a1a1a1a1a1")
+        XCTAssertNotEqual(first, try identity(String(repeating: "b2", count: 32)))
     }
 
     func testCopyRejectsAPreviewMadeBeforeThePageWasMarkedPrivate() async throws {

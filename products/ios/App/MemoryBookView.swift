@@ -2110,6 +2110,7 @@ private struct SendJournalPage: View {
     @State private var picture: Int?
     @State private var included: Set<Int>?
     @State private var receipt: CompanionConnection.PageReceipt?
+    @State private var alreadyDecided = false
     @State private var busy = true
     @State private var problem: String?
 
@@ -2126,24 +2127,18 @@ private struct SendJournalPage: View {
 
     var body: some View {
         Form {
-            Section("Destination") {
-                if let authorization { Text(authorization.workspace.name).font(.headline) }
-                Text(connection.endpoint.absoluteString).font(.footnote).textSelection(.enabled)
-                if let role = scope.role {
-                    LabeledContent("Planet journal", value: role.server + " / " + role.uid)
-                } else {
-                    Text("Personal journal")
-                }
-            }
+            destination
             Section("This copy") {
                 if !page.title.isEmpty { Text(page.title).font(.headline) }
                 if let date = page.happenedAt { LabeledContent("When", value: date.formatted()) }
                 if !page.playerText.isEmpty { LabeledContent("My words") { Text(page.playerText) } }
-                if !page.agentNote.isEmpty { LabeledContent("Agent note") { Text(page.agentNote) } }
+                if !page.agentNote.isEmpty {
+                    LabeledContent("Agent note") { Text(CompanionConnection.agentNote(copiedFrom: page)) }
+                }
                 if page.pictures.count > 1 && supportsPictureList {
                     ForEach(page.pictures.indices, id: \.self) { index in
                         Toggle("Include picture \(index + 1)", isOn: includes(index))
-                            .disabled(busy || receipt != nil)
+                            .disabled(busy || receipt != nil || alreadyDecided)
                         if selection.contains(index) {
                             JournalPicture(scope: scope, page: page, index: index, thumbnail: true)
                         }
@@ -2156,7 +2151,7 @@ private struct SendJournalPage: View {
                             Text("Picture \(index + 1)").tag(Optional(index))
                         }
                     }
-                    .disabled(busy || receipt != nil)
+                    .disabled(busy || receipt != nil || alreadyDecided)
                 }
                 if let original = originals.first, !supportsPictureList || page.pictures.count == 1 {
                     JournalPicture(scope: scope, page: page, index: original)
@@ -2169,12 +2164,15 @@ private struct SendJournalPage: View {
                 if let receipt {
                     Label(receipt.pictureCount == 0 ? "Page saved" : "Page saved with \(receipt.pictureCount) original\(receipt.pictureCount == 1 ? "" : "s")",
                           systemImage: "checkmark.circle")
+                    LabeledContent("Saved in", value: authorization?.workspace.workspaceID ?? connection.endpoint.host ?? "Companion")
                     LabeledContent("Companion page ID") { Text(receipt.entryID.uuidString).textSelection(.enabled) }
                 } else if busy {
                     ProgressView(authorization == nil ? "Checking the companion…" : "Sending this copy…")
                 } else if authorization != nil {
-                    Button("Send this copy", action: send)
-                        .disabled((!page.pictures.isEmpty && originals.isEmpty) || originals.count > 32)
+                    if !alreadyDecided {
+                        Button("Send this copy", action: send)
+                            .disabled((!page.pictures.isEmpty && originals.isEmpty) || originals.count > 32)
+                    }
                 } else {
                     Button("Check connection again") { Task { await checkConnection() } }
                 }
@@ -2185,6 +2183,29 @@ private struct SendJournalPage: View {
         .task {
             guard authorization == nil, receipt == nil else { return }
             await checkConnection()
+        }
+    }
+
+    private var destination: some View {
+        Section {
+            if let authorization {
+                Text(authorization.workspace.name).font(.headline)
+                if let id = authorization.workspace.workspaceID {
+                    LabeledContent("Your workspace ID") { Text(id).textSelection(.enabled) }
+                }
+            }
+            Text(connection.endpoint.absoluteString).font(.footnote).textSelection(.enabled)
+            if let role = scope.role {
+                LabeledContent("Planet journal", value: role.server + " / " + role.uid)
+            } else {
+                Text("Personal journal")
+            }
+        } header: {
+            Text("Destination")
+        } footer: {
+            if authorization?.workspace.workspaceID != nil {
+                Text("The workspace ID shows whose sign-in receives this copy. To use another, disconnect under Connection first.")
+            }
         }
     }
 
@@ -2205,6 +2226,8 @@ private struct SendJournalPage: View {
             authorization = try await connection.preparePageSend(callback: callback)
         } catch CompanionConnection.Problem.readOnlyWorkspace {
             problem = "This workspace can read journal pages. Choose a companion with permission to save."
+        } catch CompanionConnection.Problem.unidentifiedWorkspace {
+            problem = "The companion couldn’t say which workspace your sign-in opens. Nothing was sent."
         } catch CompanionConnection.Problem.issuerChanged {
             problem = "The companion’s sign-in provider changed. Reconnect in Settings if you expected the change."
         } catch {
@@ -2231,6 +2254,18 @@ private struct SendJournalPage: View {
                 problem = "This page changed. Go back and reopen it before sending."
             } catch CompanionConnection.Problem.unsupportedPicture {
                 problem = "Choose PNG or JPEG originals totaling up to 20 MB."
+            } catch CompanionConnection.Problem.keptPrivate {
+                alreadyDecided = true
+                problem = "You already sent this copy and kept it just for you on the companion. It’s still there and stays private."
+            } catch CompanionConnection.Problem.takenBack {
+                alreadyDecided = true
+                problem = "You already took this copy back on the companion. It wasn’t saved again."
+            } catch CompanionConnection.Problem.workspaceChanged {
+                self.authorization = nil
+                problem = "This sign-in now opens a different workspace. Nothing was sent. Check the connection again to see it."
+            } catch CompanionConnection.Problem.unidentifiedWorkspace {
+                self.authorization = nil
+                problem = "The companion couldn’t say which workspace your sign-in opens. Nothing was sent."
             } catch CompanionConnection.Problem.authorizationRequired {
                 self.authorization = nil
                 problem = "Check your companion sign-in in Settings, then reopen this page."
