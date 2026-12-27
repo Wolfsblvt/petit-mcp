@@ -565,6 +565,60 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(visit["category_hints"]["checked"], "2026-12-16")
             self.assertIsNone(visit["suggestion"])
 
+    async def test_gift_round_uses_the_most_recent_roster_available_at_plan_time(self):
+        fixture = CookedGiftBudgetCatalogue()
+        now = datetime.now(UTC).replace(microsecond=0)
+        later = now + timedelta(seconds=90)
+        earlier = now - timedelta(minutes=2)
+        role = fixture.role
+        book_args = {**role, "gifted_since": earlier.isoformat(), "lowest_favor_first": True}
+
+        async def public_data(path, **params):
+            if path == "/datasets/bond-levels":
+                return {"status": "ok", "source": "fixture", "observed_at": fixture.stamp, "data": {"sections": []}}
+            return await fixture.fetch(path, **params)
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
+                patch.object(server, "get_market_observation", return_value={"status": "no_observation"}), \
+                patch("petit_mcp.server.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = now
+            book = server.journal()
+            card = {"role": role, "source": "fixture", "observed_at": later.isoformat(),
+                    "facts": {"neighbors": {"entries": [{"name": "Brook", "favor_level": 1}]}}}
+            book.remember(card)
+            await server.mcp.call_tool("record_bag_counts", {**role, "counts": {"crop.8": 2}, "observed_at": now.isoformat()})
+            _, waiting = await server.mcp.call_tool("plan_neighbor_gift_round", book_args)
+            _, named = await server.mcp.call_tool("plan_neighbor_gift_round", {**book_args, "candidates": ["Aster", "Brook"]})
+            _, birthdays = await server.mcp.call_tool("plan_resident_birthdays", {**role, "starting": now.date().isoformat()})
+            self.assertEqual(birthdays["status"], "roster_observation_pending")
+            self.assertEqual(birthdays["pending_roster_at"], later.isoformat())
+            self.assertEqual(server.get_observed_neighbors(**role)["entries"][0]["name"], "Brook")
+            self.assertEqual(waiting["suggestions"], [])
+            self.assertEqual(waiting["packing_list"], [])
+            self.assertIn("observation time", waiting["roster_action"])
+            self.assertIn("observation time", server.plan_neighbor_round(**role)["action"])
+            self.assertEqual(named["pending_roster_at"], later.isoformat())
+            self.assertEqual([stop["name"] for stop in named["suggestions"]], ["Aster", "Brook"])
+            self.assertTrue(all("favor_level" not in stop for stop in named["suggestions"]))
+            self.assertEqual(named["packing_list"][0]["id"], "crop.8")
+            book.remember({**card, "observed_at": earlier.isoformat(), "facts": {
+                "neighbors": {"entries": [{"name": "Aster", "favor_level": 2}]}}})
+            _, visit = await server.mcp.call_tool("what_should_i_do_next", {**book_args, "pack_round_gifts": True})
+            round_plan = visit["neighbor_round"]
+            self.assertEqual(round_plan["remaining"], ["Aster"])
+            self.assertEqual(round_plan["roster_observed_at"], earlier.isoformat())
+            self.assertEqual(round_plan["pending_roster_at"], later.isoformat())
+            self.assertEqual(round_plan["favor_levels"], {"Aster": 2})
+            self.assertEqual(round_plan["packing_list"][0]["pack_quantity"], 1)
+            self.assertEqual(visit["reading_times"]["neighbors"], earlier.isoformat())
+            self.assertEqual(server.plan_neighbor_round(**role)["suggestions"][0]["name"], "Aster")
+            planner_time.now.return_value = later
+            _, opened = await server.mcp.call_tool("plan_neighbor_gift_round", book_args)
+            self.assertEqual([stop["name"] for stop in opened["suggestions"]], ["Brook"])
+            self.assertEqual(opened["suggestions"][0]["favor_level"], 1)
+            self.assertNotIn("pending_roster_at", opened)
+
     async def test_packed_play_plan_keeps_the_next_bond_memo_from_the_roster(self):
         role = {"uid": "42", "server": "test"}
         observed_at = "2026-03-01T10:00:00Z"
@@ -944,7 +998,9 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             week = await server.plan_resident_birthdays("42", "one", day)
             self.assertEqual(week["future_counts"], early["birthday_plan"]["future_counts"])
             self.assertEqual(week["packing_list"], [])
-            self.assertEqual(week["suggestions"][0]["name"], "Willow")
+            self.assertEqual(week["status"], "roster_observation_pending")
+            self.assertEqual(week["pending_roster_at"], stamp)
+            self.assertEqual(week["suggestions"], [])
             planner_time.now.return_value = datetime.fromisoformat(stamp)
             session = await server.what_should_i_do_next(birthdays_on=day)
             first = session["recommendations"][0]

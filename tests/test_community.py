@@ -1651,6 +1651,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async with self.running():
             mine = (await answer(reader, "get_workspace"))["workspace_id"]
             args = {"expected_workspace": mine, "roster": {"role": role, "observed_at": "2026-03-01T10:00:00Z", "names": ["Vale"]}}
+            future = {**args, "roster": {**args["roster"], "observed_at": (datetime.now(UTC) + timedelta(minutes=2)).isoformat()}}
+            self.assertTrue((await self.call(writer, "share_neighbor_roster", future))["isError"])
             self.assertEqual((await self.http.get(path, headers=headers)).status_code, 404)
             for token in (reader, other):
                 self.assertTrue((await self.call(token, "share_neighbor_roster", args))["isError"])

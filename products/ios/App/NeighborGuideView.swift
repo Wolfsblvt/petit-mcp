@@ -304,7 +304,9 @@ struct NeighborGiftRoundView: View {
     var body: some View {
         List {
             Section("This planet") {
-                if let savedCard, let roster = savedCard.roster {
+                if let savedCard, savedCard.observedAt > Date.now {
+                    Text("Check the roster observation time · \(savedCard.observedAt.formatted()). You can enter names confirmed in game.")
+                } else if let savedCard, let roster = savedCard.roster {
                     Text("\(roster.names.count) names on the saved roster · \(savedCard.observedAt.formatted())")
                     if !roster.coverage.isEmpty { Text(roster.coverage).font(.footnote).foregroundStyle(.secondary) }
                     Text("Check who is present and eligible in game.").font(.footnote).foregroundStyle(.secondary)
@@ -422,11 +424,10 @@ struct NeighborGiftRoundView: View {
         do {
             let cards = try await DeviceJournal.connectedCards.connectedReadings(in: scope)
             guard !Task.isCancelled else { return }
-            if let newest = cards?.first(where: { $0.role == scope.role && $0.roster != nil }),
-               savedCard.map({ newest.observedAt >= $0.observedAt }) != false {
-                savedCard = newest
-            }
-            cardNotice = nil
+            let readings = (cards ?? []).filter { $0.role == scope.role } + [savedCard].compactMap { $0 }
+            let roster = PlanetReading.rosterForPlanning(in: readings, at: .now)
+            savedCard = roster.card ?? readings.first { $0.roster != nil }
+            cardNotice = roster.card != nil ? roster.pending.map { "Check the later roster’s observation time · \($0.formatted())." } : nil
         } catch {
             if !Task.isCancelled { cardNotice = "Couldn’t read this planet’s connected Card. Any saved roster shown here is a fallback." }
         }

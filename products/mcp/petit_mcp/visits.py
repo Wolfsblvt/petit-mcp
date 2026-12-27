@@ -228,6 +228,8 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
     elif roster.get("status") == "observed":
         names = roster_names(roster)[0].values()
         source = "named entries on the dated Planet Card"
+    elif roster.get("status") == "roster_observation_pending":
+        names, source = [], "roster observation awaiting a time check"
     else:
         names, source = [r["name"] for r in latest], "names in the player's visit journal"
     by_name = {}
@@ -265,6 +267,8 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
     already_visited.sort(key=lambda row: row["name"].casefold())
     already_gifted.sort(key=lambda row: row["name"].casefold())
     return {"status": "planned" if by_name else "no_named_candidates", "candidate_source": source,
+            **({"pending_roster_at": roster["pending_roster_at"]} if roster.get("pending_roster_at") else {}),
+            **({"action": roster["action"]} if roster.get("status") == "roster_observation_pending" else {}),
             "roster_observed_at": roster.get("observed_at") if roster.get("status") == "observed" else None,
             **({"order": "Lowest reported favor first, unknown levels last. Ties follow visit history."}
                if lowest_favor_first else {}),

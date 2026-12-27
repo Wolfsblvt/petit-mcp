@@ -31,6 +31,15 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
         emptyCategoryList || counters.keys.contains { $0.hasPrefix("omnidex.categories.") }
     }
     public let roster: ResidentRoster?
+
+    /// Call with readings from one planet. Keep a later Card visible without using its roster for today's plans.
+    public static func rosterForPlanning(in readings: [PlanetReading], at now: Date) -> (card: PlanetReading?, pending: Date?) {
+        let rosters = readings.filter { $0.roster != nil }
+        let card = rosters.filter { $0.observedAt <= now }.max { $0.observedAt < $1.observedAt }
+        let pending = rosters.map(\.observedAt).filter { $0 > now }.max()
+        return (card, pending)
+    }
+
     public let activity: Activity
     /// The separate HoYoLAB record card's displayed Omnidex progress, when supplied.
     public let recordCardOmnidexProgress: String?

@@ -773,6 +773,12 @@ def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
     return {**roster, **refresh_warnings(book, planet_card=roster.get("observed_at"))}
 
 
+def _planning_roster(book: Journal, uid: str, server: str) -> dict:
+    """Keep the original Card available for inspection while planning from the latest usable roster."""
+    roster = book.observed_neighbors(uid, server, at=datetime.now(UTC))
+    return {**roster, **refresh_warnings(book, planet_card=roster.get("observed_at"))}
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime | None = None,
                           gift: Name | None = None, note: Note = "", *, gifted_on: date | None = None,
@@ -846,7 +852,7 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
     """Plan a round from names, roster or reports. Give since to skip visits or gifted_since to skip reported gifts.
     Use keep_order for a supplied route or lowest_favor_first for the lowest dated Card levels first, unknown last."""
     book = journal()
-    roster = get_observed_neighbors(uid, server) if candidates is None or lowest_favor_first else {}
+    roster = _planning_roster(book, uid, server) if candidates is None or lowest_favor_first else {}
     gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
     route = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
                         keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
@@ -871,7 +877,7 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     and surplus-first choices. The two options are alternatives for one stop, with the other allocations held."""
     gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
     book = journal()
-    roster = get_observed_neighbors(uid, server)
+    roster = _planning_roster(book, uid, server)
     gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
     itinerary = neighbors.gift_round_itinerary(uid, server, book.latest_visits(uid, server), roster, candidates, since,
         limit, keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gifts=gifts)
@@ -905,7 +911,7 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     """Find birthdays among residents on your dated Planet Card and choose gifts. Supply the calendar date shown
     in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
     book = journal()
-    roster = get_observed_neighbors(uid, server)
+    roster = _planning_roster(book, uid, server)
     records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
     result = await neighbors.birthdays(roster, records,
                                        starting, days, language, book.gift_reports(uid, server), history=book.latest_neighbor_gifts(uid, server))
@@ -2052,7 +2058,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     has_round = visits_since is not None or gifted_since is not None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet or has_round) else []
     records, future_counts = bag_counts_at(records, datetime.now(UTC))
-    roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
+    roster = book.observed_neighbors(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_reports(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
     gift_reports = book.gifted_neighbors_since(**roles[0], since=gifted_since) if len(roles) == 1 and gifted_since else None

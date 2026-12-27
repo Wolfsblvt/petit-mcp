@@ -797,7 +797,7 @@ public struct LocalPlanetSession: Sendable {
             }
             let selected = await readingState.snapshot()
             let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
-            let rosterCard = selected.first { $0.roster != nil }
+            let rosterCard = PlanetReading.rosterForPlanning(in: selected, at: .now).card
             if request.name == NeighborRequestLookup.list.name || request.name == NeighborRequestLookup.record.name {
                 let result = try await NeighborRequestLookup.run(request.name, request.arguments ?? [:], journal: goals, scope: scope)
                 let metadata = Self.replyMetadata(nil, wanted: nil, priceChange: nil, links: result.links)
@@ -970,7 +970,7 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborGiftRoundLookup.tool.name {
-                let report = try await NeighborGiftRoundLookup.report(request.arguments ?? [:], guide: neighbors, card: rosterCard,
+                let report = try await NeighborGiftRoundLookup.report(request.arguments ?? [:], guide: neighbors, readings: selected,
                                                                       plan: goals.read(scope), recipes: recipes)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
@@ -1448,7 +1448,7 @@ public struct LocalPlanetSession: Sendable {
                     answer = "The saved readings have no unfinished category with both a collected count and a total."
                 }
             case "get_resident_roster":
-                if let card = rosterCard, let roster = card.roster {
+                if let card = selected.first(where: { $0.roster != nil }), let roster = card.roster {
                     let lines = ["\(card.source) · \(card.observedAt.ISO8601Format())"] + roster.names.map { roster.label(for: $0) } + [roster.coverage]
                     answer = lines.filter { !$0.isEmpty }.joined(separator: "\n")
                 } else { answer = "No saved reading of this planet includes a resident roster. Import a Planet Card with a Neighbor list." }

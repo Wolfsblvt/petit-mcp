@@ -36,7 +36,7 @@ extension NeighborGuide {
                               since cutoff: Date?, candidates: [String]? = nil, lowestFavorFirst: Bool = false,
                               limit: Int = 100, keeping requestedReserves: [String: Int] = [:], at now: Date = .now) async throws -> GiftRoundPlan {
         let (plan, warning) = plan.planningBag(at: now)
-        let roster = card?.roster
+        let roster = card.flatMap { $0.observedAt <= now ? $0.roster : nil }
         var seen = Set<String>()
         let names = (candidates ?? roster?.names ?? []).filter { seen.insert(ReportedVisit.nameKey($0)).inserted }
         var lines = ["Neighbor gift round"]
@@ -44,6 +44,8 @@ extension NeighborGuide {
             lines.append("Saved roster · \(card.source) · \(card.observedAt.ISO8601Format()). Current presence and sign-in are unverified.")
             if let cutoff, card.observedAt < cutoff { lines.append("The roster predates this gift round. Check who is present in game.") }
             if !roster.coverage.isEmpty { lines.append(roster.coverage) }
+        } else if let card, card.observedAt > now {
+            lines.append("Check the roster observation time · \(card.observedAt.ISO8601Format()). Use names confirmed in game.")
         } else {
             lines.append("No dated roster is available for this planet. Check the Planet Card and current presence.")
         }

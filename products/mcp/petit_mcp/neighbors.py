@@ -507,7 +507,12 @@ def gift_round_roster(roster: dict, cutoff: datetime | None) -> dict:
     observed = roster.get("status") == "observed"
     unnamed = visits.roster_names(roster)[1] if observed else None
     result = {"roster_status": roster.get("status"), "unnamed_roster_rows": unnamed}
-    if not observed:
+    if pending := roster.get("pending_roster_at"):
+        result["pending_roster_at"] = pending
+        result["roster_action"] = f"Check the observation time of the later roster ({pending}). "
+        result["roster_action"] += ("Check that the earlier names still apply." if observed
+                                    else "Confirm the names in game before packing gifts.")
+    elif not observed:
         result["roster_action"] = "No dated roster is available. Check or report the current resident names."
     elif cutoff and (observed_at := roster.get("observed_at")) and datetime.fromisoformat(observed_at) < cutoff:
         result["roster_action"] = "The saved roster predates this round. Check the current resident names in game."
@@ -608,11 +613,15 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
                     gift_times: visits.GiftTimes, visited: visits.GiftCutoffs | None = None, *,
                     calendar_only: tuple | None = None, history: dict | None = None) -> dict:
     """Select birthdays of dated residents before allocating gifts from this player's recorded bag."""
+    if roster.get("status") == "roster_observation_pending":
+        return {**roster, "starting": starting.isoformat(), "days": days, "suggestions": [], "packing_list": []}
     if roster.get("status") != "observed":
         return roster
     names, unnamed = visits.roster_names(roster)
     answer = {"status": "planned", "roster_observed_at": roster["observed_at"], "starting": starting.isoformat(),
               "days": days, "unnamed_roster_rows": unnamed, "unresolved": [], "suggestions": [], "packing_list": []}
+    if pending := roster.get("pending_roster_at"):
+        answer["pending_roster_at"] = pending
     if not names:
         return {**answer, "status": "no_named_residents"}
     reference, by_name, refs = calendar_only or await neighbor_index(language)

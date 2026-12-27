@@ -395,6 +395,7 @@
         evidence.push([title, refresh.action].filter(Boolean).join(" "));
       }
       if (plan.roster_action) evidence.push(plan.roster_action);
+      else if (plan.pending_roster_at) evidence.push("Check the roster observation time · " + seenAt(plan.pending_roster_at) + ".");
       const future = plan.future_counts ?? [];
       if (plan.stock_status === "needs_bag_counts") {
         evidence.push(future.length ? "No saved bag counts are usable at this plan’s time."
@@ -437,7 +438,8 @@
       else summary.textContent = "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
       if (plan) {
         const toCheck = Object.keys(plan.gift_timing_uncertain ?? {}).length;
-        summary.textContent += " · " + (plan.remaining.length - toCheck) + " left · " + plan.reported.length + " reported";
+        if (plan.roster_status === "roster_observation_pending") summary.textContent += " · Check roster time";
+        else summary.textContent += " · " + (plan.remaining.length - toCheck) + " left · " + plan.reported.length + " reported";
         if (toCheck) summary.textContent += " · " + toCheck + " to check";
         showRoundEvidence(plan, stops);
         if (plan.gift_reset) {
@@ -454,7 +456,7 @@
           list.append(row);
         }
         if (list.childElementCount) stops.append(list);
-        else stops.append(element("p", plan.reported.length
+        else if (plan.roster_status !== "roster_observation_pending") stops.append(element("p", plan.reported.length
           ? (giftsOnly ? "Every named stop has a gift report." : "Every named stop has a visit report.") : "No named stops yet."));
         if (plan.lowest_favor_first) {
           stops.append(element("p", (plan.birthdays.length ? "Birthdays first, then lowest favor." : "Lowest favor first.") +
@@ -467,7 +469,7 @@
             lowest_favor_first: !plan.lowest_favor_first}, byId("round"));
           stops.append(order);
         }
-        if (plan.gift_stops) {
+        if (plan.gift_stops && plan.roster_status !== "roster_observation_pending") {
           panel.open = true;
           const hints = new Map(plan.gift_stops.map(stop => [stop.name, stop]));
           plan.remaining.forEach((name, i) => {
@@ -524,11 +526,12 @@
         if (birthdayDate.value !== starting) return;
         if (data?.status !== "planned" || data.starting !== starting || data.days !== 7) {
           birthdayWeek.textContent = data?.action || "Couldn’t check this week. Check your resident list and try again.";
+          if (data?.pending_roster_at || data?.future_counts?.length) showRoundEvidence(data, birthdayWeek);
           return;
         }
         birthdayWeek.replaceChildren(element("h3", "Seven days from " + starting));
         birthdayWeek.append(element("p", "Preview only · Uses the bag as of now. Your current round, cooking and sale plans stay the same.", "source"));
-        if (data.future_counts?.length) showRoundEvidence(data, birthdayWeek);
+        if (data.pending_roster_at || data.future_counts?.length) showRoundEvidence(data, birthdayWeek);
         if (data.suggestions.length) {
           const list = element("ol", "");
           for (const stop of data.suggestions) {
@@ -557,7 +560,7 @@
       const stops = byId("birthday-stops");
       stops.replaceChildren();
       const names = plan?.suggestions ?? [];
-      if (plan?.future_counts?.length) showRoundEvidence(plan, stops);
+      if (plan?.pending_roster_at || plan?.future_counts?.length) showRoundEvidence(plan, stops);
       if ((toolArguments?.visits_since || toolArguments?.gifted_since || toolArguments?.gift_clock) && editable) {
         const note = toolArguments.birthdays_on ? " Changing the date removes this filter." : "";
         const activity = toolArguments.gifted_since || toolArguments.gift_clock ? "gifts" : "visits";

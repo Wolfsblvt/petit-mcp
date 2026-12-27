@@ -233,6 +233,43 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(before, after)
     }
 
+    func testNativeRoundKeepsConfirmedNamesAndEarlierRosterWhileACardIsAhead() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let now = Date.now
+        let later = now.addingTimeInterval(90)
+        let future = PlanetReading(role: role, source: "Fixture Planet Card", observedAt: later, counters: [:],
+                                   roster: .init(names: ["Brook"], unnamedCount: 0, favorLevels: ["brook": 1]))
+        let earlier = PlanetReading(role: role, source: "Fixture Planet Card", observedAt: now.addingTimeInterval(-90),
+                                    counters: [:], roster: .init(names: ["Aster"], unnamedCount: 0, favorLevels: ["aster": 2]))
+        let neighbors = NeighborGuide(session: transport)
+        let recipes = RecipeGuide(session: transport)
+        let plan = try await journal.read(scope)
+        let waiting = try await neighbors.planGiftRound(card: future, in: plan, recipes: recipes, since: nil, at: now)
+        XCTAssertTrue(waiting.stops.isEmpty)
+        XCTAssertTrue(waiting.text.contains("Check the roster observation time"), waiting.text)
+        let named = try await neighbors.planGiftRound(card: future, in: plan, recipes: recipes, since: nil,
+                                                      candidates: ["Aster", "Brook"], lowestFavorFirst: true, at: now)
+        XCTAssertEqual(named.stops.map(\.name), ["Aster", "Brook"])
+        XCTAssertFalse(named.text.contains("Card favor"), named.text)
+        let available = try await neighbors.planGiftRound(card: future, in: plan, recipes: recipes, since: nil, at: later)
+        XCTAssertEqual(available.stops.map(\.name), ["Brook"])
+        XCTAssertTrue(available.text.contains("Card favor 1"), available.text)
+
+        let local = try await LocalPlanetSession.open(in: scope, readings: [future, earlier], goals: journal,
+                                                      recipes: recipes, neighbors: neighbors)
+        let tools = try await local.catalogue()
+        let report = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"lowest_favor_first":true}"#)
+        await local.close()
+        XCTAssertTrue(report.contains("Aster · Card favor 2"), report)
+        XCTAssertTrue(report.contains("Check the roster observation time"), report)
+        XCTAssertFalse(report.contains("Brook"), report)
+    }
+
     func testNativeGiftRoundWaitsForALaterImportedCount() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

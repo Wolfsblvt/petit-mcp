@@ -885,21 +885,30 @@ class Journal:
                 (role["uid"], role["server"], utc_instant(latest["observed_at"]))).fetchone()
         return {**json.loads(row[0]), "latest_card_at": latest["observed_at"]} if row else latest
 
-    def observed_neighbors(self, uid: str, server: str) -> dict:
-        """Find the last card that actually included a Neighbor section for this role."""
+    def observed_neighbors(self, uid: str, server: str, *, at: datetime | None = None) -> dict:
+        """Find the last roster for this role, optionally limited to a plan's observation time."""
+        query = """SELECT at, payload FROM observations WHERE uid=? AND server=?
+            AND json_type(payload, '$.facts.neighbors.entries')='array'"""
+        latest_first = " ORDER BY utc_instant(at) DESC LIMIT 1"
+        pending = {}
         with self.open() as db:
             latest_row = db.execute("SELECT at FROM observations WHERE uid=? AND server=? ORDER BY utc_instant(at) DESC LIMIT 1",
                                     (uid, server)).fetchone()
             latest = latest_row["at"] if latest_row else None
-            row = db.execute("""SELECT payload FROM observations WHERE uid=? AND server=?
-                AND json_type(payload, '$.facts.neighbors.entries')='array' ORDER BY utc_instant(at) DESC LIMIT 1""",
-                             (uid, server)).fetchone()
+            row = db.execute(query + latest_first, (uid, server)).fetchone()
+            if row and at is not None and datetime.fromisoformat(row["at"]) > at:
+                pending = {"pending_roster_at": row["at"]}
+                row = db.execute(query + " AND utc_instant(at)<=?" + latest_first,
+                                 (uid, server, utc_instant(at.isoformat()))).fetchone()
         if row is None:
+            if pending:
+                return {"status": "roster_observation_pending", "latest_card_at": latest, **pending,
+                        "action": "Check the roster observation time or supply the names confirmed in game."}
             return {"status": "no_neighbor_observation", "latest_card_at": latest,
                     "action": "Collect another Planet Card reading. This role has no saved Neighbor section yet."}
         card = json.loads(row["payload"])
         neighbors = card["facts"]["neighbors"]
-        return {"status": "observed", "source": card["source"], "observed_at": card["observed_at"],
+        return {"status": "observed", "source": card["source"], "observed_at": card["observed_at"], **pending,
                 "latest_card_at": latest, "role": card["role"], "entries": neighbors["entries"],
                 "returned_count": neighbors.get("returned_count", len(neighbors["entries"])),
                 "coverage": "Planet Card favor_level is reported only when matched. Missing levels, daily gifts, "

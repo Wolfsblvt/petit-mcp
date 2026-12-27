@@ -560,10 +560,14 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append(f"Roster rows without a name: {unnamed}. Their birthdays are unknown.")
     if route := plan.get("neighbor_round"):
         remaining, reported = route["remaining"], route["reported"]
-        lines.append(f"\nNeighbor round | {len(remaining)} left | {len(reported)} reported")
+        if route.get("roster_status") == "roster_observation_pending":
+            lines.append("\nNeighbor round | Check roster time")
+        else:
+            lines.append(f"\nNeighbor round | {len(remaining)} left | {len(reported)} reported")
         hints = gift_hints(route.get("gift_stops", []))
-        if hints:
+        if hints or route.get("pending_roster_at"):
             lines.extend(gift_round_warnings(route))
+        if hints:
             lines.append("Gifts checked before cooking and selling. Confirm eligibility in game.")
         for name in remaining:
             level = route.get("favor_levels", {}).get(name)
@@ -2576,8 +2580,12 @@ def show_birthday_week(week: dict) -> None:
     """Preview seven in-game dates without moving the current round or reserving any gifts."""
     if week.get("status") != "planned":
         print(plain(week.get("action") or "Couldn’t check this week. Check your resident list and try again."))
+        if future := week.get("future_counts"):
+            print(future_count_warning(future))
         return
     print(f"Seven days from {week['starting']} | Roster observed {observation_time(week['roster_observed_at'])}")
+    if pending := week.get("pending_roster_at"):
+        print(f"Check the later roster’s observation time: {observation_time(pending)}.")
     if future := week.get("future_counts"):
         print(future_count_warning(future))
     print("Preview only. Uses the bag as of now. Your current round, cooking and sale plans stay the same.")

@@ -22,7 +22,7 @@ enum NeighborGiftRoundLookup {
             "topic": ["type": "string", "enum": ["clothing_gifts", "outfit_suggestions", "dye"]]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
 
-    static func report(_ arguments: [String: Value], guide: NeighborGuide, card: PlanetReading?,
+    static func report(_ arguments: [String: Value], guide: NeighborGuide, readings: [PlanetReading],
                        plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> String {
         guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag"].contains($0) }),
               case .bool(let lowest) = arguments["lowest_favor_first"] ?? .bool(false),
@@ -64,7 +64,11 @@ enum NeighborGiftRoundLookup {
                 return name
             }
         } else { candidates = nil }
-        let round = try await guide.giftRound(card: card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
+        let roster = PlanetReading.rosterForPlanning(in: readings, at: now)
+        if let pending = roster.pending {
+            dateEvidence += "Check the roster observation time · \(pending.ISO8601Format()). The later Card is outside this plan.\n"
+        }
+        let round = try await guide.giftRound(card: roster.card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
                                               lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now)
         return dateEvidence + round
     }

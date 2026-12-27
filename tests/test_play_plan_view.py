@@ -1605,6 +1605,17 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         await birthday.get_by_label("In-game date").fill("2027-01-02")
                         assert not await preview.inner_text()
                         assert await page.evaluate("requests.length") == 10
+                        await birthday.get_by_role("button", name="Preview seven days").click()
+                        await page.wait_for_function("requests.length === 11")
+                        request = await page.evaluate("requests[10]")
+                        await deliver(id=request["id"], result={"structuredContent": {
+                            "status": "roster_observation_pending", "pending_roster_at": "2099-01-02T10:00:00Z",
+                            "action": "Check the roster observation time or supply the names confirmed in game.",
+                            "future_counts": [{"item_id": "crop.2", "quantity": 1, "observed_at": "2099-01-02T10:00:00Z"}]}})
+                        await preview.get_by_text("Check the roster observation time", exact=False).first.wait_for()
+                        assert "crop.2" in await preview.inner_text()
+                        assert "No confirmed birthdays" not in await preview.inner_text()
+                        assert not await preview.locator("li").count()
 
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})

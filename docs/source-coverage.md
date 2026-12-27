@@ -106,6 +106,8 @@ For a low-favor round, ask “Which Neighbors have the lowest reported favor, an
 
 At the start of a dated round, the Play Plan shows a missing roster, a roster that predates the round, absent or older bag counts, and any reported Planet Card refresh failure that still applies. You can use the saved stops and counts as a starting point, then check current residents and the stacks you plan to use in game. Bag counts come from player reports. A newer Planet Card can clear a collector warning while the bag still needs a recount.
 
+If the newest local roster is dated ahead of your plan, check `pending_roster_at`. The round uses the last available roster for this planet. You can also supply names you confirmed in game. With no earlier roster, the later Card cannot supply the names, favor order or birthday list. The hosted workspace requires a past observation time when sharing a roster.
+
 When a gift is recorded only by date and that date overlaps the start of the round, check whether it counts in game. The gift round packs for the other stops first and offers possible gifts for the uncertain stop from the stock left over. The cooking and sale plans can still use those supplies. If you need the possible gift, check the recipe budget and raise the total you keep before selling.
 
 Ask “What kinds of gifts does Heyu like, and which dishes are actually listed?” Both `plan_neighbor_visit` and `plan_neighbor_gift_from_journal` return `category_hints` for ten Neighbors. The hints include the comparison date and links to [PetitPlanet.tools](https://petitplanet.tools/neighbors) and the corresponding [wiki profile](https://petitplanetwiki.net/neighbors/heyu/). They summarize overlap in the English guides. The guides can change independently of the bundled notes.
