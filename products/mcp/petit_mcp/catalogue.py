@@ -342,11 +342,8 @@ async def cooking_uses(item_id: str, language: str) -> dict:
     if not re.fullmatch(r"(?:crop|forage)\.[0-9]{1,24}", item_id):
         raise ValueError("Choose a public ingredient ID such as forage.30215.")
     langs = "eng" if language == "eng" else f"{language},eng"
-    # Match the player's harvested grade locally against the public crop list.
-    if item_id.startswith("crop."):
-        result = await fetch("/crop", langs=langs)
-    else:
-        result = await fetch("/entities", ids=item_id, langs=langs)
+    # The ingredient can come from a player's bag, so match it locally in the whole public list.
+    result = await fetch(f"/{item_id.split('.')[0]}", langs=langs)
     if result["status"] != "ok":
         return result
     rows = result.pop("data")
