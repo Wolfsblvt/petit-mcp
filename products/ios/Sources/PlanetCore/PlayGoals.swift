@@ -410,6 +410,19 @@ public struct PlayAgenda: Sendable {
     }
 }
 
+/// The defaults a visit uses unless the player overrides them for that visit.
+public struct PlayPreferences: Equatable, Sendable {
+    /// Usual visit length. Nil leaves the budget open.
+    public var minutes: Int?
+    /// Nil uses the closest-to-finishing default.
+    public var collectionFocus: CollectionFocus?
+
+    public init(minutes: Int? = nil, collectionFocus: CollectionFocus? = nil) {
+        self.minutes = minutes
+        self.collectionFocus = collectionFocus
+    }
+}
+
 /// The same priority and shared-minute rules used by the desktop play planner.
 public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
@@ -421,6 +434,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
+    public var preferences: PlayPreferences { PlayPreferences(minutes: minutes, collectionFocus: collectionFocus) }
     fileprivate var namedEntries: [CollectionNote]?
     public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
     fileprivate var recipe_book_entries: [RecipeBookEntry]?
@@ -1329,6 +1343,24 @@ public actor PlayGoalJournal {
     public func setMinutes(_ minutes: Int?, in scope: PlayGoalScope) throws -> PlayGoals {
         guard minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidMinutes }
         return try update(scope) { $0.minutes = minutes }
+    }
+
+    /// Change the usual visit settings in one write and return both versions, so the player can undo it.
+    @discardableResult
+    public func changePreferences(in scope: PlayGoalScope, _ change: @Sendable (inout PlayPreferences) -> Void) throws
+        -> (before: PlayPreferences, after: PlayPreferences) {
+        var before = PlayPreferences()
+        var after = PlayPreferences()
+        _ = try update(scope) { plan in
+            before = plan.preferences
+            var edited = before
+            change(&edited)
+            guard edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidMinutes }
+            plan.minutes = edited.minutes
+            plan.collectionFocus = edited.collectionFocus
+            after = edited
+        }
+        return (before, after)
     }
 
     @discardableResult
