@@ -16,8 +16,8 @@ extension RecipeGuide {
         if let memoQuery {
             if let guide = try? await MemoGuide.load(using: reader) {
                 let matches = Array(guide.search(memoQuery).prefix(10))
-                memoText = matches.map { " " + Self.questKey($0.title + " " + $0.details) + " " }
-                if matches.isEmpty { lines.append("No Memo matched the supplied quest clue.") }
+                memoText = matches.flatMap(\.recipeClues).map { " " + Self.questKey($0) + " " }
+                if matches.isEmpty { lines.append("No Memo or feature matched the supplied quest clue.") }
                 lines += matches.map { "\($0.category) · \($0.title)\n\($0.details)" }
                 lines.append("Memo reference: " + MemoGuide.source.absoluteString)
             } else {

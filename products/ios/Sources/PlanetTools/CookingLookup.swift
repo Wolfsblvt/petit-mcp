@@ -52,7 +52,7 @@ enum CookingLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static let quest = Tool(name: "resolve_quest_dish", title: "Which cooking recipe does this quest mean?",
-        description: "Compare a misheard or remembered dish name against exact recipe cards and the named Memo. Add an ingredient clue or a visible slot grade such as stellar. If both are given, look for a slot that matches both. Exact title and Memo evidence keep precedence. Include the reported Dough reward and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
+        description: "Compare a remembered dish name with recipe cards. Use memo_query for a Memo title or a feature that explicitly requires one. Add an ingredient clue or a visible slot grade such as stellar. If both are given, look for a slot that matches both. Exact title and Memo evidence keep precedence. Include the reported Dough reward and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["dish_clue"], "properties": [
             "dish_clue": label, "memo_query": label, "ingredient_clue": label, "ingredient_grade": label, "set_aside": reservesSchema,
             "order_reward_dough": count

@@ -48,9 +48,19 @@ private class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
             """#
         case "/v1/datasets/quests":
             body = #"""
-            {"sections":[{"id":"planet-memos","rows":[
-              {"memo":{"eng":"Dinner Bell"},"description":{"eng":"Serve Oat Broth from the Cooking Pot."}}
-            ]}]}
+            {"sections":[
+              {"id":"planet-memos","rows":[
+                {"memo":{"eng":"Dinner Bell"},"description":{"eng":"Serve Oat Broth from the Cooking Pot."}},
+                {"memo":{"eng":"Sunset Feast"},"unlock":{"eng":"Cook Oat Broth."}}
+              ]},
+              {"id":"neighbor-memos","rows":[
+                {"memo":{"eng":"Share Oat Broth"},"neighbor":[{"name":{"eng":"Pear Soup"}}]}
+              ]},
+              {"id":"feature-unlocks","rows":[
+                {"feature":{"eng":"Pear Soup Club"},"unlock":{"eng":"Finish the memo \"Sunset Feast\"."}},
+                {"feature":{"eng":"Pear Soup Festival"},"unlock":{"eng":"Reach Chef Level 3."}}
+              ]}
+            ]}
             """#
         default:
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -220,6 +230,30 @@ final class CookingTests: XCTestCase {
         XCTAssertFalse(quest.contains("Difference before other costs:"), quest)
         XCTAssertTrue(after.contains("Largest batch from the recorded counts: 2."), after)
         XCTAssertFalse(after.contains("Recheck Oats"), after)
+    }
+
+    func testNativeQuestUsesOnlyTheMemoAndItsExplicitRequirementAsDishEvidence() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CookingCatalogueFixture.self]
+        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await local.catalogue()
+        for title in ["Share Oat Broth", "Sunset Feast", "Pear Soup Club", "Dinner Bell"] {
+            let report = try await tools.perform("resolve_quest_dish", argumentsJSON:
+                #"{"dish_clue":"Pear Soup","memo_query":"\#(title)"}"#)
+            XCTAssertTrue(report.contains("Dish clues disagree"), report)
+            XCTAssertTrue(report.contains("Oat Broth [recipe.101] · possible name match, named in a matching Memo"), report)
+            XCTAssertTrue(report.contains("Pear Soup [recipe.102] · exact catalogue name\n"), report)
+        }
+        let feature = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"Pear Soup","memo_query":"Pear Soup Festival"}"#)
+        XCTAssertFalse(feature.contains("named in a matching Memo"), feature)
+        XCTAssertTrue(feature.contains("Pear Soup Festival"), feature)
+        let after = try await journal.read(scope)
+        XCTAssertTrue(after.recipeBookEntries.isEmpty)
+        await local.close()
     }
 
     func testNativeQuestRanksIngredientCluesAmongPossibleDishes() async throws {

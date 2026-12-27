@@ -42,6 +42,8 @@ In Sprout chat, ask for more recipes after a Chef progress plan. When Sprout con
 
 In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue, ingredient grade or Dough reward you know. A grade such as Stellar can help order similar dishes. When you enter a name and a grade, the same ingredient slot must match both. Exact dish names and dishes named by the Memo keep their precedence. Sprout can use the same clues in chat. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
 
+You can also enter a feature title. If the feature explicitly requires a Memo, the guide checks that Memo’s title, instruction and story for dish names. Neighbor names and feature titles provide context. If your dish name and the Memo point to different recipes, check the objective in game before spending ingredients.
+
 The cooking table can name a teacher for an exact recipe even when the recipe card only mentions an activity. Check the Neighbor’s event and your own recipe book before cooking. A listed teacher gives you a place to look for the unlock.
 
 ## Save a recipe or a craft

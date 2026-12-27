@@ -308,7 +308,7 @@ struct CookingPlanView: View {
     private var questOptions: some View {
         Section {
             TextField("Dish name or clue", text: $clue)
-            TextField("Memo title (optional)", text: $memo)
+            TextField("Memo or feature title (optional)", text: $memo)
             TextField("Ingredient clue (optional)", text: $ingredient)
             TextField("Ingredient grade (optional)", text: $grade)
             TextField("Order reward in Dough (optional)", text: $reward).keyboardType(.numberPad)
