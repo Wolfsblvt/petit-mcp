@@ -68,7 +68,8 @@ instructions = (
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
     "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. Avoid inferring voyage access from the home galaxy. "
     "For specific game mechanics, prefer the directly relevant guide or table over unrelated keyword matches. Say when a guide does not establish the requested rule. "
-    "For crop mutations and what to harvest, use plan_crop_breeding with the visible field layout or a typed report. "
+    "For crop mutations and harvests, use plan_crop_breeding with a confirmed layout or an exact saved report on the chosen planet. "
+    "Use list_crop_field_reports to find a saved bed and record_crop_field_report if asked to save one. "
     "Keep unclear tiles unknown. Ask whether a crop is a standing plant, a dug-up whole plant, or harvested produce. "
     "Use discover_vignettes when the player wants to choose a published setup based on their dated bag, desired reward or creature. "
     "Use plan_vignette for a selected setup and its required items. Use plan_setup_requirements when the player has a visible checklist. "
@@ -1570,14 +1571,40 @@ async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_crop_breeding(crop: crop_breeding.CropName, field: crop_breeding.FieldReport,
-                             target_grade: crop_breeding.CrownGrade = "dreamcrown",
-                             language: Language = "eng") -> dict[str, Any]:
+async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,
+                             target_grade: crop_breeding.CrownGrade | None = None, language: Language = "eng", *,
+                             planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> dict[str, Any]:
     """Plan a Dreamcrown or Radiant Crown bed from one field report or screenshot transcription. Use the base crop
     name and neighboring row/column coordinates for this field. Supply only observed plots, grades and stock.
     An empty tile is confirmed tilled soil. Include the capture time if known. Returns places to sow or leave
-    growing, parents to protect, a possible whole-plant replanting option, and ordinary crops to harvest."""
-    return await crop_breeding.plan(crop, field, target_grade, language)
+    growing, parents to protect, a possible whole-plant replanting option, and ordinary crops to harvest.
+    Give planet and saved_report_id in place of crop and field to reopen a saved layout at its original observation time."""
+    if saved_report_id is None:
+        return await crop_breeding.plan_current(crop, field, target_grade, language)
+    role = crop_breeding.saved_scope(planet, crop, field)
+    return await crop_breeding.plan_saved(journal().crop_fields(role.uid, role.server, str(saved_report_id)), target_grade, language)
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_crop_field_reports(uid: PlanetUid, server: Region, report_id: UUID | None = None) -> dict:
+    """Find confirmed Crown beds on this planet. Read an exact report by ID before correcting or forgetting it."""
+    rows = journal().crop_fields(uid, server, str(report_id) if report_id is not None else None)
+    return crop_breeding.report_list(PlanetRole(uid=uid, server=server), rows)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def record_crop_field_report(uid: PlanetUid, server: Region, report: crop_breeding.SavedReport,
+                             replacing: crop_breeding.SavedReport | None = None) -> dict:
+    """Save a confirmed field when asked. Reuse its UUID on retry. For a correction supply the exact previous report as replacing."""
+    entry = report.for_planet(PlanetRole(uid=uid, server=server))
+    result, = journal().save_crop_fields([entry], replacing)
+    return result
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_crop_field_report(uid: PlanetUid, server: Region, report: crop_breeding.SavedReport) -> dict:
+    """Forget the exact saved field report the player reviewed. Read the report before requesting removal."""
+    return journal().forget_crop_field(report.for_planet(PlanetRole(uid=uid, server=server)))
 
 
 @mcp.tool(annotations=READ_SOURCE)

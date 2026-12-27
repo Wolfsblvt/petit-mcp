@@ -463,7 +463,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
                                      ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
                                      gifts: [ReportedGift], cooking: [CookingReport], chats: [NeighborChatReport],
-                                     snowfall: [SnowfallReport], goals: [PlayGoal]) {
+                                     snowfall: [SnowfallReport], cropFields: [CropFieldReport.Saved], goals: [PlayGoal]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
@@ -472,6 +472,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         savedCookingReports = cooking.isEmpty ? nil : cooking
         reportedNeighborChats = chats.isEmpty ? nil : chats
         savedSnowfallReports = snowfall.isEmpty ? nil : snowfall
+        savedCropFields = cropFields.isEmpty ? nil : cropFields
         self.goals = goals
         museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
     }

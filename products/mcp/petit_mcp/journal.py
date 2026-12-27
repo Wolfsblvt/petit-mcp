@@ -15,7 +15,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import DayGift, GiftReports, Visit, compare_rosters, gifts_since, latest_gifts
-from . import cooking_progress, museum, neighbor_reports, recipe_book
+from . import cooking_progress, crop_breeding, museum, neighbor_reports, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -109,6 +109,10 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS neighbor_reports (
                         uid TEXT NOT NULL, server TEXT NOT NULL, kind TEXT NOT NULL,
                         report_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(uid,server,kind,report_id)
+                    );
+                    CREATE TABLE IF NOT EXISTS crop_field_reports (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, report_id TEXT NOT NULL,
+                        payload TEXT NOT NULL, PRIMARY KEY(uid,server,report_id)
                     );
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
@@ -612,6 +616,38 @@ class Journal:
                                  (uid, server, kind, report_id)).rowcount
         return {"report_id": report_id, "removed": bool(removed)}
 
+    def save_crop_fields(self, entries: list[crop_breeding.Entry], replacing: crop_breeding.SavedReport | None = None) -> list[dict]:
+        """Merge reported beds atomically, accepting an identical retry or an exact correction."""
+        results = []
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for entry in entries:
+                *key, payload = entry.values()
+                if replacing is not None:
+                    changed = db.execute("""UPDATE crop_field_reports SET payload=?
+                        WHERE uid=? AND server=? AND report_id=? AND payload IN (?,?)""",
+                        (payload, *key, entry.replacing(replacing), payload)).rowcount
+                    status = "recorded" if changed else "report_changed"
+                else:
+                    added = db.execute("INSERT INTO crop_field_reports VALUES (?,?,?,?) ON CONFLICT DO NOTHING", (*key, payload)).rowcount
+                    if added:
+                        status = "recorded"
+                    else:
+                        current, = db.execute("SELECT payload FROM crop_field_reports WHERE uid=? AND server=? AND report_id=?", key).fetchone()
+                        status = "already_present" if current == payload else "report_changed"
+                results.append({"report_id": str(entry.report_id), "status": status})
+        return results
+
+    def crop_fields(self, uid: str, server: str, report_id: str | None = None) -> list[dict]:
+        with self.open() as db:
+            return [json.loads(row[0]) for row in db.execute("""SELECT payload FROM crop_field_reports
+                WHERE uid=? AND server=? AND report_id=COALESCE(?,report_id) ORDER BY report_id""", (uid, server, report_id))]
+
+    def forget_crop_field(self, entry: crop_breeding.Entry) -> dict:
+        with self.open() as db:
+            removed = db.execute("""DELETE FROM crop_field_reports WHERE uid=? AND server=? AND report_id=? AND payload=?""", entry.values())
+        return {"report_id": str(entry.report_id), "removed": bool(removed.rowcount)}
+
     def forget_day_gift(self, uid, server, name, gifted_on, time_zone) -> dict:
         with self.open() as db:
             deleted = db.execute("""DELETE FROM neighbor_gift_days
@@ -696,6 +732,7 @@ class Journal:
                 UNION SELECT uid,server FROM recipe_book_entries
                 UNION SELECT uid,server FROM cooking_reports
                 UNION SELECT uid,server FROM neighbor_reports
+                UNION SELECT uid,server FROM crop_field_reports
                 UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups

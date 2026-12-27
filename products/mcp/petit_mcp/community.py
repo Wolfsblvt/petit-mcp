@@ -29,7 +29,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import before_reset, community_pages, cooking_progress, museum, neighbor_reports, pages, recipe_book, transfer
+from . import before_reset, community_pages, cooking_progress, crop_breeding, museum, neighbor_reports, pages, recipe_book, transfer
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -45,7 +45,7 @@ from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, fi
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news, get_launch_reward_rules, list_redeem_codes, lookup_game_reference, match_catalogue_names, narrow_creature_sighting,
-                     compare_recipe_book, plan_chef_progress, plan_crop_breeding, plan_crop_care, plan_furniture, plan_memo,
+                     compare_recipe_book, plan_chef_progress, plan_crop_care, plan_furniture, plan_memo,
                      plan_neighbor_visit,
                      plan_recipe, plan_starsea_voyage, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
@@ -265,6 +265,9 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 kind text NOT NULL, report_id text NOT NULL, payload text NOT NULL,
                 PRIMARY KEY (issuer,player,uid,server,kind,report_id))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_crop_field_reports (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                report_id text NOT NULL, payload text NOT NULL, PRIMARY KEY (issuer,player,uid,server,report_id))""")
 
     async def read_preferences(self, conn, player: str) -> dict:
         rows = await conn.execute("""SELECT name,value FROM petit_play_preferences
@@ -523,6 +526,47 @@ class CommunityJournal:
                 AND uid=%s AND server=%s AND kind=%s AND report_id=%s""", (*owner, uid, server, kind, report_id))
         return {"report_id": report_id, "removed": bool(removed.rowcount)}
 
+    async def save_crop_fields(self, player: str, entries: list[crop_breeding.Entry],
+                               replacing: crop_breeding.SavedReport | None = None) -> list[dict]:
+        owner = (self.settings.issuer, player)
+        results = []
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, owner)
+            for entry in entries:
+                *key, payload = entry.values()
+                if replacing is not None:
+                    changed = await conn.execute("""UPDATE petit_crop_field_reports SET payload=%s
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND report_id=%s AND payload IN (%s,%s)""",
+                        (payload, *owner, *key, entry.replacing(replacing), payload))
+                    status = "recorded" if changed.rowcount else "report_changed"
+                else:
+                    added = await conn.execute("INSERT INTO petit_crop_field_reports VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                                               (*owner, *key, payload))
+                    if added.rowcount:
+                        status = "recorded"
+                    else:
+                        current = await (await conn.execute("""SELECT payload FROM petit_crop_field_reports
+                            WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND report_id=%s""", (*owner, *key))).fetchone()
+                        status = "already_present" if current["payload"] == payload else "report_changed"
+                results.append({"report_id": str(entry.report_id), "status": status})
+        return results
+
+    async def crop_fields(self, player: str, uid: str, server: str, report_id: str | None = None) -> list[dict]:
+        async with self.connect() as conn:
+            rows = await conn.execute("""SELECT payload FROM petit_crop_field_reports
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND report_id=COALESCE(%s,report_id)
+                ORDER BY report_id""", (self.settings.issuer, player, uid, server, report_id))
+            return [json.loads(row["payload"]) for row in await rows.fetchall()]
+
+    async def forget_crop_field(self, player: str, entry: crop_breeding.Entry) -> dict:
+        owner = (self.settings.issuer, player)
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, owner)
+            removed = await conn.execute("""DELETE FROM petit_crop_field_reports
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND report_id=%s AND payload=%s""",
+                (*owner, *entry.values()))
+        return {"report_id": str(entry.report_id), "removed": bool(removed.rowcount)}
+
     async def forget_day_gift(self, player: str, uid: str, server: str, name: str, gifted_on: date, time_zone: str) -> dict:
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
@@ -616,11 +660,12 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_gift_days WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_reports WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_crop_field_reports WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 11)
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 12)
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -1184,6 +1229,10 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,kind,report_id""", owner)
             if rows := await interactions.fetchall():
                 data["neighbor_reports"] = [json.loads(row["payload"]) for row in rows]
+            fields = await conn.execute("""SELECT payload FROM petit_crop_field_reports
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,report_id""", owner)
+            if rows := await fields.fetchall():
+                data["crop_field_reports"] = [json.loads(row["payload"]) for row in rows]
             rosters = await conn.execute("""SELECT uid,server,observed_at,names,unnamed_rows,favor_levels FROM petit_neighbor_rosters
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             data["neighbor_rosters"] = await rosters.fetchall()
@@ -1228,6 +1277,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_gift_days WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_reports WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_crop_field_reports WHERE issuer=%s AND player=%s", owner)
             # Clearing the reviewed workspace must not revive a withheld page on a delayed save.
             await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
                 SELECT issuer,player,scope,entry_id FROM petit_journal_pages
@@ -1253,7 +1303,7 @@ def application(settings: CommunitySettings, keys=None):
                       "When the player asks to remember an actual gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
                       "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied choice and surplus-first choice. "
                       "For cooking use find_dishes_from_my_bag, plan_dish_discoveries or plan_recipe_from_journal. Mention missing or stale player evidence. "
-                      "For crop mutations and harvesting, use plan_crop_breeding with the player's typed field layout or screenshot transcription. "
+                      "For crop mutations and harvests, use plan_crop_breeding with a confirmed layout or an exact saved report on the chosen planet. "
                       "For what to do before reset, use plan_before_reset with the selected game server and local time zone or the reported reset. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
                       "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. "
@@ -1269,7 +1319,7 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe, plan_neighbor_visit,
-                 compare_recipe_book, plan_chef_progress, plan_crop_breeding, plan_crop_care, plan_memo,
+                 compare_recipe_book, plan_chef_progress, plan_crop_care, plan_memo,
                  search_daily_tasks,
                  search_game_guides, get_game_calendar,
                  get_game_news, list_redeem_codes, plan_starsea_voyage, lookup_game_reference, narrow_creature_sighting):
@@ -1281,6 +1331,54 @@ def application(settings: CommunitySettings, keys=None):
     app.add_tool(get_event_calendar, title="Explore event deadlines", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": CALENDAR_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,
+                                 target_grade: crop_breeding.CrownGrade | None = None, language: Language = "eng", *,
+                                 planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> dict:
+        """Check confirmed field tiles, or give planet and saved_report_id to reuse one saved Crown bed.
+        A saved layout describes the field at the observation time. Check current tiles, supplies and crop care in game."""
+        if saved_report_id is None:
+            return await crop_breeding.plan_current(crop, field, target_grade, language)
+        role = crop_breeding.saved_scope(planet, crop, field)
+        rows = await journal.crop_fields(player_subject(), role.uid, role.server, str(saved_report_id))
+        return await crop_breeding.plan_saved(rows, target_grade, language)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_crop_field_reports(uid: PlanetUid, server: Region, report_id: UUID | None = None) -> dict:
+        """Find confirmed Crown beds on this planet. Read an exact report by ID before correcting or forgetting it."""
+        rows = await journal.crop_fields(player_subject(), uid, server, str(report_id) if report_id is not None else None)
+        return crop_breeding.report_list(PlanetRole(uid=uid, server=server), rows)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def record_crop_field_report(uid: PlanetUid, server: Region, report: crop_breeding.SavedReport,
+                                       replacing: crop_breeding.SavedReport | None = None) -> dict:
+        """Save a confirmed field on request. Reuse its UUID on retry. For correction supply the exact previous report as replacing."""
+        player = player_subject(write=True)
+        entry = report.for_planet(PlanetRole(uid=uid, server=server))
+        result, = await journal.save_crop_fields(player, [entry], replacing)
+        return result
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_crop_field_report(uid: PlanetUid, server: Region, report: crop_breeding.SavedReport) -> dict:
+        """Forget the exact field report the player reviewed. Read the report before requesting removal."""
+        return await journal.forget_crop_field(player_subject(write=True), report.for_planet(PlanetRole(uid=uid, server=server)))
+
+    @app.tool(annotations=READ_LOCAL)
+    async def export_crop_field_reports(uid: PlanetUid, server: Region) -> dict:
+        """Return this planet's Crown bed evidence as a portable player file for private use."""
+        return transfer.crop_field_packet(await journal.crop_fields(player_subject(), uid, server))
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def import_crop_field_reports(uid: PlanetUid, server: Region, reports: list[crop_breeding.Entry]) -> dict:
+        """On request add the crop_field_reports array from a portable player file for the selected planet.
+        Existing reports with different evidence need a deliberate correction."""
+        player = player_subject(write=True)
+        if any((row.uid, row.server) != (uid, server) for row in reports):
+            raise ValueError("Import only field reports from the planet you selected.")
+        crop_breeding.validate_entries(reports)
+        return {"reports": await journal.save_crop_fields(player, reports)}
+
     @app.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
     async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
                                      completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
@@ -1329,7 +1427,8 @@ def application(settings: CommunitySettings, keys=None):
             "recipes and gifts. An expired market price is historical. A missing count or visit is unknown.\n\n"
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
             "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
-            "For Dreamcrown and Radiant Crown layouts, plan_crop_breeding compares reported field tiles. "
+            "For Dreamcrown and Radiant Crown layouts, plan_crop_breeding compares reported field tiles or reopens a saved bed. "
+            "Use list_crop_field_reports to find a saved bed and record_crop_field_report if asked to save one. "
             "Keep unclear positions unknown and distinguish whole plants from harvested produce. "
             "Use compare_recipe_book for learned or locked marks visible on a cooking page. Leave unclear cards unknown. "
             "Include the selected planet and observed time, then use record_recipe_book for confirmed marks when the player asks to save them. "

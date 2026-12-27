@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–26)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–27)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -51,6 +51,7 @@ extension PlayGoalJournal {
         var cooking = current.cookingReports
         var chats = current.neighborChats
         var snowfall = current.snowfallReports
+        var cropFields = current.cropFields
         var goals = current.goals
         var added: [String] = []
         var skipped = packet.unmapped
@@ -299,8 +300,26 @@ extension PlayGoalJournal {
                 skipped.append("Collection · \(entry.name): the note is included, but exact recipe planning needs a unique catalogue match.")
             }
         }
+        for (index, row) in packet.rows("crop_field_reports").enumerated() {
+            guard var object = row as? [String: Any],
+                  object.removeValue(forKey: "uid") as? String == role.uid,
+                  object.removeValue(forKey: "server") as? String == role.server,
+                  PortablePlayerPacket.keys(object, required: CropFieldReport.Saved.fields),
+                  let report = try? PortablePlayerPacket.decode(CropFieldReport.Saved.self, object),
+                  PortablePlayerPacket.cropField(report) else {
+                skipped.append("Crown bed row \(index + 1): invalid data or another planet.")
+                continue
+            }
+            if let old = cropFields.first(where: { $0.id == report.id }) {
+                if old != report { skipped.append("Crown bed · \(report.name): a different report is already saved.") }
+            } else {
+                cropFields.append(report)
+                added.append("Crown bed · \(report.name) · \(report.provenance)")
+            }
+        }
         merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits,
-                                  donations: donations, gifts: gifts, cooking: cooking, chats: chats, snowfall: snowfall, goals: goals)
+                                  donations: donations, gifts: gifts, cooking: cooking, chats: chats, snowfall: snowfall,
+                                  cropFields: cropFields, goals: goals)
         let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt)
         return PortablePlayerPreview(plan: plan, added: added, skipped: skipped)
     }
@@ -314,10 +333,7 @@ extension PlayGoalJournal {
         var included: [String] = []
         var omitted = ["Goals, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
                        "Journal take-back decisions stay in their original backups.",
-                       "The desktop companion stores observation times to microsecond precision."]
-        if !plan.cropFields.isEmpty {
-            omitted.append("Use Export this plan to Files to keep \(plan.cropFields.count) saved Crown bed layouts.")
-        }
+                       "Some desktop readings use microsecond precision."]
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
             guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {
@@ -446,7 +462,20 @@ extension PlayGoalJournal {
             return neighborRow(entry.id, report)
         }
         let neighborRows = chatRows + requestRows + snowfallRows
-        if !giftDays.isEmpty || !plan.cookingReports.isEmpty || !neighborRows.isEmpty {
+        let cropFieldRows = try plan.cropFields.sorted { $0.id.uuidString < $1.id.uuidString }.compactMap { entry -> [String: Any]? in
+            guard PortablePlayerPacket.cropField(entry) else {
+                omitted.append("Crown bed · \(entry.name): use Export this plan to Files to keep its original report.")
+                return nil
+            }
+            guard var row = try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any] else {
+                throw PortablePlayerError.invalidFile
+            }
+            row["uid"] = role.uid
+            row["server"] = role.server
+            row["report_id"] = entry.id.uuidString.lowercased()
+            return row
+        }
+        if !giftDays.isEmpty || !plan.cookingReports.isEmpty || !neighborRows.isEmpty || !cropFieldRows.isEmpty {
             packet["format"] = giftDays.isEmpty ? "petit-player-v23" : "petit-player-v24"
             packet["journal_taken_back"] = [Any]()
             packet["cooking_reports"] = try plan.cookingReports.map { report -> [String: Any] in
@@ -469,6 +498,13 @@ extension PlayGoalJournal {
             if !chatRows.isEmpty { included.append("\(chatRows.count) Neighbor chat reports") }
             if !requestRows.isEmpty { included.append("\(requestRows.count) Neighbor request reports") }
             if !snowfallRows.isEmpty { included.append("\(snowfallRows.count) Snowfall reports") }
+        }
+        if !cropFieldRows.isEmpty {
+            packet["format"] = "petit-player-v27"
+            packet["neighbor_gift_days"] = giftDays
+            packet["neighbor_reports"] = neighborRows
+            packet["crop_field_reports"] = cropFieldRows
+            included.append("\(cropFieldRows.count) Crown bed reports")
         }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
@@ -558,8 +594,9 @@ private struct PortablePlayerPacket {
     init(_ data: Data) throws {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...26).first(where: { format == "petit-player-v\($0)" }),
-              version >= 25 || object["neighbor_reports"] == nil else {
+              let version = (1...27).first(where: { format == "petit-player-v\($0)" }),
+              version >= 25 || object["neighbor_reports"] == nil,
+              version >= 27 || object["crop_field_reports"] == nil else {
             throw PortablePlayerError.invalidFile
         }
         guard let timestamp = object["exported_at"] as? String,
@@ -570,7 +607,7 @@ private struct PortablePlayerPacket {
                       (4, "home_price_history"), (5, "collection_entries"), (8, "home_stock_history"),
                       (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries"),
                       (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"),
-                      (24, "neighbor_gift_days"), (25, "neighbor_reports")]
+                      (24, "neighbor_gift_days"), (25, "neighbor_reports"), (27, "crop_field_reports")]
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
@@ -579,7 +616,7 @@ private struct PortablePlayerPacket {
             throw PortablePlayerError.invalidFile
         }
         let mapped = ["recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits",
-                      "museum_donations", "cooking_reports", "neighbor_gift_days", "neighbor_reports"]
+                      "museum_donations", "cooking_reports", "neighbor_gift_days", "neighbor_reports", "crop_field_reports"]
         var unmapped: [String] = []
         for (key, value) in object.sorted(by: { $0.key < $1.key }) where key != "format" && key != "exported_at" {
             if mapped.contains(key), arrays.contains(where: { $0.1 == key && $0.0 <= version }) {
@@ -618,6 +655,19 @@ private struct PortablePlayerPacket {
     }
 
     func rows(_ key: String) -> [Any] { object[key] as? [Any] ?? [] }
+
+    static func cropField(_ report: CropFieldReport.Saved) -> Bool {
+        // The player format shares the desktop crop-name and offset-bearing timestamp boundaries.
+        let stamp = report.field.observedAt
+        let supportedTime = stamp.map {
+            $0.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$"#,
+                     options: .regularExpression) != nil
+        }
+        let crops = [report.crop] + report.field.tiles.compactMap(\.crop)
+        return (try? report.validate(at: .now)) != nil && supportedTime != false && crops.allSatisfy {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.unicodeScalars.count <= 100
+        }
+    }
 
     static func decode<T: Decodable>(_ type: T.Type, _ row: Any) throws -> T {
         guard row is [String: Any] else { throw PortablePlayerError.invalidFile }

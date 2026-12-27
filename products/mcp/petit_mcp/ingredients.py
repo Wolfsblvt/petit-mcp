@@ -4,7 +4,7 @@ from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field
 
 if TYPE_CHECKING:
     from .visits import GiftReports
@@ -47,6 +47,19 @@ def check_observation_time(stamp: datetime) -> None:
     """Allow small clock differences without letting a future reading outrank subsequent observations."""
     if stamp > datetime.now(UTC) + timedelta(minutes=2):
         raise ValueError("Check your device clock. A reading cannot be more than two minutes in the future.")
+
+
+def dated_observation(value: str) -> str:
+    """Validate an observation while retaining the original offset and precision for transfer."""
+    instant = datetime.fromisoformat(value)
+    if instant.utcoffset() is None:
+        raise ValueError("Give the confirmed time with its UTC offset.")
+    check_observation_time(instant)
+    return value
+
+
+ObservationTime = Annotated[str, Field(strict=True,
+    pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$"), AfterValidator(dated_observation)]
 
 
 def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_time: set[str] | None = None) -> dict:

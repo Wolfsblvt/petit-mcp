@@ -84,6 +84,8 @@ Use `export_neighbor_reports` for a player backup of one planet’s Neighbor evi
 
 Filter `list_neighbor_reports` by `report_type: snowfall` to find saved progress. Give `planet` (the UID and server) and `saved_report_id` to `plan_snowfall_keepsake` or `plan_snowfall_invitation`. The Keepsake card shows the saved observation time when known. An invitation check with an undated saved report asks you to verify the timing in game.
 
+Use `export_crop_field_reports` to copy one planet's saved Crown beds in a version 27 player file. Pass its `crop_field_reports` array to `import_crop_field_reports` with that planet's UID and server. An identical report can be imported again. A differing report with the same UUID waits for an explicit correction. Ask `list_crop_field_reports` for the exact saved report before passing it as `replacing` to `record_crop_field_report`. Give the planner `planet` and `saved_report_id` to reuse a bed while keeping its original observation date. Workspace export and reviewed clear include the saved beds.
+
 The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. Add `--forget` to the roster selector to clear both roster permissions locally. To erase the hosted names and levels and keep your other planet data, use `remove_shared_neighbor_roster`.
 
 ### Read your account from a native client

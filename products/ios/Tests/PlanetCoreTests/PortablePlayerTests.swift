@@ -3,6 +3,47 @@ import Foundation
 import XCTest
 
 final class PortablePlayerTests: XCTestCase {
+    func testPythonNativeCrownBedRoundTrip() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
+            throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let source = directory.appendingPathComponent("python-v27.json")
+        let original = try Data(contentsOf: source)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let preview = try await journal.previewPortablePlayer(original, in: scope)
+        let plan = try await journal.restore(preview.plan)
+        XCTAssertEqual(plan.cropFields.count, 2)
+        let captured = try XCTUnwrap(plan.cropFields.first(where: { $0.name == "Lower orchard" }))
+        XCTAssertEqual(captured.id.uuidString, "00000000-0000-4000-8000-000000000029")
+        XCTAssertEqual(captured.field.source, .screenshot)
+        XCTAssertEqual(captured.field.observedAt, "2026-03-08T06:00:05.123456789-04:00")
+        XCTAssertEqual(captured.field.seedsOnHand, 0)
+        XCTAssertEqual(captured.field.tiles.last?.state, .unknown)
+        XCTAssertEqual(captured.field.dugUpPlants?.strange, 1)
+        XCTAssertEqual(captured.field.harvestedProduce?.plump, 2)
+        XCTAssertNil(plan.cropFields.first(where: { $0.name == "River path" })?.field.observedAt)
+        let retry = try await journal.previewPortablePlayer(original, in: scope)
+        XCTAssertTrue(retry.added.isEmpty)
+        let exported = try await journal.exportPortablePlayer(in: scope)
+        try exported.data.write(to: directory.appendingPathComponent("native-v27.json"), options: .withoutOverwriting)
+        XCTAssertEqual(try Data(contentsOf: source), original)
+
+        let correction = CropFieldReport.Saved(id: captured.id, name: "Lower path", crop: captured.crop,
+                                               target: captured.target, field: captured.field)
+        try await journal.saveCropField(correction, replacing: captured, in: scope)
+        let conflict = try await journal.previewPortablePlayer(original, in: scope)
+        XCTAssertTrue(conflict.plan.incoming.cropFields.contains(correction))
+        XCTAssertTrue(conflict.skipped.contains { $0.contains("Lower orchard") && $0.contains("different report") })
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        old["format"] = "petit-player-v26"
+        do {
+            _ = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: old), in: scope)
+            XCTFail("Version 26 cannot carry Crown bed reports.")
+        } catch PortablePlayerError.invalidFile {}
+    }
+
     func testPythonNativeSnowfallRoundTrip() async throws {
         guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
             throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
@@ -214,7 +255,7 @@ final class PortablePlayerTests: XCTestCase {
                                 source: .screenshot, note: "From gift history")
         XCTAssertEqual(dayRows, [gift])
         XCTAssertTrue(preview.skipped.contains { $0.contains("forage.77") && $0.contains("recount") })
-        XCTAssertTrue(preview.skipped.contains { $0.contains("cooking_reports") })
+        XCTAssertEqual(preview.plan.incoming.cookingReports.map(\.reportID), ["portable-cooking-fixture"])
         XCTAssertEqual(preview.plan.incoming.visits.map(\.name), ["Sample Friend"])
         _ = try await journal.restore(preview.plan)
         let reopened = PlayGoalJournal(file: file)

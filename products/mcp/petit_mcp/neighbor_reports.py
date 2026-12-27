@@ -5,26 +5,15 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from . import snowfall
 from .before_reset import ClockReport, RESET_GUIDE, VisitClock
 from .collection import Name
-from .ingredients import BagSource, ItemCount, PlanetRole, check_observation_time
+from .ingredients import BagSource, ItemCount, ObservationTime, PlanetRole, check_observation_time
 from .visits import local_day_bounds, roster_names
 
 
-def dated_observation(value: str) -> str:
-    """Validate the observation while retaining the player's original offset and precision."""
-    instant = datetime.fromisoformat(value)
-    if instant.utcoffset() is None:
-        raise ValueError("Give the confirmed time with its UTC offset.")
-    check_observation_time(instant)
-    return value
-
-
-ObservationTime = Annotated[str, Field(strict=True,
-    pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$"), AfterValidator(dated_observation)]
 ReportKind = Literal["chat", "request", "snowfall"]
 
 

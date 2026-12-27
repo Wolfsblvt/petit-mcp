@@ -1,11 +1,20 @@
 """Verify the farming tool's geometry, evidence, and whole-plant handling."""
 
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from pydantic import ValidationError
 
 from petit_mcp import crop_breeding, server
+from petit_mcp.journal import Journal
+from petit_mcp.transfer import crop_field_packet, export_player, import_crop_field_reports, restore_player
 
 
 def tile(row, column, state, crop=None, grade=None):
@@ -25,6 +34,54 @@ def reference(path, **_):
 
 
 class CropBreeding(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_field_reopens_on_its_planet_and_never_replaces_a_correction_on_import(self):
+        role = {"uid": "42", "server": "garden"}
+        field = {"source": "screenshot", "observed_at": "2026-03-08T06:00:05.123456789-04:00",
+                 "seeds_on_hand": 0, "harvested_produce": {"strange": 3},
+                 "tiles": [{"row": -1, "column": 0, "state": "empty"},
+                           {"row": -1, "column": 1, "state": "unknown"}]}
+        report = {"report_id": str(uuid4()), "name": "Orchard edge", "crop": "Wheat", "target_grade": "dreamcrown", "field": field}
+        entry = {**role, **report}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "player.json"
+            state = Path(temp) / "state"
+            packet = crop_field_packet([entry, {**entry, "uid": "43"}])
+            path.write_text(json.dumps(packet), encoding="utf-8")
+            self.assertEqual(import_crop_field_reports(path, state, ("42", "garden")),
+                             {"added": 1, "already_present": 0, "conflicts": [], "other_planet_reports": 1})
+            retry = import_crop_field_reports(path, state, ("42", "garden"))
+            self.assertEqual(retry["already_present"], 1)
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": str(state)})
+            async with stdio_client(params) as pipes, ClientSession(*pipes) as session:
+                await session.initialize()
+                selection = {"planet": role, "saved_report_id": report["report_id"]}
+                # The subprocess read works without the live catalogue or a gameplay account.
+                listed = await session.call_tool("list_crop_field_reports", {**role, "report_id": report["report_id"]})
+                self.assertFalse(listed.isError, listed.content)
+                self.assertEqual(json.loads(listed.content[0].text)["reports"], [report])
+                for args in ({**selection, "planet": {**role, "uid": "43"}}, {**selection, "field": field}):
+                    self.assertTrue((await session.call_tool("plan_crop_breeding", args)).isError)
+                changed = {**report, "name": "Lower orchard"}
+                update = await session.call_tool("record_crop_field_report", {**role, "report": changed, "replacing": report})
+                self.assertFalse(update.isError, update.content)
+                self.assertEqual(json.loads(update.content[0].text)["status"], "recorded")
+                remove = await session.call_tool("forget_crop_field_report", {**role, "report": report})
+                self.assertFalse(json.loads(remove.content[0].text)["removed"])
+            conflict = import_crop_field_reports(path, state, ("42", "garden"))
+            self.assertEqual(conflict["conflicts"], [report["report_id"]])
+            final = Path(temp) / "final.json"
+            export_player(state, final)
+            restored = Path(temp) / "restored"
+            self.assertEqual(restore_player(final, restored)["crop_field_reports"], 1)
+            journal = Journal(restored / "companion.sqlite3")
+            self.assertEqual(journal.crop_fields(**role), [{**role, **changed}])
+            self.assertEqual(journal.crop_fields(uid="43", server="garden"), [])
+            older = Path(temp) / "mislabeled.json"
+            older.write_text(json.dumps({**packet, "format": "petit-player-v26"}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "version 27"):
+                restore_player(older, Path(temp) / "reject-old")
+
     async def test_diagonal_pair_uses_two_candidate_tiles_and_keeps_harvests_separate(self):
         field = {
             "source": "screenshot", "observed_at": "2026-03-08T06:00:00+00:00", "farming_skill": 7,

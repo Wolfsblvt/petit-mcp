@@ -22,9 +22,9 @@ from .progress import ReadingSource
 from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag, find_goals_by_ingredient,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
-                     journal, list_collection_entries, list_crop_watches, list_goals, list_ingredient_counts,
+                     journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
-                     plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
+                     plan_crop_breeding, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_invitation, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
@@ -697,6 +697,50 @@ def show_bag(role: dict) -> None:
         print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
     if not rows:
         print("No bag counts recorded for this planet.")
+
+
+def show_crop_field(role: dict, report_id: str | None, language: str) -> None:
+    """Reopen a Crown bed by ID, or list the saved reports without contacting the catalogue."""
+    if report_id is None:
+        rows = validate_call(list_crop_field_reports)(**role)["reports"]
+        for row in rows:
+            stamp = row["field"].get("observed_at") or "observation time unknown"
+            print(plain(f"{row['name']} | {row['crop']} | {row['field']['source']} | {stamp} | {row['report_id']}"))
+        if not rows:
+            print("No saved Crown beds on this planet.")
+        return
+    result = asyncio.run(validate_call(plan_crop_breeding)(planet=role, saved_report_id=report_id, language=language))
+    report = result["saved_report"]
+    stamp = report["field"].get("observed_at") or "observation time unknown"
+    print(plain(f"{report['name']} | {report['crop']} | {report['field']['source']} | {stamp}"))
+    print(result["report_action"])
+    print(result["next_step"])
+    for grade, positions in result["protect_ripe_parents"].items():
+        if positions:
+            print(f"Protect {grade} plants at " + ", ".join(f"row {row}, column {column}" for row, column in positions))
+    for tile in result["candidate_tiles"]:
+        row, column = tile["tile"]
+        label = {"sow": "Sow if you have seeds", "keep_growing": "Keep growing", "harvest_then_check": "Harvest and check soil"}[tile["action"]]
+        print(f"{label} | row {row}, column {column}")
+    for row, column in result["check_tiles"]:
+        print(f"Check this tile | row {row}, column {column}")
+    for row, column in result["harvestable_without_using_a_parent"]:
+        print(f"Ordinary ripe crop | row {row}, column {column}")
+    for crown in result["ripe_crown_crops"]:
+        row, column = crown["tile"]
+        print(f"Ripe {crown['grade'].replace('_', ' ').title()} | row {row}, column {column}")
+    if move := result["replanting_option"]:
+        for plant in move["place_whole_plants"]:
+            row, column = plant["to"]
+            origin = "a dug-up whole plant"
+            if plant["from"] == "standing":
+                previous_row, previous_column = plant["from_tile"]
+                origin = f"the whole plant at row {previous_row}, column {previous_column}"
+            print(f"Move {plant['grade']} | {origin} to row {row}, column {column}")
+        for row, column in move["candidate_sow_tiles"]:
+            print(f"Sow after checking both parents | row {row}, column {column}")
+    for step in result["care_reference"]["care_now"]:
+        print("From the saved field conditions | " + plain(step["action"]))
 
 
 def forget_stack(role: dict, item_id: str) -> None:
@@ -3175,6 +3219,9 @@ def main(argv=None):
     undo = visit_actions.add_parser("undo", help="Remove one visit report by its name and exact timestamp")
     undo.add_argument("name")
     undo.add_argument("at", type=datetime.fromisoformat)
+    fields = commands.add_parser("fields", help="List or reopen confirmed Crown beds")
+    fields.add_argument("report_id", nargs="?", help="Exact field report UUID")
+    fields.add_argument("--language", default="eng", help="Language for the crop-care reference")
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
     listing = actions.add_parser("list", help="Show saved goals, including finished ones")
@@ -3259,7 +3306,7 @@ def main(argv=None):
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
     if args.choose_planet and not args.sample:
         choose_planet_for_session(args)
-    if args.command in {"bag", "visit", "recipe", "changes", "dates"}:
+    if args.command in {"bag", "visit", "recipe", "changes", "dates", "fields"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")
         if args.command == "changes":
@@ -3280,6 +3327,14 @@ def main(argv=None):
                 recipe.error(str(error))
         elif args.command == "bag":
             run_bag(args, bag)
+        elif args.command == "fields":
+            role = selected_role(args, fields)
+            try:
+                show_crop_field(role, args.report_id, args.language)
+            except ValidationError:
+                fields.error("Use an exact Crown bed report UUID and a supported reference language.")
+            except ValueError as error:
+                fields.error(str(error))
         else:
             run_visit(args, visits)
         return

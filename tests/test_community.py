@@ -27,6 +27,7 @@ from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import GiftReports
+from test_crop_breeding import reference as farming_reference
 from test_share import FixtureVault
 from test_neighbors import CookingCatalogue
 
@@ -174,6 +175,69 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 invitation = await answer(reader, "plan_snowfall_invitation", selection)
             self.assertEqual(invitation["snowfall_invitation"]["status"], "requirements_reported_met")
             self.assertEqual(invitation["saved_report"], entry)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_crown_bed_import_and_planning_use_only_the_players_selected_planet(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        reader, writer = self.token(player, READ), self.token(player, f"{READ} {WRITE}")
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test"}
+        report = {"report_id": str(uuid4()), "name": "North orchard", "crop": "Wheat", "target_grade": "dreamcrown",
+                  "field": {"source": "screenshot", "observed_at": "2026-03-08T05:30:01.123456789-04:00",
+                            "farming_skill": 7, "seeds_on_hand": 0, "tiles": [
+                                {"row": 0, "column": 0, "state": "ripe", "crop": "Wheat", "grade": "plump"},
+                                {"row": 0, "column": 1, "state": "ripe", "crop": "Wheat", "grade": "strange"},
+                                {"row": 1, "column": 0, "state": "empty"},
+                                {"row": 1, "column": 1, "state": "unknown"},
+                            ]}}
+        entry = {**role, **report}
+        selection = {"planet": role, "saved_report_id": report["report_id"]}
+
+        async def answer(token, tool, args):
+            result = await self.call(token, tool, args)
+            self.assertFalse(result["isError"], result["content"])
+            return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            self.assertTrue((await self.call(reader, "record_crop_field_report", {**role, "report": report}))["isError"])
+            self.assertTrue((await self.call(writer, "import_crop_field_reports", {**role, "reports": [
+                {**entry, "uid": "43"}]}))["isError"])
+            saved = await answer(writer, "import_crop_field_reports", {**role, "reports": [entry]})
+            self.assertEqual(saved["reports"][0]["status"], "recorded")
+            packet = await answer(reader, "export_crop_field_reports", role)
+            self.assertEqual((packet["format"], packet["crop_field_reports"]), ("petit-player-v27", [entry]))
+            self.assertTrue((await self.call(other, "plan_crop_breeding", selection))["isError"])
+            foreign = {**report, "name": "Other orchard"}
+            await answer(other, "record_crop_field_report", {**role, "report": foreign})
+            with patch("petit_mcp.catalogue.fetch", side_effect=farming_reference) as lookup:
+                plan = await answer(reader, "plan_crop_breeding", selection)
+                self.assertEqual(plan["saved_report"], entry)
+                self.assertEqual(plan["observation"]["observed_at"], report["field"]["observed_at"])
+                self.assertEqual(plan["observation"]["seeds_on_hand"], 0)
+                self.assertIn([1, 1], plan["check_tiles"])
+                self.assertEqual(plan["candidate_tiles"], [])
+                self.assertEqual([call.args[0] for call in lookup.await_args_list],
+                                 ["/datasets/farming", "/datasets/crop-grades"])
+                other_plan = await answer(other, "plan_crop_breeding", selection)
+            self.assertEqual(other_plan["saved_report"]["name"], foreign["name"])
+            original = (await answer(reader, "list_crop_field_reports", {**role, "report_id": report["report_id"]}))["reports"][0]
+            reviewed = await answer(reader, "get_workspace", {"include_data_summary": True})
+            self.assertEqual(reviewed["counts"]["crop_field_reports"], 1)
+            changed = {**report, "name": "Lower orchard"}
+            await answer(writer, "record_crop_field_report", {**role, "report": changed, "replacing": original})
+            stale = await answer(writer, "clear_workspace_data", {"expected_workspace": reviewed["workspace_id"],
+                                                                  "reviewed_revision": reviewed["revision"]})
+            self.assertEqual(stale["status"], "workspace_changed")
+            verdict = await answer(writer, "forget_crop_field_report", {**role, "report": original})
+            self.assertFalse(verdict["removed"])
+            exact = await answer(reader, "list_crop_field_reports", role)
+            self.assertEqual(exact["reports"], [changed])
+            reviewed = await answer(reader, "get_workspace", {"include_data_summary": True})
+            await answer(writer, "clear_workspace_data", {"expected_workspace": reviewed["workspace_id"],
+                                                           "reviewed_revision": reviewed["revision"]})
+            self.assertEqual((await answer(reader, "list_crop_field_reports", role))["reports"], [])
+            self.assertEqual((await answer(other, "list_crop_field_reports", role))["reports"], [foreign])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_withheld_retry_overlaps_reviewed_workspace_clear(self):

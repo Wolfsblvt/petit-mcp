@@ -2,11 +2,12 @@
 
 from itertools import product
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, model_validator
 
 from . import catalogue, farming
-from .ingredients import BagSource, ItemCount, check_observation_time
+from .ingredients import BagSource, ItemCount, ObservationTime, PlanetRole, check_observation_time
 
 CropName = Annotated[str, StringConstraints(min_length=1, max_length=100, strip_whitespace=True)]
 CrownGrade = Literal["dreamcrown", "radiant_crown"]
@@ -45,13 +46,12 @@ class PairStock(BaseModel):
     strange: ItemCount | None = None
 
 
-class FieldReport(BaseModel):
+class FieldFacts(BaseModel):
     """One typed or transcribed view of the field and the player's reported stock."""
 
     model_config = ConfigDict(extra="forbid")
     tiles: Annotated[list[FieldTile], Field(min_length=1)]
     source: BagSource = "player_report"
-    observed_at: AwareDatetime | None = None
     farming_skill: Annotated[farming.SkillLevel, Field(strict=True)] | None = None
     watered_this_stage: StrictBool | None = None
     pests_present: StrictBool | None = None
@@ -63,12 +63,95 @@ class FieldReport(BaseModel):
     def validate_report(self):
         if len({tile.position for tile in self.tiles}) != len(self.tiles):
             raise ValueError("Report a tile only once. Resolve conflicting reports about it first.")
+        return self
+
+
+class FieldReport(FieldFacts):
+    observed_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def check_time(self):
         if self.observed_at is not None:
             check_observation_time(self.observed_at)
         return self
 
 
-async def plan(crop: str, report: FieldReport, target_grade: CrownGrade, language: str) -> dict:
+class SavedField(FieldFacts):
+    source: BagSource
+    observed_at: ObservationTime | None = None
+    farming_skill: Annotated[farming.SkillLevel, Field(strict=True, le=2**63 - 1)] | None = None
+
+    @model_validator(mode="after")
+    def confirm_tiles(self):
+        if all(tile.state == "unknown" for tile in self.tiles):
+            raise ValueError("Include at least one confirmed tile.")
+        if any(not -(2**63) < coordinate < 2**63 - 1 for tile in self.tiles for coordinate in tile.position):
+            raise ValueError("Use row and column coordinates the native planner can reopen.")
+        return self
+
+
+class SavedReport(BaseModel):
+    """One named layout, with its confirmation and capture time as originally entered."""
+
+    model_config = ConfigDict(extra="forbid")
+    report_id: UUID
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    crop: CropName
+    target_grade: CrownGrade
+    field: SavedField
+
+    def for_planet(self, planet: PlanetRole) -> "Entry":
+        return Entry(uid=planet.uid, server=planet.server, **self.model_dump(exclude_none=True, exclude_unset=True))
+
+
+class Entry(SavedReport, PlanetRole):
+    """The planet-bound representation shared by the journals and player files."""
+
+    def key(self) -> tuple[str, str, str]:
+        return self.uid, self.server, str(self.report_id)
+
+    def values(self) -> tuple[str, str, str, str]:
+        return (*self.key(), self.model_dump_json(exclude_none=True, exclude_unset=True))
+
+    def replacing(self, previous: SavedReport) -> str:
+        if previous.report_id != self.report_id:
+            raise ValueError("Keep the field report ID when making a correction.")
+        return previous.for_planet(self).values()[-1]
+
+
+def validate_entries(entries: list[Entry]) -> None:
+    if len({entry.key() for entry in entries}) != len(entries):
+        raise ValueError("The import contains repeated field report IDs for the same planet.")
+
+
+def report_list(planet: PlanetRole, rows: list[dict]) -> dict:
+    """Keep the planet and exact reusable report objects separate in the tool's answer."""
+    return {"planet": planet.model_dump(), "reports": [
+        {key: value for key, value in row.items() if key not in {"uid", "server"}} for row in rows
+    ]}
+
+
+def saved_scope(planet: PlanetRole | None, crop: str | None, field: FieldReport | None) -> PlanetRole:
+    if planet is None or crop is not None or field is not None:
+        raise ValueError("Choose the planet and one saved report ID, or provide a new field and crop.")
+    return planet
+
+
+async def plan_saved(rows: list[dict], target_grade: CrownGrade | None, language: str) -> dict:
+    if not rows:
+        raise ValueError("No matching Crown bed on this planet. Check the report ID.")
+    record = Entry.model_validate(rows[0])
+    result = await plan(record.crop, record.field, target_grade or record.target_grade, language)
+    return {**result, "saved_report": rows[0], "report_action": "Check the current field, stock and crop care in game before acting."}
+
+
+async def plan_current(crop: str | None, field: FieldReport | None, target_grade: CrownGrade | None, language: str) -> dict:
+    if crop is None or field is None:
+        raise ValueError("Give a base crop and a field report, or choose an exact saved report ID.")
+    return await plan(crop, field, target_grade or "dreamcrown", language)
+
+
+async def plan(crop: str, report: FieldReport | SavedField, target_grade: CrownGrade, language: str) -> dict:
     """Check actual and possible layouts, then bring in the published crop-care reference."""
     guide = await farming.plan(crop, target_grade, report.farming_skill, report.watered_this_stage,
                                report.pests_present, language)

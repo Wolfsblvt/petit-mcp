@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-from petit_mcp import pages
+from petit_mcp import crop_breeding, pages
 from petit_mcp.cooking_progress import CookingReport
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.transfer import export_player, restore_player
@@ -27,6 +27,9 @@ REQUEST_ID = UUID("00000000-0000-4000-8000-000000000026")
 SNOWFALL_ID = UUID("00000000-0000-4000-8000-000000000027")
 UNDATED_SNOWFALL_ID = UUID("00000000-0000-4000-8000-000000000028")
 SNOWFALL_TIME = "2026-12-11T09:00:00.123456789+08:00"
+CROWN_ID = UUID("00000000-0000-4000-8000-000000000029")
+UNDATED_CROWN_ID = UUID("00000000-0000-4000-8000-000000000030")
+CROWN_TIME = "2026-03-08T06:00:05.123456789-04:00"
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 
@@ -95,6 +98,18 @@ def prepare(directory: Path) -> None:
     source_book.record_neighbor_report(Entry(**ROLE, report_id=UNDATED_SNOWFALL_ID, report=undated))
     source_book.record_neighbor_report(Entry(**{**ROLE, "uid": "124"}, report_id=SNOWFALL_ID, report=undated))
     export_player(directory / "python-state", directory / "python-v26.json")
+    bed = crop_breeding.SavedReport.model_validate(
+        {"report_id": CROWN_ID, "name": "Lower orchard", "crop": "Wheat", "target_grade": "dreamcrown",
+         "field": {"source": "screenshot", "observed_at": CROWN_TIME, "seeds_on_hand": 0,
+                   "dug_up_plants": {"strange": 1}, "harvested_produce": {"plump": 2},
+                   "tiles": [{"row": -1, "column": 0, "state": "empty"},
+                             {"row": -1, "column": 1, "state": "unknown"}]}})
+    unknown_bed = crop_breeding.SavedReport.model_validate(
+        {"report_id": UNDATED_CROWN_ID, "name": "River path", "crop": "Rice", "target_grade": "radiant_crown",
+         "field": {"source": "player_report", "tiles": [{"row": 0, "column": 0, "state": "empty"}]}})
+    source_book.save_crop_fields([bed.for_planet(PlanetRole(**ROLE)), unknown_bed.for_planet(PlanetRole(**ROLE)),
+                                  bed.for_planet(PlanetRole(uid="124", server="fixture"))])
+    export_player(directory / "python-state", directory / "python-v27.json")
 
 
 def verify(directory: Path) -> None:
@@ -140,6 +155,7 @@ def verify(directory: Path) -> None:
     verify_gift_days(directory)
     verify_neighbor_reports(directory)
     verify_snowfall_reports(directory)
+    verify_crop_fields(directory)
 
 
 def verify_gift_days(directory: Path) -> None:
@@ -148,12 +164,13 @@ def verify_gift_days(directory: Path) -> None:
     native = json.loads((directory / "native-v24.json").read_text(encoding="utf-8"))
     assert source["format"] == native["format"] == "petit-player-v24"
     assert [row["report_id"] for row in source["cooking_reports"]] == ["portable-cooking-fixture"]
-    assert native["cooking_reports"] == native["journal_taken_back"] == native["journal_pages"] == []
+    assert native["cooking_reports"] == source["cooking_reports"]
+    assert native["journal_taken_back"] == native["journal_pages"] == []
     restore_player(directory / "native-v24.json", directory / "native-v24-restored")
     export_player(directory / "native-v24-restored", directory / "roundtrip-v24.json")
     restored = json.loads((directory / "roundtrip-v24.json").read_text(encoding="utf-8"))
     assert restored["format"] == "petit-player-v24"
-    for field in ("neighbor_gift_days", "neighbor_visits"):
+    for field in ("neighbor_gift_days", "neighbor_visits", "cooking_reports"):
         expected = [row for row in source[field] if (row["uid"], row["server"]) == (ROLE["uid"], ROLE["server"])]
         assert restored[field] == expected, (field, restored[field], expected)
     assert all(row["item_id"] != GIFT_ITEM for row in restored["ingredient_counts"])
@@ -186,6 +203,18 @@ def verify_snowfall_reports(directory: Path) -> None:
     expected = [row for row in source["neighbor_reports"] if (row["uid"], row["server"]) == (ROLE["uid"], ROLE["server"])]
     assert restored["neighbor_reports"] == native["neighbor_reports"] == expected
     print("Python restored and re-exported the selected planet’s dated and undated Snowfall reports from native v26.")
+
+
+def verify_crop_fields(directory: Path) -> None:
+    source = json.loads((directory / "python-v27.json").read_text(encoding="utf-8"))
+    native = json.loads((directory / "native-v27.json").read_text(encoding="utf-8"))
+    assert source["format"] == native["format"] == "petit-player-v27"
+    restore_player(directory / "native-v27.json", directory / "native-v27-restored")
+    export_player(directory / "native-v27-restored", directory / "roundtrip-v27.json")
+    restored = json.loads((directory / "roundtrip-v27.json").read_text(encoding="utf-8"))
+    expected = [row for row in source["crop_field_reports"] if (row["uid"], row["server"]) == (ROLE["uid"], ROLE["server"])]
+    assert restored["crop_field_reports"] == native["crop_field_reports"] == expected
+    print("Python restored and re-exported the selected planet’s two Crown bed reports from native v27.")
 
 
 if __name__ == "__main__":
