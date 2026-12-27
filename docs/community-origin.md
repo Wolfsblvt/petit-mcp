@@ -24,6 +24,12 @@ Select the returned `scope` to list only that journal. To retrieve a particular 
 
 Provision the separate owner client and scope with the authorization server before enabling `PETIT_PRIVATE_JOURNAL_CLIENT_ID`. Without a configured recovery client the hosted card refuses withdrawal and the page remains recallable. This recovery scope is intentionally outside ordinary MCP discovery. The source supports the endpoint and authenticated fixtures exercise it; real owner-client registration, consent and recovery against a hosted deployment remain to be qualified.
 
+## Take me somewhere
+
+Ask “Take me somewhere” with a mood and how many minutes you have. The workspace gives a hint first and the outing on request, with the page or saved clue behind it. It reads only your own recallable pages for the chosen planet or the personal book, plus your open goals with a `hint` clue. Pages you kept private never shape a suggestion. Another player’s pages never appear, even for the same planet number. A read-only connection can ask for outings. Keeping a memory afterwards needs write access and saves the outing’s place with the page.
+
+Traveling invitations and **Pass the Bowl** recipes work the same as on the [private origin](private-origin.md#take-me-somewhere). Making or opening a card stores nothing in the workspace.
+
 ## Look up a web check-in reward
 
 Ask for this month’s HoYoLAB web rewards. In the card, choose **Find a reward** to see its first appearance. Enter the number you’ve claimed this month to find the next occurrence and how many more check-ins it takes. The workspace uses the public calendar. It can’t check your account or claim rewards. Edits inside the card stay there.
