@@ -78,6 +78,10 @@ With write access, ask “Remember that I gave Vale a cherry yesterday.” Confi
 
 Ask for a different gift and a surplus-first option. The planner can offer both when their recorded counts support it. Use `keep_in_bag` or `goal_ids` to protect supplies for other plans. In a round, choose a swap for one stop at a time so the other gifts stay packed. Workspace export and reviewed workspace clear include date-only gifts for the connected player.
 
+Ask “Who have I chatted with since reset?” With `plan_neighbor_chats`, supply the game server or a confirmed next reset for the selected planet. Date-only chats that cross reset need a recheck. Confirmed open requests appear in the Neighbor round. The assistant can use `record_neighbor_report` with a stable report ID, then `list_neighbor_reports` to retrieve the exact report before a correction. Recording, correcting and forgetting require the workspace write grant.
+
+Use `export_neighbor_reports` for a version 25 player backup of one planet’s chats and requests. Use `import_neighbor_reports` with the backup’s `neighbor_reports` array and the matching UID and server to add them to your connected workspace. Matching reports can be retried. A differing report with the same ID waits for a deliberate correction. Workspace export and reviewed clear also include these records.
+
 The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. Add `--forget` to the roster selector to clear both roster permissions locally. To erase the hosted names and levels and keep your other planet data, use `remove_shared_neighbor_roster`.
 
 ### Read your account from a native client

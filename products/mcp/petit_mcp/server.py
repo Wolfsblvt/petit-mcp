@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, launch_rewards, memos, museum, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, voyage, wallet
+from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, launch_rewards, memos, museum, neighbor_reports, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, voyage, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -49,6 +49,7 @@ instructions = (
     "For gifts the player reports having given, use record_neighbor_visit with the actual planet, Neighbor and gift. "
     "If they give only a day such as yesterday, resolve the local date and time zone and use gifted_on with time_zone. "
     "Clarify an unknown date, time zone or planet. Record only gifts the player says they gave. Use list_neighbor_visits to recall prior reports. "
+    "Use plan_neighbor_chats for conversations before reset. Recall confirmed requests with list_neighbor_reports and record only the player's confirmed game observations with record_neighbor_report. Public Memo clues cannot establish current progress. "
     "For today's gifts use plan_neighbor_gift_round for the roster or plan_neighbor_gift_from_journal for one Neighbor; "
     "consider the last reported gift, dated usable surplus, learned dishes, and competing goals or reserves. Confirm counts and eligibility; the game shows the task counter. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
@@ -712,6 +713,37 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 
 
 @mcp.tool(annotations=READ_LOCAL)
+def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
+                          report_id: UUID | None = None, name: Name | None = None) -> dict:
+    """Read confirmed Neighbor chats and requests on this planet. Read a report by ID before correcting it."""
+    return {"reports": neighbor_reports.choose(journal().list_neighbor_reports(uid, server), report_type, report_id, name)}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
+                           replacing: neighbor_reports.Report | None = None) -> dict:
+    """On request save a confirmed chat or open/completed request as seen in game. Reuse the ID for retries.
+    A correction needs the exact previous report as replacing. Keep the actual time or its known precision and source."""
+    return journal().record_neighbor_report(neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report), replacing)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report_type: neighbor_reports.ReportKind) -> dict:
+    """Forget the exact chat or request report on the chosen planet when asked."""
+    return journal().forget_neighbor_report(uid, server, report_type, str(report_id))
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def plan_neighbor_chats(uid: PlanetUid, server: Region, clock: before_reset.ClockReport | None = None,
+                        candidates: visits.Candidates | None = None) -> dict:
+    """Check confirmed chats since the selected game-server reset. Supply the game server or a known next reset.
+    Date-only reports that span the reset need confirmation. Visits and gifts have their own timelines."""
+    book = journal()
+    roster = book.observed_neighbors(uid, server) if candidates is None else {}
+    return neighbor_reports.chats_for_round(book.list_neighbor_reports(uid, server), roster, candidates, clock or before_reset.ClockReport())
+
+
+@mcp.tool(annotations=READ_LOCAL)
 def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                         since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                         keep_order: bool = False, lowest_favor_first: bool = False,
@@ -723,6 +755,7 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
     gifts = book.gifted_neighbors_since(uid, server, gifted_since) if gifted_since is not None else None
     route = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
                         keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+    route["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     return {**route, **_card_warnings(roster)}
 
 
@@ -745,6 +778,7 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     itinerary = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit, keep_order=keep_order,
                             lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
     itinerary.update(_card_warnings(roster))
+    itinerary["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
     itinerary["roster_status"] = roster.get("status")
     itinerary["unnamed_roster_rows"] = visits.roster_names(roster)[1] if roster.get("status") == "observed" else None
     if candidates is None and (roster.get("status") != "observed" or itinerary["unnamed_roster_rows"]):

@@ -23,7 +23,7 @@ from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_m
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_collection_entries, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
+                     list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
                      plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
@@ -765,6 +765,19 @@ def run_visit(args, parser):
         elif args.visit_action == "undo":
             result = validate_call(forget_neighbor_visit)(**role, name=args.name, visited_at=args.at)
             print("Removed the visit report." if result["removed"] else "No visit matched that name and timestamp.")
+        elif args.visit_action == "reports":
+            rows = validate_call(list_neighbor_reports)(**role, name=args.name, report_type=args.report_type)["reports"]
+            for entry in rows:
+                report = entry["report"]
+                if report["type"] == "chat":
+                    when = report.get("chatted_at") or f"{report['chatted_on']} ({report['time_zone']}, time unknown)"
+                    detail = f"Chat | {report['name']} | {when}"
+                else:
+                    detail = f"Request ({report['status']}) | {report['neighbor']} | {report['objective']}"
+                    detail += " | " + (report.get("observed_at") or "time unknown")
+                print(plain(detail) + f" | {report['source']} | {entry['report_id']}")
+            if not rows:
+                print("No matching chat or request reports.")
         else:
             reported = validate_call(record_neighbor_visit)(**role, name=args.name, visited_at=args.at or datetime.now().astimezone(),
                                                             gift=args.gift, note=args.note)
@@ -2484,6 +2497,12 @@ def session_round(args: argparse.Namespace, birthdays: dict | None, *, gifts: bo
     itinerary = plan_neighbor_round(**role, since=since, limit=100, lowest_favor_first=args.lowest_favor_first)
     for message in refresh_messages(itinerary):
         print(message)
+    for entry in itinerary.get("reported_open_requests", ()):
+        report = entry["report"]
+        context = (report.get("title") + ": ") if report.get("title") else ""
+        observed = observation_time(report["observed_at"]) if report.get("observed_at") else "time unknown"
+        print("   Reported open · " + plain(report["neighbor"]) + " · " + plain(context + report["objective"]) + " · " + observed
+              + " · " + report["source"].replace("_", " "))
     if itinerary["status"] == "no_named_candidates":
         print("No names to visit yet. Save a Planet Card with residents or record a visit by name.")
         return False
@@ -3117,6 +3136,9 @@ def main(argv=None):
     history = visit_actions.add_parser("list", help="Read the newest 20 matching reports")
     history.add_argument("name", nargs="?", help="Filter by Neighbor name")
     history.add_argument("--offset", type=int, default=0, help="Continue from the offset shown on the previous page")
+    reports = visit_actions.add_parser("reports", help="Read confirmed chats and requests on this planet")
+    reports.add_argument("name", nargs="?", help="Filter by Neighbor name")
+    reports.add_argument("--type", dest="report_type", choices=("chat", "request"))
     undo = visit_actions.add_parser("undo", help="Remove one visit report by its name and exact timestamp")
     undo.add_argument("name")
     undo.add_argument("at", type=datetime.fromisoformat)

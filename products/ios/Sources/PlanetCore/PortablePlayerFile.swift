@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–24)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–25)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -49,6 +49,8 @@ extension PlayGoalJournal {
         var visits = current.visits
         var gifts = current.giftReports
         var cooking = current.cookingReports
+        var chats = current.neighborChats
+        var goals = current.goals
         var added: [String] = []
         var skipped = packet.unmapped
         let selectedCounts = packet.rows("ingredient_counts").compactMap { try? PortablePlayerPacket.decode(PortableIngredient.self, $0) }
@@ -114,6 +116,48 @@ extension PlayGoalJournal {
             } else {
                 cooking.append(report)
                 added.append("Cooking · \(report.reportID) · \(report.observedAt)")
+            }
+        }
+        for (index, row) in packet.rows("neighbor_reports").enumerated() {
+            guard PortablePlayerPacket.keys(row, required: ["uid", "server", "report_id", "report"], optional: []),
+                  let entry = try? PortablePlayerPacket.decode(PortableNeighborReport.self, row),
+                  entry.uid == role.uid, entry.server == role.server,
+                  let payload = (row as? [String: Any])?["report"] else {
+                skipped.append("Neighbor report row \(index + 1): invalid data or another planet.")
+                continue
+            }
+            switch entry.type {
+            case "chat":
+                guard PortablePlayerPacket.keys(payload, required: ["type", "name", "source"],
+                                                optional: ["chatted_at", "chatted_on", "time_zone"]),
+                      let draft = try? PortablePlayerPacket.decode(PortableNeighborChat.self, payload),
+                      let report = draft.report(id: entry.id), report.valid else {
+                    skipped.append("Neighbor chat row \(index + 1): invalid source or time.")
+                    continue
+                }
+                if let old = chats.first(where: { $0.id == entry.id }) {
+                    if old != report { skipped.append("Neighbor chat · \(report.name): a different report is already saved.") }
+                } else {
+                    chats.append(report)
+                    added.append("Neighbor chat · \(report.summary)")
+                }
+            case "request":
+                guard PortablePlayerPacket.keys(payload, required: ["type", "neighbor", "objective", "kind", "status", "source"],
+                                                optional: ["title", "observed_at"]),
+                      let report = try? PortablePlayerPacket.decode(NeighborRequest.self, payload), report.valid else {
+                    skipped.append("Neighbor request row \(index + 1): invalid objective, status or source.")
+                    continue
+                }
+                if let old = goals.first(where: { $0.id == entry.id }) {
+                    if old.neighborRequest != report {
+                        skipped.append("Neighbor request · \(report.goalTitle): a different goal or report is already saved.")
+                    }
+                } else {
+                    goals.append(PlayGoal(request: report, id: entry.id))
+                    added.append("Neighbor request · \(report.goalTitle)")
+                }
+            default:
+                skipped.append("Neighbor report row \(index + 1): unknown report type.")
             }
         }
         // Local catalogue-backed packing names can distinguish a named gift without sending the player's bag to a provider.
@@ -236,12 +280,12 @@ extension PlayGoalJournal {
             }
         }
         merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits,
-                                  donations: donations, gifts: gifts, cooking: cooking)
+                                  donations: donations, gifts: gifts, cooking: cooking, chats: chats, goals: goals)
         let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt)
         return PortablePlayerPreview(plan: plan, added: added, skipped: skipped)
     }
 
-    /// The v21, v23 and v24 shapes are accepted by the Python restore command. This partial export
+    /// The versioned shapes are accepted by the Python restore command. This partial export
     /// leaves the original native plan, pictures and readings in their existing stores.
     public func exportPortablePlayer(in scope: PlayGoalScope, at date: Date = .now,
                                     dishGuide: DishGuide? = nil) throws -> PortablePlayerExport {
@@ -253,13 +297,6 @@ extension PlayGoalJournal {
                        "The desktop companion stores observation times to microsecond precision."]
         if !plan.snowfallReports.isEmpty {
             omitted.append("\(plan.snowfallReports.count) Snowfall reports stay in the native play plan. Use Export this plan to Files.")
-        }
-        if !plan.neighborChats.isEmpty {
-            omitted.append("\(plan.neighborChats.count) Neighbor chat reports stay in the native play plan. Use Export this plan to Files.")
-        }
-        let requests = plan.goals.filter { $0.neighborRequest != nil }.count
-        if requests > 0 {
-            omitted.append("\(requests) Neighbor request and Bond Memo reports stay in the native play plan. Use Export this plan to Files.")
         }
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
@@ -359,7 +396,29 @@ extension PlayGoalJournal {
             "observations": [], "markets": [:], "goals": [], "crop_watches": [], "ingredient_counts": ingredients,
             "collection_entries": collection, "play_preferences": [:], "home_price_history": [], "home_stock_history": [],
             "neighbor_visits": visits, "journal_pages": [], "saved_task_boards": [], "recipe_book_entries": book, "museum_donations": donations]
-        if !giftDays.isEmpty || !plan.cookingReports.isEmpty {
+        func neighborRow(_ id: UUID, _ report: [String: Any]) -> [String: Any] {
+            ["uid": role.uid, "server": role.server, "report_id": id.uuidString.lowercased(), "report": report]
+        }
+        let chatRows = plan.neighborChats.map { chat -> [String: Any] in
+            var report: [String: Any] = ["type": "chat", "name": chat.name, "source": chat.source.rawValue]
+            switch chat.timing {
+            case .instant(let instant): report["chatted_at"] = PlanetReading.exportTimestamp(instant)
+            case .day(let day, let zone):
+                report["chatted_on"] = day
+                report["time_zone"] = zone
+            }
+            return neighborRow(chat.id, report)
+        }
+        let requestRows = try plan.goals.compactMap { goal -> [String: Any]? in
+            guard let request = goal.neighborRequest else { return nil }
+            guard var report = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any] else {
+                throw PortablePlayerError.invalidFile
+            }
+            report["type"] = "request"
+            return neighborRow(goal.id, report)
+        }
+        let neighborRows = chatRows + requestRows
+        if !giftDays.isEmpty || !plan.cookingReports.isEmpty || !neighborRows.isEmpty {
             packet["format"] = giftDays.isEmpty ? "petit-player-v23" : "petit-player-v24"
             packet["journal_taken_back"] = [Any]()
             packet["cooking_reports"] = try plan.cookingReports.map { report -> [String: Any] in
@@ -374,6 +433,13 @@ extension PlayGoalJournal {
         if !giftDays.isEmpty {
             packet["neighbor_gift_days"] = giftDays
             included.append("\(giftDays.count) date-only gift reports")
+        }
+        if !neighborRows.isEmpty {
+            packet["format"] = "petit-player-v25"
+            packet["neighbor_gift_days"] = giftDays
+            packet["neighbor_reports"] = neighborRows
+            if !chatRows.isEmpty { included.append("\(chatRows.count) Neighbor chat reports") }
+            if !requestRows.isEmpty { included.append("\(requestRows.count) Neighbor request reports") }
         }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
@@ -423,6 +489,38 @@ private struct PortableDayGift: Decodable {
     }
 }
 
+private struct PortableNeighborReport: Decodable {
+    private struct Header: Decodable { let type: String }
+    let uid, server: String
+    let id: UUID
+    private let report: Header
+    var type: String { report.type }
+
+    enum CodingKeys: String, CodingKey {
+        case uid, server, report, id = "report_id"
+    }
+}
+
+private struct PortableNeighborChat: Decodable {
+    let name: String
+    let source: NeighborReportSource
+    let chattedAt, chattedOn, timeZone: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name, source, chattedAt = "chatted_at", chattedOn = "chatted_on", timeZone = "time_zone"
+    }
+
+    func report(id: UUID) -> NeighborChatReport? {
+        if let chattedAt, let instant = PlanetReading.instant(chattedAt), chattedOn == nil, timeZone == nil {
+            return NeighborChatReport(id: id, name: name, timing: .instant(instant), source: source)
+        }
+        if chattedAt == nil, let chattedOn, let timeZone {
+            return NeighborChatReport(id: id, name: name, timing: .day(date: chattedOn, timeZone: timeZone), source: source)
+        }
+        return nil
+    }
+}
+
 private struct PortablePlayerPacket {
     let object: [String: Any]
     let exportedAt: Date
@@ -431,7 +529,8 @@ private struct PortablePlayerPacket {
     init(_ data: Data) throws {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...24).first(where: { format == "petit-player-v\($0)" }) else {
+              let version = (1...25).first(where: { format == "petit-player-v\($0)" }),
+              version >= 25 || object["neighbor_reports"] == nil else {
             throw PortablePlayerError.invalidFile
         }
         guard let timestamp = object["exported_at"] as? String,
@@ -441,12 +540,13 @@ private struct PortablePlayerPacket {
         let arrays = [(1, "goals"), (1, "observations"), (2, "crop_watches"), (3, "ingredient_counts"),
                       (4, "home_price_history"), (5, "collection_entries"), (8, "home_stock_history"),
                       (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries"),
-                      (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"), (24, "neighbor_gift_days")]
+                      (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"),
+                      (24, "neighbor_gift_days"), (25, "neighbor_reports")]
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
         let mapped = ["recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits",
-                      "museum_donations", "cooking_reports", "neighbor_gift_days"]
+                      "museum_donations", "cooking_reports", "neighbor_gift_days", "neighbor_reports"]
         var unmapped: [String] = []
         for (key, value) in object.sorted(by: { $0.key < $1.key }) where key != "format" && key != "exported_at" {
             if mapped.contains(key), arrays.contains(where: { $0.1 == key && $0.0 <= version }) {

@@ -78,6 +78,11 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var giftVisit: SavedGiftVisit?
     /// What the player saw in game, independent of the local completion checkmark.
     public fileprivate(set) var neighborRequest: NeighborRequest?
+
+    init(request: NeighborRequest, id: UUID) {
+        self.init(id: id, title: request.goalTitle, completed: request.status == .completed)
+        neighborRequest = request
+    }
     /// Requirements copied deliberately from a journal screenshot, with optional player-confirmed identities.
     public var setup: SavedSetup?
     /// Keep the observation separate from the player's editable "where I left it" text.
@@ -455,13 +460,15 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
                                      ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
-                                     gifts: [ReportedGift], cooking: [CookingReport]) {
+                                     gifts: [ReportedGift], cooking: [CookingReport], chats: [NeighborChatReport], goals: [PlayGoal]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
         reportedVisits = visits
         reportedGifts = gifts.isEmpty ? nil : gifts
         savedCookingReports = cooking.isEmpty ? nil : cooking
+        reportedNeighborChats = chats.isEmpty ? nil : chats
+        self.goals = goals
         museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
     }
 

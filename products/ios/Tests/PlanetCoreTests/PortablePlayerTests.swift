@@ -3,6 +3,37 @@ import Foundation
 import XCTest
 
 final class PortablePlayerTests: XCTestCase {
+    func testPythonNativeNeighborReportRoundTrip() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
+            throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let source = directory.appendingPathComponent("python-v25.json")
+        let original = try Data(contentsOf: source)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let preview = try await journal.previewPortablePlayer(from: source, in: scope)
+        let plan = try await journal.restore(preview.plan)
+        let chat = try XCTUnwrap(plan.neighborChats.first)
+        XCTAssertEqual(plan.neighborChats.count, 1)
+        XCTAssertEqual(chat.id.uuidString, "00000000-0000-4000-8000-000000000025")
+        XCTAssertEqual(chat.timing, .day(date: "2026-03-08", timeZone: "America/New_York"))
+        XCTAssertEqual(chat.source, .screenshot)
+        let goal = try XCTUnwrap(plan.goals.first)
+        XCTAssertEqual(plan.goals.count, 1)
+        XCTAssertEqual(goal.id.uuidString, "00000000-0000-4000-8000-000000000026")
+        XCTAssertEqual(goal.neighborRequest?.objective, "Bring one brass bell")
+        let local = try await journal.change(.finish, title: goal.title, id: goal.id, in: scope)
+        XCTAssertTrue(local.completed)
+        let retried = try await journal.previewPortablePlayer(from: source, in: scope)
+        XCTAssertTrue(retried.added.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(retried.plan.incoming.goals.first).completed)
+        XCTAssertEqual(retried.plan.incoming.goals.first?.neighborRequest?.status, .open)
+        let exported = try await journal.exportPortablePlayer(in: scope)
+        try exported.data.write(to: directory.appendingPathComponent("native-v25.json"), options: .withoutOverwriting)
+        XCTAssertEqual(try Data(contentsOf: source), original)
+    }
+
     func testPythonNativePlayerRoundTrip() async throws {
         guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
             throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")

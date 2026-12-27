@@ -14,6 +14,22 @@ from .progress import count
 Candidates = Annotated[list[Name], Field(max_length=100)]
 
 
+def local_day_bounds(day: date, time_zone: str) -> tuple[datetime, datetime]:
+    """Return the earliest possible instant and exclusive end of a reported local day."""
+    try:
+        zone = ZoneInfo(time_zone)
+    except (ValueError, ZoneInfoNotFoundError) as error:
+        raise ValueError("Use an IANA time zone such as Europe/Berlin or UTC.") from error
+    try:
+        start = datetime.combine(day, time.min, zone).astimezone(UTC)
+        end = datetime.combine(day + timedelta(days=1), time.min, zone).astimezone(UTC)
+    except (ValueError, OverflowError) as error:
+        raise ValueError("Give a valid local date.") from error
+    if start >= end:
+        raise ValueError("The local date does not exist in this time zone.")
+    return start, end
+
+
 class DayGift(PlanetRole):
     """An actual gift whose local date is known but whose time is not."""
 
@@ -26,24 +42,13 @@ class DayGift(PlanetRole):
 
     @model_validator(mode="after")
     def valid_day(self):
-        start, end = self.bounds()
-        if start >= end:
-            raise ValueError("The local date does not exist in this time zone.")
+        start, _ = self.bounds()
         check_observation_time(start)
         return self
 
     def bounds(self) -> tuple[datetime, datetime]:
         """Return the earliest possible instant and the exclusive end of the reported day."""
-        try:
-            zone = ZoneInfo(self.time_zone)
-        except (ValueError, ZoneInfoNotFoundError) as error:
-            raise ValueError("Use an IANA time zone such as Europe/Berlin or UTC.") from error
-        try:
-            start = datetime.combine(self.gifted_on, time.min, zone).astimezone(UTC)
-            end = datetime.combine(self.gifted_on + timedelta(days=1), time.min, zone).astimezone(UTC)
-        except (ValueError, OverflowError) as error:
-            raise ValueError("Give a valid local gift date.") from error
-        return start, end
+        return local_day_bounds(self.gifted_on, self.time_zone)
 
     def evidence(self) -> dict:
         return {"gifted_on": self.gifted_on.isoformat(), "time_zone": self.time_zone, "precision": "day"}

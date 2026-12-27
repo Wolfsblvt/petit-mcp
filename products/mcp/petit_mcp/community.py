@@ -29,7 +29,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from . import before_reset, community_pages, cooking_progress, museum, pages, recipe_book
+from . import before_reset, community_pages, cooking_progress, museum, neighbor_reports, pages, recipe_book, transfer
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -261,6 +261,10 @@ class CommunityJournal:
                 name_key text NOT NULL, gifted_on date NOT NULL, time_zone text NOT NULL, name text NOT NULL,
                 gift text NOT NULL, source text NOT NULL, note text NOT NULL,
                 PRIMARY KEY (issuer,player,uid,server,name_key,gifted_on,time_zone))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_neighbor_reports (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                kind text NOT NULL, report_id text NOT NULL, payload text NOT NULL,
+                PRIMARY KEY (issuer,player,uid,server,kind,report_id))""")
 
     async def read_preferences(self, conn, player: str) -> dict:
         rows = await conn.execute("""SELECT name,value FROM petit_play_preferences
@@ -483,6 +487,42 @@ class CommunityJournal:
                 (*owner, *report.values()))
         return {"status": "recorded", **report.model_dump(mode="json"), "precision": "day"}
 
+    async def record_neighbor_reports(self, player: str, entries: list[neighbor_reports.Entry],
+                                      replacing: neighbor_reports.Report | None = None) -> list[dict]:
+        owner = (self.settings.issuer, player)
+        results = []
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, owner)
+            for entry in entries:
+                *key, payload = entry.values()
+                if replacing is None:
+                    result = await conn.execute("""INSERT INTO petit_neighbor_reports VALUES (%s,%s,%s,%s,%s,%s,%s)
+                        ON CONFLICT(issuer,player,uid,server,kind,report_id) DO UPDATE SET payload=excluded.payload
+                        WHERE petit_neighbor_reports.payload=excluded.payload""", (*owner, *key, payload))
+                else:
+                    result = await conn.execute("""UPDATE petit_neighbor_reports SET payload=%s WHERE issuer=%s AND player=%s
+                        AND uid=%s AND server=%s AND kind=%s AND report_id=%s AND payload IN (%s,%s)""",
+                        (payload, *owner, *key, entry.replacing(replacing), payload))
+                results.append({"status": "recorded" if result.rowcount else "report_changed",
+                                "type": entry.report.type, "report_id": str(entry.report_id)})
+        return results
+
+    async def list_neighbor_reports(self, player: str, uid: str, server: str) -> list[dict]:
+        async with self.connect() as conn:
+            rows = await conn.execute("""SELECT payload FROM petit_neighbor_reports
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY kind,report_id""",
+                (self.settings.issuer, player, uid, server))
+            return [json.loads(row["payload"]) for row in await rows.fetchall()]
+
+    async def forget_neighbor_report(self, player: str, uid: str, server: str,
+                                     kind: neighbor_reports.ReportKind, report_id: str) -> dict:
+        owner = (self.settings.issuer, player)
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, owner)
+            removed = await conn.execute("""DELETE FROM petit_neighbor_reports WHERE issuer=%s AND player=%s
+                AND uid=%s AND server=%s AND kind=%s AND report_id=%s""", (*owner, uid, server, kind, report_id))
+        return {"report_id": report_id, "removed": bool(removed.rowcount)}
+
     async def forget_day_gift(self, player: str, uid: str, server: str, name: str, gifted_on: date, time_zone: str) -> dict:
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
@@ -575,11 +615,12 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_museum_donations WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_gift_days WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_neighbor_reports WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 10)
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 11)
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -1139,6 +1180,10 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,name_key,gifted_on,time_zone""", owner)
             if days := self.day_gift_rows(await gift_days.fetchall()):
                 data["neighbor_gift_days"] = days
+            interactions = await conn.execute("""SELECT payload FROM petit_neighbor_reports
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,kind,report_id""", owner)
+            if rows := await interactions.fetchall():
+                data["neighbor_reports"] = [json.loads(row["payload"]) for row in rows]
             rosters = await conn.execute("""SELECT uid,server,observed_at,names,unnamed_rows,favor_levels FROM petit_neighbor_rosters
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             data["neighbor_rosters"] = await rosters.fetchall()
@@ -1182,6 +1227,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_museum_donations WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_gift_days WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_neighbor_reports WHERE issuer=%s AND player=%s", owner)
             # Clearing the reviewed workspace must not revive a withheld page on a delayed save.
             await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
                 SELECT issuer,player,scope,entry_id FROM petit_journal_pages
@@ -1256,6 +1302,8 @@ def application(settings: CommunitySettings, keys=None):
             "Use list_planets for shared Planet Cards and list_shared_shops, list_seed_boards or list_crop_boards for market labels. "
             "The player chooses each label. Ask which market belongs to a planet if you need that relationship.\n\n"
             "Use list_shared_neighbor_rosters and plan_neighbor_round to plan from names on a separately shared Planet Card. "
+            "Use plan_neighbor_chats with the player's game reset, and list_neighbor_reports for confirmed request or conversation history. "
+            "Use record_neighbor_report on request with the observed game status, source and known time. "
             "Use plan_neighbor_gift_round to pack gifts for that itinerary from the planet's recorded bag. "
             "For birthdays, use plan_resident_birthdays with the date shown in game. "
             "Explain when each reading was observed. Planet Cards give aggregate progress. Individual discoveries, "
@@ -1324,6 +1372,52 @@ def application(settings: CommunitySettings, keys=None):
         raise ValueError("Identify the report by its exact timestamp, or by its gift date and time zone.")
 
     @app.tool(annotations=READ_LOCAL)
+    async def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
+                                    report_id: UUID | None = None, name: Name | None = None) -> dict:
+        """Read this workspace's confirmed chats and requests for one planet. Read a report by ID before correcting it."""
+        rows = await journal.list_neighbor_reports(player_subject(), uid, server)
+        return {"reports": neighbor_reports.choose(rows, report_type, report_id, name)}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
+                                     replacing: neighbor_reports.Report | None = None) -> dict:
+        """On request save a confirmed chat or request. Use the same ID for retry and the exact previous report for correction."""
+        player = player_subject(write=True)
+        entry = neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report)
+        result, = await journal.record_neighbor_reports(player, [entry], replacing)
+        return {**entry.model_dump(mode="json", exclude_none=True), **result}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report_type: neighbor_reports.ReportKind) -> dict:
+        """Forget the exact report on this planet when the player asks."""
+        return await journal.forget_neighbor_report(player_subject(write=True), uid, server, report_type, str(report_id))
+
+    @app.tool(annotations=READ_LOCAL)
+    async def export_neighbor_reports(uid: PlanetUid, server: Region) -> dict:
+        """Return this planet's chat and request evidence as a portable player backup for private use."""
+        return transfer.neighbor_report_packet(await journal.list_neighbor_reports(player_subject(), uid, server))
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def import_neighbor_reports(uid: PlanetUid, server: Region, reports: list[neighbor_reports.Entry]) -> dict:
+        """On request import the neighbor_reports array from a portable backup for the selected planet.
+        Matching records can be retried. A differing report with the same ID needs an explicit correction."""
+        player = player_subject(write=True)
+        if any((row.uid, row.server) != (uid, server) for row in reports):
+            raise ValueError("Import only Neighbor reports for the planet you selected.")
+        if len({row.key() for row in reports}) != len(reports):
+            raise ValueError("The import contains repeated Neighbor report IDs.")
+        return {"reports": await journal.record_neighbor_reports(player, reports)}
+
+    @app.tool(annotations=READ_LOCAL)
+    async def plan_neighbor_chats(uid: PlanetUid, server: Region, clock: before_reset.ClockReport | None = None,
+                                  candidates: visits.Candidates | None = None) -> dict:
+        """Check confirmed chats since a known game reset. A date which spans the reset needs a recheck."""
+        player = player_subject()
+        roster = await journal.roster(player, uid, server) if candidates is None else {}
+        rows = await journal.list_neighbor_reports(player, uid, server)
+        return neighbor_reports.chats_for_round(rows, roster, candidates, clock or before_reset.ClockReport())
+
+    @app.tool(annotations=READ_LOCAL)
     async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                                   keep_order: bool = False, lowest_favor_first: bool = False,
@@ -1334,8 +1428,10 @@ def application(settings: CommunitySettings, keys=None):
         latest = await journal.latest_visits(player, uid, server)
         roster = await journal.roster(player, uid, server) if candidates is None or lowest_favor_first else {}
         gifts = await journal.gifted_neighbors_since(player, uid, server, gifted_since) if gifted_since is not None else None
-        return visits.plan(latest, roster, candidates, since, limit,
-                           keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+        route = visits.plan(latest, roster, candidates, since, limit,
+                            keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
+        route["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
+        return route
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,

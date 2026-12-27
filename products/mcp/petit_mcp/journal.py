@@ -15,7 +15,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import DayGift, GiftReports, Visit, compare_rosters, gifts_since, latest_gifts
-from . import cooking_progress, museum, recipe_book
+from . import cooking_progress, museum, neighbor_reports, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -105,6 +105,10 @@ class Journal:
                         uid TEXT NOT NULL, server TEXT NOT NULL, name_key TEXT NOT NULL, gifted_on TEXT NOT NULL,
                         time_zone TEXT NOT NULL, name TEXT NOT NULL, gift TEXT NOT NULL, source TEXT NOT NULL,
                         note TEXT NOT NULL, PRIMARY KEY(uid,server,name_key,gifted_on,time_zone)
+                    );
+                    CREATE TABLE IF NOT EXISTS neighbor_reports (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, kind TEXT NOT NULL,
+                        report_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(uid,server,kind,report_id)
                     );
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
@@ -585,6 +589,29 @@ class Journal:
                 report.values())
         return {"status": "recorded", **report.model_dump(mode="json"), "precision": "day"}
 
+    def record_neighbor_report(self, entry: neighbor_reports.Entry, replacing: neighbor_reports.Report | None = None) -> dict:
+        uid, server, kind, report_id, payload = entry.values()
+        with self.open() as db:
+            if replacing is None:
+                result = db.execute("""INSERT INTO neighbor_reports VALUES (?,?,?,?,?)
+                    ON CONFLICT(uid,server,kind,report_id) DO UPDATE SET payload=excluded.payload
+                    WHERE neighbor_reports.payload=excluded.payload""", entry.values())
+            else:
+                result = db.execute("""UPDATE neighbor_reports SET payload=? WHERE uid=? AND server=? AND kind=?
+                    AND report_id=? AND payload IN (?,?)""", (payload, uid, server, kind, report_id, entry.replacing(replacing), payload))
+        return {"status": "recorded" if result.rowcount else "report_changed", **entry.model_dump(mode="json", exclude_none=True)}
+
+    def list_neighbor_reports(self, uid: str, server: str) -> list[dict]:
+        with self.open() as db:
+            rows = db.execute("SELECT payload FROM neighbor_reports WHERE uid=? AND server=? ORDER BY kind,report_id", (uid, server))
+            return [json.loads(row[0]) for row in rows]
+
+    def forget_neighbor_report(self, uid: str, server: str, kind: neighbor_reports.ReportKind, report_id: str) -> dict:
+        with self.open() as db:
+            removed = db.execute("DELETE FROM neighbor_reports WHERE uid=? AND server=? AND kind=? AND report_id=?",
+                                 (uid, server, kind, report_id)).rowcount
+        return {"report_id": report_id, "removed": bool(removed)}
+
     def forget_day_gift(self, uid, server, name, gifted_on, time_zone) -> dict:
         with self.open() as db:
             deleted = db.execute("""DELETE FROM neighbor_gift_days
@@ -668,6 +695,7 @@ class Journal:
                 UNION SELECT uid,server FROM neighbor_gift_days
                 UNION SELECT uid,server FROM recipe_book_entries
                 UNION SELECT uid,server FROM cooking_reports
+                UNION SELECT uid,server FROM neighbor_reports
                 UNION SELECT uid,server FROM museum_donations
                 UNION SELECT uid,server FROM ingredient_counts
                 UNION SELECT json_extract(setup,'$.planet.uid'),json_extract(setup,'$.planet.server') FROM goal_setups

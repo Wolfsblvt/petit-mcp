@@ -24,6 +24,7 @@ from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
+from petit_mcp.transfer import restore_player
 from petit_mcp.visits import GiftReports
 from test_share import FixtureVault
 from test_neighbors import CookingCatalogue
@@ -73,6 +74,63 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_neighbor_report_transfer_is_role_and_workspace_bound(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, "planet.read planet.write")
+        reader = self.token(player, "planet.read")
+        other = self.token(str(uuid4()), "planet.read planet.write")
+        role = {"uid": "42", "server": "garden"}
+        request = {"type": "request", "neighbor": "Rowan", "kind": "bond_memo", "status": "open",
+                   "title": "Pier bell", "objective": "Bring two orchard pears", "source": "screenshot"}
+        entry = {**role, "report_id": str(uuid4()), "report": request}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            self.assertTrue((await self.call(reader, "record_neighbor_report", entry))["isError"])
+            self.assertTrue((await self.call(writer, "import_neighbor_reports", {**role, "reports": [{**entry, "uid": "43"}]}))["isError"])
+            saved = await answer(writer, "import_neighbor_reports", {**role, "reports": [entry]})
+            self.assertEqual(saved["reports"][0]["status"], "recorded")
+            await answer(other, "record_neighbor_report", {**entry, "report": {**request, "objective": "Other player's pears"}})
+            listed = await answer(reader, "list_neighbor_reports", role)
+            self.assertEqual(listed["reports"], [entry])
+            self.assertEqual((await answer(reader, "list_neighbor_reports", {**role, "uid": "43"}))["reports"], [])
+            planned = await answer(reader, "plan_neighbor_round", {**role, "candidates": ["Rowan"]})
+            self.assertEqual(planned["reported_open_requests"], [entry])
+            exported = await answer(reader, "export_neighbor_reports", role)
+            self.assertEqual((exported["format"], exported["neighbor_reports"]), ("petit-player-v25", [entry]))
+            with TemporaryDirectory() as temp:
+                path = Path(temp) / "workspace-neighbors.json"
+                path.write_text(json.dumps(exported), encoding="utf-8")
+                target = Path(temp) / "desktop"
+                self.assertEqual(restore_player(path, target)["neighbor_reports"], 1)
+                self.assertEqual(Journal(target / "companion.sqlite3").list_neighbor_reports(**role), [entry])
+            workspace = await answer(reader, "get_workspace", {"include_data_summary": True})
+            self.assertEqual(workspace["counts"]["neighbor_reports"], 1)
+            done = {**request, "status": "completed"}
+            await answer(writer, "record_neighbor_report", {**entry, "report": done, "replacing": request})
+            stale = await answer(writer, "clear_workspace_data", {"expected_workspace": workspace["workspace_id"],
+                                                                 "reviewed_revision": workspace["revision"]})
+            self.assertEqual(stale["status"], "workspace_changed")
+            reviewed = await answer(reader, "get_workspace", {"include_data_summary": True})
+            await answer(writer, "clear_workspace_data", {"expected_workspace": reviewed["workspace_id"],
+                                                          "reviewed_revision": reviewed["revision"]})
+            self.assertEqual((await answer(reader, "list_neighbor_reports", role))["reports"], [])
+            self.assertEqual((await answer(other, "list_neighbor_reports", role))["reports"][0]["report"]["objective"], "Other player's pears")
+            now = datetime.now(UTC)
+            chat = {"type": "chat", "name": "Rowan", "source": "screenshot",
+                    "chatted_at": (now - timedelta(minutes=5)).isoformat()}
+            await answer(writer, "record_neighbor_report", {**role, "report_id": str(uuid4()), "report": chat})
+            chat_plan = await answer(reader, "plan_neighbor_chats", {**role, "candidates": ["Rowan"],
+                "clock": {"next_reset_at": (now + timedelta(hours=2)).isoformat()}})
+            self.assertEqual(chat_plan["stops"][0]["status"], "reported_since_reset")
+            self.assertEqual(chat_plan["stops"][0]["last_report"]["report"], chat)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_withheld_retry_overlaps_reviewed_workspace_clear(self):

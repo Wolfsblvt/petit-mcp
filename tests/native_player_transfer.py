@@ -11,6 +11,7 @@ from petit_mcp.cooking_progress import CookingReport
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.transfer import export_player, restore_player
 from petit_mcp.journal import Journal
+from petit_mcp.neighbor_reports import Chat, Entry, Request
 from petit_mcp.visits import DayGift, GiftReports
 
 
@@ -21,6 +22,8 @@ GIFT_COUNT = "2026-03-08T06:00:00+00:00"
 GIFT_ITEM = "forage.77"
 SHARED_ID = UUID("00000000-0000-4000-8000-000000000022")
 KEPT_ID = UUID("00000000-0000-4000-8000-000000000023")
+CHAT_ID = UUID("00000000-0000-4000-8000-000000000025")
+REQUEST_ID = UUID("00000000-0000-4000-8000-000000000026")
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 
@@ -73,6 +76,14 @@ def prepare(directory: Path) -> None:
     source_book.record_cooking_report(CookingReport(**ROLE, report_id="portable-cooking-fixture",
                                                      chef_level=6, observed_at=datetime.fromisoformat(GIFT_COUNT)))
     export_player(directory / "python-state", directory / "python-v24.json")
+    source_book.record_neighbor_report(Entry(**ROLE, report_id=CHAT_ID,
+        report=Chat(type="chat", name="Cove", chatted_on=GIFT_DAY, time_zone="America/New_York", source="screenshot")))
+    source_book.record_neighbor_report(Entry(**ROLE, report_id=REQUEST_ID,
+        report=Request(type="request", neighbor="Cove", title="Orchard Pier", objective="Bring one brass bell",
+                       kind="bond_memo", status="open", source="player_report", observed_at=STAMP)))
+    source_book.record_neighbor_report(Entry(**{**ROLE, "uid": "124"}, report_id=CHAT_ID,
+        report=Chat(type="chat", name="Other Cove", chatted_at=STAMP, source="player_report")))
+    export_player(directory / "python-state", directory / "python-v25.json")
 
 
 def verify(directory: Path) -> None:
@@ -116,6 +127,7 @@ def verify(directory: Path) -> None:
     print("Python restored and re-exported the native selected-planet records without changing their shared fields.")
 
     verify_gift_days(directory)
+    verify_neighbor_reports(directory)
 
 
 def verify_gift_days(directory: Path) -> None:
@@ -137,6 +149,19 @@ def verify_gift_days(directory: Path) -> None:
     report = journal.gift_reports(**ROLE).after_count(GIFT_ITEM, None, GIFT_COUNT)
     assert report == {"gifted_on": GIFT_DAY, "time_zone": "America/New_York", "precision": "day", "order_uncertain": True}
     print("Python restored the native date-only gift with the original date, timezone and provenance.")
+
+
+def verify_neighbor_reports(directory: Path) -> None:
+    source = json.loads((directory / "python-v25.json").read_text(encoding="utf-8"))
+    native = json.loads((directory / "native-v25.json").read_text(encoding="utf-8"))
+    assert source["format"] == native["format"] == "petit-player-v25"
+    restore_player(directory / "native-v25.json", directory / "native-v25-restored")
+    export_player(directory / "native-v25-restored", directory / "roundtrip-v25.json")
+    restored = json.loads((directory / "roundtrip-v25.json").read_text(encoding="utf-8"))
+    expected = [row for row in source["neighbor_reports"] if (row["uid"], row["server"]) == (ROLE["uid"], ROLE["server"])]
+    assert restored["neighbor_reports"] == native["neighbor_reports"] == expected
+    assert not restored["goals"]
+    print("Python restored and re-exported the selected planet’s chat and request evidence from the native v25 packet.")
 
 
 if __name__ == "__main__":
