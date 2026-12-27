@@ -66,6 +66,8 @@ Choose **Add cooking goal** to keep those instructions on the phone. Open the go
 
 For furniture and other crafting recipes, **Crafting materials** shows the quantity of each fixed material. Choose **Add crafting goal** in a planet’s guide to save the list and compare multiple crafts with its recorded bag offline. The phone looks up material names by their public catalogue IDs. When no name is available it keeps the ID so you can still record the matching stack.
 
+For a piece of furniture, ask “How do I get a Sample Bench?” Sprout uses `plan_furniture` with the exact catalogue name or furniture ID. It shows the catalogue’s clues, the recipes that make the piece with their yield per craft, the materials when one recipe fits, and Giftarium or Glenn’s Goods prices when the catalogue names those sources. A name with several matches asks you to choose, and a name with no exact match stays unmatched. The catalogue clues describe where the piece can come from, not what you own.
+
 ## Find and count ingredients
 
 When a cooking goal fits this visit, **First move**, the planet journal and local chat tell you which ingredient slot to check for one craft. If the recorded quantities cover it, the recommendation gives the oldest count used and the listed cooking station when known. Open **Check ingredients for…** from the planet or first-move screen to correct a count and see the updated advice.
@@ -103,6 +105,8 @@ If you’re short, look for **Try 1 for Cook Fruit Tart** or a similar suggestio
 Choose **Try two recipes together** in the sample guide and count ten Wheat. Add one batch of Sample Wheat Crackers to the loaf. Together they use seven Wheat, leaving three worth 63 Dough at the sample reading time. In local chat, ask “Can I make the loaf and crackers together and sell what’s left?” The tool `lookup_cooking_recipe` takes an additional `also_make` list of saved goal IDs and craft counts for the same planet.
 
 Tap **Use largest counted batch (2)** to plan two loaves from those same ten wheat. Pricing the remaining two wheat now gives 42 Dough. The calculation works offline for saved cooking and crafting goals, shares stacks across eligible slots, and keeps your original count. You can also ask on-device chat how many crafts the saved bag covers.
+
+On a planet, Sprout can also check a crafting list without saving anything. Ask “Can one bag cover two benches and a stool?” The local `plan_crafting_session` tool takes public recipe slugs with craft counts, open saved goals, or both. Each saved goal counts as one craft. If the recorded counts fall short, Sprout suggests one recipe to make fewer of while keeping the others. Your goals and counts stay unchanged.
 
 [Compare the surplus at home and at other planets](crops-and-bids.md#price-the-surplus-in-your-bag).
 
