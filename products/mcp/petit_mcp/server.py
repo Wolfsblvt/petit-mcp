@@ -1950,7 +1950,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
         roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
         lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
-        history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None)
+        history=book.latest_neighbor_gifts(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
+        recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None)
     if neighbor_round is not None:
         neighbor_round.update(timing)
     shopping = None

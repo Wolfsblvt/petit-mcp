@@ -1412,9 +1412,12 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await page.wait_for_function("requests.length === 5")
                     wheat = {"id": "crop.1", "name": "Wheat", "reaction": "loved", "counted_quantity": 1,
                              "counted_at": "2026-03-01T07:42:00Z"}
-                    stops = [{"name": "Vale", "gift": wheat}, {"name": "Rue", "gift_status": "unmatched_name"}]
+                    cooked = {"name": "Garden Soup", "reaction": "loved", "station": "Cooking Pot",
+                              "ingredients_used": {"crop.1": 2}, "counts_used": [{"item_id": "crop.1", "name": "Wheat"}]}
+                    stops = [{"name": "Vale", "gift": wheat}, {"name": "Rue", "cooking_gift": cooked}]
                     await deliver(id=await page.evaluate("requests[4].id"), result={"structuredContent": {
-                        "gift_status": "planned", "suggestions": stops}})
+                        "gift_status": "planned", "suggestions": [{"name": "Vale"}, stops[1]]}})
+                    await panel.get_by_text("Cook one Garden Soup (loved). Set aside 2 × Wheat.", exact=False).wait_for()
                     await pack.click()
                     await page.wait_for_function("requests.length === 6")
                     assert await page.evaluate("requests[5].params.arguments") == {**selection, "pack_round_gifts": True}
@@ -1422,7 +1425,9 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "matching_planets": planets[:1], "recommendations": [{"action": "Keep the wheat."}],
                         "neighbor_round": {"since": since, "birthdays": ["Vale"], "remaining": ["Vale", "Rue"],
                                            "reported": ["June"], "candidate_source": "a sample roster", "gift_stops": stops},
-                        "recorded_harvest": {"role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}]},
+                        "recorded_harvest": {"role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}],
+                            "keep_breakdown": {"crop.1": {"keep_quantity": 3, "unallocated": 2, "recipes": [], "gift_quantity": 3,
+                                "summary": "1 for Vale · 2 to cook Garden Soup for Rue"}}},
                         "birthday_plan": {"starting": "2026-03-01", "suggestions": [stops[0]]}}
                     stale = {**packed_plan, "neighbor_round": {**packed_plan["neighbor_round"], "gift_stops": stops[::-1]}}
                     await deliver(id=await page.evaluate("requests[5].id"), result={"structuredContent": stale})
@@ -1435,14 +1440,19 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert await page.evaluate("requests[7].params.structuredContent") == {
                         "selected_planet": planets[0], "birthdays_on": "2026-03-01", "visits_since": since,
                         "pack_round_gifts": True}
-                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
-                    assert "Wheat · 1 for this round" in await frame.locator("#bag").text_content()
+                    await panel.get_by_text("Gifts planned for 2 of 2 stops", exact=False).wait_for()
+                    assert "Wheat · 3 for this round" in await frame.locator("#bag").text_content()
+                    await frame.get_by_text("What to keep before selling").click()
+                    assert await frame.get_by_text("1 for Vale · 2 to cook Garden Soup for Rue", exact=True).is_visible()
+                    if recipe_preview:
+                        await panel.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-cooked-gifts.png"))
+                        await frame.locator("#bag").screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-cooked-reserve.png"))
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await panel.get_by_role("button", name="Stop packing round gifts").click()
                     await page.wait_for_function("requests.length === 9")
                     assert await page.evaluate("requests[8].params.arguments") == {**selection, "pack_round_gifts": False}
                     await deliver(id=await page.evaluate("requests[8].id"), error={"code": -32603, "message": "offline"})
-                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
+                    await panel.get_by_text("Gifts planned for 2 of 2 stops", exact=False).wait_for()
                     gift_check = panel.get_by_role("button", name="Check gifts still needed")
                     await gift_check.click()
                     await page.wait_for_function("requests.length === 10")
@@ -1459,7 +1469,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await panel.get_by_role("heading", name="2 to check or visit").wait_for()
                     await panel.get_by_text("Gift reported on 2026-03-01 (UTC). Check whether it counts for this round.").wait_for()
                     await panel.get_by_text("Gifts recorded · Vale", exact=True).wait_for()
-                    assert "Wheat · 1 for this round" in await frame.locator("#bag").text_content()
+                    assert "Wheat · 3 for this round" in await frame.locator("#bag").text_content()
                     await gift_check.click()
                     await page.wait_for_function("requests.length === 11")
                     await deliver(id=await page.evaluate("requests[10].id"), result={"structuredContent": {
@@ -1472,7 +1482,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert daily_pack["params"]["arguments"] == {
                         **selection, "visits_since": None, "gifted_since": since, "pack_round_gifts": True,
                     }
-                    daily_packed_plan = {**packed_plan, "neighbor_round": {
+                    daily_packed_plan = {**packed_plan, "recorded_harvest": {
+                        "role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}]}, "neighbor_round": {
                         "since": None, "gifted_since": since, "birthdays": [], "remaining": ["Rue", "June"],
                         "reported": ["Vale"], "candidate_source": "a sample roster", "gift_stops": day["suggestions"],
                     }, "birthday_plan": {"starting": "2026-03-01", "suggestions": []}}

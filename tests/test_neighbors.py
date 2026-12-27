@@ -68,6 +68,40 @@ class CookingCatalogue:
         return first, second
 
 
+class CookedGiftBudgetCatalogue:
+    """One stack to share between a ready gift, a cooked gift, a recipe and a sale."""
+
+    role = {"uid": "42", "server": "garden"}
+    stamp = "2026-03-01T10:00:00Z"
+    stalk = {"id": "crop.8", "name": "Wheat", "kind": "crop"}
+    soup = {"id": "recipe.1", "name": "Garden Soup", "slug": "garden-soup", "kind": "recipe"}
+    pie = {"id": "recipe.2", "name": "Orchard Pie", "slug": "orchard-pie", "kind": "recipe"}
+    names = ["Aster", "Brook", "Cove"]
+    facts = {"crops": [{"id": 8, "name": "Wheat", "unit_price": 5}], "crop_refresh_end_unix": 4102444800}
+
+    async def fetch(self, path, **params):
+        residents = [{"id": f"neighbor.{index}", "kind": "neighbor", "slug": name.lower(), "name": name,
+                      "lovedGifts": [{"id": gift["id"]}]}
+                     for index, (name, gift) in enumerate(zip(self.names, (self.stalk, self.soup, self.pie)), 1)]
+        if path == "/neighbor":
+            data = residents
+        elif path == "/entities":
+            data = [item for item in (self.stalk, self.soup, self.pie) if item["id"] in params["ids"].split(",")]
+        elif path == "/datasets/crop-grades":
+            data = {"sections": [{"rows": [{"item": [{"ref": "crop.8", "name": "Wheat"}], "grade": "Regular"}]}]}
+        elif path in ("/recipe/garden-soup", "/recipe/bread"):
+            dish = self.soup if path.endswith("garden-soup") else {"id": "recipe.3", "name": "Bread", "kind": "recipe"}
+            data = {**dish, "dish": {"cookware": "Oven", "slots": [{"label": "Wheat", "qty": 2,
+                "options": [{"fits": [self.stalk]}]}]}}
+        else:
+            raise AssertionError(path)
+        return {"status": "ok", "source": "fixture", "data": data}
+
+    @property
+    def learned(self):
+        return {**self.role, "recipe_id": "recipe.1", "name": "Garden Soup", "mark": "learned", "observed_at": self.stamp}
+
+
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
     async def test_category_cooking_keeps_conflicts_and_unknown_reactions(self):
         rows = [{"kind": "recipe", "id": f"recipe.{i}", "extra": [
@@ -490,6 +524,47 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(server.plan_neighbor_round(**role)["suggestions"][0]["favor_level"], 3)
             self.assertEqual(book.changes(**role, neighbor_roster=True)["favor_level_changes"],
                              [{"name": "Vale", "before": 2, "after": 3}])
+
+    async def test_play_plan_keeps_cooked_gift_ingredients_out_of_the_sale(self):
+        fixture = CookedGiftBudgetCatalogue()
+        shop = {"status": "ok", "observed_at": fixture.stamp, "crop_period_expired": False, "facts": fixture.facts}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch), \
+                patch.object(server, "get_market_observation", return_value=shop):
+            book = server.journal()
+            book.remember({"role": fixture.role, "observed_at": fixture.stamp, "source": "fixture",
+                           "facts": {"neighbors": {"entries": [{"name": name} for name in fixture.names]}}})
+            await server.mcp.call_tool("record_recipe_book", {"entries": [fixture.learned]})
+            await server.mcp.call_tool("record_bag_counts", {**fixture.role, "counts": {"crop.8": 7}, "observed_at": fixture.stamp})
+            cutoff = {**fixture.role, "gifted_since": fixture.stamp}
+            _, standalone = await server.mcp.call_tool("plan_neighbor_gift_round", cutoff)
+            _, visit = await server.mcp.call_tool("what_should_i_do_next", {
+                **cutoff, "pack_round_gifts": True, "home_only": True, "crafts_before_sale": {"bread": 1}})
+            self.assertEqual(book.ingredient_counts(**fixture.role)[0]["quantity"], 7)
+            await server.mcp.call_tool("record_bag_counts", {**fixture.role, "counts": {"crop.8": 4},
+                                                              "observed_at": "2026-03-01T10:00:01Z"})
+            _, short = await server.mcp.call_tool("what_should_i_do_next", {
+                **cutoff, "pack_round_gifts": True, "home_only": True, "crafts_before_sale": {"bread": 1}})
+
+        self.assertEqual(standalone["cooking_ingredients_reserved"], {"crop.8": 2})
+        sale = visit["recorded_harvest"]
+        self.assertEqual(sale["stacks"][0]["available_to_sell"], 2)
+        self.assertEqual(sale["sale"]["home"]["total_proceeds"], 10)
+        self.assertEqual(sale["recipe_reserve"]["quantities"], {"crop.8": 2})
+        round_plan = visit["neighbor_round"]
+        self.assertEqual(round_plan["cooking_ingredients_reserved"], {"crop.8": 2})
+        aster, brook, cove = round_plan["gift_stops"]
+        self.assertEqual(aster["gift"]["id"], "crop.8")
+        self.assertEqual(brook["cooking_gift"]["id"], "recipe.1")
+        self.assertNotIn("cooking_gift", cove)
+        self.assertEqual(sale["keep_breakdown"]["crop.8"]["gift_quantity"], 3)
+        self.assertIn("Garden Soup for Brook", sale["keep_breakdown"]["crop.8"]["summary"])
+        shortage = short["recorded_harvest"]
+        self.assertEqual(shortage["status"], "check_recipe_before_sale")
+        self.assertEqual(shortage["keep_breakdown"]["crop.8"]["keep_quantity"], 3)
+        ingredient = shortage["crafting_plan"]["recipes"][0]["requirements"][0]
+        self.assertEqual(ingredient["stock"]["unfilled"], 1)
+        self.assertNotIn("sale", shortage)
 
     async def test_reserve_the_whole_round_before_cooking_and_selling(self):
         day = date(2026, 3, 1)

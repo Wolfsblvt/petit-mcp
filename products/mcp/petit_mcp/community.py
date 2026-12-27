@@ -2709,7 +2709,7 @@ def application(settings: CommunitySettings, keys=None):
         gift_times = {}
         if records and (pricing_bag or birthdays_on is not None):
             gift_times = await journal.gift_reports(player, roles[0]["uid"], roles[0]["server"])
-        roster, latest, gift_reports, gift_history = {}, [], None, None
+        roster, latest, gift_reports, gift_history, recipe_states = {}, [], None, None, None
         if len(roles) == 1:
             role = roles[0]
             roster = await journal.roster(player, role["uid"], role["server"])
@@ -2718,9 +2718,12 @@ def application(settings: CommunitySettings, keys=None):
                 gift_reports = await journal.gifted_neighbors_since(player, role["uid"], role["server"], gifted_since)
             if pack_round_gifts or birthdays_on is not None:
                 gift_history = await journal.latest_neighbor_gifts(player, role["uid"], role["server"])
+            if pack_round_gifts:
+                recipe_states = await journal.recipe_planning_evidence(player, role["uid"], role["server"])
         birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
             roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
-            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports, history=gift_history)
+            lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
+            history=gift_history, recipe_states=recipe_states)
         if neighbor_round is not None:
             neighbor_round.update(timing)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []

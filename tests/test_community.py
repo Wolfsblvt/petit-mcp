@@ -30,7 +30,7 @@ from petit_mcp.visits import GiftReports
 from test_before_reset import public_reference as reset_reference
 from test_crop_breeding import reference as farming_reference
 from test_share import FixtureVault
-from test_neighbors import CookingCatalogue
+from test_neighbors import CookedGiftBudgetCatalogue, CookingCatalogue
 
 
 class WatchEvidence(unittest.TestCase):
@@ -1689,6 +1689,51 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(timed["gift_reset"]["game_server"], "europe")
         self.assertEqual(visit["neighbor_round"]["gift_reset"], timed["gift_reset"])
         self.assertEqual(visit["neighbor_round"]["reported"], [names[-1]])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_cooked_gift_ingredients_are_reserved_in_the_hosted_visit(self):
+        await CommunityJournal(self.settings).prepare()
+        fixture = CookedGiftBudgetCatalogue()
+        authenticated = self.token(str(uuid4()), f"{READ} {WRITE}")
+        role = fixture.role
+
+        async def answer(session, name, args=None):
+            result = await session.call_tool(name, args or {})
+            self.assertFalse(result.isError, result.content)
+            return result.structuredContent or json.loads(result.content[0].text)
+
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + authenticated
+            async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    workspace = (await answer(session, "get_workspace"))["workspace_id"]
+                    await answer(session, "share_neighbor_roster", {"expected_workspace": workspace, "roster": {
+                        "role": role, "observed_at": fixture.stamp, "names": fixture.names}})
+                    await answer(session, "share_home_shop", {"expected_workspace": workspace, "shop": {"label": "orchard",
+                        "kind": "shop", "source": "Starmigo", "observed_at": fixture.stamp, "facts": fixture.facts}})
+                    await answer(session, "record_recipe_book", {"entries": [fixture.learned]})
+                    await answer(session, "record_bag_counts", {**role, "counts": {"crop.8": 7}, "observed_at": fixture.stamp})
+                    options = {**role, "shop_label": "orchard", "home_only": True, "pack_round_gifts": True,
+                               "gifted_since": fixture.stamp, "crafts_before_sale": {"bread": 1}}
+                    with patch("petit_mcp.catalogue.fetch", side_effect=fixture.fetch):
+                        plan = await answer(session, "what_should_i_do_next", options)
+                        native = await self.http.post("/mcp/v1/play-plan", json=options)
+                        self.assertEqual(native.status_code, 200, native.text)
+                        self.assertEqual(native.json()["neighbor_round"], plan["neighbor_round"])
+                        self.assertEqual(native.json()["recorded_harvest"], plan["recorded_harvest"])
+                        await answer(session, "record_neighbor_visit", {**role, "name": "Guest", "gift": "Wheat",
+                            "visited_at": "2026-03-01T10:01:00Z"})
+                        stale = await answer(session, "what_should_i_do_next", options)
+
+        round_plan = plan["neighbor_round"]
+        sale = plan["recorded_harvest"]
+        self.assertEqual(round_plan["cooking_ingredients_reserved"], {"crop.8": 2})
+        self.assertEqual(round_plan["gift_stops"][1]["cooking_gift"]["id"], "recipe.1")
+        self.assertEqual(sale["sale"]["home"]["total_proceeds"], 10)
+        self.assertEqual(sale["keep_breakdown"]["crop.8"]["gift_recipients"], ["Aster", "Brook"])
+        self.assertNotIn("cooking_gift", stale["neighbor_round"]["gift_stops"][1])
+        self.assertNotIn("cooking_ingredients_reserved", stale["neighbor_round"])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_date_only_gifts_follow_the_player_plan_and_workspace_lifecycle(self):

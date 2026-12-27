@@ -38,7 +38,7 @@ Ask “Compare these possible gifts for Heyu” and name the items. The assistan
 
 Ask “I have Gifts for Neighbors open in Footprints. Check who I’ve already gifted since this morning and what I can pack for the others.” Give the planet and the start time with its time zone. The assistant counts gifts recorded at or after that start. If you say “I gave Heyu a cherry yesterday,” it can save the local date and time zone with the gift. When that date overlaps the start of the round, check the gift in game before packing for that Neighbor. For **Neighborly Chat**, ask for a visit round and confirm chat progress on the board.
 
-When your play plan offers **Plan gift round**, choose your game server or enter the next reset shown in game. The card shows the start it used. Choose **Check gifts for this round** to compare the remaining stops with your recorded bag. If a screenshot shows the task title but its completion mark is unclear, the play plan points you back to that counter for confirmation.
+When your play plan offers **Plan gift round**, choose your game server or enter the next reset shown in game. The card shows the start it used. Choose **Check gifts for this round** to compare the remaining stops with your recorded bag. **Pack gifts and price surplus** holds both ready gifts and the ingredients for planned cooked gifts before pricing the rest. If a screenshot shows the task title but its completion mark is unclear, the play plan points you back to that counter for confirmation.
 
 To keep the round useful in the next conversation, ask the assistant to record whom you visited, when, and what you gave. Confirm the task and reward in the game. Web check-in is a separate activity on [HoYoLAB](#find-a-web-reward).
 
