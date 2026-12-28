@@ -143,7 +143,6 @@ struct MoveInCheck: View {
     @State private var date = Date.now
     @State private var message: String?
     @State private var busy = false
-    @State private var revision = 0
     @FocusState private var counting: Bool
 
     private var choice: MoveIn.Candidate? {
@@ -163,7 +162,8 @@ struct MoveInCheck: View {
     }
 
     var body: some View {
-        Text(MoveIn.warning).task(id: [String(revision), gameNames.code]) { await reload() }
+        // A list drops this row once it scrolls away, so saving reads the plan again by itself.
+        Text(MoveIn.warning).task(id: gameNames.code) { await reload() }
         if let comparison {
             Text(readable(comparison.roster))
             Text(readable(comparison.galaxy))
@@ -193,7 +193,7 @@ struct MoveInCheck: View {
                             do {
                                 _ = try await journal.saveMoveIn(choice, in: scope)
                                 message = "Saved in your play plan. Nothing changed in game."
-                                revision += 1
+                                await reload()
                             } catch { message = "Couldn’t save the goal. Try again." }
                         }
                     }.disabled(busy)
@@ -212,11 +212,11 @@ struct MoveInCheck: View {
                 }
                 Link("Invitation guide", destination: URL(string: MoveIn.guide)!)
             }
-            Button("Check again") { revision += 1 }.disabled(busy)
+            Button("Check again") { checkAgain() }.disabled(busy)
         } else if message == nil {
             ProgressView("Checking the move-in list…")
         } else {
-            Button("Try again") { revision += 1 }
+            Button("Try again") { checkAgain() }.disabled(busy)
         }
         if let message { Text(message).foregroundStyle(.secondary) }
     }
@@ -261,10 +261,18 @@ struct MoveInCheck: View {
                 bond = ""
                 encounters = ""
                 galaxy = ""
-                revision += 1
+                await reload()
             } catch PlayGoalJournal.InputError.changedPlan {
                 message = "A newer reading is saved. Check its date before trying again."
             } catch { message = "Couldn’t save. Check the counts and observation time." }
+        }
+    }
+
+    private func checkAgain() {
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            await reload()
         }
     }
 
