@@ -246,17 +246,22 @@ async def footprint_dish(role: dict, states: dict, cooking_reports: list[dict], 
 
 
 def proficiency_level(dish: dict, tiers: list[dict]) -> int | None:
+    tier_reading = dish.get("proficiency_tier")
+    percent_reading = dish.get("proficiency_percent")
     tier = value(dish, "proficiency_tier")
     percent = value(dish, "proficiency_percent")
     from_percent = max((row["level"] for row in tiers if type(row.get("level")) is int
                         and type(row.get("from_percent")) is int and percent is not None
                         and percent >= row["from_percent"]), default=None)
-    if tier is not None and from_percent is not None and tier != from_percent:
-        tier_at = datetime.fromisoformat(dish["proficiency_tier"]["observed_at"])
-        percent_at = datetime.fromisoformat(dish["proficiency_percent"]["observed_at"])
-        if tier_at == percent_at:
+    if tier_reading and percent_reading:
+        tier_at = datetime.fromisoformat(tier_reading["observed_at"])
+        percent_at = datetime.fromisoformat(percent_reading["observed_at"])
+        if (tier is None and tier_at >= percent_at) or (percent is None and percent_at >= tier_at):
             return None
-        return tier if tier_at > percent_at else from_percent
+        if tier is not None and from_percent is not None and tier != from_percent:
+            if tier_at == percent_at:
+                return None
+            return tier if tier_at > percent_at else from_percent
     return tier if tier is not None else from_percent
 
 

@@ -79,7 +79,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Pear"}}]}]
             """#
         case "/v1/datasets/cooking?langs=deu,eng":
-            body = #"{"sections":[{"id":"dishes","rows":[{"dish":[{"ref":"recipe.1","name":{"eng":"Pie","deu":"Kuchen"}}],"priceLow":18}]}]}"#
+            body = #"{"sections":[{"id":"dishes","rows":[{"dish":[{"ref":"recipe.1","name":{"eng":"Pie","deu":"Kuchen"}}],"priceLow":18,"priceHigh":30}]},{"id":"proficiency","rows":[{"level":1,"from":0,"price":0},{"level":2,"from":10,"price":10},{"level":3,"from":50,"price":15},{"level":4,"from":100,"price":20}]}]}"#
         case "/v1/critter?langs=deu,eng":
             body = #"""
             [{"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Eel","deu":"Aal"},"habitat":"Sea",
@@ -317,10 +317,20 @@ final class NativeToolParityTests: XCTestCase {
         let answer = try await tools.perform(name, argumentsJSON:
             #"{"minutes":45,"language":"deu","season":"winter","planet_hour":"tonight","said_counts":[{"name":"Birne","quantity":4}],"keep_in_bag":{"crop.1":1}}"#)
         for expected in ["45 min", "Miracle Parade", "Sell 3 spare Birne", "unsaved", "Catch Aal", "90 Moneten",
-                         "Gather Erz", "Cook instead · Kuchen", "10 raw", "18 minimum", "check card", "weather"] {
+                         "Gather Erz", "Compare cooking · Kuchen", "Raw · 10 Moneten", "Cooked ≈ 10–12 Moneten",
+                         "Difference ≈ 0 to +2 Moneten", "check card", "weather"] {
             XCTAssertTrue(answer.contains(expected), answer)
         }
         XCTAssertFalse(answer.contains("Summer bug"), answer)
+        let report = try CookingReport.decodeReport([
+            "report_id": "pie-cookbook", "observed_at": "2026-03-01T10:00:00Z",
+            "dishes": ["recipe.1": ["proficiency_tier": 4]]
+        ])
+        _ = try await journal.recordCooking(report, in: scope)
+        let known = try await tools.perform(name, argumentsJSON:
+            #"{"language":"deu","said_counts":[{"name":"Birne","quantity":4}],"keep_in_bag":{"crop.1":1}}"#)
+        XCTAssertTrue(known.contains("Cook instead · Kuchen"), known)
+        XCTAssertTrue(known.contains("Cooked ≈ 12 Moneten · Difference ≈ +2 Moneten"), known)
         let saved = try await journal.read(scope)
         XCTAssertTrue(saved.ingredientBag.isEmpty)
         let next = try await tools.perform(name, argumentsJSON: #"{"language":"deu"}"#)

@@ -4277,7 +4277,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await frame.get_by_text("Dish filters", exact=True).click()
                     await frame.get_by_label("Meal effect", exact=True).fill("Spreading Joy")
                     await frame.get_by_label("Kind of dish", exact=True).select_option("Dessert")
-                    await frame.get_by_label("Order", exact=True).select_option("Best price first")
+                    await frame.get_by_label("Order", exact=True).select_option("Best estimated sale first")
                     await frame.get_by_role("button", name="Apply filters").click()
                     request_id, args = await dish_request(1, "find_dishes_from_my_bag")
                     assert (args["meal_effect"], args["dish_type"], args["best_paid_first"]) == ("Spreading Joy", "Dessert", True)
@@ -4288,14 +4288,17 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "matching_or_unconfirmed": 7, "next_offset": 6,
                         "future_recipe_marks": [{"recipe_id": "recipe.9", "name": "Pear Tart", "observed_at": "2026-03-01T10:00:00Z"}],
                         "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "journal_state": "pending",
-                            "listed_min_sell_price": 26, "ingredients_sell_for": 18,
+                            "listed_min_sell_price": 26, "listed_max_sell_price": 36, "ingredients_sell_for": 18,
+                            "cooking_sale": {"bonus_percent": 10, "dish_dough": [19.8, 19.8], "difference_dough": [1.8, 1.8]},
                             "recipe_evidence": {"state": "pending", "future_sources": ["recipe_book"],
                                                 "recipe_book": {"mark": "learned", "observed_at": "2026-03-01T10:00:00Z"}},
                             "meal_effects": [
                             {"name": "Spreading Joy I", "when": "gifted", "chance_percent": 50,
                              "duration_or_gain": "+30 Strength"}]}]}})
                     await frame.get_by_text("Spreading Joy I · When gifted · 50% chance", exact=True).wait_for()
-                    assert await frame.get_by_text("Listed from 26 · ingredients uncooked 18", exact=True).is_visible()
+                    assert await frame.get_by_text("Cooked ≈ 19.8 Dough", exact=False).is_visible()
+                    assert await frame.get_by_text("Difference ≈ +1.8 Dough", exact=False).is_visible()
+                    assert await frame.get_by_text("Catalogue base 26–36 Dough", exact=False).is_visible()
                     await frame.get_by_text("Pear Tart", exact=True).click()
                     await frame.get_by_text("+30 Strength", exact=True).wait_for()
                     assert "Check recipe observations dated after this plan: Pear Tart" in await frame.locator("#menu-count-check").inner_text()

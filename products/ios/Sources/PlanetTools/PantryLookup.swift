@@ -168,8 +168,12 @@ enum PantryLookup {
                 let key = idea.dish.slug.map { "slug: " + $0 } ?? idea.id
                 var line = [idea.title, idea.status, idea.dish.conditions, key].joined(separator: " · ")
                 if let kind = idea.dish.displayType { line += " · " + kind }
-                if let price = idea.dish.listedMinSellPrice {
-                    line += " · Listed minimum \(price.formatted()) \(GameMoney.name("Dough", language: language))"
+                if let price = idea.dish.fixedSellPrice {
+                    line += " · Fixed \(price.formatted()) \(GameMoney.name("Dough", language: language)) if a Miracle Feast appears"
+                } else if let price = idea.dish.listedMinSellPrice {
+                    let range = idea.dish.listedMaxSellPrice.map { $0 == price ? price.formatted() : "\(price.formatted())–\($0.formatted())" }
+                        ?? "from \(price.formatted())"
+                    line += " · Catalogue base \(range) \(GameMoney.name("Dough", language: language))"
                 }
                 if let lead = idea.ingredientLead { line += " · " + lead + ". Check the listed options before cooking." }
                 if idea.conditionsUnknown { line += " · filter unconfirmed" }
@@ -194,7 +198,7 @@ enum PantryLookup {
                             : "Offline · \(menu.total) saved cooking goals, including completed ones."]
         lines.append("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed.")
         if paid {
-            lines.append("The menu uses the short ingredient lists to find close fits. Within each group, dishes above your saved level follow. Compare the listed minimum with the raw value of the allocated stacks. Check the grade and today’s price in game.")
+            lines.append("Short ingredient lists guide paging. Card estimates use the allocated stacks at normal prices and assume a successful cook. Check grades and today’s price.")
         }
         if let nameNote { lines.append(nameNote) }
         if browse, let evidence { lines.append(evidence.line) }
@@ -204,7 +208,7 @@ enum PantryLookup {
             lines.append(browse ? "No dishes checked on this page." : "Save a cooking goal or use browse to check the public menu.")
         }
         var shown = 0
-        for choice in menu.choices(in: plan, bestPaidFirst: paid) {
+        for choice in menu.choices(in: plan, bestPaidFirst: paid, chefLevel: level) {
             let dish = choice.dish
             let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
             let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID,

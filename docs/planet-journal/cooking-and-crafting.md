@@ -20,7 +20,7 @@ Both **Discover a dish** and the public menu under **What can I make?** offer an
 
 Ask **“What does the Mixer Memo need?”** or search **Memos and unlocks** for the appliance. Mixer, juicer, blender and the name in your game all lead to **More New Kitchen Appliances**. Sprout can show the title and requirements from the public quest table in your game language when available. Talk to Mobai and check your current stage in game.
 
-Ask “What can I cook that’s sweet?” or “Which dishes use strawberries? Should I cook them or sell them raw?” Both tools accept `dish_type` for Dessert, Drink, Soup and other listed types. Set `best_paid_first` to see the highest listed minimums first among similarly ready options. The bag check compares one dish at a time with the normal sell value of the exact ingredients allocated to it. Missing ingredients or prices leave the raw value unknown. Check the grade and today’s offer in game.
+Ask “What can I cook that’s sweet?” or “Which dishes use strawberries? Should I cook them or sell them raw?” Both tools accept `dish_type` for Dessert, Drink, Soup and other listed types. Use **Best estimated sale first** or `best_paid_first` to see the higher estimates among similarly ready dishes. Short ingredient lists guide the order across pages. Each card compares one successful cook with selling the same allocated ingredients at normal prices. The catalogue base range is shown separately. A saved proficiency report sets the bonus for that dish. With no report, the comparison shows the possible range when available. Missing ingredient prices leave both values unknown. Check the grade and today’s offer in game.
 
 ## What can I make?
 
