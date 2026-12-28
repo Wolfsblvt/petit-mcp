@@ -38,6 +38,53 @@ def grade_index(data: dict | None, language: str) -> dict[str, list[dict]] | Non
     return grades or None
 
 
+def named_grades(crop: str, data: dict | None) -> dict[str, tuple[dict, dict]]:
+    """Every harvest grade with this name in any game language, or this catalogue ID, as its table row and item."""
+    sections = data.get("sections") if isinstance(data, dict) else None
+    word = crop.strip()
+    # German crops mostly take an n: Tomaten, Kartoffeln. Only a listed crop's whole name can match.
+    german = [word[:-1]] if len(word) > 3 and word.endswith("n") else []
+    said = {catalogue.name_key(form) for form in (word, word.replace("-", " "), *catalogue.singular_forms(word), *german)}
+    found = {}
+    for section in sections if isinstance(sections, list) else []:
+        for row in section.get("rows") or [] if isinstance(section, dict) else []:
+            for item in row.get("item") or [] if isinstance(row, dict) else []:
+                names, identity = item.get("name"), item.get("ref")
+                if not isinstance(names, dict) or not isinstance(identity, str):
+                    continue
+                known = {catalogue.name_key(name) for name in names.values() if isinstance(name, str)}
+                if said & known or word in (identity, identity.partition(".")[2]):
+                    found[identity] = row, item
+    return found
+
+
+def market_rows(*readings: dict) -> list[dict]:
+    """Every crop row the given shop and board readings show."""
+    return [row for view in readings for shelf in ("crops", "entries") for row in (view.get("facts") or {}).get(shelf) or []]
+
+
+async def market_name(crop: str, rows: list[dict] | None = None) -> str:
+    """A crop named in any game language, by the English name Starmigo readings carry.
+
+    Give the rows it is compared with. A crop they already show under this name or ID stays as said, without a lookup.
+    So does an unknown or ambiguous name. The whole public table is read, so the player's words stay here."""
+    said = crop.strip()
+    if said.isdecimal() or rows is not None and (not rows or any(
+            isinstance(row.get("name"), str) and row["name"].casefold() == said.casefold() for row in rows)):
+        return crop
+    lookup = await catalogue.fetch("/datasets/crop-grades")
+    grades = named_grades(said, lookup.get("data")) if lookup["status"] == "ok" else {}
+    if len(grades) != 1:
+        return crop
+    (_, item), = grades.values()
+    return catalogue.localized(item["name"], "eng") or crop
+
+
+async def market_harvest(harvest: list, rows: list[dict]) -> list:
+    """The same stacks, named the way these readings name them."""
+    return [stack.model_copy(update={"crop": await market_name(stack.crop, rows)}) for stack in harvest]
+
+
 async def published(crop: str, language: str = "eng") -> dict:
     """The listed price of one named grade, so a bid the player mentions can be judged without any reading.
 
@@ -46,21 +93,15 @@ async def published(crop: str, language: str = "eng") -> dict:
     lookup = await catalogue.fetch("/datasets/crop-grades")
     data = lookup.get("data") if lookup["status"] == "ok" else None
     sections = data.get("sections") if isinstance(data, dict) else None
-    said = {catalogue.name_key(form) for form in (crop, crop.replace("-", " "), *catalogue.singular_forms(crop))}
     found = {}
-    for section in sections if isinstance(sections, list) else []:
-        for row in section.get("rows") or [] if isinstance(section, dict) else []:
-            for item in row.get("item") or [] if isinstance(row, dict) else []:
-                names, identity = item.get("name"), item.get("ref")
-                if not isinstance(names, dict) or not isinstance(identity, str) or type(row.get("sell")) is not int:
-                    continue
-                known = {catalogue.name_key(name) for name in names.values() if isinstance(name, str)}
-                if said & known or crop in (identity, identity.partition(".")[2]):
-                    found[identity] = {"crop": catalogue.localized(names, language), "grade": catalogue.localized(row.get("grade"), language),
-                                       "normal_price": row["sell"]}
-                    low, high = row.get("market_low"), row.get("market_high")
-                    if type(low) is int and type(high) is int and 0 <= low <= high:
-                        found[identity]["greenmarket_range"] = [low, high]
+    for identity, (row, item) in named_grades(crop, data).items():
+        if type(row.get("sell")) is not int:
+            continue
+        found[identity] = {"crop": catalogue.localized(item["name"], language),
+                           "grade": catalogue.localized(row.get("grade"), language), "normal_price": row["sell"]}
+        low, high = row.get("market_low"), row.get("market_high")
+        if type(low) is int and type(high) is int and 0 <= low <= high:
+            found[identity]["greenmarket_range"] = [low, high]
     if sections and not found:
         return {"published_price": {"crop": crop, "status": "not_a_listed_crop", "reference": catalogue.SOURCE + "/data/crop-grades",
                                     "meaning": "The community's crop table lists no crop with this name in any game language. "

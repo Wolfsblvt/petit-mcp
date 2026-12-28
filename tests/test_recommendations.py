@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from petit_mcp.connect import save
 from petit_mcp import checkin, server
@@ -250,6 +250,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertIn("plants", ideas[1]["action"])
         self.assertIn("1 remaining", ideas[1]["reason"])
 
+    @patch("petit_mcp.catalogue._read_public_reference", new=AsyncMock(return_value={"status": "source_unavailable"}))
     async def test_first_move_prices_the_whole_harvest_and_keeps_unpriced_stacks_visible(self):
         self.market()
         common = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read"}
@@ -351,6 +352,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("80 Dough", first["action"])
                 self.assertIn("displayed board", first["reason"])
 
+    @patch("petit_mcp.catalogue._read_public_reference", new=AsyncMock(return_value={"status": "source_unavailable"}))
     async def test_unavailable_buyer_comparison_keeps_the_requested_crop_in_the_plan(self):
         for settings, reason in (({"visit": "earlier"}, "matching"), ({"end": None}, "deadline"),
                                  ({"end": "2"}, "expired")):
@@ -791,6 +793,37 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         unknown = await what_should_i_do_next()
         self.assertEqual(unknown["recommendations"][0]["goal_id"], "water")
         self.assertNotIn("check_before_goal_id", next(r for r in unknown["recommendations"] if "watch" in r))
+
+    async def test_a_crop_named_in_german_finds_its_english_reading(self):
+        self.market()
+        grade = lambda identity, eng, deu: {"item": [{"ref": identity, "name": {"eng": eng, "deu": deu}}], "grade": {"eng": "Regular"}, "sell": 9}
+        rows = [grade("crop.14", "Test crop", "Testpflanze"), grade("crop.31", "Pond reed", "Teichrohr"),
+                grade("crop.32", "Twin", "Zwilling"), grade("crop.33", "Twin two", "Zwilling")]
+        asked = []
+
+        async def public(path, params, *_):
+            asked.append((path, params))
+            return {"status": "ok", "data": {"sections": [{"rows": rows}]}} if path == "/datasets/crop-grades" else {"status": "source_unavailable"}
+
+        with patch("petit_mcp.catalogue._read_public_reference", public):
+            history = await server.crop_price_history_and_times("Testpflanze")
+            self.assertEqual((history["query"], history["item_id"], history["timeline"][0]["unit_bid"]), ("Test crop", "14", 10))
+            buyers = await server.crop_buyers_and_weeks("Testpflanzen", 3)
+            self.assertEqual((buyers["crop"], buyers["alternatives"][0]["unit_bid"]), ("Test crop", 20))
+            sale = await server.plan_harvest_sale([HarvestStack(crop="Testpflanze", quantity=2)])
+            self.assertEqual(sale["home"]["total_proceeds"], 20)
+            visit = await what_should_i_do_next(crop="Testpflanze", quantity=3)
+            self.assertIn("30 more", visit["recommendations"][0]["reason"])
+            saved = await server.watch_crop_in_any_language("Testpflanze", 15)
+            self.assertEqual(saved["crop"], "Test crop")
+            self.assertEqual(list_crop_watches()["watches"][0]["status"], "target_met")
+            self.assertEqual((await server.crop_watches_in_any_language("Testpflanze", 25))["preview"]["status"], "below_target")
+            self.assertTrue((await server.forget_crop_in_any_language("Testpflanze"))["deleted"])
+            # Two crops share this name, and nobody sells the reed today. Neither becomes the other crop.
+            for unknown in ("Zwilling", "Teichrohr", "Turnip"):
+                self.assertEqual((await server.crop_price_history_and_times(unknown))["status"], "no_matching_crop_in_range")
+            self.assertEqual((await server.watch_crop_in_any_language("Zwilling", 15))["crop"], "Zwilling")
+        self.assertNotIn("pflanze", str(asked).casefold())
 
     async def test_watch_matches_current_board_or_home_and_expires(self):
         self.market()

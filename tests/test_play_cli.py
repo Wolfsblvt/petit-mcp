@@ -1435,6 +1435,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("4 recorded, keep 4, 0 available", timed)
         self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
 
+    @patch("petit_mcp.catalogue._read_public_reference", new=AsyncMock(return_value={"status": "source_unavailable"}))
     def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
         state = Path(os.environ["PETIT_STATE_DIR"])
         common = {"source": "Starmigo", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z"}

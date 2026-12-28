@@ -2322,10 +2322,8 @@ def market_observation_and_times(kind: Literal["shop", "crop_list", "seed_list"]
     return {**view, **({} if "facts" in view else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
 
-def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
-                           limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None,
-                           minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
-    """Compare one grade’s saved home bids, oldest first."""
+def _home_bids(limit: int, before: datetime | None) -> list[dict]:
+    """The player's newest saved home bids, or the newest ones before a date, oldest first."""
     if before is not None and before.utcoffset() is None:
         raise ValueError("Include a timezone offset in the history date.")
     cutoff = before.astimezone(UTC).isoformat(timespec="microseconds") if before is not None else None
@@ -2335,25 +2333,35 @@ def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=1
         with book.open() as db:
             rows = price_history.saved(db, limit, cutoff)
     records = price_history.combine(rows, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
-    if cutoff is not None:
-        records = [row for row in records if row["observed_at"] < cutoff]
-        if not records:
-            return {"status": "no_earlier_readings", "before": cutoff, "readings_examined": 0, "timeline": []}
-    result = price_history.crop_timeline(records[-limit:], crop, minimum_unit_bid)
-    if result["readings_examined"]:
-        result["oldest_reading_at"] = records[-result["readings_examined"]]["observed_at"]
-    return result
+    return [row for row in records if cutoff is None or row["observed_at"] < cutoff][-limit:]
 
 
-@mcp.tool(name="get_crop_price_history", annotations=READ_LOCAL)
-def crop_price_history_and_times(crop: Annotated[str, Field(min_length=1, max_length=100)],
-                                 limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None,
-                                 minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
+def _crop_history(records: list[dict], crop: str, before: datetime | None, minimum_unit_bid: int | None) -> dict[str, Any]:
+    if before is not None and not records:
+        return {"status": "no_earlier_readings", "before": before.astimezone(UTC).isoformat(timespec="microseconds"),
+                "readings_examined": 0, "timeline": []}
+    result = price_history.crop_timeline(records, crop, minimum_unit_bid)
+    return {**result, "oldest_reading_at": records[0]["observed_at"]} if records else result
+
+
+def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
+                           limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None,
+                           minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
+    """Compare one grade’s saved home bids, oldest first."""
+    return _crop_history(_home_bids(limit, before), crop, before, minimum_unit_bid)
+
+
+@mcp.tool(name="get_crop_price_history", annotations=READ_SOURCE)
+async def crop_price_history_and_times(crop: Annotated[str, Field(min_length=1, max_length=100)],
+                                       limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None,
+                                       minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
     """Compare one grade’s home bids, oldest first. Compare displays or distinct price_periods on this page.
     Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
     Pass the oldest timestamp as before to see earlier readings. These prices cannot predict the next bid.
     price_updates says at what time of day the bids change."""
-    history = get_crop_price_history(crop, limit, before, minimum_unit_bid)
+    records = _home_bids(limit, before)
+    crop = await crop_prices.market_name(crop, crop_prices.market_rows(*records))
+    history = _crop_history(records, crop, before, minimum_unit_bid)
     return {**history, **({} if history["timeline"] else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
 
@@ -2612,6 +2620,10 @@ async def assess_home_crop_bids(language: Language = "eng", crop: crop_prices.As
     return {**with_market_warning(await crop_prices.judge(shop, language, crop), shop), **market_weeks.price_updates()}
 
 
+def _market_rows() -> list[dict]:
+    return crop_prices.market_rows(get_market_observation("shop"), get_market_observation("crop_list"))
+
+
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare one crop's saved home and board bids."""
@@ -2630,6 +2642,7 @@ async def crop_buyers_and_weeks(crop: str, quantity: Annotated[int, Field(ge=1)]
     and price_updates when today's prices change.
     To judge a bid the player mentions, place it in published_price: the normal price and Greenmarket range of that grade."""
     weeks, price = await asyncio.gather(market_weeks.featured({crop: [crop]}), crop_prices.published(crop))
+    crop = await crop_prices.market_name(crop, _market_rows())
     return {**find_crop_buyers(crop, quantity, limit), **weeks, **price, **market_weeks.price_updates()}
 
 
@@ -2724,7 +2737,8 @@ async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, 
     """Compare home with one trip. Give target_dough for the fewest units. Use home_only or skip_buyer_codes for this sale only.
     Name each stack by in-game name or catalogue ID. Without live prices, normal_prices ranks the stacks by the
     catalogue's normal sell price. Say that today's shop or a buyer may pay differently."""
-    result = compare_harvest_sale(harvest, limit, target_dough, home_only, skip_buyer_codes)
+    named = await crop_prices.market_harvest(harvest, _market_rows())
+    result = compare_harvest_sale(named, limit, target_dough, home_only, skip_buyer_codes)
     if result.get("status") in starting.NO_LIVE_PRICES:
         result["normal_prices"] = await starting.harvest_guide(harvest, language)
     return {**result, **market_weeks.price_updates()}
@@ -2758,6 +2772,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
     if harvest is not None:
         shop = get_market_observation("shop")
         board = {} if home_only else get_market_observation("crop_list")
+        harvest = await crop_prices.market_harvest(harvest, crop_prices.market_rows(shop, board))
         comparison = with_market_warning(before_reset.market_comparison(harvest, shop, board, home_only=home_only),
                                          shop, board)
     if book is not None:
@@ -2830,11 +2845,9 @@ def get_crop_alert_history(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> d
     return {"alerts": journal().alert_history(limit), "coverage": "Collector-local receipts. Device display is unknown."}
 
 
-@mcp.tool(annotations=READ_LOCAL)
 def list_crop_watches(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
                       minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
-    """Check saved targets against the latest home shop and paired buyers. To try one target instead, pass
-    crop (prefer the exact grade ID) and minimum_unit_bid together. The preview leaves saved watches unchanged."""
+    """Check saved targets, or try one, against the latest home shop and paired buyers."""
     if crop is not None or minimum_unit_bid is not None:
         if not crop or not crop.strip() or minimum_unit_bid is None:
             raise ValueError("Supply both a crop and a minimum bid, or omit both for saved watches.")
@@ -2848,17 +2861,41 @@ def list_crop_watches(crop: Annotated[str, Field(min_length=1, max_length=100)] 
     return with_market_warning({"watches": [watch_result(watch, shop, board) for watch in watches]}, shop, board)
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+@mcp.tool(name="list_crop_watches", annotations=READ_SOURCE)
+async def crop_watches_in_any_language(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
+                                       minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
+    """Check saved targets against the latest home shop and paired buyers. To try one target instead, pass
+    crop (prefer the exact grade ID) and minimum_unit_bid together. The preview leaves saved watches unchanged."""
+    if crop is not None:
+        crop = await crop_prices.market_name(crop, _market_rows())
+    return list_crop_watches(crop, minimum_unit_bid)
+
+
 def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
                      minimum_unit_bid: price_history.MinimumBid) -> dict[str, Any]:
-    """Remember or update the minimum unit price you want for a crop. Evaluated when you ask for a plan or watches."""
+    """Remember or update the minimum unit price for a crop named as its market shows it."""
     return journal().watch_crop(crop, minimum_unit_bid)
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+@mcp.tool(name="watch_crop_price", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
+                                                              openWorldHint=True))
+async def watch_crop_in_any_language(crop: Annotated[str, Field(min_length=1, max_length=100)],
+                                     minimum_unit_bid: price_history.MinimumBid) -> dict[str, Any]:
+    """Remember or update the minimum unit price you want for a crop. Evaluated when you ask for a plan or watches."""
+    return watch_crop_price(await crop_prices.market_name(crop), minimum_unit_bid)
+
+
 def forget_crop_watch(crop: str) -> dict[str, Any]:
     """Remove the saved price target for one crop name or item ID."""
     return journal().forget_crop(crop)
+
+
+@mcp.tool(name="forget_crop_watch", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True,
+                                                               openWorldHint=True))
+async def forget_crop_in_any_language(crop: str) -> dict[str, Any]:
+    """Remove the saved price target for one crop name or item ID."""
+    removed = forget_crop_watch(crop)
+    return removed if removed["deleted"] else forget_crop_watch(await crop_prices.market_name(crop))
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -2972,6 +3009,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     shop = get_market_observation()
     watches = book.crop_watches()
     board = get_market_observation("crop_list") if watches or crop or harvest is not None or pricing_bag else {}
+    rows = crop_prices.market_rows(shop, board)
+    if crop:
+        crop = await crop_prices.market_name(crop, rows)
+    if harvest is not None:
+        harvest = await crop_prices.market_harvest(harvest, rows)
     saved_board = None
     if checklist is None and use_saved_checklist:
         if len(roles) == 1:

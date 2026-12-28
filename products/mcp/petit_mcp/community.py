@@ -3481,11 +3481,12 @@ def application(settings: CommunitySettings, keys=None):
             raise PermissionError("The signed-in workspace changed. Confirm the destination again.")
         return await journal.share(player, card)
 
-    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
     async def watch_crop_price(label: ShopLabel, crop: WatchCrop,
                                minimum_unit_bid: price_history.MinimumBid) -> dict[str, Any]:
         """Remember a minimum unit bid for one crop at a labeled market. Check it when asking for watches or a plan."""
-        return await journal.watch_crop(player_subject(write=True), label, crop, minimum_unit_bid)
+        player = player_subject(write=True)
+        return await journal.watch_crop(player, label, await crop_prices.market_name(crop), minimum_unit_bid)
 
     async def latest_crop_inputs(player: str, label: str):
         """Return the paired display and the latest separate home reading for this shop."""
@@ -3495,7 +3496,7 @@ def application(settings: CommunitySettings, keys=None):
             return pair, None, None
         return pair, datetime.fromisoformat(homes[0]["observed_at"]), homes[0]["facts"]
 
-    @app.tool(annotations=READ_LOCAL)
+    @app.tool(annotations=READ_SOURCE)
     async def list_crop_watches(label: ShopLabel | None = None, crop: WatchCrop | None = None,
                                 minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
         """Check saved targets, optionally for one market. To try one target instead, supply label, crop
@@ -3505,15 +3506,18 @@ def application(settings: CommunitySettings, keys=None):
             if label is None or crop is None or minimum_unit_bid is None:
                 raise ValueError("Supply a shop label, crop and minimum bid together to try a price.")
             pair, at, facts = await latest_crop_inputs(player, label)
-            target = {"crop": crop, "minimum_unit_bid": minimum_unit_bid}
+            rows = crop_prices.market_rows(*workspace_market_inputs(at, facts, pair))
+            target = {"crop": await crop_prices.market_name(crop, rows), "minimum_unit_bid": minimum_unit_bid}
             preview, = workspace_watch_results(label, [target], at, facts, pair)
             return {"preview": preview}
         return {"watches": await journal.watch_results(player, label)}
 
-    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=True))
     async def forget_crop_watch(label: ShopLabel, crop: WatchCrop) -> dict[str, Any]:
         """Forget your target for this crop at the selected market."""
-        return await journal.forget_watch(player_subject(write=True), label, crop)
+        player = player_subject(write=True)
+        removed = await journal.forget_watch(player, label, crop)
+        return removed if removed["deleted"] else await journal.forget_watch(player, label, await crop_prices.market_name(crop))
 
     @app.tool(annotations=READ_LOCAL)
     async def list_crop_boards() -> dict:
@@ -3554,6 +3558,7 @@ def application(settings: CommunitySettings, keys=None):
             if board is None:
                 return {"status": "no_shared_board", "label": label, "action": "Share a paired visit with petit-share --crop-board LABEL."}
             shop, listings = board.sale_inputs()
+        harvest = await crop_prices.market_harvest(harvest, crop_prices.market_rows(shop, listings))
         sale = harvest_sale(shop, listings, harvest, limit, target_dough=target_dough,
                             travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
         return {**sale, "label": label, "source": "player-shared Starmigo Greenmarket"}
@@ -3610,6 +3615,7 @@ def application(settings: CommunitySettings, keys=None):
                 shop, board = {}, {}
                 issue = {"status": "choose_shop", "action": "Choose the shared shop to use for these crops."}
         if harvest is not None:
+            harvest = await crop_prices.market_harvest(harvest, crop_prices.market_rows(shop, board))
             comparison = issue or before_reset.market_comparison(harvest, shop, board, home_only=home_only)
         elif use_journal:
             role = planet.model_dump()
@@ -3788,7 +3794,7 @@ def application(settings: CommunitySettings, keys=None):
         return {**await crop_prices.judge(shop, language, crop), **({"label": label} if label else {}),
                 **market_weeks.price_updates()}
 
-    @app.tool(annotations=READ_LOCAL)
+    @app.tool(annotations=READ_SOURCE)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
                                      limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None,
                                      minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
@@ -3797,7 +3803,9 @@ def application(settings: CommunitySettings, keys=None):
         Use before to page back. These prices cannot predict the next bid.
         price_updates says at what time of day the bids change."""
         rows = await journal.shop_readings(player_subject(), label, limit, crops_only=True, before=before)
-        result = price_history.crop_timeline(price_history.combine([], *rows), crop, minimum_unit_bid)
+        records = price_history.combine([], *rows)
+        crop = await crop_prices.market_name(crop, crop_prices.market_rows(*records))
+        result = price_history.crop_timeline(records, crop, minimum_unit_bid)
         result.update(label=label, source="player-shared Starmigo shop",
                       coverage="Observed home bids under this player-chosen label. Other market listings are separate.")
         if rows:
