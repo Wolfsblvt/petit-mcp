@@ -7,7 +7,7 @@ struct DoughOuting {
 }
 
 extension BagReview {
-    private func unitPrice(_ key: String) -> Double? {
+    func unitPrice(_ key: String) -> Double? {
         let price = items[key]?["sellPrice"] ?? items[key]?["sell_price"]
         return price?.listedPrice ?? price?["game"]?.listedPrice
     }
@@ -18,14 +18,7 @@ extension BagReview {
         let creatures = items.values.filter { $0["kind"]?.string == "critter" }
         let marks = CatchGuide.marks(for: creatures, plan: plan, language: language)
         var result = DoughOuting()
-        for (id, evidence) in marks.evidence {
-            let kinds = Set(evidence.map(\.kind))
-            guard !kinds.contains("donated") else { continue }
-            var needs: [String] = []
-            if kinds.contains("wanted") && !kinds.contains("discovered") { needs.append("Omnidex") }
-            if kinds.contains("not_donated") { needs.append("Omni-Gallery") }
-            if !needs.isEmpty { result.holds[id] = needs.joined(separator: " + ") }
-        }
+        result.holds = collectionHolds(marks.evidence)
         let catches = CatchGuide.answer(question, table: creatures, plan: earning.hasPlanet ? plan : nil,
                                         skipOnesIHave: false, limit: creatures.count, offset: 0, notice: nil)
         result.lines += catches.elsewhere

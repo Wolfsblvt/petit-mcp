@@ -21,8 +21,8 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
-from . import catch_log, catch_up, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, spare
-from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
+from . import catch_log, catch_up, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, spare
+from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -53,17 +53,18 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "Nothing needs connecting first. Check dated records before asking. Use list_planets or answer from chat. "
-    "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
+    "Nothing needs connecting first. Check records before asking. Use list_planets or answer from chat. "
+    "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game. "
     "Use their language. "
-    "Earn Dough tonight or what sells best, plan_earn_dough. "
+    "Earn Dough or what sells best, plan_earn_dough. "
     "For easy achievements tonight, plan_achievements. "
-    "Whose friendship to raise first or Glenn's next unlock, plan_neighbor_bonds. "
-    "Which islet tonight, plan_starsea_voyage. "
-    "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
+    "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
+    "Whose friendship first or Glenn's next unlock, plan_neighbor_bonds. "
+    "Which islet, plan_starsea_voyage. "
+    "Who to invite to move in, plan_neighbor_invitation. Say it's permanent. "
     "On request record_catch by name, undo with take_back_catch. "
-    "Shops, browse_shops with currency, budget or affordable=true; "
-    "what to wear, plan_outfit with feel, wearing and have; "
+    "Shops, browse_shops with currency, budget, affordable; "
+    "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
@@ -71,16 +72,16 @@ PLAYER_QUESTIONS = (
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
     "one visit, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
-    "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flower parents, plan_flower_breeding; "
+    "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before reset, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
-    "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
+    "decorating \"my house\", a room, garden, plan_decorating, feel in their words; "
     "crafting, find_crafts_from_my_bag with said_counts or planet; "
-    "furniture, plan_furniture per piece, plan_crafting_session for the list; "
+    "furniture, plan_furniture per piece, plan_crafting_session for a list; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
     "catching, find_what_to_catch (together: same_spot); "
     "unknown creature, narrow_creature_sighting, hint first; "
-    "who would like an item, find_who_likes_item; "
+    "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
     "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
     "totals with record_named_bag_counts, visits or gifts with record_neighbor_visit, "
@@ -1824,6 +1825,49 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
                               minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region,
                               home=_home(book, planet, galaxy) if not region else galaxies.Home())
     return with_market_warning(result, shop, board)
+
+
+def _treasure_journals(book: Journal, planet: PlanetRole | None) -> list[tuple[str, list[dict]]]:
+    """The planet's own pages first. The personal journal can also hold other planets."""
+    return [(pages.scope(role), pages.recallable(book, role)) for role in ([planet, None] if planet else [None])]
+
+
+def _creature_notes(book: Journal, planet: PlanetRole | None) -> list[dict]:
+    if planet is None:
+        return []
+    return book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
+
+
+@mcp.tool(title=treasures.TITLE, description=treasures.DESCRIPTION, annotations=READ_LOCAL)
+def find_what_is_special(planet: PlanetRole | None = None) -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    return treasures.answer(planet, _treasure_journals(book, planet), book.list_goals(), _creature_notes(book, planet),
+                            _planning_roster(book, planet.uid, planet.server) if planet else {})
+
+
+@mcp.tool(title=friend_visit.TITLE, description=friend_visit.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Language = "eng",
+                            said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
+                            season: catching.SeasonChoice | None = None, planet_hour: catching.HourWord | None = None,
+                            weather: hunting.Weather | None = None, galaxy: galaxies.Galaxy | None = None,
+                            planet: PlanetRole | None = None) -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    role = planet.model_dump() if planet else {}
+    goals, creatures = book.list_goals(), _creature_notes(book, planet)
+    show = treasures.find(_treasure_journals(book, planet), goals, creatures) if part == "hosting" else []
+    return await friend_visit.plan(part, planet, book.ingredient_counts(**role) if planet else [], goals,
+                                   book.recipe_planning_evidence(**role) if planet else {},
+                                   book.gift_reports(**role) if planet else visits.GiftReports({}), creatures,
+                                   book.list_museum_donations(**role)["entries"] if planet else None, show,
+                                   language=language, said_counts=said_counts, keep=keep_in_bag, season=season,
+                                   planet_hour=planet_hour, weather=weather,
+                                   home=_home(book, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
 
 
 @mcp.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)

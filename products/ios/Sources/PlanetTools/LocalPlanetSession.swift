@@ -181,7 +181,7 @@ public struct LocalPlanetSession: Sendable {
         /// Keep the complete evidence in the journal. Send the small model whole lines and a guide link
         /// even when the saved bag, recipe list or gift round fills the available space.
         public var onDeviceText: String {
-            guard ["plan_earn_dough", "search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
+            guard ["plan_earn_dough", "plan_friend_visit", "search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
                    "plan_neighbor_gift_round"].contains(operation), text.utf8.count > 1800 else { return text }
             let lines = text.components(separatedBy: "\n")
             var excerpt: [String] = []
@@ -233,6 +233,8 @@ public struct LocalPlanetSession: Sendable {
                 case "plan_starsea_voyage": cue = "Which islet is worth visiting tonight? Star Anchor, chart, what to bring"
                 case "find_what_to_catch": cue = "Missing fish together tonight, one place and time, bugs or shore catches"
                 case "plan_earn_dough": cue = "Earn the most Dough tonight, what sells best now, spare bag, catches, gathering and cooking"
+                case "plan_friend_visit": cue = "A friend is coming over, get my planet ready, or what to bring when I visit a friend"
+                case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
                 case "search_game_guides": cue = "Guide tips, also how to raise Bond, progression and events"
                 case "find_dishes_from_my_bag": cue = "What to eat before fishing or another activity, ingredients, Chef Level"
@@ -796,7 +798,7 @@ public struct LocalPlanetSession: Sendable {
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
-                      OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings]
+                      OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool]
             + (guidesOnly ? [ReadingReport.returning] : [])
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -807,7 +809,7 @@ public struct LocalPlanetSession: Sendable {
         // API chat may write a new page without gaining recall or editing access to the book.
         let memoryTools: [Tool]
         if memories != nil {
-            memoryTools = [JournalSearch.tool, JournalOutingTool.tool, JournalBookRequest.tool] + JournalPageTools.all
+            memoryTools = [JournalSearch.tool, FriendVisitLookup.special, JournalOutingTool.tool, JournalBookRequest.tool] + JournalPageTools.all
         } else {
             memoryTools = pageWriter == nil ? [] : [JournalPageTools.remember]
         }
@@ -991,6 +993,13 @@ public struct LocalPlanetSession: Sendable {
                                                                     memories: memories, goals: goals)
                 let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
                 return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
+            }
+            if request.name == FriendVisitLookup.special.name, let memories {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                let treasures = JournalTreasures(pages: try await memories.recall("", in: scope),
+                                                 plan: try await goals.read(scope), card: rosterCard)
+                let metadata = Metadata(additionalFields: [Self.pageKey: .array(treasures.pageIDs.map { .string($0.uuidString) })])
+                return .init(content: [.text(text: treasures.text, annotations: nil, _meta: metadata)])
             }
             if request.name == JournalOutingTool.tool.name, let memories {
                 let result = try await JournalOutingTool.suggest(request.arguments ?? [:], in: scope, memories: memories, goals: goals)
@@ -1453,6 +1462,13 @@ public struct LocalPlanetSession: Sendable {
                                                             plan: plan, shop: homeShop, priceTime: priceTime, readings: selected)
                 let warning = shopUnavailable ? "\nShop unavailable. Check current prices before selling." : ""
                 return .init(content: [.text(text: report + warning, annotations: nil, _meta: nil)])
+            }
+            if request.name == FriendVisitLookup.tool.name {
+                let plan = guidesOnly ? nil : try await goals.read(scope)
+                let pages = guidesOnly ? [] : try await memories?.recall("", in: scope) ?? []
+                let report = try await FriendVisitLookup.plan(request.arguments ?? [:], reader: gradeReader, plan: plan,
+                                                              pages: pages, readings: selected)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == BagReviewLookup.tool.name {
                 let plan: PlayGoals? = scope.role == nil ? nil : try await goals.read(scope)
