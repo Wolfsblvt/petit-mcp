@@ -11,11 +11,13 @@ import tempfile
 from pydantic import TypeAdapter
 
 from .account import now
-from . import checkin, cooking_progress, crop_breeding, museum, neighbor_reports, pages, price_history, recipe_book, saved_tasks, shop_stock
+from . import (checkin, cooking_progress, crop_breeding, museum, neighbor_reports, pages, price_history, recipe_book, saved_tasks,
+               shop_stock, starting)
 from .connect import save
 from .journal import Journal, utc_instant
 from .private_files import write_private
 from .collection import CollectionEntry, Note
+from .decorating import DecoratingLook
 from .goal_edits import SavedGoalStoryEntry
 from .gathering import SavedSetup
 from .ingredients import PlanetRole, RecordedIngredient
@@ -25,7 +27,7 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 28))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 30))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -88,6 +90,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     gift_days = []
     interactions = []
     crop_fields = []
+    told_planets = []
     memories = []
     taken_back = []
     task_boards = []
@@ -109,6 +112,10 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                 donations = museum.rows_for_transfer(db.execute("SELECT * FROM museum_donations ORDER BY uid,server,creature_id"))
                 preferences = Journal.read_preferences(db)
                 goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
+                finished = dict(db.execute("SELECT id, finished_at FROM goal_finished"))
+                for goal in goals:
+                    if goal["done"] and goal["id"] in finished:
+                        goal["finished_at"] = finished[goal["id"]]
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
                 for row in db.execute("SELECT * FROM dated_bag_counts ORDER BY uid,server,item_id"):
                     entry = dict(row)
@@ -122,6 +129,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                     FROM neighbor_gift_days ORDER BY uid,server,name_key,gifted_on,time_zone""")]
                 interactions = [json.loads(row[0]) for row in db.execute("SELECT payload FROM neighbor_reports ORDER BY uid,server,kind,report_id")]
                 crop_fields = [json.loads(row[0]) for row in db.execute("SELECT payload FROM crop_field_reports ORDER BY uid,server,report_id")]
+                told_planets = [dict(row) for row in db.execute("SELECT uid,server,name,told_at FROM told_planets ORDER BY uid,server")]
             observations = [json.loads(row[0]) for row in db.execute("SELECT payload FROM observations ORDER BY at,uid,server")]
             imported = {row["kind"]: json.loads(row["payload"]) for row in db.execute("SELECT kind,payload FROM market_imports")}
             history = price_history.saved(db)
@@ -156,6 +164,14 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         if crop_fields:
             backup.update(format="petit-player-v27", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields)
+        if told_planets:
+            backup.update(format="petit-player-v28", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+                          neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
+                          told_planets=told_planets)
+        if any("look" in goal or "finished_at" in goal for goal in goals):
+            backup.update(format="petit-player-v29", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+                          neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
+                          told_planets=told_planets)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:
             backup.update(format="petit-readings-v2", home_price_history=history)
@@ -186,6 +202,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         result["neighbor_reports"] = len(interactions)
     if crop_fields:
         result["crop_field_reports"] = len(crop_fields)
+    if told_planets:
+        result["told_planets"] = len(told_planets)
     if memories:
         result["journal_pages"] = len(memories)
     if task_boards:
@@ -330,6 +348,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         raise ValueError("Neighbor reports require a version 25 player backup.")
     if version < 27 and "crop_field_reports" in backup:
         raise ValueError("Crown bed reports require a version 27 player backup.")
+    if version < 28 and "told_planets" in backup:
+        raise ValueError("Planets named by the player require a version 28 player backup.")
     goals, observations, markets = (backup[k] for k in ("goals", "observations", "markets"))
     watches = backup["crop_watches"] if version >= 2 else []
     ingredients = backup["ingredient_counts"] if version >= 3 else []
@@ -340,6 +360,7 @@ def restore_player(source: Path, directory: Path) -> dict:
         raise ValueError("Invalid date-only gift reports.")
     interactions = portable_neighbor_reports(backup) if version >= 25 else []
     crop_fields = portable_crop_fields(backup) if version >= 27 else []
+    told_planets = TypeAdapter(list[starting.SavedPlanetName]).validate_python(backup["told_planets"]) if version >= 28 else []
     memories = backup["journal_pages"] if version >= 16 else []
     taken_back = backup["journal_taken_back"] if version >= 22 else []
     task_boards = backup["saved_task_boards"] if version >= 18 else []
@@ -380,6 +401,7 @@ def restore_player(source: Path, directory: Path) -> dict:
                            [DayGift.model_validate(report).values() for report in gift_days])
             db.executemany("INSERT INTO neighbor_reports VALUES (?,?,?,?,?)", [report.values() for report in interactions])
             db.executemany("INSERT INTO crop_field_reports VALUES (?,?,?,?)", [report.values() for report in crop_fields])
+            db.executemany("INSERT INTO told_planets VALUES (?,?,?,?)", [planet.values() for planet in told_planets])
             if version == 7 or (version >= 8 and "web_check_in" in backup):
                 checkin.remember(db, backup["web_check_in"])
             db.executemany("INSERT INTO play_preferences VALUES (?,?)",
@@ -401,6 +423,12 @@ def restore_player(source: Path, directory: Path) -> dict:
             for goal in goals:
                 db.execute("INSERT INTO goals VALUES (?, ?, ?, ?, ?)",
                            tuple(goal[k] for k in ("id", "title", "priority", "minutes", "done")))
+                if "finished_at" in goal:
+                    stamp = goal["finished_at"]
+                    if version < 29 or type(goal["done"]) not in (bool, int) or goal["done"] != 1 or not isinstance(stamp, str):
+                        raise ValueError("A finish date requires a completed goal in a v29 backup.")
+                    utc_instant(stamp)
+                    db.execute("INSERT INTO goal_finished VALUES (?,?)", (goal["id"], stamp))
                 if "paused" in goal:
                     if version < 15 or goal["paused"] is not True or goal["done"]:
                         raise ValueError("Only unfinished goals can be put away in a v15 backup.")
@@ -422,6 +450,10 @@ def restore_player(source: Path, directory: Path) -> dict:
                     if version < 19:
                         raise ValueError("Saved setups require a v19 backup.")
                     Journal._write_setup(db, goal["id"], SavedSetup.model_validate(goal["setup"]))
+                if "look" in goal:
+                    if version < 29:
+                        raise ValueError("Decorating looks require a v29 backup.")
+                    Journal._write_look(db, goal["id"], DecoratingLook.model_validate(goal["look"]))
                 if "story_entries" in goal:
                     if version < 17:
                         raise ValueError("Goal stories require a v17 backup.")
@@ -466,6 +498,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["neighbor_reports"] = len(interactions)
     if crop_fields:
         result["crop_field_reports"] = len(crop_fields)
+    if told_planets:
+        result["told_planets"] = len(told_planets)
     if memories:
         result["journal_pages"] = len(memories)
     if task_boards:
@@ -488,7 +522,7 @@ def import_neighbor_reports(source: Path, directory: Path, role: tuple[str, str]
     planet = PlanetRole(uid=role[0], server=role[1])
     backup = json.loads(source.read_text(encoding="utf-8"))
     if not isinstance(backup, dict) or backup.get("format") not in PLAYER_FORMATS[24:]:
-        raise ValueError("Choose a version 25 through 27 player backup with Neighbor reports.")
+        raise ValueError("Choose a version 25 or newer player backup with Neighbor reports.")
     entries = portable_neighbor_reports(backup)
     selected = [entry for entry in entries if (entry.uid, entry.server) == (planet.uid, planet.server)]
     if len({entry.key() for entry in selected}) != len(selected):
@@ -515,8 +549,8 @@ def import_crop_field_reports(source: Path, directory: Path, role: tuple[str, st
     """Copy the selected planet's field reports without replacing any conflicting saved evidence."""
     planet = PlanetRole(uid=role[0], server=role[1])
     backup = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(backup, dict) or backup.get("format") != "petit-player-v27":
-        raise ValueError("Choose a version 27 player backup with Crown bed reports.")
+    if not isinstance(backup, dict) or backup.get("format") not in PLAYER_FORMATS[26:]:
+        raise ValueError("Choose a version 27 or newer player backup with Crown bed reports.")
     reports = portable_crop_fields(backup)
     selected = [entry for entry in reports if (entry.uid, entry.server) == (planet.uid, planet.server)]
     results = Journal(directory / "companion.sqlite3").save_crop_fields(selected)

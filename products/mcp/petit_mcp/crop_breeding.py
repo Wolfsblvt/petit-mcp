@@ -149,9 +149,33 @@ async def plan_saved(rows: list[dict], target_grade: CrownGrade | None, language
 
 
 async def plan_current(crop: str | None, field: FieldReport | None, target_grade: CrownGrade | None, language: str) -> dict:
-    if crop is None or field is None:
-        raise ValueError("Give a base crop and a field report, or choose an exact saved report ID.")
+    if field is None:
+        return await first_steps(crop, target_grade or "dreamcrown", language)
+    if crop is None:
+        raise ValueError("Name the base crop in this field, or choose an exact saved report ID.")
     return await plan(crop, field, target_grade or "dreamcrown", language)
+
+
+async def first_steps(crop: str | None, target_grade: CrownGrade, language: str) -> dict:
+    """Explain the whole route to a Crown crop before the player has described any plots."""
+    care = await farming.plan(crop, target_grade, None, None, None, language)
+    parents = [(await farming.plan(None, grade, None, None, None, language))["target"] for grade in PARENTS]
+    return {
+        "status": "no_field_report", "crop": crop, "target_grade": target_grade,
+        "grow_both_parents_first": [{key: parent[key] for key in ("grade", "growing_conditions", "required_skill")}
+                                    for parent in parents],
+        "then_sow_beside_them": {"example_2x2_bed": [["ripe plump plant", "sow here"], ["sow here", "ripe strange plant"]],
+                                 "rule": "Use the same crop for both parents and the seeds. Any arrangement of the pair "
+                                         "in one 2×2 square works."},
+        "what_to_harvest": "Harvest Regular and Stunted crops when they are ripe. Leave one ripe Plump and one ripe Strange "
+                           "plant standing. Picked produce cannot be a parent, but a whole plant can be dug up and moved.",
+        "next_step": "Look for ripe Plump and Strange plants of one crop. For exact tiles, describe the plots around them "
+                     "or share a field picture, then plan again with field.",
+        "care_reference": care,
+        "layout_sources": {"in_game_tutorial_transcription": TUTORIAL, "community_layouts": LAYOUT_GUIDE},
+        "coverage": "General growing advice. Nothing is known about this field, its ripe plants or its seeds. "
+                    "Actual mutation odds and time to harvest are unknown. Check in GreenNote that the grade is unlocked.",
+    }
 
 
 async def plan(crop: str, report: FieldReport | SavedField, target_grade: CrownGrade, language: str) -> dict:

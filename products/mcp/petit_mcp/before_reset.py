@@ -21,6 +21,8 @@ SNOWMAN_CLEANUP_GUIDE = "https://allthings.how/petit-planet-snowman/"
 REFERENCE_CHECKED_ON = "2026-12-26"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo", "heart_of_luca"]
 SERVER_OFFSETS = {"america": -5, "europe": 1, "asia": 8, "tw_hk_mo": 8, "heart_of_luca": 8}
+# HoYoLAB region IDs, as collector readings record them for each game server.
+REGIONS: dict[str, str] = {"america": "os_usa", "europe": "os_euro", "asia": "os_asia", "tw_hk_mo": "os_cht"}
 RESET_HOUR = 6
 PRICE_UPDATE_HOURS = (6, 12, 20)
 DAILY_SNOWMEN = 3
@@ -220,7 +222,8 @@ async def footprints_opportunity(checklist: daily_tasks.Checklist, clock: VisitC
         if not season_active:
             tasks = [without_snowfall_rewards(task) for task in tasks]
         if tasks:
-            activities.append({"action": tasks[0]["action"], "tasks": tasks})
+            activities.append({"action": tasks[0]["action"], "tasks": tasks,
+                               **({"any_dish_counts": True} if group.get("any_dish_counts") else {})})
     # A dated checklist needs a game-day boundary to establish it still belongs to this reset.
     clock_needed = clock.day_start is None and (
         checklist.source == "screenshot" or checklist.observed_at is not None
@@ -351,9 +354,6 @@ def neighbor_visits(route: dict, clock: VisitClock) -> tuple[dict, str | None]:
     return answer, None
 
 
-COOK_A_DISH = "cook a dish"
-
-
 async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport | None, checklist: daily_tasks.Checklist | None,
                comparison: dict | None, language: str, *, now: datetime | None = None, recorded_harvest: dict | None = None,
                neighbor_route: dict | None = None, kitchen: dict | None = None) -> dict:
@@ -389,8 +389,7 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
             answer["daily_footprints"] = footprints
         season_end = min(clock.reset or snowfall.END, snowfall.END) if seasonal else clock.reset
         if footprints["activities"]:
-            cooking = next((group for group in footprints["activities"]
-                            if catalogue.name_key(group["action"]) == COOK_A_DISH), None)
+            cooking = next((group for group in footprints["activities"] if group.get("any_dish_counts")), None)
             if cooking is not None and kitchen is not None:
                 # Imported here because the cooking planner reads this module's clock.
                 from .cooking_progress import footprint_dish
