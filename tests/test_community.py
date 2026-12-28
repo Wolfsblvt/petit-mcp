@@ -796,7 +796,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hosted["stated"][0], {"level": 5, "source": "player_supplied"})
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
-        routes = {"list_planets", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+        routes = {"list_planets", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}

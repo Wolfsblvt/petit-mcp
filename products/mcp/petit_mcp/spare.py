@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from . import catalogue, crafting, gift_finder, ingredient_groups, neighbors, recipe_book, recipes, sample, starting
@@ -174,44 +175,45 @@ def public_requirements(items: dict, held: set[str], language: str) -> tuple[dic
     return cards, slots
 
 
-async def review(planet: PlanetRole | None, records: list, goals: list, states: dict, roster: dict,
-                 reports: GiftReports, language: str, said_counts, keep: dict | None) -> dict:
-    """Join private evidence only after reading public lists with language as the sole input."""
-    now = datetime.now(UTC)
-    answer = {"role": planet.model_dump() if planet else None, "language": language,
-              "coverage": "Spare is what remains after this allocation, not proof of no other uses. "
-                          "Check current counts, grades, unlocks and plans before using anything. "
-                          "Unrecorded stacks and unlisted uses are unknown. Never discard on this evidence.",
-              "policy": "Keep open goals and one batch per learned recipe, counting planned batches once. "
-                        "A summary ingredient line suggests one per slot. Check the actual recipe and quantities. "
-                        "Gifts and dishes are alternatives, not extra reservations. Prices are normal Dough, not live bids."}
+async def chat_counts(records: list, said_counts, language: str, now: datetime) -> tuple[list, set, dict]:
+    """Overlay only unambiguous counts. An unavailable index cannot validate older stock."""
     uncertain = set()
+    said = {}
     if said_counts:
         said = await starting.said_counts(said_counts, language)
-        answer["said_counts"] = {**said, "saved": False}
+        said["saved"] = False
         for row in said.get("unresolved", []):
             if row.get("item_id"):
                 uncertain.add(row["item_id"])
             if row["reason"] == "ambiguous":
                 uncertain.update(item["id"] for item in row["candidates"])
+        if said["status"] != "ok":
+            uncertain.update(row["item_id"] for row in records)
         records = starting.said_records(said.get("counts", {}), records, now)
-    if not records:
-        return {**answer, "status": "needs_bag_counts", "stacks": [],
-                "action": "Tell me a few item names and counts, or choose a planet with saved counts."}
+    return records, uncertain, said
+
+
+@dataclass
+class Allocation:
+    spare: dict
+    reasons: dict
+    recount: dict
+    cards: dict
+    slots: dict
+    unchecked: list
+    gaps: list
+    short: set
+    future: list
+
+
+def allocate(planet: PlanetRole | None, records: list, goals: list, states: dict, reports: GiftReports,
+             language: str, keep: dict | None, items: dict, uncertain: set, now: datetime) -> Allocation:
+    """Set aside all commitments once, before comparing any competing uses of the remainder."""
     current, future = bag_counts_at(records, now)
-    if roster.get("observed_at") and datetime.fromisoformat(roster["observed_at"]) > now:
-        roster = {"status": "roster_observation_pending", "observed_at": roster["observed_at"]}
-    if sample.sample_active.get():
-        items, sources = {}, []
-        reference, by_name, _ = await neighbors.neighbor_index(language)
-    else:
-        (items, sources), (reference, by_name, _) = await asyncio.gather(
-            neighbors.public_gift_corpus(language), neighbors.neighbor_index(language))
     selected = goals_for_planet(goals, planet.uid if planet else None, planet.server if planet else None, [])
     held = {row["item_id"] for row in current}
     cards, slots = public_requirements(items, held, language)
     needs, unchecked = commitments(selected, states, cards, slots, keep or {}, language)
-    gifts, unmatched = _gifts(roster, by_name, {key: items.get(key, {}) for key in held}, language)
     counts, recount = {}, {}
     for row in current:
         key = row["item_id"]
@@ -243,7 +245,38 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
                     gaps.append({**need["reason"], "ingredient": slot["label"], "unfilled": slot["unfilled"],
                                  "unrecorded_options": len(slot["unrecorded_options"])})
     spare = {key: count - reserved[key] for key, count in counts.items()}
-    dishes = _dishes(cards, slots, states, spare, language)
+    return Allocation(spare, reasons, recount, cards, slots, unchecked, gaps, short, future)
+
+
+async def review(planet: PlanetRole | None, records: list, goals: list, states: dict, roster: dict,
+                 reports: GiftReports, language: str, said_counts, keep: dict | None) -> dict:
+    """Join private evidence only after reading public lists with language as the sole input."""
+    now = datetime.now(UTC)
+    answer = {"role": planet.model_dump() if planet else None, "language": language,
+              "coverage": "Spare is what remains after this allocation, not proof of no other uses. "
+                          "Check current counts, grades, unlocks and plans before using anything. "
+                          "Unrecorded stacks and unlisted uses are unknown. Never discard on this evidence.",
+              "policy": "Keep open goals and one batch per learned recipe, counting planned batches once. "
+                        "A summary ingredient line suggests one per slot. Check the actual recipe and quantities. "
+                        "Gifts and dishes are alternatives, not extra reservations. Prices are normal Dough, not live bids."}
+    records, uncertain, said = await chat_counts(records, said_counts, language, now)
+    if said:
+        answer["said_counts"] = said
+    if not records:
+        return {**answer, "status": "needs_bag_counts", "stacks": [],
+                "action": "Tell me a few item names and counts, or choose a planet with saved counts."}
+    if roster.get("observed_at") and datetime.fromisoformat(roster["observed_at"]) > now:
+        roster = {"status": "roster_observation_pending", "observed_at": roster["observed_at"]}
+    if sample.sample_active.get():
+        items, sources = {}, []
+        reference, by_name, _ = await neighbors.neighbor_index(language)
+    else:
+        (items, sources), (reference, by_name, _) = await asyncio.gather(
+            neighbors.public_gift_corpus(language), neighbors.neighbor_index(language))
+    bag = allocate(planet, records, goals, states, reports, language, keep, items, uncertain, now)
+    spare, reasons, recount = bag.spare, bag.reasons, bag.recount
+    gifts, unmatched = _gifts(roster, by_name, {row["item_id"]: items.get(row["item_id"], {}) for row in records}, language)
+    dishes = _dishes(bag.cards, bag.slots, states, spare, language)
     # A full bag has to fit in one reply, so more stacks share fewer suggestions each.
     per_stack = max(1, min(DISHES_PER_STACK, DISHES_PER_BAG // max(1, sum(bool(spare.get(key)) for key in dishes))))
     shown = {}
@@ -273,8 +306,8 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
         if spare.get(key):
             options = list(dishes[key])
             linked = {entry.get("id") for entry in item.get("cooksInto") or [] if isinstance(entry, dict)}
-            for recipe in sorted(linked.intersection(cards) - {dish["recipe_id"] for dish in options}):
-                options.append({"recipe_id": recipe, "name": catalogue.localized(cards[recipe].get("name"), language),
+            for recipe in sorted(linked.intersection(bag.cards) - {dish["recipe_id"] for dish in options}):
+                options.append({"recipe_id": recipe, "name": catalogue.localized(bag.cards[recipe].get("name"), language),
                                 "basis": "catalogue_link", "stock": "unknown", "check_card": True})
             if options:
                 best = options[:per_stack]
@@ -287,10 +320,10 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
                 stack["normal_unit_price"] = price
                 stack["dough_for_spare"] = spare[key] * price
         stacks.append(stack)
-    partial = bool(unchecked or any(source["status"] != "ok" for source in sources))
+    partial = bool(bag.unchecked or any(source["status"] != "ok" for source in sources))
     return {**answer, "status": "ok", "counted_at": usual[0], "count_source": usual[1], "stacks": stacks,
-            "dishes": list(shown.values()), "learned_dishes_missing_ingredients": len(short), "future_counts": future, "unchecked_plans": unchecked,
+            "dishes": list(shown.values()), "learned_dishes_missing_ingredients": len(bag.short), "future_counts": bag.future, "unchecked_plans": bag.unchecked,
             "allocation_scope": "known requirements only" if partial else "listed requirements",
-            "unfilled_needs": gaps, "future_recipe_marks": recipe_book.future_recipe_marks(states),
+            "unfilled_needs": bag.gaps, "future_recipe_marks": recipe_book.future_recipe_marks(states),
             "roster": {"status": roster.get("status"), "observed_at": roster.get("observed_at"),
                        "unmatched_neighbors": unmatched}, "gift_reference": reference, "catalogue": sources}

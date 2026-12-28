@@ -227,6 +227,16 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
     if not isinstance(rows, list):
         return {**source, "status": "source_schema_changed"}
 
+    return from_table(rows, source, asked, language, limit=limit, offset=offset, skip_have=skip_have,
+                      best_paid_first=best_paid_first, collection=collection, donations=donations)
+
+
+def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: int, offset: int = 0,
+               skip_have: bool = False, best_paid_first: bool = False, collection: list | None = None,
+               donations: list | None = None) -> dict:
+    """Apply the same window and mark checks to a whole creature table already read for another plan."""
+    kind, habitat, region = asked.get("kind"), asked.get("habitat"), asked.get("region")
+    season, hour, weather = asked.get("season"), asked.get("planet_hour"), asked.get("weather")
     creatures = [row for row in rows if isinstance(row, dict) and row.get("kind") == "critter"
                  and isinstance(row.get("id"), str) and PUBLIC_ID.fullmatch(row["id"])]
     marks = unmatched = None

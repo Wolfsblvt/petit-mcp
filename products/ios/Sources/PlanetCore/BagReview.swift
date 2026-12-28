@@ -16,10 +16,11 @@ private struct BagListing: Decodable, Sendable {
     }
 }
 
-private struct BagDish {
+struct BagDish {
     let name: String
     let slots: [RecipeRequirement]
     let learned: Bool
+    var blocked = false
     let exact: Bool
 
     /// A cooking link alone is a lead. Each dish competes against the same spare units.
@@ -38,10 +39,35 @@ private struct BagDish {
     }
 }
 
+struct Earnings {
+    let question: CatchGuide.Question
+    let minutes: Int?
+    let shop: HomeShopReading?
+    let priceTime: Date
+    let hasPlanet: Bool
+    var menu: DishGuide?
+    var grades: [CropGrade] = []
+}
+
 extension CatalogueReader {
+    /// Compare the same protected remainder with current bids, public catches and one-dish alternatives.
+    public func earnDough(plan: PlayGoals?, said: [HarvestStack], keep: [String: Int], question: CatchGuide.Question,
+                          minutes: Int?, shop: HomeShopReading?, priceTime: Date) async throws -> String {
+        let earnings = Earnings(question: question, minutes: minutes, shop: shop, priceTime: priceTime, hasPlanet: plan != nil)
+        return try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language,
+                                 offset: 0, now: .now, earnings: earnings)
+    }
+
     /// Match the player's words locally. A failed name lookup must never silently restore an older count.
     public func reviewBag(plan stored: PlayGoals?, card: PlanetReading?, said: [HarvestStack], keep: [String: Int],
                           language: String, offset: Int, at now: Date = .now) async throws -> String {
+        try await readBag(plan: stored, card: card, said: said, keep: keep, language: language,
+                          offset: offset, now: now, earnings: nil)
+    }
+
+    private func readBag(plan stored: PlayGoals?, card: PlanetReading?, said: [HarvestStack], keep: [String: Int],
+                         language: String, offset: Int, now: Date, earnings: Earnings?) async throws -> String {
+        var earning = earnings
         var plan = stored ?? PlayGoals()
         var warnings: [String] = []
         var uncertain = Set<String>()
@@ -53,13 +79,32 @@ extension CatalogueReader {
                 warnings += current.unresolved
             } catch {
                 try Task.checkCancellation()
-                return "Couldn’t match these counts. Check the names and count again when the public index is available."
+                let warning = "Couldn’t match these counts. Check the names and count again when the public index is available."
+                guard earning != nil else { return warning }
+                warnings.append(warning)
+                uncertain.formUnion(plan.latestCatalogueStacks.keys)
+            }
+        }
+        if earning != nil && (!plan.cropBag.isEmpty || !plan.harvestCountsWithoutMarketGrade.isEmpty) {
+            do {
+                let grades = try await cropGrades(language: language)
+                earning?.grades = grades
+                // Link an older market-only count on this copy. Adding a second count would look like a conflict.
+                let byMarket = Dictionary(uniqueKeysWithValues: grades.map { ($0.itemID, $0.id) })
+                plan.reportedCrops = plan.cropBag.map { crop in
+                    var linked = crop
+                    if linked.catalogueItemID == nil { linked.catalogueItemID = byMarket[crop.itemID] }
+                    return linked
+                }
+            } catch {
+                try Task.checkCancellation()
+                warnings.append("Market grades unavailable. Check normal prices in game.")
             }
         }
         let stacks = (plan.ingredientBag + plan.cropBag).sorted {
             ($0.catalogueItemID ?? $0.itemID, $0.observedAt) < ($1.catalogueItemID ?? $1.itemID, $1.observedAt)
         }
-        guard !stacks.isEmpty else {
+        guard !stacks.isEmpty || earning != nil else {
             return (warnings + ["Tell me some item names and counts, or open a planet with saved counts."]).joined(separator: "\n")
         }
         var pantry = QuestPantry(language: language)
@@ -69,7 +114,8 @@ extension CatalogueReader {
         var titles: [String: String] = [:]
         var missing: [String] = []
         // Fixed paths, even for a bag containing just one item.
-        for kind in ["crop", "forage", "critter", "recipe", "item", "furniture", "clothing"] {
+        let kinds = stacks.isEmpty ? ["forage", "critter"] : ["crop", "forage", "critter", "recipe", "item", "furniture", "clothing"]
+        for kind in kinds {
             do {
                 let rows = try await read([BagListing].self, path: kind, route: kind + "-list", params: [], language: language)
                 if let table = IngredientTables.Table(rawValue: kind) {
@@ -91,19 +137,29 @@ extension CatalogueReader {
             }
         }
         var neighbors: [GiftFinder.Neighbor] = []
-        do {
-            let table = try await GiftFinder.neighbors(using: self, language: language)
-            if let roster = card?.roster {
-                for name in roster.names {
-                    let matches = table.filter { $0.keys.contains(ReportedVisit.nameKey(name)) }
-                    if matches.count == 1, let match = matches.first { neighbors.append(match) }
-                    else { warnings.append("Check Neighbor \(name)") }
+        if earning != nil {
+            if !stacks.isEmpty {
+                do { earning?.menu = try await RecipeGuide(reader: self).dishGuide(language: language) }
+                catch {
+                    try Task.checkCancellation()
+                    missing.append("cooking")
                 }
-                if roster.unnamedCount > 0 { warnings.append("Some residents are unnamed.") }
             }
-        } catch {
-            try Task.checkCancellation()
-            missing.append("Neighbor")
+        } else {
+            do {
+                let table = try await GiftFinder.neighbors(using: self, language: language)
+                if let roster = card?.roster {
+                    for name in roster.names {
+                        let matches = table.filter { $0.keys.contains(ReportedVisit.nameKey(name)) }
+                        if matches.count == 1, let match = matches.first { neighbors.append(match) }
+                        else { warnings.append("Check Neighbor \(name)") }
+                    }
+                    if roster.unnamedCount > 0 { warnings.append("Some residents are unnamed.") }
+                }
+            } catch {
+                try Task.checkCancellation()
+                missing.append("Neighbor")
+            }
         }
         if !missing.isEmpty { warnings.append("Unavailable tables · " + missing.joined(separator: ", ")) }
 
@@ -123,7 +179,9 @@ extension CatalogueReader {
             let state = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
             if state == .conflicting || state == .pending { warnings.append("Check recipe mark · \(name)") }
             dishes[id] = BagDish(name: name, slots: exact.isEmpty ? summaries[id] ?? [] : exact,
-                                 learned: state == .learned, exact: !exact.isEmpty)
+                                 learned: state == .learned,
+                                 blocked: state == .locked || state == .conflicting || state == .pending,
+                                 exact: !exact.isEmpty)
         }
         for mark in plan.recipeBookEntries where mark.mark == .learned && dishes[mark.recipeID] == nil {
             if let recipe = recipes[mark.recipeID], recipe.isMaterialCraft, mark.instant.map({ $0 <= now }) == true {
@@ -135,11 +193,11 @@ extension CatalogueReader {
         }
         return BagReview(plan: plan, stacks: stacks, items: items, dishes: dishes, recipes: recipes,
                          neighbors: neighbors, card: card, language: language, now: now)
-            .report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset)
+            .report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset, earnings: earning)
     }
 }
 
-private struct BagReview {
+struct BagReview {
     let plan: PlayGoals
     let stacks: [BagCrop]
     let items: [String: CatalogueValue]
@@ -150,7 +208,7 @@ private struct BagReview {
     let language: String
     let now: Date
 
-    private func name(_ id: String) -> String? { items[id]?["name"]?.localized(language) }
+    func name(_ id: String) -> String? { items[id]?["name"]?.localized(language) }
 
     private func gifts(for id: String) -> String? {
         guard let item = items[id] else { return nil }
@@ -170,7 +228,7 @@ private struct BagReview {
     }
 
     /// One allocation for all commitments, before paging. Planned batches already cover a learned dish.
-    func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int) -> String {
+    func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int, earnings: Earnings?) -> String {
         var checks = warnings
         var needs: [(slot: RecipeRequirement, amount: Int?, reason: String)] = []
         var planned = Set<String>()
@@ -186,6 +244,13 @@ private struct BagReview {
         func hold(_ id: String, _ amount: Int, _ reason: String) {
             let item = RecipeIngredient(id: id, name: name(id) ?? id)
             reserve([.init(label: item.name, quantity: amount, choices: [item], partial: false)], batches: 1, reason: reason)
+        }
+        let outing = earnings.map { outingOptions($0) }
+        if let outing {
+            let held = Set(stacks.map { $0.catalogueItemID ?? $0.itemID })
+            for (id, reason) in outing.holds.sorted(by: { $0.key < $1.key }) where held.contains(id) {
+                hold(id, 1, reason)
+            }
         }
         for id in keep.keys.sorted() { hold(id, keep[id] ?? 0, "your reserve") }
         for goal in plan.goals where goal.isOpen {
@@ -245,6 +310,9 @@ private struct BagReview {
             checks.append("Check missing counts for " + names + (short.count > 3 ? " and others" : ""))
         }
 
+        if let earnings, let outing {
+            return earningsReport(earnings, outing: outing, spare: spare, reasons: reasons, recount: recount, checks: checks)
+        }
         let page = stacks.dropFirst(offset).prefix(12)
         let unit = GameMoney.name("Dough", language: language)
         var lines = ["Bag · \(stacks.count) stacks · Miracle Parade. Spare after listed plans only. Never discard on this evidence.",

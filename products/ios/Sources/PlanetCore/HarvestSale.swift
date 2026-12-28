@@ -81,6 +81,9 @@ public struct HarvestBreakdown: Equatable, Sendable {
         public let stack: String
         public let bid: String?
         public let proceeds: Int?
+        let marketID: String?
+        let unitPrice: Int?
+        let destination: String?
 
         var report: String {
             guard let bid, let proceeds else { return "\(stack) · no confirmed bid" }
@@ -112,6 +115,7 @@ public struct HarvestBreakdown: Equatable, Sendable {
 }
 
 private struct PricedStack {
+    let id: String?
     let label: String
     let units: Int
     let home: Int?
@@ -210,7 +214,7 @@ extension HomeShopReading {
             let name = names.market(id, fallback: home.compactMap(\.name).first ?? offers.compactMap(\.name).first ?? query)
             let label = id.map { "\(name) [\($0)]" } ?? name
             if let id, market?.leavesAwayBidsUnchecked(for: id) == true { outsideFilter.append(label) }
-            stacks.append(PricedStack(label: label, units: stack.quantity, home: price, buyers: buyers))
+            stacks.append(PricedStack(id: id, label: label, units: stack.quantity, home: price, buyers: buyers))
         }
         guard let home = saleOption(stacks, buyer: nil, target: targetDough) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
         var best = home
@@ -276,7 +280,7 @@ extension HomeShopReading {
         for (stack, price, location) in bids {
             if let target, result.subtotal >= target { break }
             guard let price else {
-                result.lines.append(.init(stack: "\(stack.units) × \(stack.label)", bid: nil, proceeds: nil))
+                result.lines.append(.init(stack: "\(stack.units) × \(stack.label)", bid: nil, proceeds: nil, marketID: stack.id, unitPrice: nil, destination: nil))
                 result.missing += 1
                 continue
             }
@@ -290,7 +294,8 @@ extension HomeShopReading {
             let (subtotal, sumOverflow) = result.subtotal.addingReportingOverflow(proceeds)
             guard !overflow, !sumOverflow else { return nil }
             result.subtotal = subtotal
-            result.lines.append(.init(stack: "\(units) × \(stack.label)", bid: "\(location) at \(price) each", proceeds: proceeds))
+            result.lines.append(.init(stack: "\(units) × \(stack.label)", bid: "\(location) at \(price) each", proceeds: proceeds,
+                                      marketID: stack.id, unitPrice: price, destination: location))
         }
         return result
     }

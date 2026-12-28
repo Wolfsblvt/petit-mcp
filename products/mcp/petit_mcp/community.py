@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import catch_log, catch_up, crafting, flower_breeding, hair_dye, move_in, neighbor_bonds, shopping, spare
+from . import catch_log, catch_up, crafting, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, shopping, spare
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2694,6 +2694,36 @@ def application(settings: CommunitySettings, keys=None):
                                           await journal.ingredient_counts(player, **role) if planet else [],
                                           await journal.list(player) if planet else [],
                                           await journal.gift_reports(player, **role) if planet else visits.GiftReports({}))
+
+    @app.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_earn_dough(minutes: Minutes | None = None, season: hunting.Season | None = None,
+                              planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
+                              region: catching.Region | None = None, language: Language = "eng",
+                              said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
+                              planet: PlanetRole | None = None, label: ShopLabel | None = None) -> dict[str, Any]:
+        player = player_subject()
+        planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
+        if ask:
+            return ask
+        role = planet.model_dump() if planet else {}
+        shop, board, issue = await sale_readings(player, label, False) if label else ({}, {}, None)
+        collection = donations = None
+        if planet:
+            collection = (await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
+                                                           creatures_only=True))["entries"]
+            donations = (await journal.list_museum_donations(player, **role))["entries"]
+        result = await dough.plan(planet, await journal.ingredient_counts(player, **role) if planet else [],
+                                  await journal.list(player),
+                                  await journal.recipe_planning_evidence(player, **role) if planet else {},
+                                  await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
+                                  collection, donations, await journal.cooking_reports(player, **role) if planet else [],
+                                  language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
+                                  minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region)
+        if label:
+            result["shop_label"] = label
+        if issue:
+            result["market"] = issue
+        return result
 
     @app.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)
     async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.Readings | None = None,

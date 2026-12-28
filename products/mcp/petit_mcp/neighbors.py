@@ -102,11 +102,11 @@ def catalogue_hints(entry: dict) -> dict:
             for direction, label in (("likes", "also likes"), ("avoids", "also dislikes"))}
 
 
-async def public_gift_corpus(language: str) -> tuple[dict, list]:
+async def public_gift_corpus(language: str, *, kinds: tuple[str, ...] = ("furniture", "clothing", "recipe", "forage",
+                                                                          "item", "crop", "critter")) -> tuple[dict, list]:
     """Fetch fixed public collections, independently of any player's bag or roster."""
     items, sources = {}, []
     langs = language if language == "eng" else f"{language},eng"
-    kinds = ("furniture", "clothing", "recipe", "forage", "item", "crop", "critter")
     tables = await asyncio.gather(*(catalogue.fetch(f"/{kind}", langs=langs) for kind in kinds))
     for kind, result in zip(kinds, tables, strict=True):
         rows = result.get("data")

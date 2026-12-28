@@ -40,6 +40,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `journal.py` | Local goals shared across planets and observations scoped to a verified role |
 | `bag_changes.py` | Keep up with me: match said item names, change each saved count from its own count, repeat safely by `change_id` and take a change back |
 | `spare.py` | Both MCP servers compare one bag with open goals and learned recipes, then show uses for the remaining items. The same public tables serve every bag in a language. Counts, recipe choices, goals and Neighbor matches stay on the server |
+| `dough.py` | `plan_earn_dough` values a single spare allocation from `spare.py` with `harvest.py`, reuses the creature table and window checks in `catching.py`, and compares each cook with selling the same units. The phone joins the same evidence in `BagReview.swift` and `DoughPlan.swift`. |
 | `catch_up.py` | The returning brief can add a public game recap. Read the latest news page, event index and code table independently. Apply visit dates locally, even for an empty journal |
 | `week.py` | Tell me my week: join pages, places, visits, cooking, donations, discoveries, finished goals and profile readings for a stretch, separating when it happened from when it was written down |
 | `pages.py` and `community_pages.py` | Dated journal pages with both voices, an optional place and an original picture. Private pages stay out of recall |

@@ -3,6 +3,40 @@ import MCP
 import PlanetCore
 
 enum BagReviewLookup {
+    static let earnings = Tool(name: "plan_earn_dough", title: "How do I earn the most Dough tonight?",
+        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. Pass minutes, known game conditions, language and said_counts by name for this answer only. Use keep_in_bag for extra holds by ID, including gifts. Keep collection needs. Give dated prices per item, never a rate or evening total. Cooking replaces selling its ingredients.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
+            "language": CatalogueLanguage.schema, "said_counts": PantryLookup.saidCountsSchema,
+            "keep_in_bag": NeighborGiftRoundLookup.reserveSchema,
+            "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
+            "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
+                                     ["type": "string", "description": "Tonight (22) or by day (12)"]]],
+            "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
+            "region": ["type": "string", "enum": ["hexia", "tafa", "starsea"]]
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func earn(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
+                     shop: HomeShopReading?, priceTime: Date) async throws -> String {
+        let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "region"]
+        guard args.keys.allSatisfy(conditions.union(["minutes", "said_counts", "keep_in_bag"]).contains) else {
+            throw MCPError.invalidParams("Use game conditions, minutes, counts or reserves.")
+        }
+        var minutes: Int?
+        if let value = args["minutes"] {
+            guard case .int(let count) = value, (1...1440).contains(count) else {
+                throw MCPError.invalidParams("Give 1 to 1440 minutes.")
+            }
+            minutes = count
+        }
+        var question = try CatchAndGiveLookup.question(args.filter { conditions.contains($0.key) })
+        question.bestPaidFirst = true
+        let said = try args["said_counts"].map(PantryLookup.saidStacks) ?? []
+        let keep = try NeighborGiftRoundLookup.reserves(args["keep_in_bag"])
+        return try await reader.earnDough(plan: plan, said: said, keep: keep, question: question,
+                                          minutes: minutes, shop: shop, priceTime: priceTime)
+    }
+
     static let tool = Tool(name: "review_bag_space", title: "My bag is full. What can I spare?",
         description: "Check counted stacks against open goals, learned dishes and extra keep_in_bag quantities by catalogue ID. Give language and said_counts by game name for this answer only, even without a planet. Show the dated remainder, recounts, cooking leads, Neighbor gifts and normal Dough prices. Spare is only what this plan leaves. Never recommend throwing anything away. Use the returned offset for more stacks with the same inputs.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
