@@ -47,6 +47,13 @@ def _cookware_guidance(cookware) -> dict:
     }}
 
 
+def cookware_asked_about(query: str) -> dict:
+    """The guides never say how to get an appliance, so a question naming one also gets its Memo."""
+    words = set(re.findall(r"\w+", catalogue.name_key(query)))
+    found = {name: _cookware_guidance({"eng": name})["cookware_unlock"] for name in COOKWARE_MEMOS if words & {name, name + "s"}}
+    return {"cookware_unlock": found} if found else {}
+
+
 def secret_recipe_teachers(table: dict, language: str) -> dict[str, list[dict]]:
     """The cooking table links secret recipes to Neighbors by ID, including variants omitted from profiles."""
     teachers = {}

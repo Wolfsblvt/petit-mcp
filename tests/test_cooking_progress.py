@@ -421,6 +421,11 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((check["requested"], check["counted"]), (3, 3))
             self.assertNotIn("shortfall", check)
             self.assertIn("A reported gift may have used that stack", check["recount"]["action"])
+        # The dish itself says which stack to count again, rather than calling it missing or something to buy.
+        lines = [line for dish in rotation["candidates"] for line in dish.get("ingredients", []) if "recount_first" in line]
+        self.assertTrue(lines)
+        self.assertIn("×3 before a reported gift", lines[0]["recount_first"][0])
+        self.assertNotIn("Sample Grain", lines[0].get("cheap_options", []))
         self.assertEqual(corrected["stock_comparison"]["reserve_checks"],
                          {"forage.1": {"requested": 3, "counted": 2, "shortfall": 1}})
 

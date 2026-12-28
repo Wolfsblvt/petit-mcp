@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import catching, gift_finder, server
+from petit_mcp import catching, gift_finder, hunting, server, starting
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 
@@ -69,9 +69,12 @@ class Catalogue:
 
     def __init__(self):
         self.calls = []
+        self.calendar = {"seasons": [], "market": []}
 
     async def fetch(self, path, **params):
         self.calls.append((path, params))
+        if path == "/datasets/calendar":
+            return {"status": "ok", "source": "fixture", "data": self.calendar}
         data = {"/critter": CREATURES, "/neighbor": NEIGHBOR_TABLE, "/crop": [BERRY],
                 "/search-index": INDEX.get(params.get("lang"), [])}.get(path)
         if data is None:
@@ -122,7 +125,7 @@ class WhatCanICatch(FixtureJournal):
     async def test_hour_weather_region_and_kind_narrow_the_list(self):
         night = await self.call("find_what_to_catch", {"season": "winter", "planet_hour": 22, "region": "hexia"})
         listed = [row["name"] for row in night["creatures"] if row["fit"] == "listed"]
-        self.assertEqual(listed, ["Snow Beetle", "Winter Eel", "River Minnow"])
+        self.assertEqual(listed, ["Winter Eel", "Snow Beetle", "River Minnow"])
         self.assertNotIn("Frost Trout", [row["name"] for row in night["creatures"]])
         tonight = await self.call("find_what_to_catch", {"season": "winter", "planet_hour": "tonight", "region": "hexia"})
         self.assertEqual(tonight["creatures"], night["creatures"])
@@ -203,6 +206,44 @@ class WhatCanICatch(FixtureJournal):
                 {"entry_id": "local.t", "name": "Twin", "category": "creatures", "state": "discovered"}], donations=[])
         self.assertEqual(twins["unmatched_creature_notes"], 1)
         self.assertEqual({row["you"]["status"] for row in twins["creatures"]}, {"unknown"})
+
+
+class ItJustStartedRaining(FixtureJournal):
+    """A passing chance must not end at an empty wanted list."""
+
+    def setUp(self):
+        super().setUp()
+        self.catalogue.calendar["seasons"] = [{"start": "2000-01-01T06:00:00", "end": "2100-01-01T05:59:59", "season": "winter"}]
+
+    async def outing(self, **report):
+        suggestions = [{"action": "Finish the path"}]
+        page = {"entries": [], "next_offset": None}
+        report = hunting.Outing(**report)
+        self.assertTrue(hunting.wants_nothing(page, report))
+        await hunting.include(suggestions, page, report, "eng")
+        return suggestions, await catching.open_hunt(suggestions, report, "eng", [], [])
+
+    async def test_rain_leads_with_what_only_comes_out_in_rain(self):
+        suggestions, found = await self.outing(weather="rain")
+        self.assertEqual([row["action"] for row in suggestions], ["Look for Tide Crab.", "Finish the path"])
+        self.assertIn("only in this weather", suggestions[0]["reason"])
+        self.assertEqual(found["open_hunt"]["asked"]["season"], "winter")
+        self.assertEqual(found["open_hunt"]["creatures"][0]["you"], {"status": "unknown"})
+
+    async def test_the_first_move_names_a_rain_creature_the_planet_still_needs(self):
+        server.remember_my_planet(starting.ToldPlanet(uid="100000042", game_server="europe"))
+        answer = await self.call("what_should_i_do_next", {"creature_outing": {"weather": "rain"}})
+        self.assertEqual(answer["recommendations"][0]["action"], "Look for Tide Crab.")
+        self.assertEqual(answer["outing_plan"]["open_hunt"]["more"], "find_what_to_catch")
+
+    async def test_without_a_reported_condition_the_player_still_chooses(self):
+        suggestions, found = await self.outing()
+        self.assertEqual(found, {})
+        self.assertIn("wanted list", suggestions[-1]["action"])
+
+    async def test_a_search_or_a_later_page_is_not_an_empty_wish_list(self):
+        for report in ({"query": "crab"}, {"offset": 25}):
+            self.assertFalse(hunting.wants_nothing({"entries": []}, hunting.Outing(weather="rain", **report)))
 
 
 class WhoWouldLikeThis(FixtureJournal):
