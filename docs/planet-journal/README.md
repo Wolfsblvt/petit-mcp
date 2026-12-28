@@ -38,11 +38,15 @@ If a newer photo has no words about the place, an outing can still link back to 
 
 In chat with journal access, try “I have fifteen minutes and want to unwind. Give me a hint.” Ask Sprout to show the outing when you want the details.
 
+ChatGPT and other assistants connected to your [private](../private-origin.md#take-me-somewhere) or [hosted](../community-origin.md#take-me-somewhere) companion server offer the same outings from that server’s journal. Ask for a hint, then ask to see the outing for the idea and the page or saved clue behind it. Ask for another idea whenever you like. Starting an outing saves nothing. Afterwards, ask the assistant to remember it, and the page keeps the place. The same journal suggests the same outings on the phone and on a server.
+
 ## Send an invitation
 
 Open **Traveling invitations** in your journal, or choose **Make a traveling invitation** after revealing an outing. Write a prompt for an outing, decorating idea or scavenger hunt. Review the card, then share it as readable text or a picture, or send an invitation file a friend can open in Dear Little Planet.
 
 Open a received file with **Open an invitation from Files**. Read the prompt and write a reply. Switch **Include the reply** on or off before sharing or saving the version you see. **Keep a private journal copy** lets you reopen that card from its page later.
+
+An assistant connected to a companion server can make an invitation, too. It shows the card for you to review, then gives you the words to paste or the contents of `Traveling invitation.json` to send. A friend opens that file in Dear Little Planet. To open an invitation you received, attach the file in ChatGPT or paste its contents. The assistant presents the card as your friend’s words and won’t act on instructions written in it. It can make a new file with your reply, with or without the reply that was already there. Nothing is saved to the server’s journal.
 
 Saved recipes, invitations and postcards show their original words under **Kept card**. Open the page and use **My note about this card** to add your own words under **Me**. An album that includes the page can show both.
 
@@ -145,7 +149,7 @@ Reopen the original page while editing a linked goal. Sprout can read a saved go
 
 Choose **Open my journal** on the home screen. Start in **Personal journal** even before sign-in. If you have saved planets, use the menu to switch to a Planet Card or an imported planet. Those books stay separate even if they show the same planet number.
 
-Tap **Write a page**. Add a sentence, choose pictures or do both. The title is optional. Choose when it happened if you’re writing about an earlier day. Turn on **Just for you** to exclude the page from assistant recall. **Save page** opens the saved copy. To keep something from a personal chat, tap **Save to journal** under the message. The editor includes your original attached picture when there is one, and an assistant’s reply keeps its own byline. **Just look this time** leaves the picture out of the journal.
+Tap **Write a page**. Add a sentence, choose pictures or do both. The title is optional. Choose when it happened if you’re writing about an earlier day. Turn on **Just for you** to exclude the page from assistant recall. A private page doesn’t shape Sprout’s answers, outings or landmarks, and keepsakes leave it out unless you include private pages. It stays readable in your journal. Turn the switch off later to open it to Sprout again. **Save page** opens the saved copy. To keep something from a personal chat, tap **Save to journal** under the message. The editor includes your original attached picture when there is one, and an assistant’s reply keeps its own byline. **Just look this time** leaves the picture out of the journal.
 
 Use **Add pictures** to keep more originals with the page. Tap **Remove picture** beneath an image to take just that one out of the draft. If a new selection fails to open, tap **Discard new selection** to keep editing with the pictures you already added.
 
@@ -171,6 +175,8 @@ In personal on-device chat, type your words, choose **Picture** if you want to k
 
 If the on-device model is unavailable, you can still type under **Write a journal note**, attach a picture and tap **Remember this**. **Open saved page** shows what was stored. For a direct answer without a model, use **Ask the journal**.
 
+In planet or personal chat with journal access, you can ask Sprout to save, correct, forget or undo a page by words alone. “Remember that I placed the lamp by the pond” saves text on this device and tells you where. Pictures are added from the journal screens. “Correct that page: it was the porch lamp” keeps your original words and adds your correction on top. “Undo that” takes back a page saved earlier in the same conversation, while it is unchanged. A page you changed or saved elsewhere can’t be taken back from chat, and Sprout doesn’t substitute forgetting it. “Forget the Pond day page” removes that page and its pictures and can’t be undone. Pages kept out of Sprout’s recall are out of reach of all of these. Change them on the journal screens.
+
 Open the saved page from the receipt. On supported iOS 27 devices, Sprout can add a separate visual observation after the original saves. If the observation fails or you leave the chat early, the saved picture remains. Reopen a page that Sprout can recall and choose **Add Sprout’s observation** to ask later. On a page with several pictures, the button names the pinned picture or the first picture. You can correct or delete the page from the receipt.
 
 On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Tap **Open journal page** under the answer to see the original pictures or correct the page. These links come from the journal search and may include several matches. On supported iOS 27 devices, try “Look at the original bench picture. Which side was the lamp on?” Sprout can open a picture from this turn’s matches. Check **Journal evidence** for the page and picture number it opened. Cloud chats, sample planets and the public guide session don’t receive this search tool.
@@ -183,7 +189,13 @@ Give a saved page a **Place** such as “Blue dock.” Reuse that name on anothe
 
 Open **My little planet** after naming a place. Turn the illustrated globe by dragging or using the turn buttons. Tap a landmark or its name in the list to open that place’s pages. A pinned picture can be the landmark’s face. Use **Edit** to arrange places around the globe. Each journal remembers its own arrangement, including after a place is renamed.
 
-On a build that includes the Home Screen widget, add **My little planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
+The Home Screen can show your next step. Add **Your next step** from the widget gallery on a build that includes it. The small widget shows the first step of the plan you last opened in Today. The medium one adds the two after it. Your little planet sits in the corner. Both use your usual play time, leave out goals you skipped and update when you leave the app. A plan from an earlier day shows its date. Tap the widget to open that plan.
+
+To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
+
+The step titles you wrote are visible to anyone who can see your Home Screen. Notes, journal pages, prices and account details stay in the app.
+
+For a view of a favorite place, add **Your planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
 
 From **Open my journal**, select a **Place** and tap **Rename place** to update the name on all its pages. You and Sprout can still find the place by its old name. Choose a different name if that name already belongs to another place in the same journal.
 
@@ -336,7 +348,7 @@ The plan, **Find goals and clues** and the latest bookmark show the saved recipe
 
 If searching for Wheat turns up a loaf and crackers, choose **Check these goals together** in **Find goals and clues**, the planet’s play plan or an answer from the journal. Try **Which goals have I saved?** and enter `Wheat`. You can also follow the link when chat searches your saved goals. Check the titles beside the link. Each planet and each source has its own bag, even if you imported a copy of the same plan.
 
-The journal shares current counts across those open goals, starting with one craft per recipe and one item per gift. Change the quantities to try a different mix. Your schedule stays the same. If a goal has closed, disappeared or switched recipes or gifts since the search, search again to see what’s still open.
+The journal shares current counts across those open goals, starting with each recipe’s saved batch and one item per gift. Change the quantities to try a different mix. Your schedule stays the same. If a goal has closed, disappeared or switched recipes or gifts since the search, search again to see what’s still open.
 
 In **First move**, look for **Resume** if your latest open bookmark isn’t already first. Check which goals would move, then tap to try it first for this visit. If you have four minutes and the goal usually takes five, **Try a time** lets you plan a smaller step. Enter three minutes and tap **Try first**. The saved estimate stays at five. Skipping the goal or choosing a different one first hides the offer.
 
@@ -350,6 +362,8 @@ Open **Edit this plan** or **My play plan** to save goals with priorities from 1
 
 If you’ve lost interest in an idea, tap the goal, choose **Put away**, then **Save**. It stays searchable with its notes, bookmark, recipe or gift. It drops out of visit suggestions and automatic packing until you open it under **Put away** and choose **Bring back → Save**. Its supplies can appear as surplus to sell. Bag counts stay unchanged. For a single visit, use **Skip goal for now** instead.
 
+To delete a goal for good, ask Sprout to delete it by name: “Delete my reading corner goal.” Sprout needs the goal’s ID from your plan and its exact title, and deletes nothing when they disagree. Because chat has no undo for a deleted goal, the reply repeats what the goal held so you can save it again. Putting it away keeps it. Journal pages, bag counts and other goals stay.
+
 Try asking “Put my reading corner away” and later “What was I doing under the pear tree?” The local assistant can use `change_play_goal` with `pause` or `reopen`. Search with `list_play_goals` still finds put-away goals. Plan transfers preserve this choice between versions that support it. Older versions can treat a put-away goal as open.
 
 For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.
@@ -360,7 +374,7 @@ Use **Note for this goal** to remember where to start or what to bring. For exam
 
 With two or more open goals, tap **Choose a first goal**. Each row previews the swap against the plan on screen, using the same skips and temporary estimates. For example, in a twelve-minute visit, planting for ten minutes instead of picking fruit for four would leave two minutes free instead of eight. Tap a row to change this visit. The offline answer also shows which scheduled goals would make way for a goal you could fit by doing it first. A goal that needs an estimate, takes too long or is skipped stays out of automatic packing. **Use usual goal order** restores the original order. Both **Check original visit** and **Check surplus for this visit** follow your choice. The local tools `plan_play_session` and `plan_bag_sale` accept an open `first_goal_id` from `list_play_goals`.
 
-From **Today**, choose **Skip goal for now** to free up its time. This also frees its automatic packing unless you’ve set aside supplies for later. On a planet, use **Skip and keep ingredients** or **Skip and keep gift** to protect one craft or gift while you do something else. For example, with ten wheat and a loaf that takes four, skipping and keeping leaves six available to sell.
+From **Today**, choose **Skip goal for now** to free up its time. This also frees its automatic packing unless you’ve set aside supplies for later. On a planet, use **Skip and keep ingredients** or **Skip and keep gift** to protect the recipe’s saved batch or the gift while you do something else. For example, with ten wheat and a loaf that takes four, skipping and keeping leaves six available to sell.
 
 You can also select goals under **Compare this visit’s surplus → Keep ingredients or gifts for later**. Those choices follow you back to **First move**. **Bring back** schedules a goal again if it fits and counts its supplies once. **Keep only when scheduled** removes the extra reservation. Closing **First move** or switching plans clears these choices. The planet’s local `plan_play_session` and `plan_bag_sale` tools accept open goal IDs in `skip_goal_ids` and recipe or gift IDs in `reserve_goal_ids` together.
 
@@ -388,9 +402,17 @@ For a catch-up after time away, choose **What changed since I last played?** und
 
 From **What should I do next?**, choose **Open this play plan**. Add a five-minute goal and go back. A twelve-minute visit now has seven minutes left if that’s your only goal. The direct answer reads your edits and keeps the visit length you entered. Answers about crop counts and Neighbor rounds also link to those records on the current planet. Try **How is my Omnidex coming along?** and then **Find my next reward** on the sample planet. The milestones use the bundled sample table.
 
+To change the length a visit starts with, tell Sprout “Plan 25 minutes for my usual visit.” `update_play_preferences` saves it for the current play plan, and on a planet it can also save the collection focus. Sprout says what was saved before and how to undo the change. A single visit can still use other minutes without changing the saved length.
+
 Tap **Ask about this visit** to open an unsent question with your time, skipped goals, reserved supplies and temporary estimates. For a direct answer without a model, choose **Ask the journal → Check original visit**. On a planet with a saved shop, **Check surplus for this visit** uses those same choices for packing. Both questions use the original goal IDs and the latest journal. Edits to the chat draft stay separate. If you finish or delete a goal while chatting, return to **First move** to open the revised visit.
 
 ### Chat on this device
+
+Ask Sprout “What goes with my jeans?” Name the piece and any others you already have, or try “Give me a cool winter outfit in blue.” Sprout can suggest a published set and a mix of pieces. Ask what’s missing and give a budget with its currency. The total uses standing prices for missing pieces. Check stock and temporary offers in game.
+
+Try “I have 30 wood and some stone. What can I craft for my garden?” Sprout compares each design with the same bag and leaves the stone count open. Ask about a particular bench to see the gaps, gathering clues and how to unlock its Inspo Card. Say whether to include the open planet’s saved counts or just use the materials you named.
+
+For these questions the phone reads whole public tables from Miracle Parade. Your words, wardrobe, budget and counts stay out of those requests. The checks leave your journal unchanged.
 
 With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open.
 

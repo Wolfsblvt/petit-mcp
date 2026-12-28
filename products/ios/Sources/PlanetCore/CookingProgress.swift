@@ -208,6 +208,7 @@ extension RecipeGuide {
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
             headings.append("Game day started \(clock.local(start)) · \(basis).")
             headings.append("Next game reset · \(clock.local(reset))")
+            if let words = clock.inWords { headings.append(words) }
             if !clock.usedReportedReset { headings.append(BeforeResetGuide.resetSource) }
         } else {
             headings.append("Game day: " + (gameDay ?? "unconfirmed"))
@@ -226,7 +227,7 @@ extension RecipeGuide {
         }
         if !reserving.isEmpty {
             lines.append("Set aside in both rotations: " + reserving.sorted { $0.key < $1.key }
-                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+                .map { "\($0.value) × \(plan.stackLabel($0.key))" }.joined(separator: ", "))
             lines += plan.reserveChecks(reserving, at: now)
         }
         lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock.")
@@ -251,13 +252,7 @@ extension RecipeGuide {
         func needsCookwareCheck(_ station: String?) -> Bool {
             station.flatMap { cookware[$0.lowercased()] }.map { $0.value != .available } ?? false
         }
-        let learned = guide.dishes.filter { dish in
-            let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
-            let legacy = dish.name.flatMap {
-                plan.recipeCollectionEntry(named: $0, recipeID: dish.id, uniqueName: guide.uniquelyIdentifies($0, as: dish.id))
-            }
-            return PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now) == .learned
-        }
+        let learned = guide.learned(in: plan, at: now)
         let discoveries = guide.ideas(in: plan, chefLevel: level, cookware: nil, at: now)
         let future = guide.ideas(in: plan, chefLevel: target, cookware: nil, at: now).filter {
             guard let level, let unlockAt = $0.dish.level else { return false }
@@ -325,6 +320,11 @@ extension RecipeGuide {
             }
             if case .conflicting(let ids) = limit {
                 lines.append("  Check the dish in game before cooking. Reports disagree: " + ids.joined(separator: ", "))
+            }
+            if next == .reset {
+                var again = ""
+                if let clock, let reset = clock.reset { again = " The next reset is \(clock.local(reset))." }
+                lines.append("  Reported at its daily cap. Cook it after the reset that follows that report." + again)
             }
             if known, next == .today {
                 if let remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }

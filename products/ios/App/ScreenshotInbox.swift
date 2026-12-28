@@ -2385,7 +2385,7 @@ struct BackpackItemPicker: View {
             closest = nil
             error = nil
             do {
-                let results = try await CatalogueReader.shared.searchEntries(request, limit: reference == nil ? 25 : 8)
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: reference == nil ? CatalogueReader.searchLimit : 8)
                 try Task.checkCancellation()
                 let items = results.filter(\.canLinkBackpack)
                 matches = items

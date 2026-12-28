@@ -154,6 +154,37 @@ enum CollectionTools {
                                      "state": stateSchema]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
+    static let forget = Tool(name: "forget_collection_entry", title: "Forget a collection note",
+        description: "Only when the player asks to forget one named entry, remove it from this planet's collection notes. Give its category and exact name from list_collection_entries. Official counts, other entries and recipe book marks stay. The reply repeats the entry and the call that records it again.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["category", "name"],
+                      "properties": ["category": categorySchema, "name": ["type": "string", "minLength": 1]]],
+        annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        guard Set(arguments.keys) == ["category", "name"], case .string(let group) = arguments["category"],
+              let category = CollectionNote.Category(rawValue: group), case .string(let typed) = arguments["name"],
+              !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MCPError.invalidParams("Give the Omnidex category and the entry's name from list_collection_entries.")
+        }
+        guard let entry = try await journal.read(scope).collectionEntry(named: typed, category: category) else {
+            return "No \(group) note named “\(typed.trimmingCharacters(in: .whitespacesAndNewlines))” is saved on this planet, so nothing was forgotten."
+        }
+        do {
+            try await journal.removeCollectionNote(entry, in: scope)
+        } catch PlayGoalJournal.InputError.invalidCollectionNote {
+            throw MCPError.invalidParams("The note changed. Read list_collection_entries again before forgetting it.")
+        }
+        let restore: [String: Value] = ["category": .string(group), "name": .string(entry.name),
+                                        "state": .string(entry.state.rawValue), "note": .string(entry.note)]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let call = String(decoding: try encoder.encode(Value.object(restore)), as: UTF8.self)
+        return ["Forgot your note · \(entry.description)",
+                "Official counts, other entries and recipe book marks are unchanged.",
+                "To record it again, use record_collection_entry with \(call). It will carry a new report time."]
+            .joined(separator: "\n")
+    }
+
     static func add(_ arguments: [String: Value], journal: PlayGoalJournal,
                     scope: PlayGoalScope) async throws -> (text: String, collection: CollectionNote.Category) {
         guard arguments.count == 3, case .array(let names) = arguments["names"], !names.isEmpty,

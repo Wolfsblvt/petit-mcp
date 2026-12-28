@@ -34,7 +34,7 @@ struct PlayPlanView: View {
                     } header: {
                         Text("One bag for \(check.goals.count) matching goals")
                     } footer: {
-                        Text("One craft per recipe and one item per gift. Your visit stays the same.")
+                        Text("Each recipe at its saved batch and one item per gift. Your visit stays the same.")
                     }
                 }
                 let open = matches.filter { $0.isOpen }
@@ -588,227 +588,18 @@ struct PlayGoalEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Goal title", text: $goal.title)
-                TextField("Where I left it (optional)", text: $bookmark, axis: .vertical)
-                    .accessibilityIdentifier("goal-bookmark")
-                Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
-                TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
-                TextField("Note for this goal", text: $note, axis: .vertical)
-                    .accessibilityIdentifier("play-goal-note")
-                if let setup = goal.setup {
-                    Section("Saved setup checklist") {
-                        Text(setup.sourceLabel)
-                            .font(.footnote).foregroundStyle(.secondary)
-                        ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.label)
-                                if let setupBag {
-                                    Text(item.comparison(in: setupBag)).font(.footnote).foregroundStyle(.secondary)
-                                }
-                                if !goal.completed, !sample {
-                                    NavigationLink(item.selectedID == nil ? "Choose exact item" : "Change item choice") {
-                                        BackpackItemPicker(initialQuery: item.name) { choice in
-                                            goal.setup?.items[index].choose(choice)
-                                        }
-                                    }
-                                    if item.selectedID != nil {
-                                        Button("Clear item choice") { goal.setup?.items[index].choose(nil) }
-                                            .buttonStyle(.borderless)
-                                    }
-                                }
-                            }
-                        }
-                        if !setup.valid {
-                            Text("Choose each exact item only once before saving.")
-                                .foregroundStyle(.secondary)
-                        }
-                        if !setup.gatheringTargets.isEmpty, !sample {
-                            NavigationLink("Find stops for selected items") {
-                                SetupGatheringReport(journal: journal, scope: scope, targets: setup.gatheringTargets)
-                            }
-                        }
-                        Button("Remove setup checklist") { goal.setup = nil }
-                    }
-                    .task { setupBag = try? await journal.read(scope) }
-                }
-                if existing, !sample, let pageID = goal.journalPageID {
-                    Button("Open original journal page") { openLinkedPage(pageID) }
-                }
-                if !goal.isPutAway {
-                    Toggle("Completed", isOn: $goal.completed)
-                }
-                if existing && !goal.completed {
-                    Section {
-                        Button(goal.isPutAway ? "Bring back" : "Put away") { goal.isPutAway.toggle() }
-                    } footer: {
-                        if goal.isPutAway {
-                            if goal.recipe != nil || goal.giftVisit != nil {
-                                Text("Save to stop planning and packing for this goal. Its supplies may appear as surplus to sell. Bag counts stay the same.")
-                            } else {
-                                Text("Save to leave this goal out of visits. You can still find it in your plan and search.")
-                            }
-                        } else if originallyPutAway {
-                            Text("Save to include this goal in visits and packing again.")
-                        } else {
-                            Text("Put this goal away until you want it again. To skip just one visit, use First move.")
-                        }
-                    }
-                }
-                if let sighting = goal.sighting {
-                    Section("Saved sighting") {
-                        Text(sighting.clues)
-                        if existing {
-                            SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
-                        }
-                        Button("Remove clues from goal") {
-                            if bookmark == sighting.clues { bookmark = "" }
-                            goal.sighting = nil
-                        }
-                    }
-                }
-                if existing {
-                    Section {
-                        ForEach(goal.sightingReports.reversed()) { report in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Saved " + report.savedAt.formatted())
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                Text(report.sighting.clues)
-                            }
-                            SavedSightingLink(sighting: report.sighting, scope: scope, sample: sample)
-                                .accessibilityLabel("Check clues for " + report.sighting.clues)
-                            Button("Remove this sighting", role: .destructive) {
-                                goal.removeSightingReport(report.id)
-                            }
-                            .accessibilityLabel("Remove sighting for " + report.sighting.clues)
-                        }
-                        NavigationLink("Add a separate sighting") {
-                            CreatureSightingView(journal: nil, scope: scope, sample: sample,
-                                                 addToGoal: { goal.recordSighting($0) })
-                        }
-                    } header: {
-                        Text("Other sightings")
-                    } footer: {
-                        Text("Each report keeps its own clues. Save the goal to keep these edits.")
-                    }
-                }
-                if existing, scope.role != nil,
-                   goal.sighting != nil || !goal.sightingReports.isEmpty || goal.identifiedCreature != nil {
-                    Section {
-                        if let name = goal.identifiedCreature {
-                            LabeledContent("Your identification", value: name)
-                            Button("Clear identification") { goal.clearIdentification() }
-                        }
-                        NavigationLink(goal.identifiedCreature == nil ? "Link a discovery" : "Choose another discovery") {
-                            CollectionNotesView(journal: journal, scope: scope, sample: sample, category: .creatures,
-                                                search: .init(state: .discovered),
-                                                chooseDiscovery: { goal.linkDiscovery($0) })
-                        }
-                    } footer: {
-                        Text("Link a creature you marked as discovered on this planet. Save to apply the identification.")
-                    }
-                }
-                if existing {
-                    Section {
-                        ForEach(goal.storyEntries.reversed()) { entry in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(entry.kind.title + " · " + entry.savedAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                Text(entry.text)
-                            }
-                            Button("Remove \(entry.kind.title.lowercased())", role: .destructive) {
-                                goal.removeStoryEntry(entry.id)
-                            }
-                            .accessibilityLabel("Remove entry: " + entry.text)
-                        }
-                        NavigationLink("Add an attempt or guess") {
-                            AddGoalStoryEntry { kind, text in
-                                goal.recordStory(kind, text: text)
-                            }
-                        }
-                        if !sample {
-                            ForEach(goal.supportingJournalPageIDs, id: \.self) { id in
-                                GoalEvidenceRow(id: id, scope: scope, open: { openLinkedPage(id) },
-                                                remove: { goal.removeSupportingJournalPage(id) })
-                            }
-                            NavigationLink("Link a journal page") {
-                                GoalEvidencePicker(scope: scope,
-                                                   excluded: Set(goal.supportingJournalPageIDs + [goal.journalPageID].compactMap { $0 }),
-                                                   add: { goal.addSupportingJournalPage($0) })
-                            }
-                        }
-                    } header: {
-                        Text("Story so far")
-                    } footer: {
-                        Text("Save the goal to keep story edits.")
-                    }
-                }
-                if let visit = goal.giftVisit {
-                    Section("Gift for " + visit.neighborName) {
-                        LabeledContent("Bring", value: visit.giftName)
-                        LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
-                        Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
-                        if scope.role != nil && goal.isOpen && !originallyPutAway {
-                            GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
-                        }
-                        if let source = visit.source { Link("View on Miracle Parade", destination: source) }
-                        else { Text("Sample planet · fictional gift preferences") }
-                    }
-                }
-                if let request = goal.neighborRequest {
-                    Section(request.kind.label) {
-                        Text(request.goalTitle).font(.headline)
-                        Text(request.objective)
-                        Text("\(request.status.label) · \(request.provenance)").font(.footnote).foregroundStyle(.secondary)
-                        if request.kind == .bondMemo, let title = request.title {
-                            NavigationLink("Look up this Memo") {
-                                MemoGuideView(journal: journal, scope: scope, sample: sample,
-                                              initialQuery: title, initialNeighbor: request.neighbor)
-                            }
-                        }
-                    } footer: { Text("The Completed switch applies to this play goal. Use Neighbor requests to update the game report.") }
-                }
-                if let recipe = goal.recipe {
-                    Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
-                        Text(recipe.title).font(.headline)
-                        if originalRecipe == recipe, scope.role != nil, !goal.isPutAway, !originallyPutAway {
-                            GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
-                                .accessibilityIdentifier("editor-recipe-bag")
-                        }
-                        if let station = recipe.station { LabeledContent("Cooked in", value: station) }
-                        if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
-                        if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
-                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
-                        if originalRecipe != recipe {
-                            if scope.role != nil {
-                                NavigationLink("Check before saving") {
-                                    RecipeBagPreview(recipe: recipe, journal: journal, scope: scope, replacing: goal.id)
-                                }
-                            }
-                            Text("Save the goal to keep this recipe offline.").font(.footnote)
-                        }
-                        if originalRecipe == recipe {
-                            Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if let source = recipe.source { Link("View on Miracle Parade", destination: source) }
-                        if !goal.completed {
-                            Button("Remove recipe from goal") { goal.recipe = nil }
-                        }
-                    }
-                } else if goal.giftVisit == nil && goal.setup == nil && !goal.completed {
-                    Section {
-                        Button("Choose a recipe") { choosingRecipe = true }
-                        if let originalRecipe {
-                            Button("Restore " + originalRecipe.title) { goal.recipe = originalRecipe }
-                        }
-                    } footer: {
-                        if originalRecipe != nil {
-                            Text("Saving removes the recipe and its ingredient needs from this goal. Your bag counts stay the same.")
-                        }
-                    }
-                }
-                if existing { Button("Delete goal", role: .destructive) { confirmDelete = true } }
-                if !validMinutes(estimate) { Text("Enter 1 to 1440 minutes, or leave the estimate empty.") }
-                if failure { Text("Couldn’t update this goal. Your changes are still here.") }
+                details
+                setupSection
+                statusRows
+                putAwaySection
+                sightingSection
+                sightingReportsSection
+                identificationSection
+                storySection
+                giftSection
+                requestSection
+                recipeSection
+                closingRows
             }
             .navigationTitle("Play goal").navigationBarTitleDisplayMode(.inline)
             .sheet(item: $linkedPage) { link in
@@ -854,6 +645,278 @@ struct PlayGoalEditor: View {
                             do { try await save(goal); dismiss() } catch { failure = true }
                         }
                     }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate) || goal.setup?.valid == false)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        TextField("Goal title", text: $goal.title)
+        TextField("Where I left it (optional)", text: $bookmark, axis: .vertical)
+            .accessibilityIdentifier("goal-bookmark")
+        Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
+        TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
+        TextField("Note for this goal", text: $note, axis: .vertical)
+            .accessibilityIdentifier("play-goal-note")
+    }
+
+    @ViewBuilder private var setupSection: some View {
+        if let setup = goal.setup {
+            Section("Saved setup checklist") {
+                Text(setup.sourceLabel)
+                    .font(.footnote).foregroundStyle(.secondary)
+                ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.label)
+                        if let setupBag {
+                            Text(item.comparison(in: setupBag)).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if !goal.completed, !sample {
+                            NavigationLink(item.selectedID == nil ? "Choose exact item" : "Change item choice") {
+                                BackpackItemPicker(initialQuery: item.name) { choice in
+                                    goal.setup?.items[index].choose(choice)
+                                }
+                            }
+                            if item.selectedID != nil {
+                                Button("Clear item choice") { goal.setup?.items[index].choose(nil) }
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+                if !setup.valid {
+                    Text("Choose each exact item only once before saving.")
+                        .foregroundStyle(.secondary)
+                }
+                if !setup.gatheringTargets.isEmpty, !sample {
+                    NavigationLink("Find stops for selected items") {
+                        SetupGatheringReport(journal: journal, scope: scope, targets: setup.gatheringTargets)
+                    }
+                }
+                Button("Remove setup checklist") { goal.setup = nil }
+            }
+            .task { setupBag = try? await journal.read(scope) }
+        }
+    }
+
+    @ViewBuilder private var statusRows: some View {
+        if existing, !sample, let pageID = goal.journalPageID {
+            Button("Open original journal page") { openLinkedPage(pageID) }
+        }
+        if !goal.isPutAway {
+            Toggle("Completed", isOn: $goal.completed)
+        }
+    }
+
+    @ViewBuilder private var putAwaySection: some View {
+        if existing && !goal.completed {
+            Section {
+                Button(goal.isPutAway ? "Bring back" : "Put away") { goal.isPutAway.toggle() }
+            } footer: {
+                if goal.isPutAway {
+                    if goal.recipe != nil || goal.giftVisit != nil {
+                        Text("Save to stop planning and packing for this goal. Its supplies may appear as surplus to sell. Bag counts stay the same.")
+                    } else {
+                        Text("Save to leave this goal out of visits. You can still find it in your plan and search.")
+                    }
+                } else if originallyPutAway {
+                    Text("Save to include this goal in visits and packing again.")
+                } else {
+                    Text("Put this goal away until you want it again. To skip just one visit, use First move.")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var sightingSection: some View {
+        if let sighting = goal.sighting {
+            Section("Saved sighting") {
+                Text(sighting.clues)
+                if existing {
+                    SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
+                }
+                Button("Remove clues from goal") {
+                    if bookmark == sighting.clues { bookmark = "" }
+                    goal.sighting = nil
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var identificationSection: some View {
+        if existing, scope.role != nil,
+           goal.sighting != nil || !goal.sightingReports.isEmpty || goal.identifiedCreature != nil {
+            Section {
+                if let name = goal.identifiedCreature {
+                    LabeledContent("Your identification", value: name)
+                    Button("Clear identification") { goal.clearIdentification() }
+                }
+                NavigationLink(goal.identifiedCreature == nil ? "Link a discovery" : "Choose another discovery") {
+                    CollectionNotesView(journal: journal, scope: scope, sample: sample, category: .creatures,
+                                        search: .init(state: .discovered),
+                                        chooseDiscovery: { goal.linkDiscovery($0) })
+                }
+            } footer: {
+                Text("Link a creature you marked as discovered on this planet. Save to apply the identification.")
+            }
+        }
+    }
+
+    @ViewBuilder private var giftSection: some View {
+        if let visit = goal.giftVisit {
+            Section("Gift for " + visit.neighborName) {
+                LabeledContent("Bring", value: visit.giftName)
+                LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
+                Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                if scope.role != nil && goal.isOpen && !originallyPutAway {
+                    GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
+                }
+                if let source = visit.source { Link("View on Miracle Parade", destination: source) }
+                else { Text("Sample planet · fictional gift preferences") }
+            }
+        }
+    }
+
+    @ViewBuilder private var requestSection: some View {
+        if let request = goal.neighborRequest {
+            Section {
+                Text(request.goalTitle).font(.headline)
+                Text(request.objective)
+                Text("\(request.status.label) · \(request.provenance)").font(.footnote).foregroundStyle(.secondary)
+                if request.kind == .bondMemo, let title = request.title {
+                    NavigationLink("Look up this Memo") {
+                        MemoGuideView(journal: journal, scope: scope, sample: sample,
+                                      initialQuery: title, initialNeighbor: request.neighbor)
+                    }
+                }
+            } header: {
+                Text(request.kind.label)
+            } footer: {
+                Text("The Completed switch applies to this play goal. Use Neighbor requests to update the game report.")
+            }
+        }
+    }
+
+    @ViewBuilder private var closingRows: some View {
+        if existing { Button("Delete goal", role: .destructive) { confirmDelete = true } }
+        if !validMinutes(estimate) { Text("Enter 1 to 1440 minutes, or leave the estimate empty.") }
+        if failure { Text("Couldn’t update this goal. Your changes are still here.") }
+    }
+
+    @ViewBuilder private var sightingReportsSection: some View {
+        if existing {
+            Section {
+                ForEach(goal.sightingReports.reversed()) { report in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Saved " + report.savedAt.formatted())
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Text(report.sighting.clues)
+                    }
+                    SavedSightingLink(sighting: report.sighting, scope: scope, sample: sample)
+                        .accessibilityLabel("Check clues for " + report.sighting.clues)
+                    Button("Remove this sighting", role: .destructive) {
+                        goal.removeSightingReport(report.id)
+                    }
+                    .accessibilityLabel("Remove sighting for " + report.sighting.clues)
+                }
+                NavigationLink("Add a separate sighting") {
+                    CreatureSightingView(journal: nil, scope: scope, sample: sample,
+                                         addToGoal: { goal.recordSighting($0) })
+                }
+            } header: {
+                Text("Other sightings")
+            } footer: {
+                Text("Each report keeps its own clues. Save the goal to keep these edits.")
+            }
+        }
+    }
+
+    @ViewBuilder private var storySection: some View {
+        if existing {
+            Section {
+                ForEach(goal.storyEntries.reversed()) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        let savedAt = entry.savedAt.formatted(date: .abbreviated, time: .shortened)
+                        Text("\(entry.kind.title) · \(savedAt)")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Text(entry.text)
+                    }
+                    Button("Remove \(entry.kind.title.lowercased())", role: .destructive) {
+                        goal.removeStoryEntry(entry.id)
+                    }
+                    .accessibilityLabel("Remove entry: " + entry.text)
+                }
+                NavigationLink("Add an attempt or guess") {
+                    AddGoalStoryEntry { kind, text in
+                        goal.recordStory(kind, text: text)
+                    }
+                }
+                if !sample {
+                    ForEach(goal.supportingJournalPageIDs, id: \.self) { id in
+                        GoalEvidenceRow(id: id, scope: scope, open: { openLinkedPage(id) },
+                                        remove: { goal.removeSupportingJournalPage(id) })
+                    }
+                    NavigationLink("Link a journal page") {
+                        GoalEvidencePicker(scope: scope,
+                                           excluded: Set(goal.supportingJournalPageIDs + [goal.journalPageID].compactMap { $0 }),
+                                           add: { goal.addSupportingJournalPage($0) })
+                    }
+                }
+            } header: {
+                Text("Story so far")
+            } footer: {
+                Text("Save the goal to keep story edits.")
+            }
+        }
+    }
+
+    @ViewBuilder private var recipeSection: some View {
+        if let recipe = goal.recipe {
+            Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
+                Text(recipe.title).font(.headline)
+                if !goal.completed {
+                    Stepper("Batch · \(goal.batchSize) \(goal.batchSize == 1 ? "craft" : "crafts")",
+                            value: Binding(get: { goal.batchSize }, set: { goal.setBatchSize($0) }),
+                            in: 1...PlayGoal.batchLimit)
+                        .accessibilityIdentifier("goal-recipe-batch")
+                    Text("Visit packing, sale reservations and bag checks plan this many crafts.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if goal.batchSize > 1 {
+                    LabeledContent("Batch", value: "\(goal.batchSize) crafts")
+                }
+                if originalRecipe == recipe, scope.role != nil, !goal.isPutAway, !originallyPutAway {
+                    GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
+                        .accessibilityIdentifier("editor-recipe-bag")
+                }
+                if let station = recipe.station { LabeledContent("Cooked in", value: station) }
+                if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
+                if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
+                ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
+                if originalRecipe != recipe {
+                    if scope.role != nil {
+                        NavigationLink("Check before saving") {
+                            RecipeBagPreview(recipe: recipe, journal: journal, scope: scope, replacing: goal.id)
+                        }
+                    }
+                    Text("Save the goal to keep this recipe offline.").font(.footnote)
+                }
+                if originalRecipe == recipe {
+                    Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                }
+                if let source = recipe.source { Link("View on Miracle Parade", destination: source) }
+                if !goal.completed {
+                    Button("Remove recipe from goal") { goal.recipe = nil }
+                }
+            }
+        } else if goal.giftVisit == nil && goal.setup == nil && !goal.completed {
+            Section {
+                Button("Choose a recipe") { choosingRecipe = true }
+                if let originalRecipe {
+                    Button("Restore " + originalRecipe.title) { goal.recipe = originalRecipe }
+                }
+            } footer: {
+                if originalRecipe != nil {
+                    Text("Saving removes the recipe and its ingredient needs from this goal. Your bag counts stay the same.")
                 }
             }
         }
