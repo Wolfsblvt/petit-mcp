@@ -19,8 +19,9 @@ Widgets and notifications can be read by anyone who sees your screen. The app sh
 - **Your next step** shows step titles from your plan on the Home Screen or the Lock Screen. While the phone is locked, the Lock Screen follows your iPhone’s setting for hiding widget details.
 - **Your planet** shows an illustrated globe with the landmark you chose.
 - **Reminders and price alerts** name the occasion, the crop and its price, or the time your home shop’s bids end. Choose whether notifications show previews in your iPhone’s notification settings.
+- **iPhone Search** finds your saved pages while **Show journal in iPhone Search** is on. Swipe down on the Home Screen and search for words from a page, its title or its place. The app supplies page previews and named places to Apple’s on-device search index, with protection while the phone is locked. Pages marked **Just for you**, drafts and cards you haven’t saved stay out. Turn the switch off in **My journal → Journal settings** to remove results from every journal. Your saved pages stay in the app.
 
-Notes, journal pages and account details stay in the app. Siri and Shortcuts can speak or show an answer when you run a Dear Planet shortcut, and Apple handles your spoken request. [Ask Siri, Dictation and privacy](https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/)
+Everything else, including notes and account details, stays in the app. Siri and Shortcuts can speak or show an answer when you run a Dear Planet shortcut, and Apple handles your spoken request. [Ask Siri, Dictation and privacy](https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/)
 
 ## When the app connects
 
