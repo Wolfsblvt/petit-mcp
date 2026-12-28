@@ -30,6 +30,7 @@ from petit_mcp.visits import DayGift, GiftReports, Visit
 from test_before_reset import public_reference as reset_reference
 from test_catch_and_give import Catalogue as CatchCatalogue
 from test_decorating import Catalogue as FurnitureCatalogue
+from test_shopping import FOOTPRINT, PLANET, public_tables as shop_tables
 from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
 from test_personal_answers import BERRY, GRAIN, ROLE as PERSONAL_ROLE, call as private_call, public as personal_catalogue
@@ -145,6 +146,33 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         private = json.dumps(catalogue.calls)
         for text in ("player-one", "player-two", "Cove", "Elm", "88"):
             self.assertNotIn(text, private)
+
+    async def test_hosted_shopping_uses_only_the_callers_wallet_and_selected_display(self):
+        async def counts(journal, player, uid, server):
+            self.assertEqual({"uid": uid, "server": server}, PLANET)
+            return [{"item_id": FOOTPRINT, "quantity": 500, "observed_at": "2026-03-05T00:00:00Z"}] if player == "one" else []
+
+        async def display(journal, player, label):
+            if player != "one":
+                return {"status": "no_saved_observation"}
+            return {"source": "player-shared Starmigo shop", "label": label, "observed_at": "2026-03-06T00:00:00Z",
+                    "facts": {"seeds": [{"name": "Bean Seeds", "id": 7}]}}
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=shop_tables), \
+                    patch.object(CommunityJournal, "ingredient_counts", counts), patch.object(CommunityJournal, "latest_shop", display):
+                async def ask(player, **args):
+                    result = await self.call(self.token(player, READ), "browse_shops", args)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                funds = {"planet": PLANET, "currency": "Footprints", "kind": "furniture"}
+                self.assertEqual((await ask("one", **funds))["budget"]["amount"], 500)
+                self.assertEqual((await ask("two", **funds))["status"], "balance_unknown")
+                self.assertEqual((await ask("two", **funds, budget=300))["total_matches"], 1)
+                for player in ("one", "two"):
+                    seed, = (await ask(player, item="Bean Seeds", shop_label="home"))["entries"]
+                    self.assertEqual("home_sighting" in seed, player == "one")
 
     async def test_hosted_decorating_reads_only_the_callers_own_kept_look(self):
         """The goal read is replaced, so this proves the hosted wiring and not the PostgreSQL query."""
@@ -333,7 +361,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
-                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating"}
+                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):

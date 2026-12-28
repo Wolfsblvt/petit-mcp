@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -51,14 +51,14 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "This server holds the player's dated planet records and helps from conversation alone. Nothing needs connecting first. "
-    "Use saved records before general game facts and look for a saved level, count or roster before asking. "
-    "Find the planet with list_planets; with none, answer from what the player says. A collector only adds live readings. Choose by question: "
+    "Use dated planet records before general game facts. Check saved levels, counts and rosters before asking. "
+    "Nothing needs connecting first. Find the planet with list_planets. With none, answer from conversation alone. Choose by question: "
+    "shops, prices or what I can buy, browse_shops with currency and budget or affordable=true for saved funds; "
     "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
     "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
-    "a confusing quest dish, order or a Neighbor asking for food, resolve_quest_dish with the clue, Memo title or ingredient; "
+    "a quest dish, order or a Neighbor asking for food, resolve_quest_dish with the clue, Memo title or ingredient; "
     "who a Neighbor or shopkeeper is, plan_neighbor_visit with their name; "
     "better crop grades, plan_crop_breeding with the confirmed layout or a saved report; "
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
@@ -1202,6 +1202,30 @@ async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
     price: say that no shop price is listed. Check availability and recipe unlocks in game. To compare materials with the bag,
     use plan_recipe_from_journal."""
     return await recipes.furniture_acquisition(item, quantity, language)
+
+
+@mcp.tool(title="Browse shops and check prices", description=shopping.GUIDE, annotations=READ_SOURCE)
+async def browse_shops(shop: Name | None = None, item: Name | None = None, kind: Name | None = None,
+                       currency: Name | None = None, budget: ItemCount | None = None, affordable: StrictBool = False,
+                       planet: PlanetRole | None = None, language: Language = "eng",
+                       limit: shopping.Limit = 12, offset: shopping.Offset = 0) -> dict[str, Any]:
+    affordable = affordable or (planet is not None and currency is not None)
+    records = []
+    if affordable and budget is None:
+        book = journal()
+        if planet is None:
+            roles = book.planning_roles()
+            if len(roles) == 1:
+                planet = PlanetRole.model_validate(roles[0])
+        if planet:
+            records = book.ingredient_counts(planet.uid, planet.server)
+    home = get_market_observation("shop")
+    answer = await shopping.browse(shop=shop, item=item, kind=kind, currency=currency, budget=budget,
+                                   affordable=affordable, records=records, home=home, language=language,
+                                   limit=limit, offset=offset)
+    if planet and affordable and budget is None:
+        answer["planet"] = planet.model_dump()
+    return answer
 
 
 @mcp.tool(title="Help me decorate", description=decorating.DESCRIPTION, annotations=READ_SOURCE)

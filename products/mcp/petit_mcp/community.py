@@ -27,6 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
+from . import shopping
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2194,6 +2195,30 @@ def application(settings: CommunitySettings, keys=None):
         result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
                                           offset=offset, skip_have=skip_ones_i_have, collection=collection, donations=donations)
         return {**result, "role": planet.model_dump()} if planet is not None else result
+
+    @app.tool(title="Browse shops and check prices", annotations=READ_SOURCE,
+              description=shopping.GUIDE + " Give shop_label for dated home sightings from a shared Starmigo display.")
+    async def browse_shops(shop: Name | None = None, item: Name | None = None, kind: Name | None = None,
+                           currency: Name | None = None, budget: ItemCount | None = None, affordable: StrictBool = False,
+                           planet: PlanetRole | None = None, language: Language = "eng", shop_label: ShopLabel | None = None,
+                           limit: shopping.Limit = 12, offset: shopping.Offset = 0) -> dict[str, Any]:
+        player = player_subject()
+        affordable = affordable or (planet is not None and currency is not None)
+        records = []
+        if affordable and budget is None:
+            if planet is None:
+                roles = await journal.planning_roles(player)
+                if len(roles) == 1:
+                    planet = PlanetRole.model_validate(roles[0])
+            if planet:
+                records = await journal.ingredient_counts(player, planet.uid, planet.server)
+        home = await journal.latest_shop(player, shop_label) if shop_label else {}
+        answer = await shopping.browse(shop=shop, item=item, kind=kind, currency=currency, budget=budget,
+                                       affordable=affordable, records=records, home=home, language=language,
+                                       limit=limit, offset=offset)
+        if planet and affordable and budget is None:
+            answer["planet"] = planet.model_dump()
+        return answer
 
     @app.tool(title="Help me decorate", description=decorating.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_decorating(feel: Note | None = None, place: decorating.Place | None = None,
