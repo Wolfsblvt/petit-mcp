@@ -26,7 +26,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
+from . import arbor, bag_names, catching, checkin, crop_prices, daily_tasks, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2029,6 +2029,38 @@ def application(settings: CommunitySettings, keys=None):
                                                 creatures_only=True, query=query)
         trip = await hunting.outing(page, biome, season, planet_hour, language, weather, include_vignettes=include_vignettes)
         return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
+
+    @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
+    async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
+                                 planet_hour: hunting.Hour | None = None, weather: hunting.Weather | None = None,
+                                 region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
+                                 planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False,
+                                 language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
+                                 offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+        collection = donations = None
+        if planet is not None:
+            player = player_subject()
+            collection = (await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
+                                                           creatures_only=True))["entries"]
+            donations = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"]
+        result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
+                                          offset=offset, skip_have=skip_ones_i_have, collection=collection, donations=donations)
+        return {**result, "role": planet.model_dump()} if planet is not None else result
+
+    @app.tool(title="Who would like this?", description=gift_finder.DESCRIPTION, annotations=READ_SOURCE)
+    async def find_who_likes_item(item: Name, planet: PlanetRole | None = None, language: Language = "eng",
+                                  clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+        roster = gifted = timing = None
+        if planet is not None:
+            player = player_subject()
+            roster = await journal.roster(player, planet.uid, planet.server)
+            if clock is not None:
+                since, timing = before_reset.gift_round_timing(clock, None, None)
+                gifted = await journal.gifted_neighbors_since(player, planet.uid, planet.server, since, at=datetime.now(UTC))
+        result = await gift_finder.who_likes(item, language, roster, gifted)
+        if timing:
+            result.update(timing)
+        return {**result, "role": planet.model_dump()} if planet is not None else result
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict[str, Any]:

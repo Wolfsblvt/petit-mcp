@@ -25,6 +25,8 @@ The Python application serves a single player's journal over stdio or authentica
 | `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available. |
 | `bag_names.py` | Name dated stacks from the whole public name index on the companion's host, and match transcribed stack labels. Plans continue with catalogue IDs when the index is down |
 | `vignettes.py` and `gathering.py` | Compare the public Vignette directory locally against a planet's dated bag and supplied observations, then resolve acquisition and crafting for a selected setup using the same count comparison |
+| `catching.py` | What can I catch: the public creature table narrowed by kind, season, in-game hour, weather, region or habitat, with a planet's own discoveries and donation marks joined on this host. It leaves out catalogue descriptions |
+| `gift_finder.py` | Who would like this: start from one item and show each Neighbor's listed reaction, from an exact gift listing or a liked trait, with the Neighbors on a planet first, their dated Favor and gifts reported since the reset |
 | `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list. A stop without a packed gift can suggest a learned dish that fits a documented like, without reserving its ingredients |
 | `journal.py` | Local goals shared across planets and observations scoped to a verified role |
 | `pages.py` and `community_pages.py` | Dated journal pages with both voices, an optional place and an original picture. Private pages stay out of recall |

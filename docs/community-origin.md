@@ -30,6 +30,8 @@ Ask “Take me somewhere” with a mood and how many minutes you have. The works
 
 Ask “How has my river bench changed?” to revisit a place you named on your pages. The workspace puts its pages in order and names the first and latest picture, so the assistant can open both beside each other. Pages kept just for you stay out.
 
+Ask “What can I fish in winter, and where?” or “Who should I give my strawberries to?” The workspace answers from the public catalogue and tells your own discoveries, donations and Neighbors apart from what it does not know. It reads only your marks and roster for the planet you name, and sends none of them to the catalogue. A read-only connection can ask both.
+
 Traveling invitations and **Pass the Bowl** recipes work the same as on the [private origin](private-origin.md#take-me-somewhere). Making or opening a card stores nothing in the workspace.
 
 ## Look up a web check-in reward
