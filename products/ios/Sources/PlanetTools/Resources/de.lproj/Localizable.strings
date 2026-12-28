@@ -696,3 +696,14 @@
 "Bag comparison · Saved reports matched by name. Confirm the items and current quantities in the game. Unrecorded counts are unknown." = "Rucksackvergleich · Gespeicherte Meldungen nach Namen zugeordnet. Prüfe die Gegenstände und aktuellen Mengen im Spiel. Nicht erfasste Bestände sind unbekannt.";
 "Saved setup choices · %@" = "Gespeicherte Einrichtungsauswahl · %@";
 "No readable setup requirements to compare with the Bag." = "Keine lesbaren Einrichtungsanforderungen für einen Vergleich mit dem Rucksack.";
+"No bag counts saved for this planet." = "Für diesen Planeten sind keine Rucksackmengen gespeichert.";
+"Couldn’t compare saved bag counts with the public gift list." = "Die gespeicherten Rucksackmengen konnten nicht mit der öffentlichen Geschenkeliste abgeglichen werden.";
+"Listed favorites in the saved bag:" = "Aufgeführte Lieblingsgeschenke im erfassten Rucksack:";
+"No gifts saved for this Neighbor." = "Für diesen Nachbarn sind keine Geschenke gespeichert.";
+"Recent saved gifts for this Neighbor:" = "Zuletzt gespeicherte Geschenke für diesen Nachbarn:";
+"No planet selected for saved bag counts or gifts." = "Es ist kein Planet ausgewählt, dessen Rucksack oder Geschenke ich nachsehen kann.";
+"Gift reported in this conversation: %@" = "In diesem Gespräch erwähntes Geschenk: %@";
+"None of the listed favorites are in your counted Bag." = "Keines der aufgeführten Lieblingsgeschenke ist in deinem gezählten Rucksack.";
+"The reaction you saw: %@" = "Von dir beobachtete Reaktion: %@";
+"I haven’t saved this gift." = "Ich habe dieses Geschenk noch nicht gespeichert.";
+"Ask me to remember it and tell me when you gave it." = "Bitte mich, es zu speichern, und sag mir, wann du es verschenkt hast.";

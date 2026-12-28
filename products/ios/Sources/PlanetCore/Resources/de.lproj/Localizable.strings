@@ -1635,8 +1635,7 @@
 "Some gift names are unavailable; check the Neighbor’s tastes in game." = "Einige Geschenknamen fehlen. Schau im Spiel nach, was der Nachbar mag.";
 "Source: %@" = "Quelle: %@";
 "Compared public candidates:" = "Verglichene Geschenke aus dem öffentlichen Katalog:";
-"Unlisted (reaction unknown)" = "Nicht aufgeführt (Reaktion unbekannt)";
-"An unlisted gift has an unknown reaction. Check your bag and today's gift availability." = "Bei Geschenken, die hier fehlen, ist die Reaktion unbekannt. Schau in deinen Rucksack und prüfe im Spiel, ob du heute etwas verschenken kannst.";
+"Unlisted in the public guide" = "Nicht im öffentlichen Guide aufgeführt";
 "What they do all day: not published. Shopkeepers have no listed pastimes." = "Zum Tagesablauf gibt es keine Angaben. Für Ladenbesitzer sind keine Beschäftigungen aufgeführt.";
 "%@ more in the guide." = "%@ weitere im Guide.";
 "What they do all day:" = "Was sie tagsüber machen:";
@@ -1862,3 +1861,4 @@
 "Rewards claimed: %@." = "Abgeholte Belohnungen: %@.";
 "This reading is for the website account. Check again for current status. In-game tasks are separate." = "Dieser Abruf gilt für dein Konto auf der Website. Prüfe den Status erneut, wenn du den aktuellen Stand brauchst. Aufgaben im Spiel sind davon unabhängig.";
 "Move-in wish · %@ · %@" = "Einzugswunsch · %1$@ · %2$@";
+"What you saw a Neighbor enjoy counts too. Check today’s gift availability in the game." = "Was du selbst beobachtet hast, zählt auch. Prüfe im Spiel, ob du heute etwas verschenken kannst.";

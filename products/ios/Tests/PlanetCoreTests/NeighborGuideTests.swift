@@ -70,7 +70,7 @@ final class NeighborGuideTests: XCTestCase {
                                            "Also likes: White", "Voyage skills: Expert: Harvesting"])
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), neighbors: guide)
         let report = try await session.lookupNeighbor(slug: "orchard-friend", candidateIDs: ["furniture.1"])
-        XCTAssertTrue(report.contains("Sample Table [furniture.1] · Unlisted (reaction unknown)"), report)
+        XCTAssertTrue(report.contains("Sample Table [furniture.1] · Unlisted in the public guide"), report)
         XCTAssertTrue(report.contains("Color: White, Black"), report)
         XCTAssertTrue(report.contains("Material: Wood"), report)
         XCTAssertTrue(report.contains("Also likes: White"), report)
@@ -424,6 +424,49 @@ final class NeighborGuideTests: XCTestCase {
         XCTAssertEqual(history.first?.giftVisit?.giftID, "sample.3")
         XCTAssertEqual(history.first?.completed, true)
         await offline.close()
+    }
+
+    func testLookupReadsDatedBagAndGiftsWithoutSavingTheNewReaction() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let visit = try await guide.visit("orchard-friend")
+        let goal = try await journal.planGiftVisit(visit, giftID: "sample.1", in: scope)
+        try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 2, in: scope,
+                                          now: Date(timeIntervalSince1970: 100))
+        for day in 1...6 {
+            let gift = ReportedGift(name: "Orchard Friend", gift: "Earlier gift \(day)",
+                                    timing: .day(date: "2026-03-0\(day)", timeZone: "UTC"), note: "She smiled")
+            try await journal.recordGift(gift, in: scope)
+        }
+        try await journal.recordGift(.init(name: "Cove", gift: "Hidden gift", timing: .instant(Date(timeIntervalSince1970: 200))), in: scope)
+        let before = try await journal.read(scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide)
+        let report = try await session.lookupNeighbor(slug: "orchard-friend", candidateIDs: ["furniture.1"],
+                                                       giftGiven: "Sample Table", giftReaction: "She loved it")
+        for expected in ["Pear Lantern · Loved · 2 counted", "1970-01-01", "Earlier gift 6", "She smiled",
+                         "Player-reported reaction: She loved it", "This lookup saved nothing", "record_neighbor_gift"] {
+            XCTAssertTrue(report.contains(expected), report)
+        }
+        XCTAssertFalse(report.contains("Earlier gift 1"), report)
+        XCTAssertFalse(report.contains("Hidden gift"), report)
+        let shown = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide,
+                                                      displayAdviceCards: true)
+        let reply = try await shown.catalogue().reply("lookup_neighbor_gifts", argumentsJSON:
+            #"{"slug":"orchard-friend","gift_given":"Sample Table","gift_reaction":"She loved it"}"#)
+        XCTAssertTrue(reply.text.contains("record_neighbor_gift"), reply.text)
+        for expected in ["Pear Lantern", "Earlier gift 6", "The reaction you saw: She loved it", "I haven’t saved this gift."] {
+            XCTAssertTrue(reply.displayText.contains(expected), reply.displayText)
+        }
+        XCTAssertFalse(reply.displayText.contains("record_neighbor_gift"), reply.displayText)
+        XCTAssertFalse(reply.displayText.contains("list_neighbor_gifts"), reply.displayText)
+        await shown.close()
+        let after = try await journal.read(scope)
+        XCTAssertEqual(before, after)
+        await session.close()
     }
 
     func testReadGiftsByPublicNameOverMCPAndKeepUncertainReactionsVisible() async throws {

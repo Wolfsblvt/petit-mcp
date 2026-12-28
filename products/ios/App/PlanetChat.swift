@@ -969,7 +969,7 @@ private struct LookUpCropGrade: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct LookUpNeighbor: FoundationModels.Tool {
     let name = "lookup_neighbor_gifts"
-    let description = "Search Miracle Parade by Neighbor name or read a returned slug for gift preferences and birthday."
+    let description = "Find a Neighbor by public name, then use their slug for preferences, dated bag counts and saved gifts. If the player mentions an actual gift they gave, pass it with the slug and include the reaction they report. Use that reaction beside the public guide. The lookup saves nothing. Offer to remember the gift with record_neighbor_gift when asked."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
@@ -978,10 +978,15 @@ private struct LookUpNeighbor: FoundationModels.Tool {
         var query: String?
         @Guide(description: "A Neighbor slug from the catalogue results. Omit for a name search.")
         var slug: String?
+        @Guide(description: "With a slug, the actual gift the player says they gave. Leave out for a name search.")
+        var giftGiven: String?
+        @Guide(description: "The reaction reported by the player for that gift, when supplied.")
+        var giftReaction: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let answer = try await session.lookupNeighbor(query: arguments.query, slug: arguments.slug)
+        let answer = try await session.lookupNeighbor(query: arguments.query, slug: arguments.slug,
+                                                       giftGiven: arguments.giftGiven, giftReaction: arguments.giftReaction)
         try Task.checkCancellation()
         await evidence.record(answer, operation: name)
         return answer

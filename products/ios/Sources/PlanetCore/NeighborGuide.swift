@@ -19,7 +19,7 @@ public struct NeighborGuide: Sendable {
     public enum Reaction: String, CaseIterable, Codable, Sendable {
         case loved = "Loved", liked = "Liked", disliked = "Disliked", conflicting = "Conflicting reports"
 
-        func label(copy: AdviceLanguage) -> String {
+        public func label(copy: AdviceLanguage) -> String {
             switch self {
             case .loved: copy.core("Loved")
             case .liked: copy.core("Liked")
@@ -47,7 +47,7 @@ public struct NeighborGuide: Sendable {
         }
 
         var report: String {
-            (["\(title) [\(id)] · \(reaction?.rawValue ?? "Unlisted (reaction unknown)")"] + traits).joined(separator: " · ")
+            (["\(title) [\(id)] · \(reaction?.rawValue ?? "Unlisted in the public guide")"] + traits).joined(separator: " · ")
         }
     }
 
@@ -269,7 +269,7 @@ public struct NeighborGuide: Sendable {
                 lines.append("Compared public candidates:")
                 lines += candidates.map(\.report)
             }
-            lines.append("An unlisted gift has an unknown reaction. Check your bag and today's gift availability.")
+            lines.append("Use any player-reported reaction alongside the public guide. Check today's gift availability in game.")
             return lines.joined(separator: "\n")
         }
 
@@ -295,11 +295,11 @@ public struct NeighborGuide: Sendable {
                 lines.append(copy.core("Compared public candidates:"))
                 lines += candidates.map { candidate in
                     let name = names.playerName(candidate.id, fallback: candidate.title)
-                    let reaction = candidate.reaction?.label(copy: copy) ?? copy.core("Unlisted (reaction unknown)")
+                    let reaction = candidate.reaction?.label(copy: copy) ?? copy.core("Unlisted in the public guide")
                     return ([name, reaction] + candidate.traits.map { copy.core($0) }).joined(separator: " · ")
                 }
             }
-            lines.append(copy.core("An unlisted gift has an unknown reaction. Check your bag and today's gift availability."))
+            lines.append(copy.core("What you saw a Neighbor enjoy counts too. Check today’s gift availability in the game."))
             return lines.joined(separator: "\n")
         }
     }
