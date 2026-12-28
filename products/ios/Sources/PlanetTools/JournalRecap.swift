@@ -129,8 +129,11 @@ enum JournalRecap {
                 events = pages.map(pageEvent)
                 let places = Dictionary(grouping: pages.compactMap(\.place), by: ReportedVisit.nameKey)
                 if !places.isEmpty {
-                    let names = places.values.sorted { $0.count > $1.count }.prefix(10)
-                    lines.append("Places · " + names.map { "\($0[0]) (\($0.count) pages)" }.joined(separator: ", "))
+                    let names = places.values.sorted { (-$0.count, $0[0]) < (-$1.count, $1[0]) }.prefix(10)
+                    let summaries = names.map { entries in
+                        "\(entries[0]) (\(entries.count) \(entries.count == 1 ? "page" : "pages"))"
+                    }
+                    lines.append("Places · " + summaries.joined(separator: ", "))
                 }
             case .giftsAndVisits:
                 events = plan.visits.filter { includes($0.reportedAt) }.map {

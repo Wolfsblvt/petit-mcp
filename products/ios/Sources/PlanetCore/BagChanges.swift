@@ -25,6 +25,7 @@ public struct BagChange: Sendable, Codable, Equatable {
 /// Keep the original result and the exact stack revisions together with the counts in one atomic write.
 struct BagChangeReceipt: Codable, Sendable, Equatable {
     struct Revision: Codable, Sendable, Equatable {
+        let name: String
         let before, after: BagCrop
         let crop: Bool
     }
@@ -37,6 +38,7 @@ struct BagChangeReceipt: Codable, Sendable, Equatable {
     func replay(_ changes: [BagChange]) -> String {
         guard changes == request else { return "That change_id belongs to another change. Use a new UUID for a new request." }
         if undone { return "This change was taken back. It won’t be applied again." }
+        if revisions.isEmpty { return "This change predates the restored plan. It won’t be applied again. Check the current counts." }
         return "Already applied. Nothing changed again. Original receipt:\n" + answer
     }
 
@@ -123,7 +125,7 @@ extension PlayGoalJournal {
                 let updated = BagCrop(itemID: old.itemID, name: old.name ?? entry.name, quantity: quantity,
                                       observedAt: date, iconSample: old.iconSample,
                                       catalogueItemID: crops.isEmpty ? nil : entry.id)
-                let revision = BagChangeReceipt.Revision(before: old, after: updated, crop: !crops.isEmpty)
+                let revision = BagChangeReceipt.Revision(name: entry.name, before: old, after: updated, crop: !crops.isEmpty)
                 plan.replaceStack(revision, with: updated)
                 revisions.append(revision)
                 let warning = gift == nil ? "" : " Recount in game. A reported gift may still need subtracting."
@@ -153,11 +155,12 @@ extension PlayGoalJournal {
                 let stack = revision.after
                 let current = revision.crop ? plan.cropBag : plan.ingredientBag
                 guard current.contains(stack) else {
-                    lines.append("\(stack.label) · Changed since. Left alone.")
+                    let count = current.first { $0.itemID == stack.itemID }.map { "Current count \($0.quantity)." } ?? "Count unknown."
+                    lines.append("\(revision.name) · Changed since. Left alone. " + count)
                     continue
                 }
                 plan.replaceStack(revision, with: revision.before)
-                lines.append("\(stack.label): \(stack.quantity) → \(revision.before.quantity). Earlier count and date restored.")
+                lines.append("\(revision.name): \(stack.quantity) → \(revision.before.quantity). Earlier count and date restored.")
             }
             plan.bagChanges?[id]?.undone = true
         }

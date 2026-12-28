@@ -116,9 +116,12 @@ final class KeepingUpTests: XCTestCase {
         let again = try await session.catalogue()
         let replay = try await again.perform("change_bag_by_name", argumentsJSON: change)
         XCTAssertTrue(replay.contains("Already applied"), replay)
+        let collision = try await again.perform("change_bag_by_name", argumentsJSON:
+            #"{"change_id":"\#(id.uuidString)","changes":[{"name":"potatoes","direction":"gained","quantity":1}]}"#)
+        XCTAssertTrue(collision.contains("another change"), collision)
         _ = try await again.perform("record_named_bag_counts", argumentsJSON: #"{"readings":[{"name":"Strawberry","quantity":9}]}"#)
         let undone = try await again.perform("undo_bag_change", argumentsJSON: #"{"change_id":"\#(id.uuidString)"}"#)
-        XCTAssertTrue(undone.contains("Left alone"), undone)
+        XCTAssertTrue(undone.contains("Left alone. Current count 9"), undone)
         let retry = try await again.perform("change_bag_by_name", argumentsJSON: change)
         XCTAssertTrue(retry.contains("taken back"), retry)
         let final = try await reopened.read(scope)
@@ -147,15 +150,18 @@ final class KeepingUpTests: XCTestCase {
         let tools = try await session.catalogue()
         let recap = try await tools.perform("what_did_i_do", argumentsJSON:
             #"{"since":"\#(start.ISO8601Format())","before":"\#(end.ISO8601Format())"}"#)
-        XCTAssertTrue(recap.contains("Bridge (1 pages)"), recap)
+        XCTAssertTrue(recap.contains("Bridge (1 page)"), recap)
         XCTAssertTrue(recap.contains("Moved the bench"), recap)
         XCTAssertTrue(recap.contains("time unknown"), recap)
         XCTAssertTrue(recap.contains("1 → 2"), recap)
         for hidden in ["Old words", "Secret", "Outside", "2 → 3"] { XCTAssertFalse(recap.contains(hidden), recap) }
+        _ = try await journal.save(PlayGoal(title: "Earlier goal", completed: true), in: scope)
         let goal = try await journal.change(.save, title: "Gift", in: scope)
         _ = try await journal.setCompleted(true, id: goal.id, in: scope)
         let today = try await tools.perform("what_did_i_do", argumentsJSON: #"{"period":"today","section":"goals_finished"}"#)
         XCTAssertTrue(today.contains("Only written down · Marked finished · Gift"), today)
+        XCTAssertTrue(today.contains("no saved finish date"), today)
+        XCTAssertFalse(today.contains("Earlier goal"), today)
         await session.close()
     }
 

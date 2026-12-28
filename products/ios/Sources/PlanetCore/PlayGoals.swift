@@ -937,7 +937,10 @@ public actor PlayGoalJournal {
         guard current == preview.current else { throw PlayPlanFileError.planChanged }
         return try update(preview.scope) { plan in
             var restored = preview.incoming
-            restored.bagChanges = plan.bagChanges?.mapValues { $0.afterRestore() }
+            // A portable merge starts from this plan. A replacement has no local receipts.
+            if restored.bagChanges == nil {
+                restored.bagChanges = plan.bagChanges?.mapValues { $0.afterRestore() }
+            }
             plan = restored
         }
     }
