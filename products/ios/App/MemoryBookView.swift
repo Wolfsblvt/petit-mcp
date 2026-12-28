@@ -188,9 +188,10 @@ struct DatedPages: View {
     @ViewBuilder private var pageList: some View {
         let months = Set(pages.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
         let matches = pages.filter {
             (!gallery || !$0.pictures.isEmpty) && (month == nil || $0.month == month)
-                && matchesPlace($0) && $0.matches(query, voice: voice)
+                && matchesPlace($0) && $0.matches(terms: terms, voice: voice)
         }
         let visibleDrafts = draftsForPlace
         let searchingPages = !gallery && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -468,7 +469,7 @@ struct DatedPages: View {
 
     private func reload() async {
         do {
-            pages = try await MemoryBook.device.pages(in: scope).sorted { $0.date > $1.date }
+            pages = try await MemoryBook.device.pages(in: scope)
             if !pages.contains(where: { !$0.pictures.isEmpty }) { gallery = false }
             if let month, !pages.contains(where: { $0.month == month }) { self.month = nil }
             if let place {
@@ -1606,6 +1607,8 @@ private struct JournalPicture: View {
     let index: Int
     var thumbnail = false
     @State private var image: UIImage?
+    /// Width over height. It holds the row's place while a picture that scrolled away is released.
+    @State private var shape: CGFloat?
     @State private var failed = false
 
     var body: some View {
@@ -1615,6 +1618,10 @@ private struct JournalPicture: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
             } else if failed { Text("Couldn’t open the saved picture.") }
+            else if let shape {
+                Color.clear.aspectRatio(shape, contentMode: .fit)
+                    .overlay { ProgressView().accessibilityLabel("Opening journal picture") }
+            }
             else { ProgressView().accessibilityLabel("Opening journal picture") }
         }
         .task(id: page.pictures[index]) {
@@ -1624,15 +1631,21 @@ private struct JournalPicture: View {
                 if thumbnail {
                     let preview = try await MemoryBook.device.thumbnail(page.pictures[index], on: page, in: scope)
                     guard !Task.isCancelled else { return }
-                    image = UIImage(cgImage: preview)
+                    show(UIImage(cgImage: preview))
                     return
                 }
                 let bytes = try await MemoryBook.device.picture(page.pictures[index], on: page, in: scope, forAssistant: false)
                 guard !Task.isCancelled else { return }
-                image = UIImage(data: bytes)
+                show(UIImage(data: bytes))
                 failed = image == nil
             } catch { if !Task.isCancelled { failed = true } }
         }
+        .onDisappear { image = nil }
+    }
+
+    private func show(_ picture: UIImage?) {
+        image = picture
+        if let size = picture?.size, size.height > 0 { shape = size.width / size.height }
     }
 }
 
@@ -1823,7 +1836,8 @@ struct WriteMemoryPage: View {
             // A second visit from the same message should continue the player's existing page.
             id = sourceMessageID
             do {
-                if let page = try await MemoryBook.device.pages(in: scope).first(where: { $0.id == sourceMessageID }) {
+                let existing = try await MemoryBook.device.page(sourceMessageID, in: scope, forAssistant: false)
+                if let page = existing {
                     saved = page
                     onSave(page)
                     return

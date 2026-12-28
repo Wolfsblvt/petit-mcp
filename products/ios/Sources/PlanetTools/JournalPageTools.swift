@@ -71,7 +71,7 @@ enum JournalPageTools {
 
     /// Only a page the player has left open to assistant recall can be found here.
     private static func visiblePage(_ id: UUID, in scope: PlayGoalScope, memories: MemoryBook) async throws -> MemoryPage? {
-        try await memories.recall("", in: scope).first { $0.id == id }
+        try await memories.page(id, in: scope, forAssistant: true)
     }
 
     private static func label(_ page: MemoryPage) -> String {
@@ -112,7 +112,7 @@ enum JournalPageTools {
         }
         // A provider with save-only access must never get a receipt for a pre-existing page.
         let priorSave = await receipts.savedAt(id)
-        let existed = try await memories.pages(in: scope).contains { $0.id == id }
+        let existed = try await memories.page(id, in: scope, forAssistant: false) != nil
         let page: MemoryPage
         do {
             page = try await memories.save(id: id, in: scope, title: title, playerText: words, agentNote: note,

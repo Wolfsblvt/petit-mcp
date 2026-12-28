@@ -103,15 +103,21 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func matches(_ phrase: String, voice: Voice) -> Bool {
+        matches(terms: phrase.split(whereSeparator: \.isWhitespace).map(String.init), voice: voice)
+    }
+
+    /// Reuse a search's already-separated words across its candidate pages.
+    public func matches(terms: [String], voice: Voice) -> Bool {
         let player = [playerText, correction ?? ""]
         if voice == .player && (pictures.isEmpty || keptCardText != nil) && player.allSatisfy({ $0.isEmpty }) { return false }
         if voice == .agent && agentNote.isEmpty { return false }
+        if terms.isEmpty { return true }
         var words = [title, place ?? ""] + (formerPlaceNames ?? [])
         if voice != .player { words.append(agentNote) }
         if voice != .agent { words += player }
         if voice == .all, let keptCardText { words.append(keptCardText) }
-        return phrase.split(whereSeparator: \.isWhitespace).allSatisfy { term in
-            words.contains { $0.localizedStandardContains(String(term)) }
+        return terms.allSatisfy { term in
+            words.contains { $0.localizedStandardContains(term) }
         }
     }
 
@@ -174,6 +180,17 @@ public actor MemoryBook {
     private let afterOriginalChange: (@Sendable (OriginalFileCheckpoint) throws -> Void)?
     private var storage: Storage?
     private var revisions: [PlayGoalScope: Int] = [:]
+
+    #if DEBUG
+    struct StorageWork: Sendable {
+        var decodedIndexBytes = 0
+        var encodedIndexBytes = 0
+        var readPictureBytes = 0
+        var pictureReads = 0
+    }
+
+    func measuredStorageWork() throws -> StorageWork { try open().measuredWork() }
+    #endif
 
     /// A live chat should discard context built from pages that have since been changed or removed.
     public func revision(in scope: PlayGoalScope) -> Int { revisions[scope, default: 0] }
@@ -339,9 +356,16 @@ public actor MemoryBook {
         try open().read(scope)
     }
 
+    /// Read one current page by ID. Assistant callers must respect the current recall choice.
+    public func page(_ id: UUID, in scope: PlayGoalScope, forAssistant: Bool) throws -> MemoryPage? {
+        guard let page = try open().page(id, in: scope), !forAssistant || page.allowsRecall else { return nil }
+        return page
+    }
+
     /// The assistant cannot request a different visibility or a cached version.
     public func recall(_ query: String, in scope: PlayGoalScope) throws -> [MemoryPage] {
-        try pages(in: scope).filter { $0.allowsRecall && $0.matches(query, voice: .all) }
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        return try pages(in: scope).filter { $0.allowsRecall && $0.matches(terms: terms, voice: .all) }
     }
 
     @discardableResult
@@ -372,8 +396,9 @@ public actor MemoryBook {
             guard !requireNew, existing == page else { throw Problem.changed }
             return existing
         }
-        pages.insert(page, at: 0)
-        pages.sort { $0.date > $1.date }
+        // A newly saved page preceded existing pages with the same date in the stable sort.
+        let insertion = pages.firstIndex { $0.date <= page.date } ?? pages.endIndex
+        pages.insert(page, at: insertion)
         try store.write(pages, in: scope, adding: originals)
         return page
     }
@@ -385,7 +410,7 @@ public actor MemoryBook {
     }
 
     public func openPostcard(on page: MemoryPage, in scope: PlayGoalScope) throws -> TravelingPostcard {
-        guard try pages(in: scope).contains(page), let captions = page.postcard,
+        guard try self.page(page.id, in: scope, forAssistant: false) == page, let captions = page.postcard,
               page.pictures.count == (captions.reply == nil ? 1 : 2) else { throw Problem.changed }
         let front = try TravelingPostcard.Side(bytes: original(page.pictures[0], in: scope), caption: captions.front)
         let reply = try captions.reply.map { try TravelingPostcard.Side(bytes: original(page.pictures[1], in: scope), caption: $0) }
@@ -414,7 +439,7 @@ public actor MemoryBook {
                           fromScreenshot: Bool = false) throws -> MemoryPage {
         var drafts = try self.drafts(in: scope)
         guard drafts.first(where: { $0.id == id }) == prior,
-              try !pages(in: scope).contains(where: { $0.id == id }) else { throw Problem.changed }
+              try page(id, in: scope, forAssistant: false) == nil else { throw Problem.changed }
         let (keys, originals) = try pictures.map(Self.preparePictures) ?? (prior?.pictures ?? [], [:])
         let draft = MemoryPage(id: id, recordedAt: Date(), happenedAt: happenedAt, title: title,
                                playerText: playerText, agentNote: agentNote, agentName: agentNote.isEmpty ? nil : agentName,
@@ -583,7 +608,7 @@ public actor MemoryBook {
 
     /// Resolve a one-based picture reference against the current book, including later privacy changes.
     public func recalledPicture(on id: UUID, number: Int, in scope: PlayGoalScope) throws -> Data {
-        guard let page = try pages(in: scope).first(where: { $0.id == id && $0.allowsRecall }),
+        guard let page = try self.page(id, in: scope, forAssistant: true),
               number > 0, number <= page.pictures.count else { throw Problem.unavailable }
         return try original(page.pictures[number - 1], in: scope)
     }
@@ -591,7 +616,7 @@ public actor MemoryBook {
     public func picture(_ key: String, on page: MemoryPage, in scope: PlayGoalScope,
                         forAssistant: Bool) throws -> Data {
         guard page.pictures.contains(key), !forAssistant || page.allowsRecall,
-              try pages(in: scope).contains(page) else { throw Problem.unavailable }
+              try self.page(page.id, in: scope, forAssistant: forAssistant) == page else { throw Problem.unavailable }
         return try original(key, in: scope)
     }
 
@@ -647,7 +672,7 @@ public actor MemoryBook {
         var scope = source
         var checked = Set<PlayGoalScope>()
         while checked.insert(scope).inserted {
-            if let page = try store.read(scope).first(where: { $0.id == id }) {
+            if let page = try store.page(id, in: scope) {
                 return page.allowsRecall ? LinkedPage(scope: scope, page: page) : nil
             }
             guard let destination = try store.moveDestination(id, from: scope) else { return nil }
@@ -698,8 +723,8 @@ public actor MemoryBook {
     }
 
     /// The book index contains only words and references. Load original bytes on demand.
-    // The only mutable state is a private queue context. Every access runs inside performAndWait,
-    // and no managed object escapes that queue. Core Data cannot express that guarantee to Swift.
+    // The context and its in-memory view are used only inside performAndWait.
+    // No managed object escapes that queue. Core Data cannot express that guarantee to Swift.
     private final class Storage: @unchecked Sendable {
         private let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
         private let restoredOriginals: URL
@@ -710,6 +735,26 @@ public actor MemoryBook {
         // Existing payloads are complete, ImageIO-readable originals. This tag identifies a
         // file reference without changing the Core Data model or migrating those originals.
         private static let fileReference = Data("petit-original:".utf8)
+        // One active book is enough for the journal and its visible pictures. Never cache originals here.
+        private struct OpenBook {
+            let scope: PlayGoalScope
+            let pages: [MemoryPage]
+            let positions: [UUID: Int]
+
+            init(_ scope: PlayGoalScope, pages: [MemoryPage]) {
+                self.scope = scope
+                self.pages = pages
+                positions = Dictionary(pages.enumerated().map { ($0.element.id, $0.offset) },
+                                       uniquingKeysWith: { first, _ in first })
+            }
+        }
+        private var openBook: OpenBook?
+
+        #if DEBUG
+        private var work = StorageWork()
+
+        func measuredWork() -> StorageWork { context.performAndWait { work } }
+        #endif
 
         init(directory: URL, afterOriginalChange: (@Sendable (OriginalFileCheckpoint) throws -> Void)?) throws {
             let folder = directory.appendingPathComponent("PlanetJournal", isDirectory: true)
@@ -750,6 +795,7 @@ public actor MemoryBook {
         private func row(book: String, _ item: String, create: Bool = false) throws -> NSManagedObject? {
             let request = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
             request.predicate = NSPredicate(format: "book == %@ AND item == %@", book, item)
+            request.fetchLimit = 1
             if let found = try context.fetch(request).first { return found }
             guard create else { return nil }
             let record = NSEntityDescription.insertNewObject(forEntityName: "MemoryRecord", into: context)
@@ -798,10 +844,28 @@ public actor MemoryBook {
             try context.performAndWait { try readIndex(scope, item) }
         }
 
+        func page(_ id: UUID, in scope: PlayGoalScope) throws -> MemoryPage? {
+            try context.performAndWait {
+                _ = try readIndex(scope, "pages")
+                guard let openBook, let index = openBook.positions[id] else { return nil }
+                return openBook.pages[index]
+            }
+        }
+
         private func readIndex(_ scope: PlayGoalScope, _ item: String) throws -> [MemoryPage] {
-            guard let index = try row(scope, item) else { return [] }
-            guard let bytes = index.value(forKey: "payload") as? Data else { throw Problem.damaged }
-            return try JSONDecoder().decode([MemoryPage].self, from: bytes).map { $0.restoringCardAttribution() }
+            if item == "pages", let openBook, openBook.scope == scope { return openBook.pages }
+            var pages: [MemoryPage] = []
+            if let index = try row(scope, item) {
+                guard let bytes = index.value(forKey: "payload") as? Data else { throw Problem.damaged }
+                pages = try JSONDecoder().decode([MemoryPage].self, from: bytes).map { $0.restoringCardAttribution() }
+                // The decoded view is sufficient. Do not retain the encoded payload too.
+                context.refresh(index, mergeChanges: false)
+                #if DEBUG
+                work.decodedIndexBytes += bytes.count
+                #endif
+            }
+            if item == "pages" { openBook = OpenBook(scope, pages: pages) }
+            return pages
         }
 
         func picture(_ key: String, in scope: PlayGoalScope) throws -> Data {
@@ -811,10 +875,13 @@ public actor MemoryBook {
                 }
                 // Release the managed copy before the next original, even during one long export.
                 if !record.hasChanges { context.refresh(record, mergeChanges: false) }
-                if let original = originalReference(for: bytes, key: key) {
-                    return try Data(contentsOf: originalFile(for: original), options: .mappedIfSafe)
-                }
-                return bytes
+                let original = try originalReference(for: bytes, key: key)
+                    .map { try Data(contentsOf: originalFile(for: $0), options: .mappedIfSafe) } ?? bytes
+                #if DEBUG
+                work.readPictureBytes += original.count
+                work.pictureReads += 1
+                #endif
+                return original
             }
         }
 
@@ -914,6 +981,7 @@ public actor MemoryBook {
                     context.delete(record)
                 }
                 try context.save()
+                if let pages { openBook = OpenBook(scope, pages: pages) }
                 return retired
             }
             if let retired {
@@ -933,6 +1001,9 @@ public actor MemoryBook {
                 try row(source, key, create: true)?.setValue(JSONEncoder().encode(destination), forKey: "payload")
                 if let prior = try row(destination, key) { context.delete(prior) }
                 try context.save()
+                if let openBook, openBook.scope == source || openBook.scope == destination {
+                    self.openBook = nil
+                }
                 return [replaced, removed].compactMap { $0 }
             }
             if !retired.isEmpty { try afterOriginalChange?(.referencesRetired) }
@@ -1032,7 +1103,11 @@ public actor MemoryBook {
                 if entries.isEmpty {
                     if let index = try row(scope, item) { context.delete(index) }
                 } else {
-                    try row(scope, item, create: true)?.setValue(JSONEncoder().encode(entries), forKey: "payload")
+                    let bytes = try JSONEncoder().encode(entries)
+                    try row(scope, item, create: true)?.setValue(bytes, forKey: "payload")
+                    #if DEBUG
+                    work.encodedIndexBytes += bytes.count
+                    #endif
                 }
             }
             return retired

@@ -910,7 +910,28 @@ public struct LocalPlanetSession: Sendable {
                 }
                 return .init(content: [.text(text: result.receipt, annotations: nil, _meta: nil)])
             }
+            // These journal operations do not use progress or residents from readings.
+            if request.name == JournalSearch.tool.name, let memories {
+                let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
+                                                                    memories: memories, goals: goals)
+                let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
+                return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
+            }
+            if let book = memories ?? pageWriter, JournalPageTools.all.contains(where: { $0.name == request.name }) {
+                let result = try await JournalPageTools.run(request.name, request.arguments ?? [:], in: scope,
+                                                            memories: book, receipts: pageReceipts, canUndo: memories != nil)
+                let metadata = result.page.map { page in
+                    Metadata(additionalFields: [Self.pageKey: .array([.string(page.id.uuidString)]),
+                                                Self.pageSaveKey: .string(String(page.recordedAt.timeIntervalSinceReferenceDate))])
+                }
+                return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
+            }
             let selected = await readingState.snapshot()
+            if request.name == JournalRecap.tool.name {
+                let report = try await JournalRecap.run(request.arguments ?? [:], scope: scope, goals: goals,
+                                                        readings: selected, memories: memories, reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
             let rosterCard = PlanetReading.rosterForPlanning(in: selected, at: .now).card
             if request.name == MoveInLookup.plan.name {
@@ -929,11 +950,6 @@ public struct LocalPlanetSession: Sendable {
                     "\nGoal ID " + goal.id.uuidString + ". Check again with plan_neighbor_invitation. Nothing changed in game."
                 return .init(content: [.text(text: receipt, annotations: nil, _meta: nil)], _meta: Self.replyMetadata(links: [goal]))
             }
-            if request.name == JournalRecap.tool.name {
-                let report = try await JournalRecap.run(request.arguments ?? [:], scope: scope, plan: goals.read(scope),
-                                                        readings: selected, memories: memories, names: await gradeReader.displayNames())
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
-            }
             if request.name == BagChangeTools.change.name || request.name == BagChangeTools.undo.name {
                 let report = try await BagChangeTools.run(request.name, arguments: request.arguments ?? [:], journal: goals,
                                                           scope: scope, reader: gradeReader)
@@ -948,15 +964,6 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await NeighborChatLookup.run(request.name, request.arguments ?? [:], journal: goals,
                                                                 scope: scope, card: rosterCard)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
-            }
-            if let book = memories ?? pageWriter, JournalPageTools.all.contains(where: { $0.name == request.name }) {
-                let result = try await JournalPageTools.run(request.name, request.arguments ?? [:], in: scope,
-                                                            memories: book, receipts: pageReceipts, canUndo: memories != nil)
-                let metadata = result.page.map { page in
-                    Metadata(additionalFields: [Self.pageKey: .array([.string(page.id.uuidString)]),
-                                                Self.pageSaveKey: .string(String(page.recordedAt.timeIntervalSinceReferenceDate))])
-                }
-                return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
             }
             if request.name == PlayGoalTools.delete.name {
                 let report = try await PlayGoalTools.remove(request.arguments ?? [:], journal: goals, scope: scope, memories: memories,
@@ -981,12 +988,6 @@ public struct LocalPlanetSession: Sendable {
                 let metadata = Metadata(additionalFields: [Self.bookKey: .string(String(decoding: encoded, as: UTF8.self))])
                 return .init(content: [.text(text: "Open Review book to choose the pages and make the offline file on this phone.",
                                              annotations: nil, _meta: metadata)])
-            }
-            if request.name == "search_journal_pages", let memories {
-                let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
-                                                                    memories: memories, goals: goals)
-                let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
-                return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
             }
             if request.name == FriendVisitLookup.special.name, let memories {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }

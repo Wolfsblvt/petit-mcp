@@ -190,7 +190,7 @@ public struct CompanionConnection: Equatable, Sendable {
     func pageCopy(_ page: MemoryPage, in scope: PlayGoalScope, pictures indices: [Int],
                   from book: MemoryBook, acceptsPictureList: Bool = false) async throws -> PageCopy {
         guard page.allowsRecall, page.correction == nil, page.keptCardText == nil,
-              try await book.pages(in: scope).contains(page) else { throw Problem.unsupportedPage }
+              try await book.page(page.id, in: scope, forAssistant: false) == page else { throw Problem.unsupportedPage }
         guard indices.allSatisfy(page.pictures.indices.contains), indices == Array(Set(indices)).sorted(),
               !indices.isEmpty || page.pictures.isEmpty else { throw Problem.pictureRequired }
         guard indices.count <= (acceptsPictureList ? 32 : 1) else { throw Problem.unsupportedPicture }
@@ -205,7 +205,7 @@ public struct CompanionConnection: Equatable, Sendable {
             remaining -= bytes.count
             originals.append(.string(bytes.base64EncodedString()))
         }
-        guard try await book.pages(in: scope).contains(page) else { throw Problem.unsupportedPage }
+        guard try await book.page(page.id, in: scope, forAssistant: false) == page else { throw Problem.unsupportedPage }
         let event = page.happenedAt?.ISO8601Format()
         let hashes = indices.map { page.pictures[$0] }
         let agentNote = Self.agentNote(copiedFrom: page)

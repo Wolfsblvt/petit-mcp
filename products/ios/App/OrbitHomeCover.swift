@@ -368,11 +368,13 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 chosenScope = .init(journalID: id, role: initial.role)
                 chosenReading = try? await journal.latest(for: initial.role)
             } else { chosenScope = .personal }
-            let selectedPlaces = (try? await MemoryBook.device.landmarks(in: chosenScope)) ?? []
             guard !Task.isCancelled else { return }
+            if scope != chosenScope { loadedLandmarks = [] }
             scope = chosenScope
             displayedPlanet = initial
             reading = chosenReading
+            let selectedPlaces = (try? await MemoryBook.device.landmarks(in: chosenScope)) ?? []
+            guard !Task.isCancelled else { return }
             loadedLandmarks = selectedPlaces
         }
         .task(id: MarketSelection(revision: readingRevision, observedAt: foregroundMarket.saved?.observedAt)) {
