@@ -21,6 +21,7 @@ struct JournalOutingView: View {
     @State private var failed = false
     @State private var retry = 0
     @State private var round = 0
+    @State private var today = JournalOuting.today()
     @State private var offered = false
     @State private var revealed = false
     @State private var startedOuting: JournalOuting?
@@ -177,7 +178,7 @@ struct JournalOutingView: View {
     }
 
     private func suggestion(_ context: Context) -> JournalOuting {
-        .suggest(mood: mood, minutes: minutes, pages: context.pages, plan: context.plan, reroll: round)
+        .suggest(mood: mood, minutes: minutes, pages: context.pages, plan: context.plan, reroll: round, day: today)
     }
 
     private func invitation(_ context: Context) -> some View {

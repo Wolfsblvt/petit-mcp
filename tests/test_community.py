@@ -189,7 +189,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
         routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
-                  "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page"}
+                  "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
+                  "suggest_journal_outing", "plan_crafting_session"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):
@@ -700,6 +701,69 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(withdrawn["status"], "private")
                 self.assertEqual(cleared["status"], "workspace_changed")
             self.assertEqual((await answer("export_workspace_data"))["counts"]["private_journal_pages"], 1)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_outings_use_only_this_players_recallable_pages_and_clues(self):
+        fixtures = Path(__file__).resolve().parents[1] / "products/ios/Tests/PlanetCoreTests/Fixtures"
+        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
+        await CommunityJournal(self.settings).prepare()
+        planet = {"uid": "42", "server": "fixture"}
+        player, neighbor, newcomer = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(3))
+
+        async def answer(access, name, args=None):
+            result = await self.call(access, name, args)
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            bench = await answer(player, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "title": "First sunset", "player_text": "I moved the bench for the view.", "place": "River bench"})
+            hidden = await answer(player, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "player_text": "A private landmark.", "place": "Hidden hollow"})
+            self.assertEqual((await answer(player, "keep_journal_page_private", {"entry_id": hidden["entry_id"],
+                "planet": planet, "expected_saved_at": hidden["recorded_at"],
+                "expected_storage": "hosted_workspace"}))["status"], "private")
+            await answer(neighbor, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "player_text": "Their own spot.", "place": "Neighbor's garden"})
+            await answer(player, "save_goal", {"id": "blue-fin", "title": "Blue fin at the river",
+                                               "bookmark": "hint river small rain 22"})
+
+            hint = await answer(player, "suggest_journal_outing", {"mood": "unwind", "minutes": 5, "planet": planet})
+            self.assertNotIn("outing", hint)
+            self.assertNotIn("River bench", json.dumps(hint))
+            shown = await answer(player, "suggest_journal_outing",
+                                 {"mood": "unwind", "minutes": 5, "planet": planet, "reveal_outing": True})
+            self.assertEqual(shown["outing"]["page"]["entry_id"], bench["entry_id"])
+            self.assertEqual(shown["outing"]["keep_memory"], {"place": "River bench"})
+            clue = await answer(player, "suggest_journal_outing", {"mood": "discover", "reveal_outing": True})
+            self.assertEqual(clue["outing"]["clue"]["goal_id"], "blue-fin")
+            answers = [await answer(access, "suggest_journal_outing", {"mood": mood, "reroll": reroll,
+                                                                      "reveal_outing": True, "planet": planet})
+                       for access in (player, newcomer) for mood in ("unwind", "make", "wander") for reroll in range(4)]
+            text = json.dumps(answers, ensure_ascii=False)
+            self.assertNotIn("Hidden hollow", text)
+            self.assertNotIn("Neighbor's garden", text)
+            empty = await answer(newcomer, "suggest_journal_outing", {"mood": "discover", "reveal_outing": True})
+            self.assertNotIn("clue", empty["outing"])
+            reader = self.token(str(uuid4()), READ)
+            self.assertTrue((await answer(reader, "suggest_journal_outing", {}))["hint"])
+
+            made = await answer(reader, "make_traveling_invitation", {"kind": "outing", "title": "Lantern walk",
+                                                                      "prompt": "Find the brightest lantern."})
+            opened = await answer(reader, "open_traveling_invitation", {"card_file": made["file_json"]})
+            self.assertEqual(opened["from_sender"]["card"]["title"], "Lantern walk")
+            file = {"file_id": "file-fixture", "download_url": "https://files.oaiusercontent.com/card?test=temporary",
+                    "mime_type": "application/json"}
+            with patch("petit_mcp.attachments.HTTPSConnection") as https:
+                response = https.return_value.getresponse.return_value.__enter__.return_value
+                response.status, response.length = 200, 0
+                response.read.return_value = (fixtures / "traveling-invitation-from-phone.json").read_bytes()
+                attached = await answer(reader, "open_traveling_invitation_attachment",
+                                        {"card": file, "reply": "Mine was a teapot."})
+            self.assertEqual(attached["from_sender"]["card"]["title"], "Blue walk")
+            self.assertIn("Mine was a teapot.", attached["with_reply"]["readable_card"])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_private_page_recovery_requires_distinct_owner_grant(self):

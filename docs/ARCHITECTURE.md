@@ -25,6 +25,9 @@ The Python application serves a single player's journal over stdio or authentica
 | `vignettes.py` and `gathering.py` | Compare the public Vignette directory locally against a planet's dated bag and supplied observations, then resolve acquisition and crafting for a selected setup using the same count comparison |
 | `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list |
 | `journal.py` | Local goals shared across planets and observations scoped to a verified role |
+| `pages.py` and `community_pages.py` | Dated journal pages with both voices, an optional place and an original picture. Private pages stay out of recall |
+| `outings.py` | Take me somewhere: the phone's outing selection over recallable pages and open goals with a creature clue, hint first |
+| `invitations.py` | Traveling invitation cards in the phone's file format, shared as text or a file. Received words are presented as the sender's |
 | `goal_edits.py` and `planning.py` | Apply the same goal changes in both journals and schedule open goals within the player's time budget |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
 
