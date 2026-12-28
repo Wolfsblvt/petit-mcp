@@ -25,7 +25,7 @@ final class SharedFileFormatTests: XCTestCase {
         prefix.append(Data(repeating: 32, count: TravelingPostcard.maximumFileBytes))
 
         var postcard = prefix
-        postcard.append(Data(#""format":"planet-journal-traveling-postcard-v1"}"#.utf8))
+        postcard.append(Data(#""format":"planet-journal-traveling-postcard-1"}"#.utf8))
         try postcard.write(to: url)
         XCTAssertThrowsError(try SharedFileFormat.readJSON(at: url, hintedBy: "json")) { error in
             guard let problem = error as? SharedFileFormat.Problem, case .tooLarge = problem else {
