@@ -127,11 +127,21 @@ final class OutfitAndCraftTests: XCTestCase {
             #"{"language":"deu","item":"Gartenbank","crafts":2,"said_counts":[{"name":"Holz","quantity":9},{"name":"Stein","quantity":0}]}"#)
         XCTAssertTrue(bench.contains("need 10 · have 9 · missing 1") && bench.contains("missing 8"), bench)
         XCTAssertTrue(bench.contains("Abbauen") && bench.contains("Memo-Belohnung"), bench)
+        let some = try await tools.perform("find_crafts_from_my_bag", argumentsJSON:
+            #"{"said_counts":[{"name":"Wood","quantity":5},{"name":"Stone"}]}"#)
+        let mayWork = try XCTUnwrap(some.range(of: "Garden Bench"), some)
+        let oneShort = try XCTUnwrap(some.range(of: "Garden Chair"), some)
+        XCTAssertLessThan(mayWork.lowerBound, oneShort.lowerBound, some)
         let uncertain = try await tools.perform("find_crafts_from_my_bag", argumentsJSON:
             #"{"item":"bench","said_counts":[{"name":"Wood","quantity":30},{"name":"forage.1","quantity":1},{"name":"Stone","quantity":4}]}"#)
         XCTAssertTrue(uncertain.contains("conflicting counts") && uncertain.contains("Covered · 0"), uncertain)
         let ambiguous = try await tools.perform("find_crafts_from_my_bag", argumentsJSON:
             #"{"said_counts":[{"name":"Timber","quantity":30}]}"#)
+        let both = try await tools.perform("find_crafts_from_my_bag", argumentsJSON:
+            #"{"said_counts":[{"name":"Wood","quantity":30},{"name":"Stone","quantity":20}]}"#)
+        let bothMaterials = try XCTUnwrap(both.range(of: "Garden Bench"), both)
+        let woodOnly = try XCTUnwrap(both.range(of: "Garden Chair"), both)
+        XCTAssertTrue(both.contains("Covered · 3") && bothMaterials.lowerBound < woodOnly.lowerBound, both)
         XCTAssertTrue(ambiguous.contains("Confirm Timber") && ambiguous.contains("if confirmed") && ambiguous.contains("Covered · 0"), ambiguous)
         await session.close()
     }
