@@ -2063,7 +2063,8 @@ async def compare_crops_to_plant(language: Language = "eng", game_server: starti
 async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,
                              target_grade: crop_breeding.CrownGrade | None = None, language: Language = "eng", *,
                              planet: PlanetRole | None = None, saved_report_id: UUID | None = None) -> dict[str, Any]:
-    """Plan a Dreamcrown or Radiant Crown bed from one field report or screenshot transcription. Use the base crop
+    """Plan a Dreamcrown or Radiant Crown bed. Without a field, explains how to breed one from the start and what to
+    harvest meanwhile; crop is optional. For exact tiles give one field report or screenshot transcription. Use the base crop
     name and neighboring row/column coordinates for this field. Supply only observed plots, grades and stock.
     An empty tile is confirmed tilled soil. Include the capture time if known. Returns places to sow or leave
     growing, parents to protect, a possible whole-plant replanting option, and ordinary crops to harvest.
