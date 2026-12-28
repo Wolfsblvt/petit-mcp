@@ -245,9 +245,10 @@ public enum GiftFinder {
 
     /// Without a roster, show alternatives from the uncommitted bag. A liking says nothing about residence.
     static func bagIdeas(in plan: PlayGoals, reserving reserves: [String: Int], using reader: CatalogueReader,
-                         language: String, limit: Int) async throws -> [String] {
+                         language: String, limit: Int) async throws
+        -> (lines: [String], first: NeighborGuide.GiftRoundPlan.BagIdea?) {
         let spare = plan.latestCatalogueStacks.filter { id, stack in stack.quantity > (reserves[id] ?? 0) }
-        guard !spare.isEmpty else { return [] }
+        guard !spare.isEmpty else { return ([], nil) }
         let neighbors: [Neighbor]
         do {
             neighbors = try await Self.neighbors(using: reader, language: language)
@@ -259,7 +260,8 @@ public enum GiftFinder {
                 let count = stack.quantity - (reserves[gift.giftID] ?? 0)
                 return "\(gift.giftName) · \(count) spare of \(stack.quantity) counted \(stack.observedAt.ISO8601Format()) · \(gift.neighborName) · \(gift.reaction.rawValue) on saved visit \(gift.savedAt.ISO8601Format())"
             }
-            return ["Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game."] + Array(saved.prefix(min(6, limit)))
+            return (["Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game."]
+                    + Array(saved.prefix(min(6, limit))), nil)
         }
         // Read fixed lists even for one stack. The public source receives no bag IDs or names.
         var items: [String: CatalogueValue] = [:]
@@ -276,7 +278,7 @@ public enum GiftFinder {
                 incomplete = true
             }
         }
-        var ideas: [(loved: Int, liked: Int, line: String)] = []
+        var ideas: [(loved: Int, liked: Int, line: String, first: NeighborGuide.GiftRoundPlan.BagIdea?)] = []
         var recounts: [String] = []
         for (id, stack) in spare {
             let item = items[id]
@@ -302,7 +304,10 @@ public enum GiftFinder {
             if !loved.isEmpty { parts.append("Loved by " + loved.sorted().joined(separator: ", ")) }
             if !liked.isEmpty { parts.append("Liked by " + liked.sorted().joined(separator: ", ")) }
             if !clues.isEmpty { parts.append("Liked trait · " + clues.sorted().joined(separator: ", ")) }
-            ideas.append((loved.count, liked.count + clues.count, parts.joined(separator: " · ")))
+            let first = (loved.sorted().first ?? liked.sorted().first).map {
+                NeighborGuide.GiftRoundPlan.BagIdea(item: name, neighbor: $0, countedAt: stack.observedAt)
+            }
+            ideas.append((loved.count, liked.count + clues.count, parts.joined(separator: " · "), first))
         }
         ideas.sort { (-$0.loved, -$0.liked, $0.line) < (-$1.loved, -$1.liked, $1.line) }
         var lines = ["Miracle Parade · possible gifts from your bag. These are alternatives. Residence is unknown."]
@@ -310,7 +315,7 @@ public enum GiftFinder {
         if !recounts.isEmpty { lines.append("Recount before gifting: " + recounts.sorted().joined(separator: ", ")) }
         if ideas.isEmpty { lines.append("No matching likes found for the spare counts.") }
         lines += ideas.prefix(min(6, limit)).map(\.line)
-        return lines
+        return (lines, ideas.prefix(min(6, limit)).compactMap(\.first).first)
     }
 
     /// The item's whole public table, so the source never learns which item the player asked about.

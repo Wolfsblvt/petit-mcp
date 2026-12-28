@@ -64,6 +64,11 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
     public var isOpen: Bool { !completed && !isPutAway }
 
+    /// Accept the stored title or its displayed game-language form when addressing an exact saved goal.
+    public func matchesTitle(_ title: String, names: GameNames) -> Bool {
+        self.title.caseInsensitiveCompare(title) == .orderedSame || names.goal(self).caseInsensitiveCompare(title) == .orderedSame
+    }
+
     public var completed: Bool {
         didSet {
             if oldValue != completed {
@@ -1407,8 +1412,7 @@ public actor PlayGoalJournal {
             if let id { return goal.id == id }
             if recipe != nil && goal.giftVisit != nil { return false }
             if let recipe, let existing = goal.recipe, existing.slug != recipe.slug { return false }
-            return goal.title.caseInsensitiveCompare(name) == .orderedSame ||
-                names.goal(goal).caseInsensitiveCompare(name) == .orderedSame
+            return goal.matchesTitle(name, names: names)
         }
         guard matches.count <= 1 else { throw InputError.ambiguousGoal }
         guard matches.first != nil || (action == .save && id == nil) else { throw InputError.missingGoal }

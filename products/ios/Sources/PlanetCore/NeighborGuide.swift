@@ -3,6 +3,7 @@ import Foundation
 /// Looks up public gift preferences independently of the player's roster or inventory.
 public struct NeighborGuide: Sendable {
     public static let shared = NeighborGuide(reader: .shared)
+    public static let saved = NeighborGuide(reader: .saved)
     let reader: CatalogueReader
     public init(session: URLSession = .shared) { reader = CatalogueReader(session: session) }
     private init(reader: CatalogueReader) { self.reader = reader }

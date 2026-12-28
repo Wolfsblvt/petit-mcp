@@ -254,6 +254,14 @@ struct PlanetJournalView: View {
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
                 case .widgetPlan:
                     HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
+                case .shortcut(let route):
+                    if route.page == .market {
+                        HomeShopView(screenshots: marketScreenshots)
+                    } else if route.page == .goals && route.scope == nil {
+                        SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: "")
+                    } else {
+                        PlanetShortcutDestination(route: route)
+                    }
                 case nil:
                     EmptyView()
                 }

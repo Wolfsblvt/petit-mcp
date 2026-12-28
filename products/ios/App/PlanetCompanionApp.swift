@@ -299,6 +299,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         case priceNotice(PriceNotice, crop: String)
         case widgetLandmark
         case widgetPlan
+        case shortcut(PlanetShortcutRoute)
     }
 
     static let shared = JournalRequest()
@@ -385,6 +386,7 @@ struct FindSavedGoalsIntent: AppIntent {
 struct QueuePlanetScreenshotIntent: AppIntent {
     static var title: LocalizedStringResource = "Queue Planet Screenshot"
     static var description = IntentDescription("Keep a selected screenshot on this device for review in Shared screenshots. Choose the journal and confirm any inventory changes in the app.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
     @Parameter(title: "Screenshot", supportedTypeIdentifiers: ["public.image"])
     var picture: IntentFile
@@ -393,7 +395,9 @@ struct QueuePlanetScreenshotIntent: AppIntent {
         Summary("Queue \(\.$picture) for my planet journal")
     }
 
+    @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        try PlanetShortcut.requireUnlocked()
         guard let inbox = SharedScreenshots.device else { throw CocoaError(.fileNoSuchFile) }
         try inbox.enqueue(picture.data, suggestedName: picture.filename)
         return .result(dialog: "Screenshot kept on this device. Find it in Shared screenshots when you open the journal.")
@@ -419,6 +423,36 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Find Saved Goals",
             systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: CatchNowIntent(),
+            phrases: ["What can I catch in \(.applicationName)", "What \(\.$kind) can I catch in \(.applicationName)"],
+            shortTitle: "What Can I Catch?",
+            systemImageName: "fish"
+        )
+        AppShortcut(
+            intent: NextNeighborVisitIntent(),
+            phrases: ["Who should I visit in \(.applicationName)"],
+            shortTitle: "Who Should I Visit?",
+            systemImageName: "gift"
+        )
+        AppShortcut(
+            intent: SavedCropPriceIntent(),
+            phrases: ["Check a crop price in \(.applicationName)"],
+            shortTitle: "Check a Crop Price",
+            systemImageName: "tag"
+        )
+        AppShortcut(
+            intent: SavePlanetNoteIntent(),
+            phrases: ["Save a journal note in \(.applicationName)"],
+            shortTitle: "Save a Journal Note",
+            systemImageName: "note.text"
+        )
+        AppShortcut(
+            intent: FinishSavedGoalIntent(),
+            phrases: ["Finish a saved goal in \(.applicationName)"],
+            shortTitle: "Finish a Saved Goal",
+            systemImageName: "checkmark.circle"
         )
     }
 }

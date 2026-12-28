@@ -141,6 +141,12 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(ideas.contains("Oats · 1 spare of 3 counted"), ideas)
         XCTAssertTrue(ideas.contains("Loved by Aster") && ideas.contains("Who lives here?"), ideas)
         XCTAssertFalse(ideas.contains("Bring "), ideas)
+        let plan = try await journal.read(scope)
+        let preview = try await neighbors.planGiftRound(card: nil, in: plan, recipes: RecipeGuide(session: transport),
+                                                       since: nil, keeping: ["material.3": 1])
+        XCTAssertEqual(preview.firstBagIdea?.item, "Oats")
+        XCTAssertEqual(preview.firstBagIdea?.neighbor, "Aster")
+        XCTAssertEqual(preview.firstBagIdea?.countedAt, plan.recordedIngredients.first?.observedAt)
         let held = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"keep_in_bag":{"material.3":2}}"#)
         XCTAssertFalse(held.contains("Loved by Aster"), held)
         let after = try await journal.read(scope)

@@ -282,6 +282,23 @@ public enum CatchGuide {
         return answer(question, table: rows, plan: plan, skipOnesIHave: skipOnesIHave, limit: limit, offset: offset, notice: notice)
     }
 
+    /// A short answer can use exactly the same fit and ranking with a dated local reference.
+    public static func savedAnswer(_ question: Question, plan: PlayGoals, limit: Int) async throws
+        -> (answer: Answer, referenceDate: Date?) {
+        let reader = CatalogueReader.saved
+        let resolved = await question.resolvingSeason(using: reader)
+        let (rows, date): ([CatalogueValue], Date?)
+        do {
+            (rows, date) = try await CreatureGuide.creatureRows(using: reader, language: resolved.language)
+        } catch {
+            try Task.checkCancellation()
+            guard resolved.language != "eng" else { throw error }
+            (rows, date) = try await CreatureGuide.creatureRows(using: reader, language: "eng")
+        }
+        return (answer(resolved, table: rows, plan: plan, skipOnesIHave: false,
+                       limit: limit, offset: 0, notice: nil), date)
+    }
+
     static func answer(_ question: Question, table: [CatalogueValue], plan: PlayGoals?, skipOnesIHave: Bool,
                        limit: Int, offset: Int, notice: String?) -> Answer {
         let creatures = table.filter { row in

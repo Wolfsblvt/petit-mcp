@@ -100,7 +100,8 @@ final class OfflineGuideTests: XCTestCase {
         await session.close()
     }
 
-    private func reader(policy: String = "public, max-age=60", includeIslets: Bool = true) throws -> CatalogueReader {
+    private func reader(policy: String = "public, max-age=60", includeIslets: Bool = true,
+                        savedOnly: Bool = false) throws -> CatalogueReader {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OfflineCatalogue.self]
         let cache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0, directory: nil)
@@ -123,7 +124,23 @@ final class OfflineGuideTests: XCTestCase {
             let data = try JSONSerialization.data(withJSONObject: XCTUnwrap(outing[key]))
             cache.storeCachedResponse(CachedURLResponse(response: response, data: data), for: URLRequest(url: url))
         }
-        return CatalogueReader(session: URLSession(configuration: config))
+        return CatalogueReader(session: URLSession(configuration: config), savedOnly: savedOnly)
+    }
+
+    func testSavedOnlyCatalogueReadsDatedReferenceAndNeverStartsARequest() async throws {
+        let reader = try reader(savedOnly: true)
+        let guide = try await CreatureGuide.loadDirectory(using: reader)
+        XCTAssertTrue(guide.offlineNotice?.contains("2026-03-02T10:00:00Z") == true)
+        XCTAssertTrue(guide.creatures.contains { $0.title == "Blue fin" })
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BriefCatalogueFailure.self]
+        let empty = CatalogueReader(session: URLSession(configuration: config), savedOnly: true)
+        do {
+            _ = try await empty.searchGuides("saved-only-missing")
+            XCTFail("An empty cache should refuse the lookup")
+        } catch CatalogueReader.Failure.unavailable {}
+        XCTAssertEqual(BriefCatalogueFailure.count("saved-only-missing"), 0)
     }
 
     func testOfflineSightingAndOutingKeepSeparateReferenceDates() async throws {
