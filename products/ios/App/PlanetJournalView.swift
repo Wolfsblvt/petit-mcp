@@ -82,6 +82,9 @@ struct PlanetJournalView: View {
     @State private var bookPageFrame: CGRect?
     @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
+    /// The room a swipe started from. Its bars stay until the swipe settles, because a bar that
+    /// appears under the finger resizes the pages and carries the same swipe one room too far.
+    @State private var swipedFrom: BookRoom?
     @Namespace private var phonePlanetGeometry
     @State private var phoneOrbitFrame: CGRect?
     @State private var phonePlanetFlight: PhonePlanetFlight?
@@ -98,7 +101,7 @@ struct PlanetJournalView: View {
     @GestureState private var todayClosePull: CGFloat = 0
 
     private enum PlanetOverviewPage: Hashable {
-        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, about
+        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, homeScreen, about
     }
 
     private enum BookRoom: String, CaseIterable, Identifiable {
@@ -168,7 +171,7 @@ struct PlanetJournalView: View {
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
                 let todayRoot = showsBook
                     ? bookRoom == .today && !showingCard && !showingPlanetOverview
-                    : phoneRoom == .today
+                    : (swipedFrom ?? phoneRoom) == .today && phoneRoom != nil
                 ZStack {
                     if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
@@ -245,6 +248,8 @@ struct PlanetJournalView: View {
                     HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
                 case .widgetLandmark:
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
+                case .widgetPlan:
+                    HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
                 case nil:
                     EmptyView()
                 }
@@ -326,6 +331,7 @@ struct PlanetJournalView: View {
             }
         }
         .onChange(of: phase) { phase in
+            if phase == .inactive { Task { await HomeScreenPlanUpdate.shared.save() } }
             if phase == .background { BackgroundReadings.schedule() }
         }
         .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
@@ -1233,6 +1239,8 @@ struct PlanetJournalView: View {
                     .disabled(clearingSignIn)
             }
             Section("This app") {
+                overviewLink(.homeScreen, inBook: inBook) { Text("Home Screen widget") }
+                    .accessibilityIdentifier("planet-overview-home-screen")
                 overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
@@ -1324,6 +1332,8 @@ struct PlanetJournalView: View {
             .navigationTitle("Who answers")
         case .readingStatus:
             readingStatus(planets: planets)
+        case .homeScreen:
+            HomeScreenPlanView()
         case .about:
             JournalAboutView()
         }
@@ -1432,6 +1442,7 @@ struct PlanetJournalView: View {
 
     private func setPhoneRoom(_ room: BookRoom?) {
         guard orbitDestination == nil, bookScreenshotReview == nil else { return }
+        swipedFrom = nil
         if room == .today && savedCards.isEmpty && roles.isEmpty { preferOfflineTabletVisit = true }
         let duration = reduceMotion ? 0.16 : 0.42
         let animation = Animation.easeInOut(duration: duration)
@@ -1470,13 +1481,18 @@ struct PlanetJournalView: View {
     private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let edge = RoundedRectangle(cornerRadius: 28)
         let fill = reduceTransparency ? OrbitPalette.night : Color.white.opacity(0.10)
+        let bars = swipedFrom ?? room
         return VStack(spacing: 0) {
-            TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
+            TabView(selection: Binding(get: { phoneRoom ?? room }, set: {
+                guard $0 != phoneRoom else { return }
+                if swipedFrom == nil { swipedFrom = phoneRoom }
+                phoneRoom = $0
+            })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
-                              sharedDraft: todayDraft, showRoomChrome: room == .today)
+                              sharedDraft: todayDraft, showRoomChrome: bars == .today)
                     .tag(BookRoom.today)
-                journalRoom(planets: planets, showChrome: room == .journal)
+                journalRoom(planets: planets, showChrome: bars == .journal)
                     .tag(BookRoom.journal)
                 // The phone book already provides an import action in its navigation bar.
                 HomeShopView(screenshots: nil, receivesReminders: false)
@@ -1490,6 +1506,10 @@ struct PlanetJournalView: View {
                 .tag(BookRoom.almanac)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .task(id: room) {
+                guard swipedFrom != nil, (try? await Task.sleep(nanoseconds: 400_000_000)) != nil else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { swipedFrom = nil }
+            }
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("orbit-room-pages")
             .background(fill, in: edge)

@@ -68,6 +68,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         didSet {
             if oldValue != completed {
                 paused = nil
+                portableFinishedAt = nil
                 finishedAt = completed ? .now : nil
                 packingFinishedAt = recipe != nil || giftVisit != nil ? finishedAt : nil
             }
@@ -77,7 +78,11 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     private(set) var packingFinishedAt: Date?
     private var finishedAt: Date?
     /// Earlier plans dated only packing goals. A finish without a date stays undated.
-    public var finishDate: Date? { completed ? finishedAt ?? packingFinishedAt : nil }
+    public var finishDate: Date? { completed ? portableFinishedAt.flatMap(PlanetReading.instant) ?? finishedAt ?? packingFinishedAt : nil }
+    // Desktop IDs are slugs. Keep their original spelling and timestamp precision across native saves.
+    var portableID: String?
+    var portableFinishedAt: String?
+    var decoratingLook: PortableDecoratingLook?
     public var recipe: SavedRecipe?
     /// Crafts planned each time this recipe goal is packed. Absent in older plans, which plan one craft.
     private var crafts: Int?
