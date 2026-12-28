@@ -297,6 +297,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         case findGoals(String)
         case shop(reminderEnd: Date?)
         case priceNotice(PriceNotice, crop: String)
+        case calendarReminder(CalendarReminder)
         case widgetLandmark
         case widgetPlan
         case shortcut(PlanetShortcutRoute)
@@ -309,6 +310,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         if notification.request.identifier == ShopPeriodReminderView.identifier { return [.banner, .sound] }
+        if CalendarReminder.receipt(from: notification.request) != nil { return [.banner, .sound] }
         guard let notice = PriceWatchAlerts.notice(from: notification.request),
               let plan = try? await PlayGoalJournal.device.read(.personal),
               plan.watches.contains(where: { $0.itemID == notice.itemID && plan.notifies($0) }),
@@ -321,6 +323,10 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
     ) async {
         let request = response.notification.request
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        if let reminder = CalendarReminder.receipt(from: request) {
+            await MainActor.run { self.pending = .calendarReminder(reminder) }
+            return
+        }
         if let notice = PriceWatchAlerts.notice(from: request) {
             let crop = request.content.title
             await MainActor.run { self.pending = .priceNotice(notice, crop: crop) }

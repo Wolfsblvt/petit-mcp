@@ -235,6 +235,7 @@ private struct APIConversation: View {
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var previous: ModelTurn?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.gameNames) private var gameNames
     @State private var pending: (turn: ModelTurn, reason: ModelTurn.Interruption)?
     @State private var messages: [JournalMessage] = []
     @State private var draft = ""
@@ -334,6 +335,15 @@ private struct APIConversation: View {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, response == nil else { return }
         draft = ""
+        if !sample, let request = ReminderRequest(prompt) {
+            messages.append(JournalMessage(speaker: "You", text: prompt, permitsJournalSave: false, localReminder: true))
+            response = Task { @MainActor in
+                defer { response = nil }
+                let answer = await SproutReminders.answer(request, language: gameNames.code)
+                messages.append(JournalMessage(speaker: "Sprout", text: answer, permitsJournalSave: false, localReminder: true))
+            }
+            return
+        }
         messages.append(JournalMessage(speaker: "You", text: prompt))
         if let previous {
             response = Task { @MainActor in

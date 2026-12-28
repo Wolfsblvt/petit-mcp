@@ -31,7 +31,7 @@ struct SavedDataView: View {
                 let keepsake = hasKeepsake ? " This also deletes this journal’s keepsake draft." : ""
                 return "Delete \(readings.count) readings including rosters and this planet’s plan with \(counts) and preferences?" + diary + keepsake + " Other planets, the device plan and exports stay."
             }
-            return "Clear \(counts), \(plan.watches.count) price watches and device preferences? Personal journal pages, saved planets, shop displays, reminders and exports stay."
+            return "Clear \(counts), \(plan.watches.count) price watches, device preferences and event, season and birthday reminders? Personal journal pages, saved planets, shop displays, the shop reminder and exports stay."
         }
     }
 
@@ -125,6 +125,13 @@ struct SavedDataView: View {
                 }
                 if journal === files { imported.removeAll { $0 == role } }
                 else { viewed.removeAll { $0 == role } }
+            }
+            if item.scope.role == nil {
+                do { try await CalendarReminders.device.clear() }
+                catch {
+                    message = "Device plan cleared. Couldn’t confirm that calendar reminders cleared. Try again."
+                    return
+                }
             }
             message = "Removed from this device · " + item.title
         }

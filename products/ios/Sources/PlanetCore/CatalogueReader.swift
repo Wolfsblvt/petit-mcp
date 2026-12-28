@@ -164,12 +164,27 @@ public actor CatalogueReader {
                 (groups ?? []).flatMap(\.crops)
             }
 
+            public var seasonReminder: ReminderOccasion? {
+                guard let season, !season.isEmpty else { return nil }
+                return ReminderOccasion(kind: .season, sourceID: season.lowercased() + "/" + String(start.prefix(10)),
+                                        title: season.capitalized, published: end)
+            }
+
             public var featuredCrops: [String] {
                 var seen = Set<String>()
                 return (groups ?? []).flatMap(\.crops).compactMap { $0["eng"] }.filter { seen.insert($0).inserted }
             }
         }
         public let seasons, market: [Window]
+
+        public static func seasonsCoveringDay(in occasions: [ReminderOccasion],
+                                              on day: String = ReminderOccasion.dayText(.now)) -> [ReminderOccasion] {
+            occasions.filter { occasion in
+                guard occasion.key.kind == .season,
+                      let start = occasion.key.sourceID.split(separator: "/").last else { return false }
+                return String(start) <= day && day <= occasion.publishedDay
+            }
+        }
     }
 
     /// Return windows overlapping or following an explicit game date, no device timezone conversion.
@@ -214,6 +229,10 @@ public actor CatalogueReader {
             return url
         }
         public func upcoming(on day: String) -> Bool { String(start.prefix(10)) > day }
+        public var reminder: ReminderOccasion? {
+            guard let end else { return nil }
+            return ReminderOccasion(kind: .event, sourceID: id, title: title, published: end)
+        }
         public var endingLabel: String {
             if let end { return end.replacingOccurrences(of: "T", with: " ") }
             return continuesUntilClaimed ? "Until claimed · check eligibility" : "End date unknown"
@@ -254,6 +273,17 @@ public actor CatalogueReader {
         let ordered = ranked.sorted { ($0.priority, $0.day) < ($1.priority, $1.day) }
         return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), totalMatching: ranked.count,
                              weekDeadlineCount: weekDeadlineCount)
+    }
+
+    /// Look up the saved source ID even when its deadline moved outside the visible calendar page.
+    public func publishedEventReminders() async throws -> [ReminderOccasion] {
+        let rows = try await eventWindows(language: "eng")
+        return rows.compactMap { $0.event.reminder }
+    }
+
+    public func publishedSeasonReminders() async throws -> [ReminderOccasion] {
+        let response = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
+        return try upcoming(response.seasons, starting: "1900-01-01").compactMap(\.seasonReminder)
     }
 
     /// Validate the whole table before either calendar selects a window.

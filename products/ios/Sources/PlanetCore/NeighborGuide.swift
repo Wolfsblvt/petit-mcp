@@ -446,6 +446,26 @@ public struct NeighborGuide: Sendable {
             }
         }
 
+        /// Public birthday choices are available without a saved planet or resident roster.
+        public func reminderOccasions(from date: Date = .now, occurrenceYear: Int? = nil) -> [ReminderOccasion] {
+            entries.compactMap { reminderOccasion(for: $0, from: date, occurrenceYear: occurrenceYear) }
+                .sorted { ($0.published, $0.title) < ($1.published, $1.title) }
+        }
+
+        public func reminderOccasion(id: String, from date: Date = .now, occurrenceYear: Int? = nil) -> ReminderOccasion? {
+            let matches = entries.filter { $0.id == id }
+            guard matches.count == 1, let row = matches.first else { return nil }
+            return reminderOccasion(for: row, from: date, occurrenceYear: occurrenceYear)
+        }
+
+        private func reminderOccasion(for row: Entry, from date: Date, occurrenceYear: Int?) -> ReminderOccasion? {
+            guard let birthday = row.birthday?.value,
+                  let day = ReminderOccasion.birthdayDay(month: birthday.month, day: birthday.day,
+                                                         from: date, occurrenceYear: occurrenceYear),
+                  let title = row.name?.gameName(language), !title.isEmpty else { return nil }
+            return ReminderOccasion(kind: .birthday, sourceID: row.id, title: title, published: day)
+        }
+
         public struct Occasion: Identifiable, Sendable {
             public let neighbor: Neighbor
             public let date: String
