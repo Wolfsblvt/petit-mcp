@@ -77,6 +77,8 @@ extension CatalogueValue {
 struct FurniturePiece: Sendable {
     let id, name, english, description, kind, place: String
     let displayTheme: String?
+    /// The type in the game language, where it differs from `kind`.
+    let displayKind: String?
     let theme: String?
     let colors, materials, sources: [String]
     let size: DecoratingGuide.Size?
@@ -93,7 +95,9 @@ struct FurniturePiece: Sendable {
         name = row["name"]?.localized(language) ?? id
         english = row["name"]?.label ?? name
         description = row["description"]?.label ?? ""
-        kind = row["subCategory"]?.string ?? ""
+        let types = ItemKind.labels(row, language: language)
+        kind = types.first ?? ""
+        displayKind = types.dropFirst().first
         theme = row.field("setTheme")?.label
         displayTheme = row.field("setTheme")?.localized(language)
         colors = row.tags("colors")

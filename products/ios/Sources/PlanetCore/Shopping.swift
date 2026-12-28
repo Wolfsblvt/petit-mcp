@@ -35,18 +35,17 @@ struct ShopListing: Sendable {
         return listings
     }
 
-    private static func words(_ text: String) -> [String] {
-        RecipeGuide.catalogueNameKey(text).replacingOccurrences(of: "'s", with: "")
-            .replacingOccurrences(of: "'", with: "").split { !$0.isLetter && !$0.isNumber }.map(String.init)
-    }
-
     static func matches(_ query: String, _ text: String) -> Bool {
-        let wanted = words(query)
-        let available = Set(words(text))
+        let wanted = ItemKind.words(query)
+        let available = Set(ItemKind.words(text))
         return !wanted.isEmpty && wanted.allSatisfy { word in
             available.contains(word) || GiftFinder.singularForms(word).contains(where: available.contains)
         }
     }
+
+    /// The shelves already answer these.
+    static let broadKinds: Set<String> = ["clothes", "clothing", "apparel", "wearables", "neighbor outfits",
+        "neighbour outfits", "neighbor clothing", "neighbour clothing", "outfit", "outfits", "furniture", "furnishings", "seed", "seeds"]
 
     func matchesKind(_ kind: String) -> Bool {
         let category = id?.components(separatedBy: ".").first ?? ""
@@ -124,13 +123,19 @@ extension CatalogueReader {
         if let item {
             let key = RecipeGuide.catalogueNameKey(item)
             let exact = rows.filter { $0.id == key || [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains(key) }
-            rows = exact.isEmpty ? rows.filter { ShopListing.matches(item, $0.name) || ShopListing.matches(item, $0.english) } : exact
+            var named = exact.isEmpty ? rows.filter { ShopListing.matches(item, $0.name) || ShopListing.matches(item, $0.english) } : exact
+            if named.isEmpty, kind == nil {
+                // “Carpet” names no item, but it is a type of furniture.
+                named = (try? await offers(rows, ofKind: item, language: language)) ?? []
+                try Task.checkCancellation()
+            }
+            rows = named
             let choices = Set(rows.map { row in row.id.map { id in "\(row.name) [\(id)]" } ?? row.name })
             if !exact.isEmpty && Set(rows.map { $0.id ?? $0.english }).count > 1 {
                 return "Which item do you mean? " + choices.sorted().joined(separator: ", ")
             }
         }
-        if let kind { rows = rows.filter { $0.matchesKind(kind) } }
+        if let kind { rows = try await offers(rows, ofKind: kind, language: language) }
         if let currency {
             rows = rows.filter { [$0.price.currency, $0.displayCurrency].map(ShopListing.currencyKey).contains(ShopListing.currencyKey(currency)) }
         }
@@ -187,6 +192,36 @@ extension CatalogueReader {
         if page.isEmpty && !rows.isEmpty { lines.append("No further offers.") }
         if offset + page.count < rows.count { lines.append("Next offset · \(offset + page.count)") }
         return lines.joined(separator: "\n")
+    }
+
+    /// Prefer the catalogue’s own item type. A name holds it only sometimes.
+    private func offers(_ rows: [ShopListing], ofKind said: String, language: String) async throws -> [ShopListing] {
+        let kind = ItemKind.nameWord(said)
+        let named = rows.filter { $0.matchesKind(kind) }
+        guard !ShopListing.broadKinds.contains(RecipeGuide.catalogueNameKey(kind)) else { return named }
+        let clothes = (exact: ItemKind.clothes(kind), wider: ItemKind.widerClothes(kind))
+        let isClothing = clothes.exact != nil || clothes.wider != nil
+        do {
+            let path = isClothing ? "clothing" : "furniture"
+            let table = try await read([CatalogueValue].self, path: path, route: path, params: [], language: language)
+            var types: [String: [String]] = [:]
+            for piece in table {
+                guard let id = piece["id"]?.string else { continue }
+                types[id] = isClothing ? [piece["category"]?.string].compactMap { $0 } : ItemKind.labels(piece, language: language)
+            }
+            func offers(ofType word: String) -> [ShopListing] {
+                rows.filter { row in (row.id.flatMap { types[$0] } ?? []).contains { ItemKind.isType(word, $0) } }
+            }
+            let typed = offers(ofType: isClothing ? clothes.exact ?? kind : ItemKind.type(kind))
+            if !typed.isEmpty { return typed }
+            if named.isEmpty, let wider = clothes.wider ?? ItemKind.widerType(kind) { return offers(ofType: wider) }
+            return named
+        } catch {
+            try Task.checkCancellation()
+            // Without the types, the shelf and item names still answer.
+            guard !named.isEmpty else { throw error }
+            return named
+        }
     }
 
     private func savedBalance(_ currency: String, in plan: PlayGoals, language: String) async throws -> BagCrop? {

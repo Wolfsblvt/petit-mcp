@@ -166,6 +166,10 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         beds = await self.call("plan_decorating", {"feel": "modern", "kinds": ["bed"]})
         self.assertEqual(beds["sets"], [])
         self.assertEqual(beds["status"], "no_match")
+        for said, kind in (("sofa", "Seating"), ("lamps", "Lighting"), ("bookshelf", "Racks & Shelves")):
+            kinds = {"Seating": {"Seating"}, "Lighting": {"Lighting"}, "Racks & Shelves": {"Racks & Shelves"}}
+            self.assertEqual(decorating.kind_matches([said], kinds), ({kind}, []))
+        self.assertEqual(decorating.kind_matches(["Stuhl"], {"Seating": {"Seating", "Stuhl"}}), ({"Seating"}, []))
         unknown = await self.call("plan_decorating", {"feel": "cozy", "kinds": ["fountain"]})
         self.assertEqual(unknown["kinds_not_found"]["said"], ["fountain"])
         self.assertIn("Water Features", unknown["kinds_not_found"]["known_kinds"])

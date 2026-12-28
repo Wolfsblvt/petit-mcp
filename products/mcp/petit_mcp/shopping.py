@@ -2,13 +2,13 @@
 
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
-import re
 from typing import Annotated
 
 from pydantic import Field
 
-from . import catalogue, seed_shopping, wallet
+from . import catalogue, item_kinds, seed_shopping, wallet
 from .ingredients import bag_counts_at
+from .item_kinds import words
 from .reference_tables import ShopListing, page, read_shops
 
 Limit = Annotated[int, Field(ge=1, le=50)]
@@ -19,41 +19,73 @@ COVERAGE = ("Listed possibilities only. Check today's shelf, unlocks and remaini
 GUIDE = """What does a shop sell, how much is an item, or what can I buy with my funds?
 Use shop for a shop, shelf or both in the player's words, e.g. Loomix Trendy Picks. A broad shop shows shelves first, each with its cheapest listing.
 Pass a shelf ID as shop to open it. Use item for a name or catalogue ID, kind for clothes, furniture, seeds, hairstyles
-or a more specific type. Use currency and budget for a stated amount. For saved funds use affordable=true, currency
-and the selected planet. Give the balance date. Results are cheapest first within each currency. Check today's stock
-and keep temporary and introductory offers separate. Use offset=next_offset for more."""
+or a furniture type such as Lighting or Seating. Use currency and budget for a stated amount. For saved funds use
+affordable=true, currency and the selected planet. Give the balance date. Results are cheapest first within each
+currency. Check today's stock and keep temporary and introductory offers separate. Use offset=next_offset for more."""
 
-
-def _words(text: str) -> set[str]:
-    return set(re.findall(r"\w+", catalogue.name_key(text).replace("'s", "").replace("'", "")))
+NEIGHBOR_OUTFITS = {"neighbor outfits", "neighbour outfits", "neighbor clothing", "neighbour clothing"}
+CLOTHES = {"clothes", "clothing", "apparel", "wearables"}
+OUTFITS = {"outfit", "outfits"}
+FURNITURE = {"furniture", "furnishings"}
+SEEDS = {"seed", "seeds"}
+BROAD_KINDS = NEIGHBOR_OUTFITS | CLOTHES | OUTFITS | FURNITURE | SEEDS
 
 
 def _matches(query: str, *labels: str) -> bool:
     """Match whole words across a shop and shelf, including the player's plural forms."""
-    words = _words(query)
-    if not words:
+    said = words(query)
+    if not said:
         return False
     for label in labels:
-        available = _words(label)
-        if all(word in available or any(form in available for form in catalogue.singular_forms(word)) for word in words):
+        available = words(label)
+        if all(word in available or any(form in available for form in catalogue.singular_forms(word)) for word in said):
             return True
     return False
+
+
+async def _of_kind(rows: list[ShopListing], kind: str, language: str) -> tuple[list[ShopListing], dict]:
+    """Prefer the catalogue's own item type. The whole public table is read, never a player's words."""
+    kind = item_kinds.lookup(kind, item_kinds.NAME_WORDS) or kind
+    named = [row for row in rows if _kind(row, kind)]
+    if catalogue.name_key(kind) in BROAD_KINDS:
+        return named, {}
+    exact, wider = (item_kinds.lookup(kind, table) for table in (item_kinds.CLOTHES_TYPE, item_kinds.PART_OF_CLOTHES))
+    clothes = bool(exact or wider)
+    if not clothes:
+        exact, wider = (item_kinds.lookup(kind, table) for table in (item_kinds.SAME_TYPE, item_kinds.PART_OF_TYPE))
+    table = await catalogue.fetch("/clothing" if clothes else "/furniture",
+                                  langs="eng" if language == "eng" else f"{language},eng")
+    if table["status"] != "ok" or not isinstance(table.get("data"), list):
+        return named, {"kind_coverage": "Item types could not be read. This checked names and shelves only."}
+    types = {row["id"]: item_kinds.clothes_labels(row) if clothes else item_kinds.furniture_labels(row, language)
+             for row in table["data"]}
+
+    def of_type(word: str) -> list[ShopListing]:
+        return [row for row in rows if any(item_kinds.is_type(word, label) for label in types.get(row.ref, ()))]
+    if typed := of_type(exact or kind):
+        return typed, {}
+    if named:
+        return named, {}
+    if wider and (typed := of_type(wider)):
+        return typed, {"kind_coverage": f"No listed name says {kind}. These are all pieces of the type {wider}."}
+    sold = [] if clothes else sorted({types[row.ref][0] for row in rows if types.get(row.ref)})
+    return [], {"furniture_kinds": sold} if sold else {}
 
 
 def _kind(row: ShopListing, kind: str) -> bool:
     """A shelf can mix kinds. Prefer the actual item category for broad requests."""
     key = catalogue.name_key(kind)
     category = (row.ref or "").partition(".")[0]
-    if key in {"neighbor outfits", "neighbour outfits", "neighbor clothing", "neighbour clothing"}:
+    if key in NEIGHBOR_OUTFITS:
         return row.section.startswith("wardrobe")
-    if key in {"clothes", "clothing", "apparel", "wearables"}:
+    if key in CLOTHES:
         return category == "clothing" or row.section.startswith("wardrobe")
-    if key in {"outfit", "outfits"}:
+    if key in OUTFITS:
         return row.section.startswith("wardrobe") or "outfits" in row.section
-    if key in {"furniture", "furnishings"}:
+    if key in FURNITURE:
         return category == "furniture"
-    if key in {"seed", "seeds"}:
-        return "seeds" in row.section or "seed" in _words(row.english_name)
+    if key in SEEDS:
+        return "seeds" in row.section or "seed" in words(row.english_name)
     return _matches(kind, row.name, row.english_name, row.section, row.title.partition(":")[2],
                     row.english_title.partition(":")[2], category)
 
@@ -140,9 +172,16 @@ async def browse(*, shop: str | None, item: str | None, kind: str | None, curren
         query = catalogue.name_key(item)
         exact = [row for row in rows if query in {catalogue.name_key(row.ref), catalogue.name_key(row.name),
                                                   catalogue.name_key(row.english_name)}]
-        rows = exact or [row for row in rows if _matches(item, row.name, row.english_name)]
+        named = exact or [row for row in rows if _matches(item, row.name, row.english_name)]
+        if not named and not kind:
+            # "Carpet" names no item, but it is a type of furniture.
+            named, about_kind = await _of_kind(rows, item, language)
+            if named:
+                answer |= {"item_matched": f"No item is called {item}. These are items of that type.", **about_kind}
+        rows = named
     if kind:
-        rows = [row for row in rows if _kind(row, kind)]
+        rows, about_kind = await _of_kind(rows, kind, language)
+        answer |= about_kind
     if currency:
         key = currency_key(currency)
         rows = [row for row in rows if key in {currency_key(row.currency), currency_key(row.display_currency)}]
