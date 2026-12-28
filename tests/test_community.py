@@ -703,6 +703,52 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer("export_workspace_data"))["counts"]["private_journal_pages"], 1)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_a_named_planet_stays_in_its_own_workspace_and_selling_works_without_a_shop(self):
+        await CommunityJournal(self.settings).prepare()
+        alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))
+        role = {"uid": "100000042", "server": "os_euro"}
+        items = {"forage.1": {"id": "forage.1", "name": "Wheat", "sellPrice": {"value": 12}},
+                 "forage.2": {"id": "forage.2", "name": "Potato", "sellPrice": {"value": 24}}}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        def catalogue_fixture(path, **params):
+            if path == "/forage":
+                return {"status": "ok", "source": "fixture", "data": list(items.values())}
+            return {"status": "not_found"}
+
+        async with self.running():
+            empty = await answer(alice, "list_planets")
+            self.assertEqual((empty["status"], empty["roles"]), ("no_planet_yet", []))
+            saved = await answer(alice, "remember_my_planet", {"planet": {"uid": role["uid"], "game_server": "europe",
+                                                                          "name": "Quiet Landing"}})
+            self.assertEqual(saved["status"], "remembered")
+            told, = (await answer(alice, "list_planets"))["roles"]
+            self.assertEqual(told, {**role, "name": "Quiet Landing", "source": "told by the player", "readings": "none yet"})
+            self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
+            self.assertFalse((await answer(bob, "forget_told_planet", role))["removed"])
+            self.assertEqual(len((await answer(alice, "list_planets"))["roles"]), 1)
+            await answer(alice, "record_bag_counts", {**role, "counts": {"forage.1": 3, "forage.2": 2}})
+            with patch("petit_mcp.catalogue.fetch", side_effect=catalogue_fixture):
+                sale = await answer(alice, "plan_recorded_harvest_sale", role)
+                named = await answer(alice, "plan_harvest_sale", {"harvest": [{"crop": "forage.2", "quantity": 1}]})
+            self.assertEqual(sale["status"], "needs_fresh_prices")
+            self.assertEqual([row["item_id"] for row in sale["normal_prices"]["stacks"]], ["forage.2", "forage.1"])
+            self.assertIn("may pay differently", sale["normal_prices"]["caveat"])
+            self.assertEqual(named["normal_prices"]["stacks"][0]["normal_value_of_sell"], 24)
+            review = await answer(alice, "export_workspace_data")
+            self.assertEqual(review["counts"]["told_planets"], 1)
+            self.assertNotIn("told_planets", (await answer(bob, "export_workspace_data"))["counts"])
+            workspace = (await answer(alice, "get_workspace"))["workspace_id"]
+            cleared = await answer(alice, "clear_workspace_data", {"expected_workspace": workspace,
+                                                                   "reviewed_revision": review["revision"]})
+            self.assertEqual(cleared["status"], "cleared_reviewed_data")
+            self.assertEqual((await answer(alice, "list_planets"))["status"], "no_planet_yet")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_outings_use_only_this_players_recallable_pages_and_clues(self):
         fixtures = Path(__file__).resolve().parents[1] / "products/ios/Tests/PlanetCoreTests/Fixtures"
         self.settings = replace(self.settings, private_journal_client_id="owner-client")
@@ -1128,6 +1174,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(reader, "list_recipe_book", {**role, "mark": "learned"}))["entries"], [])
                 self.assertEqual((await answer(bob, "list_recipe_book", role))["entries"][0]["mark"], "learned")
                 self.assertEqual((await answer(player, "list_recipe_book", {**role, "server": "other"}))["entries"], [])
+                known = {**role, "last_seen": None, "source": "player_records"}
+                self.assertEqual((await answer(reader, "list_planets"))["roles"], [known])
                 self.assertTrue((await self.call(reader, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"}))["isError"])
                 self.assertEqual((await answer(player, "clear_workspace_data", {"expected_workspace": before["workspace_id"],
                     "reviewed_revision": before["revision"]}))["status"], "workspace_changed")
@@ -3027,7 +3075,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(bob, "record_collection_entry", {**dish, "state": "discovered"})
                 try:
                     async def catalogue_read(path, **params):
-                        if path == "/entities" and params.get("ids") == "forage.5":
+                        if path == "/forage":
                             return {"status": "ok", "data": [{"id": "forage.5", "cooksInto": [{"id": "recipe.15"}]}]}
                         if path == "/recipe":
                             return {"status": "ok", "data": [{"id": "recipe.15", "slug": "fixture-tea"}]}

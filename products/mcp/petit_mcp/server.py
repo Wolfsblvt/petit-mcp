@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
 from .journal import Journal
-from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, vignettes, voyage, wallet
+from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -50,25 +50,28 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "This server holds the player's own dated planet records. Use them before general game facts, and look for a saved level, count or roster before asking for it. "
-    "Find the planet with list_planets. Then choose by question: "
-    "what to do first, what_should_i_do_next; "
+    "This server holds the player's own dated planet records and helps from conversation alone. Nothing needs connecting first. "
+    "Use saved records before general game facts, and look for a saved level, count or roster before asking for it. "
+    "Find the planet with list_planets. With none yet, answer from what the player says. "
+    "A collector is an optional later step for live readings, never a condition for helping. Then choose by question: "
+    "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides for a new player; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress, which reads the saved Chef Level; "
-    "what the bag can cook, find_dishes_from_my_bag; "
+    "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
     "a confusing quest dish or order, resolve_quest_dish with the dish clue, Memo title or ingredient; "
-    "better crop grades from a field, plan_crop_breeding with the confirmed layout or a saved report; "
-    "what to do before reset, plan_before_reset; "
-    "selling recorded crops, plan_recorded_harvest_sale; "
-    "furniture or anything to craft, plan_furniture for each piece, then plan_crafting_session to check the whole list against the bag; "
-    "conversations before reset, plan_neighbor_chats; "
-    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, so it can draw on its journal, hint first; "
-    "a recap or keepsake, search_journal_pages for that planet and again without a planet, led by the player's own words, then get_progress_timeline; "
-    "a recipe dare for a friend, make_traveling_recipe. "
-    "When the player asks you to keep something they tell you, use record_cooking_report for a new Chef Level, XP or proficiency, "
-    "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, and remember_journal_page for a moment, with the planet it happened on. "
-    "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under the player's own name for it, "
-    "then add every attempt or guess with edit_goal story_entry, so the story stays together. "
+    "better crop grades, plan_crop_breeding with the confirmed layout or a saved report; "
+    "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
+    "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
+    "furniture or crafting, plan_furniture for each piece, then plan_crafting_session for the whole list; "
+    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, hint first. "
+    "When the player tells you something to keep, such as progress they just made, use record_cooking_report for Chef Level, XP or proficiency, "
+    "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, "
+    "and remember_journal_page for a moment, with the planet it happened on. "
+    "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
+    "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
+    "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
+    "For a recap or keepsake, use search_journal_pages for that planet and again without a planet, led by the player's own words, "
+    "then get_progress_timeline. For a recipe dare to a friend, use make_traveling_recipe. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
 )
@@ -322,12 +325,28 @@ def pass_traveling_recipe(card_file: Annotated[str, Field(min_length=1, max_leng
 
 @mcp.tool(annotations=READ_SOURCE)
 async def list_planets() -> dict:
-    """Discover Petit Planet roles bound to this installation's HoYoLAB connection."""
-    client = account.connected_client()
-    if client:
-        return await account.roles(client)
-    roles = journal().saved_roles()
-    return {"status": "observed_roles" if roles else "not_connected", "roles": roles}
+    """List every planet with a HoYoLAB connection, a reading, a name the player told you or a saved record, such as a
+    bag count or journal page. source=player_records has no reading. Its saved records still answer questions about
+    that planet. With none yet, keep answering from the conversation."""
+    book, client = journal(), account.connected_client()
+    connected = await account.roles(client) if client else {"roles": book.saved_roles(), "status": None}
+    return starting.planet_list(connected["roles"], book.told_planets(), book.planning_roles(), connected["status"])
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def remember_my_planet(planet: starting.ToldPlanet) -> dict:
+    """Only when the player asks you to keep things: remember the planet they name, with the UID and game server shown
+    in game and an optional planet name. It joins the planet list as told by the player, without a reading date.
+    Then save counts, levels or gifts for it with the usual record tools. Telling it again corrects the name.
+    A later collector reading for the same UID and server stays the same planet."""
+    role = {"uid": planet.uid, "server": planet.server}
+    return {**journal().tell_planet(**role, name=planet.name), "planet": starting.told_row(**role, name=planet.name)}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_told_planet(uid: PlanetUid, server: Region) -> dict:
+    """Forget a planet the player named, for example a mistyped UID. Saved counts and readings for it stay."""
+    return journal().forget_told_planet(uid, server)
 
 
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})
@@ -758,7 +777,7 @@ async def compare_recipe_book(marks: recipes.RecipeMarks, observed_at: AwareDate
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_recipe_book(entries: recipe_book.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
-    """Save confirmed learned or locked marks for one selected planet at their observation time.
+    """Save learned or locked marks for one planet. Omit observed_at for a recipe the player just learned.
     Use canonical IDs from compare_recipe_book. Never infer marks from omitted or unreadable cards.
     Confirm a contradictory mark at the same time only after checking with the player."""
     return journal().record_recipe_book(entries, confirm_conflicts)
@@ -778,7 +797,7 @@ def forget_recipe_book_entry(uid: PlanetUid, server: Region, recipe_id: recipe_b
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_museum_donations(entries: museum.Entries, confirm_conflicts: bool = False) -> dict[str, Any]:
-    """Save confirmed donated or not_donated marks for one selected planet at their observation time.
+    """Save donated or not_donated marks for one planet. Omit observed_at for a donation the player just made.
     Use canonical IDs from plan_museum_donations. Never infer marks from omitted or unreadable entries.
     Confirm a contradictory mark at the same time only after checking with the player."""
     return journal().record_museum_donations(entries, confirm_conflicts)
@@ -863,7 +882,8 @@ def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
                           gift: Name | None = None, note: Note = "", *, gifted_on: date | None = None,
                           time_zone: Name | None = None, gift_source: BagSource = "player_report") -> dict:
     """Record a visit or actual gift explicitly reported by the player, including a dated earlier gift from their in-game history.
-    Use visited_at for an exact time with offset. For a gift known only by local date, give gifted_on and an IANA time_zone
+    Omit both times only for a visit or gift happening now. Use visited_at for an exact time with offset.
+    For a gift known only by local date, give gifted_on and an IANA time_zone
     with the actual gift name or item ID. Set gift_source to screenshot when transcribing a confirmed gift-history entry.
     Reuse the exact timestamp or the same date and time zone to correct a report. Use forget_neighbor_visit to remove it."""
     report = visits.reported_visit(uid, server, name, visited_at, gift, note,
@@ -1141,7 +1161,7 @@ async def get_chef_level_requirements(chef_level: recipes.ChefLevel, language: L
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_cooking_report(report: cooking_progress.CookingReport, correct: bool = False) -> dict[str, Any]:
-    """Only on request save a dated cooking-screen transcription or typed report. Use confirmed canonical recipe IDs
+    """Save cooking progress the player reports or a cooking screen they ask you to keep. Use confirmed canonical recipe IDs
     from compare_recipe_book. Leave unreadable values omitted. Save learned/locked marks separately using record_recipe_book.
     Give a new report_id for a new observation, reuse the existing ID with correct=true only for a confirmed correction.
     Identify game_day when known for daily use, cap or remaining cooks. An undetermined game day preserves the dated
@@ -1214,23 +1234,38 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
-async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
+                                  chef_level: recipes.ChefLevel | None = None,
                                   cookware: recipes.Cookware | None = None, language: Language = "eng",
                                   limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                   ingredient_id: recipes.IngredientId | None = None,
                                   category: recipes.DishCategory | None = None,
-                                  learned_only: bool = False, meal_effect: Name | None = None) -> dict[str, Any]:
+                                  learned_only: bool = False, meal_effect: Name | None = None,
+                                  said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
+    When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
+    a planet, and are not saved. Omit uid and server when no planet is known.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag."""
+    if (uid is None) != (server is None):
+        raise ValueError("Give both uid and server for a planet, or neither.")
+    if uid is None and said_counts is None:
+        raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
     book = journal()
-    return await recipes.dish_page(book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server),
-                                   uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, reports=book.gift_reports(uid, server),
-                                   learned_only=learned_only, meal_effect=meal_effect)
+    states = book.recipe_planning_evidence(uid, server) if uid else {}
+    records = book.ingredient_counts(uid, server) if uid else None
+    reports = book.gift_reports(uid, server) if uid else None
+
+    async def page(states, records, uid, server):
+        return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
+                                       ingredient_id, category=category, reports=reports,
+                                       learned_only=learned_only, meal_effect=meal_effect)
+    if said_counts is not None:
+        return await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page)
+    return await page(states, records, uid, server)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1334,12 +1369,18 @@ def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, qua
     return journal().record_ingredient(uid, server, item_id, quantity, observed_at or datetime.now(UTC))
 
 
-@mcp.tool(annotations=READ_LOCAL)
-def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None) -> dict[str, Any]:
-    """Read dated bag counts for one planet. For an exact recipe or gift, pass its catalogue item IDs to check missing counts."""
+def dated_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None) -> dict[str, Any]:
+    """Read one planet's dated counts from the journal only."""
     book = journal()
-    return bag_observation(uid, server, book.ingredient_counts(uid, server), item_ids,
-                           reports=book.gift_reports(uid, server))
+    return bag_observation(uid, server, book.ingredient_counts(uid, server), item_ids, reports=book.gift_reports(uid, server))
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None,
+                                 language: Language = "eng") -> dict[str, Any]:
+    """Read dated bag counts for one planet, with public item names. For an exact recipe or gift, pass its catalogue
+    item IDs to check missing counts."""
+    return await bag_names.label_counts(dated_ingredient_counts(uid, server, item_ids), language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1887,16 +1928,28 @@ def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: i
                         "Check availability before visiting."}
 
 
-@mcp.tool(annotations=READ_LOCAL)
-def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
-                      target_dough: DoughTarget | None = None,
-                      home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
-    """Compare home with one trip. Give target_dough for the fewest units. Use home_only or skip_buyer_codes for this sale only."""
+def compare_harvest_sale(harvest: Harvest, limit: int = 5, target_dough: DoughTarget | None = None,
+                         home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
+    """Compare one supplied harvest with the saved market only."""
     shop = get_market_observation("shop")
     board = get_market_observation("crop_list")
     result = harvest_sale(shop, board, harvest, limit, target_dough=target_dough,
                           travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
     return with_market_warning(result, shop, board)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
+                            target_dough: DoughTarget | None = None,
+                            home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
+                            language: Language = "eng") -> dict:
+    """Compare home with one trip. Give target_dough for the fewest units. Use home_only or skip_buyer_codes for this sale only.
+    Name each stack by in-game name or catalogue ID. Without live prices, normal_prices ranks the stacks by the
+    catalogue's normal sell price. Say that today's shop or a buyer may pay differently."""
+    result = compare_harvest_sale(harvest, limit, target_dough, home_only, skip_buyer_codes)
+    if result.get("status") in starting.NO_LIVE_PRICES:
+        result["normal_prices"] = await starting.harvest_guide(harvest, language)
+    return result
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1963,6 +2016,8 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds.
     If the buyer comparison needs a refresh, use home_estimate for the current home bids only.
     If the recorded bag cannot cover a recipe, return the ingredient checks before suggesting any sale.
+    Without live prices, normal_prices ranks the surplus by the catalogue's normal sell price and suggests what to keep
+    for learned dishes and recipes linked to open goals. Say that today's shop or a buyer may pay differently.
     """
     role = {"uid": uid, "server": server}
     book = journal()
@@ -1972,6 +2027,10 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe,
                                    language, limit, gift_times=book.gift_reports(**role), target_dough=target_dough,
                                    travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
+    if result.get("status") in starting.NO_LIVE_PRICES:
+        reasons = await starting.keep_reasons(records, book.recipe_planning_evidence(**role), book.list_goals(), language)
+        result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"]),
+                                   **{key: value for key, value in reasons.items() if key != "keep"}}
     if future_counts:
         result["future_counts"] = future_counts
     return with_market_warning(result, shop, board)
@@ -2063,6 +2122,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                gift_clock: before_reset.ClockReport | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
+    Works with no planet or goals yet. For a new player's first steps, also use search_game_guides for the beginner guide.
     For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
     An explicitly supplied checklist overrides saved counters. Otherwise read the saved board for the selected planet,
     or the personal board in an unscoped plan. Set use_saved_checklist=false to skip it for this visit.

@@ -234,8 +234,7 @@ class TerminalPlan(unittest.TestCase):
             if path == "/search-index":
                 self.assertEqual(params, {"lang": "eng"})
                 return {"status": "ok", "data": [{"kind": "forage", "id": "forage.5", "name": "Pear"}]}
-            if path == "/entities":
-                self.assertEqual(params["ids"], "forage.5")
+            if path == "/forage":
                 return {"status": "ok", "data": [{"id": "forage.5", "name": "Pear"}]}
             if path == "/datasets/cooking":
                 return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": [

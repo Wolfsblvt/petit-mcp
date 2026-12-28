@@ -261,8 +261,8 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
 
     async def test_reported_item_uses_are_paged_by_relation_and_local_ids_stay_local(self):
         def result(path, **params):
-            if path == "/entities":
-                self.assertEqual(params, {"ids": "forage.50000", "langs": "eng"})
+            if path == "/forage":
+                self.assertEqual(params, {"langs": "eng"})
                 return {"status": "ok", "data": [{"id": "forage.50000", "name": {"eng": "Egg"},
                         "cooksInto": [{"id": "recipe.9"}], "countsAs": [{"name": {"eng": "Produce"}}]}]}
             if path == "/recipe":
@@ -290,7 +290,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             lookup.reset_mock()
             more = await catalogue.item_uses("forage.50000", "eng", "cooksInto", 2, dishes["next_offset"])
             self.assertEqual(more["uses"][0]["entries"][0]["slug"], "dish-11")
-            self.assertEqual([call.args[0] for call in lookup.await_args_list], ["/entities", "/recipe"])
+            self.assertEqual([call.args[0] for call in lookup.await_args_list], ["/forage", "/recipe"])
             lookup.reset_mock()
             end = await catalogue.item_uses("forage.50000", "eng", "usedIn", 2, 2)
             lookup.assert_awaited_once_with("/forage/forage.50000/backlinks", langs="eng")

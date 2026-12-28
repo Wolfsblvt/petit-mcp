@@ -621,6 +621,9 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
     if not any(row["quantity"] > 0 for row in records):
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
+    fed = await dishes_fed_by(records, language) if ingredient_id is None else None
+    if fed:
+        recipe_ids = fed if recipe_ids is None else recipe_ids & fed
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
                              ingredient_id=ingredient_id, category=category, recipe_ids=recipe_ids, meal_effect=meal_effect)
     if page["status"] != "ok":
@@ -628,11 +631,25 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,
                                          reports=reports)
     return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
+            **({"menu_scope": "Dishes the catalogue lists for at least one stack in this bag."} if fed else {}),
             "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
                         "options come first, then stock coverage within each group. Check grades, cookware and "
                         "unlocks in game. Continue at next_offset for more dishes.",
             **({"recipe_coverage": "Only recipes with learned book marks or earlier discovery evidence that remains current. "
                                    "The game may have additional learned recipes."} if learned_only else {})}
+
+
+async def dishes_fed_by(records: list[dict], language: str) -> set[str] | None:
+    """Limit a bag menu to dishes at least one positive stack is listed for. None keeps the full menu."""
+    held = {row["item_id"] for row in records if row["quantity"] > 0 and row["item_id"].startswith("forage.")}
+    if not held:
+        return None
+    lookup = await catalogue.held_items(held, language)
+    if lookup["status"] != "ok":
+        return None
+    fed = {link["id"] for row in lookup["items"].values()
+           for link in row.get("cooksInto") or [] if isinstance(link, dict) and isinstance(link.get("id"), str)}
+    return fed or None
 
 
 async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, server: str, language: str,

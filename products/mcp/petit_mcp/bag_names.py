@@ -39,3 +39,14 @@ async def resolve(readings: Readings, language: str) -> dict:
             reference["unresolved"].append({"item_id": item_id, "reason": "conflicting_quantities",
                                             "readings": [reading.model_dump() for reading in group]})
     return {**reference, "counts": counts}
+
+
+async def label_counts(observation: dict, language: str) -> dict:
+    """Add public display names to dated counts so a returning player hears names, not IDs. IDs stay if lookup fails."""
+    counts = observation.get("counts") or []
+    if not counts:
+        return observation
+    reference = await catalogue.match_names([], language, selected_ids={row["item_id"] for row in counts})
+    names = reference.get("selected", {})
+    labelled = [{**row, "name": names[row["item_id"]]["name"]} if row["item_id"] in names else row for row in counts]
+    return {**observation, "counts": labelled}

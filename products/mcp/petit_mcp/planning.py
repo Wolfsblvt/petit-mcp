@@ -30,6 +30,13 @@ def goals_for_planet(goals: list[dict], uid: str | None, server: str | None, rol
             (not goal.get("setup") or goal["setup"]["planet"] == selected)]
 
 
+def known_planets(observed: list[dict], saved: list[dict]) -> list[dict]:
+    """Add planets the player only told us about. They carry no reading date, because nothing was observed."""
+    seen = {(role["uid"], role["server"]) for role in observed}
+    return [*observed, *({"uid": role["uid"], "server": role["server"], "last_seen": None, "source": "player_records"}
+                         for role in saved if (role["uid"], role["server"]) not in seen)]
+
+
 def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None) -> list[dict]:
     """Recall recent stopping points without changing the order used to plan a visit."""
     if goal_id is not None:
