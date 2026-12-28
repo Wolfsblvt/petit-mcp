@@ -73,6 +73,14 @@ Sprout answers from your own records before it asks you anything. These apply in
 - **Which game day it is.** Gift, cooking and before-reset plans say the time now, when the game day began and how long remains until the next reset. A dish reported at its daily cap says to cook it again after the reset that follows that report.
 - **Starting from a conversation.** Say “I have 5 potatoes and some wheat” and Sprout compares dishes for the counts that have a number, without saving them. They replace saved counts for the same items in that answer only. A name that matches no item, or two items, is listed so you can say which one you meant. Ask Sprout to record them in your bag when you want to keep them.
 
+## Crafts worth selling
+
+Open **Recipe guide for this planet → Crafts worth selling** after recording some material counts. Compare the listed Dough for a craft with what its materials would sell for. **Worth crafting** puts the biggest total gain from your free stock first. **Check counts or materials** shows promising designs that still need a count or more stock. **Sell the materials instead** shows designs that would pay less. Open a row to check counts, reservations and the Inspo Card.
+
+Each design gets the same bag separately. Open recipes, planned gifts and selected setup supplies hold back materials. Uncounted stacks stay unknown. These are Miracle Parade’s listed prices. The guide downloads whole public tables and compares them on your phone. No public guide confirms that Glenn buys furniture, so try selling one piece before making a batch.
+
+Ask Sprout “What can I craft from my bag that sells best?” for the same comparison. Sprout can also set aside extra quantities for that answer without changing the saved bag.
+
 ## Save a recipe or a craft
 
 Already have a goal like “Reading corner by the pond”? Open it and tap **Choose a recipe**, search for the seat you want to make, then tap **Use this recipe** and **Save**. You can also ask chat to attach the recipe to that goal. Your title, notes, bookmark and estimate stay together. The same recipe on two goals counts as two crafts when you pack both.

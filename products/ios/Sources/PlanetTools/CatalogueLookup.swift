@@ -57,7 +57,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
+        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -401,6 +401,7 @@ enum CatalogueLookup {
         var clues = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader).map { [$0] } ?? []
         if let server = ServerQuestion.answer(query) { clues.append(server) }
         if let dyeing = try await reader.dyeingAnswer(query, language: GameLanguage.selected.rawValue) { clues.append(dyeing) }
+        if let beacon = try await reader.popularityAnswer(query, language: GameLanguage.selected.rawValue) { clues.append(beacon) }
         guard let topic = publicQuery(query) else {
             return clues.isEmpty ? "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
                                  : clues.joined(separator: "\n\n")
@@ -457,9 +458,14 @@ enum CatalogueLookup {
             guard let memo else { throw error }
             return memo
         }
-        guard !matches.isEmpty else { return memo ?? "Miracle Parade returned no entries for this search." }
+        let exact = matches.contains { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }
+        let house = exact ? nil : try await reader.houseAnswer(query, language: language)
+        let clues = [memo, house].compactMap { $0 }
+        guard !matches.isEmpty else {
+            return clues.isEmpty ? "Miracle Parade returned no entries for this search." : clues.joined(separator: "\n\n")
+        }
         let heading = matches.count > 1 ? "Which entry do you mean?" : "Miracle Parade · public catalogue results"
-        return ((memo.map { [$0, ""] } ?? []) + [heading] + matches.map(\.line)).joined(separator: "\n")
+        return (clues.flatMap { [$0, ""] } + [heading] + matches.map(\.line)).joined(separator: "\n")
     }
 
     static let entry = Tool(name: "get_catalogue_entry", title: "Show one catalogue entry in full",

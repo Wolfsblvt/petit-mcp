@@ -215,9 +215,11 @@ Open **My little planet** after naming a place. Turn the illustrated globe by dr
 
 The Home Screen can show your next step. Add **Your next step** from the widget gallery on a build that includes it. The small widget shows the first step of the plan you last opened in Today. The medium one adds the two after it. Your little planet sits in the corner. Both use your usual play time, leave out goals you skipped and update when you leave the app. A plan from an earlier day shows its date. Tap the widget to open that plan.
 
+The Lock Screen can show the same first step, with its minutes and your planet’s name. Touch and hold the Lock Screen, choose **Customize**, then tap the row below the clock or the line above it and pick **Your next step**.
+
 To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
 
-The step titles you wrote are visible to anyone who can see your Home Screen. Notes, journal pages, prices and account details stay in the app.
+The step titles you wrote are visible to anyone who can see your Home Screen or your Lock Screen. While the phone is locked, the Lock Screen follows your iPhone’s own choice about hiding widget details. Notes, journal pages, prices and account details stay in the app.
 
 For a view of a favorite place, add **Your planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
 
@@ -239,11 +241,11 @@ Clearing a device plan keeps personal pages. Deleting a saved planet also delete
 
 ### Take your pages to another device
 
-Open **Back up or restore pages** in the book you want to keep. Check the page and picture counts and choose **Export this book to Files**. Keep the file somewhere private. It includes both voices, corrections, private pages and original pictures with their metadata. Anyone with the file can read it. Play plan and readings exports omit journal pages.
+Open **Back up or restore pages** in the book you want to keep. Check the page and picture counts and choose **Export this book to Files**. The app prepares one `.petitjournal` file and shows how many pictures it has copied. You can tap **Stop** before saving. Keep the file somewhere private. It includes both voices, corrections, private pages and original pictures with their metadata. Anyone with the file can read it. Play plan and readings exports omit journal pages.
 
-To move just one entry, open it and choose **Export this page to Files**. You can restore the resulting file the same way as a full backup. A page kept just for you keeps that choice when restored.
+To move just one entry, open it and choose **Export this page to Files**. The resulting JSON file and older whole-book JSON backups still open through the same restore screen. A page kept just for you keeps that choice when restored.
 
-On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. Review the list before choosing **Add new pages to this book**. Restore checks the archive and pictures, skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. Keep the original until you’ve opened the restored pages and pictures.
+On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. The app checks the backup and its pictures before showing the list. Review it before choosing **Add new pages to this book**. You can stop the check or stop the restore while it is preparing the pages. The app adds the new pages together when it finishes. Restore skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. If the file needs a newer app, update Dear Little Planet and open it again. Keep the original until you’ve opened the restored pages and pictures.
 
 Before deleting the app, copy the backup out of its **On My iPhone** or **On My iPad** folder to a private location you can still reach, such as your computer or a private folder in iCloud Drive. To move a planet with its goals and readings, export those separately as well. [Move a planet or play plan](saved-data.md#move-a-planet-or-play-plan) · [How iOS handles app deletion](https://support.apple.com/en-us/108429)
 
@@ -259,7 +261,7 @@ The editor keeps one draft per journal on your device. Reopen **Make a keepsake*
 
 Choose **Make book to share**, then **Share book or save to Files** to pick a destination in the system share sheet. For a year of pictures, this route lets you save the file without loading the entire book into the preview. **Preview printable book** opens the book in the app with **Print** and **Share**. **Export printable album** opens Files directly.
 
-The phone makes one HTML file offline. Open it in a browser to read or print it. It carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. To restore editable pages into Dear Little Planet, use the [JSON journal backup](#take-your-pages-to-another-device).
+The phone makes one HTML file offline. Open it in a browser to read or print it. It carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. To restore editable pages into Dear Little Planet, use the [journal backup](#take-your-pages-to-another-device).
 
 ## Try a first visit offline
 

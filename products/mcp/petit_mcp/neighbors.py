@@ -2,12 +2,12 @@
 
 import asyncio
 from collections import Counter
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 import json
 from pathlib import Path
 import re
 
-from . import bag_names, catalogue, cooking_progress, ingredient_groups, recipe_book, recipes, reference_tables, sample, visits
+from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock, reserve_checks
 
@@ -266,6 +266,13 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     return plan
 
 
+def visit_bond(name: str, person: dict | None, saved: list[dict], level: int | None = None) -> dict:
+    """Resolve the same dated Bond evidence for catalogue and bag-based visits."""
+    person = person or {}
+    keys = {catalogue.name_key(name)} | {catalogue.name_key(person.get(field)) for field in ("name", "id", "slug")}
+    return neighbor_reports.bond_reading(keys, saved, datetime.now(UTC), level=level)
+
+
 async def _visit_and_tastes(slug: str, language: str, candidates: list[str] | None) -> tuple[dict, dict]:
     """The visit answer, and beside it the published traits a counted bag can be compared with."""
     unknown = {"likes": [], "avoids": []}
@@ -425,10 +432,13 @@ async def gift_budget(uid: str, server: str, language: str, records: list[dict],
 
 
 async def gift_from_records(slug: str, language: str, records: list[dict], gift_times: visits.GiftTimes, *,
-                            history: dict | None = None, reserves: dict | None = None) -> dict:
+                            history: dict | None = None, reserves: dict | None = None, bonds: list[dict] = ()) -> dict:
     """Match listed favorites to dated bag counts, keeping journal data on this installation."""
     plan, tastes = await _visit_and_tastes(slug, language, None)
+    bond = visit_bond(slug, plan.get("neighbor"), bonds)
     if plan["status"] != "ok":
+        if bond.get("bond_source"):
+            plan["reported_bond"] = bond
         return plan
     counts = {row["item_id"]: row for row in records}
     reports = visits.GiftReports.for_times(gift_times)
@@ -468,7 +478,9 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             **distinct_gift_options(available),
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero, "reserved_choices": reserved_choices,
-            "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
+            "coverage": "Positive stock is from the last count. Confirm it before visiting and check daily gift availability in game."}
+    if bond.get("bond_source"):
+        result["reported_bond"] = bond
     source_hints = plan["catalogue_category_hints"]
     guide = plan["category_hints"] or {}
     if not any(plan["gifts"][key] for key in ("loved", "liked")) and not any(
@@ -713,7 +725,7 @@ def gift_round_stock(records: list[dict], cutoff: datetime | None) -> dict:
 
 async def pack_round(itinerary: dict, records: list[dict], language: str, gift_times: visits.GiftTimes, *,
                      history: dict | None = None, reserves: dict | None = None, states: dict | None = None,
-                     cookware: dict | None = None) -> dict:
+                     cookware: dict | None = None, bonds: list[dict] = ()) -> dict:
     """Allocate one eligible gift per upcoming visit against the same recorded bag."""
     records, names = await bag_names.labelled(records, language)
     if names:
@@ -736,9 +748,10 @@ async def pack_round(itinerary: dict, records: list[dict], language: str, gift_t
                 {**stop, "category_hints": hints} if (hints := category_hints(stop["name"].strip().casefold())) else stop
                 for stop in answer["suggestions"]
             ]
+        include_visit_bonds(answer["suggestions"], bonds)
         return answer
     return await pack_stops(answer, by_name, refs, records, language, gift_times,
-                            history=history, reserves=reserves, states=states, cookware=cookware)
+                            history=history, reserves=reserves, states=states, cookware=cookware, bonds=bonds)
 
 
 async def neighbor_index(language: str) -> tuple[dict, dict, list]:
@@ -872,7 +885,7 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
                          *, pack_round: bool, lowest_favor_first: bool = False, gifted_since: datetime | None = None,
                          gift_reports: visits.GiftCutoffs | None = None, history: dict | None = None,
                          recipe_states: recipes.PlanningStates | None = None,
-                         cookware: dict | None = None) -> tuple[dict | None, dict | None, list[dict]]:
+                         cookware: dict | None = None, bonds: list[dict] = ()) -> tuple[dict | None, dict | None, list[dict]]:
     """Pack birthdays and remaining stops together before the same bag goes to recipes and sales."""
     if since is not None and gifted_since is not None:
         raise ConflictingHarvest("Choose visits_since to skip visits or gifted_since to skip gifts.")
@@ -893,6 +906,8 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
     route.update(gift_round_roster(roster, cutoff), **gift_round_stock(records, cutoff))
     route["role"] = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
     if index is None:
+        if readings := readings_for_stops(route["remaining"], bonds):
+            route["bond_readings"] = readings
         return birthday, route, moves
 
     reference, by_name, refs = index
@@ -905,7 +920,7 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
     stops = [{"name": name, **({"gift_timing_uncertain": uncertain[name]} if name in uncertain else {}),
               **({"favor_level": levels[name]} if name in levels else {})} for name in names]
     packed = await pack_stops({"suggestions": stops}, by_name, refs, records, language, gift_times,
-                              history=history, states=recipe_states, cookware=cookware) if stops else {}
+                              history=history, states=recipe_states, cookware=cookware, bonds=bonds) if stops else {}
     hints = []
     for stop in packed.get("suggestions", []):
         hint = {"name": stop["name"], "gift_status": stop["gift_status"]}
@@ -919,7 +934,7 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
             hint["category_hints"] = stop["category_hints"]
         for field in ("gift_timing_uncertain", "gift_if_needed", "cooking_gift_if_needed", "category_candidates", "category_reference",
                       "catalogue_category_hints", "category_coverage", "unsupported_category_hints", "exact_avoid_items",
-                      "cookware_check", "recipe_card_check", "favor_level", "next_bond"):
+                      "cookware_check", "recipe_card_check", "favor_level", "reported_bond", "next_bond"):
             if field in stop:
                 hint[field] = stop[field]
         hints.append(hint)
@@ -963,9 +978,23 @@ def birthday_moves(plan: dict) -> list[dict]:
     return moves
 
 
+def readings_for_stops(names: list[str], bonds: list[dict]) -> dict:
+    now = datetime.now(UTC)
+    return {name: reading for name in names
+            if (reading := neighbor_reports.bond_reading({catalogue.name_key(name)}, bonds, now)).get("bond_source")}
+
+
+def include_visit_bonds(stops: list[dict], bonds: list[dict]) -> None:
+    readings = readings_for_stops([stop["name"] for stop in stops], bonds)
+    for stop in stops:
+        if stop["name"] in readings:
+            stop["reported_bond"] = readings[stop["name"]]
+
+
 async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict], language: str,
                      gift_times: visits.GiftTimes, *, history: dict | None = None,
-                     reserves: dict | None = None, states: dict | None = None, cookware: dict | None = None) -> dict:
+                     reserves: dict | None = None, states: dict | None = None, cookware: dict | None = None,
+                     bonds: list[dict] = ()) -> dict:
     # Resolve the source's public gift list independently of who is on a player's roster or what is in their bag.
     descriptions = await gift_names(refs, language, practice=sample.sample_active.get())
     bag = {record["item_id"]: record for record in records}
@@ -1029,10 +1058,19 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
     for stop, _ in options:
         stop.update(distinct_gift_options(stop["recorded_choices"]))
     if not sample.sample_active.get():
+        now = datetime.now(UTC)
         for stop in stops:
-            if "favor_level" in stop and (neighbor_id := stop.get("catalogue_neighbor", {}).get("id")):
-                stop["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, stop["favor_level"], language)
-                stop["next_bond"]["source_level"] = "Dated Planet Card favor level. Confirm current Bond and Memo in game."
+            matches = by_name.get(catalogue.name_key(stop["name"]), [])
+            keys = {catalogue.name_key(stop["name"])}
+            if len(matches) == 1:
+                entry, _ = matches[0]
+                keys.update(catalogue.title_keys(entry.get("name"), language))
+                keys.update(catalogue.name_key(entry.get(field)) for field in ("slug", "id"))
+            reading = neighbor_reports.bond_reading(keys, bonds, now)
+            if reading.get("bond_source"):
+                stop["reported_bond"] = reading
+            if reading["bond_level"] is not None and (neighbor_id := stop.get("catalogue_neighbor", {}).get("id")):
+                stop["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, reading["bond_level"], language)
         packed_quantities = {row["id"]: row["pack_quantity"] for row in packing}
         corpus = None
         earlier_dishes = {}
