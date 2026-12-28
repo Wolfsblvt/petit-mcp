@@ -150,6 +150,42 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dish["stock_status"], "covered_by_recorded_counts")
         self.assertEqual(server.dated_ingredient_counts(**role, item_ids=["forage.1"])["counts"][0]["quantity"], 1)
 
+    async def test_an_unnamed_planet_means_the_only_saved_one_and_never_one_of_several(self):
+        role = {"uid": "7", "server": "os_euro"}
+        now = datetime.now(UTC).isoformat()
+        server.record_bag_counts(**role, counts={"forage.2": 4, "forage.3": 2})
+        await server.mcp.call_tool("record_cooking_report", {"report": {
+            **role, "report_id": "kitchen", "observed_at": now, "source": "player_report", "chef_level": 2}})
+        await server.mcp.call_tool("record_recipe_book", {"entries": [
+            {**role, "recipe_id": "recipe.1", "name": "Sample Porridge", "mark": "learned", "observed_at": now}]})
+        ask = {"said_counts": [{"name": "Wheat", "quantity": 6}]}
+        # Potato Mash uses only the saved potatoes, so it does not answer a question about wheat.
+        mash = {"id": "recipe.2", "kind": "recipe", "slug": "sample-mash", "name": "Sample Mash"}
+        potato = {**POTATO, "cooksInto": [{"id": "recipe.2", "kind": "recipe"}]}
+        with patch.dict(ITEMS, {"recipe.2": mash, "forage.2": potato}):
+            _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", ask)
+        self.assertEqual(menu["role"], role)
+        self.assertIn("only saved planet", menu["planet_used"])
+        self.assertIn("just named", menu["menu_scope"])
+        dish, = menu["dishes"]
+        self.assertEqual((dish["recipe_id"], dish["journal_state"], dish["stock_status"]),
+                         ("recipe.1", "discovered", "covered_by_recorded_counts"))
+        self.assertEqual((menu["chef_level_evidence"]["level"], dish["chef_level_check"]["status"]), (2, "reached"))
+        _, bag = await server.mcp.call_tool("find_dishes_from_my_bag", {})
+        self.assertEqual(bag["role"], role)
+
+        server.remember_my_planet(starting.ToldPlanet(uid="8", game_server="asia"))
+        _, several = await server.mcp.call_tool("find_dishes_from_my_bag", ask)
+        self.assertEqual(len(several["planets"]), 2)
+        self.assertNotIn("role", several)
+        self.assertNotIn("chef_level_evidence", several)
+        _, choose = await server.mcp.call_tool("find_dishes_from_my_bag", {})
+        self.assertEqual(choose["status"], "choose_planet")
+
+    def test_a_list_of_goals_points_at_journal_pages_for_a_forgotten_wish(self):
+        self.assertIn("search_journal_pages", server.list_goals()["also_check"])
+        self.assertNotIn("also_check", server.list_goals(goal_id="lantern-path"))
+
     async def test_selling_without_live_prices_ranks_by_normal_price_and_keeps_learned_dish_ingredients(self):
         role = {"uid": "7", "server": "os_euro"}
         server.record_bag_counts(**role, counts={"forage.1": 9, "forage.2": 6, "forage.3": 2})

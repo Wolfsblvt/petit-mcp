@@ -35,7 +35,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits, GoalPage
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, journal_page_hint, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -1453,7 +1453,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
-    a planet, and are not saved. Omit uid and server when no planet is known.
+    a planet, and are not saved. Omit uid and server to use the player's only saved planet.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
@@ -1463,23 +1463,25 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
     otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
-    if (uid is None) != (server is None):
-        raise ValueError("Give both uid and server for a planet, or neither.")
-    if uid is None and said_counts is None:
-        raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
     book = journal()
+    uid, server, used = week.default_planet(uid, server, book.planning_roles())
+    if uid is None and said_counts is None:
+        if used:
+            return {"status": "choose_planet", **used}
+        raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
     states = book.recipe_planning_evidence(uid, server) if uid else {}
     records = book.ingredient_counts(uid, server) if uid else None
     reports = book.gift_reports(uid, server) if uid else None
     chef_evidence = cooking_progress.chef_level_evidence(chef_level, book.cooking_reports(uid, server) if uid else [])
 
-    async def page(states, records, uid, server):
+    async def page(states, records, uid, server, asked_about=None):
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                        ingredient_id, category=category, dish_type=dish_type, reports=reports,
-                                       learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence)
+                                       learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
+                                       asked_about=asked_about)
     if said_counts is not None:
-        return await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page)
-    return await page(states, records, uid, server)
+        return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page), **used}
+    return {**await page(states, records, uid, server), **used}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1829,14 +1831,15 @@ async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> 
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
+    """Recall where you left off. What did I promise myself, or want to go back for? Check search_journal_pages too, because
+    wishes often sit in a page rather than a goal. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
     Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
     For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
     Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(recall=True), query, goal_id)}
+    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(recall=True), query, goal_id), **journal_page_hint(goal_id)}
 
 
 @mcp.tool(annotations=READ_SOURCE)

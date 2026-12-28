@@ -48,7 +48,7 @@ from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, Submitte
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
-from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
+from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, journal_page_hint, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
@@ -2365,7 +2365,7 @@ def application(settings: CommunitySettings, keys=None):
                                       said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
         When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
-        a planet, and are not saved. Omit uid and server when no planet is known.
+        a planet, and are not saved. Omit uid and server to use the player's only saved planet.
         Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
@@ -2375,23 +2375,25 @@ def application(settings: CommunitySettings, keys=None):
         A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
         use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
         otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
-        if (uid is None) != (server is None):
-            raise ValueError("Give both uid and server for a planet, or neither.")
-        if uid is None and said_counts is None:
-            raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
         player = player_subject()
+        uid, server, used = week.default_planet(uid, server, await journal.planning_roles(player))
+        if uid is None and said_counts is None:
+            if used:
+                return {"status": "choose_planet", **used}
+            raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
         states = await journal.recipe_planning_evidence(player, uid, server) if uid else {}
         records = await journal.ingredient_counts(player, uid, server) if uid else None
         reports = await journal.gift_reports(player, uid, server) if uid else None
         chef_evidence = cooking_progress.chef_level_evidence(chef_level, await journal.cooking_reports(player, uid, server) if uid else [])
 
-        async def page(states, records, uid, server):
+        async def page(states, records, uid, server, asked_about=None):
             return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                            ingredient_id, category=category, dish_type=dish_type, reports=reports,
-                                           learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence)
+                                           learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
+                                           asked_about=asked_about)
         if said_counts is not None:
-            return await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page)
-        return await page(states, records, uid, server)
+            return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page), **used}
+        return {**await page(states, records, uid, server), **used}
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
@@ -2865,7 +2867,8 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-        """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
+        """Recall where you left off. What did I promise myself, or want to go back for? Check search_journal_pages too, because
+        wishes often sit in a page rather than a goal. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
         Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
         For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
         Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
@@ -2873,7 +2876,7 @@ def application(settings: CommunitySettings, keys=None):
         Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
         goals = await journal.list(player_subject(), recall=True)
-        return {"source": "player journal", "query": query, "goals": find_goals(goals, query, goal_id)}
+        return {"source": "player journal", "query": query, "goals": find_goals(goals, query, goal_id), **journal_page_hint(goal_id)}
 
     @app.tool(annotations=READ_SOURCE)
     async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",

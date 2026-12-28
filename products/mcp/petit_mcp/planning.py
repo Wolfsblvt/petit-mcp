@@ -37,6 +37,12 @@ def known_planets(observed: list[dict], saved: list[dict]) -> list[dict]:
                          for role in saved if (role["uid"], role["server"]) not in seen)]
 
 
+def journal_page_hint(goal_id: str | None) -> dict:
+    """Wishes also live in journal pages. Say so with a list of goals, not with one goal opened by ID."""
+    return {} if goal_id else {"also_check": "A wish or promise may sit in a journal page instead of a goal. Before saying nothing else "
+                                             "was saved, look with search_journal_pages: once with each planet, once without for personal pages."}
+
+
 def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None) -> list[dict]:
     """Recall recent stopping points without changing the order used to plan a visit."""
     if goal_id is not None:

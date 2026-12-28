@@ -646,7 +646,7 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
                     *, category: DishCategory | None = None, dish_type: DishType | None = None,
                     reports: GiftReports | None = None, learned_only: bool = False, meal_effect: Name | None = None,
-                    chef_evidence: dict | None = None, best_paid_first: bool = False) -> dict:
+                    chef_evidence: dict | None = None, best_paid_first: bool = False, asked_about: set[str] | None = None) -> dict:
     """Keep the menu’s planet and applied filters with the result, including an empty bag.
 
     A stated level filters the menu. A saved level marks each dish instead, because the player may have
@@ -666,7 +666,7 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
         records, names = await bag_names.labelled(records, language)
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, dish_type=dish_type, reports=reports,
-                                   learned_only=learned_only, meal_effect=meal_effect,
+                                   learned_only=learned_only, meal_effect=meal_effect, asked_about=asked_about,
                                    best_paid_first=best_paid_first, saved_level=saved_level)
         if future_counts:
             page["future_counts"] = future_counts
@@ -715,8 +715,11 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
                         cookware: str | None, language: str, limit: int, offset: int,
                         ingredient_id: IngredientId | None = None, *, category: DishCategory | None = None,
                         dish_type: DishType | None = None, reports: GiftReports | None = None, learned_only: bool = False,
-                        meal_effect: Name | None = None, best_paid_first: bool = False, saved_level: int | None = None) -> dict:
-    """Compare alternative dishes separately against one planet's recorded bag."""
+                        meal_effect: Name | None = None, best_paid_first: bool = False, saved_level: int | None = None,
+                        asked_about: set[str] | None = None) -> dict:
+    """Compare alternative dishes separately against one planet's recorded bag.
+
+    Items the player just named keep the menu to dishes that use one of them. The saved bag fills the other slots."""
     recipe_ids = None
     if learned_only:
         recipe_ids = {key for key, state in states.items() if recipe_book.state_of(state) == "discovered"}
@@ -728,6 +731,11 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
     fed = await dishes_fed_by(records, language) if ingredient_id is None else None
+    scope = "at least one stack in this bag"
+    if fed and asked_about and any(row["item_id"] not in asked_about for row in records):
+        named = await dishes_fed_by([row for row in records if row["item_id"] in asked_about], language)
+        if about := {key: missing for key, missing in fed.items() if key in (named or {})}:
+            fed, scope = about, "something the player just named, with this bag for the rest"
     if fed:
         recipe_ids = set(fed) if recipe_ids is None else recipe_ids & set(fed)
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
@@ -739,7 +747,7 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,
                                          reports=reports)
     return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
-            **({"menu_scope": "Dishes that use at least one stack in this bag, those with the fewest missing ingredients first"
+            **({"menu_scope": f"Dishes that use {scope}, those with the fewest missing ingredients first"
                               + (", then the highest listed price." if best_paid_first else ".")} if fed else {}),
             "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
                         "options come first, then stock coverage within each group. Check grades, cookware and "

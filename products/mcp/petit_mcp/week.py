@@ -167,6 +167,21 @@ def resolve_planet(requested: PlanetRole | None, roles: list[dict]) -> tuple[Pla
     return None, None
 
 
+def default_planet(uid: str | None, server: str | None, roles: list[dict]) -> tuple[str | None, str | None, dict]:
+    """Fill in the player's only planet and say so. With several, name them and leave their records out."""
+    if (uid is None) != (server is None):
+        raise ValueError("Give both uid and server for a planet, or neither.")
+    if uid is not None:
+        return uid, server, {}
+    planet, ask = resolve_planet(None, roles)
+    if planet:
+        return planet.uid, planet.server, {"planet_used": "The player's only saved planet. Its dated counts, marks and levels are included."}
+    if ask:
+        return None, None, {"planets": ask["planets"], "planet_choice": "Several planets have saved records and none was used. "
+                            "Ask which one, then call again with its uid and server to include its bag, marks and levels."}
+    return None, None, {}
+
+
 def check_stretch(since: datetime, before: datetime | None) -> datetime:
     """The end defaults to now. A stretch must run forward."""
     end = before or datetime.now(UTC)
