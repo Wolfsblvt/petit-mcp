@@ -173,6 +173,7 @@ class WorkspaceBrief(TypedDict):
     home_crop_bids: NotRequired[dict | None]
     home_shelves: NotRequired[dict | None]
     coverage: str
+    saved_bag: NotRequired[dict | None]
     game: NotRequired[dict | None]
 
 
@@ -3781,6 +3782,9 @@ def application(settings: CommunitySettings, keys=None):
         now = datetime.now(UTC)
         since = catch_up.visit_start(since, away_days, now)
         reports = None
+        # A player can count their bag without ever sharing a Planet Card.
+        planets = [r for r in await journal.planning_roles(player) if uid in (None, r["uid"]) and server in (None, r["server"])]
+        bag = saved_bag(await journal.ingredient_counts(player, planets[0]["uid"], planets[0]["server"])) if len(planets) == 1 else {}
         roles = await journal.planets(player)
         matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
         if len(matches) == 1:
@@ -3794,7 +3798,7 @@ def application(settings: CommunitySettings, keys=None):
         else:
             progress = {"status": "choose_role" if matches else "no_matching_shared_planet", "roles": matches or roles}
         result = {"requested_since": since.isoformat() if since else None, "planet_progress": progress,
-                  "collection_reports": reports,
+                  "collection_reports": reports, **bag,
                   "coverage": "Each section compares its own dated player-shared readings. "
                               "A shop label has no inferred connection to a planet. Events between readings are unknown."}
         if include_game or away_days or game_date:
