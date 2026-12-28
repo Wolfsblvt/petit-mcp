@@ -84,7 +84,7 @@ def _answer(row: dict, matched: list[str], language: str, marks: dict | None) ->
               "description": catalogue.localized(row.get("description"), "eng"), "picture": row.get("icon"),
               "kind": _kind(row)}
     if creature:
-        answer["habitat"] = hunting.HABITAT_NAMES.get(row.get("habitat"), row.get("habitat"))
+        answer["habitat"] = hunting.place_name(row, language)
         answer["windows"] = catching.listed_windows(row["spawn"] if isinstance(row.get("spawn"), list) else [])
         if exhibit := ingredient_groups.recipe_fact(row, "Exhibit", language):
             answer["exhibit"] = exhibit

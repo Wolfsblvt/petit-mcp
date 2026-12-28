@@ -22,8 +22,9 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
         let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")
         let spawn = window.map { "[\($0)]" } ?? "[]"
         let price = [1: "20", 2: #"{"value":40}"#, 3: "60", 7: "100"][number] ?? "null"
+        let place = habitat == "Lowlake" ? #"{"label":{"eng":"Habitat"},"value":{"eng":"Lowland lake","deu":"Tieflandsee"}},"# : ""
         return #"{"sellPrice":\#(price),"id":"critter.\#(number)","slug":"\#(slug)","kind":"critter","name":{"eng":"\#(name)"},"category":"\#(category)","#
-            + #""habitat":"\#(habitat)","description":{"eng":"\#(secret)"},"spawn":\#(spawn),"extra":["#
+            + #""habitat":"\#(habitat)","description":{"eng":"\#(secret)"},"spawn":\#(spawn),"extra":[\#(place)"#
             + #"{"label":{"eng":"Shadow size"},"value":{"eng":"Medium"}},{"label":{"eng":"Islets"},"value":{"eng":"Fixture Islet"}},"#
             + #"{"label":{"eng":"Sell price by stars"},"value":{"eng":"1 star 20, 2 stars 30"}},"#
             + #"{"label":{"eng":"Exhibit"},"value":{"eng":"Fixture Gallery"}}]}"#
@@ -250,7 +251,7 @@ final class CatchAndGiveTests: XCTestCase {
             #"{"kind":"fish","same_spot":true,"season":"year","language":"deu"}"#)
         XCTAssertTrue(year.contains("Whole year") && year.contains("Frostforelle"), year)
         // An unlisted condition is no limit, and weather is an extra when something appears in any weather.
-        XCTAssertTrue(year.contains("Low lake · Hexia or Taffeh") && year.contains("Any weather · all day · 0 needed · 1 unknown"), year)
+        XCTAssertTrue(year.contains("Tieflandsee · Hexia or Taffeh") && year.contains("Any weather · all day · 0 needed · 1 unknown"), year)
         XCTAssertTrue(year.contains("Also in rain · Drizzle"), year)
         XCTAssertTrue(year.contains("Only on Starsea islets · 0 needed · 1 unknown · Faraway"), year)
         XCTAssertEqual(CatchCatalogue.requests.filter { $0.contains("calendar") }.count, 1)
