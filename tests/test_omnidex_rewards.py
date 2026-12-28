@@ -197,8 +197,14 @@ class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
                 "petit_mcp.catalogue.fetch", new_callable=AsyncMock) as fetch:
             fetch.side_effect = lambda *a, **k: {"status": "ok", "source": "public fixture", "data": {"sections": sections}}
-            self.assertEqual((await plan_omnidex_rewards())["status"], "not_connected")
-            fetch.assert_not_awaited()
+            newcomer = await plan_omnidex_rewards()
+            self.assertEqual((newcomer["status"], newcomer["planet"]), ("ok", "not_connected"))
+            dishes = next(row for row in newcomer["collection_tracks"] if row["track"] == "dishes")
+            self.assertIsNone(dishes["current"])
+            self.assertEqual([row["count"] for row in dishes["published_milestones"]], [10, 20])
+            self.assertEqual(dishes["published_milestones"][0]["rewards"][0], {"name": "Token", "quantity": 2, "item_id": None})
+            self.assertFalse(newcomer["nearest_known_collection_rewards"])
+            fetch.reset_mock()
             book = Journal(Path(state) / "companion.sqlite3")
             book.remember({"role": role, "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
                            "facts": {"omnidex": {"score": 30, "categories": [

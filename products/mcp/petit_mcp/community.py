@@ -2502,7 +2502,7 @@ def application(settings: CommunitySettings, keys=None):
                                       learned_only: bool = False, best_paid_first: bool = False,
                                       meal_effect: Name | None = None,
                                       said_counts: bag_names.SaidCounts | None = None,
-                                      only_said_counts: bool = False) -> dict[str, Any]:
+                                      only_said_counts: bool = False, one_ingredient_away: bool = False) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
         When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
         a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
@@ -2514,6 +2514,8 @@ def application(settings: CommunitySettings, keys=None):
         to its name or to what the player wants to do. Follow next_offset with the same filters.
         Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
         Use cooking_sale for the estimated successful dish and difference from selling the same ingredients raw. The listed range is catalogue context before proficiency. Keep unknown prices and bonus ranges visible.
+        Set one_ingredient_away for "Which recipes am I one ingredient away from?" or "What one thing should I get for more dishes?".
+        It covers every dish in one answer, grouped by the ingredient to get.
         A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
         use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
         otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
@@ -2535,7 +2537,7 @@ def application(settings: CommunitySettings, keys=None):
             return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                            ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                            learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
-                                           asked_about=asked_about, dish_reports=dish_reports)
+                                           asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away)
         if said_counts is not None:
             return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page, only_said_counts), **used}
         return {**await page(states, records, uid, server), **used}
@@ -3710,10 +3712,15 @@ def application(settings: CommunitySettings, keys=None):
         return await achievements.plan(query, count, language, evidence)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_omnidex_rewards(uid: PlanetUid, server: Region, subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
-                                  language: Language = "eng") -> dict:
-        """Find nearby collection rewards and archivist ranks from the Planet Card you shared."""
+    async def plan_omnidex_rewards(uid: PlanetUid | None = None, server: Region | None = None,
+                                  subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
+        """How do I earn Omni-Vouchers, and which Omnidex reward is closest? Give the planet's uid and server to compare its shared Planet Card.
+        A track without a count lists all its milestones, so this also answers before a planet is shared."""
         player = player_subject()
+        if (uid is None) != (server is None):
+            raise ValueError("Give both uid and server, or neither.")
+        if uid is None:
+            return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
         latest, categories = await journal.card_readings(player, uid, server, prefer_categories=True)
         reports = await journal.omnidex_counts(player, uid, server)
         if latest["status"] != "saved_observation":

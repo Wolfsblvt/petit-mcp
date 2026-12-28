@@ -44,7 +44,7 @@ enum NeighborLookup {
     }
 
     static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",
-        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Use keep_in_bag for extra quantities to protect by catalogue ID. Without a free favorite it names dishes the counted ingredients can make. Set include_cooking for every matching dish, or learned_only for dishes the player's dated book or collection reports identify as learned. Use gift_effect for effects when gifted. Continue named and category dishes with cooking_offset and category_cooking_offset independently. Does not reserve or save anything.",
+        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Use keep_in_bag for extra quantities to protect by catalogue ID. Without a free favorite it names spare stacks with a trait the Neighbor likes and dishes the counted ingredients can make. Set include_cooking for every matching dish, or learned_only for dishes the player's dated book or collection reports identify as learned. Use gift_effect for effects when gifted. Continue named and category dishes with cooking_offset and category_cooking_offset independently. Does not reserve or save anything.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug"],
                       "properties": ["slug": ["type": "string", "minLength": 1], "include_cooking": ["type": "boolean"],
                                      "learned_only": ["type": "boolean"], "gift_effect": ["type": "string", "minLength": 1],
@@ -102,6 +102,9 @@ enum NeighborLookup {
         }
         for choice in favorites {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
+        }
+        if !favorites.contains(where: \.canSuggest) {
+            lines += try await guide.bagClues(for: visit, in: playerPlan, reserving: reserves, language: GameLanguage.selected.rawValue)
         }
         if let hints = visit.hints { lines.append(hints.report) }
         let showsCooking = includeCooking || learnedOnly || !effect.isEmpty || arguments["cooking_offset"] != nil

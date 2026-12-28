@@ -66,24 +66,24 @@ PLAYER_QUESTIONS = (
     "Which islet, plan_starsea_voyage. "
     "Who moves in, plan_neighbor_invitation. "
     "On request record_catch, undo with take_back_catch. "
-    "Shops, browse_shops with currency, budget, affordable; "
+    "Shops, stall upgrade, browse_shops with budget; "
     "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
-    "what to cook, find_dishes_from_my_bag with said_counts; "
+    "cook or sell raw, find_dishes_from_my_bag with said_counts; "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
-    "a Neighbor's day, plan_neighbor_visit; "
+    "a Neighbor's likes or day, plan_neighbor_visit; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
-    "before reset, plan_before_reset and plan_neighbor_chats; "
+    "before bed, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
-    "decorating \"my house\", plan_decorating, feel in their words; "
+    "\"my house\", plan_decorating, feel in their words, or home_rating for the next house; "
     "crafting, find_crafts_from_my_bag with said_counts; "
-    "furniture, plan_furniture per piece, plan_crafting_session for a list; "
+    "furniture, plan_furniture; a list, plan_crafting_session; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
-    "catching, find_what_to_catch (together: same_spot); "
-    "my find, identify_what_i_found; sighting hint, narrow_creature_sighting; "
+    "catching, find_what_to_catch (same_spot); "
+    "my find, identify_what_i_found; a sighting, narrow_creature_sighting; "
     "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
     "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
@@ -253,8 +253,11 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
     Set pictures_only for screenshots. All query terms must appear in the selected voices or page title, in any order.
     Search reads page text. Use open_journal_picture to see text inside a screenshot.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
-    return pages.search(journal(), planet, query, voice, entry_id, limit, offset,
-                        since=since, before=before, pictures_only=pictures_only)
+    filters = {"since": since, "before": before, "pictures_only": pictures_only}
+    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, **filters)
+    if entry_id is None and not offset:
+        answer |= pages.other_journals(pages.recallable_everywhere(journal()), planet, query, voice, **filters)
+    return answer
 
 
 @mcp.tool(annotations=READ_LOCAL, structured_output=False)
@@ -622,7 +625,8 @@ def _collection_warnings(book: Journal, categories: dict, latest: dict) -> dict:
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = None,
                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
-    """Find nearby rewards from a card or reported subgroup counts. A card score also gives Archivist ranks."""
+    """How do I earn Omni-Vouchers, and which Omnidex reward is closest? Compares a card or reported subgroup counts with the
+    milestones. A track without a count lists all its milestones, even before a planet is connected. A card score also gives Archivist ranks."""
     latest = get_saved_planet(uid, server)
     book = journal()
     if latest.get("retrieval") != "saved_observation":
@@ -632,9 +636,9 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
         reports = book.omnidex_counts(planet.uid, planet.server) if planet else []
         if reports:
             return await omnidex_rewards.plan({"role": planet.model_dump()}, {}, subgroup_counts, language, reports)
-        if subgroup_counts:
-            return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
-        return latest
+        if uid is None and server is None:
+            return {**await omnidex_rewards.plan({}, {}, subgroup_counts, language), "planet": latest.get("status")}
+        return await omnidex_rewards.plan({}, {}, subgroup_counts, language) if subgroup_counts else latest
     categories = book.collection_card(latest)
     role = latest["role"]
     reports = book.omnidex_counts(role["uid"], role["server"])
@@ -1036,7 +1040,7 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
                               bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
-    """Look up one Neighbor by the name the player uses, including shopkeepers and other planet staff: who they are,
+    """What gift does this Neighbor like? Look one up by the name the player uses, including shopkeepers and other planet staff: who they are,
     birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available.
     pastimes answers what they do all day and at which hours, for a player who can't find them.
     Supply candidate IDs to compare individual reactions.
@@ -1600,7 +1604,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   learned_only: bool = False, best_paid_first: bool = False,
                                   meal_effect: Name | None = None,
                                   said_counts: bag_names.SaidCounts | None = None,
-                                  only_said_counts: bool = False) -> dict[str, Any]:
+                                  only_said_counts: bool = False, one_ingredient_away: bool = False) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
     When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
     a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
@@ -1612,6 +1616,8 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     to its name or to what the player wants to do. Follow next_offset with the same filters.
     Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
     Use cooking_sale for the estimated successful dish and difference from selling the same ingredients raw. The listed range is catalogue context before proficiency. Keep unknown prices and bonus ranges visible.
+    Set one_ingredient_away for "Which recipes am I one ingredient away from?" or "What one thing should I get for more dishes?".
+    It covers every dish in one answer, grouped by the ingredient to get.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
     otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
@@ -1633,7 +1639,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                        ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                        learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
-                                       asked_about=asked_about, dish_reports=dish_reports)
+                                       asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away)
     if said_counts is not None:
         return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page, only_said_counts), **used}
     return {**await page(states, records, uid, server), **used}
@@ -3002,8 +3008,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     reward_info = {}
     if prioritize_reward:
         selected = roles[0] if len(roles) == 1 else {"uid": uid, "server": server}
-        reward = (await plan_omnidex_rewards(**selected, subgroup_counts=subgroup_counts, language=language)
-                  if len(roles) <= 1 else {"status": "choose_role"})
+        if len(roles) > 1:
+            reward = {"status": "choose_role"}
+        elif selected["uid"] is None and not subgroup_counts:
+            reward = {"status": "not_connected"}
+        else:
+            reward = await plan_omnidex_rewards(**selected, subgroup_counts=subgroup_counts, language=language)
         dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:
             role = reward["role"]

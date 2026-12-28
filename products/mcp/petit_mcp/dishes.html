@@ -288,7 +288,9 @@
       byId("recipe-answer").hidden = byId("card").hidden = true;
       if (data?.stock_comparison || toolArguments?.slug) return renderRecipeAnswer(data, toolArguments);
       if (result?.isError || !data?.menu || !data.role) return status("Couldn’t open the dish guide. Ask again later.");
-      const {role, menu} = data;
+      const {role} = data;
+      // Filters and pages lead back to the full menu.
+      const {one_ingredient_away: oneAway, ...menu} = data.menu;
       if (toolArguments && !samePlanet(role, toolArguments)) return status("Check the selected planet and ask again.");
       const editable = Boolean(hostCapabilities.serverTools && toolArguments);
       if (editable && !cooking) {
@@ -302,7 +304,7 @@
       byId("status").hidden = true;
       byId("card").hidden = false;
       byId("kitchen-source").textContent = "Miracle Parade · " + role.uid + " · " + role.server;
-      byId("menu-title").textContent = bag ? "What can I cook?" : "Discover a dish";
+      byId("menu-title").textContent = oneAway ? "One ingredient away" : bag ? "What can I cook?" : "Discover a dish";
       const paidOrder = bag ? "Best estimated sale first" : "Highest catalogue base first";
       const filters = [menu.best_paid_first && paidOrder, menu.dish_type, menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level,
         menu.cookware, menu.meal_effect].filter(Boolean);
@@ -343,7 +345,10 @@
       byId("menu-form").onsubmit = event => filterMenu(event, role, menu, ingredient, cooking);
       const range = dishes.length === 1 ? "Dish " + (menu.offset + 1)
         : "Dishes " + (menu.offset + 1) + "–" + (menu.offset + dishes.length);
-      byId("menu-status").textContent = dishes.length
+      const nearly = data.one_ingredient_away ?? [];
+      byId("menu-status").textContent = nearly.length
+        ? data.dishes_one_away + (data.dishes_one_away === 1 ? " dish needs" : " dishes need") + " one more ingredient"
+        : oneAway && data.status === "ok" ? "No dish is exactly one ingredient short." : dishes.length
         ? range + " of " + data.matching_or_unconfirmed
         : data.action || (data.status === "ok" ? "No dishes on this page. Try different filters." : "Menu unavailable. Try again later.");
       const sources = byId("ingredient-sources");
@@ -353,6 +358,13 @@
       const rows = byId("dishes");
       rows.replaceChildren();
       appendDishes(rows, dishes, role, menu, editable, cooking);
+      rows.append(...nearly.map(group => {
+        const row = element("article", "");
+        const more = group.opens - group.dishes.length;
+        row.append(element("h2", group.get_one), element("p", [...group.dishes.map(dish => dish.name),
+          more > 0 && more + " more", group.above_chef_level && group.above_chef_level + " above your Chef Level"].filter(Boolean).join(" · ")));
+        return row;
+      }));
       byId("pages").hidden = !editable || (!menu.offset && data.next_offset == null);
       byId("previous").hidden = !menu.offset;
       byId("next").hidden = data.next_offset == null;

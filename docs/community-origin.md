@@ -250,7 +250,7 @@ For just the planet counters, use `get_observed_changes`. Give `since` and `unti
 
 On the card, open **Show progress history → Compare two readings**. Choose a start and end, then tap **Compare selected readings**. You can choose a start, page forward and choose the end on a different page. The comparison stays with your selected planet and source.
 
-Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. The assistant can also start from an item and use `find_item_uses` to look up its reported gifts, crafts and dishes.
+Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. If no listed favorite is counted, it names spare stacks with a trait the Neighbor likes, such as a color. Their reaction to those stays unknown until you try one. The assistant can also start from an item and use `find_item_uses` to look up its reported gifts, crafts and dishes.
 
 Ask “Which dishes can I try with my Wheat?” Give `plan_dish_discoveries` the public `ingredient_id` to find dishes you haven’t marked discovered on this planet. `find_dishes_from_my_bag` can include known dishes too. It checks each recipe on the page for the ingredient ID. A recipe may allow several alternatives, so the estimate can use a different ingredient from the same bag.
 
