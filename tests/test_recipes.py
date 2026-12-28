@@ -22,7 +22,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             requests.append((request.url.path, dict(request.url.params)))
             if request.url.path == "/v1/datasets/cooking":
                 return httpx.Response(200, json=table)
-            if request.url.path == "/v1/entities":
+            if request.url.path in ("/v1/entities", "/v1/recipe"):
                 return httpx.Response(200, json=entries)
             if request.url.path == "/v1/search-index":
                 return httpx.Response(200, json=[{"id": "forage.1", "kind": "forage", "name": "Fruit", "slug": "fruit"}])
@@ -181,23 +181,32 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         def fetch(path, **params):
             if params.get("ids") == "forage.10":
                 return {"status": "ok", "data": [{"id": "forage.10", "name": "Fixture wood"}]}
-            data = {"/search-index": index, "/entities": [entity], "/recipe": output}
+            data = {"/search-index": index, "/entities": [entity], "/recipe": output, "/datasets/shops": shops}
             return {"status": "ok", "source": "fixture", "data": data[path]}
 
+        def sold(price, currency, piece="furniture.1"):
+            return {"item": [{"ref": piece}], "price": price, "currency": {"eng": currency}}
+
+        shops = {"sections": [{"id": "trendy", "title": {"eng": "Trendy Picks", "deu": "Trends"},
+                               "rows": [sold(8, "Footprint"), sold(5, "Dough", "furniture.4")]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=fetch) as lookup, \
                 patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": {
                     "kind": "recipe", "outputQty": 2, "materials": [{"qty": 3, "item": {"id": "forage.10"}}]}}) as detail:
             _, answer = await server.mcp.call_tool("plan_furniture", {"item": "Sample Bench", "quantity": 3, "language": "deu"})
             _, ambiguous = await server.mcp.call_tool("plan_furniture", {"item": "Sample Seat"})
         self.assertEqual(answer["furniture"]["id"], "furniture.1")
-        self.assertEqual((answer["acquisition_clues"], answer["listed_buy_value"]), (["Laden"], 21))
+        self.assertEqual(answer["acquisition_clues"], ["Laden"])
+        # The entry says 21 without a currency. The shop asks for 8 Footprints.
+        self.assertEqual(answer["shop_prices"], [{"shop": "Trends", "price": 8, "currency": "Footprint"}])
+        self.assertEqual(answer["shop_total"], {"amount": 24, "currency": "Footprint"})
+        self.assertNotIn("value_without_currency", answer)
         recipe, = answer["crafting_options"]
         self.assertEqual((recipe["slug"], recipe["crafts_for_quantity"]), ("bench", 2))
         self.assertEqual(answer["materials"]["requirements"][0]["quantity"], 6)
         detail.assert_awaited_once_with("recipe", "bench", "deu,eng")
         self.assertEqual(ambiguous["status"], "choose_furniture")
         self.assertEqual([call.args[0] for call in lookup.await_args_list],
-                         ["/search-index", "/entities", "/recipe", "/entities", "/search-index"])
+                         ["/search-index", "/entities", "/recipe", "/datasets/shops", "/entities", "/search-index"])
         self.assertTrue(all("Sample Bench" not in str(call) for call in lookup.await_args_list))
 
     async def test_furniture_offer_uses_the_giftarium_currency_even_with_an_unlabelled_buy_value(self):
@@ -208,10 +217,11 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             {"item": [{"ref": "furniture.1"}], "price": [{"qty": 15, "name": {"eng": "Omni-Voucher"}}]},
         ]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
-                "status": "ok", "data": {"/entities": [arch], "/recipe": [],
+                "status": "ok", "data": {"/entities": [arch], "/recipe": [], "/datasets/shops": {"sections": []},
                                         "/datasets/neighbor-services": offers}[path]}):
             _, answer = await server.mcp.call_tool("plan_furniture", {"item": "furniture.1", "quantity": 3})
-        self.assertEqual(answer["listed_buy_value"], 900)
+        self.assertEqual(answer["value_without_currency"], 900)
+        self.assertNotIn("shop_total", answer)
         offer = answer["giftarium_offer"]
         self.assertEqual((offer["unit_omni_vouchers"], offer["total_omni_vouchers"]), (15, 45))
         self.assertEqual(offer["reference_url"], "https://miracleparade.com/data/neighbor-services")
@@ -265,6 +275,46 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["dishes"][-2]["lookup_status"], "recipe_card_mismatch")
         self.assertNotIn("slots", answer["dishes"][-2])
 
+    async def test_best_paid_dishes_come_first_with_the_price_of_their_raw_ingredients(self):
+        dishes = {"stew": (14, 1), "cake": (38, 6), "tea": (26, 1), "feast": (90, 1), "roast": (64, 9)}
+        rows = [{"chef": level, "cookware": "Pot", "priceLow": price, "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, (name, (price, level)) in enumerate(dishes.items(), 1)]
+        table = [{"id": f"recipe.{i}", "slug": name, "name": {"eng": name}, "extra": [
+                     {"label": {"eng": "Ingredients"}, "value": {"eng": "Berry + Truffle" if name == "feast" else "Berry"}}]}
+                 for i, name in enumerate(dishes, 1)]
+        berry = {"id": "crop.1", "kind": "crop", "slug": "berry", "name": {"eng": "Berry"}, "sellPrice": {"value": 24},
+                 "countsAs": [{"key": "berry", "name": {"eng": "Berry"}}]}
+        # A decoration can share a food's name. Only the food is an ingredient.
+        index = [{"id": "crop.1", "kind": "crop", "name": "Berry"}, {"id": "furniture.1", "kind": "furniture", "name": "Berry"}]
+        answers = {"/datasets/cooking": {"sections": [{"id": "dishes", "rows": rows}]}, "/recipe": table, "/crop": [berry],
+                   "/search-index": index, "/entities": [berry]}
+
+        def recipe(slug, crafts, language, *, dish_only, listed=None):
+            self.assertTrue(listed is None or listed(berry))
+            slots = [{"label": "Berry", "quantity": 1, "alternatives": [{"id": "crop.1", "sell_price": 24}]}]
+            if slug == "feast":
+                slots.append({"label": "Truffle", "quantity": 1, "alternatives": [{"id": "forage.2", "sell_price": 50}]})
+            return {"status": "ok", "recipe_id": f"recipe.{list(dishes).index(slug) + 1}", "requirements": slots}
+
+        names = {f"recipe.{i}": {"slug": name, "name": name} for i, name in enumerate(dishes, 1)}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {"status": "ok", "source": "fixture", "data": answers[path]}), \
+                patch("petit_mcp.catalogue.describe_items", return_value=names), \
+                patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_ingredient_count("42", "one", "crop.1", 2)
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                "uid": "42", "server": "one", "report_id": "level", "chef_level": 6}})
+            args = {"uid": "42", "server": "one", "best_paid_first": True}
+            _, best = await server.mcp.call_tool("find_dishes_from_my_bag", args)
+            _, berries = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "berries"})
+            _, unknown = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "moon dust"})
+        self.assertEqual([(dish["name"], dish.get("ingredients_sell_for")) for dish in best["dishes"]],
+                         [("cake", 24), ("tea", 24), ("stew", 24), ("roast", 24), ("feast", None)])
+        self.assertTrue(best["menu"]["best_paid_first"])
+        self.assertEqual(berries["menu"]["ingredient_id"], "crop.1")
+        self.assertEqual({dish["ingredient_match"] for dish in berries["dishes"]}, {"listed_alternative"})
+        self.assertEqual((unknown["status"], unknown["candidates"]), ("choose_ingredient", []))
+
     async def test_pantry_without_counted_stock_can_answer_locally(self):
         with patch("petit_mcp.catalogue.fetch") as lookup:
             answer = await recipes.pantry_dishes({}, [{"item_id": "crop.1", "quantity": 0}], "42", "test", None, None, "eng", 4, 0)
@@ -273,8 +323,9 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
 
     async def test_bag_menu_filters_to_this_planets_learned_recipes_before_paging(self):
         foods = ["Apple Pie", "Berry Pie", "Fruit Tea", "Squash Soup"]
-        rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
-                for i, name in enumerate(foods, 1)]
+        rows = [{"chef": 1, "cookware": "Pot", "type": {"eng": kind},
+                 "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, (name, kind) in enumerate(zip(foods, ["Dessert", "Dessert", "Drink", "Soup"]), 1)]
         catalogue = {"status": "ok", "source": "fixture",
                      "data": {"sections": [{"id": "dishes", "rows": rows}]}}
         items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name}
@@ -297,6 +348,11 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             _, first = await server.mcp.call_tool("find_dishes_from_my_bag", args)
             _, second = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": first["next_offset"]})
             _, all_recipes = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "learned_only": False})
+            for word, names in (("something sweet", ["Apple Pie", "Berry Pie"]), ("Desserts", ["Apple Pie", "Berry Pie"]),
+                                ("juice", ["Fruit Tea"]), ("soups", ["Squash Soup"])):
+                _, kind = await server.mcp.call_tool("find_dishes_from_my_bag", {
+                    **args, "limit": 4, "learned_only": False, "dish_type": word})
+                self.assertCountEqual([dish["name"] for dish in kind["dishes"]], names, word)
             captured = datetime.now(UTC)
             entries = [{"uid": "42", "server": "one", "recipe_id": "recipe.1", "name": "Apple Pie",
                         "mark": "learned", "observed_at": captured.isoformat()},

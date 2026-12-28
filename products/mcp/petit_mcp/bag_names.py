@@ -22,7 +22,7 @@ Readings = Annotated[list[StackReading], Field(min_length=1, max_length=500)]
 
 async def resolve(readings: Readings, language: str) -> dict:
     """Fetch only a public language index. Match names and check alias conflicts locally."""
-    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True)
+    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)
     if reference["status"] != "ok":
         return reference
     matched = reference.pop("matched")
