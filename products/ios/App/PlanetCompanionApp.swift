@@ -257,6 +257,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         case findGoals(String)
         case shop(reminderEnd: Date?)
         case widgetLandmark
+        case widgetPlan
     }
 
     static let shared = JournalRequest()
@@ -279,8 +280,11 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
     }
 
     func openWidgetLink(_ url: URL) {
-        guard url == JournalWidgetRoute.landmark else { return }
-        pending = .widgetLandmark
+        switch url {
+        case JournalWidgetRoute.landmark: pending = .widgetLandmark
+        case JournalWidgetRoute.today: pending = .widgetPlan
+        default: break
+        }
     }
 
     func openShopReminder(periodEnd: Double) {

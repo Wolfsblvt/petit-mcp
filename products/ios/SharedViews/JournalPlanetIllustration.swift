@@ -3,6 +3,8 @@ import SwiftUI
 
 enum JournalWidgetRoute {
     static let landmark = URL(string: "planetjournal-widget://landmark")
+    static let today = URL(string: "planetjournal-widget://today")
+    static let planKind = "NextStep"
 }
 
 /// The same quiet globe in the journal and on the Home Screen.
