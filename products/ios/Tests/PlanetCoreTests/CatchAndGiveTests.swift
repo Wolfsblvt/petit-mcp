@@ -82,6 +82,22 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
         Self.lock.withLock { Self.seen.append(route) }
         let body: String
         switch route {
+        case "/v1/datasets/calendar?langs=eng":
+            body = #"{"seasons":[{"start":"2000-01-01T06:00:00","end":"2100-01-01T05:59:59","season":"winter"}],"market":[]}"#
+        case "/v1/critter?langs=deu,eng":
+            let night = #"{"biomes":\#(Self.biome("hexia","tafa")),"seasons":["winter"],"hours":[[18,6]],"weather":["rain"]}"#
+            let late = #"{"biomes":\#(Self.biome("tafa")),"seasons":["winter"],"hours":[[20,3]],"weather":["rain","snow"]}"#
+            body = "[" + [
+                Self.creature(1, "Frost Trout", "fish", "Sea", night),
+                Self.creature(2, "Winter Eel", "fish", "Sea", late),
+                Self.creature(3, "River Minnow", "fish", "InlandRiver", night),
+                Self.creature(4, "No sky", "fish", "Sea", #"{"biomes":\#(Self.biome("tafa")),"seasons":["winter"],"hours":[[20,3]],"weather":["fog"]}"#),
+                Self.creature(5, "Boundary", "fish", "Sea", #"{"biomes":\#(Self.biome("tafa")),"seasons":["winter"],"hours":[[22,6]],"weather":["rain"]}"#),
+                Self.creature(6, "Always", "fish", "Lowlake", #"{"biomes":\#(Self.biome("hexia","tafa","starsea"))}"#),
+                Self.creature(7, "Drizzle", "fish", "Lowlake", #"{"biomes":\#(Self.biome("hexia","tafa")),"weather":["rain"]}"#),
+                Self.creature(8, "Faraway", "fish", "Sea", #"{"biomes":\#(Self.biome("starsea"))}"#)
+            ].joined(separator: ",") + "]"
+            body = body.replacingOccurrences(of: #""eng":"Frost Trout""#, with: #""eng":"Frost Trout","deu":"Frostforelle""#)
         case "/v1/critter?langs=fra,eng":
             body = Self.creatures.replacingOccurrences(of: #""eng":"Frost Trout""#, with: #""eng":"Frost Trout","fra":"Truite givrée""#)
         case "/v1/neighbor?langs=fra,eng":
@@ -178,12 +194,44 @@ final class CatchAndGiveTests: XCTestCase {
         await session.close()
     }
 
+    func testOneSpotUsesTheCalendarAndKeepsUnknownsApart() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = try await markedJournal(scope)
+        let trout = try JSONDecoder().decode(CreatureGuide.Creature.self,
+            from: Data(#"{"id":"critter.1","name":{"eng":"Frost Trout"}}"#.utf8))
+        _ = try await journal.recordMuseumDonations([MuseumDonation(role: role, creature: trout, mark: .notDonated,
+            source: .screenshot, at: .now)], in: scope)
+        let (session, tools) = try await planet(journal: journal, scope: scope)
+        let answer = try await tools.perform("find_what_to_catch", argumentsJSON:
+            #"{"kind":"fish","same_spot":true,"planet_hour":"tonight","language":"deu"}"#)
+        XCTAssertTrue(answer.contains("Assumed winter"), answer)
+        XCTAssertTrue(answer.contains("Sea · Taffeh · Winter · Rain · 21:00–2:00 · 2 needed · 0 unknown"), answer)
+        XCTAssertTrue(answer.contains("Frostforelle") && answer.contains("Winter Eel"), answer)
+        XCTAssertTrue(answer.contains("leaves when weather/hours/season changes"), answer)
+        XCTAssertTrue(answer.contains("Check only · 0 needed · 2 unknown"), answer)
+        XCTAssertFalse(answer.contains("River Minnow"), answer)
+        XCTAssertTrue(tools.selectionIndex.contains("find_what_to_catch · Missing fish together"))
+        XCTAssertEqual(CatchCatalogue.requests, ["/v1/datasets/calendar?langs=eng", "/v1/critter?langs=deu,eng"])
+        await session.close()
+
+        let (guides, publicTools) = try await personal()
+        let year = try await publicTools.perform("find_what_to_catch", argumentsJSON:
+            #"{"kind":"fish","same_spot":true,"season":"year","language":"deu"}"#)
+        XCTAssertTrue(year.contains("Whole year") && year.contains("Frostforelle"), year)
+        // An unlisted condition is no limit, and weather is an extra when something appears in any weather.
+        XCTAssertTrue(year.contains("Low lake · Hexia or Taffeh") && year.contains("Any weather · all day · 0 needed · 1 unknown"), year)
+        XCTAssertTrue(year.contains("Also in rain · Drizzle"), year)
+        XCTAssertTrue(year.contains("Only on Starsea islets · 0 needed · 1 unknown · Faraway"), year)
+        XCTAssertEqual(CatchCatalogue.requests.filter { $0.contains("calendar") }.count, 1)
+        await guides.close()
+    }
+
     func testWinterFishShowWhereAndWhatOnlyComesInWinter() async throws {
         let (session, tools) = try await personal()
         let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
         XCTAssertEqual(names(answer, among: fish), ["Frost Trout", "Winter Eel", "River Minnow", "Odd Carp"], answer)
-        XCTAssertTrue(answer.contains("Frost Trout · fish · Inland river · listed · only in the asked season\nSell price by stars · 1 star 20, 2 stars 30\nListed window · Tafa · Winter"), answer)
-        XCTAssertTrue(answer.contains("Winter Eel · fish · Sea · listed\nSell price by stars · 1 star 20, 2 stars 30\nListed window · Hexia, Tafa · Winter, Spring · 20:00–24:00"), answer)
+        XCTAssertTrue(answer.contains("Frost Trout · fish · Inland river · listed · only in the asked season\nSell price by stars · 1 star 20, 2 stars 30\nListed window · Taffeh · Winter"), answer)
+        XCTAssertTrue(answer.contains("Winter Eel · fish · Sea · listed\nSell price by stars · 1 star 20, 2 stars 30\nListed window · Hexia, Taffeh · Winter, Spring · 20:00–24:00"), answer)
         XCTAssertTrue(answer.contains("River Minnow · fish · Inland river · open"), answer)
         XCTAssertTrue(answer.contains("Odd Carp · fish · Sea · unconfirmed (season)"), answer)
         XCTAssertTrue(answer.contains("Shadow size · Medium · Islets · Fixture Islet · Exhibit · Fixture Gallery"), answer)
@@ -238,7 +286,7 @@ final class CatchAndGiveTests: XCTestCase {
         await session.close()
 
         let (other, otherTools) = try await planet()
-        let elsewhere = try await otherTools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish"}"#)
+        let elsewhere = try await otherTools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"year"}"#)
         XCTAssertTrue(elsewhere.contains("On this planet · unknown 5"), elsewhere)
         await other.close()
     }
@@ -407,6 +455,8 @@ final class CatchAndGiveTests: XCTestCase {
         }
         let instructions = SproutVoice.gameplayInstructions(in: catalogue)
         XCTAssertTrue(instructions.contains("What can I fish in winter, and where?"), instructions)
+        XCTAssertTrue(instructions.contains("same_spot true"), instructions)
+        XCTAssertTrue(catalogue.index.contains("fehlenden Fische"))
         XCTAssertTrue(instructions.contains("Who should I give my strawberries to?"), instructions)
         XCTAssertTrue(catalogue.index.contains("Was kann ich nachts im Fluss angeln?"))
         XCTAssertTrue(catalogue.index.contains("Wem schenke ich diese Erdbeeren?"))

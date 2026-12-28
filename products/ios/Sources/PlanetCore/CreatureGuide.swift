@@ -23,7 +23,7 @@ public struct CreatureGuide: Decodable, Sendable {
             switch self {
             case .starsea: "Starsea islets"
             case .hexia: "Hexia"
-            case .tafa: "Tafa"
+            case .tafa: "Taffeh"
             }
         }
     }

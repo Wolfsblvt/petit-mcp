@@ -21,6 +21,7 @@ QUESTION = {"minutes": 45, "season": "winter", "planet_hour": "tonight", "weathe
 PUBLIC = {
     **TABLES,
     "/furniture": [], "/clothing": [], "/item": [],
+    "/datasets/calendar": {"seasons": [], "market": []},
     "/critter": [{**row, "sellPrice": {"value": price}}
                  for row, price in zip(CREATURES, [100, 90, 30, 200, 80, 300, 500], strict=True)],
     "/forage": [
@@ -64,6 +65,20 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["sell"], [])
         self.assertEqual(answer["source"], "Miracle Parade")
         self.assertIn("No catch or gathering rates", answer["coverage"])
+
+    async def test_calendar_limits_catches_and_forage_unless_the_player_asks_for_the_year(self):
+        calendar = {"seasons": [{"season": "winter", "start": "2000-01-01", "end": "2100-01-01"}], "market": []}
+        with patch.dict(PUBLIC, {"/datasets/calendar": calendar}):
+            now = await call(TOOL, {})
+            self.assertIn("assumed", now["season_basis"])
+            self.assertEqual(now["conditions"]["season"], "winter")
+            self.assertEqual([row["name"] for row in now["gather"]], ["Ore"])
+            self.assertNotIn("Summer Carp", str(now["catch"]))
+            self.requests.clear()
+            year = await call(TOOL, {"season": "year"})
+            self.assertEqual(year["season_basis"], "whole year")
+            self.assertIn("Summer bloom", str(year["gather"]))
+            self.assertNotIn(("/datasets/calendar", {}), self.requests)
 
     async def test_one_bag_held_once_and_one_cook_instead_of_selling(self):
         book = server.journal()

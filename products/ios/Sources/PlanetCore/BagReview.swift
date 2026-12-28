@@ -53,7 +53,8 @@ extension CatalogueReader {
     /// Compare the same protected remainder with current bids, public catches and one-dish alternatives.
     public func earnDough(plan: PlayGoals?, said: [HarvestStack], keep: [String: Int], question: CatchGuide.Question,
                           minutes: Int?, shop: HomeShopReading?, priceTime: Date) async throws -> String {
-        let earnings = Earnings(question: question, minutes: minutes, shop: shop, priceTime: priceTime, hasPlanet: plan != nil)
+        let resolved = await question.resolvingSeason(using: self)
+        let earnings = Earnings(question: resolved, minutes: minutes, shop: shop, priceTime: priceTime, hasPlanet: plan != nil)
         return try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language,
                                  offset: 0, now: .now, earnings: earnings)
     }

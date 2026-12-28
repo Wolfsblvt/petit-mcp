@@ -231,6 +231,7 @@ public struct LocalPlanetSession: Sendable {
                 switch tool.name {
                 case "plan_achievements": cue = "Close or easy achievements tonight, named goals, next tier and points"
                 case "plan_starsea_voyage": cue = "Which islet is worth visiting tonight? Star Anchor, chart, what to bring"
+                case "find_what_to_catch": cue = "Missing fish together tonight, one place and time, bugs or shore catches"
                 case "plan_earn_dough": cue = "Earn the most Dough tonight, what sells best now, spare bag, catches, gathering and cooking"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
                 case "search_game_guides": cue = "Guide tips, also how to raise Bond, progression and events"

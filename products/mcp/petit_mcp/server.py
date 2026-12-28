@@ -77,7 +77,7 @@ PLAYER_QUESTIONS = (
     "crafting, find_crafts_from_my_bag with said_counts or planet; "
     "furniture, plan_furniture per piece, plan_crafting_session for the list; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
-    "what to fish or catch, find_what_to_catch; "
+    "catching, find_what_to_catch (together: same_spot); "
     "unknown creature, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
@@ -1634,19 +1634,20 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
 
 
 @mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
-async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
+async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                              planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                              region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
                              planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False, best_paid_first: StrictBool = False,
                              language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
-                             offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+                             offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False) -> dict[str, Any]:
     collection = donations = None
     if planet is not None:
         book = journal()
         collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
         donations = book.list_museum_donations(planet.uid, planet.server)["entries"]
     result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
-                                      offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first, collection=collection, donations=donations)
+                                      offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first,
+                                      collection=collection, donations=donations, same_spot=same_spot)
     return {**result, "role": planet.model_dump()} if planet is not None else result
 
 
@@ -1780,7 +1781,7 @@ async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | 
 
 
 @mcp.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
-async def plan_earn_dough(minutes: Minutes | None = None, season: hunting.Season | None = None,
+async def plan_earn_dough(minutes: Minutes | None = None, season: catching.SeasonChoice | None = None,
                           planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                           region: catching.Region | None = None, language: Language = "eng",
                           said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,

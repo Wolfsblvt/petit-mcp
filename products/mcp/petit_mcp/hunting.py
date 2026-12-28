@@ -23,6 +23,8 @@ DonationReports = Annotated[dict[Name, Literal["donated", "not_donated"]], Field
 DonationSource = museum.DonationSource
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
+# The game writes Taffeh where the catalogue says tafa.
+REGION_NAMES = {"hexia": "Hexia", "tafa": "Taffeh", "starsea": "Starsea"}
 HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
                  "Highlake": "High lake", "Lowlake": "Low lake"}
 CATCH_FIELDS = {"Distribution": "distribution", "Islets": "islets", "Shadow size": "shadow_size",
@@ -67,8 +69,8 @@ def outing_conditions(words: list[str], phrase: str | None = None) -> Outing:
     for word in words:
         if word in get_args(Weather):
             key, value = "weather", word
-        elif word in ("starsea", "tafa", "hexia"):
-            key, value = "biome", "planetoid." + word
+        elif word in ("starsea", "tafa", "taffeh", "hexia"):
+            key, value = "biome", "planetoid." + word.replace("taffeh", "tafa")
         elif word.isdecimal() and len(word) <= 2:
             key, value = "planet_hour", int(word)
         else:
@@ -79,7 +81,7 @@ def outing_conditions(words: list[str], phrase: str | None = None) -> Outing:
     try:
         return Outing(**fields, query=phrase)
     except ValidationError as error:
-        raise ValueError("Use rain, snow or dry, hour 0 to 23, spring, summer, autumn or winter, and starsea, tafa or hexia.") from error
+        raise ValueError("Use rain, snow or dry, hour 0 to 23, spring, summer, autumn or winter, and starsea, taffeh or hexia.") from error
 
 
 def sighting_filters(query: str) -> dict:
@@ -107,7 +109,7 @@ def sighting_label(clues: dict) -> str:
     habitat = clues["habitat"]
     parts = [HABITAT_NAMES.get(habitat, habitat)]
     if biome := clues.get("biome"):
-        parts.append("Starsea islets" if biome == STARSEA_ISLETS else biome.removeprefix("planetoid.").title())
+        parts.append("Starsea islets" if biome == STARSEA_ISLETS else REGION_NAMES[biome.removeprefix("planetoid.")])
     if size := clues.get("shadow_size"):
         parts.append(f"{size} shadow")
     parts.extend(clues[key] for key in ("season", "weather") if key in clues)

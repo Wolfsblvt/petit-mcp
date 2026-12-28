@@ -6,7 +6,10 @@ import PlanetCore
 /// The open planet's marks, roster and gift reports join on the device; only whole public tables are requested.
 enum CatchAndGiveLookup {
     static let catchTool = Tool(name: "find_what_to_catch", title: "What can I catch?",
-        description: "For “It’s raining. What should I do?” use weather rain, even with no wanted list. Use language for creature names. List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
+        description: "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
+            + "Use same_spot true, kind fish, planet_hour tonight. Rank needed kinds and name what leaves. "
+            + "Season defaults to the current calendar. Use year for all seasons. For rain use weather rain. "
+            + "Use language for creature names. List fish, bugs or shore creatures by season, hour, weather, region "
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
             + "For “Which fish sell for the most tonight?” set kind fish, planet_hour tonight and best_paid_first true. Compare listed one-star prices. "
@@ -17,7 +20,8 @@ enum CatchAndGiveLookup {
             + "narrow_creature_sighting, which gives hints before names.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "language": CatalogueLanguage.schema, "kind": ["type": "string", "enum": ["fish", "bug", "shore"]],
-            "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
+            "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
+            "same_spot": ["type": "boolean"],
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
                                      ["type": "string", "description": "Day, by day, morning, evening, night or tonight"]]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
@@ -44,7 +48,7 @@ enum CatchAndGiveLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static let catchFields: Set = ["language", "kind", "season", "planet_hour", "weather", "region", "habitat",
-                                           "best_paid_first", "skip_ones_i_have", "limit", "offset"]
+                                           "best_paid_first", "same_spot", "skip_ones_i_have", "limit", "offset"]
 
     static func question(_ arguments: [String: Value]) throws -> CatchGuide.Question {
         guard arguments.keys.allSatisfy({ catchFields.contains($0) }) else {
@@ -56,6 +60,10 @@ enum CatchAndGiveLookup {
             throw MCPError.invalidParams("Use true or false for best_paid_first.")
         }
         question.bestPaidFirst = paid
+        guard case .bool(let shared) = arguments["same_spot"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Use true or false for same_spot.")
+        }
+        question.sameSpot = shared
         if let field = arguments["kind"] {
             guard case .string(let word) = field,
                   let kind = CatchGuide.kindWords[word.trimmingCharacters(in: .whitespaces).lowercased()] else {
@@ -64,11 +72,18 @@ enum CatchAndGiveLookup {
             question.kind = kind
         }
         if let field = arguments["season"] {
-            guard case .string(let value) = field,
-                  let season = CreatureGuide.Season(rawValue: value.lowercased() == "fall" ? "autumn" : value.lowercased()) else {
-                throw MCPError.invalidParams("Choose spring, summer, autumn or winter.")
+            guard case .string(let value) = field else {
+                throw MCPError.invalidParams("Choose spring, summer, autumn, winter or year.")
             }
-            question.season = season
+            let word = value.lowercased()
+            if word == "year" {
+                question.wholeYear = true
+            } else {
+                guard let season = CreatureGuide.Season(rawValue: word == "fall" ? "autumn" : word) else {
+                    throw MCPError.invalidParams("Choose spring, summer, autumn, winter or year.")
+                }
+                question.season = season
+            }
         }
         if let field = arguments["planet_hour"] {
             switch field {
@@ -112,7 +127,8 @@ enum CatchAndGiveLookup {
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
             throw MCPError.invalidParams("Use true or false for skip_ones_i_have, a limit from 1 to 50 and a nonnegative offset.")
         }
-        return try await CatchGuide.answer(asked, using: reader, sample: sample, plan: plan, skipOnesIHave: skip,
+        let resolved = await asked.resolvingSeason(using: reader, sample: sample)
+        return try await CatchGuide.answer(resolved, using: reader, sample: sample, plan: plan, skipOnesIHave: skip,
                                            limit: limit, offset: offset).text
     }
 

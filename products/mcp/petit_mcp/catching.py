@@ -1,15 +1,19 @@
 """Answer "what can I catch?" from the public creature table, with a player's own marks joined on this host."""
 
-from collections import Counter
+from collections import Counter, defaultdict
+from itertools import product
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BeforeValidator
 
 from . import catalogue, ingredient_groups
-from .hunting import HABITAT_NAMES, Outing, PUBLIC_ID, Habitat, Hour, Season, Weather, catch_clues, hour_matches, weather_matches
+from .hunting import (HABITAT_NAMES, Outing, PUBLIC_ID, REGION_NAMES, Habitat, Hour, Season, Weather, catch_clues,
+                      hour_matches, weather_matches)
 
 Kind = Literal["fish", "bug", "shore"]
+SeasonChoice = Literal["spring", "summer", "autumn", "winter", "year"]
 Region = Literal["hexia", "tafa", "starsea"]
+REGIONS = get_args(Region)
 CATEGORY_KIND = {"fish": "fish", "bug": "bug", "critter": "shore"}
 KIND_WORDS = {"fish": "fish", "fishes": "fish", "fishing": "fish", "bug": "bug", "bugs": "bug", "insect": "bug",
               "insects": "bug", "shore": "shore", "shoreline": "shore", "shore-dweller": "shore",
@@ -24,13 +28,14 @@ HOUR_WORDS = dict.fromkeys(("day", "daytime", "morning", "noon", "midday", "afte
     ("night", "tonight", "nighttime", "evening", "midnight"), 22)
 PAGE = 20
 DESCRIPTION = (
-    "List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
+    "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
+    "Set same_spot=true, kind=fish, planet_hour=tonight and give the planet if known. Rank by needed kinds, "
+    "keep unknowns apart and name what leaves. Otherwise list fish, bugs or shore creatures by season, hour, weather, region "
     "(hexia, tafa, starsea) or habitat (river, sea, lake...). For planet_hour, “tonight” is 22 and “by day” is 12. "
     "Use it for “What can I fish in winter, and where?”, "
     "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
-    "Each creature has its name, where it lives, its listed windows and catch notes; only_in_asked_season, only_at_asked_time "
-    "and only_in_asked_weather mark the ones that appear at no other. Name those first. Give planet to tell what they already discovered or donated from what is new to them; "
-    "a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set skip_ones_i_have to hide the rest. "
+    "Season defaults to the current published one. Use year for all seasons. Give planet for saved marks. "
+    "Unmarked means unknown. Set skip_ones_i_have to hide discoveries and donations. "
     "For “Which fish sell for the most?” set best_paid_first; sell_price is the listed price of a one-star catch. "
     "Not for a creature the player saw and wants to identify: use narrow_creature_sighting, which gives hints before names.")
 # Evidence strength of a creature's listed window, best first. A window that is listed beats one that is merely absent.
@@ -38,6 +43,18 @@ FIT_ORDER = {"listed": 0, "open": 1, "unconfirmed": 2}
 # The rarer the chance, the earlier a creature is named: weather passes in hours, a season lasts months.
 SPECIAL = {"only_in_asked_weather": 4, "only_at_asked_time": 2, "only_in_asked_season": 1}
 STATUS_ORDER = {"new_to_you": 0, "unknown": 1, "discovered": 2, "donated": 3}
+
+
+async def resolve_season(choice: SeasonChoice | None) -> tuple[str | None, str]:
+    """Use one calendar assumption for catching and earnings. A gap leaves the season open for checking."""
+    if choice == "year":
+        return None, "whole year"
+    if choice:
+        return choice, "requested"
+    season = await catalogue.current_season()
+    if season in get_args(Season):
+        return season, "assumed from Miracle Parade's current calendar (UTC)"
+    return None, "current season unavailable in Miracle Parade's calendar. Check in game or specify a season."
 
 
 def kind_word(value):
@@ -128,7 +145,7 @@ def listed_windows(rules: list) -> list[dict]:
         regions = _biome_ids(rule.get("biomes"))
         hours = rule.get("hours")
         weather = rule.get("weather")
-        windows.append({"regions": [i.removeprefix("planetoid.") for i in regions] if regions else None,
+        windows.append({"regions": [REGION_NAMES.get(i.removeprefix("planetoid."), i) for i in regions] if regions else None,
                         "seasons": _season_names(rule.get("seasons")),
                         "hours": hours if isinstance(hours, list) and hours else None,
                         "weather": weather if isinstance(weather, list) and weather else None})
@@ -140,10 +157,18 @@ def special_to(rules: list, season: Season | None, hour: int | None, weather: We
     def every(condition) -> bool:
         return bool(rules) and all(isinstance(rule, dict) and condition(rule) for rule in rules)
 
+    # A range that covers the whole clock (apart from an uncertain boundary) is not a fleeting chance.
+    def limited_hours(rule):
+        ranges = rule.get("hours")
+        return (hour_matches(ranges, hour) is True and
+                any(hour_matches(ranges, other) is False for other in range(24)))
+
     return {name: True for name, holds in {
-        "only_in_asked_season": season is not None and every(lambda rule: _season_names(rule.get("seasons")) == [season]),
-        "only_at_asked_time": hour is not None and every(lambda rule: hour_matches(rule.get("hours"), hour) is True),
-        "only_in_asked_weather": weather is not None and every(lambda rule: weather_matches(rule.get("weather"), weather) is True),
+        "only_in_asked_season": season is not None and every(lambda rule: set(_season_names(rule.get("seasons")) or []) == {season}),
+        "only_at_asked_time": hour is not None and every(limited_hours),
+        "only_in_asked_weather": weather is not None and every(
+            lambda rule: isinstance(rule.get("weather"), list) and
+            all(isinstance(s, str) and s.casefold() == weather for s in rule["weather"]) and bool(rule["weather"])),
     }.items() if holds}
 
 
@@ -178,7 +203,7 @@ def player_marks(rows: list[dict], language: str, collection: list[dict], donati
 
 
 def mark_status(evidence: list[dict] | None) -> str:
-    """Donated outranks discovered, and either outranks a mark that only says it is still missing. No mark is unknown."""
+    """The ordinary list describes what the player has already seen."""
     kinds = {row["kind"] for row in evidence or []}
     for kind, status in (("donated", "donated"), ("discovered", "discovered"),
                          ("not_donated", "new_to_you"), ("wanted", "new_to_you")):
@@ -208,17 +233,165 @@ def _row(row: dict, language: str, fit, rules, special: dict[str, bool], marks) 
     return answer
 
 
-async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: Season | None,
+def _places(row: dict, asked: dict):
+    """Expand each rule separately, so two rules never combine. The catalogue leaves out a condition it does not limit;
+    one that is listed but cannot be read gives no place."""
+    habitat = row.get("habitat")
+    rules = row.get("spawn")
+    if habitat not in get_args(Habitat) or not isinstance(rules, list):
+        return
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        biomes = [f"planetoid.{r}" for r in REGIONS] if "biomes" not in rule else _biome_ids(rule["biomes"]) or []
+        seasons = get_args(Season) if "seasons" not in rule else _season_names(rule["seasons"]) or []
+        regions = [r for r in REGIONS if "planetoid." + r in biomes and asked["region"] in (None, r)]
+        times = [h for h in range(24) if "hours" not in rule or hour_matches(rule["hours"], h) is True]
+        skies = [None] if "weather" not in rule else [
+            w for w in get_args(Weather) if asked["weather"] in (None, w) and weather_matches(rule["weather"], w) is True]
+        for season in get_args(Season):
+            if season in seasons and asked["season"] in (None, season):
+                for region, weather, hour in product(regions, skies, times):
+                    yield (habitat, region, season), weather, hour
+
+
+def _runs(hours: dict[int, set[str]], requested: int | None):
+    """Consecutive clock hours with identical catches, including across midnight."""
+    if len(hours) == 24 and all(ids == hours[0] for ids in hours.values()):
+        yield 0, 24, hours[0]
+        return
+    if requested is not None:
+        # A creature that arrives later must not shorten the window for those here now.
+        here = hours.get(requested, set())
+        hours = {hour: ids & here for hour, ids in hours.items()}
+        if len(hours) == 24 and all(ids == here for ids in hours.values()):
+            yield 0, 24, here
+            return
+    for start, ids in sorted(hours.items()):
+        if not ids or hours.get((start - 1) % 24) == ids:
+            continue
+        length = 1
+        while length < 24 and hours.get((start + length) % 24) == ids:
+            length += 1
+        if requested is None or (requested - start) % 24 < length:
+            yield start, length, ids
+
+
+def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limit: int, offset: int) -> dict:
+    """Compare the whole table before paging names. Each creature counts once at any one place and hour."""
+    places = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
+    names, rules, needed, checks, islets_only = {}, {}, set(), set(), set()
+    for row in rows:
+        key = row["id"]
+        # A discovery can still need a gallery donation. A donation supersedes that need.
+        kinds = {mark["kind"] for mark in marks.get(key, [])}
+        if "donated" in kinds:
+            continue
+        if kinds & {"wanted", "not_donated"}:
+            needed.add(key)
+        elif "discovered" in kinds:
+            continue
+        names[key] = catalogue.localized(row.get("name"), language) or key
+        rules[key] = row["spawn"] if isinstance(row.get("spawn"), list) else []
+        found = set()
+        for place, weather, hour in _places(row, asked):
+            if asked["planet_hour"] in (None, hour):
+                found.add(place[1])
+            # Starsea is many islets with their own lists, so it is no single spot unless the player asks for it.
+            if place[1] != "starsea" or asked["region"] == "starsea":
+                places[place][weather][hour].add(key)
+        if not found:
+            checks.add(key)
+        elif found == {"starsea"} and asked["region"] is None:
+            islets_only.add(key)
+
+    # A known need always outranks a crowd of unmarked species. If nothing needed fits,
+    # show the best public opportunity and say exactly what was counted.
+    personal = bool(needed - checks - islets_only)
+    pool = needed if personal else names.keys()
+
+    def at(skies: dict, weathers: tuple, only) -> dict[int, set[str]]:
+        found = {hour: set().union(*(skies[w][hour] for w in weathers if w in skies and hour in skies[w])) & only
+                 for hour in range(24)}
+        return {hour: ids for hour, ids in found.items() if ids}
+
+    # The same catches in several regions are one choice for the player.
+    choices = defaultdict(list)
+    for (habitat, region, season), skies in places.items():
+        steady = at(skies, (None, asked["weather"]), pool)
+        # Weather is not the player's to choose. Lead with what appears in any weather when something does.
+        usable = steady and (asked["planet_hour"] is None or asked["planet_hour"] in steady)
+        for weather, hours in ([(asked["weather"], steady)] if usable or asked["weather"] else
+                               [(w, at(skies, (w,), pool)) for w in skies if w]):
+            for start, length, ids in _runs(hours, asked["planet_hour"]):
+                choices[habitat, season, weather, start, length, frozenset(ids)].append(region)
+
+    spots, covered = [], set()
+    while choices and len(spots) < 3:
+        # After the best stop, an alternative earns its place by what it adds.
+        choice = min(choices, key=lambda c: (-len(c[5] - covered), -len(c[5]), -c[4],
+                                             min(map(REGIONS.index, choices[c])), c[0], c[1], c[2] or "", c[3]))
+        habitat, season, weather, start, length, targets = choice
+        if not targets - covered:
+            break
+        regions = sorted(choices.pop(choice), key=REGIONS.index)
+        covered |= targets
+        hour = start if asked["planet_hour"] is None else asked["planet_hour"]
+        skies = places[habitat, regions[0], season]
+        flags = {key: special_to(rules[key], season, hour, weather) for key in targets}
+        # What will not wait comes first.
+        ordered = sorted(targets, key=lambda key: (-sum(SPECIAL[flag] for flag in flags[key]), names[key], key))
+        page = ordered[offset:offset + min(limit, 20)]
+        span = [(start + step) % 24 for step in range(length)]
+        others = at(skies, (None, weather), names.keys() - needed)
+        spot = {"habitat": HABITAT_NAMES.get(habitat, habitat), "regions": [REGION_NAMES[r] for r in regions],
+                "season": season, "weather": weather or "any", "first_hour": start, "last_hour": span[-1],
+                "needed_count": len(targets & needed),
+                "unknown_count": len(set.intersection(*(others.get(h, set()) for h in span))),
+                "needed" if personal else "unknown": [names[key] for key in page]}
+        if leaving := {names[key]: [label for flag, label in zip(SPECIAL, ("weather", "hours", "season")) if flag in flags[key]]
+                       for key in page if flags[key]}:
+            spot["leaving_when_changed"] = leaving
+        if weather is None:
+            extra = {w: sorted(names[key] for key in at(skies, (w,), pool).get(hour, set()) - targets)[:5] for w in skies if w}
+            if extra := {w: found for w, found in extra.items() if found}:
+                spot["also_when"] = extra
+        if offset + len(page) < len(ordered):
+            spot["next_offset"] = offset + len(page)
+        spots.append(spot)
+
+    result = {"ranked_by": "needed" if personal else "unknown", "spots": spots,
+              "coverage": "Distinct kinds, not sighting odds. Hours are game clock hours, inclusive. A condition the "
+                          "catalogue does not list counts as no limit. Unknown means unmarked. Check access in game."}
+    if checks:
+        result["check_only"] = {"needed": len(checks & needed), "unknown": len(checks - needed),
+                                "names": sorted(names[key] for key in checks)[:5],
+                                "reason": "Unreadable windows or an exact changeover hour. Excluded from the counts."}
+    if islets_only:
+        result["only_on_starsea_islets"] = {
+            "needed": len(islets_only & needed), "unknown": len(islets_only - needed),
+            "names": sorted(names[key] for key in (islets_only & needed or islets_only))[:5],
+            "next": "Islets differ. Use plan_starsea_voyage with want."}
+    if asked["region"] == "starsea":
+        result["islets"] = "Each islet has its own list. Use plan_starsea_voyage to choose one."
+    if not spots:
+        result["message"] = "No shared spot fits. Check conditions or use the creature list for individual windows."
+    return result
+
+
+async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: SeasonChoice | None,
                     hour: int | None, weather: Weather | None, language: str, *, limit: int = PAGE, offset: int = 0,
                     skip_have: bool = False, best_paid_first: bool = False, collection: list[dict] | None = None,
-                    donations: list[dict] | None = None) -> dict[str, Any]:
+                    donations: list[dict] | None = None, same_spot: bool = False) -> dict[str, Any]:
     """List catchable creatures for the asked conditions. Pass the player's saved rows to tell what is new to them.
 
     Only the public creature table is requested. Marks never leave this host. Catalogue descriptions and trivia can
     contain the answer to a sighting mystery, so only the catch notes (shadow size, difficulty, islets, exhibit) are
     kept, and this list takes no description of what the player saw."""
     langs = "eng" if language == "eng" else f"{language},eng"
+    season, basis = await resolve_season(season)
     source = await catalogue.fetch("/critter", langs=langs)
+    source["season_basis"] = basis
     asked = {"kind": kind, "habitat": habitat, "region": region, "season": season, "planet_hour": hour, "weather": weather}
     source["asked"] = asked
     if source["status"] != "ok":
@@ -228,12 +401,12 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
         return {**source, "status": "source_schema_changed"}
 
     return from_table(rows, source, asked, language, limit=limit, offset=offset, skip_have=skip_have,
-                      best_paid_first=best_paid_first, collection=collection, donations=donations)
+                      best_paid_first=best_paid_first, collection=collection, donations=donations, same_spot=same_spot)
 
 
 def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: int, offset: int = 0,
                skip_have: bool = False, best_paid_first: bool = False, collection: list | None = None,
-               donations: list | None = None) -> dict:
+               donations: list | None = None, same_spot: bool = False) -> dict:
     """Apply the same window and mark checks to a whole creature table already read for another plan."""
     kind, habitat, region = asked.get("kind"), asked.get("habitat"), asked.get("region")
     season, hour, weather = asked.get("season"), asked.get("planet_hour"), asked.get("weather")
@@ -244,6 +417,7 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
         marks, unmatched = player_marks(creatures, language, collection or [], donations or [])
     conditions = any(value is not None for value in (region, season, hour, weather))
     found = []
+    candidates = []
     for row in creatures:
         if kind is not None and CATEGORY_KIND.get(row.get("category")) != kind:
             continue
@@ -253,7 +427,17 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
         fit = creature_fit(rules, region, season, hour, weather) if conditions else None
         if conditions and fit is None:
             continue
-        found.append(_row(row, language, fit, rules, special_to(rules, season, hour, weather), marks))
+        if same_spot:
+            candidates.append(row)
+        else:
+            found.append(_row(row, language, fit, rules, special_to(rules, season, hour, weather), marks))
+
+    if same_spot:
+        result = {**source, "asked": asked, "catalogue": "Miracle Parade",
+                  **shared_spots(candidates, asked, marks or {}, language, limit, offset)}
+        if unmatched:
+            result["unmatched_creature_notes"] = unmatched
+        return result
 
     result = {**source, "asked": asked, "matching": len(found),
               "by_kind": dict(Counter(row["kind"] for row in found))}
@@ -305,7 +489,7 @@ async def open_hunt(suggestions: list[dict], report: Outing, language: str, coll
         return {}
     region = (report.biome or "").removeprefix("planetoid.")
     found = await catchable(None, None, region if region in get_args(Region) else None,
-                            report.season or await catalogue.current_season(), report.planet_hour, report.weather, language,
+                            report.season, report.planet_hour, report.weather, language,
                             limit=OPEN_HUNT, skip_have=True, collection=collection, donations=donations)
     creatures = found.get("creatures")
     if not creatures:

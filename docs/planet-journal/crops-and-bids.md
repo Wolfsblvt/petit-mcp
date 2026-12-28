@@ -68,7 +68,7 @@ Without a saved Starmigo display, ask “What are these worth?” and name a har
 
 ## Earn Dough tonight
 
-Ask Sprout “I have 45 minutes tonight. What sells best right now?” Tell her the game season, hour, weather and where you can go. `plan_earn_dough` starts with dated spare stacks after your goals, learned dishes, gifts and extra holds. Counts you give for this answer stay temporary. The phone uses current saved bids where it can match the grade and Miracle Parade’s normal prices elsewhere.
+Ask Sprout “I have 45 minutes tonight. What sells best right now?” Tell her the game hour, weather and where you can go. Sprout uses Miracle Parade’s current season for catches and gathering unless you give another season or ask for the whole year. `plan_earn_dough` starts with dated spare stacks after your goals, learned dishes, gifts and extra holds. Counts you give for this answer stay temporary. The phone uses current saved bids where it can match the grade and Miracle Parade’s normal prices elsewhere.
 
 Check the first catch against your Omnidex and Omni-Gallery before selling. Sprout compares one-star catches with gathering clues and shows when a dish’s listed minimum beats selling its ingredients. Choose one use for those units. Check the card, grade and unlock in game. The catalogue gives prices per item and leaves the evening’s yield unknown.
 

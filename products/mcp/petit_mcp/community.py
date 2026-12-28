@@ -2529,12 +2529,12 @@ def application(settings: CommunitySettings, keys=None):
         return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
     @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
-    async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
+    async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                                  planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                                  region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
                                  planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False, best_paid_first: StrictBool = False,
                                  language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
-                                 offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+                                 offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False) -> dict[str, Any]:
         collection = donations = None
         if planet is not None:
             player = player_subject()
@@ -2542,7 +2542,8 @@ def application(settings: CommunitySettings, keys=None):
                                                            creatures_only=True))["entries"]
             donations = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"]
         result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
-                                          offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first, collection=collection, donations=donations)
+                                          offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first,
+                                          collection=collection, donations=donations, same_spot=same_spot)
         return {**result, "role": planet.model_dump()} if planet is not None else result
 
     @app.tool(title="Browse shops and check prices", annotations=READ_SOURCE,
@@ -2712,7 +2713,7 @@ def application(settings: CommunitySettings, keys=None):
                                           await journal.gift_reports(player, **role) if planet else visits.GiftReports({}))
 
     @app.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
-    async def plan_earn_dough(minutes: Minutes | None = None, season: hunting.Season | None = None,
+    async def plan_earn_dough(minutes: Minutes | None = None, season: catching.SeasonChoice | None = None,
                               planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                               region: catching.Region | None = None, language: Language = "eng",
                               said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
