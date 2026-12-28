@@ -235,7 +235,8 @@ final class JournalNavigationTests: XCTestCase {
         let editor = app.navigationBars["Journal page"]
         XCTAssertTrue(editor.waitForExistence(timeout: 10), app.debugDescription)
         let place = app.textFields["journal-page-place"]
-        revealAuditControl(place, in: app.collectionViews.containing(.textField, identifier: "journal-page-place").firstMatch)
+        // The field only exists once it scrolls into view, so it can't name its own list.
+        revealAuditControl(place, in: app)
         place.tap()
         place.typeText("Orchard bench")
         capture("Journal page editor", showing: place) {
@@ -3003,7 +3004,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[placeDraft].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.staticTexts[unrelatedDraft].exists)
         let savedPage = app.staticTexts[words]
-        for _ in 0..<4 where !savedPage.isHittable { app.swipeUp() }
+        // On iPad the middle of the screen lies above the page list. Swipe on the draft in the list itself.
+        let draftRow = app.staticTexts[placeDraft]
+        for _ in 0..<4 where !savedPage.isHittable {
+            if draftRow.isHittable { draftRow.swipeUp() } else { app.swipeUp() }
+        }
         XCTAssertTrue(savedPage.isHittable, app.debugDescription)
     }
 

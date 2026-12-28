@@ -16,11 +16,35 @@ extension EnvironmentValues {
     }
 }
 
+private struct PageOnSkyKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True where a page shows the night sky behind its list.
+    var pageOnSky: Bool {
+        get { self[PageOnSkyKey.self] }
+        set { self[PageOnSkyKey.self] = newValue }
+    }
+}
+
+private struct TabletReadingWidth: ViewModifier {
+    @Environment(\.pageOnSky) private var pageOnSky
+    let width: CGFloat
+    let onSky: Bool
+
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: width).frame(maxWidth: .infinity)
+            .background(onSky || pageOnSky ? Color.clear : Color(uiColor: .systemGroupedBackground))
+    }
+}
+
 extension View {
     /// Keep a single reading measure without changing the phone's layout or view identity.
-    @MainActor @ViewBuilder func tabletReadingWidth(_ width: CGFloat = 680) -> some View {
+    /// A list paints only its own column, so the page beside it takes the same color. Pages on the sky stay clear.
+    @MainActor @ViewBuilder func tabletReadingWidth(_ width: CGFloat = 680, onSky: Bool = false) -> some View {
         if UIDevice.current.userInterfaceIdiom == .pad {
-            frame(maxWidth: width).frame(maxWidth: .infinity)
+            modifier(TabletReadingWidth(width: width, onSky: onSky))
         } else {
             self
         }
