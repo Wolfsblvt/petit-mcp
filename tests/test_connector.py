@@ -293,6 +293,34 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(duplicate["status"], "refresh_unconfirmed")
         self.assertNotIn("reading", duplicate)
 
+    async def test_a_read_that_finishes_during_the_status_check_is_confirmed(self):
+        """The collector saves a reading, then its receipt. A check between the two must not call it unconfirmed."""
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            reading = {"observed_at": "2026-03-02T10:00:00.000000+00:00", "checked_in": True, "days_claimed": 2}
+            receipts = Journal.refresh_status
+            requested = False
+
+            def signal(*_):
+                nonlocal requested
+                requested = True
+
+            def finish_before_receipts(journal, **kwargs):
+                nonlocal requested
+                if requested:
+                    requested = False
+                    with book.open() as db:
+                        checkin.remember(db, reading)
+                    book.finish_refresh("web_check_in", "refreshed")
+                return receipts(journal, **kwargs)
+
+            with patch("petit_mcp.connection_status.signal_collection", side_effect=signal), \
+                    patch.object(Journal, "refresh_status", finish_before_receipts):
+                answer = await request_collection(path, "web_check_in", wait_seconds=0)
+        self.assertEqual(answer["status"], "refreshed")
+        self.assertEqual(answer["reading"], reading)
+
     async def test_current_upstream_attempt_explains_an_unconfirmed_refresh(self):
         from petit_mcp.transfer import ingest_packet
         with tempfile.TemporaryDirectory() as root:
