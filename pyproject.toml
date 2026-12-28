@@ -16,6 +16,7 @@ dependencies = [
   "PyJWT[crypto]>=2.10,<3",
   "tzdata; sys_platform == 'win32'",
   "uvicorn>=0.31,<1",
+  "pillow>=13,<14",
 ]
 
 [project.optional-dependencies]
@@ -31,6 +32,7 @@ petit-private-http = "petit_mcp.remote:main"
 petit-community-http = "petit_mcp.community:main"
 petit-share = "petit_mcp.share:main"
 petit-data = "petit_mcp.transfer:main"
+petit-book = "petit_mcp.book:main"
 
 [tool.hatch.metadata]
 allow-direct-references = true

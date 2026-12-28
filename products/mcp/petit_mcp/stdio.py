@@ -12,9 +12,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--sample", action="store_true", help="Practice on fictional readings until the server stops.")
     args = parser.parse_args(argv)
     with temporary_planet() if args.sample else nullcontext():
-        from .server import mcp
+        from . import server
 
-        mcp.run(transport="stdio")
+        if not args.sample:
+            # The companion runs on the player's computer, so a made book can land beside their journal.
+            server.book_folder = server.private_dir() / "books"
+        server.mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
 from .compact import CompactMCP
-from . import before_reset, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes
+from . import before_reset, book, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -1614,7 +1614,8 @@ def application(settings: CommunitySettings, keys=None):
                               journal_scope=pages.scope(planet), offset=offset)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
-    community_pages.register(app, journal, player_subject)
+    books = community_pages.register(app, journal, player_subject)
+    books.public_base = f"{public.scheme}://{public.netloc}/books/"
 
     @app.resource("petit://guide", name="Player workspace guide", mime_type="text/plain")
     def workspace_guide() -> str:
@@ -2362,7 +2363,11 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject(write=True)
         if expected_workspace != workspace_id(settings.issuer, player):
             raise PermissionError("Confirm the currently signed-in workspace before clearing its data.")
-        return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        cleared = await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        if cleared.get("status") == "cleared_reviewed_data":
+            # No file made from the cleared pages may stay waiting, and neither may its links.
+            books.drop((settings.issuer, player))
+        return cleared
 
     @app.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
     async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None,
@@ -3184,10 +3189,11 @@ def application(settings: CommunitySettings, keys=None):
                 "action": action,
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 
-    return workspace_http(app, settings, journal, what_should_i_do_next, get_returning_player_brief)
+    return workspace_http(app, settings, journal, what_should_i_do_next, get_returning_player_brief, books)
 
 
-def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: CommunityJournal, plan_session, returning_brief):
+def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: CommunityJournal, plan_session, returning_brief,
+                   books: book.Shelf):
     """Expose the same session planner and journal to clients using JSON over HTTPS."""
     app = mcp.streamable_http_app()
     # A function adapter validates the actual MCP handler's parameters and returns its pending call.
@@ -3316,6 +3322,10 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
     async def connect_page(request):
         return HTMLResponse(instructions, headers={"Referrer-Policy": "no-referrer"})
     app.router.routes.append(Route("/", connect_page, methods=["GET"]))
+    async def collect_book(request):
+        # A browser carries no bearer token. The single-use ticket was minted for this player inside their own session.
+        return book.download_response(books, request.path_params["ticket"], head=request.method == "HEAD")
+    app.router.routes.append(Route("/books/{ticket}", collect_book, methods=["GET"]))
     # FastMCP 1.x advertises only required scopes. Publish the optional scopes
     # to clients that discover the service before registering with the issuer.
     collector = document(settings.resource, offline_access=settings.offline_access)
