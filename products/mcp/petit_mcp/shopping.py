@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from . import catalogue, item_kinds, seed_shopping, wallet
+from . import catalogue, giftarium, item_kinds, seed_shopping, wallet
 from .ingredients import bag_counts_at
 from .item_kinds import words
 from .reference_tables import ShopListing, page, read_shops
@@ -19,8 +19,8 @@ COVERAGE = ("Listed possibilities only. Check today's shelf, unlocks and remaini
 GUIDE = """What does a shop sell, how much is an item, or what can I buy with my funds?
 Use shop for a shop, shelf or both in the player's words, e.g. Loomix Trendy Picks. A broad shop shows shelves first, each with its cheapest listing.
 Pass a shelf ID as shop to open it. Use item for a name or catalogue ID, kind for clothes, furniture, seeds, hairstyles
-or a furniture type such as Lighting or Seating. Use currency and budget for a stated amount. For saved funds use
-affordable=true, currency and the selected planet. Give the balance date. Results are cheapest first within each
+or a furniture type such as Lighting or Seating. Currency Omni-Voucher opens the Giftarium, where vouchers are spent.
+Use currency and budget for a stated amount. For saved funds use affordable=true, currency and the selected planet. Give the balance date. Results are cheapest first within each
 currency. Check today's stock and keep temporary and introductory offers separate. Use offset=next_offset for more."""
 
 NEIGHBOR_OUTFITS = {"neighbor outfits", "neighbour outfits", "neighbor clothing", "neighbour clothing"}
@@ -93,7 +93,9 @@ def _kind(row: ShopListing, kind: str) -> bool:
 def currency_key(text: str) -> str:
     key = catalogue.name_key(text)
     return {"footprints": "footprint", "bazaar jellies": "bazaar jelly", "jelly": "bazaar jelly",
-            "jellies": "bazaar jelly", "neighbor outfit tokens": "neighbor outfit token"}.get(key, key)
+            "jellies": "bazaar jelly", "neighbor outfit tokens": "neighbor outfit token",
+            "omni-vouchers": "omni-voucher", "omni voucher": "omni-voucher", "omni vouchers": "omni-voucher",
+            "voucher": "omni-voucher", "vouchers": "omni-voucher"}.get(key, key)
 
 
 def _cheapest(rows: list[ShopListing]) -> list[dict]:
@@ -144,6 +146,8 @@ def _entry(row: ShopListing, home: dict) -> dict:
     result = {**row.offer(), "currency": row.display_currency, "name": row.name, "shelf": row.section}
     if row.ref:
         result["item_id"] = row.ref
+    if row.section == giftarium.SHELF:
+        result["reference_url"] = giftarium.REFERENCE_URL
     if row.level:
         result["shop_level"] = row.level
     if home and row.section.startswith("glenn-"):
@@ -189,6 +193,10 @@ async def browse(*, shop: str | None, item: str | None, kind: str | None, curren
     if source["status"] != "ok":
         return source
     answer = {**source, "coverage": COVERAGE}
+    vouchers = await giftarium.listings(language)
+    if vouchers is None:
+        answer["unread_shelf"] = "The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty."
+    rows = [*rows, *(vouchers or [])]
     if shop:
         exact = [row for row in rows if catalogue.name_key(shop) == row.section]
         rows = exact or [row for row in rows if _matches(shop, row.title, row.english_title, row.section)]

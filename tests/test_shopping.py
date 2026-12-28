@@ -50,10 +50,18 @@ def public_tables(path, **params):
         shelf("prize-kiosk-1", "Galactic Bazaar Prize Kiosk: Treasures", listing("Bird Box", 100, "item.1", "Bazaar Jelly")),
         shelf("box-contents", "Gift boxes", listing("Box Surprise", 0)),
     ]}
+    voucher = {"eng": "Omni-Voucher", "deu": "Omni-Gutschein"}
+    services = {"sections": [{"id": "trading-racks", "rows": [{"sales": 0}]},
+                             {"id": "giftarium", "title": {"eng": "Giftarium souvenirs"}, "rows": [
+        {"item": [{"ref": "furniture.4", "name": {"eng": "Fish Fountain", "deu": "Fischbrunnen"}}],
+         "price": [{"qty": 50, "name": voucher}], "stand": {"eng": "Always on display"}},
+        {"item": [{"ref": "clothing.3", "name": {"eng": "Ray Hat"}}], "price": [{"qty": 100, "name": voucher}],
+         "stand": {"eng": "Rotates daily"}},
+        {"item": [{"name": {"eng": "Unpriced Gift"}}], "price": []}]}]}
     furniture = [{"id": f"furniture.{n}", "subCategory": kind, "extra": [{"label": {"eng": "Type", "deu": "Typ"},
                                                                           "value": {"eng": kind, "deu": german}}]}
                  for n, kind, german in ((1, "Seating", "Stuhl"), (2, "Tables", "Tisch"), (3, "Lighting", "Beleuchtung"))]
-    data = {"/datasets/shops": shops, "/currency": [{"id": FOOTPRINT, "name": {"eng": "Footprint"}}],
+    data = {"/datasets/shops": shops, "/datasets/neighbor-services": services, "/currency": [{"id": FOOTPRINT, "name": {"eng": "Footprint"}}],
             "/furniture": furniture, "/clothing": [{"id": "clothing.1", "category": "bottom"}, {"id": "clothing.2", "category": "hat"}]}
     return {"status": "ok", "source": "fixture", "data": data[path]}
 
@@ -113,6 +121,22 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.ask(item="Box Surprise"))["status"], "no_listed_match")
         self.assertEqual((await self.ask(item="No Currency"))["status"], "no_listed_match")
 
+    async def test_vouchers_open_the_giftarium(self):
+        for asked in ({"currency": "Omni-Vouchers"}, {"currency": "vouchers"}, {"shop": "Giftarium"}, {"shop": "Omni-Gallery"}):
+            sold = await self.ask(**asked)
+            self.assertEqual([(row["name"], row["price"], row["restocks"]) for row in sold["entries"]],
+                             [("Fish Fountain", 50, "Always on display"), ("Ray Hat", 100, "Rotates daily")], asked)
+            self.assertEqual(sold["entries"][0]["reference_url"], "https://miracleparade.com/data/neighbor-services")
+        german = await self.ask(currency="Omni-Gutschein", budget=60, language="de")
+        self.assertEqual([(row["name"], row["currency"]) for row in german["entries"]], [("Fischbrunnen", "Omni-Gutschein")])
+
+        def without_vouchers(path, **params):
+            return {"status": "unavailable"} if path == "/datasets/neighbor-services" else public_tables(path, **params)
+        with patch("petit_mcp.catalogue.fetch", side_effect=without_vouchers):
+            unread = await self.ask(currency="Omni-Voucher")
+        self.assertEqual(unread["status"], "no_listed_match")
+        self.assertIn("missing here, not empty", unread["unread_shelf"])
+
     async def test_an_unsold_item_differs_from_a_name_nobody_knows(self):
         unsold = await self.ask(item="star melon seeds", kind="seeds")
         self.assertEqual((unsold["status"], [row["name"] for row in unsold["in_catalogue"]]), ("no_listed_match", ["Star Melon Seeds"]))
@@ -135,6 +159,7 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         mixed = await self.ask(kind="clothes", limit=1)
         self.assertEqual([row["currency"] for row in mixed["entries"]], ["Dough"])
         self.assertEqual(mixed["other_prices"]["cheapest_by_currency"], [
+            {"name": "Ray Hat", "price": 100, "currency": "Omni-Voucher", "listings": 1},
             {"name": "Summer Skirt", "price": 200, "currency": "Dough", "listings": 1},
             {"name": "Sleepy Robe", "price": 500, "currency": "Neighbor Outfit Token", "listings": 1}])
         self.assertNotIn("other_prices", await self.ask(kind="clothes", currency="Dough"))

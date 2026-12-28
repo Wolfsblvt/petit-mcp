@@ -71,7 +71,8 @@ enum NeighborLookup {
         // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
         let (playerPlan, nameNote) = await recipes.naming(try await journal.read(scope))
         let (favorites, reserves, checks) = visit.giftComparison(in: playerPlan, keeping: requested)
-        let tasteUnknown = favorites.isEmpty && visit.hints == nil && !visit.profileFacts.contains { fact in
+        let tasteUnknown = favorites.isEmpty && visit.hints == nil
+            && !visit.profileFacts.contains(NeighborGuide.Visit.noGiftTastes) && !visit.profileFacts.contains { fact in
             ["also likes: ", "also dislikes: "].contains { fact.lowercased().hasPrefix($0) }
         }
         var lines = [visit.neighbor.title(in: GameLanguage.selected.rawValue) + " · " + (visit.source?.absoluteString ?? "Sample planet")]

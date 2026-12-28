@@ -589,6 +589,7 @@ final class NativeToolParityTests: XCTestCase {
         let shop = try await tools.perform("browse_shops", argumentsJSON:
             #"{"language":"deu","item":"Lake Curls","currency":"Spuren","budget":400}"#)
         XCTAssertTrue(shop.contains("Seelocken") && shop.contains("400 Spuren each"), shop)
+        XCTAssertTrue(shop.contains("The Giftarium and its Omni-Voucher prices could not be read"), shop)
         for (kind, language, piece) in [("Seating", "eng", "furniture.1"), ("bed", "eng", "furniture.9"),
                                         ("lamps", "eng", "furniture.8"), ("Beleuchtung", "deu", "furniture.8")] {
             let sold = try await tools.perform("browse_shops", argumentsJSON:
@@ -646,7 +647,12 @@ final class NativeToolParityTests: XCTestCase {
         let page = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"loomix-hairstyles","limit":1,"offset":1}"#)
         XCTAssertTrue(page.contains("Cloud Fringe") && !page.contains("Lake Curls"), page)
         let kinds = try await tools.perform("browse_shops", argumentsJSON: #"{"kind":"furniture","limit":1}"#)
-        XCTAssertTrue(kinds.contains("· 50 Dough\n") && kinds.contains("· 700 Footprint\nPass one currency"), kinds)
+        XCTAssertTrue(kinds.contains("· 50 Dough\n") && kinds.contains("· 700 Footprint\n"), kinds)
+        XCTAssertTrue(kinds.contains("· 6 Omni-Voucher\nPass one currency"), kinds)
+        let vouchers = try await tools.perform("browse_shops", argumentsJSON: #"{"currency":"vouchers"}"#)
+        XCTAssertTrue(vouchers.contains("2 matching offers") && vouchers.contains("15 Omni-Voucher each"), vouchers)
+        let gallery = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"Omni-Gallery","budget":5}"#)
+        XCTAssertTrue(gallery.contains("No matching offers within that amount."), gallery)
         let dough = try await tools.perform("browse_shops", argumentsJSON: #"{"kind":"furniture","currency":"Dough"}"#)
         XCTAssertFalse(dough.contains("Cheapest"), dough)
         let mixed = try await tools.perform("browse_shops", argumentsJSON: #"{"budget":500}"#)
