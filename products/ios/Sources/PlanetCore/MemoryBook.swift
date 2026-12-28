@@ -174,6 +174,8 @@ public actor MemoryBook {
     public static let recallDidChange = Notification.Name("PlanetJournal.memoryRecallDidChange")
     /// An open journal can reload after a page or draft changes in its book.
     public static let journalDidChange = Notification.Name("PlanetJournal.memoryJournalDidChange")
+    /// Posted after committed page changes, without firing for draft-only writes.
+    public static let savedPagesDidChange = Notification.Name("PlanetJournal.savedPagesDidChange")
     public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged, placeNameInUse, pictureLimit }
     private let directory: URL
     enum OriginalFileCheckpoint { case installed, referencesRetired }
@@ -354,6 +356,11 @@ public actor MemoryBook {
     /// The local player can always read their own private pages.
     public func pages(in scope: PlayGoalScope) throws -> [MemoryPage] {
         try open().read(scope)
+    }
+
+    /// Find saved books for a derived index without decoding their pages or enumerating picture rows in Swift.
+    public func savedPageScopes() throws -> [PlayGoalScope] {
+        try open().savedPageScopes()
     }
 
     /// Read one current page by ID. Assistant callers must respect the current recall choice.
@@ -844,6 +851,21 @@ public actor MemoryBook {
             try context.performAndWait { try readIndex(scope, item) }
         }
 
+        func savedPageScopes() throws -> [PlayGoalScope] {
+            try context.performAndWait {
+                let request = NSFetchRequest<NSDictionary>(entityName: "MemoryRecord")
+                request.resultType = .dictionaryResultType
+                request.propertiesToFetch = ["book"]
+                request.predicate = NSPredicate(format: "item == %@", "pages")
+                return try context.fetch(request).map { record in
+                    guard let key = record["book"] as? String, let data = Data(base64Encoded: key) else {
+                        throw Problem.damaged
+                    }
+                    return try JSONDecoder().decode(PlayGoalScope.self, from: data)
+                }
+            }
+        }
+
         func page(_ id: UUID, in scope: PlayGoalScope) throws -> MemoryPage? {
             try context.performAndWait {
                 _ = try readIndex(scope, "pages")
@@ -984,6 +1006,7 @@ public actor MemoryBook {
                 if let pages { openBook = OpenBook(scope, pages: pages) }
                 return retired
             }
+            if pages != nil { NotificationCenter.default.post(name: MemoryBook.savedPagesDidChange, object: scope) }
             if let retired {
                 try afterOriginalChange?(.referencesRetired)
                 recoverOriginalFiles(item: retired)
@@ -1006,6 +1029,8 @@ public actor MemoryBook {
                 }
                 return [replaced, removed].compactMap { $0 }
             }
+            NotificationCenter.default.post(name: MemoryBook.savedPagesDidChange, object: source)
+            NotificationCenter.default.post(name: MemoryBook.savedPagesDidChange, object: destination)
             if !retired.isEmpty { try afterOriginalChange?(.referencesRetired) }
             for item in retired { recoverOriginalFiles(item: item) }
             NotificationCenter.default.post(name: MemoryBook.journalDidChange, object: source)

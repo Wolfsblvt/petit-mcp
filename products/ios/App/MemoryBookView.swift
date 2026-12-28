@@ -161,6 +161,8 @@ struct DatedPages: View {
     @State private var resuming: MemoryPage?
     @State private var discarding: MemoryPage?
     @State private var showingSettings = false
+    @AppStorage(JournalSearch.preferenceKey) private var searchEnabled = true
+    @ObservedObject private var journalSearch = JournalSearch.shared
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
@@ -303,13 +305,9 @@ struct DatedPages: View {
                                     placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic))
         .toolbar {
             if showRoomChrome {
-                #if canImport(FoundationModels) && compiler(>=6.4)
-                if #available(iOS 27, *) {
-                    Button { showingSettings = true } label: {
-                        Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                    }
+                Button { showingSettings = true } label: {
+                    Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
                 }
-                #endif
                 if let openScreenshotReview {
                     Button { openScreenshotReview(scope, name, place) } label: {
                         Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
@@ -321,24 +319,34 @@ struct DatedPages: View {
                 }
             }
         }
-        #if canImport(FoundationModels) && compiler(>=6.4)
         .sheet(isPresented: $showingSettings) {
-            if #available(iOS 27, *) {
-                NavigationStack {
-                    Form {
+            NavigationStack {
+                Form {
+                    #if canImport(FoundationModels) && compiler(>=6.4)
+                    if #available(iOS 27, *) {
                         Section(name) { WriteAlongSwitch(scope: scope, writing: $writing) }
                     }
-                    .navigationTitle("Journal settings")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showingSettings = false }
+                    #endif
+                    Section {
+                        Toggle("Show journal in iPhone Search", isOn: Binding(get: { searchEnabled }, set: {
+                            journalSearch.setEnabled($0)
+                        }))
+                        if !searchEnabled && journalSearch.removalPending {
+                            Text("Removing journal results from iPhone Search…").font(.footnote)
                         }
+                    } footer: {
+                        Text("Find saved pages and places from the Home Screen, on this device. Pages marked Just for you and unfinished drafts stay out. This switch applies to all journals.")
+                    }
+                }
+                .navigationTitle("Journal settings")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingSettings = false }
                     }
                 }
             }
         }
-        #endif
         .alert("Rename this place", isPresented: $renamingPlace) {
             TextField("Place name", text: $newPlaceName)
             Button("Rename") {
@@ -814,6 +822,48 @@ private struct WidgetLandmarkChoice: Codable {
         #endif
         return key
     }()
+}
+
+/// Open the current local page or place, even if the cached result predates a journal move.
+struct JournalSearchDestination: View {
+    let route: JournalSearchRoute
+    @AppStorage(JournalSearch.preferenceKey) private var enabled = true
+    @State private var page: MemoryBook.LinkedPage?
+    @State private var place: String?
+    @State private var loaded = false
+
+    var body: some View {
+        Group {
+            if enabled, let page {
+                ReviewMemoryPage(scope: page.scope, page: page.page)
+            } else if enabled, let place {
+                DatedPages(scope: route.scope, name: "My journal", startingAt: place)
+                    .navigationTitle(place)
+            } else if !enabled || loaded {
+                Text("This journal result is no longer available.").padding()
+                    .navigationTitle("My journal")
+            } else {
+                ProgressView("Opening journal…")
+            }
+        }
+        .task(id: route) {
+            page = nil
+            place = nil
+            loaded = false
+            guard enabled, UIApplication.shared.isProtectedDataAvailable else { loaded = true; return }
+            switch route.target {
+            case .page(let id):
+                let found = try? await MemoryBook.device.linkedPage(id, from: route.scope)
+                guard !Task.isCancelled, enabled, UIApplication.shared.isProtectedDataAvailable else { return }
+                page = found
+            case .place(let name):
+                let current = try? await MemoryBook.device.pages(in: route.scope)
+                guard !Task.isCancelled, enabled, UIApplication.shared.isProtectedDataAvailable else { return }
+                place = current?.first { $0.allowsRecall && $0.place == name }?.place
+            }
+            loaded = true
+        }
+    }
 }
 
 struct WidgetLandmarkDestination: View {

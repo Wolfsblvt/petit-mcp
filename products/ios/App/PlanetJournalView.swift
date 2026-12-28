@@ -1,6 +1,7 @@
-import Combine
-import SwiftUI
 import AppIntents
+import Combine
+import CoreSpotlight
+import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import PlanetCore
@@ -256,6 +257,8 @@ struct PlanetJournalView: View {
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
                 case .widgetPlan:
                     HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
+                case .journalSearch(let route):
+                    JournalSearchDestination(route: route)
                 case .shortcut(let route):
                     if route.page == .market {
                         HomeShopView(screenshots: marketScreenshots)
@@ -403,6 +406,28 @@ struct PlanetJournalView: View {
     #if targetEnvironment(simulator)
     @MainActor private func applySimulatorLaunchRequests() async throws {
         let environment = ProcessInfo.processInfo.environment
+        if let action = environment["JOURNAL_TEST_PHONE_SEARCH"],
+           let journey = environment["JOURNAL_TEST_CHAT_PAGE"].flatMap(UUID.init(uuidString:)) {
+            let book = MemoryBook.device
+            let scope = PlayGoalScope(journalID: journey, role: .init(uid: "42", server: "fixture"))
+            let page = try await book.save(id: journey, in: scope, title: "Bakery corner",
+                                           playerText: "A new shelf beside the window.", place: "Lantern Cove")
+            switch action {
+            case "move":
+                try await book.move(page, from: scope, to: .personal)
+            case "hide":
+                _ = try await book.revise(page, in: scope, correction: "", allowsRecall: false)
+            case "delete":
+                try await book.forget(page, in: scope)
+            default:
+                break
+            }
+            let target: JournalSearchRoute.Target = action == "place" ? .place("Lantern Cove") : .page(page.id)
+            let route = JournalSearchRoute(scope: scope, target: target)
+            let activity = NSUserActivity(activityType: CSSearchableItemActionType)
+            activity.userInfo = [CSSearchableItemActivityIdentifier: try route.identifier()]
+            JournalSearch.shared.open(activity)
+        }
         if environment["JOURNAL_TEST_RETIRE_CARD_CHECK"] == "1" {
             do {
                 let passed = try await PlanetCardBrowser.qualifyRetiredCardCheck(in: cardJournal)

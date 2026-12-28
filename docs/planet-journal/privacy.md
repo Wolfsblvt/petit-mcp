@@ -12,6 +12,8 @@ The temporary Share inbox is excluded from device backups. The saved journal, or
 
 **Just for you** excludes a page from assistant recall. Earlier builds label the same choice **Keep just for me**. The page still lives in the journal. Only you can include it in a book from **Make a keepsake**. Sprout’s book review leaves it out. The phone makes the file locally. Your choice in the system share sheet determines who receives the copy, including original picture metadata. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
 
+With **Show journal in iPhone Search** on, swipe down on the Home Screen and search for words from a saved page, its title or its place. The app supplies page previews and named places to Apple's on-device search index, with protection while the phone is locked. Pages marked **Just for you**, drafts and cards you haven't saved stay out. Turn the switch off in **My journal → Journal settings** to remove results from every journal. Your saved pages stay in the app.
+
 ## When the app connects
 
 | When you use | Who receives the request and why |

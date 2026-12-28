@@ -6,6 +6,28 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testSavedPageScopesSurviveReopenAndExcludeDraftOnlyBooks() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let draftScope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let otherScope = PlayGoalScope(journalID: UUID(), role: .init(uid: "43", server: "fixture"))
+        _ = try await book.keepDraft(id: UUID(), replacing: nil, in: draftScope, playerText: "Unsaved words")
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "Bakery corner")
+        _ = try await book.save(id: UUID(), in: otherScope, playerText: "Lantern Cove")
+
+        let reopened = MemoryBook(directory: directory)
+        let scopes = try await reopened.savedPageScopes()
+        XCTAssertEqual(Set(scopes), [.personal, otherScope])
+        try await reopened.move(page, from: .personal, to: otherScope)
+        let found = try await reopened.linkedPage(page.id, from: .personal)
+        XCTAssertEqual(found?.scope, otherScope)
+
+        _ = try await reopened.revise(page, in: otherScope, correction: "", allowsRecall: false)
+        let stale = try await reopened.linkedPage(page.id, from: .personal)
+        XCTAssertNil(stale)
+    }
+
     func testPairedPostcardStripsImageMetadataAndReopensBothSides() async throws {
         let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
         let image = try MemoryBook.preview(png, pixels: 1200)

@@ -1,5 +1,6 @@
 import AppIntents
 import BackgroundTasks
+import CoreSpotlight
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -18,6 +19,7 @@ extension EnvironmentValues {
 
 @main
 struct PlanetCompanionApp: App {
+    @Environment(\.scenePhase) private var phase
     @AppStorage(GameLanguage.preferenceKey) private var language = GameLanguage.selected
     @State private var names = GameNames(language: GameLanguage.selected)
 
@@ -70,6 +72,18 @@ struct PlanetCompanionApp: App {
                 }
                 .onOpenURL { url in
                     JournalRequest.shared.openWidgetLink(url)
+                }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    JournalSearch.shared.open(activity)
+                }
+                .task(id: phase) {
+                    if phase == .active { JournalSearch.shared.resume() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                    JournalSearch.shared.resume()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
+                    if let scope = change.object as? PlayGoalScope { JournalSearch.shared.changed(scope) }
                 }
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
@@ -301,6 +315,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         case widgetLandmark
         case widgetPlan
         case shortcut(PlanetShortcutRoute)
+        case journalSearch(JournalSearchRoute)
     }
 
     static let shared = JournalRequest()

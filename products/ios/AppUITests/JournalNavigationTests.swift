@@ -2675,6 +2675,59 @@ final class JournalNavigationTests: XCTestCase {
         return settings
     }
 
+    func testPhoneSearchActivityOpensMovedPageAndNamedPlaceOnColdLaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-includeJournalInPhoneSearch", "YES"]
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_PHONE_SEARCH"] = "move"
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Bakery corner"].exists)
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_PHONE_SEARCH"] = "place"
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Lantern Cove"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Bakery corner"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testPhoneSearchActivityRejectsHiddenDeletedAndDisabledPages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        for action in ["hide", "delete", "off"] {
+            app.launchArguments = ["-includeJournalInPhoneSearch", action == "off" ? "NO" : "YES"]
+            app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
+            app.launchEnvironment["JOURNAL_TEST_PHONE_SEARCH"] = action
+            app.launch()
+            XCTAssertTrue(app.staticTexts["This journal result is no longer available."]
+                .waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(app.navigationBars["Journal page"].exists)
+            app.terminate()
+        }
+    }
+
+    func testJournalSettingsKeepsThePhoneSearchChoiceAcrossRelaunch() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        _ = openJournalSettings(in: app)
+        let control = app.switches["Show journal in iPhone Search"].firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription)
+        let original = control.value as? String
+        let changed = original == "1" ? "0" : "1"
+        changeSwitch(control, to: changed)
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        _ = openJournalSettings(in: app)
+        XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(control.value as? String, changed)
+        if let original { changeSwitch(control, to: original) }
+    }
+
     func testFindScreenshotByVisibleTextAndOpenOriginal() {
         let app = screenshotJournalApp()
         app.launch()
