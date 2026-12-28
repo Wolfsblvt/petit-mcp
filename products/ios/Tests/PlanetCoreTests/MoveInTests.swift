@@ -78,7 +78,7 @@ final class MoveInTests: XCTestCase {
         XCTAssertTrue(vale.contains("Meet at the dock."), vale)
         let answer = try await tools.perform("plan_neighbor_invitation",
             argumentsJSON: #"{"language":"deu","perk":"concert","galaxy":"Hexia","progress":[{"neighbor":"Vale","bond_level":2}]}"#)
-        for word in ["Tal · Matches", "Bond 4 · Concert", "First song", "2 × Wood", "120 Dough", "Fishing", "1 more Bond level"] {
+        for word in ["Tal · Matches", "Bond 4 · Concert", "First song", "2 × Wood", "120 Moneten", "Fishing", "1 more Bond level"] {
             XCTAssertTrue(answer.contains(word), answer)
         }
         await session.close()
