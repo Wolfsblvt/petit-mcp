@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -30,6 +30,7 @@ from petit_mcp.visits import DayGift, GiftReports, Visit
 from test_before_reset import public_reference as reset_reference
 from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
+from test_personal_answers import BERRY, GRAIN, ROLE as PERSONAL_ROLE, call as private_call, public as personal_catalogue
 from test_share import FixtureVault
 from test_neighbors import CookedGiftBudgetCatalogue, CookingCatalogue
 
@@ -185,6 +186,52 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(restarted["page_restarted"])
         self.assertEqual(restarted["cooking_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
         self.assertTrue(restarted["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_dish_answers_match_the_private_server_for_named_stacks_and_saved_levels(self):
+        await CommunityJournal(self.settings).prepare()
+        stamp = datetime.now(UTC).isoformat()
+        seed = [("record_bag_counts", {**PERSONAL_ROLE, "counts": {BERRY: 3, GRAIN: 2}}),
+                ("record_recipe_book", {"entries": [{**PERSONAL_ROLE, "recipe_id": "recipe.1", "name": "Sample Tart",
+                                                     "mark": "learned", "observed_at": stamp}]}),
+                ("record_cooking_report", {"report": {**PERSONAL_ROLE, "report_id": "evening", "source": "screenshot",
+                                                      "observed_at": stamp, "chef_level": 4}})]
+        asks = [("find_dishes_from_my_bag", PERSONAL_ROLE), ("resolve_quest_dish", {**PERSONAL_ROLE, "dish_clue": "Sample Tart"}),
+                ("resolve_quest_dish", {**PERSONAL_ROLE, "dish_clue": "Sample Tart", "chef_level": 5})]
+
+        def essentials(menu, quest, stated):
+            tart = next(row for row in menu["dishes"] if row["recipe_id"] == "recipe.1")
+            return {"menu_level": menu["chef_level_evidence"], "tart": (tart["stock_status"], tart["chef_level_check"],
+                                                                        sorted(row.get("name") for row in tart["counts_used"])),
+                    "quest_level": quest["chef_level_evidence"], "quest_check": quest["matches"][0]["recipe"]["chef_level_check"],
+                    "stated": (stated["chef_level_evidence"], stated["matches"][0]["recipe"]["chef_level_check"])}
+
+        fetch, _ = personal_catalogue()
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fetch):
+            for name, args in seed:
+                await private_call(name, args)
+            private = essentials(*[await private_call(name, args) for name, args in asks])
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
+            async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+
+                    async def call(name, args):
+                        result = await session.call_tool(name, args)
+                        self.assertFalse(result.isError, result.content)
+                        return result.structuredContent
+
+                    for name, args in seed:
+                        await call(name, args)
+                    with patch("petit_mcp.catalogue.fetch", side_effect=fetch):
+                        hosted = essentials(*[await call(name, args) for name, args in asks])
+
+        self.assertEqual(hosted, private)
+        self.assertEqual(hosted["menu_level"]["report_id"], "evening")
+        self.assertIn("Sample Berry", hosted["tart"][2])
+        self.assertEqual(hosted["stated"][0], {"level": 5, "source": "player_supplied"})
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
         routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
@@ -1933,7 +1980,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         ]}]}
 
         def public_data(path, **_):
-            data = {"/neighbor": [resident], "/datasets/bond-levels": bond_table}[path]
+            data = {"/neighbor": [resident], "/datasets/bond-levels": bond_table, "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}]}[path]
             return {"status": "ok", "source": "fixture", "data": data}
 
         async def answer(session, name, args=None):
@@ -3000,7 +3047,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(missing["gathering"]["without_location"][0]["unfilled"], 3)
                     self.assertNotIn("gathering", await answer(bob, "plan_recipe_from_journal", check))
                     public.assert_not_awaited()
-                with patch("petit_mcp.recipes.plan", return_value=recipe):
+                with patch("petit_mcp.recipes.plan", return_value=recipe), \
+                        patch("petit_mcp.bag_names.labelled", AsyncMock(side_effect=lambda records, language: (records, None))):
                     basket = {**role, "crafts_by_recipe": {"fixture-table": 1, "fixture-chair": 1}}
                     a, b = await asyncio.gather(*(answer(t, "plan_crafting_session", basket) for t in (reader, bob)))
                 for plan, expected_missing in ((a, 8), (b, 2)):

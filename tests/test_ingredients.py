@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from petit_mcp import bag_names, recipes, server
 from petit_mcp.ingredients import compare_stock
@@ -16,6 +16,12 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # These plans patch recipe cards directly. Keep stack naming offline as well.
+        tables = patch("petit_mcp.bag_names.labelled", AsyncMock(side_effect=lambda records, language: (records, None)))
+        tables.start()
+        self.addCleanup(tables.stop)
+
     async def test_recipe_uses_temporary_counts_without_replacing_dated_stacks(self):
         role = {"uid": "42", "server": "garden"}
         recipe = {"status": "ok", "recipe_id": "recipe.9",

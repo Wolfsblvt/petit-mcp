@@ -2,9 +2,9 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import AsyncMock, call, patch
 
-from petit_mcp import neighbors, recipes, server
+from petit_mcp import bag_names, neighbors, recipes, server
 from petit_mcp.journal import Journal
 from petit_mcp.visits import DayGift, Visit
 
@@ -49,6 +49,8 @@ class CookingCatalogue:
         elif path.startswith("/recipe/dish-"):
             data = self.dishes[int(path.removeprefix("/recipe/dish-")) - 1]
         elif path in ("/furniture", "/clothing", "/forage", "/item", "/crop", "/critter"):
+            data = []
+        elif path == "/search-index":
             data = []
         else:
             raise AssertionError(path)
@@ -96,6 +98,8 @@ class CookedGiftBudgetCatalogue:
             dish = self.soup if path.endswith("garden-soup") else {"id": "recipe.3", "name": "Bread", "kind": "recipe"}
             data = {**dish, "dish": {"cookware": "Oven", "slots": [{"label": "Wheat", "qty": 2,
                 "options": [{"fits": [self.stalk]}]}]}}
+        elif path == "/search-index":
+            data = []
         else:
             raise AssertionError(path)
         return {"status": "ok", "source": "fixture", "observed_at": self.stamp, "data": data}
@@ -330,6 +334,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             ]}}}
 
         def table(path, **params):
+            if path == "/search-index":
+                return {"status": "ok", "data": []}
             self.assertEqual(path, "/datasets/cooking")
             return {"status": "ok", "data": {"sections": [
                 {"id": "dishes", "rows": rows},
@@ -534,7 +540,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(journal["suggestion"])
             self.assertEqual(journal["check_bag_for"], [{"id": "sample.tea", "reaction": "loved"}])
             itinerary = {"suggestions": [{"name": "Heyu"}]}
-            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [entry]}):
+            with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {"status": "ok", "data": [entry]}):
                 round_plan = await neighbors.pack_round(itinerary, [{"item_id": "sample.white", "quantity": 3}], "eng", {})
             self.assertEqual(round_plan["suggestions"][0]["category_hints"], visit["category_hints"])
             self.assertEqual(round_plan["packing_list"], [])
@@ -635,7 +641,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                                          "memo": {"eng": "The Orchard Bell"}}]}]}
         async def public_data(path, **_):
             return {"status": "ok", "source": "fixture", "observed_at": observed_at,
-                    "data": {"/neighbor": [resident], "/datasets/bond-levels": memos}[path]}
+                    "data": {"/neighbor": [resident], "/datasets/bond-levels": memos,
+                             "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}]}[path]}
 
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
@@ -1104,7 +1111,9 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(stops["Private alias"]["gift_status"], "unmatched_name")
             self.assertEqual(result["already_visited_since"][0]["name"], "Cove")
             self.assertEqual({row["id"]: row["pack_quantity"] for row in result["packing_list"]}, {"forage.1": 1, "forage.2": 1})
-            fetch.assert_awaited_once_with("/neighbor", langs="eng")
+            # Only whole public tables are read; nothing names this player's stacks or roster.
+            self.assertCountEqual(fetch.await_args_list,
+                                  [call("/neighbor", langs="eng"), call("/search-index", lang="eng")])
             self.assertNotIn("Private alias", str(names.await_args))
             self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts("42", "one")], [1, 1, 9])
             server.journal().remember({"role": {"uid": "42", "server": "one"}, "source": "HoYoLAB Planet Card",
@@ -1269,7 +1278,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         detail = {"status": "ok", "recipe_id": recipe["id"],
                   "requirements": [{"label": "Root", "quantity": 1, "alternatives": [root]}]}
         with patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"}, entries, list(refs.values()))), \
-                patch.object(neighbors, "gift_names", return_value=refs), patch.object(recipes, "plan", return_value=detail):
+                patch.object(neighbors, "gift_names", return_value=refs), patch.object(recipes, "plan", return_value=detail), \
+                patch.object(bag_names, "labelled", AsyncMock(side_effect=lambda records, language: (records, None))):
             result = await neighbors.pack_round(itinerary, records, "eng", {}, reserves={"forage.1": 1},
                                                 states={"recipe.1": "discovered"})
         aster, brook, cove = result["suggestions"]
@@ -1312,7 +1322,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"}, entries, list(refs.values()))), \
                 patch.object(neighbors, "gift_names", return_value=refs), \
-                patch.object(recipes, "plan", side_effect=cooking_card):
+                patch.object(recipes, "plan", side_effect=cooking_card), \
+                patch.object(bag_names, "labelled", AsyncMock(side_effect=lambda records, language: (records, None))):
             preview = await neighbors.pack_round({"suggestions": [{"name": "Baker"}]}, records, "eng", {}, states=states)
             itinerary = {"suggestions": [{"name": name} for name in ("Baker", "Cook", "Dyer")]}
             round_plan = await neighbors.pack_round(itinerary, records, "eng", {}, states=states)
@@ -1345,7 +1356,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 patch.object(neighbors, "neighbor_index", return_value=({"status": "ok"},
                              {"vale": [(entry, neighbors.preferences_for(entry))]}, [root])), \
                 patch.object(neighbors, "gift_names", return_value={"forage.1": root}), \
-                patch.object(recipes, "plan", return_value=detail):
+                patch.object(recipes, "plan", return_value=detail), \
+                patch.object(bag_names, "labelled", AsyncMock(side_effect=lambda records, language: (records, None))):
             server.record_ingredient_count("42", "one", "forage.1", 2, at)
             server.record_ingredient_count("42", "two", "forage.1", 9, at)
             server.save_goal("order", "Quest soup", crafts={"fixture-soup": 1})

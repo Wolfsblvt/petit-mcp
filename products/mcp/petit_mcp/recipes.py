@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from . import catalogue, giftarium, ingredient_groups, recipe_book, reference_tables
+from . import bag_names, catalogue, giftarium, ingredient_groups, recipe_book, reference_tables
 from .catalogue import localized
 from .collection import Name
 from .farming import named, rows
@@ -591,20 +591,42 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
                         "Pass the matching goal_ids to plan_crafting_session to check all their saved batches together."}
 
 
+def chef_level_check(required: int | None, evidence: dict | None) -> dict | None:
+    """Compare a dish's listed Chef Level with the player's dated or stated level."""
+    level = (evidence or {}).get("level")
+    if required is None or level is None:
+        return None
+    if level >= required:
+        return {"status": "reached", "required": required}
+    return {"status": "above_current_level", "required": required, "levels_to_go": required - level}
+
+
 async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str, server: str, chef_level: int | None,
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
                     *, category: DishCategory | None = None, reports: GiftReports | None = None,
-                    learned_only: bool = False, meal_effect: Name | None = None) -> dict:
-    """Keep the menu’s planet and applied filters with the result, including an empty bag."""
+                    learned_only: bool = False, meal_effect: Name | None = None,
+                    chef_evidence: dict | None = None) -> dict:
+    """Keep the menu’s planet and applied filters with the result, including an empty bag.
+
+    A stated level filters the menu. A saved level marks each dish instead, because the player may have
+    levelled since that report and may be asking about higher dishes on purpose."""
     if records is None:
         page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
                                  category=category, meal_effect=meal_effect)
     else:
         records, future_counts = bag_counts_at(records, datetime.now(UTC))
+        records, names = await bag_names.labelled(records, language)
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, reports=reports, learned_only=learned_only, meal_effect=meal_effect)
         if future_counts:
             page["future_counts"] = future_counts
+        if names:
+            page["bag_names"] = names
+    if chef_evidence is not None:
+        page["chef_level_evidence"] = chef_evidence
+        for dish in page.get("dishes", []):
+            if check := chef_level_check(dish.get("chef_level"), chef_evidence):
+                dish["chef_level_check"] = check
     if future_marks := recipe_book.future_recipe_marks(states):
         page["future_recipe_marks"] = future_marks
     return {**page, "role": {"uid": uid, "server": server},
@@ -764,6 +786,7 @@ async def plan_session(crafts_by_recipe: CraftingList | None, language: str, uid
             crafts_by_recipe.update(extras)
         if len(crafts_by_recipe) > MAX_RECIPES:
             raise ValueError(f"Choose up to {MAX_RECIPES} different recipes across the goals and extra crafts for one bag check.")
+    records, _ = await bag_names.labelled(records, language)
     dishes = []
     requirements = []
     listed = ingredient_groups.holding({row["item_id"] for row in records} | set(set_aside or ()))
@@ -772,7 +795,8 @@ async def plan_session(crafts_by_recipe: CraftingList | None, language: str, uid
         if dish["status"] != "ok":
             return {**dish, "failed_recipe": slug, "source": catalogue.SOURCE,
                     "coverage": "A recipe lookup failed. Retry the crafting list once this recipe is available."}
-        dishes.append({**dish, "slug": slug, "crafts": crafts})
+        dish = {**dish, "slug": slug, "crafts": crafts}
+        dishes.append(dish)
         requirements.extend(dish["requirements"])
 
     comparison = plan_from_records({"requirements": requirements}, uid, server, records,
