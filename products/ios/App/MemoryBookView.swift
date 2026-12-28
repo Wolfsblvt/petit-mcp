@@ -97,7 +97,8 @@ struct MemoryBookView: View {
     }
 
     private func load() async {
-        scope = nil
+        // Coming back to the same book keeps it open, with any sheet above it.
+        if loaded != selected { scope = nil }
         failure = false
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-JournalPictureSearch"),
@@ -146,6 +147,7 @@ struct DatedPages: View {
     private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
     private let showRoomChrome: Bool
     @Environment(\.horizontalSizeClass) private var journalWidth
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -161,6 +163,7 @@ struct DatedPages: View {
     @State private var resuming: MemoryPage?
     @State private var discarding: MemoryPage?
     @State private var showingSettings = false
+    @State private var addingScreenshots = false
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
@@ -315,10 +318,17 @@ struct DatedPages: View {
                             .labelStyle(.iconOnly)
                     }
                 } else {
-                    ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
-                        .accessibilityLabel("Add screenshots to this journal")
+                    Button { addingScreenshots = true } label: {
+                        Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
+                            .labelStyle(.iconOnly)
+                    }
                 }
             }
+        }
+        // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
+        .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
+            ScreenshotInbox(scope: scope, name: name, place: place) { addingScreenshots = false }
+                .preferredColorScheme(colorScheme)
         }
         #if canImport(FoundationModels) && compiler(>=6.4)
         .sheet(isPresented: $showingSettings) {
