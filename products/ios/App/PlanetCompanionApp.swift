@@ -17,6 +17,50 @@ extension EnvironmentValues {
     }
 }
 
+extension View {
+    /// Keep a single reading measure without changing the phone's layout or view identity.
+    @MainActor @ViewBuilder func tabletReadingWidth(_ width: CGFloat = 680) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            frame(maxWidth: width).frame(maxWidth: .infinity)
+        } else {
+            self
+        }
+    }
+}
+
+/// Keep both scroll containers mounted while the window changes width.
+struct TabletDetailColumns<Index: View, Detail: View>: View {
+    @ScaledMetric(relativeTo: .body) private var minimumIndexWidth: CGFloat = 244
+    @ScaledMetric(relativeTo: .body) private var minimumDetailWidth: CGFloat = 390
+    let hasSelection: Bool
+    @ViewBuilder let index: () -> Index
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let showsBoth = width >= minimumIndexWidth + minimumDetailWidth + 1
+            let showsIndex = showsBoth || !hasSelection
+            let indexWidth = showsBoth ? max(minimumIndexWidth, min(360, width * 0.34)) : width
+            ZStack(alignment: .leading) {
+                index()
+                    .frame(width: indexWidth)
+                    .opacity(showsIndex ? 1 : 0)
+                    .disabled(!showsIndex)
+                    .accessibilityHidden(!showsIndex)
+                if showsBoth {
+                    Divider().padding(.leading, indexWidth).accessibilityHidden(true)
+                }
+                if hasSelection || showsBoth {
+                    detail()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.leading, showsBoth ? indexWidth + 1 : 0)
+                }
+            }
+        }
+    }
+}
+
 @main
 struct PlanetCompanionApp: App {
     @UIApplicationDelegateAdaptor(JournalAppDelegate.self) private var appDelegate

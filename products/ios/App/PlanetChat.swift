@@ -161,6 +161,7 @@ struct PlanetChat: View {
     var body: some View {
         providerView
         .id(selectedEntry)
+        .tabletReadingWidth()
         .sheet(isPresented: $showingReminderChat) {
             NavigationStack {
                 AskSproutRemindersView()

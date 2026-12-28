@@ -23,6 +23,8 @@ struct PlanetJournalView: View {
     @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
     @State private var showingPlanetOverview = false
+    @State private var planetOverviewInBook: Bool?
+    @State private var canShowPlanetOverviewInBook = false
     @State private var overviewPage: PlanetOverviewPage = .readings
     @State private var managingData = false
     @State private var showingReadingSettings = false
@@ -171,7 +173,8 @@ struct PlanetJournalView: View {
         let marketScreenshots = ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
         NavigationStack {
             GeometryReader { geometry in
-                let showsBook = geometry.size.width >= 600
+                // iPad keeps one room stack in a small window as well as at full size.
+                let showsBook = UIDevice.current.userInterfaceIdiom == .pad || geometry.size.width >= 600
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
                 let todayRoot = showsBook
                     ? bookRoom == .today && !showingCard && !showingPlanetOverview
@@ -206,7 +209,9 @@ struct PlanetJournalView: View {
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
                     planetCard(inBook: false)
                 }
-                .sheet(isPresented: Binding(get: { showingPlanetOverview && !cardInBook }, set: { showingPlanetOverview = $0 })) {
+                .sheet(isPresented: Binding(get: {
+                    showingPlanetOverview && !(planetOverviewInBook ?? cardInBook)
+                }, set: { showingPlanetOverview = $0 })) {
                     planetOverview(planets: planets, initial: initial, inBook: false)
                 }
                 .onChange(of: showsBook) { showsBook in
@@ -229,6 +234,9 @@ struct PlanetJournalView: View {
                         wideBookWindow = $0
                     }
                     .ignoresSafeArea(.keyboard, edges: .bottom)
+            }
+            .onGeometryChange(for: Bool.self, of: { $0.size.width >= 700 }) {
+                if UIDevice.current.userInterfaceIdiom == .pad { canShowPlanetOverviewInBook = $0 }
             }
             .navigationTitle(phoneRoom?.navigationTitle ?? "Your planet")
             .navigationBarTitleDisplayMode(.inline)
@@ -603,6 +611,10 @@ struct PlanetJournalView: View {
     private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
                             initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
         let wide = wideBookWindow ?? Self.prefersWideBook(size)
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let isReadingRoom = isPad && (bookRoom == .journal || bookRoom == .almanac)
+        let compactCover = isReadingRoom && size.width < 600
+        let coverWidth = isReadingRoom ? min(size.width * 0.30, 340) : min(size.width * 0.43, 520)
         let stackHeight = size.height * 0.44
         let portraitCover = !wide && cardInBook
         // The unfolded Duo has a wide but short book. Leave room below the globe
@@ -620,13 +632,17 @@ struct PlanetJournalView: View {
                                landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
                         .frame(maxWidth: .infinity)
                 }
+                .frame(height: compactCover ? 0 : nil)
+                .clipped()
+                .disabled(compactCover)
+                .accessibilityHidden(compactCover)
                 if !showingCard && !showingPlanetOverview {
                     orbitSharedScreenshots { bookScreenshotReview = .inbox }
                 }
                 orbitSproutButton(enabled: !loading && !importing)
                     .environment(\.colorScheme, .dark)
             }
-            .frame(width: wide ? min(size.width * 0.43, 520) : nil, height: wide ? nil : stackHeight)
+            .frame(width: wide ? coverWidth : nil, height: wide || compactCover ? nil : stackHeight)
             tabletBookPages(cardInBook: cardInBook, planets: planets, initial: initial,
                             marketScreenshots: marketScreenshots)
         }
@@ -647,7 +663,7 @@ struct PlanetJournalView: View {
             bookNavigation
             if cardInBook && showingCard {
                 planetCard(inBook: true)
-            } else if cardInBook && showingPlanetOverview {
+            } else if showingPlanetOverview && (planetOverviewInBook ?? cardInBook) {
                 planetOverview(planets: planets, initial: initial, inBook: true)
             } else {
                 NavigationStack {
@@ -1111,6 +1127,9 @@ struct PlanetJournalView: View {
     private func openPlanetOverview() {
         showingCard = false
         overviewPage = .readings
+        // Moving between the book and its modal copy would reset the open destination.
+        planetOverviewInBook = UIDevice.current.userInterfaceIdiom == .pad
+            ? canShowPlanetOverviewInBook && !dynamicTypeSize.isAccessibilitySize : nil
         showingPlanetOverview = true
     }
 
@@ -1244,7 +1263,9 @@ struct PlanetJournalView: View {
         Group {
             if inBook {
                 GeometryReader { book in
-                    HStack(spacing: 0) {
+                    let stacksOverview = UIDevice.current.userInterfaceIdiom == .pad && book.size.width < 540
+                    let layout = stacksOverview ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                    layout {
                         VStack(spacing: 0) {
                             HStack(spacing: 10) {
                                 Button {
@@ -1264,8 +1285,11 @@ struct PlanetJournalView: View {
                                 .listStyle(.plain)
                                 .scrollContentBackground(.hidden)
                         }
-                        .frame(width: min(book.size.width * 0.46, 335))
-                        Rectangle().fill(.white.opacity(0.15)).frame(width: 1)
+                        .frame(width: stacksOverview ? nil : min(book.size.width * 0.46, 335),
+                               height: stacksOverview ? book.size.height * 0.37 : nil)
+                        Rectangle().fill(.white.opacity(0.15))
+                            .frame(width: stacksOverview ? nil : 1, height: stacksOverview ? 1 : nil)
+                            .accessibilityHidden(true)
                         NavigationStack {
                             overviewDestination(overviewPage, planets: planets)
                                 .scrollContentBackground(.hidden)
@@ -1514,7 +1538,18 @@ struct PlanetJournalView: View {
                     showingPlanetOverview = false
                     selectBookRoom(room)
                 } label: {
-                    Label(room.rawValue, systemImage: room.symbol)
+                    Group {
+                        if UIDevice.current.userInterfaceIdiom == .pad {
+                            ViewThatFits(in: .horizontal) {
+                                Label(room.rawValue, systemImage: room.symbol)
+                                Text(room.rawValue)
+                                Image(systemName: room.symbol)
+                            }
+                            .accessibilityLabel(room.rawValue)
+                        } else {
+                            Label(room.rawValue, systemImage: room.symbol)
+                        }
+                    }
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(bookRoom == room ? OrbitPalette.honeyInk : .primary)

@@ -1,6 +1,7 @@
 import PlanetCore
 import PlanetTools
 import SwiftUI
+import UIKit
 
 func sampleCalendar() throws -> Data {
     guard let file = Bundle.main.url(forResource: "sample-birthdays", withExtension: "json") else {
@@ -35,6 +36,12 @@ struct NeighborGuideView: View {
     @State private var examples: [NeighborGuide.Visit] = []
     @State private var loading = false
     @State private var notice: String?
+    @State private var selection: GiftSelection?
+
+    private struct GiftSelection {
+        let neighbor: NeighborGuide.Neighbor
+        let example: NeighborGuide.Visit?
+    }
 
     init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false,
          initialName: String = "", rosterCard: PlanetReading? = nil, readings: [PlanetReading] = []) {
@@ -47,65 +54,31 @@ struct NeighborGuideView: View {
     }
 
     var body: some View {
-        List {
-            NavigationLink("Who would like this?") {
-                GiftFinderView(journal: journal, scope: scope, sample: sample, readings: readings)
-            }
-            if scope.role != nil, !sample {
-                NavigationLink("Plan gifts for the whole round") {
-                    NeighborGiftRoundView(journal: journal, scope: scope, rosterCard: rosterCard)
-                }
-            }
-            if !sample {
-                NavigationLink("Clothing gifts, outfits and dyeing") { NeighborWardrobeView() }
-            }
-            if !examples.isEmpty {
-                Section {
-                    ForEach(examples, id: \.neighbor.id) { example in
-                        NavigationLink("Try a gift for " + example.neighbor.title) {
-                            NeighborGiftView(neighbor: example.neighbor, journal: journal, scope: scope,
-                                             sample: true, initialVisit: example)
+        Group {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                TabletDetailColumns(hasSelection: selection != nil) {
+                    neighborList
+                } detail: {
+                    if let selection {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button("Back to Neighbors") { self.selection = nil }
+                                .frame(minHeight: 44)
+                                .padding(.horizontal)
+                            giftDetail(selection, inline: true)
+                                .id(selection.neighbor.id)
                         }
-                    }
-                } header: { Text("Sample planet") } footer: {
-                    Text("Practice offline with fictional gifts. Both friends like Wheat from the sample recipes.")
-                }
-            }
-            Section {
-                TextField("Neighbor name", text: $draft).submitLabel(.search).onSubmit(search)
-                Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } footer: {
-                Text("Gift clues for covered names are on this device. Find Neighbor searches Miracle Parade for individual gifts and birthdays.")
-            }
-            if !sample, let hints = NeighborGuide.giftHints(for: draft) { GiftClues(hints: hints) }
-            if loading { ProgressView("Finding Neighbors…") }
-            if let notice { Text(notice).foregroundStyle(.secondary) }
-            if !matches.isEmpty {
-                Section("Matches for “\(query)”") {
-                    ForEach(matches) { neighbor in
-                        NavigationLink(gameNames.name(neighbor.id, fallback: neighbor.title(in: gameNames.code))) {
-                            NeighborGiftView(neighbor: neighbor, journal: journal, scope: scope, sample: sample)
-                        }
+                    } else {
+                        Text("Choose a Neighbor to read their gift guide.")
+                            .foregroundStyle(.secondary)
+                            .padding()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-            }
-            // The guide may not list someone the player has met. Their Bond can still be kept.
-            if !sample, scope.role != nil, !query.isEmpty, !loading, matches.isEmpty {
-                NavigationLink("Bond for \(query)") {
-                    List { NeighborBondSection(name: query, names: [query], journal: journal, scope: scope) }
-                        .navigationTitle(query)
-                }
-            }
-            if !sample {
-                Section {
-                    DisclosureGroup("Who moves in next?") {
-                        MoveInCheck(journal: journal, scope: scope, readings: readings)
-                    }
-                }
+            } else {
+                neighborList
             }
         }
         .navigationTitle("Neighbor gift guide")
-        .scrollDismissesKeyboard(.immediately)
         .task {
             guard sample, examples.isEmpty else { return }
             do { examples = try NeighborGuide.sampleVisits(from: sampleCalendar()) }
@@ -124,6 +97,80 @@ struct NeighborGuideView: View {
             }
             loading = false
         }
+    }
+
+    private var neighborList: some View {
+        List {
+            NavigationLink("Who would like this?") {
+                GiftFinderView(journal: journal, scope: scope, sample: sample, readings: readings)
+            }
+            if scope.role != nil, !sample {
+                NavigationLink("Plan gifts for the whole round") {
+                    NeighborGiftRoundView(journal: journal, scope: scope, rosterCard: rosterCard)
+                }
+            }
+            if !sample {
+                NavigationLink("Clothing gifts, outfits and dyeing") { NeighborWardrobeView() }
+            }
+            if !examples.isEmpty {
+                Section {
+                    ForEach(examples, id: \.neighbor.id) { example in
+                        neighborLink("Try a gift for " + example.neighbor.title, neighbor: example.neighbor, example: example)
+                    }
+                } header: { Text("Sample planet") } footer: {
+                    Text("Practice offline with fictional gifts. Both friends like Wheat from the sample recipes.")
+                }
+            }
+            Section {
+                TextField("Neighbor name", text: $draft).submitLabel(.search).onSubmit(search)
+                Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } footer: {
+                Text("Gift clues for covered names are on this device. Find Neighbor searches Miracle Parade for individual gifts and birthdays.")
+            }
+            if !sample, let hints = NeighborGuide.giftHints(for: draft) { GiftClues(hints: hints) }
+            if loading { ProgressView("Finding Neighbors…") }
+            if let notice { Text(notice).foregroundStyle(.secondary) }
+            if !matches.isEmpty {
+                Section("Matches for “\(query)”") {
+                    ForEach(matches) { neighbor in
+                        neighborLink(gameNames.name(neighbor.id, fallback: neighbor.title(in: gameNames.code)), neighbor: neighbor)
+                    }
+                }
+            }
+            // The guide may not list someone the player has met. Their Bond can still be kept.
+            if !sample, scope.role != nil, !query.isEmpty, !loading, matches.isEmpty {
+                NavigationLink("Bond for \(query)") {
+                    List { NeighborBondSection(name: query, names: [query], journal: journal, scope: scope) }
+                        .navigationTitle(query)
+                }
+            }
+            if !sample {
+                Section {
+                    DisclosureGroup("Who moves in next?") {
+                        MoveInCheck(journal: journal, scope: scope, readings: readings)
+                    }
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .tabletReadingWidth()
+    }
+
+    @ViewBuilder private func neighborLink(_ title: String, neighbor: NeighborGuide.Neighbor, example: NeighborGuide.Visit? = nil) -> some View {
+        let choice = GiftSelection(neighbor: neighbor, example: example)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let selected = selection?.neighbor.id == neighbor.id
+            Button(title) { selection = choice }
+                .listRowBackground(selected ? Color.accentColor.opacity(0.18) : nil)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+        } else {
+            NavigationLink(title) { giftDetail(choice) }
+        }
+    }
+
+    private func giftDetail(_ choice: GiftSelection, inline: Bool = false) -> some View {
+        NeighborGiftView(neighbor: choice.neighbor, journal: journal, scope: scope, sample: sample || choice.example != nil,
+                         initialVisit: choice.example, inline: inline)
     }
 
     private func search() {
@@ -771,6 +818,7 @@ struct NeighborGiftView: View {
     let scope: PlayGoalScope
     let sample: Bool
     var initialVisit: NeighborGuide.Visit?
+    var inline = false
     var journalChanged: () -> Void = {}
     @State private var selectedGift: String?
     @State private var saving = false
@@ -790,7 +838,9 @@ struct NeighborGiftView: View {
     }
 
     var body: some View {
+        let title = gameNames.name(neighbor.id, fallback: neighbor.title)
         List {
+            if inline { Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader) }
             if scope.role != nil, !sample {
                 NeighborBondSection(name: neighbor.title, names: neighbor.bondNames, journal: journal, scope: scope)
             }
@@ -917,7 +967,8 @@ struct NeighborGiftView: View {
                 if !sample, let hints = NeighborGuide.giftHints(for: neighbor.slug) { GiftClues(hints: hints) }
             } else { ProgressView("Reading gift preferences…") }
         }
-        .navigationTitle(gameNames.name(neighbor.id, fallback: neighbor.title))
+        .tabletReadingWidth()
+        .navigationTitle(inline ? "Neighbor gift guide" : title)
         .sheet(isPresented: $reporting) {
             ReportNeighborGiftSheet(name: neighbor.title,
                 initialGift: visit?.gifts.first(where: { $0.id == selectedGift })?.title,
