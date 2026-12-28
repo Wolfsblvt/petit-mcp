@@ -86,13 +86,7 @@ def item_tags(row: dict) -> dict[str, str]:
 def has_preferences(entry: dict) -> bool:
     """Whether the catalogue publishes any gift preference for this Neighbor, listed gifts or traits."""
     parsed = neighbors.preferences_for(entry)
-    return bool(parsed and parsed[0]) or bool(_tag_list(entry, "likedTags") or _tag_list(entry, "dislikedTags"))
-
-
-def _tag_list(entry: dict, field: str) -> list[str]:
-    value = entry.get(field)
-    value = value.get("value") if isinstance(value, dict) else None
-    return [t for t in value if isinstance(t, str)] if isinstance(value, list) else []
+    return bool(parsed and parsed[0]) or any(neighbors.taste_tags(entry).values())
 
 
 def reaction(entry: dict, item_id: str, tags: dict[str, str]) -> dict:
@@ -100,9 +94,10 @@ def reaction(entry: dict, item_id: str, tags: dict[str, str]) -> dict:
     parsed = neighbors.preferences_for(entry)
     listed = parsed[1].get(item_id, set()) if parsed else set()
     why = [{"basis": f"listed_{kind}"} for kind in ("loved", "liked", "disliked") if kind in listed]
-    for field, basis in (("likedTags", "liked_trait"), ("dislikedTags", "disliked_trait")):
+    tastes = neighbors.taste_tags(entry)
+    for direction, basis in (("likes", "liked_trait"), ("avoids", "disliked_trait")):
         why += [{"basis": basis, "trait": tag_label(tag), "tag": tag, "item_is": tags[tag]}
-                for tag in _tag_list(entry, field) if tag in tags]
+                for tag in tastes[direction] if tag in tags]
     positive = any(row["basis"] in ("listed_loved", "listed_liked", "liked_trait") for row in why)
     negative = any(row["basis"] in ("listed_disliked", "disliked_trait") for row in why)
     if positive and negative:

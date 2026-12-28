@@ -44,7 +44,7 @@ enum FarmingLookup {
     }
 
     static let shopping = Tool(name: "plan_seed_shopping", title: "How much Dough for these seeds?",
-        description: "Estimate a seed list at Miracle Parade reference prices. Give English crop or seed names and quantities. A one-trip budget overrides the selected planet’s last Dough count. Check dated saved shelf and board sightings. No live stock check.",
+        description: "Estimate a seed list at Miracle Parade reference prices. Give English crop or seed names and quantities. A one-trip budget overrides the selected planet’s last Dough count. Names the shops that sell each seed. Check dated saved shelf and board sightings. No live stock check.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crops"], "properties": [
             "language": CatalogueLanguage.schema,
             "crops": ["type": "object", "minProperties": 1, "additionalProperties": ["type": "integer", "minimum": 1]],
@@ -78,6 +78,7 @@ enum FarmingLookup {
         let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency,
                                           shop: shop, at: now)
         var lines = estimate.report
+        lines += try await table.shelves(for: order.keys.sorted(), using: reader)
         if let budget { lines.append("Trip budget · \(budget) \(currency)") }
         else if let saved { lines.append("Using " + balanceReport(saved, currency: currency)) }
         if canPriceBag, let gap = estimate.fundingGap {

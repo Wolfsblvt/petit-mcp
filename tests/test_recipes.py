@@ -284,7 +284,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             item = "crop.2" if slug == "cakes" else "crop.1"
             card_id = f"recipe.{foods.index(slug) + 1}" if slug != "jam" else "recipe.7"
             return {"status": "ok", "recipe_id": card_id, "requirements": [{"label": "Fruit", "quantity": 2,
-                    "grade": "rare" if slug == "pie" else None, "alternatives": [{"id": item}]}]}
+                    "grade": "rare" if slug == "pie" else None,
+                    "alternatives": [{"id": item, **({"name": "Sample Plum"} if item == "crop.2" else {})}]}]}
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}), \
                 patch("petit_mcp.catalogue.describe_items", return_value=items), patch("petit_mcp.recipes.plan", side_effect=recipe):
             answer = await recipes.pantry_dishes({"recipe.1": "discovered"}, counts, "42", "test", 1, "Pot", "eng", 6, 0)
@@ -296,6 +297,9 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["dishes"][1]["slots"][0]["use"], {"crop.1": 2})
         self.assertEqual(answer["dishes"][1]["counts_used"], counts)
         self.assertEqual(answer["dishes"][2]["check_grades_for"], [{"ingredient": "Fruit", "grade": "rare"}])
+        # An empty slot names what fits it. A covered one already shows the stack it uses.
+        self.assertEqual(answer["dishes"][3]["slots"][0]["look_for"], ["Sample Plum"])
+        self.assertNotIn("look_for", answer["dishes"][1]["slots"][0])
         self.assertEqual(answer["dishes"][-1]["retry_after"], "20")
         self.assertEqual(answer["dishes"][-2]["lookup_status"], "recipe_card_mismatch")
         self.assertNotIn("slots", answer["dishes"][-2])

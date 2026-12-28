@@ -48,7 +48,9 @@ def money_names(answer, language):
     if '"sell_price' in told:
         told += " Dough"  # The game buys items for Dough even where a price stands alone.
     return {word: names[language] for word, names in MONEY.items()
-            if language in names and names[language] not in told
+            if language in names
+            # A price already in the player's word needs no reminder, unless a note beside it still says Dough.
+            and (names[language] not in told or re.search(rf"(?<![A-Za-z_-]){word}(?![a-z])", told))
             and re.search(rf"(?<![a-z]){word.replace('-', '[-_ ]')}s?(?![a-z])", told, re.IGNORECASE)}
 
 

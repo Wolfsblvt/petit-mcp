@@ -327,11 +327,13 @@ struct DailyGuideView: View {
 }
 
 struct LaunchRewardsView: View {
+    var focusedReminder: ReminderOccasion?
     @State private var guide: LaunchRewardGuide?
     @State private var failure = false
 
     var body: some View {
         List {
+            if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
             if let guide {
                 Text("Complete \(guide.unlockMemo) to unlock the Event Center.")
                 ForEach(guide.events) { event in
@@ -340,6 +342,9 @@ struct LaunchRewardsView: View {
                         Text(event.description)
                         if let end = event.endsExclusive {
                             Text("Event Center deadline · \(end.formatted())").font(.footnote)
+                            if let occasion = event.reminder, end > .now, occasion.key != focusedReminder?.key {
+                                CalendarReminderButton(occasion: occasion)
+                            }
                         }
                         Link("Official notice", destination: event.source)
                     }

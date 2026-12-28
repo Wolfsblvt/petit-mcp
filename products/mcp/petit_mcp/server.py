@@ -37,7 +37,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits, GoalPage
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, journal_page_hint, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -58,38 +58,40 @@ PLAYER_QUESTIONS = (
     "Nothing needs connecting first. Check records before asking. Use list_planets or answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game. "
     "Use their language. "
-    "Earn Dough or what sells best, plan_earn_dough; "
+    "Earn Dough, what sells best, plan_earn_dough; "
     "easy achievements tonight, plan_achievements. "
     "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
-    "Days off, plan_bigger_project. "
-    "Whose friendship first or Glenn's next unlock, plan_neighbor_bonds. "
+    "Days off or what unlocks next, plan_bigger_project. "
+    "Whose friendship first, Glenn's next unlock, plan_neighbor_bonds. "
     "Which islet, plan_starsea_voyage. "
     "Who moves in, plan_neighbor_invitation. "
-    "On request record_catch, undo with take_back_catch. "
-    "Shops, browse_shops with currency, budget, affordable; "
+    "On request record_catch or take_back_catch. "
+    "Shops, stall upgrade, browse_shops with budget; "
     "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
-    "what to cook, find_dishes_from_my_bag with said_counts; "
+    "cook or sell raw, find_dishes_from_my_bag with said_counts; "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
-    "a Neighbor's day, plan_neighbor_visit; "
-    "what to plant, compare_crops_to_plant; "
+    "a Neighbor's likes or day, plan_neighbor_visit; "
+    "planting, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before bed, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
-    "decorating \"my house\", plan_decorating, feel in their words; "
+    "\"my house\", plan_decorating, feel in their words, or home_rating for the next house; "
     "crafting, find_crafts_from_my_bag with said_counts; "
-    "furniture, plan_furniture per piece, plan_crafting_session for a list; "
+    "furniture, plan_furniture; a list, plan_crafting_session; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
-    "catching, find_what_to_catch (together: same_spot); "
-    "my find, identify_what_i_found; sighting hint, narrow_creature_sighting; "
+    "catching, find_what_to_catch (same_spot); "
+    "my find, identify_what_i_found; a sighting, narrow_creature_sighting; "
     "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
     "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
     "totals with record_named_bag_counts, visits or gifts with record_neighbor_visit, "
     "memories with remember_journal_page, such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
+    "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
+    "Mark the matching goal with finish_goal, say so, and offer to keep the moment with remember_journal_page. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
@@ -253,8 +255,11 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
     Set pictures_only for screenshots. All query terms must appear in the selected voices or page title, in any order.
     Search reads page text. Use open_journal_picture to see text inside a screenshot.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
-    return pages.search(journal(), planet, query, voice, entry_id, limit, offset,
-                        since=since, before=before, pictures_only=pictures_only)
+    filters = {"since": since, "before": before, "pictures_only": pictures_only}
+    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, **filters)
+    if entry_id is None and not offset:
+        answer |= pages.other_journals(pages.recallable_everywhere(journal()), planet, query, voice, **filters)
+    return answer
 
 
 @mcp.tool(annotations=READ_LOCAL, structured_output=False)
@@ -363,7 +368,8 @@ def make_traveling_invitation(kind: invitations.Kind, title: invitations.Title, 
     """On request, make a traveling invitation for a friend: an outing, decorating prompt or scavenger hunt.
     Use the player's own title and prompt. A revealed outing's invitation_prompt may seed it. Show readable_card for
     review before sharing. Offer readable_card as text, or file_json saved as file_name, which opens in
-    Dear Little Planet and with open_traveling_invitation. Nothing is saved to the journal."""
+    the companion app, Dear Little Planet, or with open_traveling_invitation, but not in the game. Nothing is saved to the
+    journal."""
     return invitations.shareable(invitations.card(kind, title, prompt, reply))
 
 
@@ -383,7 +389,8 @@ def make_traveling_recipe(title: traveling_recipes.Title, ingredients: traveling
     """On request, make a recipe card a friend can change by one ingredient and pass on. The dare is on the card.
     Use the ingredients and quantities the player gives. If they only name a dish, offer its catalogue ingredients for them
     to confirm. Show readable_card for review before sharing. Offer it as text, or file_json saved as file_name, which
-    opens in Dear Little Planet and with pass_traveling_recipe. Nothing is saved or taken from the bag."""
+    opens in the companion app, Dear Little Planet, or with pass_traveling_recipe, but not in the game. Nothing is saved or
+    taken from the bag."""
     return traveling_recipes.shareable([traveling_recipes.version(title, ingredients, note)])
 
 
@@ -406,36 +413,65 @@ BOOK_META = {"ui": {"resourceUri": BOOK_VIEW}}
 MAKE_FILE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 # Made books wait here for the card. The stdio companion also writes them beside the journal.
 books = book.Shelf()
+making_books = book.Making()
 book_folder: Path | None = None
 
 
 @mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.BOOK_DESCRIPTION)
-def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
-                      before: AwareDatetime | None = None, voice: pages.Voice = "all",
-                      pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                      leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                      opening_words: book.Words = "", assistant_words: book.Words = "",
-                      assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
-    began = books.begin()
-    # The pages and their size are decided before any picture is read.
-    selection = book.select_book(pages.book_rows(journal(), planet), voice, since=since, before=before,
-                                 order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
-    originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    made = book.make_book(selection, originals, books, "local", title=title, voice=voice, opening_words=opening_words,
-                          assistant_words=assistant_words, assistant_name=assistant_name, folder=book_folder, since=began)
-    return books.result("local", made)
+async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
+                            before: AwareDatetime | None = None, voice: pages.Voice = "all",
+                            pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            first_page: UUID | None = None, last_page: UUID | None = None,
+                            opening_words: book.Words = "", assistant_words: book.Words = "",
+                            assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
+    def make():
+        began = books.begin()
+        source = journal()
+        selection = book.select_book(pages.book_rows(source, planet), voice, since=since, before=before,
+                                     order=pages_in_order, leave_out=leave_out,
+                                     first_page=first_page, last_page=last_page, time_zone_name=time_zone)
+        also_in = {} if pages_in_order else pages.other_journals(
+            pages.recallable_everywhere(source), planet, "", voice, book.OTHER_JOURNALS_NOTE, since=since, before=before)
+        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in)
+        mode = draft.picture_mode()
+        if mode == "volumes":
+            return draft.volumes(books, "local", began)
+        if mode == "originals":
+            pictures = pages.book_pictures(source, planet, selection.picture_ids)
+        else:
+            with source.open() as db:
+                for page in selection.pages:
+                    if page.get("image_size"):
+                        entry = page["entry_id"]
+                        data = pages.book_picture(db, planet, entry)
+                        if not draft.add_copy(page, data):
+                            return draft.volumes(books, "local", began)
+                        del data
+            pictures = draft.copies
+        made = book.make_book(selection, pictures, books, "local", title=title, voice=voice, folder=book_folder,
+                              since=began, print_copies=mode == "copies", **draft.render_options)
+        return books.result("local", made | also_in)
+
+    async with making_books.turn():
+        return await making_books.run(make)
 
 
 @mcp.tool(title="Make a postcard or greeting card", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
-def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
-                          caption: book.Caption = "", reply_caption: book.Caption = "",
-                          planet: PlanetRole | None = None) -> CallToolResult:
-    began = books.begin()
-    selection = book.select_postcard(pages.book_rows(journal(), planet), picture_pages or [])
-    originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
-                              folder=book_folder, since=began)
-    return books.result("local", made)
+async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
+                                 caption: book.Caption = "", reply_caption: book.Caption = "",
+                                 planet: PlanetRole | None = None) -> CallToolResult:
+    def make():
+        began = books.begin()
+        source = journal()
+        selection = book.select_postcard(pages.book_rows(source, planet), picture_pages or [])
+        originals = pages.book_pictures(source, planet, selection.picture_ids)
+        made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
+                                  folder=book_folder, since=began)
+        return books.result("local", made)
+
+    async with making_books.turn():
+        return await making_books.run(make)
 
 
 @mcp.tool(meta=pages.APP_ACTION_META, annotations=READ_LOCAL, description=book.FILE_TOOL_DOC)
@@ -622,7 +658,8 @@ def _collection_warnings(book: Journal, categories: dict, latest: dict) -> dict:
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = None,
                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
-    """Find nearby rewards from a card or reported subgroup counts. A card score also gives Archivist ranks."""
+    """How do I earn Omni-Vouchers, and which Omnidex reward is closest? Compares a card or reported subgroup counts with the
+    milestones. A track without a count lists all its milestones, even before a planet is connected. A card score also gives Archivist ranks."""
     latest = get_saved_planet(uid, server)
     book = journal()
     if latest.get("retrieval") != "saved_observation":
@@ -632,9 +669,9 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
         reports = book.omnidex_counts(planet.uid, planet.server) if planet else []
         if reports:
             return await omnidex_rewards.plan({"role": planet.model_dump()}, {}, subgroup_counts, language, reports)
-        if subgroup_counts:
-            return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
-        return latest
+        if uid is None and server is None:
+            return {**await omnidex_rewards.plan({}, {}, subgroup_counts, language), "planet": latest.get("status")}
+        return await omnidex_rewards.plan({}, {}, subgroup_counts, language) if subgroup_counts else latest
     categories = book.collection_card(latest)
     role = latest["role"]
     reports = book.omnidex_counts(role["uid"], role["server"])
@@ -1036,7 +1073,7 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
                               bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
-    """Look up one Neighbor by the name the player uses, including shopkeepers and other planet staff: who they are,
+    """What gift does this Neighbor like? Look one up by the name the player uses, including shopkeepers and other planet staff: who they are,
     birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available.
     pastimes answers what they do all day and at which hours, for a player who can't find them.
     Supply candidate IDs to compare individual reactions.
@@ -1600,7 +1637,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   learned_only: bool = False, best_paid_first: bool = False,
                                   meal_effect: Name | None = None,
                                   said_counts: bag_names.SaidCounts | None = None,
-                                  only_said_counts: bool = False) -> dict[str, Any]:
+                                  only_said_counts: bool = False, one_ingredient_away: bool = False) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
     When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
     a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
@@ -1612,6 +1649,8 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     to its name or to what the player wants to do. Follow next_offset with the same filters.
     Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
     Use cooking_sale for the estimated successful dish and difference from selling the same ingredients raw. The listed range is catalogue context before proficiency. Keep unknown prices and bonus ranges visible.
+    Set one_ingredient_away for "Which recipes am I one ingredient away from?" or "What one thing should I get for more dishes?".
+    It covers every dish in one answer, grouped by the ingredient to get.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
     otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
@@ -1633,7 +1672,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                        ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                        learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
-                                       asked_about=asked_about, dish_reports=dish_reports)
+                                       asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away)
     if said_counts is not None:
         return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page, only_said_counts), **used}
     return {**await page(states, records, uid, server), **used}
@@ -2139,13 +2178,13 @@ async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> 
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
     """Recall where you left off. What did I promise myself, or want to go back for? Check search_journal_pages too, because
     wishes often sit in a page rather than a goal. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
-    Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
+    Pass goal_id alone to read one current entry by exact ID. An empty result means no match, and names the open goals in case one was saved in other words.
     For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
     Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(recall=True), query, goal_id), **journal_page_hint(goal_id)}
+    return goal_list(journal().list_goals(recall=True), query, goal_id)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -2671,7 +2710,8 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
                                    language, limit, gift_times=book.gift_reports(**role), target_dough=target_dough,
                                    travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
     if result.get("status") in starting.NO_LIVE_PRICES:
-        reasons = await starting.keep_reasons(records, book.recipe_planning_evidence(**role), book.list_goals(), language)
+        reasons = await spare.set_aside(PlanetRole(**role), records, book.list_goals(), book.recipe_planning_evidence(**role),
+                                        book.gift_reports(**role), language)
         result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"], server),
                                    **{key: value for key, value in reasons.items() if key != "keep"}}
     if future_counts:
@@ -3002,8 +3042,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     reward_info = {}
     if prioritize_reward:
         selected = roles[0] if len(roles) == 1 else {"uid": uid, "server": server}
-        reward = (await plan_omnidex_rewards(**selected, subgroup_counts=subgroup_counts, language=language)
-                  if len(roles) <= 1 else {"status": "choose_role"})
+        if len(roles) > 1:
+            reward = {"status": "choose_role"}
+        elif selected["uid"] is None and not subgroup_counts:
+            reward = {"status": "not_connected"}
+        else:
+            reward = await plan_omnidex_rewards(**selected, subgroup_counts=subgroup_counts, language=language)
         dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:
             role = reward["role"]

@@ -11,16 +11,19 @@ import httpx
 from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import ValidationError
 
-from petit_mcp import catalogue, server, starting
+from petit_mcp import catalogue, server, spare, starting
+from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 from petit_mcp.server import private_dir
+from petit_mcp.visits import GiftReports
 from petit_mcp.transfer import export_player, import_crop_field_reports, player_packet, restore_player
 
 WHEAT = {"id": "forage.1", "kind": "forage", "name": "Wheat", "slug": "wheat", "sellPrice": {"game": 12, "value": 12},
          "cooksInto": [{"id": "recipe.1", "kind": "recipe"}]}
 POTATO = {"id": "forage.2", "kind": "forage", "name": "Potato", "slug": "potato", "sellPrice": {"game": 24, "value": 24}}
 MILK = {"id": "forage.3", "kind": "forage", "name": "Milk", "slug": "milk", "sellPrice": {"game": 2, "value": 2}}
-PORRIDGE = {"id": "recipe.1", "kind": "recipe", "slug": "sample-porridge", "name": "Sample Porridge"}
+PORRIDGE = {"id": "recipe.1", "kind": "recipe", "slug": "sample-porridge", "name": "Sample Porridge",
+            "extra": [{"label": "Ingredients", "value": "Wheat + Wheat + Milk"}]}
 # Listed first in the menu, but nothing in the sample bags feeds it.
 STEW = {"id": "recipe.9", "kind": "recipe", "slug": "sample-stew", "name": "Sample Stew"}
 CARD = {**PORRIDGE, "dish": {"slots": [
@@ -45,7 +48,7 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
             if path == "/datasets/cooking":
                 return httpx.Response(200, json={"sections": [{"id": "dishes", "rows": [
                     {"chef": 1, "dish": [{"ref": dish["id"], "name": dish["name"]}]} for dish in (STEW, PORRIDGE)]}]})
-            if path in ("/forage", "/recipe"):
+            if path in ("/forage", "/recipe", "/crop", "/item", "/critter", "/clothing", "/furniture"):
                 return httpx.Response(200, json=[row for row in ITEMS.values() if row["kind"] == path[1:]])
             if path == "/entities":
                 return httpx.Response(200, json=[ITEMS[key] for key in request.url.params["ids"].split(",") if key in ITEMS])
@@ -229,6 +232,15 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertIn("search_journal_pages", server.list_goals()["also_check"])
         self.assertNotIn("also_check", server.list_goals(goal_id="lantern-path"))
 
+    def test_a_goal_saved_in_other_words_is_named_when_a_search_finds_nothing(self):
+        server.save_goal("lantern-path", "Finish the lantern path")
+        server.save_goal("old-bench", "Move the bench", done=True)
+        missed = server.list_goals("Laternenweg")
+        self.assertEqual((missed["goals"], missed["other_open_goals"]),
+                         ([], [{"id": "lantern-path", "title": "Finish the lantern path"}]))
+        self.assertNotIn("other_open_goals", server.list_goals("lantern"))
+        self.assertNotIn("other_open_goals", server.list_goals(goal_id="missing"))
+
     async def test_selling_without_live_prices_ranks_by_normal_price_and_keeps_learned_dish_ingredients(self):
         role = {"uid": "7", "server": "os_euro"}
         server.record_bag_counts(**role, counts={"forage.1": 9, "forage.2": 6, "forage.3": 2})
@@ -247,21 +259,42 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Sample Porridge (learned dish)", wheat["keep_for"])
         self.assertEqual(guide["normal_total_if_sold"], 144 + 84 + 2)
 
-    async def test_a_held_stack_the_recipe_card_does_not_name_is_kept_for_a_learned_dish(self):
-        # The card names one of eight grains. Wheat fits too, and it is not among the cheap examples.
-        grains = [{"id": f"forage.{index}", "kind": "forage", "name": f"Grain {index}", "sellPrice": index,
-                   "countsAs": [{"key": "grain"}]} for index in range(10, 17)] + [{**WHEAT, "countsAs": [{"key": "grain"}]}]
-        card = {**PORRIDGE, "dish": {"slots": [{"label": "Grain", "qty": 2, "options": [
-            {"classKey": "grain", "count": 8, "fits": [{"id": "forage.10"}]}]}]}}
-        answers = {"/recipe/sample-porridge": card, "/recipe": [PORRIDGE], "/forage": grains, "/crop": []}
+    async def test_two_dishes_that_share_a_grain_are_covered_by_one_reservation(self):
+        # Porridge takes any grain and the milk drink takes only wheat, so the one wheat stays for the drink.
+        grain = {"countsAs": [{"key": "grain", "name": "Grain"}]}
+        rice = {"id": "forage.4", "kind": "forage", "name": "Rice", "sellPrice": 12, **grain}
+        tables = {"/forage": [{**WHEAT, **grain}, rice, MILK], "/recipe": [
+            {**PORRIDGE, "extra": [{"label": "Ingredients", "value": "Grain + Grain"}]},
+            {"id": "recipe.2", "kind": "recipe", "slug": "wheat-milk", "name": "Wheat Milk",
+             "extra": [{"label": "Ingredients", "value": "Wheat + Milk"}]}]}
 
         async def fetch(path, **params):
-            return {"status": "ok", "source": catalogue.SOURCE, "data": answers[path]}
+            return {"status": "ok", "source": catalogue.SOURCE, "data": tables.get(path, [])}
 
+        stamp = "2026-03-01T10:00:00+00:00"
+        records = [{"item_id": key, "quantity": count, "observed_at": stamp}
+                   for key, count in (("forage.1", 1), ("forage.4", 4), ("forage.3", 1))]
+        learned = {"recipe.1": "discovered", "recipe.2": "discovered"}
         with patch.object(catalogue, "fetch", side_effect=fetch):
-            reasons = await starting.keep_reasons([{"item_id": "forage.1", "quantity": 9, "observed_at": "2026-03-01T10:00:00Z"}],
-                                                  {"recipe.1": "discovered"}, [], "eng")
-        self.assertEqual(reasons["keep"], {"forage.1": {"quantity": 2, "for": ["Sample Porridge (learned dish)"]}})
+            held = await spare.set_aside(PlanetRole(uid="7", server="os_euro"), records, [], learned, GiftReports({}), "eng")
+        self.assertEqual({key: row["quantity"] for key, row in held["keep"].items()},
+                         {"forage.1": 1, "forage.4": 2, "forage.3": 1})
+        self.assertEqual(held["keep"]["forage.1"]["for"], ["Wheat Milk (learned dish)"])
+
+    async def test_the_selling_answers_agree_and_ask_for_a_recount_after_a_gift(self):
+        role = {"uid": "7", "server": "os_euro"}
+        server.record_bag_counts(**role, counts={"forage.1": 9, "forage.2": 6, "forage.3": 2})
+        await server.mcp.call_tool("record_recipe_book", {"entries": [
+            {**role, "recipe_id": "recipe.1", "name": "Sample Porridge", "mark": "learned",
+             "observed_at": datetime.now(UTC).isoformat()}]})
+        server.record_neighbor_visit(**role, name="Vale", gift="Potato")
+        guide = (await server.plan_recorded_harvest_sale(**role))["normal_prices"]
+        _, earn = await server.mcp.call_tool("plan_earn_dough", {"planet": role})
+        self.assertEqual({row["item_id"]: row["sell"] for row in guide["stacks"]},
+                         {row["item_id"]: row["quantity"] for row in earn["sell"]})
+        self.assertEqual([row["name"] for row in guide["recount_before_sale"]], ["Potato"])
+        self.assertIn("forage.2", earn["recount"])
+        self.assertEqual(guide["normal_total_if_sold"], 84 + 2)
 
     async def test_the_public_catalogue_never_learns_which_items_are_in_the_bag(self):
         role = {"uid": "7", "server": "os_euro"}

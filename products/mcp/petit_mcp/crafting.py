@@ -51,24 +51,6 @@ def _names(row: dict, language: str) -> set[str]:
             if (name := catalogue.localized(row.get("name"), lang))}
 
 
-def material_requirements(recipe: dict) -> dict[str, int] | None:
-    """Add repeated lines before checking a stack. An empty or partial card can't prove a fit."""
-    lines = recipe.get("materials")
-    if not isinstance(lines, list) or not lines:
-        return None
-    totals = Counter()
-    for line in lines:
-        item = line.get("item") if isinstance(line, dict) else None
-        key = item.get("id") if isinstance(item, dict) else None
-        if not isinstance(key, str) or not catalogue.PUBLIC_ITEM.fullmatch(key):
-            return None
-        amount = recipes.quantity(line.get("qty"), 1)
-        if amount is None:
-            return None
-        totals[key] += amount
-    return dict(totals)
-
-
 def _said(readings: list[Material], materials: dict, language: str) -> tuple[dict, list, dict]:
     """Only exact labels identify stacks. A broad word like wood can name several different materials."""
     aliases = {key: _names(row, language) | {key} for key, row in materials.items()}
@@ -235,7 +217,7 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
         if not isinstance(card.get("id"), str) or not isinstance(output.get("id"), str):
             continue
         listed += 1
-        needs = material_requirements(card)
+        needs = recipes.material_requirements(card)
         for key, amount in (needs or {}).items():
             materials[key] = items.get(key, {})
             targets[key] = max(targets.get(key, 0), amount * crafts)

@@ -472,7 +472,11 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                     query = {"planet": other}
                     answer = await client.call_tool("search_journal_pages", query)
                     self.assertEqual(answer.structuredContent["pages"], [])
+                    self.assertEqual(answer.structuredContent["also_in"], [{"planet": planet, "matching_pages": 1}])
                     self.assertTrue((await client.call_tool("open_journal_picture", {**key, **query})).isError)
+                for elsewhere in ({"query": "volcano"}, {"entry_id": key["entry_id"]}, {"planet": planet}):
+                    answer = await client.call_tool("search_journal_pages", elsewhere)
+                    self.assertNotIn("also_in", answer.structuredContent)
                 window = {"planet": planet, "pictures_only": True, "since": "2026-03-10T17:44:00Z"}
                 photo = await client.call_tool("search_journal_pages", window)
                 self.assertEqual(photo.structuredContent["pages"][0]["entry_id"], key["entry_id"])

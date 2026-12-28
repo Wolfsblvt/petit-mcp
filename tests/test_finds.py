@@ -21,7 +21,8 @@ def thing(key, name, looks, **more):
 
 CREATURES = [
     thing("critter.1", "Bubble Anemone", "A dark red sea anemone with rounded tentacles.", category="critter", habitat="IntertidalZone",
-          sellPrice={"value": 40}, cooksInto=[{"id": "recipe.1"}], facts={"Exhibit": "Tide Hall"}, names={"deu": "Blasenanemone"}),
+          sellPrice={"value": 40}, rarity={"value": 3}, cooksInto=[{"id": "recipe.1"}],
+          facts={"Exhibit": "Tide Hall", "Distribution": "Hexia"}, names={"deu": "Blasenanemone"}),
     thing("critter.2", "Striped Crab", "A small red crab with white stripes.", category="critter", habitat="IntertidalZone"),
     thing("critter.3", "Red Perch", "A red river fish.", category="fish", habitat="InlandRiver")]
 GATHERED = [
@@ -55,6 +56,8 @@ class WhatDidIFind(PublicTables):
         first = answer["possible"][0]
         self.assertEqual((first["name"], first["matched"]), ("Blasenanemone", ["dark", "red", "anemones"]))
         self.assertEqual((first["sells_for"], first["dishes"], first["exhibit"], first["habitat"]), (40, 1, "Tide Hall", "Intertidal zone"))
+        self.assertEqual((first["rarity"], first["distribution"]), ("rare", "Hexia"))
+        self.assertIn("none listed", [row.get("rarity") for row in answer["possible"]])
         # A place for a creature rules out other creatures, while gathered things stay possible.
         self.assertNotIn("Red Perch", [row["name"] for row in answer["possible"]])
         self.assertIn("Red Mushroom", [row["name"] for row in answer["possible"]])
