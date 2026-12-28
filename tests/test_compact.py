@@ -4,11 +4,35 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp import server
-from petit_mcp.compact import money_names
+from petit_mcp.compact import money_names, plain_schema
 from petit_mcp.ingredients import reserve_checks
 
 
 class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_everyday_tools_open_readable_app_resources(self):
+        tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+        names = ("find_what_to_catch", "browse_shops", "plan_earn_dough", "plan_before_reset")
+        uris = {tools[name].meta["ui"]["resourceUri"] for name in names}
+        self.assertEqual(len(uris), len(names))
+        for name in names:
+            with self.subTest(name=name):
+                uri = tools[name].meta["ui"]["resourceUri"]
+                card, = await server.mcp.read_resource(uri)
+                self.assertEqual(card.mime_type, "text/html;profile=mcp-app")
+                self.assertIn(f'const toolName = "{name}"', card.content)
+                self.assertIn("ui/initialize", card.content)
+
+    async def test_harvest_sales_share_a_card_and_keep_the_single_crop_quote(self):
+        tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+        sale_uri = "ui://petit-planet/harvest-sale-v1.html"
+        for name in ("plan_harvest_sale", "plan_recorded_harvest_sale"):
+            self.assertEqual(tools[name].meta["ui"]["resourceUri"], sale_uri)
+        self.assertEqual(tools["find_crop_buyers"].meta["ui"]["resourceUri"], "ui://petit-planet/crop-quote-v1.html")
+        sale, = await server.mcp.read_resource(sale_uri)
+        self.assertEqual(sale.mime_type, "text/html;profile=mcp-app")
+        self.assertIn("Where to sell", sale.content)
+        self.assertIn("function appendSlots", sale.content)
+
     async def test_the_text_answer_carries_the_same_facts_without_indentation(self):
         with tempfile.TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
             content = await server.mcp.call_tool("remember_my_planet", {"planet": {
@@ -29,6 +53,29 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("\n", content[0].text)
         self.assertIn("By the river.\nSunset!", json.dumps(json.loads(found[0].text), ensure_ascii=False).replace("\\n", "\n"))
 
+    async def test_the_tool_list_drops_filler_and_keeps_every_field(self):
+        listed = {tool.name: tool.inputSchema for tool in await server.mcp.list_tools()}
+        for tool in server.mcp._tool_manager.list_tools():
+            shown = listed[tool.name]
+            self.assertEqual(shown["properties"].keys(), tool.parameters["properties"].keys(), tool.name)
+            self.assertEqual(shown.get("required"), tool.parameters.get("required"), tool.name)
+            self.assertNotIn("title", shown)
+        page = listed["remember_journal_page"]["properties"]
+        self.assertEqual(page["title"], {"default": "", "type": "string"})
+        self.assertEqual(page["image_base64"], {"type": "string"})
+        with tempfile.TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            found, _ = await server.mcp.call_tool("search_journal_pages", {"query": "river", "since": None})
+        self.assertEqual(json.loads(found[0].text)["pages"], [])
+
+    def test_a_field_that_must_be_given_may_still_be_null(self):
+        choice = {"anyOf": [{"type": "integer"}, {"type": "null"}], "title": "Level"}
+        self.assertEqual(plain_schema(choice), {"anyOf": [{"type": "integer"}, {"type": "null"}]})
+        either = {"anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}], "default": None}
+        self.assertEqual(plain_schema(either), {"anyOf": [{"type": "integer"}, {"type": "string"}]})
+        self.assertEqual(plain_schema({**either, "title": "Level"}, answer=True), either)
+        described = {"anyOf": [{"$ref": "#/$defs/Look"}, {"type": "null"}], "default": None, "description": "A look."}
+        self.assertEqual(plain_schema(described), {"$ref": "#/$defs/Look", "description": "A look."})
+
     async def test_an_amount_in_dough_says_what_the_player_calls_it(self):
         plan = {"total_dough": 540, "note": "Ask for Omni-Vouchers too."}
         with patch.object(server, "compare_harvest_sale", return_value=plan):
@@ -36,7 +83,9 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
                 {"crop": "Weizen", "quantity": 2}], "language": "deu"})
             english = await server.mcp.call_tool("plan_harvest_sale", {"harvest": [{"crop": "Wheat", "quantity": 2}]})
         names = {"Dough": "Moneten", "Omni-Voucher": "Omni-Gutschein"}
-        self.assertEqual(json.loads(german[0].text), {**plan, "money_names": names})
+        answer = json.loads(german[0].text)
+        answer.pop("price_updates")
+        self.assertEqual(answer, {**plan, "money_names": names})
         self.assertEqual(next(iter(json.loads(german[0].text))), "money_names")
         self.assertNotIn("money_names", json.loads(english[0].text))
 

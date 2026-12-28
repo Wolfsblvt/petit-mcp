@@ -87,6 +87,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertFalse((await self.call(writer, "save_goal", goal)).get("isError"))
             later = {"scope": "personal", "entry_id": str(uuid4())}
             await self.call(writer, "remember_journal_page", {"entry_id": later["entry_id"], "player_text": "Rain"})
+            finish = {"id": "pond", "journal_page": later}
+            self.assertTrue((await self.call(reader, "finish_goal", finish))["isError"])
+            unknown = {**finish, "journal_page": {**later, "entry_id": str(uuid4())}}
+            self.assertTrue((await self.call(writer, "finish_goal", unknown))["isError"])
+            self.assertFalse((await self.call(reader, "list_goals"))["structuredContent"]["goals"][0]["done"])
+            self.assertEqual((await self.call(writer, "finish_goal", finish))["structuredContent"]["status"], "completed")
             edit = {"id": "pond", "changes": {"add_journal_page": later}}
             self.assertTrue((await self.call(reader, "edit_goal", edit))["isError"])
             self.assertFalse((await self.call(writer, "edit_goal", edit)).get("isError"))
@@ -1038,6 +1044,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     patch("petit_mcp.recipes.plan", return_value=recipe):
                 plan = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
                 short = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.9": 6}})
+                unnamed = await answer(reader, "plan_before_reset", {"clock": timing, "label": "orchard", "home_only": True})
                 without_shop = await answer(reader, "plan_before_reset", {key: value for key, value in request.items() if key != "label"})
                 other_plan = await answer(other, "plan_before_reset", request)
                 session = await answer(reader, "what_should_i_do_next", planet)
@@ -1050,7 +1057,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 with patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
                     planner_time.now.return_value = now
                     seasonal = await answer(reader, "plan_before_reset", {
-                        "clock": {"game_server": "europe"}, "checklist": {"observed_at": now.isoformat(), "tasks": [
+                        "use_saved_plan": False, "clock": {"game_server": "europe"}, "checklist": {"observed_at": now.isoformat(), "tasks": [
                             {"board": "footprints", "title": "Ordinary", "done": False},
                             {"board": "footprints", "title": "Open catch", "done": False},
                             {"board": "footprints", "title": "Claimed", "done": True,
@@ -1058,6 +1065,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         ]},
                     })
 
+            self.assertEqual(unnamed["saved_board"], plan["saved_board"])
+            self.assertEqual(unnamed["recorded_harvest"]["status"], plan["recorded_harvest"]["status"])
             self.assertEqual(seasonal["actions"][0]["deadline_local"], closing.isoformat())
             self.assertIn("Catch a fish", seasonal["actions"][0]["action"])
             self.assertEqual(seasonal["snowfall_footprints"]["unresolved"][0]["status"], "needs_confirmation")
@@ -2330,7 +2339,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(other, "undo_journal_save", undo))["status"], "not_undoable")
             self.assertEqual((await answer(writer, "undo_journal_save", {**undo, "planet": None}))["status"], "not_undoable")
             photos = {**key, "pictures_only": True, "since": saved["recorded_at"]}
-            self.assertEqual(len((await answer(reader, "search_journal_pages", photos))["pages"]), 1)
+            pictured = await answer(reader, "search_journal_pages", {**photos, "oldest_first": True})
+            self.assertEqual((len(pictured["pages"]), pictured["matching_pages"]), (1, 1))
             other_photos = (await answer(other, "search_journal_pages", photos))["pages"]
             self.assertEqual([row["player_text"] for row in other_photos], ["My orchard"])
             elsewhere = await answer(reader, "search_journal_pages", {})
@@ -2559,6 +2569,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
                     tools = {t.name: t for t in (await session.list_tools()).tools}
+                    sale_uri = "ui://petit-planet/harvest-sale-v1.html"
+                    for name in ("plan_harvest_sale", "plan_recorded_harvest_sale"):
+                        self.assertEqual(tools[name].meta["ui"]["resourceUri"], sale_uri)
+                        self.assertEqual(tools[name].meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
+                    sale, = (await session.read_resource(resources[sale_uri].uri)).contents
+                    self.assertEqual(sale.mimeType, "text/html;profile=mcp-app")
+                    self.assertIn("Where to sell", sale.text)
                     with patch("petit_mcp.catalogue.search", return_value={"status": "ok", "matches": [{"id": "furniture.2", "name": "Sample Stool"}]}):
                         found = await session.call_tool("search_catalogue", {"query": "Sample Stool"})
                         self.assertEqual(found.structuredContent["matches"][0]["id"], "furniture.2")
@@ -2575,7 +2592,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                      [{"type": "oauth2", "scopes": [READ]}])
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
                                  "plan_seed_shopping", "get_web_check_in_calendar", "plan_setup_requirements",
-                                 "show_neighbor_gift_comparison", "show_game_calendar"):
+                                 "show_neighbor_gift_comparison", "show_game_calendar", "find_what_to_catch",
+                                 "browse_shops", "plan_earn_dough", "plan_before_reset"):
                         tool = tools[name]
                         self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         uri = tool.meta["ui"]["resourceUri"]
@@ -2973,9 +2991,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("visited_at", saved)
             await answer(writer, "record_neighbor_visit", chat)
             await answer(other, "record_neighbor_visit", {**report, "gift": "forage.2", "note": "Other player"})
+            page = {"entry_id": str(uuid4()), "title": "Tea", "player_text": "Vale liked the pears", "planet": role}
+            await answer(writer, "remember_journal_page", page)
+            await answer(other, "remember_journal_page", {**page, "player_text": "Vale from someone else"})
 
             reader = self.token(player, "planet.read")
             history = await answer(reader, "list_neighbor_visits", {**role, "name": "vale"})
+            self.assertEqual([row["player_text"] for row in history["journal_pages"]["newest"]], ["Vale liked the pears"])
             self.assertIsNone(history["visits"][0]["gift"])
             self.assertEqual(history["gift_days"][0]["note"], report["note"])
             self.assertEqual((await answer(other, "list_neighbor_visits", role))["gift_days"][0]["gift"], "forage.2")
@@ -3433,6 +3455,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
                 trial = await answer(reader, "get_crop_price_history", {
                     "label": "garden", "crop": "9", "minimum_unit_bid": 8})
+                self.assertEqual(trial["price_updates"]["server_time"], ["12:00", "20:00"])
                 self.assertEqual(trial["price_periods"]["target"], {
                     "minimum_unit_bid": 8, "periods_met": 1, "last_unit_bid": 8,
                     "last_observed_at": timeline["timeline"][-1]["observed_at"]})
@@ -3511,7 +3534,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "get_shop_stock_changes", shelf))["status"], "no_newer_reading")
                 self.assertEqual((await answer(bob, "get_shop_stock_changes", {"label": "garden", "section": "goods"}))["status"],
                                  "needs_stock_reading")
-                table = {"sections": [{"rows": [{"item": [{"ref": "crop.9"}], "grade": {"eng": "Regular"},
+                table = {"sections": [{"rows": [{"item": [{"ref": "crop.9", "name": {"eng": "Wheat"}}], "grade": {"eng": "Regular"},
                                                   "sell": 6, "market_low": 3, "market_high": 12}]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
                     for token, bid, difference in [(reader, 8, 2), (bob, 4, -2)]:
@@ -3520,6 +3543,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual((result["bids"][0]["observed_unit_bid"], result["bids"][0]["difference_from_base"]),
                                          (bid, difference))
                         fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
+                    heard = await answer(bob, "assess_home_crop_bids", {"crop": "9"})
+                    self.assertEqual((heard["status"], heard["published_price"]["greenmarket_range"]), ("no_shared_shop", [3, 12]))
                 self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"][0]["bids"][0]["unit_price"], 8)
                 self.assertEqual((await answer(alice, "remove_shared_shop", {"label":"garden"}))["removed_observations"], 2)
                 self.assertEqual((await answer(bob, "get_shared_shop", {"label": "garden"}))["facts"]["crops"][0]["unit_price"], 4)
@@ -3612,6 +3637,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     at_home = await answer(reader, "what_should_i_do_next", {**bag, "shop_label": "garden",
                                            "keep_in_bag": {"crop.8": 2}, "home_only": True, "target_dough": 30})
                     self.assertTrue(at_home["home_only"])
+                    self.assertGreater(at_home["saved_bag"]["stacks"], 0)
+                    brief = await answer(reader, "get_returning_player_brief", {key: bag[key] for key in ("uid", "server")})
+                    self.assertEqual(brief["saved_bag"], at_home["saved_bag"])
                     self.assertEqual(at_home["recorded_harvest"]["sale"]["target_sale"]["short_by_dough"], 15)
                     limited = await answer(reader, "plan_recorded_harvest_sale", {**options, "target_dough": 30})
                     self.assertEqual(limited["sale"]["target_sale"]["short_by_dough"], 3)

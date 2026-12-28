@@ -96,7 +96,7 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertTrue(home.contains("published server schedule"), home)
         XCTAssertTrue(home.contains("in 0 h 10 min"), home)
         XCTAssertTrue(abroad.contains("in 17 h 10 min"), abroad)
-        XCTAssertTrue(typedOnly.contains("Next game reset unconfirmed"), typedOnly)
+        XCTAssertFalse(typedOnly.contains("Next game reset"), typedOnly)
         XCTAssertTrue(chats.contains("Checking chats since"), chats)
     }
 

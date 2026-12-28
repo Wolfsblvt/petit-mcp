@@ -337,12 +337,8 @@ final class MemoryBookTests: XCTestCase {
         await session.close()
     }
 
-    func testBookStreamsOriginalsAndKeepsContentsAndAttribution() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let book = MemoryBook(directory: directory)
-        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
-        // A noisy image forces several base64 chunks even with PNG compression.
+    // A noisy image stays large enough to exercise chunk boundaries after PNG compression.
+    private func noisyPNG() throws -> Data {
         let pixels = Data((0..<(320 * 320 * 4)).map { _ in UInt8.random(in: .min ... .max) })
         let provider = try XCTUnwrap(CGDataProvider(data: pixels as CFData))
         let image = try XCTUnwrap(CGImage(width: 320, height: 320, bitsPerComponent: 8, bitsPerPixel: 32,
@@ -353,7 +349,15 @@ final class MemoryBookTests: XCTestCase {
         let writer = try XCTUnwrap(CGImageDestinationCreateWithData(bytes as CFMutableData, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(writer, image, nil)
         XCTAssertTrue(CGImageDestinationFinalize(writer))
-        let large = bytes as Data
+        return bytes as Data
+    }
+
+    func testBookStreamsOriginalsAndKeepsContentsAndAttribution() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let large = try noisyPNG()
         XCTAssertGreaterThan(large.count, 3 * 64 * 1024)
         let first = try await book.save(id: UUID(), in: .personal, title: "Pond <&>", playerText: "I saw a duck",
                                         agentNote: "A heron", pictures: [large, png], place: "River")
@@ -1051,6 +1055,237 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(final.contains(changed))
         let after = try await copy.recall("", in: target)
         XCTAssertTrue(after.isEmpty)
+    }
+
+    @MainActor
+    func testFileBackupRestoresBothVoicesAndOriginalsOnAnotherInstallation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = MemoryBook(directory: directory)
+        let targetDirectory = directory.appendingPathComponent("target")
+        let target = MemoryBook(directory: targetDirectory)
+        let scope = PlayGoalScope.personal
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let large = try noisyPNG()
+        XCTAssertGreaterThan(large.count, 256 * 1024)
+        let shared = try await source.save(id: UUID(), in: scope, playerText: "My bridge", pictures: [png])
+        let saved = try await source.save(id: UUID(), in: scope, playerText: "By the pier",
+                                          agentNote: "Wait for winter", pictures: [png, large])
+        let privatePage = try await source.revise(saved, in: scope, correction: "Already winter", allowsRecall: false)
+        let reviewed = try await source.pages(in: scope)
+        let file = directory.appendingPathComponent("sample.petitjournal")
+        try await source.writeBackup(to: file, in: scope, matching: reviewed)
+        let preview = try await target.preview(from: file, in: scope)
+        XCTAssertEqual(preview.additions, reviewed)
+        XCTAssertEqual(preview.pictureCount, 2)
+        let before = try await target.pages(in: scope)
+        XCTAssertTrue(before.isEmpty)
+        // The authorized restore uses the reviewed snapshot even if Files no longer has the source.
+        try FileManager.default.removeItem(at: file)
+        try await target.restore(preview, in: scope)
+
+        let reopened = MemoryBook(directory: targetDirectory)
+        let restored = try await reopened.pages(in: scope)
+        let recalled = try await reopened.recall("", in: scope)
+        let key = try XCTUnwrap(privatePage.pictures.first)
+        let largeKey = try XCTUnwrap(privatePage.pictures.last)
+        let original = try await reopened.picture(key, on: privatePage, in: scope, forAssistant: false)
+        let originalLarge = try await reopened.picture(largeKey, on: privatePage, in: scope, forAssistant: false)
+        XCTAssertEqual(restored, reviewed)
+        XCTAssertEqual(recalled, [shared])
+        XCTAssertEqual(original, png)
+        XCTAssertEqual(originalLarge, large)
+
+        // Old JSON from the existing single-page action still imports via the Files entry point.
+        let legacy = directory.appendingPathComponent("page.json")
+        let oldData = try await source.backup(privatePage, in: scope)
+        try oldData.write(to: legacy)
+        let legacyTarget = MemoryBook(directory: directory.appendingPathComponent("legacy"))
+        let legacyPreview = try await legacyTarget.preview(from: legacy, in: scope)
+        XCTAssertEqual(legacyPreview.additions, [privatePage])
+        try await legacyTarget.restore(legacyPreview, in: scope)
+        let legacyOriginal = try await legacyTarget.picture(largeKey, on: privatePage, in: scope, forAssistant: false)
+        XCTAssertEqual(legacyOriginal, large)
+        let duplicate = try await legacyTarget.preview(from: legacy, in: scope)
+        XCTAssertEqual(duplicate.duplicates, 1)
+        XCTAssertEqual(duplicate.pictureCount, 0)
+
+        // A shared original survives forgetting one page and is retired with the last reference.
+        try await reopened.forget(privatePage, in: scope)
+        let retained = try await reopened.picture(key, on: shared, in: scope, forAssistant: false)
+        XCTAssertEqual(retained, png)
+        try await reopened.forget(shared, in: scope)
+        let originals = targetDirectory.appendingPathComponent("PlanetJournal/RestoredOriginals")
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: originals.path).isEmpty)
+    }
+
+    @MainActor
+    func testFileBackupRefusesMissingDamagedAndNewerFiles() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = MemoryBook(directory: directory)
+        let target = MemoryBook(directory: directory.appendingPathComponent("target"))
+        let scope = PlayGoalScope.personal
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let page = try await source.save(id: UUID(), in: scope, playerText: "My bridge", pictures: [png])
+        let file = directory.appendingPathComponent("sample.petitjournal")
+        try await source.writeBackup(to: file, in: scope, matching: [page])
+        let valid = try Data(contentsOf: file)
+        var damaged = valid
+        damaged[damaged.count - 1] ^= 1
+        var newer = valid
+        newer[Data("petit-journal\n".utf8).count + 7] = 3
+        for (contents, expected) in [(Data(valid.dropLast(8 + png.count)), MemoryBook.ArchiveProblem.missingPicture),
+                                     (Data(valid.dropLast()), .damagedArchive), (damaged, .damagedArchive),
+                                     (newer, .newerVersion)] {
+            try contents.write(to: file)
+            do {
+                _ = try await target.preview(from: file, in: scope)
+                XCTFail("Accepted invalid backup: \(expected)")
+            } catch let problem as MemoryBook.ArchiveProblem {
+                XCTAssertEqual(problem, expected)
+            }
+        }
+        let unchanged = try await target.pages(in: scope)
+        XCTAssertTrue(unchanged.isEmpty)
+    }
+
+    @MainActor
+    func testJournalFileAndIndexLimitsAreCheckedBeforeDecoding() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let file = directory.appendingPathComponent("large.petitjournal")
+        try Data("{}".utf8).write(to: file)
+        let legacy = try FileHandle(forWritingTo: file)
+        try legacy.truncate(atOffset: UInt64(JournalBackupFile.maximumLegacyBytes) + 1)
+        try legacy.close()
+        do {
+            _ = try await book.preview(from: file, in: .personal)
+            XCTFail("Accepted an oversized legacy file")
+        } catch MemoryBook.ArchiveProblem.tooLarge {}
+
+        let indexSize = UInt64(JournalBackupFile.maximumIndexBytes) + 1
+        var header = JournalBackupFile.signature
+        for number in [JournalBackupFile.version, indexSize] {
+            var bigEndian = number.bigEndian
+            withUnsafeBytes(of: &bigEndian) { header.append(contentsOf: $0) }
+        }
+        try header.write(to: file)
+        let streamed = try FileHandle(forWritingTo: file)
+        try streamed.truncate(atOffset: UInt64(header.count) + 32 + indexSize)
+        try streamed.close()
+        do {
+            _ = try await book.preview(from: file, in: .personal)
+            XCTFail("Accepted an oversized index inside a streamed file")
+        } catch MemoryBook.ArchiveProblem.tooLarge {}
+    }
+
+    @MainActor
+    func testInterruptedInstallAndDeletionRecoverFromCommittedReferences() async throws {
+        enum Interrupted: Error { case simulated }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = MemoryBook(directory: directory)
+        let targetDirectory = directory.appendingPathComponent("target")
+        let originals = targetDirectory.appendingPathComponent("PlanetJournal/RestoredOriginals")
+        let manager = FileManager.default
+        let scope = PlayGoalScope.personal
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let otherPicture = png + Data([1])
+        let page = try await source.save(id: UUID(), in: scope, playerText: "My bridge", pictures: [png])
+        let kept = try await source.save(id: UUID(), in: scope, playerText: "My garden", pictures: [otherPicture])
+        let file = directory.appendingPathComponent("book.petitjournal")
+        let reviewed = try await source.pages(in: scope)
+        try await source.writeBackup(to: file, in: scope, matching: reviewed)
+        let key = try XCTUnwrap(page.pictures.first)
+        let keptKey = try XCTUnwrap(kept.pictures.first)
+
+        do {
+            let target = MemoryBook(directory: targetDirectory) { checkpoint in
+                if case .installed = checkpoint { throw Interrupted.simulated }
+            }
+            let preview = try await target.preview(from: file, in: scope)
+            do {
+                try await target.restore(preview, in: scope)
+                XCTFail("Restore passed the interruption")
+            } catch Interrupted.simulated {}
+            let pages = try await target.pages(in: scope)
+            XCTAssertTrue(pages.isEmpty)
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: originals.path).count, 1)
+        }
+
+        do {
+            let target = MemoryBook(directory: targetDirectory) { checkpoint in
+                if case .referencesRetired = checkpoint { throw Interrupted.simulated }
+            }
+            let pages = try await target.pages(in: scope)
+            XCTAssertTrue(pages.isEmpty)
+            await target.recoverOriginalFiles()
+            XCTAssertTrue(try manager.contentsOfDirectory(atPath: originals.path).isEmpty)
+
+            let preview = try await target.preview(from: file, in: scope)
+            try await target.restore(preview, in: scope)
+            do {
+                try await target.forget(page, in: scope)
+                XCTFail("Deletion passed the interruption")
+            } catch Interrupted.simulated {}
+            let remaining = try await target.pages(in: scope)
+            XCTAssertEqual(remaining, [kept])
+            let group = try XCTUnwrap(manager.contentsOfDirectory(atPath: originals.path).first)
+            XCTAssertTrue(manager.fileExists(atPath: originals.appendingPathComponent(group).appendingPathComponent(key).path))
+        }
+
+        let reopened = MemoryBook(directory: targetDirectory)
+        let remaining = try await reopened.pages(in: scope)
+        XCTAssertEqual(remaining, [kept])
+        await reopened.recoverOriginalFiles()
+        let group = try XCTUnwrap(manager.contentsOfDirectory(atPath: originals.path).first)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: originals.appendingPathComponent(group).path), [keptKey])
+        let retained = try await reopened.picture(keptKey, on: kept, in: scope, forAssistant: false)
+        XCTAssertEqual(retained, otherPicture)
+    }
+
+    @MainActor
+    func testStoppingBackupAndRestoreLeavesNeitherPartialOutputNorPages() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = MemoryBook(directory: directory)
+        let targetDirectory = directory.appendingPathComponent("target")
+        let target = MemoryBook(directory: targetDirectory)
+        let scope = PlayGoalScope.personal
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let page = try await source.save(id: UUID(), in: scope, playerText: "My bridge", pictures: [png])
+        let file = directory.appendingPathComponent("sample.petitjournal")
+        let stopAfterPicture: MemoryBook.TransferProgress = { completed, _ in
+            if completed == 1 { withUnsafeCurrentTask { $0?.cancel() } }
+        }
+        let export = Task {
+            try await source.writeBackup(to: file, in: scope, matching: [page], progress: stopAfterPicture)
+        }
+        do {
+            try await export.value
+            XCTFail("Finished the backup after Stop")
+        } catch is CancellationError {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+
+        try await source.writeBackup(to: file, in: scope, matching: [page])
+        let preview = try await target.preview(from: file, in: scope)
+        let restore = Task { try await target.restore(preview, in: scope, progress: stopAfterPicture) }
+        do {
+            try await restore.value
+            XCTFail("Committed pages after Stop")
+        } catch is CancellationError {}
+        let unchanged = try await target.pages(in: scope)
+        XCTAssertTrue(unchanged.isEmpty)
+        // Nothing joins the journal's own folder before every picture has been checked.
+        let originals = targetDirectory.appendingPathComponent("PlanetJournal/RestoredOriginals")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: originals.path))
+        try await target.restore(preview, in: scope)
+        let restored = try await target.pages(in: scope)
+        XCTAssertEqual(restored, [page])
     }
 
     @MainActor
