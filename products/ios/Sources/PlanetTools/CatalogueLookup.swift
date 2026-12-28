@@ -302,8 +302,13 @@ enum CatalogueLookup {
             rows = table.matches(query: query, section: section).map { "\($0.section) · \($0.report)" }
         } else {
             guard arguments["section"] == nil else { throw MCPError.invalidParams("Choose a table before a section.") }
-            let tables = ReferenceTable.filter(try await reader.referenceTables(), query: query)
+            let index = try await reader.referenceTables()
+            let tables = ReferenceTable.filter(index, query: query)
             lines = ["Miracle Parade · public reference table index"]
+            if tables.isEmpty {
+                lines.append("No table has these words in its title or description. Their rows were not searched. Choose the likeliest table and search again: "
+                             + index.map(\.key).joined(separator: ", "))
+            }
             rows = tables.map { "\($0.key) · \($0.name) · \($0.detail) · \($0.source.absoluteString)" }
         }
         lines.append("\(rows.count) matching entries")

@@ -982,8 +982,10 @@ final class PublicGuideTests: XCTestCase {
 
         let personal = try await LocalPlanetSession.open(in: .personal, readings: cards, goals: PlayGoalJournal(), gradeReader: reader)
         let tools = try await personal.catalogue()
-        let hint = try await tools.perform("plan_omnidex_rewards", argumentsJSON: "{}")
-        XCTAssertTrue(hint.contains("Give a discovery count"))
+        let newcomer = try await tools.perform("plan_omnidex_rewards", argumentsJSON: "{}")
+        XCTAssertTrue(newcomer.contains("No count yet. All listed milestones:"), newcomer)
+        XCTAssertTrue(newcomer.contains("Dishes · ") && newcomer.contains("Orchard ribbon × 2"), newcomer)
+        XCTAssertFalse(newcomer.contains("Older card"), newcomer)
         let flowers = try await tools.perform("plan_omnidex_rewards", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
         XCTAssertTrue(flowers.contains("Check Flowers for your closest known reward."))
         XCTAssertFalse(flowers.contains("Older card"))
