@@ -36,6 +36,10 @@ def fingerprint(title: str, player_text: str, agent_note: str, event: str | None
 
 MAX_PLACE_LENGTH = 120
 Place = Annotated[str, Field(max_length=MAX_PLACE_LENGTH, description="A corner of the planet the player named")]
+# A Neighbor's words kept in the personal book would be missing when the player plans that planet.
+PagePlanet = Annotated[PlanetRole | None, Field(description=(
+    "The planet this belongs to. Use the one from list_planets for anything that happened on it, and for what a Neighbor "
+    "said, likes or fears, whichever pronoun the player uses for them. Omit it only for the player's personal book."))]
 
 
 def place_name(place: str | None) -> str | None:
@@ -203,8 +207,26 @@ def recallable(book: Journal, planet: PlanetRole | None) -> list[dict]:
     """Pages an assistant may draw on. A page kept private never shapes a suggestion."""
     with book.open() as db:
         return [dict(row) for row in db.execute("""
-            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,correction,recall
+            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,image_format,recall
             FROM journal_pages WHERE scope=? AND recall=1""", (scope(planet),))]
+
+
+def book_rows(book: Journal, planet: PlanetRole | None, *, include_private: bool = False) -> list[dict]:
+    """Pages for a keepsake, with each picture's stored size but no picture. Only the local player may include withheld pages."""
+    with book.open() as db:
+        return [dict(row) for row in db.execute("""
+            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
+                   length(image) AS image_size,image_format,image_sha256,recall
+            FROM journal_pages WHERE scope=? AND (recall=1 OR ?)""", (scope(planet), include_private))]
+
+
+def book_pictures(book: Journal, planet: PlanetRole | None, entry_ids: list[str], *,
+                  include_private: bool = False) -> dict[str, bytes]:
+    """The originals of the chosen pages only, keyed by lower-case page ID."""
+    with book.open() as db:
+        return {row["id"].lower(): row["image"] for entry_id in entry_ids for row in db.execute(
+            "SELECT id,image FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?) AND image IS NOT NULL",
+            (scope(planet), entry_id, include_private))}
 
 
 def open_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False,
