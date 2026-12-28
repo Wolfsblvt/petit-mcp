@@ -41,8 +41,10 @@ struct IngredientTables: Sendable {
         let cookingGrade: Int?
         let rarity: Int?
         let price: Double?
+        let extra: [Fact]
 
-        enum CodingKeys: String, CodingKey { case id, name, countsAs, classKey, cookingGrade, rarity, creatureClass, sellPrice }
+        struct Fact: Decodable, Sendable { let label, value: LocalText? }
+        enum CodingKeys: String, CodingKey { case id, name, countsAs, classKey, cookingGrade, rarity, creatureClass, sellPrice, extra }
         private struct Value: Decodable, Sendable { let value: Int? }
 
         init(from decoder: Decoder) throws {
@@ -56,6 +58,7 @@ struct IngredientTables: Sendable {
             let sellPrice = try? fields.decode(CatalogueValue.self, forKey: .sellPrice)
             price = sellPrice?.listedPrice ?? sellPrice?["game"]?.listedPrice
             rarity = (try? fields.decode(Int.self, forKey: .rarity)) ?? (try? fields.decode(Value.self, forKey: .rarity))?.value
+            extra = (try? fields.decode([Fact].self, forKey: .extra)) ?? []
         }
     }
 

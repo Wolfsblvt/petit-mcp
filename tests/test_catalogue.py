@@ -280,6 +280,23 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await search_game_guides("invalid"))["status"], "source_schema_changed")
             self.assertEqual((await search_game_guides("later"))["status"], "rate_limited")
 
+    async def test_boat_question_reads_fixed_public_table_and_keeps_each_listed_cost(self):
+        rows = [
+            {"step": 2, "upgrade": {"eng": "Try a Charge", "deu": "Eine Ladung"}, "part": {"eng": "Lumia Booster"},
+             "result": {"eng": "1 charge", "deu": "1 Ladung"}, "cost": [{"qty": 7, "name": {"deu": "Wandernder Stern"}}]},
+            {"step": 1, "upgrade": {"eng": "Try a Pack", "deu": "Ein Akkupaket"}, "part": {"eng": "Battery Pack"},
+             "result": {"eng": "3 cells", "deu": "3 Zellen"}, "cost": [{"qty": 2, "name": {"deu": "Wandernder Stern"}}]},
+        ]
+        source = {"status": "ok", "data": {"sections": [{"id": "starboat", "rows": rows}]}}
+        with patch.object(catalogue, "fetch", return_value=source) as fetch:
+            _, answer = await server.mcp.call_tool("search_game_guides", {
+                "query": "Wie fährt mein Boot weiter, nachdem Beispiel geholfen hat?", "language": "deu"})
+            fetch.assert_awaited_once_with("/datasets/upgrades", langs="deu,eng")
+        guide = answer["starboat_upgrades"]
+        self.assertEqual([(row["step"], row["result"], row["cost"][0]["quantity"]) for row in guide["steps"]],
+                         [(1, "3 Zellen", 2), (2, "1 Ladung", 7)])
+        self.assertIn("puzzles", guide["wandering_stars"]["how_to_get"])
+
     async def test_guide_search_links_page_sections_and_one_odd_row_hides_nothing(self):
         def row(path, **change):
             return {"title": "Crop grades", "path": path, "text": "A sample passage.", **change}

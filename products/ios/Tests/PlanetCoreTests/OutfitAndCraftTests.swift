@@ -104,6 +104,11 @@ final class OutfitAndCraftTests: XCTestCase {
             #"{"wearing":["Lake Jeans"],"budget":{"amount":350,"currency":"Dough"}}"#)
         XCTAssertTrue(jeans.contains("shares cool style with Lake Jeans") && jeans.contains("350 Dough"), jeans)
         XCTAssertTrue(jeans.contains("Within budget") && !jeans.contains("Lake Skirt"), jeans)
+        let partial = try await tools.perform("plan_outfit", argumentsJSON:
+            #"{"wearing":["Lake Jeans"],"budget":{"amount":200,"currency":"Dough"}}"#)
+        XCTAssertTrue(partial.contains("Open slots · footwear"), partial)
+        XCTAssertTrue(partial.contains("Listed pieces subtotal · 200 Dough"), partial)
+        XCTAssertFalse(partial.contains("Within budget"), partial)
         let named = try await tools.perform("plan_outfit", argumentsJSON:
             #"{"language":"deu","set_name":"See","wearing":["Seejeans"],"budget":{"amount":340,"currency":"Moneten"}}"#)
         XCTAssertTrue(named.contains("Seemantel") && named.contains("350 Moneten") && named.contains("10 Moneten short"), named)

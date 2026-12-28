@@ -85,8 +85,15 @@ class Outfits(unittest.IsolatedAsyncioTestCase):
         cheaper = await self.ask(wearing=["Lake Jeans"], budget={"currency": "Dough", "amount": 200})
         self.assertEqual(cheaper["sets"], [])
         self.assertEqual(cheaper["set_to_check"]["at_least_short"], 150)
-        self.assertTrue(cheaper["mix"]["within_budget"])
-        self.assertIn("open_slots", cheaper["mix"])
+        self.assertNotIn("within_budget", cheaper["mix"])
+        self.assertEqual(cheaper["mix"]["open_slots"], ["footwear"])
+        self.assertEqual(cheaper["mix"]["listed_piece_subtotals"], {"Dough": 200})
+        self.assertNotIn("missing_shop_totals", cheaper["mix"])
+
+    async def test_winter_mix_fills_bottoms_without_a_winter_tag(self):
+        answer = await self.ask(feel="winter festival")
+        self.assertEqual({row["slot"] for row in answer["mix"]["pieces"]} & set(outfits.CORE), set(outfits.CORE))
+        self.assertNotIn("open_slots", answer["mix"])
 
     async def test_localized_names_and_currency_preserve_the_same_choices(self):
         en = await self.ask(wearing=["Lake Jeans"], feel="cool winter in blue")

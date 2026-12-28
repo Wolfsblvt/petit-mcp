@@ -171,16 +171,23 @@ def complete_slot(slot: dict, groups: Groups | None, language: str, listed: List
 
 
 # The ingredient lines call any swimmer with a fish class "Fish", and every other sea creature "Seafood".
-FISH = {"Freshwater Fish", "Saltwater Fish"}
+FISH = {"Freshwater Fish", "Saltwater Fish", "Freshwater and Saltwater Fish"}
+SEAFOOD = {"Seafood", "Shellfish", "Crab", "Lobster", "Sea Urchin", "Shrimp"}
+FOOD_GROUPS = FISH | SEAFOOD | {"Fish", "Grains", "Vegetable", "Vegetables", "Fruit", "Mushroom"}
 FOOD_TABLES = ("forage", "crop", "critter")
 GRADED_LABEL = re.compile(r"(.+?) \((Rare|Stellar)\)")
+ACQUISITION = ("How to get", "Obtained from", "Grown from", "Grows on", "Habitat", "Distribution", "Islets",
+               "Seed unlocked", "Galaxy")
 
 
 def _food_labels(item: dict) -> set[str]:
     labels = {catalogue.localized(group.get("name"), "eng") for group in item.get("countsAs") or [] if isinstance(group, dict)}
-    if creature := item.get("creatureClass"):
-        creature = catalogue.localized(creature, "eng")
-        labels |= {creature, "Fish" if creature in FISH else "Seafood"}
+    if creature := catalogue.localized(item.get("creatureClass"), "eng"):
+        labels.add(creature)
+        if creature in FISH:
+            labels.add("Fish")
+        elif creature in SEAFOOD:
+            labels.add("Seafood")
     return labels - {None}
 
 
@@ -251,6 +258,7 @@ class Pantry:
         self.language = language
         self.members: dict[str, set[str]] = {}
         self.named: dict[str, set[str]] = {}
+        self.foods = {food["id"]: food for food in foods}
         self.titles: dict[str, str] = {}
         self.dishes = []
         for food in foods:
@@ -276,16 +284,53 @@ class Pantry:
         for name in (label, title):
             if name:
                 self.titles.setdefault(catalogue.name_key(name), label)
+                if label in FOOD_GROUPS:
+                    for form in catalogue.singular_forms(name):
+                        self.titles.setdefault(catalogue.name_key(form), label)
 
     def labels(self, said: str) -> set[str]:
         """Slot labels the named food can fill: its own, every wider group it belongs to, and any kind inside a named group."""
         for key in map(catalogue.name_key, (said, *catalogue.singular_forms(said))):
             group = self.titles.get(key)
-            foods = self.members.get(group, set()) if group else self.named.get(key, set())
+            foods = self._members(group) if group else self.named.get(key, set())
             if group or foods:
                 return {label for label, members in self.members.items()
                         if foods and (foods <= members or members <= foods)} | ({group} if group else set())
         return set()
+
+    def _members(self, group: str) -> set[str]:
+        # Some short recipe lines say Vegetable, while the public items use Vegetables.
+        return self.members.get(group, self.members.get("Vegetables", set()) if group == "Vegetable" else set())
+
+    def group(self, said: str) -> str | None:
+        """Resolve an exact group label, before suggesting similarly named individual items."""
+        for form in (said, *catalogue.singular_forms(said)):
+            if label := self.titles.get(catalogue.name_key(form)):
+                return label if label in FOOD_GROUPS else None
+        return None
+
+    def acquisition(self, label: str) -> list[dict]:
+        """A few public group members with a documented way to find them."""
+        examples = []
+        seen = set()
+        def rank(food):
+            distribution = recipe_fact(food, "Distribution")
+            grade = recipe_fact(food, "Grade")
+            return distribution not in (None, "All Regions"), grade not in (None, "Regular"), food["id"]
+
+        foods = sorted((self.foods[ref] for ref in self._members(label)), key=rank)
+        for food in foods:
+            name = catalogue.localized(food.get("name"), self.language)
+            facts = [{"label": catalogue.localized(line.get("label"), self.language),
+                      "detail": catalogue.localized(line.get("value"), self.language)}
+                     for line in food.get("extra") or [] if isinstance(line, dict)
+                     and catalogue.localized(line.get("label"), "eng") in ACQUISITION]
+            if name and name not in seen and facts:
+                seen.add(name)
+                examples.append({"id": food["id"], "name": name, "where_to_get": facts})
+            if len(examples) == 2:
+                break
+        return examples
 
     def taking(self, wanted: dict[str, set[str]]) -> list[dict]:
         """Dishes with a separate slot for every named food. Those that name the foods most closely and need little else come first."""
@@ -327,8 +372,11 @@ def dishes_with(pantry: Pantry, named: dict[str, set[str]], unread: list[str]) -
     """Which listed dishes have a slot for each food the player named."""
     dishes = pantry.taking(named) if named else []
     alone = {} if dishes or len(named) < 2 else {said: pantry.taking({said: labels}) for said, labels in named.items()}
+    acquisition = {said: examples for said in named if (label := pantry.group(said))
+                   and (examples := pantry.acquisition(label))}
     return {"named": list(named), **({"not_recognised": unread} if unread else {}), "total": len(dishes),
             "dishes": dishes[:LISTED_DISHES],
+            **({"where_to_get_ingredients": acquisition} if acquisition else {}),
             **({"no_dish_takes_all": {said: {"total": len(rows), "closest": rows[:3]} for said, rows in alone.items()}} if alone else {}),
             "coverage": "Matched on each dish's public ingredient line, closest first. A food also fits a slot for its wider "
                         "group, such as a tomato in Vegetables. A named quest dish can still be a different one. "

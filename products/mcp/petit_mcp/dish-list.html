@@ -22,14 +22,23 @@
       const {compare_bag, ...filters} = menu;
       const operation = compare_bag ? "find_dishes_from_my_bag" : "plan_dish_discoveries";
       callCardTool(operation, {...role, ...filters}, data => {
+        if (samePlanet(data?.role, role) && data.status === "choose_ingredient") {
+          receive(data);
+          return;
+        }
         if (!samePlanet(data?.role, role) || !data.menu ||
             !["ok", "needs_bag_counts", "needs_learned_recipes", "meal_effects_unavailable"].includes(data.status) ||
-            Object.entries(menu).some(([key, value]) => data.menu[key] !== value)) {
+            Object.entries(menu).some(([key, value]) => data.menu[key] !== value &&
+              !(key === "ingredient_id" && value && !isFoodID(value) && data.ingredient?.item?.id === data.menu[key]))) {
           receive(null);
           return;
         }
         receive(data);
       });
+    }
+
+    function isFoodID(value) {
+      return /^(?:crop|forage|critter)\.[0-9]{1,24}$/.test(value ?? "");
     }
 
     // The list lives only in this tool result. Paging the menu keeps the same list.
@@ -160,7 +169,7 @@
           }
           showComparison(output, stock);
           appendRecipeEvidence(output, result, menu.language);
-          if (menu.ingredient_id) {
+          if (isFoodID(menu.ingredient_id)) {
             const listed = result.requirements.some(row => row.alternatives.some(item => item.id === menu.ingredient_id));
             lead.textContent = listed ? "Recipe lists this ingredient as an option." : "Check this ingredient in game.";
           }
@@ -282,7 +291,7 @@
         for (const check of dish.recount_before_cooking ?? []) row.append(element("p", check.action));
         if (dish.unconfirmed_conditions?.length) row.append(element("p", "Some conditions need checking in game."));
         const lead = element("p", leadLabels[dish.ingredient_match] ?? "Check this ingredient in game.");
-        if (menu.ingredient_id) row.append(lead);
+        if (isFoodID(menu.ingredient_id)) row.append(lead);
         if (dish.slug && editable) row.append(batchView(dish, role, menu, lead, cooking));
         if (dish.slug) row.append(element("p", "Recipe · " + dish.slug, "source"));
         rows.append(row);

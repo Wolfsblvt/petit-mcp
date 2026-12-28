@@ -26,8 +26,16 @@ struct QuestPantry: Sendable {
     private var titles: [String: String] = [:]
     private var named: [String: Set<String>] = [:]
     private var displayNames: [String: String] = [:]
+    private var acquisition: [String: [String]] = [:]
+    private var ordinarySource: Set<String> = []
     private var dishes: [Dish] = []
     private let language: String
+    private static let fish = ["Freshwater Fish", "Saltwater Fish", "Freshwater and Saltwater Fish"]
+    private static let seafood = ["Seafood", "Shellfish", "Crab", "Lobster", "Sea Urchin", "Shrimp"]
+    private static let foodGroups = Set(fish + seafood + ["Fish", "Grains", "Vegetable", "Vegetables", "Fruit", "Mushroom"])
+    private static let acquisitionFacts: Set<String> = [
+        "How to get", "Obtained from", "Grown from", "Grows on", "Habitat", "Distribution", "Islets", "Seed unlocked", "Galaxy"
+    ]
 
     static func read(using reader: CatalogueReader, language: String) async throws -> Self {
         var pantry = Self(language: language)
@@ -45,6 +53,19 @@ struct QuestPantry: Sendable {
     mutating func add(_ row: IngredientTables.Row) {
         guard let id = row.id else { return }
         displayNames[id] = row.name?.localized(language)
+        acquisition[id] = row.extra.compactMap { fact in
+            guard let label = fact.label?.eng, Self.acquisitionFacts.contains(label),
+                  let value = fact.value?.localized(language) else { return nil }
+            return (fact.label?.localized(language) ?? label) + " · " + value
+        }
+        let specialized = row.extra.contains { fact in
+            switch fact.label?.eng {
+            case "Distribution": return fact.value?.eng != "All Regions"
+            case "Grade": return fact.value?.eng != "Regular"
+            default: return false
+            }
+        }
+        if !specialized { ordinarySource.insert(id) }
         for name in [row.name?.eng, row.name?.names[language]].compactMap({ $0 }) {
             named[RecipeGuide.catalogueNameKey(name), default: []].insert(id)
         }
@@ -54,16 +75,20 @@ struct QuestPantry: Sendable {
             members[label, default: []].insert(id)
             register(label, group.names[language])
         }
-        if let kind = row.creatureClass?.eng {
-            let group = ["Freshwater Fish", "Saltwater Fish"].contains(kind) ? "Fish" : "Seafood"
-            members[group, default: []].insert(id)
-        }
+        if let kind = row.creatureClass?.eng, Self.fish.contains(kind) { members["Fish", default: []].insert(id) }
+        if let kind = row.creatureClass?.eng, Self.seafood.contains(kind) { members["Seafood", default: []].insert(id) }
     }
 
     private mutating func register(_ label: String, _ local: String?) {
         for name in [label, local].compactMap({ $0 }) {
             let key = RecipeGuide.catalogueNameKey(name)
             if titles[key] == nil { titles[key] = label }
+            if Self.foodGroups.contains(label) {
+                for form in BagChange(name: name, amount: 1).spellings.dropFirst() {
+                    let key = RecipeGuide.catalogueNameKey(form)
+                    if titles[key] == nil { titles[key] = label }
+                }
+            }
         }
     }
 
@@ -91,7 +116,7 @@ struct QuestPantry: Sendable {
         for word in forms {
             let key = RecipeGuide.catalogueNameKey(word)
             let group = titles[key]
-            let food = group.flatMap { members[$0] } ?? named[key] ?? []
+            let food = group.map(groupMembers) ?? named[key] ?? []
             var labels = Set<String>()
             if let group { labels.insert(group) }
             if !food.isEmpty {
@@ -102,6 +127,39 @@ struct QuestPantry: Sendable {
             if !labels.isEmpty { return labels }
         }
         return []
+    }
+
+    private func groupMembers(_ group: String) -> Set<String> {
+        members[group] ?? (group == "Vegetable" ? members["Vegetables"] ?? [] : [])
+    }
+
+    private func group(_ words: String) -> String? {
+        BagChange(name: words, amount: 1).spellings
+            .compactMap { titles[RecipeGuide.catalogueNameKey($0)] }.first(where: Self.foodGroups.contains)
+    }
+
+    private func whereToGet(_ group: String) -> [String] {
+        var seen = Set<String>()
+        var examples: [String] = []
+        let candidates = groupMembers(group).sorted {
+            let first = ordinarySource.contains($0), second = ordinarySource.contains($1)
+            return first != second ? first : $0 < $1
+        }
+        for id in candidates {
+            guard let name = displayNames[id], let facts = acquisition[id], !facts.isEmpty,
+                  seen.insert(name).inserted else { continue }
+            examples.append(([name] + facts).joined(separator: " · "))
+            if examples.count == 2 { break }
+        }
+        return examples
+    }
+
+    func groupDishes(_ words: String) -> (ids: Set<String>, notes: [String])? {
+        guard let group = group(words) else { return nil }
+        let matches = taking([labels(words)])
+        let notes = ["\(words) · matched the public ingredient lines. Check exact choices and grades on the recipe card."]
+            + whereToGet(group)
+        return (Set(matches.map(\.listing.id)), notes)
     }
 
     private func foods(in clue: String, listed: [String]) -> (named: [String: Set<String>], unknown: [String]) {
@@ -181,7 +239,7 @@ struct QuestPantry: Sendable {
     func answer(clue: String, ingredients: [String], plan: PlayGoals, guide: DishGuide?) -> (lines: [String], dishes: [Dish])? {
         for word in ingredients {
             let ids = named[RecipeGuide.catalogueNameKey(word)] ?? []
-            if ids.count > 1 {
+            if group(word) == nil && ids.count > 1 {
                 let choices = ids.sorted().map { "\(displayNames[$0] ?? $0) [\($0)]" }
                 return (["Which ingredient is “\(word)”? " + choices.joined(separator: ", ")], [])
             }
@@ -216,6 +274,9 @@ struct QuestPantry: Sendable {
                 let details = [title(dish), dish.line, station, level, "Recipe book: \(state)"].compactMap { $0 }
                 lines.append(details.joined(separator: " · "))
             }
+        }
+        for word in named.keys.sorted() {
+            if let group = group(word) { lines += whereToGet(group) }
         }
         return (lines, matches)
     }
