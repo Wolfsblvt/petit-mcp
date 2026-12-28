@@ -3076,7 +3076,7 @@ private struct PictureReunion: View {
             if let story, let openIdea, !story.ideas.isEmpty {
                 Section("Ideas for this place") {
                     ForEach(story.ideas) { idea in
-                        Button { openIdea(idea) } label: { IdeaPageLabel(page: idea) }
+                        Button { openIdea(idea) } label: { IdeaPageLabel(page: idea).foregroundStyle(Color.primary) }
                             .accessibilityIdentifier("place-idea-row")
                     }
                 }
