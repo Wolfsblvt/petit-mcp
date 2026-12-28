@@ -67,8 +67,8 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             body = #"[{"id":"crop.1","name":{"eng":"Pear","deu":"Birne"},"sellPrice":{"value":5}}]"#
         case "/v1/neighbor?langs=deu,eng":
             body = #"""
-            [{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Fern","deu":"Farn"},"lovedGifts":[{"id":"crop.1"}]},
-             {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Cove"},"likedGifts":[{"id":"crop.1"}],
+            [{"id":"neighbor.1","slug":"fern","kind":"neighbor","name":{"eng":"Fern","deu":"Farn"},"lovedGifts":[{"id":"crop.1"}]},
+             {"id":"neighbor.2","slug":"cove","kind":"neighbor","name":{"eng":"Cove"},"likedGifts":[{"id":"crop.1"}],
               "birthday":{"value":{"month":3,"day":5}}}]
             """#
         case "/v1/recipe?langs=deu,eng":
