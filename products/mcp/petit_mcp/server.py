@@ -775,7 +775,7 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
     """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
-    return await catalogue.search_guides(query, limit, language)
+    return {**await catalogue.search_guides(query, limit, language), **recipes.cookware_asked_about(query)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -796,11 +796,11 @@ async def show_game_calendar(starting: date | None = None, windows: Annotated[in
 
 
 @mcp.tool(title="Explore event deadlines", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
-async def get_event_calendar(starting: date, limit: Annotated[int, Field(ge=1, le=30)] = 20,
+async def get_event_calendar(starting: date | None = None, limit: Annotated[int, Field(ge=1, le=30)] = 20,
                              language: Language = "eng") -> dict[str, Any]:
-    """Find published game events for the player's in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit.
+    """Find published game events from the player's in-game date, today by default. The next seven game days' deadlines appear first, with a count across the source before the list limit.
     Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game."""
-    return await catalogue.event_calendar(starting, limit, language)
+    return await catalogue.event_calendar(starting or datetime.now(UTC).date(), limit, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
