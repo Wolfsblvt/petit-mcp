@@ -1845,8 +1845,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(send.isEnabled)
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 8))
-        revealVisitRow(second, in: app)
-        openJournalSheetRow("Remove picture 2", in: app)
+        // The journal behind this sheet shows the same picture. Small steps keep a downward swipe from closing the sheet.
+        let remove = app.buttons["Remove picture 2"].firstMatch
+        for _ in 0..<8 where !remove.isHittable { app.swipeDown(velocity: .slow) }
+        guard remove.isHittable else { return XCTFail(app.debugDescription) }
+        remove.tap()
         XCTAssertTrue(app.buttons["Keep picture 2"].waitForExistence(timeout: 8))
         app.navigationBars["Journal page"].buttons["Cancel"].tap()
     }
