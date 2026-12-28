@@ -744,7 +744,7 @@ async def session_cookie_specimen(channel: str):
         # Browser housekeeping is distinct from restoring a page and rerunning its scripts.
         if target != b"/favicon.ico":
             requests.append((method, target))
-        body = (b"<script>fetch('/write', {method:'POST'}).then(()=>document.body.dataset.done='true')</script>"
+        body = (b"<body><script>fetch('/write', {method:'POST'}).then(()=>document.body.dataset.done='true')</script>"
                 if target == b"/" else b"ok")
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: " + str(len(body)).encode() +
                      b"\r\nConnection: close\r\n\r\n" + body)
