@@ -61,8 +61,11 @@ def public_tables(path, **params):
     furniture = [{"id": f"furniture.{n}", "subCategory": kind, "extra": [{"label": {"eng": "Type", "deu": "Typ"},
                                                                           "value": {"eng": kind, "deu": german}}]}
                  for n, kind, german in ((1, "Seating", "Stuhl"), (2, "Tables", "Tisch"), (3, "Lighting", "Beleuchtung"))]
+    houses = {"sections": [{"id": "my-house", "rows": [
+        {"house": {"eng": "Charming Sample"}, "cost": [{"qty": 5000, "name": {"eng": "Dough"}}], "days": 1, "storage": 100,
+         "unlock": {"eng": "Reach a Home Rating of 350"}}]}]}
     data = {"/datasets/shops": shops, "/datasets/neighbor-services": services, "/currency": [{"id": FOOTPRINT, "name": {"eng": "Footprint"}}],
-            "/furniture": furniture, "/clothing": [{"id": "clothing.1", "category": "bottom"}, {"id": "clothing.2", "category": "hat"}]}
+            "/furniture": furniture, "/datasets/upgrades": houses, "/clothing": [{"id": "clothing.1", "category": "bottom"}, {"id": "clothing.2", "category": "hat"}]}
     return {"status": "ok", "source": "fixture", "data": data[path]}
 
 
@@ -177,6 +180,9 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
 
         unknown = await self.ask(item="pumpkin seeds")
         self.assertEqual(unknown["in_catalogue"], [])
+        house = await self.ask(item="Charming Sample")
+        self.assertEqual((house["houses"][0]["cost"][0]["quantity"], house["houses"][0]["home_rating"]), (5000, 350))
+        self.assertIn("Housing Services", house["action"])
         self.assertIn("No published item has this name", unknown["action"])
 
         self.assertIn("without shop", (await self.ask(item="Berry Chair", shop="Glenn"))["action"])
