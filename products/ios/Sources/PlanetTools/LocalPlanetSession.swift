@@ -20,6 +20,7 @@ public struct LocalPlanetSession: Sendable {
     private static let outingQueryKey = "planet-journal/outing-query"
     private static let goalKey = "planet-journal/goal"
     private static let pageKey = "planet-journal/pages"
+    private static let bookKey = "planet-journal/book"
     private static let sightingKey = "planet-journal/sighting"
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
@@ -167,6 +168,7 @@ public struct LocalPlanetSession: Sendable {
         public let goal: GoalLink?
         public let matchingBag: BagLink?
         public let pageIDs: [UUID]
+        public let book: JournalBookRequest?
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -447,6 +449,7 @@ public struct LocalPlanetSession: Sendable {
         var goal: GoalLink?
         var matchingBag: BagLink?
         var pageIDs: [UUID] = []
+        var book: JournalBookRequest?
         var savedSighting: CreatureGuide.Sighting?
         var observations: [ReadingEvidence] = []
         let snapshot = await readings.snapshot()
@@ -455,6 +458,9 @@ public struct LocalPlanetSession: Sendable {
         }
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
+            if name == JournalBookRequest.tool.name, case .string(let proposal) = metadata?[Self.bookKey] {
+                book = try JSONDecoder().decode(JournalBookRequest.self, from: Data(proposal.utf8))
+            }
             if case .array(let ids) = metadata?[Self.pageKey] {
                 for case .string(let value) in ids {
                     if let id = UUID(uuidString: value) { pageIDs.append(id) }
@@ -512,7 +518,7 @@ public struct LocalPlanetSession: Sendable {
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
-                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs)
+                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, book: book)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -724,7 +730,8 @@ public struct LocalPlanetSession: Sendable {
                     (checkInRefresh == nil ? "For a fresh reading open Web check-in rewards on the device." : "Use check_web_check_in_now when current status matters."),
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool] + JournalPageTools.all
+        let memoryTools: [Tool] = memories == nil ? [] :
+            [JournalSearch.tool, JournalOutingTool.tool, JournalBookRequest.tool] + JournalPageTools.all
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
         let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
@@ -871,6 +878,13 @@ public struct LocalPlanetSession: Sendable {
             if request.name == CollectionTools.forget.name {
                 let report = try await CollectionTools.remove(request.arguments ?? [:], journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == JournalBookRequest.tool.name, memories != nil {
+                let proposal = try JournalBookRequest(request.arguments ?? [:])
+                let encoded = try JSONEncoder().encode(proposal)
+                let metadata = Metadata(additionalFields: [Self.bookKey: .string(String(decoding: encoded, as: UTF8.self))])
+                return .init(content: [.text(text: "Open Review book to choose the pages and make the offline file on this phone.",
+                                             annotations: nil, _meta: metadata)])
             }
             if request.name == "search_journal_pages", let memories {
                 let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
@@ -1910,6 +1924,7 @@ extension LocalPlanetSession.Reply {
     /// Native shortcuts with a plain text result have no navigation or price metadata.
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
-                  nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil, matchingBag: nil, pageIDs: [])
+                  nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil,
+                  matchingBag: nil, pageIDs: [], book: nil)
     }
 }

@@ -2131,6 +2131,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(cover.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(firstPage.exists, app.debugDescription)
         XCTAssertTrue(app.buttons["Print"].isEnabled)
+        XCTAssertTrue(app.buttons["Share"].firstMatch.waitForExistence(timeout: 5))
         if UIDevice.current.userInterfaceIdiom == .pad {
             let device = XCUIDevice.shared
             defer { device.orientation = .portrait }

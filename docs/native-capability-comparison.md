@@ -186,6 +186,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Recall pages and suggest an outing | `search_journal_pages` | Same name, plus `suggest_journal_outing` | Same |
 | Recap a stretch of play | `what_did_i_do` | Same name, plus local calendar periods | The phone reads the open journal only. Pages require on-device recall. Both distinguish event dates from written records, omit private pages and flag undated finished goals |
 | Show an original picture | `open_journal_picture` | Same name in Sprout’s chat | Same |
+| Make a printable journal book | `make_journal_book` | Same name in on-device Sprout, **Make a keepsake** in the journal | Differs. Sprout opens a review. The player makes the HTML file and chooses where to send it. Only the journal editor can include private pages |
 | Save an attached picture to the hosted workspace | `remember_journal_attachment` | None | No phone meaning |
 
 ### Catalogue and public reference

@@ -973,8 +973,15 @@ private struct JournalPlanetView: View {
     }
 }
 
-private struct JournalKeepsakeView: View {
+struct JournalKeepsakeView: View {
     let scope: PlayGoalScope
+    // Chat opens a separate review with no access to the journal editor's saved draft or private switch.
+    let request: JournalBookRequest?
+    init(scope: PlayGoalScope, request: JournalBookRequest? = nil) {
+        self.scope = scope
+        self.request = request
+    }
+
     @Environment(\.calendar) private var calendar
     @State private var reviewed: [MemoryPage]?
     @State private var draft = KeepsakeDraft()
@@ -997,6 +1004,7 @@ private struct JournalKeepsakeView: View {
         List {
             if let reviewed {
                 let eligible = MemoryBook.albumPages(from: reviewed, includePrivate: draft.includePrivate, within: dates)
+                    .filter { $0.hasBookContent(draft.voice) }
                 let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
                 let included = draft.order.filter { !draft.omitted.contains($0) }.compactMap { byID[$0] }
                 let excluded = draft.order.filter { draft.omitted.contains($0) }.compactMap { byID[$0] }
@@ -1008,19 +1016,28 @@ private struct JournalKeepsakeView: View {
                         Text("Mine").tag(MemoryPage.Voice.player)
                         Text("Sprout’s").tag(MemoryPage.Voice.agent)
                     }
-                    Toggle("Choose dates", isOn: $draft.chooseDates)
+                    if request == nil {
+                        Toggle("Choose dates", isOn: $draft.chooseDates)
+                    } else if let request {
+                        if let since = request.since {
+                            Text("From " + since.formatted(date: .long, time: .shortened))
+                        }
+                        if let before = request.before {
+                            Text("Before " + before.formatted(date: .long, time: .shortened))
+                        }
+                    }
                     if draft.chooseDates {
                         DatePicker("From", selection: $draft.start, in: ...draft.end, displayedComponents: .date)
                         DatePicker("Through", selection: $draft.end, in: draft.start..., displayedComponents: .date)
                     }
-                    if reviewed.contains(where: { !$0.allowsRecall }) {
+                    if request == nil, reviewed.contains(where: { !$0.allowsRecall }) {
                         Toggle("Include pages kept just for me", isOn: $draft.includePrivate)
                     }
                     if let draftIssue {
                         Text(draftIssue).font(.footnote)
                         Button("Retry saving draft") { checkpointDraft() }.disabled(savingDraft)
                         Button("Reload saved draft") { Task { await load(reopen: true) } }.disabled(savingDraft)
-                    } else if checkpoint == draft {
+                    } else if request == nil, checkpoint == draft {
                         Text("Draft saved on this device").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -1030,14 +1047,16 @@ private struct JournalKeepsakeView: View {
                         .onMove { from, to in reorder(included, from: from, to: to) }
                         .onDelete { rows in draft.omitted.formUnion(rows.map { included[$0].id }) }
                     if included.isEmpty {
-                        Text(reviewed.isEmpty ? "Add a journal page to start a keepsake."
-                                              : "No pages selected. Change the dates or put a page back.")
+                        Text(request != nil ? "No pages selected. Try another voice or ask for a different span."
+                             : reviewed.isEmpty ? "Add a journal page to start a keepsake."
+                             : "No pages selected. Change the dates, voice or put a page back.")
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Pages in order")
+                    let pictures = included.reduce(0) { $0 + $1.pictures.count }
+                    Text("Pages in order · \(included.count) · \(pictures) pictures")
                 } footer: {
-                    Text("Tap Edit to reorder or remove pages from this keepsake.")
+                    Text("Expand a page to see its words and pictures. Tap Edit to reorder or remove pages.")
                 }
                 if !excluded.isEmpty {
                     Section("Left out") {
@@ -1052,9 +1071,11 @@ private struct JournalKeepsakeView: View {
                     }
                 }
                 Section {
-                    Button("Preview printable book") { export(reviewed, pages: included, previewing: true) }
+                    Button("Make book to share") { export(reviewed, pages: included, action: .share) }
                         .disabled(included.isEmpty || busy)
-                    Button("Export printable album") { export(reviewed, pages: included) }
+                    Button("Preview printable book") { export(reviewed, pages: included, action: .preview) }
+                        .disabled(included.isEmpty || busy)
+                    Button("Export printable album") { export(reviewed, pages: included, action: .save) }
                         .disabled(included.isEmpty || busy)
                     if let message { Text(message).foregroundStyle(.secondary) }
                     if busy { ProgressView("Preparing keepsake…") }
@@ -1063,7 +1084,7 @@ private struct JournalKeepsakeView: View {
                             .disabled(savingDraft)
                     }
                 } footer: {
-                    Text("Preview and print here, or save an offline HTML copy. Original pictures can include location metadata.")
+                    Text("One offline HTML file. Check the words and pictures before sharing. Originals can include names and location metadata.")
                 }
             } else if let message {
                 Text(message)
@@ -1072,10 +1093,16 @@ private struct JournalKeepsakeView: View {
                 ProgressView("Opening journal…")
             }
         }
-        .navigationTitle("Make a keepsake")
+        .navigationTitle(request == nil ? "Make a keepsake" : "Review book")
         .toolbar { EditButton() }
         .disabled(busy)
         .task { if reviewed == nil { await load() } }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.recallDidChange).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope, reviewed != nil else { return }
+            presentation = nil
+            draft.includePrivate = false
+            Task { await load() }
+        }
         .onChange(of: draft) { _ in checkpointDraft() }
         .confirmationDialog("Start a new keepsake draft?", isPresented: $confirmingReset, titleVisibility: .visible) {
             Button("Discard this draft", role: .destructive) { resetDraft() }
@@ -1084,6 +1111,20 @@ private struct JournalKeepsakeView: View {
             switch item.content {
             case .preview(let edition):
                 KeepsakeBookPreview(edition: edition)
+            case .share(let edition):
+                NavigationStack {
+                    Form {
+                        Section {
+                            ShareLink(item: edition, preview: SharePreview(edition.title)) {
+                                Text("Share book or save to Files")
+                            }
+                        } footer: {
+                            Text("The file contains the selected words and original pictures, including their metadata.")
+                        }
+                    }
+                    .navigationTitle(edition.title)
+                    .toolbar { Button("Done") { presentation = nil } }
+                }
             case .export(let file):
                 KeepsakeFilePicker(file: file) { result in
                     presentation = nil
@@ -1103,18 +1144,42 @@ private struct JournalKeepsakeView: View {
     }
 
     private func pageRow(_ page: MemoryPage) -> some View {
-        HStack(spacing: 12) {
-            if !page.pictures.isEmpty {
-                JournalPicture(scope: scope, page: page, index: 0, thumbnail: true)
-                    .frame(width: 64, height: 44).clipped().accessibilityHidden(true)
+        DisclosureGroup {
+            if let place = page.place, place != heading(page) { Text(place) }
+            if draft.voice == .all, let card = page.keptCardText {
+                Text("Kept card").font(.caption)
+                Text(card)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(heading(page)).font(.headline)
-                Text(page.date.formatted(date: .abbreviated, time: .omitted) + (page.allowsRecall ? "" : " · Just for me"))
-                    .font(.footnote).foregroundStyle(.secondary)
+            if draft.voice != .agent, !page.playerText.isEmpty {
+                Text("Me").font(.caption)
+                Text(page.playerText)
             }
+            if draft.voice != .player, !page.agentNote.isEmpty {
+                Text(page.agentName ?? "Assistant’s note").font(.caption)
+                Text(page.agentNote)
+            }
+            if draft.voice != .agent, let correction = page.correction {
+                Text("My correction").font(.caption)
+                Text(correction)
+            }
+            ForEach(page.pictures.indices, id: \.self) { index in
+                JournalPicture(scope: scope, page: page, index: index, thumbnail: true)
+                    .frame(maxHeight: 220)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                if !page.pictures.isEmpty {
+                    JournalPicture(scope: scope, page: page, index: 0, thumbnail: true)
+                        .frame(width: 64, height: 44).clipped().accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(heading(page)).font(.headline)
+                    Text(page.date.formatted(date: .abbreviated, time: .omitted) + (page.allowsRecall ? "" : " · Just for me"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
     }
 
     private func reorder(_ pages: [MemoryPage], from: IndexSet, to: Int) {
@@ -1126,10 +1191,26 @@ private struct JournalKeepsakeView: View {
 
     @MainActor private func load(reopen: Bool = false) async {
         do {
+            if let request {
+                let current = try await MemoryBook.device.recall("", in: scope)
+                if reviewed == nil {
+                    var next = KeepsakeDraft()
+                    next.title = request.title
+                    next.voice = request.voice
+                    next.order = request.pages(from: current).map(\.id)
+                    draft = next
+                } else {
+                    let available = Set(request.pages(from: current).map(\.id))
+                    draft.order.removeAll { !available.contains($0) }
+                }
+                reviewed = current
+                return
+            }
             let current = try await MemoryBook.device.pages(in: scope)
             if reviewed == nil || reopen {
                 let stored = try await MemoryBook.device.keepsake(in: scope)
                 var next = stored ?? KeepsakeDraft()
+                next.includePrivate = false
                 if stored == nil, let first = current.map(\.date).min(), let last = current.map(\.date).max() {
                     next.start = calendar.startOfDay(for: first)
                     next.end = calendar.startOfDay(for: last)
@@ -1147,7 +1228,7 @@ private struct JournalKeepsakeView: View {
     }
 
     private func checkpointDraft() {
-        guard reviewed != nil, draft != loadedDraft, !savingDraft else { return }
+        guard request == nil, reviewed != nil, draft != loadedDraft, !savingDraft else { return }
         loadedDraft = nil
         savingDraft = true
         Task { @MainActor in
@@ -1176,7 +1257,9 @@ private struct JournalKeepsakeView: View {
         }
     }
 
-    private func export(_ reviewed: [MemoryPage], pages: [MemoryPage], previewing: Bool = false) {
+    private enum BookAction { case preview, share, save }
+
+    private func export(_ reviewed: [MemoryPage], pages: [MemoryPage], action: BookAction) {
         let name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let selection = pages.map(\.id)
         let edits = draft
@@ -1189,12 +1272,15 @@ private struct JournalKeepsakeView: View {
                 let heading = name.isEmpty ? "Dear Little Planet" : name
                 let file = try StagedKeepsake()
                 try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
-                    matching: reviewed, includePrivate: edits.includePrivate, within: range, order: selection, voice: edits.voice)
-                if previewing {
-                    let edition = KeepsakeEdition(title: heading, file: file, scope: scope, reviewed: reviewed)
-                    presentation = KeepsakePresentation(content: .preview(edition))
-                } else {
-                    presentation = KeepsakePresentation(content: .export(file))
+                    matching: reviewed, includePrivate: request == nil && edits.includePrivate, within: range,
+                    order: selection, voice: edits.voice, recallOnly: request != nil)
+                let edition = KeepsakeEdition(title: heading, file: file, scope: scope, reviewed: reviewed,
+                                              recallOnly: request != nil)
+                guard try await edition.isCurrent() else { throw MemoryBook.Problem.changed }
+                switch action {
+                case .preview: presentation = KeepsakePresentation(content: .preview(edition))
+                case .share: presentation = KeepsakePresentation(content: .share(edition))
+                case .save: presentation = KeepsakePresentation(content: .export(file))
                 }
             } catch {
                 message = "Couldn’t prepare the reviewed pages. Check the selection and try again."
@@ -1207,6 +1293,7 @@ private struct JournalKeepsakeView: View {
 private struct KeepsakePresentation: Identifiable {
     enum Content {
         case preview(KeepsakeEdition)
+        case share(KeepsakeEdition)
         case export(StagedKeepsake)
     }
 
@@ -1215,7 +1302,7 @@ private struct KeepsakePresentation: Identifiable {
 }
 
 /// Keeps the staged HTML alive for the preview or Files picker.
-private final class StagedKeepsake {
+private final class StagedKeepsake: Sendable {
     let url: URL
 
     init() throws {
@@ -1268,12 +1355,26 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
     }
 }
 
-private struct KeepsakeEdition: Identifiable {
+private struct KeepsakeEdition: Identifiable, Transferable {
     let id = UUID()
     let title: String
     let file: StagedKeepsake
     let scope: PlayGoalScope
     let reviewed: [MemoryPage]
+    let recallOnly: Bool
+
+    func isCurrent() async throws -> Bool {
+        let current = recallOnly ? try await MemoryBook.device.recall("", in: scope)
+                                 : try await MemoryBook.device.pages(in: scope)
+        return current == reviewed
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .html) { (edition: KeepsakeEdition) in
+            guard try await edition.isCurrent() else { throw MemoryBook.Problem.changed }
+            return SentTransferredFile(edition.file.url, allowAccessingOriginalFile: false)
+        }
+    }
 }
 
 private struct KeepsakeBookPreview: View {
@@ -1305,6 +1406,9 @@ private struct KeepsakeBookPreview: View {
                     Button("Print") { presentPrintOptions() }
                         .disabled(webPage == nil || printing)
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(item: edition, preview: SharePreview(edition.title)) { Text("Share") }
+                }
             }
             .alert("Print this keepsake", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -1317,7 +1421,7 @@ private struct KeepsakeBookPreview: View {
         printing = true
         Task { @MainActor in
             do {
-                guard try await MemoryBook.device.pages(in: edition.scope) == edition.reviewed else {
+                guard try await edition.isCurrent() else {
                     notice = "This journal changed. Close the preview and open it again before printing."
                     printing = false
                     return
@@ -1387,7 +1491,11 @@ private struct KeepsakeWebPage: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { finished(nil) }
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            decisionHandler(action.navigationType == .linkActivated ? .cancel : .allow)
+            guard action.navigationType == .linkActivated else { return decisionHandler(.allow) }
+            let destination = action.request.url
+            let insideBook = destination?.isFileURL == true && destination?.path == webView.url?.path
+                && destination?.fragment?.hasPrefix("page-") == true
+            decisionHandler(insideBook ? .allow : .cancel)
         }
     }
 }

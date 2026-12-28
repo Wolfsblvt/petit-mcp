@@ -352,6 +352,14 @@ struct JournalMessageRow: View {
                     .disabled(busy)
                 }
                 if !guidesOnly {
+                    if !sample {
+                        ForEach(Array(message.readings.compactMap(\.book).enumerated()), id: \.offset) { _, book in
+                            NavigationLink("Review book · " + book.title) {
+                                JournalKeepsakeView(scope: scope, request: book)
+                            }
+                            .disabled(busy)
+                        }
+                    }
                     let ids = message.readings.flatMap(\.pageIDs)
                     if !sample && !ids.isEmpty {
                         RecalledPages(scope: scope, ids: ids).disabled(busy)

@@ -283,6 +283,100 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertEqual(planetPages, [copy])
     }
 
+    func testWinterBookReviewUsesOnlyCurrentRecallablePagesAndRefusesAWithdrawal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let start = try XCTUnwrap(PlanetReading.instant("2026-12-01T00:00:00Z"))
+        let end = try XCTUnwrap(PlanetReading.instant("2027-03-01T00:00:00Z"))
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "First snow", happenedAt: start)
+        let second = try await book.save(id: UUID(), in: .personal, playerText: "Thaw", happenedAt: end.addingTimeInterval(-1))
+        let hidden = try await book.save(id: UUID(), in: .personal, playerText: "Hidden hollow",
+                                         happenedAt: start, allowsRecall: false)
+        _ = try await book.save(id: UUID(), in: .personal, playerText: "Spring", happenedAt: end)
+        let request = try JournalBookRequest(["title": "Snow", "period": "winter"], now: end,
+                                             zone: XCTUnwrap(TimeZone(secondsFromGMT: 0)))
+        XCTAssertEqual(request.since, start)
+        XCTAssertEqual(request.before, end)
+        let all = try await book.pages(in: .personal)
+        XCTAssertEqual(request.pages(from: all).map(\.id), [first.id, second.id])
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let reply = try await tools.reply("make_journal_book", argumentsJSON:
+            """
+            {"title":"Snow","pages_in_order":["\(second.id)","\(hidden.id)","\(first.id)","\(first.id)"]}
+            """)
+        let proposal = try XCTUnwrap(reply.book)
+        XCTAssertTrue(reply.pageIDs.isEmpty)
+        XCTAssertFalse(reply.text.contains("Hidden hollow"))
+        XCTAssertFalse(reply.text.contains("First snow"))
+        XCTAssertEqual(proposal.pages(from: all).map(\.id), [second.id, first.id])
+        let reviewed = try await book.recall("", in: .personal)
+        let file = directory.appendingPathComponent("Winter.html")
+        try await book.writeAlbum(to: file, in: .personal, name: proposal.title, matching: reviewed,
+                                  includePrivate: false, order: proposal.pages(from: reviewed).map(\.id), recallOnly: true)
+        let html = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(html.contains("First snow"))
+        XCTAssertFalse(html.contains("Hidden hollow"))
+        XCTAssertFalse(html.contains("Spring"))
+        _ = try await book.revise(first, in: .personal, correction: "", allowsRecall: false)
+        let current = try await book.recall("", in: .personal)
+        XCTAssertEqual(proposal.pages(from: current).map(\.id), [second.id])
+        let stale = directory.appendingPathComponent("Stale.html")
+        do {
+            try await book.writeAlbum(to: stale, in: .personal, name: proposal.title, matching: reviewed,
+                                      includePrivate: false, order: [first.id], recallOnly: true)
+            XCTFail("A withdrawn page must invalidate the reviewed file.")
+        } catch MemoryBook.Problem.changed {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
+        do {
+            _ = try await tools.reply("make_journal_book", argumentsJSON: #"{"title":"Snow","include_private":true}"#)
+            XCTFail("Chat must not be able to opt in private pages.")
+        } catch {}
+        await session.close()
+    }
+
+    func testBookStreamsOriginalsAndKeepsContentsAndAttribution() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        // A noisy image forces several base64 chunks even with PNG compression.
+        let pixels = Data((0..<(320 * 320 * 4)).map { _ in UInt8.random(in: .min ... .max) })
+        let provider = try XCTUnwrap(CGDataProvider(data: pixels as CFData))
+        let image = try XCTUnwrap(CGImage(width: 320, height: 320, bitsPerComponent: 8, bitsPerPixel: 32,
+                                          bytesPerRow: 320 * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                          provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        let bytes = NSMutableData()
+        let writer = try XCTUnwrap(CGImageDestinationCreateWithData(bytes as CFMutableData, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(writer, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(writer))
+        let large = bytes as Data
+        XCTAssertGreaterThan(large.count, 3 * 64 * 1024)
+        let first = try await book.save(id: UUID(), in: .personal, title: "Pond <&>", playerText: "I saw a duck",
+                                        agentNote: "A heron", pictures: [large, png], place: "River")
+        _ = try await book.revise(first, in: .personal, correction: "A goose", allowsRecall: true)
+        for day in 1...3 {
+            _ = try await book.save(id: UUID(), in: .personal, playerText: "Day \(day)")
+        }
+        let pages = try await book.pages(in: .personal)
+        let file = directory.appendingPathComponent("Book.html")
+        try await book.writeAlbum(to: file, in: .personal, name: "Winter", matching: pages, includePrivate: false,
+                                  order: [first.id] + pages.filter { $0.id != first.id }.map(\.id))
+        let html = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(html.contains("href=\"#page-1\">Pond &lt;&amp;&gt;"))
+        XCTAssertTrue(html.contains("id=\"page-1\""))
+        XCTAssertTrue(html.contains("class=\"voice assistant\""))
+        XCTAssertTrue(html.contains("class=\"voice correction\""))
+        XCTAssertTrue(html.contains("class=\"colophon\""))
+        let pictures = html.components(separatedBy: "data:image/png;base64,").dropFirst().compactMap {
+            Data(base64Encoded: String($0.prefix { $0 != "\"" }))
+        }
+        XCTAssertEqual(pictures, [large, png])
+    }
+
     func testOfflineAlbumKeepsSelectedPicturesAndEscapesBothVoices() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -1184,10 +1278,12 @@ final class MemoryBookTests: XCTestCase {
                                                        samplePrices: true, memories: book)
         let sampleTools = try await sample.catalogue()
         XCTAssertFalse(sampleTools.contains("search_journal_pages"))
+        XCTAssertFalse(sampleTools.contains("make_journal_book"))
         await sample.close()
         let ordinary = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
         let defaultTools = try await ordinary.catalogue()
         XCTAssertFalse(defaultTools.contains("search_journal_pages"))
+        XCTAssertFalse(defaultTools.contains("make_journal_book"))
         await ordinary.close()
     }
 

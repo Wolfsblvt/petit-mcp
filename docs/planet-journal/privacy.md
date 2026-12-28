@@ -10,7 +10,7 @@ Your journal holds the pages, original pictures, unfinished drafts, plans, bag c
 
 The temporary Share inbox is excluded from device backups. The saved journal, original pictures, drafts and readings can be included in regular backups according to your device settings. [Apple’s file storage guidance](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
 
-**Just for you** excludes a page from assistant recall. Earlier builds label the same choice **Keep just for me**. The page still lives in the journal and you can choose to include it in a keepsake. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
+**Just for you** excludes a page from assistant recall. Earlier builds label the same choice **Keep just for me**. The page still lives in the journal. Only you can include it in a book from **Make a keepsake**. Sprout’s book review leaves it out. The phone makes the file locally. Your choice in the system share sheet determines who receives the copy, including original picture metadata. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
 
 ## When the app connects
 

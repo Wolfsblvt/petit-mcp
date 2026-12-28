@@ -81,6 +81,12 @@ def journal_with_pages(root: Path) -> tuple[Journal, dict[str, str]]:
 
 
 class BookRendering(unittest.TestCase):
+    def test_phone_and_server_use_the_same_screen_and_print_rules(self):
+        source = Path(__file__).resolve().parents[1] / "products/ios/Sources/PlanetCore/JournalAlbum.swift"
+        style = source.read_text(encoding="utf-8").split('private static let style = """', 1)[1].split('"""', 1)[0]
+        self.assertEqual([line.strip() for line in style.strip().splitlines()],
+                         [line.strip() for line in book.STYLE.strip().splitlines()])
+
     def test_page_text_and_titles_never_become_markup(self):
         with TemporaryDirectory() as state:
             journal, ids = journal_with_pages(Path(state))
