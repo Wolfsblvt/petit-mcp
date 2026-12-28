@@ -123,6 +123,22 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class CatchAndGiveTests: XCTestCase {
+    func testNowUsesSelectedServerClockAndLeavesUnknownClockUnassumed() throws {
+        let role = PlanetReading.Role(uid: "7", server: "os_euro")
+        let day = try XCTUnwrap(PlanetReading.instant("2026-12-27T11:15:00Z"))
+        let night = try XCTUnwrap(PlanetReading.instant("2026-12-27T21:15:00Z"))
+        let changeover = try XCTUnwrap(PlanetReading.instant("2026-12-27T17:59:30Z"))
+        let dayQuestion = try CatchAndGiveLookup.question(["planet_hour": .string("now")], role: role, at: day)
+        let nightQuestion = try CatchAndGiveLookup.question(["planet_hour": .string("now")], role: role, at: night)
+        let changeQuestion = try CatchAndGiveLookup.question(["planet_hour": .string("now")], role: role, at: changeover)
+        XCTAssertEqual(dayQuestion.hour, 12)
+        XCTAssertEqual(dayQuestion.currentServerTime, "Europe · 2026-12-27 12:15 · valid until 2026-12-27 13:00")
+        XCTAssertEqual(nightQuestion.hour, 22)
+        XCTAssertEqual(changeQuestion.hour, 18)
+        XCTAssertEqual(changeQuestion.currentServerTime, "Europe · 2026-12-27 18:59 · valid until 2026-12-27 19:00")
+        XCTAssertThrowsError(try CatchAndGiveLookup.question(["planet_hour": .string("now")], at: day))
+    }
+
     private let role = PlanetReading.Role(uid: "77", server: "fixture")
 
     override func setUp() {

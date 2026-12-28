@@ -141,7 +141,7 @@ enum MuseumLookup {
         guard case .bool(let names) = options.removeValue(forKey: "name_unmarked") ?? .bool(false) else {
             throw MCPError.invalidParams("Use true or false for name_unmarked.")
         }
-        let filters = try CreatureOutingTool.selection(options)
+        let filters = try CreatureOutingTool.selection(options, role: role)
         let guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(using: reader, language: language, copy: copy)
         let gallery = GalleryProgress(directory: guide.directory, saved: saved.museumDonations,
                                       reports: reports, language: language, nameUnmarked: names, copy: copy)
@@ -150,6 +150,7 @@ enum MuseumLookup {
         }
         let outing = guide.outing(targets: targets, conditions: filters.conditions)
         var lines = [report(saved, names: copy.usesLocalizedProse ? await reader.displayNames() : .init(), copy: copy)] + gallery.lines
+        if let currentServerTime = filters.currentServerTime { lines.insert(currentServerTime, at: 0) }
         if !reports.isEmpty { lines.insert(copy.tools("Saved marks before this comparison"), at: 0) }
         if let notice = guide.directory.offlineNotice { lines.append(notice) }
         if let notice = guide.isletNotice { lines.append(notice) }

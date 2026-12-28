@@ -14,7 +14,7 @@ enum CatchAndGiveLookup {
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
             + "For “Which fish sell for the most tonight?” set kind fish, planet_hour tonight and best_paid_first true. Compare listed one-star prices. "
-            + "For planet_hour, use tonight (22) or by day (12). Creatures listed only in the asked season, time or weather "
+            + "For planet_hour, use now (and name game_server if the player knows it), tonight (22) or by day (12). Without an hour, use the saved planet server clock when known. Creatures listed only in the asked season, time or weather "
             + "come first among equally good fits with the same saved status. On a planet, what they already discovered or donated is told apart from what "
             + "is new to them; a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set "
             + "skip_ones_i_have to hide the rest. To name something they describe, use identify_what_i_found. "
@@ -24,7 +24,8 @@ enum CatchAndGiveLookup {
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
             "same_spot": ["type": "boolean"],
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
-                                     ["type": "string", "description": "Day, by day, morning, evening, night or tonight"]]],
+                                     ["type": "string", "description": "now, day, by day, morning, evening, night or tonight"]]],
+            "game_server": ["type": "string", "enum": ["os_usa", "os_euro", "os_asia", "os_cht", "heart_of_luca"], "description": "Use when the player names their game server."] ,
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
             "galaxy": galaxyField,
             "region": ["type": "string", "enum": .array(CatchGuide.Region.allCases.map { .string($0.rawValue) })],
@@ -60,10 +61,12 @@ enum CatchAndGiveLookup {
         return HomeGalaxy(asked: name)
     }
 
-    private static let catchFields: Set = ["language", "kind", "season", "planet_hour", "weather", "region", "galaxy", "habitat",
+    private static let catchFields: Set = ["language", "kind", "season", "planet_hour", "game_server", "weather", "region", "galaxy", "habitat",
                                            "best_paid_first", "same_spot", "skip_ones_i_have", "limit", "offset"]
 
-    static func question(_ arguments: [String: Value], plan: PlayGoals? = nil, readings: [PlanetReading] = []) throws -> CatchGuide.Question {
+    static func question(_ arguments: [String: Value], plan: PlayGoals? = nil, readings: [PlanetReading] = [],
+                         role: PlanetReading.Role? = nil, currentWhenOmitted: Bool = false,
+                         at now: Date = .now) throws -> CatchGuide.Question {
         guard arguments.keys.allSatisfy({ catchFields.contains($0) }) else {
             throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, best_paid_first, skip_ones_i_have, limit or offset.")
         }
@@ -106,10 +109,21 @@ enum CatchAndGiveLookup {
                 switch word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
                 case "day", "by day", "daytime", "morning", "noon", "midday", "afternoon": question.hour = 12
                 case "night", "at night", "tonight", "nighttime", "evening", "midnight": question.hour = 22
+                case "now":
+                    guard let clock = gameClock(arguments["game_server"], role: role, readings: readings, at: now) else {
+                        throw MCPError.invalidParams("Which game server? Give game_server or connect a saved planet server before asking for now.")
+                    }
+                    question.hour = clock.hour
+                    question.currentServerTime = "\(clock.server.displayName) · \(clock.serverTime) · valid until \(clock.validUntil)"
                 default: throw MCPError.invalidParams("Use a game hour from 0 to 23, by day or tonight.")
                 }
             default: throw MCPError.invalidParams("Use a game hour from 0 to 23, by day or tonight.")
             }
+        }
+        if currentWhenOmitted, arguments["planet_hour"] == nil,
+           let clock = gameClock(arguments["game_server"], role: role, readings: readings, at: now) {
+            question.hour = clock.hour
+            question.currentServerTime = "\(clock.server.displayName) · \(clock.serverTime) · valid until \(clock.validUntil)"
         }
         if let field = arguments["weather"] {
             guard case .string(let value) = field, let weather = CreatureGuide.Weather(rawValue: value.lowercased()) else {
@@ -134,9 +148,26 @@ enum CatchAndGiveLookup {
         return question
     }
 
+    static func gameClock(_ explicit: Value?, role: PlanetReading.Role?, readings: [PlanetReading], at now: Date) -> (server: BeforeResetGuide.Server, hour: Int, serverTime: String, validUntil: String)? {
+        let server: BeforeResetGuide.Server?
+        if let explicit {
+            guard case .string(let value) = explicit, let parsed = BeforeResetGuide.Server(region: value) else { return nil }
+            server = parsed
+        } else if let role {
+            server = BeforeResetGuide.Server(region: role.server)
+        } else {
+            let servers = Set(readings.compactMap { BeforeResetGuide.Server(region: $0.server) })
+            server = servers.count == 1 ? servers.first : nil
+        }
+        guard let server else { return nil }
+        let clock = server.currentGameHour(at: now)
+        return (server, clock.hour, clock.serverTime, clock.validUntil)
+    }
+
     static func catchReport(_ arguments: [String: Value], plan: PlayGoals?, hasPlanet: Bool, reader: CatalogueReader,
-                            sample: Bool, readings: [PlanetReading] = [], display: Bool = false) async throws -> (text: String, card: AnswerCard?, displayText: String?, displayCard: AnswerCard?) {
-        let asked = try question(arguments, plan: plan, readings: readings)
+                            sample: Bool, readings: [PlanetReading] = [], role: PlanetReading.Role? = nil,
+                            display: Bool = false, at now: Date = .now) async throws -> (text: String, card: AnswerCard?, displayText: String?, displayCard: AnswerCard?) {
+        let asked = try question(arguments, plan: plan, readings: readings, role: role, currentWhenOmitted: true, at: now)
         guard case .bool(let skip) = arguments["skip_ones_i_have"] ?? .bool(false),
               case .int(let limit) = arguments["limit"] ?? .int(CatchGuide.pageSize), (1...50).contains(limit),
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
@@ -147,8 +178,10 @@ enum CatchAndGiveLookup {
         let answer = try await CatchGuide.answer(resolved, using: reader, sample: sample, plan: hasPlanet ? plan : nil,
                                                  skipOnesIHave: skip, limit: limit, offset: offset,
                                                  displayNames: display ? displayNames ?? GameNames() : nil)
-        return (answer.text, answer.card(offset: offset, sample: sample),
-                display ? answer.text(copy: .player, names: displayNames) : nil,
+        let text = [asked.currentTimeLine(copy: .tool), answer.text].compactMap { $0 }.joined(separator: "\n")
+        return (text, answer.card(offset: offset, sample: sample),
+                display ? [asked.currentTimeLine(copy: .player), answer.text(copy: .player, names: displayNames)]
+                    .compactMap { $0 }.joined(separator: "\n") : nil,
                 display ? answer.card(offset: offset, sample: sample, names: displayNames) : nil)
     }
 

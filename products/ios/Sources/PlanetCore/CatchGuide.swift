@@ -88,6 +88,7 @@ public enum CatchGuide {
         public var region: Region?
         public var season: CreatureGuide.Season?
         public var hour: Int?
+        public var currentServerTime: String? = nil
         public var weather: CreatureGuide.Weather?
         public var language = "eng"
         public var bestPaidFirst = false
@@ -152,6 +153,10 @@ public enum CatchGuide {
             guard copy.usesLocalizedProse else { return labels }
             return [kind?.label(copy: copy), habitat.map(CreatureGuide.habitatTitle), region?.title, season?.cardLabel,
                     hour.map { copy.core("%@:00 in game", $0) }, weather?.cardLabel].compactMap { $0 }
+        }
+
+        func currentTimeLine(copy: AdviceLanguage) -> String? {
+            currentServerTime.map { copy.core("Current game hour · %@.", $0) }
         }
 
         func seasonNotice(copy: AdviceLanguage) -> String? {

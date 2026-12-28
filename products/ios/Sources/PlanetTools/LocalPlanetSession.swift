@@ -568,7 +568,7 @@ public struct LocalPlanetSession: Sendable {
         var cards: [AnswerCard] = []
         let snapshot = await readings.snapshot()
         if name == CreatureOutingTool.tool.name {
-            outing = try CreatureOutingTool.selection(arguments ?? [:])
+            outing = try CreatureOutingTool.selection(arguments ?? [:], role: scope.role, readings: snapshot)
         }
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
@@ -1301,7 +1301,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == VoyageLookup.tool.name {
                 let saved = guidesOnly ? nil : try await goals.read(scope)
-                let report = try await VoyageLookup.report(request.arguments ?? [:], reader: gradeReader, saved: saved, readings: selected)
+                let report = try await VoyageLookup.report(request.arguments ?? [:], reader: gradeReader, saved: saved, readings: selected, role: scope.role)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.reference.name {
@@ -1592,7 +1592,7 @@ public struct LocalPlanetSession: Sendable {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await CatchAndGiveLookup.catchReport(request.arguments ?? [:], plan: plan,
                                                                       hasPlanet: scope.role != nil, reader: gradeReader,
-                                                                      sample: samplePrices, readings: selected, display: showTranslatedCards)
+                                                                      sample: samplePrices, readings: selected, role: scope.role, display: showTranslatedCards)
                 presentation.text = report.displayText
                 presentation.cards = [report.displayCard].compactMap { $0 }
                 let metadata = Self.replyMetadata(cards: report.card.map { [$0] } ?? [])
@@ -1618,7 +1618,7 @@ public struct LocalPlanetSession: Sendable {
             if request.name == CreatureOutingTool.tool.name {
                 let plan = try await goals.read(scope)
                 let report = try await CreatureOutingTool.report(request.arguments ?? [:], plan: plan,
-                                                                 reader: gradeReader, sample: samplePrices, readings: selected)
+                                                                 reader: gradeReader, sample: samplePrices, readings: selected, role: scope.role)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CollectionTools.compareBook.name {
@@ -1662,12 +1662,12 @@ public struct LocalPlanetSession: Sendable {
             if request.name == BagReviewLookup.earnings.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await BagReviewLookup.earn(request.arguments ?? [:], reader: gradeReader,
-                                                            plan: plan, shop: homeShop, priceTime: priceTime, readings: selected)
+                                                            plan: plan, shop: homeShop, priceTime: priceTime, readings: selected, role: scope.role)
                 let warning = shopUnavailable ? "\nShop unavailable. Check current prices before selling." : ""
                 if showTranslatedCards {
                     let display = try await BagReviewLookup.earn(request.arguments ?? [:], reader: gradeReader,
                                                                  plan: plan, shop: homeShop, priceTime: priceTime,
-                                                                 readings: selected, copy: .player)
+                                                                 readings: selected, role: scope.role, copy: .player)
                     presentation.text = display.text + (shopUnavailable
                         ? "\n" + AdviceLanguage.player.tools("Shop unavailable. Check current prices before selling.") : "")
                     presentation.cards = [display.plan.card(sample: samplePrices, shopUnavailable: shopUnavailable)]
@@ -1691,7 +1691,7 @@ public struct LocalPlanetSession: Sendable {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let pages = guidesOnly ? [] : try await memories?.recall("", in: scope) ?? []
                 let report = try await FriendVisitLookup.plan(request.arguments ?? [:], reader: gradeReader, plan: plan,
-                                                              pages: pages, readings: selected)
+                                                              pages: pages, readings: selected, role: scope.role)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == BagReviewLookup.tool.name {

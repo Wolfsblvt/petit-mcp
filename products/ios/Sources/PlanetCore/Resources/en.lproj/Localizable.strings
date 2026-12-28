@@ -30,6 +30,7 @@
 "Craft %@" = "Craft %@";
 "Crop bid · Recheck before selling" = "Crop bid · Recheck before selling";
 "Current season unavailable. Check it in game." = "Current season unavailable. Check it in game.";
+"Current game hour · %@." = "Current game hour · %@.";
 "Deadline falls during this visit" = "Deadline falls during this visit";
 "Deadline passed · %@" = "Deadline passed · %@";
 "Deadline unknown" = "Deadline unknown";

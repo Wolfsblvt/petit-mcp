@@ -15,7 +15,8 @@ enum VoyageLookup {
                 "want": choices, "craft": name,
                 "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
                 "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
-                "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23],
+                "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23], ["type": "string", "enum": ["now"]]]],
+                "game_server": ["type": "string", "enum": ["os_usa", "os_euro", "os_asia", "os_cht", "heart_of_luca"]],
                 "voyage_unlocked": ["type": "boolean"],
                 "anchors": count, "planned_landings": ["type": "integer", "minimum": 1],
                 "zone": name, "destination": name, "dockable_islets": choices,
@@ -26,15 +27,25 @@ enum VoyageLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func report(_ arguments: [String: Value], reader: CatalogueReader, saved: PlayGoals? = nil,
-                       at referenceTime: Date? = nil, readings: [PlanetReading] = []) async throws -> String {
+                       at referenceTime: Date? = nil, readings: [PlanetReading] = [], role: PlanetReading.Role? = nil) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "report" || $0 == "language" || $0 == "galaxy" }),
               case .object(let values) = arguments["report"] ?? .object([:]),
-              VoyageGuide.Report.fields.isSuperset(of: values.keys) else {
+              VoyageGuide.Report.fields.union(["game_server"]).isSuperset(of: values.keys) else {
             throw MCPError.invalidParams("Supply one voyage report with the facts the player can confirm.")
         }
+        var clockLine: String?
+        var decodedValues = values
+        if case .string("now")? = values["planet_hour"] {
+            guard let clock = CatchAndGiveLookup.gameClock(values["game_server"], role: role, readings: readings, at: referenceTime ?? .now) else {
+                throw MCPError.invalidParams("Which game server? Give game_server or connect a saved planet server before asking for now.")
+            }
+            decodedValues["planet_hour"] = .int(clock.hour)
+            clockLine = "Current game hour · \(clock.server.displayName) · \(clock.serverTime) · valid until \(clock.validUntil)"
+        }
+        decodedValues.removeValue(forKey: "game_server")
         let report: VoyageGuide.Report
         do {
-            report = try JSONDecoder().decode(VoyageGuide.Report.self, from: JSONEncoder().encode(values))
+            report = try JSONDecoder().decode(VoyageGuide.Report.self, from: JSONEncoder().encode(decodedValues))
         } catch {
             throw MCPError.invalidParams("Check the chart and crew names, whole counts and reported voyage conditions.")
         }
@@ -96,6 +107,7 @@ enum VoyageLookup {
             VoyageGuide.map.absoluteString, VoyageGuide.skillsSource.absoluteString,
             Snowfall.notice.absoluteString,
         ]
+        if let clockLine { lines.insert(clockLine, at: 0) }
         return lines.joined(separator: "\n")
     }
 }

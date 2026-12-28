@@ -34,6 +34,17 @@ public struct BeforeResetGuide: Sendable {
             }
             return TimeZone(secondsFromGMT: hours * 3600)!
         }
+
+        /// The game hour and its next changeover in this server's fixed clock.
+        public func currentGameHour(at instant: Date = .now) -> (hour: Int, serverTime: String, validUntil: String) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let parts = calendar.dateComponents([.year, .month, .day, .hour], from: instant)
+            let hour = parts.hour ?? 0
+            let nextHour = calendar.date(byAdding: .hour, value: 1, to: calendar.date(from: parts)!)!
+            let stamp = BeforeResetGuide.formatter("yyyy-MM-dd HH:mm", zone: zone)
+            return (hour, stamp.string(from: instant), stamp.string(from: nextHour))
+        }
     }
 
     public struct Action: Sendable {
@@ -181,7 +192,7 @@ public struct BeforeResetGuide: Sendable {
         return hoursToday.first { now < $0 } ?? hoursToday[0].addingTimeInterval(day)
     }
 
-    private static func formatter(_ format: String, zone: TimeZone) -> DateFormatter {
+    fileprivate static func formatter(_ format: String, zone: TimeZone) -> DateFormatter {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
         parser.calendar = Calendar(identifier: .gregorian)

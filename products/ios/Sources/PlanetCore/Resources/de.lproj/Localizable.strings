@@ -30,6 +30,7 @@
 "Craft %@" = "%@ herstellen";
 "Crop bid · Recheck before selling" = "Ernteangebot · Vor dem Verkauf erneut prüfen";
 "Current season unavailable. Check it in game." = "Aktuelle Jahreszeit unbekannt. Prüfe sie im Spiel.";
+"Current game hour · %@." = "Aktuelle Spielstunde · %@.";
 "Deadline falls during this visit" = "Die Frist endet während dieses Besuchs";
 "Deadline passed · %@" = "Frist abgelaufen · %@";
 "Deadline unknown" = "Frist unbekannt";
