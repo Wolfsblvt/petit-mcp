@@ -11,7 +11,7 @@
         <summary>Dish filters</summary>
         <form id="menu-form">
           <fieldset id="counts" class="goal-choice">
-            <label for="ingredient">Ingredient name or forage ID</label>
+            <label for="ingredient">Ingredient name or ID</label>
             <input id="ingredient" maxlength="300" placeholder="Any ingredient">
             <label>Chef Level <input id="chef" type="number" inputmode="numeric" min="1" step="1" placeholder="Any"></label>
             <label for="cookware">Cookware</label>
@@ -38,6 +38,11 @@
               <option>Soup</option>
               <option>Stew</option>
               <option>Stir-Fry</option>
+            </select>
+            <label for="dish-order">Order</label>
+            <select id="dish-order">
+              <option value="">Usual order</option>
+              <option value="paid">Best price first</option>
             </select>
             <div class="options"><button type="submit">Apply filters</button></div>
             <div id="ingredients" class="options"></div>
@@ -91,19 +96,22 @@
       const kind = byId("dish-type").value;
       if (kind) filters.dish_type = kind;
       else delete filters.dish_type;
+      if (byId("dish-order").value) filters.best_paid_first = true;
+      else delete filters.best_paid_first;
       const effect = byId("meal-effect").value.trim();
       if (effect) filters.meal_effect = effect;
       else delete filters.meal_effect;
       const apply = id => changeMenu(role, {...filters, ingredient_id: id}, cooking);
       if (query && query === originalIngredient) return apply(menu.ingredient_id);
-      if (!query || /^forage\.[0-9]{1,24}$/.test(query)) return apply(query || null);
+      const food = /^(?:crop|forage|critter)\.[0-9]{1,24}$/;
+      if (!query || food.test(query)) return apply(query || null);
       byId("menu-status").textContent = "Looking up the ingredient…";
-      callCardTool("match_catalogue_names", {kind: "forage", language: menu.language, names: [query]}, data => {
+      callCardTool("match_catalogue_names", {language: menu.language, names: [query]}, data => {
         const match = data?.matched?.[query];
-        if (match?.id) return apply(match.id);
-        const candidates = data?.unresolved?.find(item => item.name === query)?.candidates ?? [];
+        if (food.test(match?.id)) return apply(match.id);
+        const candidates = (data?.unresolved?.find(item => item.name === query)?.candidates ?? []).filter(item => food.test(item.id));
         byId("menu-status").textContent = candidates.length ? "Choose an ingredient."
-          : data?.status === "ok" ? "No exact match. Try another name or a forage ID." : "Couldn’t check ingredients. Try again.";
+          : data?.status === "ok" ? "No exact match. Try another name or an ID." : "Couldn’t check ingredients. Try again.";
         for (const item of candidates) {
           const choice = element("button", item.name + " · " + item.id);
           choice.type = "button";
@@ -297,7 +305,7 @@
       byId("card").hidden = false;
       byId("kitchen-source").textContent = "Miracle Parade · " + role.uid + " · " + role.server;
       byId("menu-title").textContent = bag ? "What can I cook?" : "Discover a dish";
-      const filters = [menu.dish_type, menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level,
+      const filters = [menu.best_paid_first && "Best price first", menu.dish_type, menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level,
         menu.cookware, menu.meal_effect].filter(Boolean);
       if (menu.learned_only) filters.unshift("Learned recipes from your journal");
       const countCheck = byId("menu-count-check");
@@ -327,6 +335,7 @@
       byId("cookware").value = menu.cookware ?? "";
       byId("dish-category").value = menu.category ?? "";
       byId("dish-type").value = menu.dish_type ?? "";
+      byId("dish-order").value = menu.best_paid_first ? "paid" : "";
       byId("meal-effect").value = menu.meal_effect ?? "";
       byId("ingredients").replaceChildren();
       byId("dish-filters").open = false;

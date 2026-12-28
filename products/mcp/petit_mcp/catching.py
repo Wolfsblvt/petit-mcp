@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BeforeValidator
 
-from . import catalogue
+from . import catalogue, ingredient_groups
 from .hunting import HABITAT_NAMES, Outing, PUBLIC_ID, Habitat, Hour, Season, Weather, catch_clues, hour_matches, weather_matches
 
 Kind = Literal["fish", "bug", "shore"]
@@ -31,6 +31,7 @@ DESCRIPTION = (
     "Each creature has its name, where it lives, its listed windows and catch notes; only_in_asked_season, only_at_asked_time "
     "and only_in_asked_weather mark the ones that appear at no other. Name those first. Give planet to tell what they already discovered or donated from what is new to them; "
     "a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set skip_ones_i_have to hide the rest. "
+    "For “Which fish sell for the most?” set best_paid_first; sell_price is the listed price of a one-star catch. "
     "Not for a creature the player saw and wants to identify: use narrow_creature_sighting, which gives hints before names.")
 # Evidence strength of a creature's listed window, best first. A window that is listed beats one that is merely absent.
 FIT_ORDER = {"listed": 0, "open": 1, "unconfirmed": 2}
@@ -192,6 +193,10 @@ def _row(row: dict, language: str, fit, rules, special: dict[str, bool], marks) 
     answer = {"id": row["id"], "name": catalogue.localized(row.get("name"), language), "slug": row.get("slug"),
               "kind": kind, "habitat": HABITAT_NAMES.get(row.get("habitat"), row.get("habitat")),
               "windows": listed_windows(rules), "clues": clues}
+    if (price := ingredient_groups.listed_price(row.get("sellPrice"))) is not None:
+        answer["sell_price"] = price
+        if stars := ingredient_groups.recipe_fact(row, "Sell price by stars", language):
+            answer["sell_price_by_stars"] = stars
     if fit is not None:
         answer["fit"] = fit[0]
         if fit[1]:
@@ -205,7 +210,7 @@ def _row(row: dict, language: str, fit, rules, special: dict[str, bool], marks) 
 
 async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: Season | None,
                     hour: int | None, weather: Weather | None, language: str, *, limit: int = PAGE, offset: int = 0,
-                    skip_have: bool = False, collection: list[dict] | None = None,
+                    skip_have: bool = False, best_paid_first: bool = False, collection: list[dict] | None = None,
                     donations: list[dict] | None = None) -> dict[str, Any]:
     """List catchable creatures for the asked conditions. Pass the player's saved rows to tell what is new to them.
 
@@ -257,7 +262,9 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
             result["listed_without_ones_you_have"] = len(found)
     elif skip_have:
         result["skip_ones_i_have"] = "Name a planet to hide what the player already has. Nothing was hidden."
-    found.sort(key=lambda row: (FIT_ORDER[row["fit"]] if "fit" in row else 0,
+    # A price order sets aside only creatures whose listing could not be compared.
+    found.sort(key=lambda row: ((row.get("fit") == "unconfirmed", -row.get("sell_price", -1)) if best_paid_first else (),
+                                FIT_ORDER[row["fit"]] if "fit" in row else 0,
                                 STATUS_ORDER[row["you"]["status"]] if "you" in row else 0,
                                 -sum(weight for name, weight in SPECIAL.items() if name in row), row["name"] or row["id"]))
     page = found[offset:offset + limit]

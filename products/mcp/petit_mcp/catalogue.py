@@ -437,7 +437,7 @@ def item_summary(item: dict, language: str) -> dict:
 
 async def cooking_uses(item_id: str, language: str) -> dict:
     """Combine explicit cooking links with exact ingredient labels. A label alone cannot confirm a grade."""
-    if not re.fullmatch(r"(?:crop|forage)\.[0-9]{1,24}", item_id):
+    if not re.fullmatch(r"(?:crop|forage|critter)\.[0-9]{1,24}", item_id):
         raise ValueError("Choose a public ingredient ID such as forage.30215.")
     langs = "eng" if language == "eng" else f"{language},eng"
     # The ingredient can come from a player's bag, so match it locally in the whole public list.
@@ -488,7 +488,7 @@ async def item_uses(item_id: str, language: str, relation: str | None, limit: in
     identity = PUBLIC_ITEM.fullmatch(item_id)
     if not identity:
         raise ValueError("Choose a public item ID from catalogue search, such as forage.50000.")
-    cooking = identity[1] == "forage" and relation in (None, "cooksInto")
+    cooking = identity[1] in {"crop", "forage", "critter"} and relation in (None, "cooksInto")
     if cooking and relation == "cooksInto":
         result = {"status": "ok", "source": SOURCE, "data": []}
     else:

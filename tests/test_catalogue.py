@@ -315,6 +315,15 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(end["uses"][0]["entries"][0]["slug"], "dish-2")
             self.assertIsNone(end["uses"][0]["next_offset"])
 
+    async def test_crops_and_fish_list_the_dishes_they_cook_into(self):
+        for item_id in ("crop.7", "critter.7"):
+            tables = {f"/{item_id.split('.')[0]}": [{"id": item_id, "cooksInto": [{"id": "recipe.3"}]}],
+                      "/recipe": [{"id": "recipe.3", "name": {"eng": "Fixture Pie"}}]}
+            with self.subTest(item_id), patch.object(catalogue, "fetch",
+                    side_effect=lambda path, **_: {"status": "ok", "data": tables[path]}):
+                page = await catalogue.item_uses(item_id, "eng", "cooksInto", 2, 0)
+            self.assertEqual([entry["name"] for entry in page["uses"][0]["entries"]], ["Fixture Pie"])
+
     async def test_gift_links_survive_unavailable_cooking_data_and_vice_versa(self):
         down = {"status": "rate_limited"}
         gifts = {"status": "ok", "data": [{"relation": "lovedBy", "entities": [{"id": "neighbor.12"}]}]}

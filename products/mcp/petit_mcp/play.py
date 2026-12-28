@@ -1819,17 +1819,16 @@ def kitchen_ingredient(value: str) -> str:
     """Resolve a displayed name locally. Only an exact public ingredient ID leaves the journal."""
     if not value:
         raise ValueError("Give an ingredient, for example 'discover with Egg'.")
-    if catalogue.PUBLIC_ITEM.fullmatch(value) and value.startswith("forage."):
+    if recipes.FOOD_ID.fullmatch(value):
         return value
-    result = asyncio.run(catalogue.match_names([value], "eng", kind="forage"))
-    if result["status"] != "ok":
-        raise ValueError("Couldn’t load ingredient names. Try a forage ID or retry later.")
-    if result["unresolved"]:
-        options = ", ".join(item["id"] for item in result["unresolved"][0]["candidates"])
-        if options:
+    result = asyncio.run(recipes.ingredient_named(value, "eng"))
+    if result["status"] == "choose_ingredient":
+        if options := ", ".join(item["id"] for item in result["candidates"]):
             raise ValueError("Several ingredients match. Try one ID: " + options)
-        raise ValueError("No matching ingredient. Use its English name or forage ID.")
-    return result["matched"][value]["id"]
+        raise ValueError("No matching ingredient. Use its English name or item ID.")
+    if result["status"] != "ok":
+        raise ValueError("Couldn’t load ingredient names. Try an item ID or retry later.")
+    return result["id"]
 
 
 def show_dishes(page: dict, *, discoveries: bool = False) -> None:

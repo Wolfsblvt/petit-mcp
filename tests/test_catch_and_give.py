@@ -69,6 +69,7 @@ class Catalogue:
 
     def __init__(self):
         self.calls = []
+        self.tables = {}
         self.calendar = {"seasons": [], "market": []}
 
     async def fetch(self, path, **params):
@@ -76,7 +77,7 @@ class Catalogue:
         if path == "/datasets/calendar":
             return {"status": "ok", "source": "fixture", "data": self.calendar}
         data = {"/critter": CREATURES, "/neighbor": NEIGHBOR_TABLE, "/crop": [BERRY],
-                "/search-index": INDEX.get(params.get("lang"), [])}.get(path)
+                "/search-index": INDEX.get(params.get("lang"), []), **self.tables}.get(path)
         if data is None:
             raise AssertionError(path)
         return {"status": "ok", "source": "fixture", "observed_at": "2026-12-01T00:00:00Z", "data": list(data)}
@@ -121,6 +122,15 @@ class WhatCanICatch(FixtureJournal):
         self.assertEqual(answer["by_fit"], {"listed": 2, "open": 1, "unconfirmed": 1})
         self.assertNotIn("Summer Carp", names)
         self.assertNotIn("you", trout)
+
+    async def test_best_paid_fish_come_first_and_an_uncertain_listing_stays_last(self):
+        priced = [{**row, "sellPrice": {"value": price}, "extra": [*row["extra"], *extra(Sell_price_by_stars=f"★ {price}")]}
+                  for row, price in zip(CREATURES[:3], (35, 90, 60), strict=True)]
+        with patch.dict(self.catalogue.tables, {"/critter": [*priced, {**CREATURES[6], "sellPrice": {"value": 500}}]}):
+            answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "best_paid_first": True})
+        self.assertEqual([(row["name"], row["sell_price"]) for row in answer["creatures"]],
+                         [("Winter Eel", 90), ("River Minnow", 60), ("Frost Trout", 35), ("Odd Carp", 500)])
+        self.assertEqual(answer["creatures"][0]["sell_price_by_stars"], "★ 90")
 
     async def test_hour_weather_region_and_kind_narrow_the_list(self):
         night = await self.call("find_what_to_catch", {"season": "winter", "planet_hour": 22, "region": "hexia"})

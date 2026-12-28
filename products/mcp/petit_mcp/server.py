@@ -933,7 +933,8 @@ async def plan_memo(query: Name | None = None, neighbor: Name | None = None, lan
 async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: Annotated[str, Field(min_length=1, max_length=80)] | None = None,
                          limit: Annotated[int, Field(ge=1, le=50)] = 10, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
     """Find gift, craft and dish uses. Page within lovedBy, usedIn or cooksInto. Verify ingredient_label
-    leads against plan_recipe before assuming an ingredient grade fits."""
+    leads against plan_recipe before assuming an ingredient grade fits.
+    To weigh selling a food against cooking it, compare prices with find_dishes_from_my_bag: ingredient_id and best_paid_first."""
     return await catalogue.item_uses(item_id, language, relation, limit, offset)
 
 
@@ -1405,17 +1406,17 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
                                 ingredient_id: recipes.IngredientId | None = None,
                                 category: recipes.DishCategory | None = None,
                                 dish_type: recipes.DishType | None = None,
-                                meal_effect: Name | None = None) -> dict[str, Any]:
+                                meal_effect: Name | None = None, best_paid_first: bool = False) -> dict[str, Any]:
     """Find dishes missing from this planet's journal. Optionally filter by dish_type, such as dessert, soup or drink,
     by category, such as Simple or Signature,
-    by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
+    by an ingredient's in-game name or ID, or by a meal effect name such as Power Spread or Spreading Joy.
     An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
-    Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
+    Set best_paid_first to put the dearest listed dishes first. Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
     compared with the Chef Level saved in this planet's latest cooking report; chef_level_evidence names that report."""
     book = journal()
     states = book.recipe_planning_evidence(uid, server)
     return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, dish_type=dish_type, meal_effect=meal_effect,
+                                   category=category, dish_type=dish_type, meal_effect=meal_effect, best_paid_first=best_paid_first,
                                    chef_evidence=cooking_progress.chef_level_evidence(chef_level, book.cooking_reports(uid, server)))
 
 
@@ -1427,7 +1428,8 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   ingredient_id: recipes.IngredientId | None = None,
                                   category: recipes.DishCategory | None = None,
                                   dish_type: recipes.DishType | None = None,
-                                  learned_only: bool = False, meal_effect: Name | None = None,
+                                  learned_only: bool = False, best_paid_first: bool = False,
+                                  meal_effect: Name | None = None,
                                   said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
     When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
@@ -1435,7 +1437,9 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
-    filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
+    filter by category, an ingredient by in-game name or ID, or a meal effect name. Follow next_offset with the same filters.
+    Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
+    listed_min_sell_price is the dish's lowest listed price, ingredients_sell_for what the counted ingredients would bring uncooked.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
     otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
@@ -1452,7 +1456,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     async def page(states, records, uid, server):
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                        ingredient_id, category=category, dish_type=dish_type, reports=reports,
-                                       learned_only=learned_only, meal_effect=meal_effect, chef_evidence=chef_evidence)
+                                       learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence)
     if said_counts is not None:
         return await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page)
     return await page(states, records, uid, server)
@@ -1489,7 +1493,7 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
 async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
                              planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                              region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
-                             planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False,
+                             planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False, best_paid_first: StrictBool = False,
                              language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
                              offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
     collection = donations = None
@@ -1498,7 +1502,7 @@ async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunt
         collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
         donations = book.list_museum_donations(planet.uid, planet.server)["entries"]
     result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
-                                      offset=offset, skip_have=skip_ones_i_have, collection=collection, donations=donations)
+                                      offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first, collection=collection, donations=donations)
     return {**result, "role": planet.model_dump()} if planet is not None else result
 
 
