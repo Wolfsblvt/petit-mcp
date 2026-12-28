@@ -66,7 +66,7 @@ If a different source supplied the latest reading, you can also compare with the
 | Forget a previous account’s shop history | **Home crop bids → Clear shop history → Forget all displays and visit codes** | Removes the displays, shelves, buyer list and seed board and cancels the shop reminder. Price targets and bag counts stay. |
 | Remove one price target | **Home crop bids → Price watches → Stop watching** | Removes only the selected grade’s target. You can still review and remove targets without a shop display, including after restoring a plan. |
 | Remove one saved planet | **Connection → Manage saved data → Planet Cards** or **Imported planets** | Check the source, UID, server and counts before choosing **Delete this planet**. It removes the readings, rosters and plan for that planet in that journal. A copy under the other source stays. |
-| Reset the device plan | **Connection → Manage saved data → My device plan → Clear device plan** | Clears device goals, the device checklist, preferences and price watches. Planet plans, shop history and reminders stay. |
+| Reset the device plan | **Connection → Manage saved data → My device plan → Clear device plan** | Clears device goals, the device checklist, preferences, price watches and event, season and birthday reminders. Planet plans, shop history and the shop reminder stay. |
 
 These controls leave exported files in Files. If you shared or copied a file elsewhere, manage those copies separately. To keep a planet before deleting it, [export its plan and readings](#move-a-planet-or-play-plan) and [back up its journal pages](README.md#take-your-pages-to-another-device). There is no undo. If only the plan was cleared, the app tells you and you can review the remaining readings again.
 

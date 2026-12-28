@@ -56,6 +56,7 @@ struct PlanetChat: View {
     var entry = SproutEntry.device
     var focusDraftOnOpen = false
     @State private var showingQuestions = false
+    @State private var showingReminderChat = false
     @State private var showingAnswer = false
     @State private var alternateEntry: SproutEntry?
     @State private var showingAPI = false
@@ -116,6 +117,9 @@ struct PlanetChat: View {
                 }
             }
             offlineAnswer
+            if !sample {
+                NavigationLink("Ask Sprout about reminders") { AskSproutRemindersView() }
+            }
             Text(reason)
             if selectedEntry == .appleCloud {
                 SproutProviderMenu(selection: $alternateEntry, choices: [.device, .openAI, .claude])
@@ -157,6 +161,14 @@ struct PlanetChat: View {
     var body: some View {
         providerView
         .id(selectedEntry)
+        .sheet(isPresented: $showingReminderChat) {
+            NavigationStack {
+                AskSproutRemindersView()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { showingReminderChat = false }
+                    } }
+            }
+        }
         .navigationTitle(selectedEntry.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -177,6 +189,7 @@ struct PlanetChat: View {
                 if !sample && selectedEntry == .device {
                     ReadStarmigoButton(title: "Market").accessibilityLabel("Read current Starmigo prices")
                 }
+                if !sample { Button("Reminders") { showingReminderChat = true } }
                 if selectedEntry == .device {
                     Button("API chat") { showingAPI = true }
                 } else if selectedEntry != .appleCloud {
@@ -300,6 +313,7 @@ struct JournalMessage: Identifiable {
     var picturePreview: CGImage?
     var savedPageID: UUID?
     var permitsJournalSave = true
+    var localReminder = false
 
     var priceChecks: [LocalPlanetSession.PriceCheck] {
         var seen = Set<LocalPlanetSession.PriceCheck>()
@@ -366,6 +380,9 @@ struct JournalMessageRow: View {
                 Text(message.text).textSelection(.enabled)
             } else if message.picturePreview == nil && (message.originalPicture != nil || message.savedPageID != nil) {
                 Text("Picture")
+            }
+            if message.localReminder && message.speaker == "Sprout" {
+                NavigationLink("Open Reminders") { CalendarRemindersView() }.disabled(busy)
             }
             if !sample && !guidesOnly && message.speaker != "Journal", let pageID = message.savedPageID ?? savedFromMessage {
                 RecalledPages(scope: scope, ids: [pageID]).disabled(busy)
@@ -1149,6 +1166,7 @@ private struct ApplePlanetChat: View {
     var clue: CollectionSearch?
     var focusDraftOnOpen = false
     @FocusState private var draftFocused: Bool
+    @Environment(\.gameNames) private var gameNames
     @State private var openedDraft = false
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
@@ -1449,7 +1467,7 @@ private struct ApplePlanetChat: View {
             let promptCost = await DeviceContextTokens.text(prompt)
             let essential = baseCost + toolsCost + promptCost + answerReserve
             guard essential < window else { throw DeviceChatLimit.question }
-            let recent = messages.dropLast().dropFirst(contextStart).suffix(4)
+            let recent = messages.dropLast().dropFirst(contextStart).filter { !$0.localReminder }.suffix(4)
             let historyRoom = min(window / 8, max(0, window - essential - OnDeviceChatContext.toolRoom))
             var history = ""
             for entry in recent.reversed() where !entry.text.isEmpty {
@@ -1537,7 +1555,18 @@ private struct ApplePlanetChat: View {
     @MainActor
     private func send() {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard catalogue != nil, !prompt.isEmpty, response == nil else { return }
+        guard !prompt.isEmpty, response == nil else { return }
+        if !sample, let request = ReminderRequest(prompt) {
+            draft = ""
+            messages.append(Message(speaker: "You", text: prompt, permitsJournalSave: false, localReminder: true))
+            response = Task { @MainActor in
+                defer { response = nil }
+                let answer = await SproutReminders.answer(request, language: gameNames.code)
+                messages.append(Message(speaker: "Sprout", text: answer, permitsJournalSave: false, localReminder: true))
+            }
+            return
+        }
+        guard catalogue != nil else { return }
         if let reason = provider.unavailable() { notice = reason; return }
         if needsFreshQuestion {
             // Keep the entire visible conversation. The selector and answer must restart together.
@@ -1563,7 +1592,7 @@ private struct ApplePlanetChat: View {
                 notice = "Journal changed. Earlier messages stay visible but aren’t sent with this question."
             }
             memoryRevision = revision
-            let context = messages.dropLast().dropFirst(contextStart).suffix(4)
+            let context = messages.dropLast().dropFirst(contextStart).filter { !$0.localReminder }.suffix(4)
                 .map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
             do {
                 _ = await evidence.take()

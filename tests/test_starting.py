@@ -232,6 +232,15 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertIn("search_journal_pages", server.list_goals()["also_check"])
         self.assertNotIn("also_check", server.list_goals(goal_id="lantern-path"))
 
+    def test_a_goal_saved_in_other_words_is_named_when_a_search_finds_nothing(self):
+        server.save_goal("lantern-path", "Finish the lantern path")
+        server.save_goal("old-bench", "Move the bench", done=True)
+        missed = server.list_goals("Laternenweg")
+        self.assertEqual((missed["goals"], missed["other_open_goals"]),
+                         ([], [{"id": "lantern-path", "title": "Finish the lantern path"}]))
+        self.assertNotIn("other_open_goals", server.list_goals("lantern"))
+        self.assertNotIn("other_open_goals", server.list_goals(goal_id="missing"))
+
     async def test_selling_without_live_prices_ranks_by_normal_price_and_keeps_learned_dish_ingredients(self):
         role = {"uid": "7", "server": "os_euro"}
         server.record_bag_counts(**role, counts={"forage.1": 9, "forage.2": 6, "forage.3": 2})

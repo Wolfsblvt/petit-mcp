@@ -169,6 +169,8 @@ class ProgressHistory(unittest.TestCase):
         capture("2026-03-01T10:00:00.000001Z", {"omnidex": {"collected": 99}}, "other")
         first = self.book.timeline("1", "home", datetime.fromisoformat("2026-03-01T09:00:00Z"), 2)
         beginning = self.book.timeline("1", "home", None, 2, source=source)
+        # Only the walk from the beginning points at pages from before the first reading.
+        self.assertIn("search_journal_pages", beginning.pop("also_check"))
         self.assertEqual(beginning, {**first, "role": {"uid": "1", "server": "home"},
                                      "requested_since": None, "source_filter": source})
         self.assertIsNone(first["baseline_at"])

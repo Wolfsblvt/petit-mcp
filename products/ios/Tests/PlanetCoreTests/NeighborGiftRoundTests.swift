@@ -40,7 +40,9 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"neighbor.late","kind":"neighbor","slug":"late","name":{"eng":"Late"},"lovedGifts":[{"id":"recipe.19"}]},
               {"id":"neighbor.linden","kind":"neighbor","slug":"linden","name":{"eng":"Linden"},"lovedGifts":[{"id":"material.9"}]},
               {"id":"neighbor.mallow","kind":"neighbor","slug":"mallow","name":{"eng":"Mallow"},"lovedGifts":[{"id":"material.9"}]},
-              {"id":"neighbor.miller","kind":"neighbor","slug":"miller","name":{"eng":"Miller"},"lovedGifts":[{"id":"material.4"}]}
+              {"id":"neighbor.miller","kind":"neighbor","slug":"miller","name":{"eng":"Miller"},"lovedGifts":[{"id":"material.4"}]},
+              {"id":"neighbor.sunny","kind":"neighbor","slug":"sunny","name":{"eng":"Sunny"},"lovedGifts":[{"id":"material.9"}],
+               "likedTags":{"value":["color:yellow"]},"dislikedTags":{"value":["color:red"]}}
             ]
             """#
         case "/v1/search-index" where keys == ["lang", "langs"]:
@@ -48,6 +50,13 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
             body = #"[{"id":"furniture.900","kind":"furniture","name":"Fixture Lamp"}]"#
         case "/v1/neighbor/aster" where keys == ["langs"]:
             body = #"{"id":"neighbor.aster","kind":"neighbor","slug":"aster","name":{"eng":"Aster"},"lovedGifts":[{"id":"material.3"}]}"#
+        case "/v1/neighbor/sunny" where keys == ["langs"]:
+            body = #"{"id":"neighbor.sunny","kind":"neighbor","slug":"sunny","name":{"eng":"Sunny"},"lovedGifts":[{"id":"material.9"}]}"#
+        case "/v1/forage" where keys == ["langs"]:
+            body = #"""
+            [{"id":"forage.71","kind":"forage","name":{"eng":"Sample Root"},"countsAs":[{"key":"yellow-vegetable","name":{"eng":"Yellow Vegetable"}}]},
+             {"id":"forage.72","kind":"forage","name":{"eng":"Sample Beet"},"countsAs":[{"key":"red-vegetable","name":{"eng":"Red Vegetable"}}]}]
+            """#
         case "/v1/neighbor/cook" where keys == ["langs"]:
             body = #"{"id":"neighbor.cook","kind":"neighbor","slug":"cook","name":{"eng":"Cook"},"lovedGifts":[{"id":"recipe.19"}]}"#
         case "/v1/neighbor/quiet" where keys == ["langs"]:
@@ -807,6 +816,28 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(dye.contains("fixed color variants"), dye)
         XCTAssertFalse(tools.contains("plan_neighbor_gift_round"))
         await guides.close()
+    }
+
+    func testAGiftFromTheBagNamesSpareStacksWithALikedTrait() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        _ = try await journal.recordCrops([(itemID: "forage.71", name: "Sample Root", quantity: 6),
+                                           (itemID: "forage.72", name: "Sample Beet", quantity: 3)], in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+                                                        recipes: RecipeGuide(session: transport), neighbors: NeighborGuide(session: transport))
+        let tools = try await session.catalogue()
+        let gift = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"sunny","keep_in_bag":{"forage.71":2}}"#)
+        XCTAssertTrue(gift.contains("Spare in your bag with a trait they like · reaction unknown"), gift)
+        XCTAssertTrue(gift.contains("Sample Root [forage.71] · may like yellow (counts as Yellow Vegetable) · 4 spare of 6 counted"), gift)
+        XCTAssertFalse(gift.contains("Sample Beet [forage.72] · may like"), gift)
+        let held = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"sunny","keep_in_bag":{"forage.71":6}}"#)
+        XCTAssertFalse(held.contains("may like yellow"), held)
+        let quiet = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"aster"}"#)
+        XCTAssertFalse(quiet.contains("with a trait they like"), quiet)
+        await session.close()
     }
 
     func testNativeGiftCookingPagesKeepGiftedEffectsSeparateFromEating() async throws {
