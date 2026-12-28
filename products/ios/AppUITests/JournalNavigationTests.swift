@@ -5335,7 +5335,7 @@ final class JournalNavigationTests: XCTestCase {
         if !today.isSelected { today.tap() }
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Craft Moon cake"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Craft Moon cake"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         replaceVisitMinutes("12", in: budget, app: app)
         let route = app.buttons["today-change-route"]
         revealVisitRow(route, in: app)
@@ -5344,7 +5344,8 @@ final class JournalNavigationTests: XCTestCase {
             NSPredicate(format: "label == %@ AND value == %@", "Skip goal for now", "Craft Moon cake")).firstMatch
         revealVisitRow(skip, in: app, towardStart: true)
         skip.tap()
-        revealVisitRow(app.staticTexts["Visit Moonberry Hill"], in: app)
+        // A goal can be both the next step and a row in the plan below it.
+        revealVisitRow(app.staticTexts["Visit Moonberry Hill"].firstMatch, in: app)
 
         func chooseLanguage(_ label: String) {
             app.buttons["Connection"].firstMatch.tap()
@@ -5356,12 +5357,12 @@ final class JournalNavigationTests: XCTestCase {
             choice.tap()
         }
         chooseLanguage("Deutsch")
-        XCTAssertTrue(app.staticTexts["Visit Moonberry Hill"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Visit Moonberry Hill"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
         let restore = app.buttons["Bring back · Craft Mondkuchen"]
         revealVisitRow(restore, in: app, towardStart: true)
         XCTAssertEqual(budget.value as? String, "12")
         restore.tap()
-        revealVisitRow(app.staticTexts["Craft Mondkuchen"], in: app, towardStart: true)
+        revealVisitRow(app.staticTexts["Craft Mondkuchen"].firstMatch, in: app, towardStart: true)
         let switched = XCTAttachment(screenshot: app.screenshot())
         switched.name = "Today · German catalogue, original player words"
         switched.lifetime = .keepAlways
@@ -5373,7 +5374,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
         app.launch()
         openJournalRow("Today", in: app)
-        XCTAssertTrue(app.staticTexts["Craft Mondkuchen"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Craft Mondkuchen"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Moon Garden"].exists, app.debugDescription)
         goBack(in: app)
         app.buttons["Connection"].firstMatch.tap()
