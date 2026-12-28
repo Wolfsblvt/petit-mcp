@@ -204,7 +204,7 @@ A phone without a language model reaches these answers from the Almanac and from
 | Who would like an item | `find_who_likes_item` | Same name, **Who would like this?** | The open planet stands for the `planet` argument |
 | Interactive gift comparison | `show_neighbor_gift_comparison` | Neighbor guide screen | App; the server view is an MCP App surface |
 | Wardrobe guide | `get_neighbor_wardrobe_guide` | Same name | Same |
-| Friendship and BFF gifts | `plan_neighbor_bonds` | Same name | Both compare a dated roster with reported Bond, visit history and recorded gifts. Sprout also reads the phone’s saved move-in reports. [Friendship guide](planet-journal/tasks-and-neighbors.md#whose-friendship-should-i-raise-first) |
+| Friendship and BFF gifts | `plan_neighbor_bonds` | Same name | Both compare a dated roster with reported Bond, visit history and recorded gifts, and name what the next favor level unlocks. Sprout also reads the phone’s saved move-in reports. [Friendship guide](planet-journal/tasks-and-neighbors.md#whose-friendship-should-i-raise-first) |
 | Move-in choices | `plan_neighbor_invitation` | Same name, plus `record_move_in_progress` and `save_move_in_goal` | On-device comparison, dated reports and a local goal. The open plan supplies the planet. [Move-in guide](planet-journal/tasks-and-neighbors.md#who-moves-in-next) |
 | Snowfall invitations and keepsakes | `plan_snowfall_invitation`, `plan_snowfall_keepsake` | Same names | Same |
 | Memos and Starsea | `plan_memo`, `plan_starsea_voyage` | Same names | Same |
