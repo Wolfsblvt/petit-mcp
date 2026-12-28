@@ -14,7 +14,7 @@ final class JournalNavigationTests: XCTestCase {
         """#.utf8))
         let app = XCUIApplication()
         if app.state != .notRunning { app.terminate() }
-        XCUIDevice.shared.system.open(file)
+        app.open(file)
         let replacement = app.textFields["traveling-recipe-replacement"]
         XCTAssertTrue(replacement.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertEqual(app.textFields["traveling-recipe-title"].value as? String, "Synthetic pear bowl")
@@ -24,9 +24,14 @@ final class JournalNavigationTests: XCTestCase {
 
     @MainActor
     func testOpenSharedPostcardOverAnUnsavedInvitation() throws {
-        guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
+        guard #available(iOS 27, *) else { throw XCTSkip("This journey uses the simulator's warm system URL delivery.") }
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-JournalTestSharedFiles"]
+        // app.open(_:) starts the app again, which would lose the unsaved invitation this journey is about.
+        func openWhileRunning(_ file: URL) throws {
+            XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "planetjournal-widget://shared-file" + file.path)))
+        }
         let invitation = try sharedFile("hunt.petitinvitation", Data(#"""
         {"format":"planet-journal-traveling-invitation-1","kind":"scavengerHunt",
          "title":"Synthetic bench hunt","prompt":"Find a quiet bench."}
@@ -50,7 +55,7 @@ final class JournalNavigationTests: XCTestCase {
             "format": "planet-journal-traveling-postcard-1",
             "front": ["picture": image.base64EncodedString(), "caption": "Synthetic green field"]
         ]))
-        app.open(postcard)
+        try openWhileRunning(postcard)
         XCTAssertTrue(app.staticTexts["Synthetic green field"].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertFalse(app.buttons["Keep a private journal copy"].exists)
         app.buttons["close-shared-file"].tap()
@@ -58,7 +63,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         XCTAssertEqual(title.value as? String, "Unsaved bench hunt")
 
-        app.open(invitation)
+        try openWhileRunning(invitation)
         let reply = app.descendants(matching: .any)["invitation-reply"].firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Synthetic bench hunt"].exists)

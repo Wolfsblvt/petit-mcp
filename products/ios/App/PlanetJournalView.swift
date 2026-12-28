@@ -343,6 +343,13 @@ struct PlanetJournalView: View {
             }
         }
         .onOpenURL { url in
+            #if targetEnvironment(simulator)
+            // The system won't hand a test runner's file to a running app, so the journey names it in a link.
+            if ProcessInfo.processInfo.arguments.contains("-JournalTestSharedFiles"), url.host == "shared-file" {
+                sharedFiles.open(URL(fileURLWithPath: url.path))
+                return
+            }
+            #endif
             if url.isFileURL { sharedFiles.open(url) }
             else { requests.openWidgetLink(url) }
         }
