@@ -294,7 +294,7 @@ enum NeighborLookup {
     }
 
     static let tool = Tool(name: "lookup_neighbor_gifts", title: "What should I bring a Neighbor?",
-        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday and listed gifts. For specific gifts the player asks about, supply public candidate IDs to look up their catalogue traits, including color, material and dish type. Use the traits with dated community category hints, while keeping unlisted reactions unknown. The explicit IDs are sent to Miracle Parade; do not send the player's saved bag. If the catalogue is unavailable, an exact covered name can still return dated community category hints.",
+        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday, listed gifts and what they do all day. For specific gifts the player asks about, supply public candidate IDs to look up their catalogue traits, including color, material and dish type. Use the traits with dated community category hints, while keeping unlisted reactions unknown. The explicit IDs are sent to Miracle Parade; do not send the player's saved bag. If the catalogue is unavailable, an exact covered name can still return dated community category hints.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
@@ -321,7 +321,15 @@ enum NeighborLookup {
                 if matches.isEmpty { return "Miracle Parade returned no Neighbors with that name." }
                 return matches.map { "\($0.title(in: GameLanguage.selected.rawValue)) (slug: \($0.slug))" }.joined(separator: "\n")
             }
-            return try await guide.visit(name, candidateIDs: candidateIDs, language: GameLanguage.selected.rawValue).report
+            let language = GameLanguage.selected.rawValue
+            let visit = try await guide.visit(name, candidateIDs: candidateIDs, language: language)
+            let day: String
+            do { day = try await guide.pastimes(of: visit.neighbor, language: language).report }
+            catch {
+                try Task.checkCancellation()
+                day = "What they do all day: couldn’t read the guide."
+            }
+            return visit.report + "\n" + day
         } catch {
             guard !Task.isCancelled, let hints = NeighborGuide.giftHints(for: name) else { throw error }
             return "Couldn’t read this Neighbor from Miracle Parade. Only the bundled gift clues are available.\n" + hints.report

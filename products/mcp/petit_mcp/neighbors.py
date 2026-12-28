@@ -284,6 +284,32 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
             "coverage": "Reference preferences and public profile facts for the named Neighbor. Category preferences do not establish individual reactions. Unlisted gifts have unknown reactions. Your roster, Bond, encounter progress and today's gift status are unknown."}
 
 
+async def pastimes(neighbor_id: str, language: str) -> dict:
+    """What one resident tends to do outside. Pastimes with fixed hours come first, as they help to plan a visit."""
+    url = "https://miracleparade.com/data/neighbor-routines"
+    guide = await catalogue.fetch("/datasets/neighbor-routines", langs="eng" if language == "eng" else f"{language},eng")
+    if guide["status"] != "ok":
+        return {"status": guide["status"], "url": url}
+    sections = guide["data"].get("sections") if isinstance(guide["data"], dict) else None
+    if not isinstance(sections, list):
+        return {"status": "source_schema_changed", "url": url}
+    section = next((part for part in sections if part.get("id") == neighbor_id.replace(".", "-")), None)
+    if not section:
+        return {"status": "not_listed", "url": url, "note": "Shopkeepers have no published pastimes."}
+    timed, anytime = [], []
+    for row in section.get("rows", []):
+        entry = {field: value for field in ("activity", "hours", "likes", "avoids", "early", "close")
+                 if (value := catalogue.localized(row.get(field), language))}
+        if "activity" not in entry:
+            continue
+        has_hours = bool(re.search(r"\d", catalogue.localized(row.get("hours"), "eng") or ""))
+        (timed if has_hours else anytime).append(entry)
+    return {"status": "ok", "url": url, "observed_at": guide.get("observed_at"), "at_set_hours": timed[:6], "any_time": anytime[:4],
+            "more": max(0, len(timed) - 6) + max(0, len(anytime) - 4),
+            "note": "Tendencies in game time, not a timetable. likes and avoids are weather. early and close say how often, "
+                    "at a new and at a close friendship. The table doesn't say where on the planet it happens."}
+
+
 def check_gift_count(gift: dict, reports: visits.GiftReports) -> None:
     """Keep the original quantity visible and flag a later matching gift on the choice itself."""
     if gifted := reports.after_count(gift["id"], gift.get("name"), gift["counted_at"]):

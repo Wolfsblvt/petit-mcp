@@ -41,6 +41,9 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
         case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3,furniture.1"]):
             body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"furniture.1","name":{"eng":"Sample Table"},"extra":[{"label":{"eng":"Color"},"value":{"eng":"White, Black"}},{"label":{"eng":"Material"},"value":{"eng":"Wood"}}]}]"#
             code = 200
+        case ("/v1/datasets/neighbor-routines", ["langs": "eng"]):
+            body = #"{"sections":[{"id":"neighbor-13","rows":[{"activity":{"eng":"Someone else"}}]},{"id":"neighbor-1","rows":[{"activity":{"eng":"Reading"},"hours":{"eng":"No set time"},"likes":{"eng":"Any weather"}},{"activity":{"eng":"Fishing"},"hours":{"eng":"6:00–9:00"},"likes":{"eng":"Sunny skies"},"avoids":{"eng":"Rain"},"early":{"eng":"Not yet"},"close":{"eng":"Often"}},{"activity":{"eng":"Idle 1"}},{"activity":{"eng":"Idle 2"}},{"activity":{"eng":"Idle 3"}},{"activity":{"eng":"Idle 4"}}]}]}"#
+            code = 200
         case ("/v1/neighbor/quiet", ["langs": "eng"]):
             body = #"{"id":"neighbor.2","kind":"neighbor","slug":"quiet","lovedGifts":[]}"#
             code = 200
@@ -72,7 +75,13 @@ final class NeighborGuideTests: XCTestCase {
         XCTAssertTrue(report.contains("Material: Wood"), report)
         XCTAssertTrue(report.contains("Also likes: White"), report)
         XCTAssertTrue(report.contains("Voyage skills: Expert: Harvesting"), report)
+        XCTAssertTrue(report.contains("Fishing · 6:00–9:00 · likes Sunny skies · avoids Rain · new friend: Not yet · close friend: Often\nReading · No set time"), report)
+        XCTAssertTrue(report.contains("1 more in the guide") && report.contains("not a timetable"), report)
+        XCTAssertFalse(report.contains("Someone else"), report)
         await session.close()
+        let shopkeeper = try await guide.pastimes(of: .init(id: "neighbor.2", slug: "quiet", name: nil))
+        XCTAssertTrue(shopkeeper.entries.isEmpty)
+        XCTAssertTrue(shopkeeper.report.contains("Shopkeepers have no listed pastimes"))
     }
 
     func testCommunityHintsStayOutOfIndividualReactionsAndSampleVisits() throws {

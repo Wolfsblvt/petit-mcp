@@ -395,7 +395,8 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
                       "limit": 4, "level": 2}]}]}
 
         def fetch(path, **params):
-            return {"status": "ok", "data": {"/entities": [bench], "/recipe": [], "/datasets/shops": data}[path]}
+            return {"status": "ok", "data": {"/entities": [bench], "/recipe": [], "/datasets/shops": data,
+                                             "/datasets/furniture-dyeing": {}}[path]}
 
         counts = [{"item_id": "furniture.1", "quantity": 1, "observed_at": "2026-03-01T10:00:00Z"}]
         with patch("petit_mcp.catalogue.fetch", side_effect=fetch) as source:

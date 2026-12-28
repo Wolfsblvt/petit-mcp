@@ -22,7 +22,7 @@ from . import account, catalogue, catching, checkin, crop_breeding, crop_prices,
 from .journal import Journal
 from . import galaxy as galaxies
 from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
-from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
+from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -53,6 +53,7 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
+    "\"My sofa\" or garden means the game. "
     "Nothing needs connecting first. Check records before asking. Use list_planets or answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game. "
     "Use their language. "
@@ -62,7 +63,7 @@ PLAYER_QUESTIONS = (
     "Days off, plan_bigger_project. "
     "Whose friendship first or Glenn's next unlock, plan_neighbor_bonds. "
     "Which islet, plan_starsea_voyage. "
-    "Who moves in, plan_neighbor_invitation. Say it's permanent. "
+    "Who moves in, plan_neighbor_invitation. "
     "On request record_catch, undo with take_back_catch. "
     "Shops, browse_shops with currency, budget, affordable; "
     "clothes, plan_outfit with feel, wearing, have; "
@@ -71,17 +72,17 @@ PLAYER_QUESTIONS = (
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
     "what to cook, find_dishes_from_my_bag with said_counts; "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
-    "one visit, plan_neighbor_visit; "
+    "a Neighbor's day, plan_neighbor_visit; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before reset, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
-    "decorating \"my house\", a room, garden, plan_decorating, feel in their words; "
+    "decorating \"my house\", plan_decorating, feel in their words; "
     "crafting, find_crafts_from_my_bag with said_counts; "
     "furniture, plan_furniture per piece, plan_crafting_session for a list; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
     "catching, find_what_to_catch (together: same_spot); "
-    "what did I find, identify_what_i_found; sighting hint, narrow_creature_sighting; "
+    "my find, identify_what_i_found; sighting hint, narrow_creature_sighting; "
     "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
     "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
@@ -854,7 +855,7 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
     return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language),
-            **friend_visit.server_asked_about(query)}
+            **await dyeing.asked_about(query, language), **friend_visit.server_asked_about(query)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1029,14 +1030,16 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
                               bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
     """Look up one Neighbor by the name the player uses, including shopkeepers and other planet staff: who they are,
     birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available.
+    pastimes answers what they do all day and at which hours, for a player who can't find them.
     Supply candidate IDs to compare individual reactions.
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
     Report catalogue_category_matches as catalogue category clues and category_hint_matches as dated guide clues. Preserve likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal.
     Pass bond_level only from the player or their screenshot to look up the published requirement for the next level."""
     plan = await neighbors.visit(slug, language, candidates)
-    if bond_level is not None and plan["status"] == "ok" and not sample_active.get():
-        if neighbor_id := plan["neighbor"].get("id"):
+    if plan["status"] == "ok" and not sample_active.get() and (neighbor_id := plan["neighbor"].get("id")):
+        plan["pastimes"] = await neighbors.pastimes(neighbor_id, language)
+        if bond_level is not None:
             plan["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, bond_level, language)
     return plan
 
@@ -1323,14 +1326,14 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
                          language: Language = "eng") -> dict[str, Any]:
-    """How much a furniture piece costs, where to get it and what crafting it takes, by name or public furniture ID. A part of a name such as "bridge" lists matching pieces to
+    """How much a furniture piece costs, where to get it, what crafting it takes and whether it can be dyed, by name or public furniture ID. A part of a name such as "bridge" lists matching pieces to
     choose from. Show where the catalogue says to get it and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
     For a Giftarium redemption use giftarium_offer for the published voucher cost for that quantity.
     Treat glenn_temporary_offer as a published conditional price and check the offer in game.
     shop_prices names each listed shop's price and currency, and shop_total covers the quantity. value_without_currency is not a
     price: say that no shop price is listed. Check availability and recipe unlocks in game. To compare materials with the bag,
     use plan_recipe_from_journal."""
-    return await recipes.furniture_acquisition(item, quantity, language)
+    return await dyeing.with_dyeing(await recipes.furniture_acquisition(item, quantity, language), language)
 
 
 @mcp.tool(title="Browse shops and check prices", description=shopping.GUIDE, annotations=READ_SOURCE)

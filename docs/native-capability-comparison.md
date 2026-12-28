@@ -87,7 +87,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | --- | --- | --- | --- |
 | Plan one recipe against the bag | `plan_recipe`, `plan_recipe_from_journal` | `lookup_cooking_recipe` | Same for `counts_for_this_check`; a saved goal also uses its saved batch |
 | Plan several crafts from one bag | `plan_crafting_session` | Same name | Same; see above |
-| Plan a furniture piece | `plan_furniture` | Same name | Differs. Phone prices come from currency-bearing shop rows |
+| Plan a furniture piece | `plan_furniture` | Same name | Both offer pieces when only part of a name fits, and say whether they can be dyed and how. Phone prices come from currency-bearing shop rows |
 | Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Read-only look with game names for pieces and sets |
 | Suggest or price a player outfit | `plan_outfit` | Same name | Both use published sets, named pieces and dated clothing counts. The phone uses `use_saved` for the open planet. Prices cover missing pieces in one currency at a time |
 | Find crafts from my materials | `find_crafts_from_my_bag` | Same name | Each design gets the same bag. The phone uses `use_saved` for the open planet and `said_counts` for this check only. An open amount leaves its shortfall and batch limit unknown |
@@ -137,7 +137,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Seed purchases for planting targets | `plan_seed_planting` | Same name | Both price counted shortages. The phone shows the dated saved home shelf and seed board, checks home first and suggests visit codes covering the most remaining names. Expired and unconfirmed periods give no stop. Without a trip budget it uses the planet’s last recorded Dough |
 | Crop grades, care and breeding | `plan_crop_care`, `plan_crop_breeding` | Same names, plus `lookup_crop_grade` | Same |
 | Hair dye from flowers | `plan_hair_dye` | Same name | Both show the family, random shade, flower pairs and gaps. Sprout checks the open planet. Spoken counts apply to one answer |
-| Flower breeding and seed choices | `plan_flower_breeding` | Same name | Both show color choices, ordered crosses, dated counts and possible pairs from the bag. Sprout uses the open planet |
+| Flower breeding and seed choices | `plan_flower_breeding` | Same name | Both show color choices, ordered crosses, dated counts and possible pairs from the bag. A color that grows only from seeds says so, and says when no published shop sells them. Sprout uses the open planet |
 | Crown bed reports | `record_crop_field_report`, `list_crop_field_reports`, `forget_crop_field_report` | Same names | Same |
 | Seasons and featured crops | `get_game_calendar` | Same name | Same |
 | Interactive season calendar view | `show_game_calendar` | Calendar views in the app | App; the server view is an MCP App surface |
@@ -156,7 +156,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Achievement tiers | `plan_achievements` | Same name | Both use the dated Omnidex count and saved recipe and donation marks. Home Rating is available from a local record card or a count you give the assistant. The hosted card omits Home Rating |
 | Omnidex progress and rewards | `get_collection_progress`, `plan_omnidex_rewards` | Same names, plus `next_collection_visit` | Both give a valid official reading priority for the same track, then a one-visit count, then the saved player report. A combined Creatures total leaves fish unknown |
 | Remember “62 of 120 fish” | `record_omnidex_count`, `list_omnidex_counts` | Same names | Both keep the latest dated player report per track and planet. The servers take a report with UID, server and observation time. The phone uses the open planet and defaults to now. Counts identify no individual entries |
-| Luca Arbor | `plan_luca_arbor` | Same name | Same |
+| Luca Arbor | `plan_luca_arbor` | Same name | Both list each node's Luca prices before one is chosen and tell Luca apart from Luca Fruits |
 | Web check-in | `get_web_check_in`, `get_web_check_in_calendar` | `check_web_check_in_now`, `get_saved_web_check_in`, `get_web_check_in_calendar` | Same ability |
 
 ### Collections and the Omni-Gallery
@@ -181,7 +181,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | --- | --- | --- | --- |
 | Chats, requests and Snowfall reports | `record_neighbor_report`, `list_neighbor_reports`, `forget_neighbor_report` | `record_neighbor_chat`, `list_neighbor_chats`, `forget_neighbor_chat`, `record_neighbor_request`, `list_neighbor_requests`, `record_snowfall_report`, `list_snowfall_reports`, `forget_snowfall_report` | Same ability, split by kind |
 | Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited`, `list_neighbor_visits` | Both keep dated visits and notes. The phone also accepts a day with unknown time. The servers use exact times for visits |
-| One Neighbor’s guide | `plan_neighbor_visit` | `lookup_neighbor_gifts` | Same ability |
+| One Neighbor’s guide | `plan_neighbor_visit` | `lookup_neighbor_gifts` | Both add what the resident tends to do all day, with hours, weather and friendship. The Neighbor page shows it too |
 | Gift plans and rounds | `plan_neighbor_gift_from_journal`, `plan_neighbor_gift_round`, `plan_neighbor_round`, `plan_neighbor_chats`, `plan_resident_birthdays` | Same names, plus `plan_neighbor_gift` and `record_neighbor_gift_count` | Same, including a varied dish per stop and the Neighbor a competing dish is shared with |
 | Who would like an item | `find_who_likes_item` | Same name | The open planet stands for the `planet` argument |
 | Interactive gift comparison | `show_neighbor_gift_comparison` | Neighbor guide screen | App; the server view is an MCP App surface |

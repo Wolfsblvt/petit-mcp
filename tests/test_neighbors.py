@@ -308,15 +308,41 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             request = {"slug": "aster", "language": "deu"}
             _, basic = await server.mcp.call_tool("plan_neighbor_visit", request)
             self.assertNotIn("next_bond", basic)
-            fetch.assert_not_awaited()
+            self.assertEqual(basic["pastimes"]["status"], "not_listed")
+            fetch.assert_awaited_once_with("/datasets/neighbor-routines", langs="deu,eng")
+            fetch.reset_mock()
             _, plan = await server.mcp.call_tool("plan_neighbor_visit", {**request, "bond_level": 2})
-            fetch.assert_awaited_once_with("/datasets/bond-levels", langs="deu,eng")
+            fetch.assert_awaited_with("/datasets/bond-levels", langs="deu,eng")
             _, gap = await server.mcp.call_tool("plan_neighbor_visit", {**request, "bond_level": 3})
 
         self.assertEqual(plan["next_bond"]["requirements"], ["Beispielnotiz"])
         self.assertEqual(plan["next_bond"]["target_bond_level"], 3)
         self.assertEqual(gap["next_bond"]["status"], "no_listed_requirement")
         self.assertEqual(gap["next_bond"]["requirements"], [])
+
+    async def test_a_visit_tells_what_the_resident_tends_to_do_and_when(self):
+        resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
+
+        def row(activity, hours, **extra):
+            return {"activity": {"eng": activity, "deu": activity + " (de)"}, "hours": {"eng": hours},
+                    "likes": {"eng": "Any weather"}, "early": {"eng": "Sometimes"}, "close": {"eng": "Often"}, **extra}
+
+        table = {"sections": [
+            {"id": "neighbor-13", "rows": [row("Someone else", "1:00–2:00")]},
+            {"id": "neighbor-1", "rows": [row("Reading", "No set time"), row("Fishing", "6:00–9:00", avoids={"eng": "Rain"}),
+                                          *(row(f"Idle {i}", "No set time") for i in range(5))]}]}
+        with patch("petit_mcp.catalogue.detail", side_effect=lambda *args: {"status": "ok", "source": "fixture", "data": resident}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "source": "fixture", "data": table}) as fetch:
+            _, visit = await server.mcp.call_tool("plan_neighbor_visit", {"slug": "aster", "language": "deu"})
+            self.assertEqual(visit["pastimes"]["at_set_hours"], [
+                {"activity": "Fishing (de)", "hours": "6:00–9:00", "likes": "Any weather", "avoids": "Rain", "early": "Sometimes", "close": "Often"}])
+            self.assertEqual([entry["activity"] for entry in visit["pastimes"]["any_time"]],
+                             ["Reading (de)", "Idle 0 (de)", "Idle 1 (de)", "Idle 2 (de)"])
+            self.assertEqual(visit["pastimes"]["more"], 2)
+            self.assertIn("not a timetable", visit["pastimes"]["note"])
+            fetch.return_value = {"status": "source_unavailable"}
+            _, visit = await server.mcp.call_tool("plan_neighbor_visit", {"slug": "aster"})
+            self.assertEqual((visit["status"], visit["pastimes"]["status"]), ("ok", "source_unavailable"))
 
     async def test_source_categories_compare_public_candidates_without_assigning_a_reaction(self):
         entry = {"id": "neighbor.1", "kind": "neighbor", "slug": "aster", "name": "Aster", "extra": [
@@ -340,7 +366,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["neighbor_profile"]["facts"]["also likes"], "Grillgerichte, Schwarz")
         self.assertIsNone(result["suggestion"])
         self.assertIsNone(result["category_hints"])
-        lookup.assert_awaited_once_with("/entities", ids="recipe.1,recipe.2", langs="deu,eng")
+        self.assertEqual([args for args in lookup.await_args_list if args.args[0] == "/entities"],
+                         [call("/entities", ids="recipe.1,recipe.2", langs="deu,eng")])
 
     async def test_cooking_gifts_uses_only_exact_favorites_and_the_selected_planet(self):
         role = {"uid": "42", "server": "garden"}
@@ -443,10 +470,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(unlisted["category_hint_matches"], {
                 "likes": [{"hint": "white", "trait": "color"}, {"hint": "black", "trait": "color"}], "avoids": []})
             self.assertIsNone(result["suggestion"])
-            lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
+            self.assertEqual([args for args in lookup.await_args_list if args.args[0] == "/entities"],
+                             [call("/entities", ids="furniture.2", langs="eng")])
             lookup.reset_mock()
             self.assertEqual(await server.show_neighbor_gift_comparison("heyu", ["furniture.2"]), result)
-            lookup.assert_awaited_once_with("/entities", ids="furniture.2", langs="eng")
+            self.assertEqual([args for args in lookup.await_args_list if args.args[0] == "/entities"],
+                             [call("/entities", ids="furniture.2", langs="eng")])
             lookup.reset_mock()
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3,
                 "observed_at": "2026-03-01T10:00:00Z"}], {})
@@ -476,7 +505,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             "avoids": [{"hint": "glass", "trait": "material"}]})
         self.assertNotIn("comparison_traits", item)
         self.assertIsNone(result["suggestion"])
-        fetch.assert_awaited_once_with("/entities", ids="furniture.1", langs="deu,eng")
+        self.assertEqual([args for args in fetch.await_args_list if args.args[0] == "/entities"],
+                         [call("/entities", ids="furniture.1", langs="deu,eng")])
 
     async def test_saved_round_clues_share_public_corpus_and_never_reserve(self):
         residents = [

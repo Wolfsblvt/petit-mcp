@@ -44,6 +44,19 @@ public struct ArborGuide: Decodable, Sendable {
         return rows("nodes").compactMap { $0.node?["eng"] }.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
+    /// Every listed Luca price per node, cheapest first, so a next step is visible before choosing one.
+    private var lucaCosts: [String] {
+        var prices: [String: [Int]] = [:]
+        for row in rows("nodes") {
+            guard let node = row.node?["eng"], !node.isEmpty, let cost = row.cost, cost.count == 1,
+                  cost[0].name?["eng"] == "Luca", let price = cost[0].qty, price >= 0 else { continue }
+            prices[node, default: []].append(price)
+        }
+        return prices.sorted { a, b in (a.value.min() ?? 0, a.key) < (b.value.min() ?? 0, b.key) }.map { node, amounts in
+            "\(node): " + amounts.sorted().map { String($0) }.joined(separator: ", ") + " Luca"
+        }
+    }
+
     /// Show the next reward from a player-entered or dated tree level and the matching node milestones.
     public func report(readings: [PlanetReading], role: PlanetReading.Role?, level: Int? = nil,
                        node: String? = nil, availableLuca: Int? = nil) -> String {
@@ -81,7 +94,11 @@ public struct ArborGuide: Decodable, Sendable {
                 }
                 lines.append(line)
             }
-        } else { lines.append("Choose a node: " + nodes.joined(separator: ", ")) }
+        } else {
+            lines.append("Choose a node: " + nodes.joined(separator: ", "))
+            lines += lucaCosts
+            lines.append("Luca pays for nodes. A Luca Fruit is something else: it goes into a fruit slot of the tree and restyles the planet’s grass, rivers, beaches, cliffs, reefs or sky.")
+        }
         lines.append("Check the open milestone and prerequisites in game. The readings do not identify purchased nodes.")
         lines.append("Source: Miracle Parade · " + Self.source.absoluteString)
         return lines.joined(separator: "\n")
