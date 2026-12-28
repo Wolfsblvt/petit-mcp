@@ -64,7 +64,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let calendar = Tool(name: "get_game_calendar", title: "When are the next market and season windows?",
-        description: "Look up published Miracle Parade season and featured crop windows for an explicit in-game date. Times use the game's server clock without offsets. Check live player market bids separately.",
+        description: "Look up published Miracle Parade season and featured crop windows for an explicit in-game date, and the creatures that leave when the season ends. Times use the game's server clock without offsets. Check live player market bids separately.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date"],
                                      "windows": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -347,6 +347,9 @@ enum CatalogueLookup {
         var lines = ["Miracle Parade calendar · from \(starting) · https://miracleparade.com/calendar"]
         for season in schedule.seasons {
             lines.append("\(season.season ?? "Unknown season") · \(season.start) – \(season.end)")
+        }
+        if let running = schedule.seasons.first?.season {
+            lines += try await CatchGuide.leavingReport(after: running, using: reader)
         }
         for market in schedule.market {
             lines.append("Featured crops: \(market.featuredCrops.joined(separator: ", ")) · \(market.start) – \(market.end)")

@@ -866,11 +866,14 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
 @mcp.tool(annotations=READ_SOURCE)
 async def get_game_calendar(starting: date | None = None, windows: Annotated[int, Field(ge=1, le=8)] = 3,
                             language: Language = "eng") -> dict[str, Any]:
-    """Find published seasons and featured Greenmarket crops from an in-game date, today by default, including upcoming windows.
-    Use the player's game date and server clock; times have no timezone offset. Check live player market bids separately."""
+    """Find published seasons and featured Greenmarket crops from an in-game date, today by default, including upcoming windows,
+    and the creatures that leave when the season ends. Use the player's game date and server clock; times have no timezone offset. Check live player market bids separately."""
     calendar, crops = await asyncio.gather(catalogue.game_calendar(starting or datetime.now(UTC).date(), windows, language),
                                            catalogue.crop_seasons(language))
-    return {**calendar, **crops} if calendar["status"] == "ok" else calendar
+    if calendar["status"] != "ok":
+        return calendar
+    running = calendar["seasons"][0]["season"] if calendar["seasons"] else None
+    return {**calendar, **crops, **await catching.leaving_with(running, language)}
 
 
 @mcp.tool(title="Explore the game calendar", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})

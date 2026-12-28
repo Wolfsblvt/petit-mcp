@@ -242,6 +242,7 @@ private func calendarGameDate(_ date: Date) -> String {
 struct GameCalendarView: View {
     @State private var day = Date.now
     @State private var schedule: CatalogueReader.GameCalendar?
+    @State private var leaving: [String] = []
     @State private var loadedDay: String?
     @State private var failure: String?
     @State private var attempt = 0
@@ -275,6 +276,17 @@ struct GameCalendarView: View {
                         }
                         Divider()
                     }
+                    if leaving.count > 1 {
+                        DisclosureGroup(leaving[0]) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(leaving.dropFirst(), id: \.self) { Text($0) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 8)
+                        }
+                    } else if let note = leaving.first {
+                        Text(note).foregroundStyle(.secondary)
+                    }
                 }
                 if let failure {
                     Text(failure).foregroundStyle(.secondary)
@@ -299,6 +311,11 @@ struct GameCalendarView: View {
                 try Task.checkCancellation()
                 schedule = result
                 loadedDay = requestedDay
+                // The rotations stay readable while the larger creature table loads.
+                leaving = []
+                if let running = result.seasons.first?.season {
+                    leaving = try await CatchGuide.leavingReport(after: running, using: .shared)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 failure = error.localizedDescription

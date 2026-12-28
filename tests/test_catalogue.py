@@ -206,22 +206,33 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         crops = [{"id": "crop.1", "name": {"deu": "Weizen"}, "seasons": ["spring", "winter"]},
                  {"id": "crop.2", "name": {"deu": "Reis"}, "seasons": ["winter", "spring"]}]
 
+        creatures = [{"id": "critter.1", "category": "fish", "name": {"deu": "Eisfisch"}, "spawn": [{"seasons": ["winter"]}, {"seasons": ["autumn"]}]},
+                     {"id": "critter.2", "category": "bug", "name": {"deu": "Frühlingsfalter"}, "spawn": [{"seasons": ["winter"]}, {"seasons": ["spring"]}]},
+                     {"id": "critter.3", "category": "critter", "name": {"deu": "Ganzjahreskrabbe"}, "spawn": [{"seasons": ["winter"]}, {}]}]
+
         def respond(path, **params):
-            return {"status": "ok", "data": crops if path == "/crop" else raw} if crops or path != "/crop" else {"status": "rate_limited"}
+            data = {"/crop": crops, "/critter": creatures}.get(path, raw)
+            return {"status": "ok", "data": data} if data else {"status": "rate_limited"}
         with patch.object(catalogue, "fetch", side_effect=respond):
             result = await get_game_calendar(date(2026, 12, 15), windows=2, language="deu")
             self.assertIn("no planting deadline", result["crop_seasons"]["meaning"])
+            leaving = result["creatures_leaving"]
+            self.assertEqual((leaving["after"], leaving["count"], leaving["fish"]), ("winter", 1, ["Eisfisch"]))
+            self.assertNotIn("Ganzjahreskrabbe", str(leaving))
             crops[1]["seasons"] = ["spring"]
             limited = await get_game_calendar(date(2026, 12, 15), language="deu")
             self.assertEqual(limited["crop_seasons"], {"limited_to_some_seasons": {"Reis": ["spring"]}})
-            crops = []
-            self.assertNotIn("crop_seasons", await get_game_calendar(date(2026, 12, 15)))
+            crops = creatures = []
+            unread = await get_game_calendar(date(2026, 12, 15))
+            self.assertNotIn("crop_seasons", unread)
+            self.assertIn("unknown", unread["creatures_leaving"]["meaning"])
             self.assertEqual([row["featured_crops"] for row in result["market"]], [["Weizen"], ["Rice"]])
             self.assertEqual(result["seasons"][0]["season"], "winter")
             self.assertNotIn("value", result["market"][0])
             late = await get_game_calendar(date(2027, 2, 1))
             self.assertEqual(late["market"], [])
             self.assertEqual(late["seasons"], [])
+            self.assertNotIn("creatures_leaving", late)
 
     async def test_event_calendar_orders_deadlines_and_preserves_source_precision(self):
         from petit_mcp.server import get_event_calendar

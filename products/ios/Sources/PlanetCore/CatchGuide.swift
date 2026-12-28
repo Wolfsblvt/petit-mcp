@@ -257,6 +257,41 @@ public enum CatchGuide {
         return (rows, date.map { "Creatures · Saved reference from \($0.ISO8601Format()). Check catches in game." })
     }
 
+    /// Creatures listed in this season and in no window of the next one, by kind.
+    static func leaving(after season: CreatureGuide.Season, rows: [CatalogueValue]) -> [Kind: [String]] {
+        let order = CreatureGuide.Season.allCases
+        guard let place = order.firstIndex(of: season) else { return [:] }
+        let following = order[(place + 1) % order.count].rawValue
+        var names: [Kind: [String]] = [:]
+        for row in rows {
+            guard let rules = row["spawn"]?.array, !rules.isEmpty, let kind = row["category"]?.string.flatMap({ categoryKind[$0] }),
+                  let name = row["name"]?["eng"]?.string else { continue }
+            // A window that names no season is open all year. One that cannot be read never counts as leaving.
+            let listed = rules.compactMap { seasonNames($0["seasons"]) }
+            guard listed.count == rules.count else { continue }
+            let seasons = Set(listed.joined())
+            if seasons.contains(season.rawValue), !seasons.contains(following) { names[kind, default: []].append(name) }
+        }
+        return names.mapValues { $0.sorted() }
+    }
+
+    /// One line for the season calendar. An unreadable table stays unknown.
+    public static func leavingReport(after season: String, using reader: CatalogueReader) async throws -> [String] {
+        let word = season.lowercased() == "fall" ? "autumn" : season.lowercased()
+        guard let season = CreatureGuide.Season(rawValue: word) else { return [] }
+        do {
+            let table = try await loadTable(using: reader)
+            let names = leaving(after: season, rows: table.rows)
+            guard !names.isEmpty else { return ["No listed creature leaves when \(word) ends."] }
+            let count = names.values.reduce(0) { $0 + $1.count }
+            let lines = Kind.allCases.compactMap { kind in names[kind].map { "\(kind.rawValue.capitalized) · " + $0.joined(separator: ", ") } }
+            return [(count == 1 ? "1 creature leaves" : "\(count) creatures leave") + " when \(word) ends"] + lines + [table.notice].compactMap { $0 }
+        } catch {
+            try Task.checkCancellation()
+            return ["The creature table could not be read, so which creatures leave after \(word) is unknown."]
+        }
+    }
+
     /// The practice planet's fictional creatures, from the same bundled file as the sample outing.
     static func sampleTable() throws -> [CatalogueValue] {
         struct Sample: Decodable { let creatures: [CatalogueValue] }
