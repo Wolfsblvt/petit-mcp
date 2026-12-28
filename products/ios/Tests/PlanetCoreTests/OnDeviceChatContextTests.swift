@@ -1,6 +1,7 @@
 import Foundation
+import MCP
 @testable import PlanetCore
-import PlanetTools
+@testable import PlanetTools
 import XCTest
 
 final class OnDeviceChatContextTests: XCTestCase {
@@ -77,6 +78,20 @@ final class OnDeviceChatContextTests: XCTestCase {
                                      "Leave room for the tool call and answer as well as the entire observed reply.")
             priorTurn = olderAnswer + OnDeviceChatContext.answerReply
         }
+    }
+
+    func testShortFormKeepsEveryArgumentAndChoice() {
+        let reading: Value = ["type": "object", "required": ["name"], "properties": [
+            "name": ["type": "string", "description": "As shown in game."], "source": ["enum": ["player_report", "screenshot"]],
+            "observed_at": ["type": "string", "format": "date-time"], "level": ["type": "integer", "minimum": 1, "maximum": 10],
+        ]]
+        let schema: Value = ["type": "object", "required": ["report"], "properties": [
+            "report": reading, "earlier": reading, "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]],
+            "clue": ["oneOf": [["type": "string"], ["type": "array", "items": ["type": "string"]]]],
+        ]]
+        XCTAssertEqual(ArgumentOutline.text(schema),
+            "{report*: {name*: string, level: integer 1 to 10, observed_at: date-time, source: player_report|screenshot}, "
+            + "clue: string or [string], earlier: same as report, keep: {name: integer}}")
     }
 
     func testOversizedEvidenceRemainsWholeAndAffordableEvidenceStillFits() async {

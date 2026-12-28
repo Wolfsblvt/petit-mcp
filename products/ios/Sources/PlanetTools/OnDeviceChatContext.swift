@@ -95,7 +95,7 @@ public enum OnDeviceChatContext {
         return first + second
     }
 
-    /// Add each selected schema, without its argument notes if the whole one is too long. Any omitted ID remains available from discovery.
+    /// Add each selected schema, as a short argument list if the whole one is too long. Any omitted ID remains available from discovery.
     public static func answerInstructions(base: String, catalogue: LocalPlanetSession.Catalogue, ids: [String],
                                           allowance: Int, count: @Sendable (String) async -> Int) async throws -> String {
         var seen = Set<String>()
