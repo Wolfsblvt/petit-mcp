@@ -210,6 +210,7 @@ public struct LocalPlanetSession: Sendable {
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
                 case "search_game_guides": cue = "Guide tips, also how to raise Bond, progression and events"
+                case "browse_shops": cue = "What a shop sells, prices, what I can afford, whether to upgrade Glenn’s stall"
                 case "find_dishes_from_my_bag": cue = "What can I cook, recipes one ingredient away, one thing to get for the most dishes, what to eat before fishing, Chef Level"
                 case "plan_neighbor_gift_round": cue = "Who can I give something to today, even without a roster?"
                 default: cue = tool.title ?? tool.description?.components(separatedBy: ". ").first ?? ""
