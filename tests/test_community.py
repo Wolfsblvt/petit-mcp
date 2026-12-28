@@ -93,7 +93,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             row = (await self.call(reader, "list_goals"))["structuredContent"]["goals"][0]
             self.assertEqual(row["journal_page"]["title"], "Sunset")
             self.assertEqual(row["supporting_journal_pages"][0]["player_text"], "Rain")
-            export = (await self.call(reader, "export_workspace_data"))["structuredContent"]
+            answer = await self.call(reader, "export_workspace_data")
+            self.assertFalse(answer.get("isError"), answer["content"])
+            export = json.loads(answer["content"][0]["text"])
             self.assertEqual(export["records"]["goals"][0]["journal_page"], ref)
             await self.call(writer, "keep_journal_page_private", {
                 "entry_id": ref["entry_id"], "expected_storage": "hosted_workspace",
