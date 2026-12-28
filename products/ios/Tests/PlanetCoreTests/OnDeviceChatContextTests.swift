@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -33,12 +33,13 @@ final class OnDeviceChatContextTests: XCTestCase {
         // A question can only use an operation whose schema fits beside the instructions.
         let schemaRoom = window - count(OnDeviceChatContext.answerInstructions(guidesOnly: false)) - 320 - 200
             - OnDeviceChatContext.answerReply - OnDeviceChatContext.framing - OnDeviceChatContext.toolRoom
-        let schemas = try entries.compactMap { $0.split(separator: " ").first.map(String.init) }.filter(catalogue.contains).map {
+        let schemas: [(name: String, whole: Int, brief: Int)] = try entries.compactMap { $0.split(separator: " ").first.map(String.init) }.filter(catalogue.contains).map {
             ($0, count(try catalogue.schemas(for: [$0])), count(try catalogue.schemas(for: [$0], brief: true)))
         }
         XCTAssertGreaterThan(schemas.count, 100)
-        print("Longest schemas, whole/brief: " + schemas.sorted { $0.1 > $1.1 }.prefix(12).map { "\($0.0) \($0.1)/\($0.2)" }.joined(separator: ", "))
-        XCTAssertEqual(schemas.filter { $0.2 > schemaRoom }.map { $0.0 }, [], "Room for a schema: \(schemaRoom)")
+        print("Longest schemas, whole/brief: " + schemas.sorted { $0.whole > $1.whole }.prefix(12).map { "\($0.name) \($0.whole)/\($0.brief)" }.joined(separator: ", "))
+        let tooLong = schemas.filter { $0.brief > schemaRoom }.map { $0.name }
+        XCTAssertTrue(tooLong.isEmpty, "\(tooLong). Room for a schema: \(schemaRoom)")
         let plan = "plan_play_session"
         let counter = "latest_planet_reading"
         let first = try await catalogue.reply(plan, argumentsJSON: #"{"available_minutes":25}"#)
