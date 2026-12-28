@@ -71,7 +71,7 @@ private class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
 
     fileprivate func reply(_ body: String) {
         guard let url = request.url, !request.httpShouldHandleCookies,
-              url.query == "langs=eng", request.httpBody == nil else {
+              ["langs=eng", "lang=eng&langs=eng"].contains(url.query), request.httpBody == nil else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
