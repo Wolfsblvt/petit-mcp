@@ -61,8 +61,11 @@ def public_tables(path, **params):
     furniture = [{"id": f"furniture.{n}", "subCategory": kind, "extra": [{"label": {"eng": "Type", "deu": "Typ"},
                                                                           "value": {"eng": kind, "deu": german}}]}
                  for n, kind, german in ((1, "Seating", "Stuhl"), (2, "Tables", "Tisch"), (3, "Lighting", "Beleuchtung"))]
+    houses = {"sections": [{"id": "my-house", "rows": [
+        {"house": {"eng": "Charming Sample"}, "cost": [{"qty": 5000, "name": {"eng": "Dough"}}], "days": 1, "storage": 100,
+         "unlock": {"eng": "Reach a Home Rating of 350"}}]}]}
     data = {"/datasets/shops": shops, "/datasets/neighbor-services": services, "/currency": [{"id": FOOTPRINT, "name": {"eng": "Footprint"}}],
-            "/furniture": furniture, "/clothing": [{"id": "clothing.1", "category": "bottom"}, {"id": "clothing.2", "category": "hat"}]}
+            "/furniture": furniture, "/datasets/upgrades": houses, "/clothing": [{"id": "clothing.1", "category": "bottom"}, {"id": "clothing.2", "category": "hat"}]}
     return {"status": "ok", "source": "fixture", "data": data[path]}
 
 
@@ -98,6 +101,28 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         self.assertIn("No item is called headwear", by_type["item_matched"])
         missing = await self.ask(kind="Beds")
         self.assertEqual((missing["status"], missing["furniture_kinds"]), ("no_listed_match", ["Lighting", "Seating", "Tables"]))
+
+    async def test_asking_what_to_spend_a_currency_on_brings_its_shelf_along(self):
+        def with_guides(path, **params):
+            return {"status": "ok", "data": {"chunks": []}} if path == "/retrieve" else public_tables(path, **params)
+
+        async def search(query, **args):
+            return (await server.mcp.call_tool("search_game_guides", {"query": query, **args}))[1]
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=with_guides):
+            vouchers = await search("Omni-Voucher what to spend on")
+            german = await search("what do omni vouchers buy", language="deu")
+            footprints = await search("best thing to buy with footprints")
+            for query in ("how do I earn footprints", "how do I get Omni-Vouchers", "spend Omni-Vouchers or Footprints",
+                          "what is my crop worth"):
+                self.assertNotIn("what_it_buys", await search(query))
+        shelf = vouchers["what_it_buys"]
+        self.assertEqual([(row["name"], row["price"]) for row in shelf["entries"]], [("Fish Fountain", 50), ("Ray Hat", 100)])
+        self.assertEqual((shelf["total_matches"], shelf["currency"]), (2, "Omni-Voucher"))
+        self.assertIn("Check today's shelf", shelf["coverage"])
+        self.assertEqual(german["what_it_buys"]["entries"][0]["name"], "Fischbrunnen")
+        self.assertEqual({row["id"] for row in footprints["what_it_buys"]["shelves"]},
+                         {"loomix-trendy-picks", "loomix-hairstyles", "loomix-event"})
 
     async def test_glenns_shelves_say_what_a_better_shop_adds(self):
         glenn = await self.ask(shop="Glenn's Goods")
@@ -155,6 +180,9 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
 
         unknown = await self.ask(item="pumpkin seeds")
         self.assertEqual(unknown["in_catalogue"], [])
+        house = await self.ask(item="Charming Sample")
+        self.assertEqual((house["houses"][0]["cost"][0]["quantity"], house["houses"][0]["home_rating"]), (5000, 350))
+        self.assertIn("Housing Services", house["action"])
         self.assertIn("No published item has this name", unknown["action"])
 
         self.assertIn("without shop", (await self.ask(item="Berry Chair", shop="Glenn"))["action"])

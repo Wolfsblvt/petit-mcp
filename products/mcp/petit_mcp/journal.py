@@ -469,10 +469,13 @@ class Journal:
         with self.open() as db:
             return self.read_goals(db, recall=recall)
 
-    def finish_goal(self, key: str) -> bool:
-        """Mark just the completion flag, preserving the player's title, priority and estimate."""
+    def finish_goal(self, key: str, page: GoalPage | None = None) -> bool:
+        """Mark the goal done and add the page about that moment, preserving title, priority and estimate."""
         with self.open() as db:
-            return bool(db.execute("UPDATE goals SET done=1 WHERE id=?", (key,)).rowcount)
+            found = bool(db.execute("UPDATE goals SET done=1 WHERE id=?", (key,)).rowcount)
+            if found and page:
+                self.write_goal_page(db, key, page, original=False)
+            return found
 
     def delete_goal(self, key: str):
         with self.open() as db:

@@ -19,6 +19,7 @@ def references(path, **params):
     names = ["Vale", "Fern", "Cove", "Brook", "Glenn", "Trixie"]
     people = [{"name": {"eng": name}, "id": f"neighbor.{i}"} for i, name in enumerate(names)]
     people[1]["name"].update(deu="Farn", jpn="シダ")
+    people[4]["role"] = "npc"
     memos = [{"neighbor": [{"ref": f"neighbor.{i}"}], "level": level,
               "memo": {"eng": f"Story {i} at {level}", "deu": f"Geschichte {i} bei {level}"}}
              for i in range(4) for level in range(2, 9)]
@@ -27,7 +28,12 @@ def references(path, **params):
               "recipe": [{"ref": f"recipe.{i}", "name": {"eng": f"Secret Recipe: Pie {i}", "deu": f"Kuchen {i}"}}]}
              for i in range(3)]
     data = {"/neighbor": people, "/datasets/bond-levels": {"sections": [
-        {"id": "bond-memos", "rows": memos}, {"id": "bff-gifts", "rows": gifts}]}}
+        {"id": "bond-memos", "rows": memos}, {"id": "bff-gifts", "rows": gifts}]},
+        "/datasets/friendship": {"sections": [
+            {"id": "favor-levels", "rows": [{"level": level, "stage": {"eng": f"Stage {level}"},
+                                             "unlocks": {"eng": f"Ladder {level}", "deu": f"Stufe {level}"}} for level in range(1, 9)]},
+            {"id": "perks", "rows": [{"neighbor": [{"ref": "neighbor.2"}], "level": level, "perk": {"eng": f"Perk {level}"},
+                                      "effect": {"eng": "Sample help"}} for level in (6, 3)]}]}}
     return {"status": "ok", "source": "fixture", "data": data[path]}
 
 
@@ -41,6 +47,22 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
     async def ask(self, **args):
         _, answer = await server.mcp.call_tool("plan_neighbor_bonds", {"planet": ROLE, **args})
         return answer
+
+    async def test_someone_without_bond_rows_still_shows_what_the_next_favor_level_unlocks(self):
+        answer = await self.ask(neighbor="Glenn")
+        glenn = answer["neighbors"][0]
+        self.assertEqual((glenn["next_favor"]["level"], glenn["next_favor"]["unlocks"]), (8, "Ladder 8"))
+        self.assertIn("staff may differ", glenn["next_favor"]["check"])
+        self.assertIn("next_favor", answer["suggestion"]["reason"])
+        self.assertIn("one gift a day", answer["how_it_grows"])
+
+        def without(path, **params):
+            return {"status": "unavailable"} if path == "/datasets/friendship" else references(path, **params)
+        self.fetch.side_effect = without
+        answer = await self.ask(neighbor="Glenn")
+        self.assertNotIn("next_favor", answer["neighbors"][0])
+        self.assertIn("Check in game", answer["neighbors"][0]["note"])
+        self.assertEqual(answer["sources"]["favor_levels"]["status"], "unavailable")
 
     async def test_complete_comparison_and_one_answer_levels(self):
         tools = {t.name: t for t in await server.mcp.list_tools()}
@@ -67,7 +89,11 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(glenn["listed"] or trixie["listed"])
         self.assertEqual(unknown["name"], "Unknown")
         langs = ",".join(catalogue.LANGUAGES)
-        self.assertEqual(self.fetch.await_args_list, [call("/neighbor", langs=langs), call("/datasets/bond-levels", langs=langs)])
+        self.assertEqual(self.fetch.await_args_list, [call(path, langs=langs) for path in
+                                                        ("/neighbor", "/datasets/bond-levels", "/datasets/friendship")])
+        self.assertEqual(fern["next_favor"], {"level": 1, "stage": "Stage 1", "unlocks": "Stufe 1"})
+        self.assertEqual(cove["next_favor"]["own_perks"], [{"level": 6, "name": "Perk 6", "effect": "Sample help"}])
+        self.assertIn("no level after", vale["next_favor"]["note"])
         repeat = await self.ask()
         self.assertEqual(repeat["suggestion"]["check_first"], "Vale")
         self.assertNotIn("name", repeat["suggestion"])
