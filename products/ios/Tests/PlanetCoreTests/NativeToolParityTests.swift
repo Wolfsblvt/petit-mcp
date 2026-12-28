@@ -114,7 +114,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
                        {"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods"}}]},
              {"id":"furniture.9","name":{"eng":"Hearthside Bed"},"subCategory":"Beds","footprint":{"value":{"w":3,"h":2}},
               "setTheme":{"value":"Hearthside"},"colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}},
-             {"id":"furniture.10","name":{"eng":"Wicker Chair"},"materials":{"value":["material:natural-fiber"]}},
+             {"id":"furniture.10","name":{"eng":"Wicker Chair"},"recipe":{"id":"recipe.53"},"materials":{"value":["material:natural-fiber"]}},
              {"id":"furniture.11","name":{"eng":"Garden Pond"},"category":"outdoor","setTheme":{"value":"Hearthside"}}]
             """#
         case "/v1/datasets/furniture-dyeing?langs=eng":
@@ -137,7 +137,9 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             [{"id":"recipe.50","slug":"bench","name":{"eng":"Bench"},"output":{"id":"furniture.1"},"outputQty":2,
               "materials":[{"qty":3,"item":{"id":"material.10","name":{"eng":"Fixture wood"}}}]},
              {"id":"recipe.51","slug":"lookalike","name":{"eng":"Lookalike"},"output":{"id":"furniture.4"},"outputQty":1},
-             {"id":"recipe.52","slug":"stool","name":{"eng":"Stool"},"output":{"id":"furniture.5"},"outputQty":1}]
+             {"id":"recipe.52","slug":"stool","name":{"eng":"Stool"},"output":{"id":"furniture.5"},"outputQty":1},
+             {"id":"recipe.53","slug":"wicker-chair","name":{"eng":"Wicker Chair"},"output":{"id":"furniture.10"},"outputQty":1,
+              "materials":[{"qty":2,"item":{"id":"forage.5","name":{"eng":"Ore"}}},{"qty":4,"item":{"id":"forage.9","name":{"eng":"Violet"}}}]}]
             """#
         case "/v1/recipe/bench?langs=eng":
             body = #"""
@@ -871,6 +873,8 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(look.contains("Standing shop total · 50 Dough"), look)
         XCTAssertTrue(look.contains("Standing shop total · 700 Footprint"), look)
         XCTAssertTrue(look.contains("Budget covers 0 of 2"), look)
+        XCTAssertTrue(look.contains("craft from 4 Violet, 2 Ore"), look)
+        XCTAssertTrue(look.contains("Materials to craft one of each missing piece · 4 Violet, 2 Ore"), look)
         XCTAssertTrue(look.contains("Pieces from one set · 2 in this look · 20 points"), look)
         XCTAssertTrue(look.contains("Variety of sets · ") && look.contains("25 points"), look)
         XCTAssertFalse(look.contains("35 points"), look)

@@ -73,6 +73,8 @@ public struct DecoratingGuide: Sendable {
     private let houses: [String]
     private let pricesAvailable: Bool
     private let owned: [FurniturePiece]
+    /// Read only for one chosen look.
+    private let materials: CraftGuide.Materials?
 
     /// Compare one question with the whole public furniture and shop tables on this device.
     public static func report(_ question: Question, using reader: CatalogueReader) async throws -> String {
@@ -101,10 +103,17 @@ public struct DecoratingGuide: Sendable {
         if !table.pricesAvailable { lines.append("Couldn’t read the shop table. Prices and budget coverage are unknown.") }
         if question.homeRating, rating == nil { lines.append("Couldn’t read the Home Rating table.") }
         let owned = resolve(question.have, in: pieces, warnings: &lines)
+        let isLook = question.setName != nil || !question.pieces.isEmpty
+        var materials: CraftGuide.Materials?
+        if isLook, pieces.contains(where: \.craftable) {
+            materials = try? await CraftGuide.materials(language: question.language, using: reader)
+            try Task.checkCancellation()
+        }
         let guide = Self(question: question, pieces: pieces, sets: sets, reading: .init(question, pieces: pieces),
                          asked: named, askedPieces: named.reduce(into: Set<String>()) { $0.formUnion($1.pieces) }, rating: rating,
-                         houses: upgrades.map { BiggerProject.houseLines($0, language: question.language) } ?? [], pricesAvailable: table.pricesAvailable, owned: owned)
-        if question.setName != nil || !question.pieces.isEmpty {
+                         houses: upgrades.map { BiggerProject.houseLines($0, language: question.language) } ?? [], pricesAvailable: table.pricesAvailable, owned: owned,
+                         materials: materials)
+        if isLook {
             lines += guide.look()
         } else {
             lines += guide.ideas()
@@ -134,7 +143,10 @@ public struct DecoratingGuide: Sendable {
         if let size = piece.size { facts.append(size.label) }
         else if question.maxSize != nil { facts.append("size unknown") }
         facts += piece.colors + piece.materials
-        if piece.craftable { facts.append("craftable · ask plan_furniture for materials") }
+        if piece.craftable {
+            if let materials, let needs = materials.designs[piece.id] { facts.append("craft from " + materials.line(needs)) }
+            else { facts.append("craftable · ask plan_furniture for materials") }
+        }
         if !piece.sources.isEmpty { facts.append(piece.sources.joined(separator: ", ")) }
         return [facts.joined(separator: " · ")] + piece.prices.map { "  " + $0.line() }
     }
@@ -314,7 +326,28 @@ public struct DecoratingGuide: Sendable {
         let missing = fitting.filter { !have.contains($0.id) }
         lines.append("Missing · \(missing.count) of \(fitting.count) fitting pieces")
         lines += costs(missing)
+        lines += craftingMaterials(missing)
         if let rating { lines += HomeRating.lines(rating, pieces: fitting) }
+        return lines
+    }
+
+    /// One of each missing craftable piece, added up for the whole look.
+    private func craftingMaterials(_ missing: [FurniturePiece]) -> [String] {
+        let craftable = missing.filter(\.craftable)
+        guard !craftable.isEmpty else { return [] }
+        guard let materials else { return ["Couldn’t read the crafting materials for " + craftable.map(\.name).joined(separator: ", ")] }
+        var total: [String: Int] = [:]
+        var unlisted: [String] = []
+        for piece in craftable {
+            guard let needs = materials.designs[piece.id] else { unlisted.append(piece.name); continue }
+            total.merge(needs, uniquingKeysWith: +)
+        }
+        var lines: [String] = []
+        if !total.isEmpty {
+            lines.append("Materials to craft one of each missing piece · " + materials.line(total))
+            lines.append("Each design needs its Inspo Card. Check which ones you have in game.")
+        }
+        if !unlisted.isEmpty { lines.append("Materials not listed · " + unlisted.joined(separator: ", ")) }
         return lines
     }
 
