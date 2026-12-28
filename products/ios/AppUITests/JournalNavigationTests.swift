@@ -5939,7 +5939,8 @@ final class JournalNavigationTests: XCTestCase {
             }
         }
         // A fast swipe can pass a short row. Look back in smaller steps before calling it missing.
-        for _ in 0..<8 where !row.isHittable {
+        // Four fast swipes cross more than eight small steps bring back.
+        for _ in 0..<20 where !row.isHittable {
             if towardStart { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
         }
         XCTAssertTrue(row.isHittable, app.debugDescription)

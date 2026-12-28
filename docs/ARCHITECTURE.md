@@ -97,7 +97,7 @@ The [book request](../products/ios/Sources/PlanetTools/JournalBookRequest.swift)
 
 For [streamed Responses](https://developers.openai.com/api/docs/guides/streaming-responses), only a completed response can run tools. Claude uses a complete Messages body. After a lost follow-up, resuming the same turn sends the saved tool results again. After an answer, `followUp` starts a new question with the same model, provider and local MCP session. The in-memory history preserves the [Responses output items](https://developers.openai.com/api/docs/guides/conversation-state) or [Messages content blocks](https://platform.claude.com/docs/en/build-with-claude/working-with-messages), including prior tool results. The new question has its own receipts and rejects call IDs already used in its history.
 
-The package tests use synthetic replies and a real in-process journal. Neither provider is connected to the app yet. Account access, consent, network transport and live inference remain unverified.
+The package tests use synthetic replies and a real in-process journal. The app offers both providers through **API chat** with its own consent and key entry. Live account access, network transport and inference on a phone remain unverified.
 
 The [native goal journal](../products/ios/Sources/PlanetCore/PlayGoals.swift) stores player-authored goals and session budgets in an atomic Application Support document. A single actor serves the device’s windows. The home plan has its own scope. Saved planet plans carry the local journal ID, UID and server, and the sample uses an in-memory journal. The native list and the MCP session use the same priority and time-budget calculation.
 

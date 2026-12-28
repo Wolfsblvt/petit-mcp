@@ -269,6 +269,8 @@ final class CatchAndGiveTests: XCTestCase {
         XCTAssertTrue(answer.contains("Matching 4 · fish 4 · listed 2 · open 1 · unconfirmed 1 · only in the asked season 1"), answer)
         XCTAssertFalse(answer.contains("you:"), answer)
         XCTAssertTrue(answer.contains("Without a planet nothing is known"), answer)
+        let hiding = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","skip_ones_i_have":true}"#)
+        XCTAssertTrue(hiding.contains("Open a planet to hide what the player already has. Nothing was hidden."), hiding)
         await session.close()
     }
 

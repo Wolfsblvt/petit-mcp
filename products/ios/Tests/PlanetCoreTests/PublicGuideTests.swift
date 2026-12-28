@@ -179,10 +179,9 @@ final class PublicGuideTests: XCTestCase {
         """#)
         await session.close()
         XCTAssertTrue(answer.contains("4 more needed"), answer)
-        XCTAssertTrue(answer.contains("three per day"), answer)
         XCTAssertTrue(answer.contains("more than one day"), answer)
         XCTAssertTrue(answer.contains("fewer landings"), answer)
-        XCTAssertTrue(answer.contains("100") && answer.contains("200"), answer)
+        XCTAssertTrue(answer.contains("three per day at 300 Footprints each"), answer)
         XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
         XCTAssertFalse(answer.contains("Prepare to dock"), answer)
     }

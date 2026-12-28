@@ -38,6 +38,8 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>PetitBuildSourceRevision</key>
     <string>$(PETIT_BUILD_SOURCE_REVISION)</string>
 </dict>
