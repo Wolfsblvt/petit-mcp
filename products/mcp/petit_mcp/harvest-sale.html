@@ -1,0 +1,407 @@
+    <style>
+      main:has(.harvest-sale) {
+        --paper: #fcf2d3; --ink: #392437; --muted: #685660; --leaf: var(--ink); --rule: #a79587;
+        color: var(--ink); border-color: #dfd1b3; color-scheme: light; border-radius: 20px;
+      }
+      .harvest-sale h1 { font: 720 1.5rem/1.2 system-ui, sans-serif; margin-block: .2em .75em; }
+      .sale-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+        list-style: none; padding: 0; gap: .55rem; margin-block: .55rem 1rem; }
+      .sale-tile { background: #efe5c9; border: 1px solid transparent; border-radius: .85rem; padding: .7rem .8rem; }
+      .sale-tile[data-picked] { background: #ffd168; }
+      .sale-tile h2 { margin: 0; font-size: .9rem; color: var(--muted); }
+      .sale-tile p { margin: .15em 0; }
+      .sale-amount { display: block; font-size: 1.45rem; line-height: 1.2; margin-block: .15em; }
+      .sale-badge { font-size: .87rem; font-weight: 750; }
+      .sale-prices-ended .sale-tile { background: transparent; border: 1px dashed var(--rule); }
+      .sale-section { margin-block: .9rem; padding-top: .55rem; border-top: 1px solid var(--rule); }
+      .sale-section h2 { margin-top: 0; }
+      .sale-stacks { list-style: none; padding: 0; margin: 0; }
+      .sale-stacks li { padding: .25rem 0 .45rem; }
+      .sale-stack-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .75rem; }
+      .sale-stacks p, .sale-evidence p { margin: .12em 0; }
+      .sale-warning { padding: .6rem .75rem; border-radius: .65rem; background: #ffe193; }
+      .sale-evidence { margin-block: .9rem; }
+      .sale-controls { margin-top: .75rem; }
+      .sale-controls button { background: #efe5c9; max-width: 100%; }
+      .sale-controls button[aria-disabled="true"] { opacity: .7; cursor: default; }
+      .sale-controls .visit-code { margin: 0; }
+      .sale-controls .visit-code button { background: var(--ink); color: var(--paper); }
+      .sale-controls .visit-code button:focus-visible { outline-color: var(--ink); }
+      @media (forced-colors: active) {
+        .sale-tile, .sale-warning { border: 1px solid CanvasText; }
+      }
+    </style>
+    <section id="card" class="harvest-sale" hidden>
+      <p class="label">Where to sell</p>
+      <h1 id="sale-title" tabindex="-1"></h1>
+      <p id="sale-expired" class="sale-warning" role="status" hidden></p>
+      <div id="sale-result"></div>
+      <div id="sale-actions" class="sale-controls options" role="group" aria-label="Price this sale again"></div>
+      <p id="sale-feedback" class="source" role="status"></p>
+    </section>
+      <!-- recipe check -->
+    <script>
+    const viewName = "harvest sale";
+    const saleNumber = new Intl.NumberFormat();
+    let saleCurrency = "Dough";
+    const dough = value => saleNumber.format(value) + " " + saleCurrency;
+    const stackName = line => line.display_name || line.name || line.crop || line.item_id;
+    const stackCount = n => n + (n === 1 ? " stack" : " stacks");
+    const pricedLines = line => Number.isFinite(line.proceeds);
+    const saleCarried = sale => sale?.status === "compared";
+
+    function saleData(result) {
+      if (result?.isError) return null;
+      if (result?.structuredContent) return result.structuredContent;
+      // The untyped sale tools can return a single JSON text block instead of structured content.
+      const block = result?.content?.[0];
+      if (result?.content?.length !== 1 || block.type !== "text") return null;
+      try { return JSON.parse(block.text); }
+      catch { return null; }
+    }
+
+    function saleTile(title, amount, notes, badge) {
+      const tile = element("li", "", "sale-tile");
+      if (badge) {
+        tile.dataset.picked = "";
+        tile.append(element("p", badge, "sale-badge"));
+      }
+      tile.append(element("h2", title), element("strong", amount, "sale-amount"));
+      for (const note of notes.filter(Boolean)) tile.append(element("p", note, "source"));
+      return tile;
+    }
+
+    function routeTile(route, {badge, difference, target = false, extra = 0} = {}) {
+      const away = route.lines.filter(line => line.sell_at === "visit").length;
+      const home = route.lines.filter(line => line.sell_at === "home").length;
+      const unpriced = (route.unpriced_stacks ?? 0) + extra;
+      const total = target ? route.proceeds_dough : route.total_proceeds ?? route.known_proceeds;
+      const title = route.visit_code
+        ? (home ? "Split · home and " : "Buyer ") + route.visit_code
+        : target || unpriced ? "At home" : "Everything at home";
+      const notes = [
+        difference,
+        route.visit_code ? stackCount(away) + " with the buyer" : "No trip",
+        route.visit_code && home ? stackCount(home) + " at home" : "",
+        target ? route.units + (route.units === 1 ? " unit sold" : " units sold") : "",
+        unpriced ? (target ? "" : "Known subtotal · ") + stackCount(unpriced) + " without a confirmed bid" : ""
+      ];
+      return saleTile(title, target || route.lines.some(pricedLines) ? dough(total) : "No confirmed bid", notes, badge);
+    }
+
+    function saleStacks(lines, saved, recount, code) {
+      const list = element("ul", "", "sale-stacks");
+      list.setAttribute("role", "list");
+      for (const line of lines) {
+        const row = element("li", "");
+        const title = element("div", "", "sale-stack-title");
+        const id = line.item_id && (String(line.item_id).includes(".") ? line.item_id : "crop." + line.item_id);
+        const stock = saved.get(id) ?? saved.get("forage." + line.item_id);
+        const amount = line.proceeds_dough ?? line.proceeds;
+        title.append(element("strong", line.quantity + " × " + stackName(line)),
+          element("strong", Number.isFinite(amount) ? dough(amount) : "No confirmed bid"));
+        row.append(title);
+        if (Number.isFinite(amount)) {
+          const buyer = line.visit_code ?? (line.sell_at === "visit" ? code : null);
+          row.append(element("p", (buyer ? "Buyer " + buyer : "At home") + " · " + dough(line.unit_bid) + " each", "source"));
+        }
+        if (stock) {
+          const details = [stock.quantity + " in the bag"];
+          if (stock.keep_quantity) details.push("keeping " + stock.keep_quantity);
+          if (stock.observed_at) details.push("counted " + seenAt(stock.observed_at));
+          row.append(element("p", details.join(" · "), "source"));
+        }
+        if (line.conflicting_home_bids?.length || line.conflicting_visit_bids) {
+          row.append(element("p", "Some bids disagree. Check the prices in game.", "source"));
+        }
+        if (recount.has(stock?.item_id) || line.status === "recount_needed") {
+          row.append(element("p", "Recount before selling. A gift may have used some."));
+        }
+        if (line.status === "ambiguous_market_id") {
+          row.append(element("p", "Check the crop grade in game."));
+        }
+        list.append(row);
+      }
+      return list;
+    }
+
+    function targetBalance(target) {
+      if (target.short_by_dough) return dough(target.short_by_dough) + " short on confirmed bids";
+      const extra = target.proceeds_dough - target.target_dough;
+      return extra ? dough(extra) + " over" : "Exact target";
+    }
+
+    function targetOptions(target, saved, recount) {
+      const section = element("section", "", "sale-section");
+      section.append(element("h2", saleCurrency + " target"),
+        element("p", dough(target.target_dough) + " target · " + targetBalance(target)));
+      if (target.unsold_priced_stacks?.length) {
+        section.append(element("p", "Left from the priced stacks · " +
+          target.unsold_priced_stacks.map(row => row.quantity + " × " + row.crop).join(", "), "source"));
+      }
+      for (const other of [target.home_alternative, target.backup_buyer].filter(Boolean)) {
+        const details = element("details", "");
+        const title = other.visit_code ? "Backup buyer " + other.visit_code : "Stay home";
+        details.append(element("summary", title + " · " + dough(other.proceeds_dough) +
+          " · " + other.units + (other.units === 1 ? " unit" : " units")),
+          element("p", targetBalance(other), "source"), saleStacks(other.lines, saved, recount, other.visit_code));
+        if (other.unpriced_crops?.length) details.append(element("p",
+          "Check missing home bids for " + other.unpriced_crops.join(", ") + ".", "source"));
+        section.append(details);
+      }
+      return section;
+    }
+
+    function saleEvidence(data, sale, counts) {
+      const evidence = element("div", "", "source sale-evidence");
+      const dates = [["Home shop read", sale?.home_observed_at ?? data.shop_observed_at],
+        ["Crop board read", sale?.board_observed_at], ["Oldest bag count", counts.sort()[0]]];
+      for (const [label, stamp] of dates) {
+        if (stamp) evidence.append(element("p", label + " · " + seenAt(stamp)));
+      }
+      if (Number.isFinite(sale?.period_ends_unix)) {
+        const label = sale.board_observed_at ? "Buyer prices read for the period ending" : "Home prices read for the period ending";
+        evidence.append(element("p", label + " · " + seenAt(new Date(sale.period_ends_unix * 1000).toISOString())));
+      }
+      if (sale?.crops_outside_board_filter?.length) evidence.append(element("p",
+        "The board filter leaves away bids unchecked for " + sale.crops_outside_board_filter.join(", ") + "."));
+      const coverage = sale?.coverage ?? data.coverage;
+      if (coverage) evidence.append(element("p", coverage));
+      if (sale?.source || data.source) evidence.append(element("p", sale?.source ?? data.source));
+      return evidence;
+    }
+
+    function saleComparison(output, data, sale) {
+      const {home, target_sale: target} = sale;
+      const trip = sale.complete_trips[0] ?? sale.partial_trips[0];
+      const separate = target ? target.visit_code : trip?.visit_code;
+      const chosen = target ? {...target, lines: target.lines.map(line =>
+        ({...line, sell_at: line.visit_code ? "visit" : "home"}))} : trip ?? home;
+      const homeRoute = target ? target.home_alternative : home;
+      const fullRoute = target
+        ? separate ? [...sale.complete_trips, ...sale.partial_trips].find(row => row.visit_code === separate) : home
+        : chosen;
+      const shown = new Set(home.lines.map(line => String(line.item_id)));
+      // Recorded-stock pricing can omit a stack before it reaches the market comparison.
+      const saved = new Map((data.stacks ?? []).map(stack => [stack.item_id, stack]));
+      const extras = [...saved.values()].filter(stack =>
+        stack.available_to_sell > 0 && !shown.has(stack.item_id.split(".")[1]) && !shown.has(stack.item_id));
+      const extraCount = extras.length + (data.unmatched_crop_ids?.length ?? 0);
+      const checks = data.recount_before_sale;
+      const recount = new Set((checks?.gift_matches ?? []).map(row => row.item_id));
+      const boardOffers = !sale.home_only && !sale.buyer_comparison_status && sale.board_rows_seen > 0 &&
+        !sale.crops_outside_board_filter?.length;
+      const noGain = !separate && boardOffers && Number.isFinite(home.total_proceeds) && !extraCount &&
+        (!target || (!target.short_by_dough && trip));
+      const choices = element("ul", "", "sale-choices");
+      choices.setAttribute("role", "list");
+      const badge = separate ? target ? (target.short_by_dough ? "Best available sale" : "Fewest units")
+        : Number.isFinite(trip.gain_over_home) && !extraCount ? "Most " + saleCurrency : "Best confirmed route"
+        : noGain ? "No trip needed" : "";
+      const missing = target ? fullRoute?.unpriced_stacks ?? 0 : 0;
+      choices.append(routeTile(chosen, {badge, target: Boolean(target), extra: extraCount + missing}));
+      if (separate && homeRoute) {
+        const difference = target
+          ? homeRoute.short_by_dough ? targetBalance(homeRoute)
+            : homeRoute.units > target.units ? (homeRoute.units - target.units) +
+              (homeRoute.units - target.units === 1 ? " more unit" : " more units") : ""
+          : !extraCount && Number.isFinite(trip.gain_over_home) ? dough(trip.gain_over_home) + " less" : "";
+        choices.append(routeTile(homeRoute, {difference, target: Boolean(target),
+          extra: extraCount + (target ? (homeRoute.unpriced_crops?.length ?? 0) : 0)}));
+      } else if (noGain) {
+        choices.append(saleTile("With a buyer", "No gain", [target
+          ? "No confirmed buyer reaches this target with fewer units."
+          : "No eligible buyer has a confirmed bid on this board that improves the home sale."]));
+      }
+      output.append(choices);
+      if (sale.buyer_comparison_status) {
+        output.append(element("p", "Home estimate only. Refresh the shop and crop board together to compare buyers.", "sale-warning"));
+      }
+      if (checks) output.append(element("p", checks.action + " " + checks.reason, "sale-warning"));
+      const stacks = element("section", "", "sale-section");
+      stacks.append(element("h2", "What to sell where"));
+      if (chosen.lines.length) stacks.append(saleStacks(chosen.lines, saved, recount, separate));
+      else stacks.append(element("p", "No confirmed positive bids for this sale."));
+      if (target) {
+        const unpriced = fullRoute?.lines.filter(line => line.proceeds == null) ?? [];
+        if (unpriced.length) stacks.append(element("p", "Missing bids · " + unpriced.map(stackName).join(", "), "source"));
+      }
+      if (extras.length) stacks.append(element("h2", "Other stacks to check"),
+        saleStacks(extras.map(row => ({...row, quantity: row.available_to_sell})), saved, recount));
+      if (data.unmatched_crop_ids?.length) {
+        stacks.append(element("p", "Check crop IDs without a market match · " + data.unmatched_crop_ids.join(", "), "source"));
+      }
+      output.append(stacks);
+      if (target) output.append(targetOptions(target, saved, recount));
+      output.append(saleEvidence(data, sale, [...saved.values()].map(row => row.observed_at).filter(Boolean)));
+      const atHome = chosen.lines.some(pricedLines) || target?.lines.length
+        ? "Check the priced stacks at home." : "Check the missing crop bids before selling.";
+      return {code: separate, title: separate ? "Check buyer " + separate + " before traveling." : atHome};
+    }
+
+    function normalSale(output, guide) {
+      if (!guide) return;
+      const section = element("section", "", "sale-section");
+      section.append(element("h2", "Normal sell prices"), element("p", guide.caveat ??
+        "Today’s shop or a buyer may pay differently.", "source"));
+      const list = element("ol", "");
+      for (const row of guide.stacks ?? []) {
+        const line = element("li", "");
+        line.append(element("strong", row.sell + " × " + stackName(row) + " · " + dough(row.normal_value_of_sell)),
+          element("p", dough(row.normal_unit_price) + " each" + (row.keep ? " · keeping " + row.keep : ""), "source"));
+        if (row.keep_for?.length) line.append(element("p", "Set aside for " + row.keep_for.join(", "), "source"));
+        list.append(line);
+      }
+      if (list.childElementCount) section.append(list);
+      else section.append(element("p", "No normal-price ranking is available."));
+      if (guide.recount_before_sale?.length) section.append(element("p", "Recount before selling · " +
+        guide.recount_before_sale.map(stackName).join(", "), "sale-warning"));
+      if (guide.no_public_price?.length) section.append(element("p", "No catalogue price · " +
+        guide.no_public_price.map(stackName).join(", "), "source"));
+      if (guide.source) section.append(element("p", guide.source, "source"));
+      output.append(section);
+    }
+
+    function recipeSale(output, crafting) {
+      if (!crafting) return;
+      const stock = crafting.stock_comparison;
+      if (stock) {
+        const summary = element("div", "");
+        showComparison(summary, stock);
+        output.append(summary);
+      }
+      if (crafting.failed_recipe) output.append(element("p", "Recipe unavailable · " + crafting.failed_recipe));
+      for (const recipe of crafting.recipes ?? []) {
+        output.append(element("h2", recipe.name ?? recipe.slug));
+        if (stock && recipe.requirements?.length) appendSlots(output, stock, recipe.requirements);
+        else output.append(element("p", "Check the ingredient list in game."));
+      }
+    }
+
+    function expireBid(node) {
+      node.classList.add("sale-prices-ended");
+      const expiry = byId("sale-expired");
+      expiry.textContent = "These prices have ended. Check again before selling.";
+      expiry.hidden = false;
+      const code = node.querySelector(".visit-code");
+      if (code?.contains(document.activeElement)) byId("sale-title").focus();
+      code?.remove();
+      for (const badge of node.querySelectorAll(".sale-badge")) badge.remove();
+      for (const tile of node.querySelectorAll("[data-picked]")) delete tile.dataset.picked;
+    }
+
+    function priceSale(changes) {
+      if (pending) return;
+      const args = {...toolArguments, ...changes};
+      const tool = args.harvest ? "plan_harvest_sale" : "plan_recorded_harvest_sale";
+      const feedback = byId("sale-feedback");
+      const buttons = byId("sale-actions").querySelectorAll(".sale-reprice");
+      for (const button of buttons) button.setAttribute("aria-disabled", "true");
+      feedback.textContent = "Checking prices for this sale…";
+      callCardTool(tool, args, (_data, result) => {
+        for (const button of buttons) button.removeAttribute("aria-disabled");
+        const data = saleData(result);
+        if (!data?.status) {
+          feedback.textContent = "Couldn’t reprice this sale. The previous estimate is still shown. Try again.";
+          return;
+        }
+        toolArguments = args;
+        render({structuredContent: data});
+        byId("sale-title").focus();
+        feedback.textContent = "Sale estimate updated.";
+      });
+    }
+
+    function saleActions(data, sale, code) {
+      const area = byId("sale-actions");
+      area.replaceChildren();
+      const latest = sale ?? data.sale ?? data;
+      const skipped = toolArguments?.skip_buyer_codes ?? latest.skip_buyer_codes ?? [];
+      const homeOnly = toolArguments?.home_only ?? latest.home_only ?? false;
+      const canChoose = hostCapabilities.serverTools && toolArguments &&
+        (Array.isArray(toolArguments.harvest) || (toolArguments.uid && toolArguments.server));
+      function action(label, changes) {
+        const button = element("button", label, "sale-reprice");
+        button.type = "button";
+        button.onclick = () => priceSale(changes);
+        area.append(button);
+      }
+      if (code) area.append(visitCode(code, "Buyer’s Star Code: "));
+      if (homeOnly || skipped.length) {
+        area.append(element("p", homeOnly ? "Home bids only for this sale." : "Skipping " + skipped.join(", ") + ".", "source"));
+      }
+      if (data.status === "check_recipe_before_sale") return;
+      if (!canChoose) {
+        if (sale || skipped.length) area.append(element("p", "Ask your assistant to price home bids only or to skip a buyer.", "source"));
+        return;
+      }
+      if (!homeOnly && (sale || ["needs_fresh_prices", "needs_joint_refresh", "no_shared_board"].includes(latest.status))) {
+        action("Stay home this time", {home_only: true});
+        if (code && !skipped.includes(code)) action("Skip " + code, {skip_buyer_codes: [...skipped, code]});
+      }
+      if (homeOnly || skipped.length) action("Compare all buyers", {home_only: false, skip_buyer_codes: []});
+    }
+
+    function render(result) {
+      const data = saleData(result);
+      if (!data?.status) {
+        status("The sale couldn’t be displayed. Ask your assistant to price it again.");
+        return;
+      }
+      const card = byId("card");
+      const output = byId("sale-result");
+      const expiry = byId("sale-expired");
+      saleCurrency = data.money_names?.Dough ?? "Dough";
+      output.replaceChildren();
+      byId("sale-feedback").textContent = "";
+      expiry.hidden = true;
+      expiry.textContent = "";
+      card.classList.remove("sale-prices-ended");
+      delete card.dataset.bidEnd;
+
+      const sale = [data, data.sale, data.home_estimate].find(saleCarried);
+      let code, title;
+      if (sale) {
+        ({code, title} = saleComparison(output, data, sale));
+        if (Number.isFinite(sale.period_ends_unix)) card.dataset.bidEnd = sale.period_ends_unix;
+      } else {
+        const state = data.sale?.status ?? data.status;
+        const titles = {
+          needs_fresh_prices: "Check for fresh crop prices.",
+          needs_joint_refresh: "Check the shop and crop board together.",
+          no_shared_board: "Share a crop board to compare buyers.",
+          no_shared_shop: "Choose a shared shop to see today’s prices.",
+          needs_bid_confirmation: "Check the crop bids before selling.",
+          check_recipe_before_sale: "Check the recipe ingredients before selling.",
+          all_reserved: "These stacks are set aside.",
+          no_positive_crop_or_forage_counts: "There are no recorded crops or forage to sell.",
+          no_priced_surplus: "There are no confirmed bids for these surplus stacks.",
+          choose_crop_id: "Check which crop grade to sell.",
+          duplicate_crop: "Combine the quantities for this crop."
+        };
+        title = titles[state] ?? "Check your sale with your assistant.";
+        const action = data.action ?? data.sale?.action;
+        if (action) output.append(element("p", action));
+        if (data.choices?.length) output.append(element("p", data.choices.map(row =>
+          (row.name ?? data.crop) + " · " + row.id).join(", "), "source"));
+        if (data.crafting_plan) recipeSale(output, data.crafting_plan);
+        normalSale(output, data.normal_prices);
+        if (state === "no_priced_surplus" && data.stacks?.length) {
+          const saved = new Map(data.stacks.map(row => [row.item_id, row]));
+          const unpriced = data.stacks.filter(row => row.available_to_sell > 0)
+            .map(row => ({...row, quantity: row.available_to_sell}));
+          if (unpriced.length) output.append(element("h2", "Stacks to check"), saleStacks(unpriced, saved, new Set()));
+        }
+        if (data.sale?.board_display?.period_expired || data.board_display?.period_expired) {
+          expiry.textContent = "These buyer prices have ended. Check again before traveling.";
+          expiry.hidden = false;
+        }
+      }
+      if (data.future_counts?.length) output.append(element("p", countDateWarning(data), "sale-warning"));
+      byId("sale-title").textContent = title;
+      saleActions(data, sale, code);
+      byId("status").hidden = true;
+      card.hidden = false;
+      checkPrices();
+    }
+    </script>

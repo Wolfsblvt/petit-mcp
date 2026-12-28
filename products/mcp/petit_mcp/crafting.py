@@ -6,9 +6,9 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import catalogue, decorating, gathering, ingredient_groups, recipes, starting
+from . import catalogue, decorating, gathering, ingredient_groups, recipes, spare, starting
 from .collection import Name
-from .ingredients import ItemCount
+from .ingredients import ItemCount, compare_stock
 from .visits import GiftReports
 
 DESCRIPTION = (
@@ -21,7 +21,13 @@ DESCRIPTION = (
     "Show covered choices and what is nearly there, including where to find missing materials. Each choice uses "
     "the same bag independently. Treat if_confirmed as conditional on the exact stack. Explain open counts, "
     "check the design unlock in game and follow next_offset "
-    "with the same inputs. For cooking use find_dishes_from_my_bag."
+    "with the same inputs. For what is worth crafting for Dough, set for_dough, with or without a bag, and give "
+    "both listed prices with sale_note. Check sell_materials for designs that lose Dough. "
+    "Pass keep_in_bag by catalogue ID for extra holds in the sale comparison. For cooking use find_dishes_from_my_bag."
+)
+SALE_NOTE = (
+    "Listed prices from the game's item tables. No public guide says that Glenn takes furniture, so sell one piece "
+    "before making a batch. Keep materials that a goal or an upgrade still needs."
 )
 
 
@@ -39,10 +45,11 @@ Limit = Annotated[int, Field(ge=1, le=12)]
 Offset = Annotated[int, Field(ge=0)]
 
 
-def check_inputs(uid: str | None, server: str | None, said_counts: SaidCounts | None, item: str | None) -> None:
+def check_inputs(uid: str | None, server: str | None, said_counts: SaidCounts | None, item: str | None,
+                 for_dough: bool = False) -> None:
     if (uid is None) != (server is None):
         raise ValueError("Give both uid and server for a planet, or neither.")
-    if not uid and not said_counts and not item:
+    if not uid and not said_counts and not item and not for_dough:
         raise ValueError("Tell me what materials you have, choose a planet with list_planets or name a design to check.")
 
 
@@ -111,6 +118,27 @@ def _stock(materials: dict, targets: dict, readings: list[Material], records: li
     return bag, unresolved
 
 
+def _reserve(bag: dict, cards: list, items: dict, goals: list, keep: dict, language: str) -> list:
+    """Set aside known plans once, after spoken counts have replaced the same dated stacks."""
+    counts = {key: max(0, stack["quantity"] - keep.get(key, 0))
+              for key, stack in bag.items() if stack["quantity"] is not None}
+    public = {**items, **{card["id"]: card for card in cards if isinstance(card, dict) and isinstance(card.get("id"), str)}}
+    cards_by_id, slots = spare.public_requirements(public, set(counts), language)
+    material_goals = [goal for goal in goals if any(goal.get(field) for field in ("crafts", "setup", "look"))]
+    needs, unchecked = spare.commitments(material_goals, {}, cards_by_id, slots, {}, language)
+    reserved = Counter()
+    for need, slot in zip(needs, compare_stock(needs, counts)["slots"], strict=True):
+        reserved.update(slot["use"])
+        if slot["unfilled"]:
+            unchecked.append({**need["reason"], "ingredient": slot["label"], "unfilled": slot["unfilled"]})
+    for key, stack in bag.items():
+        if amount := reserved[key] + keep.get(key, 0):
+            stack["set_aside"] = amount
+            if stack["quantity"] is not None:
+                stack["quantity"] = max(0, counts[key] - reserved[key])
+    return unchecked
+
+
 def _clues(row: dict, language: str, labels: tuple[str, ...]) -> dict:
     return {label: value for label in labels if (value := ingredient_groups.recipe_fact(row, label, language))}
 
@@ -166,6 +194,23 @@ def _compare(recipe: dict, piece: dict, needs: dict, bag: dict, materials: dict,
     return {**design, "status": status, "max_crafts": maximum, "materials": lines}
 
 
+def _sale(piece: dict, needs: dict | None, materials: dict, output: int | None) -> dict | None:
+    """Compare one batch with selling its materials. A price missing on either side leaves nothing to compare."""
+    price = ingredient_groups.sell_price(piece)
+    costs = [ingredient_groups.sell_price(materials[key]) for key in needs or {}]
+    if price is None or output is None or not costs or None in costs:
+        return None
+    raw = sum(cost * amount for cost, amount in zip(costs, needs.values(), strict=True))
+    return {"furniture_dough": price * output, "materials_dough": raw, "gain": price * output - raw}
+
+
+def _worth(design: dict) -> tuple:
+    """A counted bag asks what the whole stack can add. Without one, compare what each Dough of materials turns into."""
+    sale = design["sale"]
+    return (-sale["gain"] * (design["max_crafts"] or 0), -sale["furniture_dough"] / max(sale["materials_dough"], 1),
+            -sale["gain"], design["name"], design["recipe_id"])
+
+
 def _mentioned(line: dict) -> bool:
     """The player may have named this material and has some of it."""
     return (line.get("source") == starting.SAID or "check" in line) and line.get("if_confirmed", line)["quantity"] != 0
@@ -196,7 +241,8 @@ def _rank(design: dict) -> tuple:
 
 async def find(*, records: list[dict], reports: GiftReports | None, said_counts: SaidCounts | None,
                item: str | None, place: str | None, crafts: int, language: str, limit: int, offset: int,
-               item_ids: set[str] | None = None) -> dict:
+               item_ids: set[str] | None = None, for_dough: bool = False,
+               goals: list[dict] | None = None, keep: dict[str, int] | None = None) -> dict:
     """Read the same four lists for every question. Only a public language code goes upstream."""
     langs = "eng" if language == "eng" else f"{language},eng"
     paths = ("/recipe", "/furniture", "/forage", "/critter")
@@ -231,21 +277,40 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
             designs.append((match, card, piece, needs))
 
     bag, unresolved = _stock(materials, targets, said_counts or [], records, reports, language)
-    covered, to_check = [], []
+    check_plans = []
+    if for_dough and (goals or keep):
+        # A goal may have alternatives that don't appear in any furniture recipe.
+        extra_items = {key: items.get(key, {}) for key in {row["item_id"] for row in records} - materials.keys()}
+        extra_bag, _ = _stock(extra_items, {key: 1 for key in extra_items}, [], records, reports, language)
+        bag.update(extra_bag)
+        check_plans = _reserve(bag, cards, items, goals or [], keep or {}, language)
+    covered, to_check, sell_materials = [], [], []
     best = max((match for match, *_ in designs), default=0)
     for match, card, piece, needs in designs:
         if match != best:
             continue
-        if not item and item_ids is None and not any(bag[key]["quantity"] or "check" in bag[key] or "recount" in bag[key]
-                                or "future_count" in bag[key] or bag[key].get("source") == starting.SAID
+        sale = _sale(piece, needs, materials, recipes.quantity(card.get("outputQty"), 1)) if for_dough else None
+        if for_dough and (sale is None or sale["gain"] == 0):
+            continue
+        if not item and item_ids is None and (records or said_counts) and not any(bag[key]["quantity"] or "check" in bag[key] or "recount" in bag[key]
+                                or "future_count" in bag[key] or "set_aside" in bag[key] or bag[key].get("source") == starting.SAID
                                 for key in needs or {}):
             continue
         design = _compare(card, piece, needs, bag, materials, crafts, language)
+        if sale:
+            design["sale"] = sale
         if place:
             design["suggested_for"] = decorating.suits(piece)
-        (covered if design["status"] == "covered" else to_check).append(design)
+        if sale and sale["gain"] < 0:
+            sell_materials.append(design)
+        else:
+            (covered if design["status"] == "covered" else to_check).append(design)
     covered.sort(key=lambda row: (row.get("suggested_for") == "either", -_named(row), -row["max_crafts"], row["name"]))
     to_check.sort(key=_rank)
+    if for_dough:
+        covered.sort(key=_worth)
+        to_check.sort(key=_worth)
+        sell_materials.sort(key=lambda row: (row["status"] != "covered", *_worth(row)))
     end = offset + limit
     return {"status": "ok", "source": catalogue.SOURCE, "observed_at": tables[0].get("observed_at"),
             "designs_listed": listed,
@@ -253,7 +318,10 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
             "item": item, "place": place, "crafts": crafts, "unresolved": unresolved,
             "covered": covered[offset:end], "to_check": to_check[offset:end],
             "total_covered": len(covered), "total_to_check": len(to_check),
-            "next_offset": end if end < max(len(covered), len(to_check)) else None,
+            "next_offset": end if end < max(len(covered), len(to_check), len(sell_materials)) else None,
             "coverage": "Each design uses the same bag separately. Check whether you have its Inspo Card in game. "
                         "An unknown quantity leaves the shortfall and batch limit open. Nothing was saved or used. "
-                        "Room and garden suggestions use furniture kinds, not placement rules."}
+                        "Room and garden suggestions use furniture kinds, not placement rules.",
+            **({"sale_note": SALE_NOTE, "sell_materials": sell_materials[offset:end],
+                "total_sell_materials": len(sell_materials)} if for_dough else {}),
+            **({"check_plans": check_plans} if check_plans else {})}
