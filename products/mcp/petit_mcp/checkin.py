@@ -14,6 +14,8 @@ EVENT_ID = "e202611201450041"
 PAGE = ("https://act.hoyolab.com/planet/mx-community/signin/index.html"
         f"#/pages/index?act_id={EVENT_ID}&biz=planet")
 INFO = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info"
+# Leave time for browser startup and the fallback within a 25-second agent refresh.
+EVENT_TIMEOUT_MS = 8000
 LOGIN_ACTION = ("Sign back in to HoYoLAB on the collector. Use its reconnect launcher or run petit-connect "
                 "--planet-card --state-dir PATH with its existing private state directory, then refresh web_check_in. "
                 "On Linux, open the check-in page directly with petit-connect --web-check-in --state-dir PATH "
@@ -71,16 +73,17 @@ def today_from_page(envelope) -> dict:
 
 async def event_status(page, timeout_error) -> dict:
     """Prefer the event's own response, then ask only for status if no reply arrived."""
-    # Leave time for browser startup and the fallback within a 25-second agent refresh.
-    timeout_ms = 8000
+    timeout_ms = EVENT_TIMEOUT_MS
     try:
         async with page.expect_response(personal_info_response, timeout=timeout_ms) as found:
             await page.goto(PAGE, wait_until="domcontentloaded", timeout=timeout_ms)
         response = await found.value
     except timeout_error:
-        # The event shell sometimes renders without requesting personal data. Stay in the
-        # same browser profile and never follow a redirect to another host or action.
-        if page.url.split("#")[0] != PAGE.split("#")[0]:
+        # The event shell sometimes renders without requesting personal data, and on a slow
+        # computer or network it may not have opened yet. Stay in the same browser profile and
+        # never follow a redirect to another host or action.
+        opened = urlsplit(page.url).scheme in {"http", "https"}
+        if opened and page.url.split("#")[0] != PAGE.split("#")[0]:
             raise
         response = await page.request.get(
             INFO, params={"act_id": EVENT_ID, "lang": "en-us"},

@@ -1,5 +1,6 @@
 """Browse the public game data tables without sending player search terms upstream."""
 
+from dataclasses import dataclass
 import json
 
 from . import catalogue, farming
@@ -51,32 +52,128 @@ def is_glenn_furniture_source(label: str | None, value: str | None) -> bool:
         value == "Glenn's Goods" or (value or "").startswith("Glenn's Goods: "))
 
 
-async def glenn_offers(item_ids: set[str]) -> dict[str, dict]:
+@dataclass(frozen=True)
+class ShopListing:
+    """One published offer. A shelf can list the same item on different terms."""
+
+    section: str
+    title: str
+    english_title: str
+    name: str
+    english_name: str
+    ref: str | None
+    price: int
+    currency: str
+    display_currency: str
+    restocks: str | None
+    limit: int | None
+    level: int | None
+    temporary: bool
+
+    def offer(self) -> dict:
+        """Keep the furniture planners' English currency keys for their budget calculations."""
+        result = {"shop": self.title, "price": self.price, "currency": self.currency}
+        if self.temporary:
+            result["temporary"] = True
+        if self.restocks:
+            result["restocks"] = self.restocks
+        if self.limit:
+            result["limit_per_purchase"] = self.limit
+        if self.level and self.level > 1:
+            result["shop_level"] = self.level
+        return result
+
+
+def _label(value, language: str) -> str:
+    name = catalogue.localized(value, language)
+    return name.strip() if isinstance(name, str) else ""
+
+
+def _positive(value) -> int | None:
+    return value if type(value) is int and value > 0 else None
+
+
+def shop_listings(table: dict, language: str) -> list[ShopListing]:
+    """Read the whole shops table once. Box contents are chances, not sales."""
+    listings = []
+    for section in table.get("sections") or []:
+        if not isinstance(section, dict) or not isinstance(section.get("rows"), list):
+            continue
+        key = section.get("id")
+        if not isinstance(key, str) or not key or key == "box-contents":
+            continue
+        title = _label(section.get("title"), language) or key
+        english_title = _label(section.get("title"), "eng") or title
+        for row in section["rows"]:
+            items = row.get("item") if isinstance(row, dict) else None
+            if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+                continue
+            item = items[0]
+            ref = item.get("ref") if isinstance(item.get("ref"), str) else None
+            name = _label(item.get("name"), language) or ref
+            currency = _label(row.get("currency"), "eng")
+            price = row.get("price")
+            if not name or not currency or type(price) is not int or price < 0:
+                continue
+            terms = _label(row.get("restocks"), "eng").casefold()
+            temporary = key == "glenn-offers" or terms.startswith(("temporary", "limited time"))
+            listings.append(ShopListing(
+                section=key, title=title, english_title=english_title, name=name,
+                english_name=_label(item.get("name"), "eng") or name, ref=ref,
+                price=price, currency=currency, display_currency=_label(row.get("currency"), language) or currency,
+                restocks=_label(row.get("restocks"), language) or None,
+                limit=_positive(row.get("limit")), level=_positive(row.get("level")), temporary=temporary,
+            ))
+    return listings
+
+
+async def read_shops(language: str) -> tuple[dict, list[ShopListing]]:
+    """Only the display language leaves this host."""
+    result = await catalogue.fetch("/datasets/shops", langs="eng" if language == "eng" else f"{language},eng")
+    if result["status"] != "ok":
+        return result, []
+    table = result.pop("data", None)
+    if not isinstance(table, dict) or not isinstance(table.get("sections"), list):
+        return source_changed(), []
+    listings = shop_listings(table, language)
+    if not listings:
+        return source_changed(), []
+    return {**result, "url": catalogue.SOURCE + "/data/shops"}, listings
+
+
+def shop_offers(listings: list[ShopListing]) -> dict[str, list[dict]]:
+    """Project the common listings onto furniture IDs."""
+    offers: dict[str, list[dict]] = {}
+    for listing in listings:
+        if listing.ref and listing.ref.startswith("furniture."):
+            offers.setdefault(listing.ref, []).append(listing.offer())
+    return offers
+
+
+def regular_price(offers: list[dict], currency: str | None = None) -> dict | None:
+    """The cheapest standing price, optionally in one currency. A temporary half-price offer is shown, not counted."""
+    standing = [o for o in offers if not o.get("temporary") and (currency is None or o["currency"] == currency)]
+    if len({o["currency"] for o in standing}) != 1:
+        return None
+    return min(standing, key=lambda o: o["price"])
+
+
+async def glenn_offers(item_ids: set[str], shops: tuple[dict, list[ShopListing]] | None = None) -> dict[str, dict]:
     """Join exact furniture IDs to published temporary offers, without inferring today's stock."""
     if not item_ids:
         return {}
-    source = await browse("shops", None, "glenn-offers", "eng", 100, 0)
-    if source["status"] != "ok":
-        return {}
+    source, listings = shops if shops is not None else await read_shops("eng")
     offers = {}
     duplicates = set()
-    for row in source["entries"]:
-        fields = row["fields"]
-        items = fields.get("item") or []
-        if len(items) != 1:
-            continue
-        ref = items[0].get("ref")
-        if not isinstance(ref, str) or ref not in item_ids:
-            continue
-        price, limit, level = fields.get("price"), fields.get("limit"), fields.get("level")
-        if fields.get("currency") != "Dough" or type(price) is not int or price <= 0:
+    for listing in listings:
+        ref = listing.ref
+        if listing.section != "glenn-offers" or ref not in item_ids or listing.currency != "Dough":
             continue
         if ref in offers:
             duplicates.add(ref)
         offers[ref] = {
-            "shop": "Glenn's Goods", "unit_dough": price,
-            "limit_per_purchase": limit if type(limit) is int and limit > 0 else None,
-            "minimum_shop_level": level if type(level) is int and level > 0 else None,
+            "shop": "Glenn's Goods", "unit_dough": listing.price,
+            "limit_per_purchase": listing.limit, "minimum_shop_level": listing.level,
             "reference_url": source["url"], "observed_at": source.get("observed_at"),
             "availability": "temporary_offer_unconfirmed",
         }
