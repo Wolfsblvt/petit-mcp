@@ -210,7 +210,8 @@ final class LocalPlanetSessionTests: XCTestCase {
         let empty = PlanetReading(role: role, source: "Chronicle", observedAt: Date(timeIntervalSince1970: 2),
                                   counters: [:], emptyCategoryList: true)
         let session = try await LocalPlanetSession.open(in: .init(journalID: UUID(), role: role),
-                                                        readings: [old, empty], displayAdviceCards: true)
+                                                        readings: [old, empty], goals: PlayGoalJournal(),
+                                                        displayAdviceCards: true)
         let dates = try await session.reply("get_reading_coverage")
         XCTAssertEqual(dates.observations.map(\.latest), [empty])
         for operation in ["get_collection_progress", "next_collection_visit", "latest_planet_reading"] {
