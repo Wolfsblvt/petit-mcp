@@ -178,7 +178,7 @@ enum PlayGoalTools {
         }
         guard !plan.goals.isEmpty else { return ("This play plan has no saved goals.", []) }
         let matches = plan.findGoals(query, includeMoveIn: includeMoveIn, names: names)
-        guard !matches.isEmpty else { return ("No matching goals in this plan. Try fewer words.", []) }
+        guard !matches.isEmpty else { return (noMatch(in: plan, names: names), []) }
         let searched = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var text = matches.map { goal in
             summary(goal) + (goal.ingredientMatch(query, names: names).map { "\n" + $0 } ?? "")
@@ -195,6 +195,16 @@ enum PlayGoalTools {
             return (text, check.goals)
         }
         return (text, [])
+    }
+
+    /// A goal keeps the words and language it was saved in, so a miss names the open ones.
+    private static func noMatch(in plan: PlayGoals, names: GameNames) -> String {
+        let open = plan.goals.filter { $0.isOpen }
+        guard !open.isEmpty else { return "No matching goals in this plan. Try fewer words." }
+        let shown = open.prefix(12).map { "\(names.goal($0)) · ID \($0.id.uuidString)" }.joined(separator: "\n")
+        let rest = open.count > 12 ? "\n\(open.count - 12) more are open." : ""
+        return "No matching goals in this plan. Open under other words:\n\(shown)\(rest)\n"
+            + "Use one only when it plainly means the same in another language or as a nickname, and say which. Otherwise ask."
     }
 
     private static func packingNote(_ goal: PlayGoal, plan: PlayGoals, onPlanet: Bool, names: GameNames) -> String {

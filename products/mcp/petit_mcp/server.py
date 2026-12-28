@@ -368,7 +368,8 @@ def make_traveling_invitation(kind: invitations.Kind, title: invitations.Title, 
     """On request, make a traveling invitation for a friend: an outing, decorating prompt or scavenger hunt.
     Use the player's own title and prompt. A revealed outing's invitation_prompt may seed it. Show readable_card for
     review before sharing. Offer readable_card as text, or file_json saved as file_name, which opens in
-    Dear Little Planet and with open_traveling_invitation. Nothing is saved to the journal."""
+    the companion app, Dear Little Planet, or with open_traveling_invitation, but not in the game. Nothing is saved to the
+    journal."""
     return invitations.shareable(invitations.card(kind, title, prompt, reply))
 
 
@@ -388,7 +389,8 @@ def make_traveling_recipe(title: traveling_recipes.Title, ingredients: traveling
     """On request, make a recipe card a friend can change by one ingredient and pass on. The dare is on the card.
     Use the ingredients and quantities the player gives. If they only name a dish, offer its catalogue ingredients for them
     to confirm. Show readable_card for review before sharing. Offer it as text, or file_json saved as file_name, which
-    opens in Dear Little Planet and with pass_traveling_recipe. Nothing is saved or taken from the bag."""
+    opens in the companion app, Dear Little Planet, or with pass_traveling_recipe, but not in the game. Nothing is saved or
+    taken from the bag."""
     return traveling_recipes.shareable([traveling_recipes.version(title, ingredients, note)])
 
 

@@ -236,6 +236,8 @@ public struct DishGuide: Sendable {
         var localStation: String? = nil
         var ingredients: Set<String> = []
         var ingredientLine: String? = nil
+        var localIngredientLine: String? = nil
+        public var displayIngredients: String? { localIngredientLine ?? ingredientLine }
         public internal(set) var dishType: String? = nil
         var cookingCategory: String? = nil
         public internal(set) var listedMinSellPrice: Double? = nil
@@ -354,8 +356,8 @@ public struct DishGuide: Sendable {
             .joined(separator: "\n")
     }
 
-    fileprivate func matching(chefLevel: Int?, cookware: String?, ingredient: CookingIngredient?,
-                              mealEffect: String?, dishType: String? = nil, groupRecipes: Set<String>? = nil) -> [Dish] {
+    func matching(chefLevel: Int?, cookware: String?, ingredient: CookingIngredient?,
+                  mealEffect: String?, dishType: String? = nil, groupRecipes: Set<String>? = nil) -> [Dish] {
         var seen = Set<String>()
         let effectQuery = mealEffect?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return dishes.filter { dish in
@@ -623,6 +625,10 @@ extension RecipeGuide {
 
     /// Read the catalogue once for the list. Only a selected recipe needs ingredient details.
     public func dishGuide(language: String = "eng") async throws -> DishGuide {
+        try await dishGuide(language: language, requireRecipeIndex: false)
+    }
+
+    func dishGuide(language: String, requireRecipeIndex: Bool) async throws -> DishGuide {
         let table = try await reader.read(CookingTable.self, path: "datasets/cooking", route: "cooking", params: [], language: language, publicGuide: true)
         guard let rows = table.sections.first(where: { $0.id == "dishes" })?.rows else { throw Failure.unavailable }
         struct Listing: Decodable, Sendable {
@@ -631,9 +637,12 @@ extension RecipeGuide {
             let name: CookingTable.Text?
             let extra: [Fact]?
             struct Fact: Decodable, Sendable { let label, value: CookingTable.Text? }
-            var ingredientLine: String? { extra?.first { $0.label?.eng == "Ingredients" }?.value?.eng }
+            func ingredientLine(language: String) -> String? {
+                guard let value = extra?.first(where: { $0.label?.eng == "Ingredients" })?.value else { return nil }
+                return language == "eng" ? value.eng : value.localized(language)
+            }
             var ingredients: Set<String> {
-                Set(QuestPantry.slots(ingredientLine ?? "").flatMap { $0 }.map { $0.lowercased() })
+                Set(QuestPantry.slots(ingredientLine(language: "eng") ?? "").flatMap { $0 }.map { $0.lowercased() })
             }
             var dishType: String? { extra?.first { $0.label?.eng == "Dish type" }?.value?.eng }
         }
@@ -644,7 +653,8 @@ extension RecipeGuide {
         } catch {
             try Task.checkCancellation()
             // The cooking table itself gives dish names, levels and effects even without the recipe index.
-            guard rows.contains(where: { $0.dish?.contains(where: { $0.name?.eng != nil }) == true }) else { throw error }
+            guard !requireRecipeIndex,
+                  rows.contains(where: { $0.dish?.contains(where: { $0.name?.eng != nil }) == true }) else { throw error }
             index = []
         }
         let listings = Dictionary(grouping: index, by: \.id)
@@ -672,7 +682,9 @@ extension RecipeGuide {
                                     cookware: station?.isEmpty == true ? nil : station, english: english,
                                     localType: row.type?.localized(language), localStation: row.cookware?.localized(language),
                                     ingredients: link?.ingredients ?? [],
-                                    ingredientLine: link?.ingredientLine, dishType: row.type?.eng ?? link?.dishType,
+                                    ingredientLine: link?.ingredientLine(language: "eng"),
+                                    localIngredientLine: link?.ingredientLine(language: language),
+                                    dishType: row.type?.eng ?? link?.dishType,
                                     cookingCategory: row.category?.eng,
                                     listedMinSellPrice: low, listedMaxSellPrice: high, fixedSellPrice: fixed[id] ?? feastPrice,
                                     secretTeachers: teachers[id] ?? [], mealEffects: effects[id] ?? []))
