@@ -391,6 +391,9 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             "check_bag_for": unchecked, "recorded_zero": counted_zero, "reserved_choices": reserved_choices,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
     source_hints = plan["catalogue_category_hints"]
+    if not (plan["gifts"]["loved"] or plan["gifts"]["liked"] or source_hints["likes"] or (plan["category_hints"] or {}).get("likes")):
+        result["next"] = (f"No source lists anything {name or 'this Neighbor'} likes, so any gift is a test. Don't stop here: "
+                          "find_dishes_from_my_bag shows what the counted bag can cook now. Save the reaction with record_neighbor_visit.")
     if records and (plan["category_hints"] or any(source_hints.values())):
         reactions = {item["id"]: reaction for reaction, items in plan["gifts"].items() for item in items}
         corpus = await public_gift_corpus(language)

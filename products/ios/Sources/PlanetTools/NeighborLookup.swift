@@ -91,6 +91,10 @@ enum NeighborLookup {
         } else {
             lines.append(favorites.isEmpty ? "No unambiguous loved or liked gifts listed."
                          : "Check your bag before choosing. The saved counts can’t confirm a favorite to bring.")
+            if favorites.isEmpty, visit.hints == nil, !visit.profileFacts.contains(where: { $0.lowercased().hasPrefix("also likes: ") }) {
+                lines.append("No source lists anything \(visit.neighbor.title) likes, so any gift is a test. Don’t stop here: "
+                             + "find_dishes_from_my_bag shows what the counted bag can cook now. Save the reaction with record_neighbor_gift.")
+            }
         }
         for choice in favorites {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")

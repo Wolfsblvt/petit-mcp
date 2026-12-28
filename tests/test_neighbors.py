@@ -563,6 +563,20 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(round_plan["packing_list"], [])
         self.assertIsNone(neighbors.category_hints("unknown"))
 
+    async def test_a_neighbor_with_no_published_taste_points_to_the_counted_bag(self):
+        source = {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
+        quiet = {"id": "neighbor.900", "kind": "neighbor", "slug": "quiet", "name": {"eng": "Quiet"}}
+        with patch("petit_mcp.catalogue.detail", return_value={**source, "data": quiet}):
+            unknown = await neighbors.gift_from_records("quiet", "eng", [], {})
+        self.assertIn("No source lists anything Quiet likes", unknown["next"])
+        self.assertIn("find_dishes_from_my_bag", unknown["next"])
+        hinted = {**quiet, "extra": [{"label": {"eng": "Also likes"}, "value": {"eng": "White"}}]}
+        loved = {**quiet, "lovedGifts": [{"id": "sample.tea"}]}
+        for entry in (hinted, loved):
+            with patch("petit_mcp.catalogue.detail", return_value={**source, "data": entry}), \
+                    patch("petit_mcp.catalogue.fetch", return_value={**source, "data": []}):
+                self.assertNotIn("next", await neighbors.gift_from_records("quiet", "eng", [], {}))
+
     async def test_unavailable_catalogue_keeps_dated_category_hints_without_a_gift_suggestion(self):
         unavailable = {"status": "source_unavailable", "source": "fixture"}
         with patch("petit_mcp.catalogue.detail", return_value=unavailable):

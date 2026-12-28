@@ -48,6 +48,8 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
             body = #"{"id":"neighbor.aster","kind":"neighbor","slug":"aster","name":{"eng":"Aster"},"lovedGifts":[{"id":"material.3"}]}"#
         case "/v1/neighbor/cook" where keys == ["langs"]:
             body = #"{"id":"neighbor.cook","kind":"neighbor","slug":"cook","name":{"eng":"Cook"},"lovedGifts":[{"id":"recipe.19"}]}"#
+        case "/v1/neighbor/quiet" where keys == ["langs"]:
+            body = #"{"id":"neighbor.quiet","kind":"neighbor","slug":"quiet","name":{"eng":"Quiet"}}"#
         case "/v1/neighbor/tika" where keys == ["langs"]:
             body = #"{"id":"neighbor.tika","kind":"neighbor","slug":"tika","name":{"eng":"Tika"},"extra":[{"label":{"eng":"Also likes"},"value":{"eng":"Fruit Dishes"}}]}"#
         case "/v1/neighbor/early" where keys == ["langs"]:
@@ -250,8 +252,11 @@ final class NeighborGiftRoundTests: XCTestCase {
         let spare = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","learned_only":true,"keep_in_bag":{"material.3":1}}"#)
         let offered = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","keep_in_bag":{"material.3":1}}"#)
         XCTAssertTrue(offered.contains("You could cook one of these"), offered)
-        XCTAssertTrue(offered.contains("Oat Broth [recipe.19] · loved · "), offered)
+        XCTAssertTrue(offered.contains("Oat Broth [recipe.19] · Loved · "), offered)
         XCTAssertFalse(offered.contains("check that you know the recipe"), offered)
+        XCTAssertFalse(offered.contains("any gift is a test"), offered)
+        let unknown = try await tools.perform(name, argumentsJSON: #"{"slug":"quiet"}"#)
+        XCTAssertTrue(unknown.contains("any gift is a test") && unknown.contains("find_dishes_from_my_bag"), unknown)
         let kept = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","keep_in_bag":{"material.3":2}}"#)
         XCTAssertFalse(kept.contains("You could cook"), kept)
         XCTAssertFalse(one.contains("You could cook"), "A free favorite already answers the question. " + one)
