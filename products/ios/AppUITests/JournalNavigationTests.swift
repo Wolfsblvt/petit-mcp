@@ -3473,8 +3473,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
-        for _ in 0..<4 where !filter.isHittable { app.swipeUp() }
-        XCTAssertTrue(filter.isHittable, app.debugDescription)
+        revealVisitRow(filter, in: app)
         filter.tap()
         app.buttons["River bench"].firstMatch.tap()
         if UIDevice.current.userInterfaceIdiom == .pad {
