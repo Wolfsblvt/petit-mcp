@@ -3562,8 +3562,8 @@ final class JournalNavigationTests: XCTestCase {
         let words = "River bench " + String(UUID().uuidString.prefix(6))
         input.typeText(words)
         let save = app.buttons["Save page"]
-        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
-        XCTAssertTrue(save.isHittable, app.debugDescription)
+        for _ in 0..<3 where !canTap(save, in: app) { app.swipeUp() }
+        XCTAssertTrue(canTap(save, in: app), app.debugDescription)
         save.tap()
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
         let plan = app.buttons["Plan from this page"]
@@ -3795,9 +3795,25 @@ final class JournalNavigationTests: XCTestCase {
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
         // The journal list stays in the accessibility tree behind a presented form.
         let row = app.buttons[name].firstMatch
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
-        guard row.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
+        for _ in 0..<4 where !canTap(row, in: app) { app.swipeUp() }
+        // A row under the translucent title bar counts as hittable, and the bar takes the tap.
+        for _ in 0..<3 where isUnderTitleBar(row, in: app) { app.swipeDown(velocity: .slow) }
+        guard canTap(row, in: app) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
+    }
+
+    /// Asking a row that is not laid out yet whether it can be tapped fails the test instead of answering no.
+    private func canTap(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard row.exists else { return false }
+        let frame = row.frame
+        guard !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+        return row.isHittable
+    }
+
+    private func isUnderTitleBar(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
+        // The last bar belongs to the sheet or page in front.
+        guard row.exists, let bar = app.navigationBars.allElementsBoundByIndex.last else { return false }
+        return bar.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
     }
 
     private func verifyNoSavedPlanetReadings(in app: XCUIApplication) {
