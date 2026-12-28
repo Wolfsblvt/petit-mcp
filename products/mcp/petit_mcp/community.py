@@ -35,7 +35,7 @@ from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
 from .compact import CompactMCP
 from .owner_journal import OwnerJournal, OwnerOAuth, owner_recovery_from_environment
-from . import before_reset, book, community_events, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes, treasures
+from . import before_reset, book, community_events, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, market_weeks, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes, treasures
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -2806,7 +2806,7 @@ def application(settings: CommunitySettings, keys=None):
             result["shop_label"] = label
         if issue:
             result["market"] = issue
-        return result
+        return {**result, **market_weeks.price_updates()}
 
     async def treasure_journals(player: str, planet: PlanetRole | None) -> list[tuple[str, list[dict]]]:
         """The planet's own pages first. The personal journal can also hold other planets."""
@@ -3385,11 +3385,12 @@ def application(settings: CommunitySettings, keys=None):
         Name each stack by in-game name or catalogue ID. Without a shared shop label or live prices, normal_prices ranks
         the stacks by the catalogue's normal sell price. Say that today's shop or a buyer may pay differently."""
         if label is None:
-            return {"status": "no_shared_shop", "normal_prices": await starting.harvest_guide(harvest, language)}
+            return {"status": "no_shared_shop", "normal_prices": await starting.harvest_guide(harvest, language),
+                    **market_weeks.price_updates()}
         result = await shared_harvest_sale(label, harvest, limit, target_dough, home_only, skip_buyer_codes)
         if result.get("status") in starting.NO_LIVE_PRICES | {"no_shared_board"}:
             result["normal_prices"] = await starting.harvest_guide(harvest, language)
-        return result
+        return {**result, **market_weeks.price_updates()}
 
     async def shared_harvest_sale(label, harvest, limit, target_dough, home_only, skip_buyer_codes):
         if home_only:
@@ -3620,10 +3621,14 @@ def application(settings: CommunitySettings, keys=None):
         return {**shop_stock.changes(rows, section, since), "source": "player-shared Starmigo shop", "label": label}
 
     @app.tool(annotations=READ_SOURCE)
-    async def assess_home_crop_bids(label: ShopLabel, language: Language = "eng") -> dict:
-        """Compare bids from this shared shop with published prices for each harvest grade."""
-        comparison = await crop_prices.home_bids(await get_shared_shop(label), language)
-        return {**comparison, "label": label}
+    async def assess_home_crop_bids(label: ShopLabel | None = None, language: Language = "eng",
+                                    crop: crop_prices.AskedCrop | None = None) -> dict:
+        """Is this a good bid? Compare bids from a shared shop with published prices for each harvest grade.
+        Name the crop the player asks about to get its normal price and Greenmarket range in published_price, even with
+        no shared shop. A bid near the top of that range is a good one."""
+        shop = await get_shared_shop(label) if label else None
+        return {**await crop_prices.judge(shop, language, crop), **({"label": label} if label else {}),
+                **market_weeks.price_updates()}
 
     @app.tool(annotations=READ_LOCAL)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
@@ -3631,7 +3636,8 @@ def application(settings: CommunitySettings, keys=None):
                                      minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
         """Compare one grade’s home bids under one shop label. Compare displays or distinct price_periods on this page.
         Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
-        Use before to page back. These prices cannot predict the next bid."""
+        Use before to page back. These prices cannot predict the next bid.
+        price_updates says at what time of day the bids change."""
         rows = await journal.shop_readings(player_subject(), label, limit, crops_only=True, before=before)
         result = price_history.crop_timeline(price_history.combine([], *rows), crop, minimum_unit_bid)
         result.update(label=label, source="player-shared Starmigo shop",
@@ -3640,7 +3646,7 @@ def application(settings: CommunitySettings, keys=None):
             result["oldest_reading_at"] = rows[-1]["observed_at"]
         elif before:
             result["status"] = "no_earlier_readings"
-        return result
+        return {**result, **({} if result["timeline"] else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def remove_shared_shop(label: ShopLabel) -> dict:

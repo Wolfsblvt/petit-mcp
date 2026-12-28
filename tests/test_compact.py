@@ -59,7 +59,9 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
                 {"crop": "Weizen", "quantity": 2}], "language": "deu"})
             english = await server.mcp.call_tool("plan_harvest_sale", {"harvest": [{"crop": "Wheat", "quantity": 2}]})
         names = {"Dough": "Moneten", "Omni-Voucher": "Omni-Gutschein"}
-        self.assertEqual(json.loads(german[0].text), {**plan, "money_names": names})
+        answer = json.loads(german[0].text)
+        answer.pop("price_updates")
+        self.assertEqual(answer, {**plan, "money_names": names})
         self.assertEqual(next(iter(json.loads(german[0].text))), "money_names")
         self.assertNotIn("money_names", json.loads(english[0].text))
 

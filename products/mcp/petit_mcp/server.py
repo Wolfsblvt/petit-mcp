@@ -1911,7 +1911,7 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
                               language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
                               minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region,
                               home=_home(book, planet, galaxy) if not region else galaxies.Home())
-    return with_market_warning(result, shop, board)
+    return {**with_market_warning(result, shop, board), **market_weeks.price_updates()}
 
 
 def _treasure_journals(book: Journal, planet: PlanetRole | None) -> list[tuple[str, list[dict]]]:
@@ -2236,10 +2236,8 @@ def undo_goal_deletion(id: GoalId, undo_id: UUID) -> dict[str, Any]:
     return journal().undo_goal_deletion(id, str(undo_id))
 
 
-@mcp.tool(annotations=READ_LOCAL)
 def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "shop") -> dict:
-    """Read one dated Starmigo view. Check its own periods before using prices or visit codes.
-    A board is one displayed result set. Use refresh_player_data for current market answers."""
+    """Read one saved Starmigo view with its own dates."""
     book = journal()
     view = saved_market(private_dir(), kind, book.imported_market(kind))
     if view.get("observed_at"):
@@ -2254,13 +2252,21 @@ def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "sh
     return view
 
 
-@mcp.tool(annotations=READ_LOCAL)
+@mcp.tool(name="get_market_observation", annotations=READ_LOCAL)
+def market_observation_and_times(kind: Literal["shop", "crop_list", "seed_list"] = "shop") -> dict:
+    """Read one dated Starmigo view. Check its own periods before using prices or visit codes.
+    A board is one displayed result set. Use refresh_player_data for current market answers.
+    price_updates says at what time of day crop prices change, even with no saved reading."""
+    view = get_market_observation(kind)
+    if kind == "seed_list":
+        return view
+    return {**view, **({} if "facts" in view else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
+
+
 def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
                            limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None,
                            minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
-    """Compare one grade’s home bids, oldest first. Compare displays or distinct price_periods on this page.
-    Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
-    Pass the oldest timestamp as before to see earlier readings. These prices cannot predict the next bid."""
+    """Compare one grade’s saved home bids, oldest first."""
     if before is not None and before.utcoffset() is None:
         raise ValueError("Include a timezone offset in the history date.")
     cutoff = before.astimezone(UTC).isoformat(timespec="microseconds") if before is not None else None
@@ -2278,6 +2284,18 @@ def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=1
     if result["readings_examined"]:
         result["oldest_reading_at"] = records[-result["readings_examined"]]["observed_at"]
     return result
+
+
+@mcp.tool(name="get_crop_price_history", annotations=READ_LOCAL)
+def crop_price_history_and_times(crop: Annotated[str, Field(min_length=1, max_length=100)],
+                                 limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None,
+                                 minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
+    """Compare one grade’s home bids, oldest first. Compare displays or distinct price_periods on this page.
+    Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
+    Pass the oldest timestamp as before to see earlier readings. These prices cannot predict the next bid.
+    price_updates says at what time of day the bids change."""
+    history = get_crop_price_history(crop, limit, before, minimum_unit_bid)
+    return {**history, **({} if history["timeline"] else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -2522,10 +2540,12 @@ def forget_crop_field_report(uid: PlanetUid, server: Region, report: crop_breedi
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def assess_home_crop_bids(language: Language = "eng") -> dict:
-    """Compare your saved home bids with published prices for each crop grade. Check price_period before selling."""
+async def assess_home_crop_bids(language: Language = "eng", crop: crop_prices.AskedCrop | None = None) -> dict:
+    """Is this a good bid? Compare your saved home bids with published prices for each crop grade. Check price_period
+    before selling. Name the crop the player asks about to get its normal price and Greenmarket range in published_price,
+    even with no saved reading. A bid near the top of that range is a good one."""
     shop = get_market_observation("shop")
-    return with_market_warning(await crop_prices.home_bids(shop, language), shop)
+    return {**with_market_warning(await crop_prices.judge(shop, language, crop), shop), **market_weeks.price_updates()}
 
 
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
@@ -2643,7 +2663,7 @@ async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, 
     result = compare_harvest_sale(harvest, limit, target_dough, home_only, skip_buyer_codes)
     if result.get("status") in starting.NO_LIVE_PRICES:
         result["normal_prices"] = await starting.harvest_guide(harvest, language)
-    return result
+    return {**result, **market_weeks.price_updates()}
 
 
 @mcp.tool(annotations=READ_SOURCE)
