@@ -2185,7 +2185,8 @@ public struct LocalPlanetSession: Sendable {
     /// Compute evidence and packing guidance once, before choosing how to present the visit.
     public static func firstMoveAdvice(plan: PlayGoals, agenda: PlayAgenda, visit: CollectionVisit?,
                                        focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool,
-                                       lowestFavorFirst: Bool, includeCollectionLine: Bool, names: GameNames = .init()) -> VisitAdvice {
+                                       lowestFavorFirst: Bool, includeCollectionLine: Bool, names: GameNames = .init(),
+                                       playerFacing: Bool = false) -> VisitAdvice {
         let firstPackingID = agenda.packingGoals.first?.id
         let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals,
                                   lowestFavorFirst: lowestFavorFirst)
@@ -2234,14 +2235,18 @@ public struct LocalPlanetSession: Sendable {
         if scheduled.isEmpty && personalSteps.isEmpty && lines.isEmpty
             && visit == nil && task == nil && wanted == nil && round?.additionalStop == nil {
             if let goal = agenda.needsEstimate.first {
-                lines.append("Estimate how long “\(names.goal(goal))” will take to see if it fits.")
+                lines.append(playerFacing ? String(localized: "Estimate how long “\(names.playerGoal(goal))” will take to see if it fits.", bundle: .module)
+                             : "Estimate how long “\(names.goal(goal))” will take to see if it fits.")
             } else if agenda.outsideBudget.isEmpty {
                 if !agenda.skipped.isEmpty {
-                    lines.append("You skipped every open goal for this visit. Bring one back or add another.")
+                    lines.append(playerFacing ? String(localized: "You skipped every open goal for this visit. Bring one back or add another.", bundle: .module)
+                                 : "You skipped every open goal for this visit. Bring one back or add another.")
                 } else if plan.checklist == nil {
-                    lines.append("Look for one activity on two task boards. Match your open tasks and check each counter in game.")
+                    lines.append(playerFacing ? String(localized: "Look for one activity on two task boards. Match your open tasks and check each counter in game.", bundle: .module)
+                                 : "Look for one activity on two task boards. Match your open tasks and check each counter in game.")
                 } else {
-                    lines.append("Add a goal to your play plan to choose a first activity.")
+                    lines.append(playerFacing ? String(localized: "Add a goal to your play plan to choose a first activity.", bundle: .module)
+                                 : "Add a goal to your play plan to choose a first activity.")
                 }
             }
         }
@@ -2258,7 +2263,10 @@ public struct LocalPlanetSession: Sendable {
         if let addition = agenda.addingGoal {
             lines.append("With \(addition.minutes) minutes in total, keep all scheduled goals and add “\(names.goal(addition.goal))”.")
         }
-        let remainingLine = agenda.remainingMinutes.map { "\($0) min left after planned goals." }
+        let remainingLine = agenda.remainingMinutes.map { remaining in
+            playerFacing ? String(localized: "\(remaining) min left after planned goals.", bundle: .module)
+                : "\(remaining) min left after planned goals."
+        }
         if let remainingLine { lines.append(remainingLine) }
         return VisitAdvice(scheduled: scheduled, followUps: lines, personalSteps: personalSteps,
                            collectionLine: collectionLine, remainingLine: remainingLine)

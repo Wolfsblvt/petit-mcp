@@ -28,7 +28,7 @@ public enum GameLanguage: String, CaseIterable, Codable, Sendable {
     public static var isChosen: Bool { UserDefaults.standard.string(forKey: preferenceKey) != nil }
     public static var selected: Self {
         UserDefaults.standard.string(forKey: preferenceKey).flatMap(Self.init(rawValue:))
-            ?? preferred(Locale.preferredLanguages)
+            ?? preferred([PlayerLanguage.identifier])
     }
 
     /// Use the first supported device preference. An explicit Chinese script wins over the region.
@@ -65,6 +65,8 @@ public struct GameNames: Codable, Sendable {
     private struct Names: Codable, Sendable {
         let display: String
         let english: String?
+        // Older indexes can still supply matching and English names. They cannot certify a translation.
+        let confirmedLanguage: GameLanguage?
     }
     private var entries: [String: Names] = [:]
     private var slugs: [String: String] = [:]
@@ -78,7 +80,8 @@ public struct GameNames: Codable, Sendable {
         var ambiguous = Set<String>()
         for (row, english) in rows {
             guard let display = row.displayName ?? english?.displayName else { continue }
-            entries[row.id] = Names(display: display, english: english?.displayName)
+            entries[row.id] = Names(display: display, english: english?.displayName,
+                                    confirmedLanguage: !row.isEnglishFallback && row.displayName != nil ? language : nil)
             if (row.kind ?? english?.kind) == "neighbor", let name = english?.displayName ?? row.displayName {
                 neighbors[ReportedVisit.nameKey(name)] = display
             }
@@ -114,6 +117,11 @@ public struct GameNames: Codable, Sendable {
 
     public func market(_ id: String?, fallback: String) -> String {
         name(id.flatMap { marketIDs[$0] }, fallback: fallback)
+    }
+
+    /// A player-facing market label carries uncertainty about a missing translated name.
+    public func playerMarket(_ id: String?, fallback: String) -> String {
+        playerName(id.flatMap { marketIDs[$0] }, fallback: fallback)
     }
 
     public func bid(_ bid: HomeShopReading.Bid) -> String {
@@ -177,6 +185,31 @@ public struct GameNames: Codable, Sendable {
             return "Visit " + neighbor(visit)
         }
         return goal.title
+    }
+
+    /// Present generated goal titles using catalogue evidence and a complete app-language phrase.
+    /// A player-edited title is their own text. Stored titles and tool output use `goal(_:)`.
+    public func playerGoal(_ goal: PlayGoal) -> String {
+        if let recipe = goal.recipe, goal.title == recipe.title || goal.title == recipe.defaultGoalTitle {
+            let id = recipe.recipeID ?? slugs["recipe/" + recipe.slug]
+            let name = playerName(id, fallback: recipe.title)
+            if goal.title == recipe.title { return name }
+            return recipe.isMaterialCraft ? String(localized: "Craft \(name)", bundle: .module)
+                : String(localized: "Cook \(name)", bundle: .module)
+        }
+        if let visit = goal.giftVisit, goal.title == "Visit " + visit.neighborName {
+            let name = playerName(slugs["neighbor/" + visit.neighborSlug], fallback: visit.neighborName)
+            return String(localized: "Visit \(name)", bundle: .module)
+        }
+        return goal.title
+    }
+
+    private func playerName(_ id: String?, fallback: String) -> String {
+        let entry = id.flatMap { entries[$0] }
+        let label = entry?.display ?? fallback
+        guard language != .eng, entry?.confirmedLanguage != language else { return label }
+        return String(localized: "\(label) (game name unconfirmed)", bundle: .module,
+                      comment: "Keep the available spelling when a name in the chosen game language is unverified.")
     }
 
     public func packingNote(_ gift: SavedGiftVisit) -> String {

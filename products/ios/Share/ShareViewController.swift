@@ -46,7 +46,7 @@ final class ShareViewController: UIViewController {
                 var accepted = 0
                 do {
                     for (index, provider) in pictures.enumerated() {
-                        message.text = "Keeping picture \(index + 1) of \(pictures.count)…"
+                        message.text = String(localized: "Keeping picture \(index + 1) of \(pictures.count)…")
                         if await inbox.copy(provider, to: staging, index: index) { accepted += 1 }
                     }
                     guard accepted > 0 else { throw CocoaError(.fileReadCorruptFile) }
@@ -56,13 +56,13 @@ final class ShareViewController: UIViewController {
                     throw error
                 }
                 saved = true
-                let receipt = accepted == pictures.count ? "Saved on this device."
-                    : "Kept \(accepted) of \(pictures.count) pictures. Some couldn’t be opened."
-                message.text = receipt + " Open Dear Planet to choose a destination."
+                message.text = accepted == pictures.count
+                    ? String(localized: "Saved on this device. Open Dear Planet to choose a destination.")
+                    : String(localized: "Kept \(accepted) of \(pictures.count) pictures. Some couldn’t be opened. Open Dear Planet to choose a destination.")
             } catch {
-                message.text = "Couldn’t keep these pictures. Try again or choose them in Dear Planet."
+                message.text = String(localized: "Couldn’t keep these pictures. Try again or choose them in Dear Planet.")
             }
-            close.setTitle(saved ? "Done" : "Close", for: .normal)
+            close.setTitle(saved ? String(localized: "Done") : String(localized: "Close"), for: .normal)
             close.isHidden = false
             isModalInPresentation = false
         }

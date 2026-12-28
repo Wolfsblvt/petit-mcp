@@ -60,6 +60,9 @@ jobs:
         working-directory: products/ios
     steps:
       - uses: actions/checkout@v4
+      - name: Check native translations and placeholders
+        if: ${{ !startsWith(matrix.part, 'phone-') }}
+        run: python3 check-localizations.py
       - name: Test the Planet Card reader with synthetic provider data
         if: ${{ !startsWith(matrix.part, 'phone-') }}
         run: node --test Tests/Browser/planet-card.test.mjs

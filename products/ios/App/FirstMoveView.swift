@@ -59,25 +59,32 @@ struct VisitQuestion {
         reserveGoalIDs = held.isEmpty ? nil : held.map { $0.id.uuidString }
         var times: [String: Int] = [:]
         var lines: [String] = []
-        if notFarming { lines.append("I am not farming during this visit.") }
+        if notFarming { lines.append(String(localized: "I am not farming during this visit.")) }
         if let prioritizeReward {
-            lines.append(prioritizeReward ? "Put the closest Omnidex reward first this visit." : "Skip reward priority this visit.")
+            lines.append(prioritizeReward ? String(localized: "Put the closest Omnidex reward first this visit.")
+                         : String(localized: "Skip reward priority this visit."))
         }
         let preferred = open.first { $0.id == firstGoalID && !ids.contains($0.id) }
         self.firstGoalID = preferred?.id.uuidString
-        if let preferred { lines.append("Try “\(names.goal(preferred))” first if it fits.") }
-        if lowestFavorFirst { lines.append("For an extra Neighbor visit, suggest the lowest recorded favor first.") }
+        if let preferred { lines.append(String(localized: "Try “\(names.playerGoal(preferred))” first if it fits.")) }
+        if lowestFavorFirst { lines.append(String(localized: "For an extra Neighbor visit, suggest the lowest recorded favor first.")) }
         if let collectionFocus {
             lines.append(collectionFocus == .leastComplete
-                         ? "Try my least explored Omnidex category this visit."
-                         : "Try the Omnidex category closest to finishing this visit.")
+                         ? String(localized: "Try my least explored Omnidex category this visit.")
+                         : String(localized: "Try the Omnidex category closest to finishing this visit."))
         }
-        if !deferred.isEmpty { lines.append("Skip for this visit: " + deferred.map(names.goal).joined(separator: ", ")) }
-        if !held.isEmpty { lines.append("Keep supplies even if skipped: " + held.map(names.goal).joined(separator: ", ")) }
+        if !deferred.isEmpty {
+            let goals = Self.visitList(deferred.map(names.playerGoal))
+            lines.append(String(localized: "Skip for this visit: \(goals)"))
+        }
+        if !held.isEmpty {
+            let goals = Self.visitList(held.map(names.playerGoal))
+            lines.append(String(localized: "Keep supplies even if skipped: \(goals)"))
+        }
         for goal in open where !ids.contains(goal.id) {
             if let time = estimates[goal.id] {
                 times[goal.id.uuidString] = time
-                lines.append("Allow \(time) min for “\(names.goal(goal))” this visit.")
+                lines.append(String(localized: "Allow \(time) min for “\(names.playerGoal(goal))” this visit."))
             }
         }
         self.estimates = times
@@ -85,8 +92,15 @@ struct VisitQuestion {
     }
 
     var draft: String {
-        let time = minutes.map { " I have \($0) minutes." } ?? ""
-        return "What should I do first?\(time)" + (summary.isEmpty ? "" : "\n" + summary)
+        let question = minutes.map { String(localized: "What should I do first? I have \($0) minutes.") }
+            ?? String(localized: "What should I do first?")
+        return summary.isEmpty ? question : question + "\n" + summary
+    }
+
+    private static func visitList(_ items: [String]) -> String {
+        // Keep the existing English draft punctuation. Other languages use their own list grammar.
+        PlayerLanguage.locale.language.languageCode?.identifier == "en" ? items.joined(separator: ", ")
+            : items.formatted(.list(type: .and).locale(PlayerLanguage.locale))
     }
 }
 
@@ -166,6 +180,14 @@ final class TodayVisitDraft: ObservableObject {
 struct FirstMoveView: View {
     enum SampleExit: String, CaseIterable {
         case journal = "Journal", market = "Market", almanac = "Almanac"
+
+        var title: String {
+            switch self {
+            case .journal: String(localized: "Journal")
+            case .market: String(localized: "Market")
+            case .almanac: String(localized: "Almanac")
+            }
+        }
 
         var symbol: String {
             switch self {
@@ -282,8 +304,8 @@ struct FirstMoveView: View {
                 if !planets.isEmpty {
                     Menu {
                         Button { selectPlan(nil) } label: {
-                            if planet == nil { Label("My device plan", systemImage: "checkmark") }
-                            else { Text("My device plan") }
+                            if planet == nil { Label(String(localized: "My device plan"), systemImage: "checkmark") }
+                            else { Text(String(localized: "My device plan")) }
                         }
                         ForEach(planets, id: \.self) { choice in
                             Button { selectPlan(choice) } label: {
@@ -295,7 +317,7 @@ struct FirstMoveView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text("Plan").foregroundStyle(.secondary)
-                            Text(planet.map { planetNames[$0] ?? "Planet \($0.role.uid)" } ?? "My device plan")
+                            Text(planet.map { planetNames[$0] ?? "Planet \($0.role.uid)" } ?? String(localized: "My device plan"))
                                 .fontWeight(.semibold)
                                 .lineLimit(timeTextSize.isAccessibilitySize ? nil : 1)
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
@@ -304,7 +326,7 @@ struct FirstMoveView: View {
                         .frame(minHeight: 44)
                     }
                     .accessibilityLabel("Plan")
-                    .accessibilityValue(planet.map { $0.displayTitle(named: planetNames[$0]) } ?? "My device plan")
+                    .accessibilityValue(planet.map { $0.displayTitle(named: planetNames[$0]) } ?? String(localized: "My device plan"))
                     .accessibilityIdentifier("first-move-plan-picker")
                 }
             }, timeControl: { savedMinutes in
@@ -317,7 +339,7 @@ struct FirstMoveView: View {
             let names = await loadPlanetNames()
             if !Task.isCancelled { planetNames = names }
         }
-        .navigationTitle(inBook ? "Today" : (sample ? "Sample visit" : "First move"))
+        .navigationTitle(inBook ? String(localized: "Today") : (sample ? String(localized: "Sample visit") : String(localized: "First move")))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(OrbitPalette.night, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -447,6 +469,17 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
 
     private var compactVisit: Bool { inBook || sample }
 
+    private func playerTitle(_ goal: PlayGoal) -> String {
+        if sample {
+            switch goal.title {
+            case "Water the pear trees": return String(localized: "Water the pear trees")
+            case "Pick orchard fruit": return String(localized: "Pick orchard fruit")
+            default: break
+            }
+        }
+        return gameNames.playerGoal(goal)
+    }
+
     private func glassPanel<Content: View>(framed: Bool = true, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10, content: content)
             .padding(framed ? 12 : 4)
@@ -479,31 +512,32 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                                agenda: agenda, watches: saved.plan.watches, names: gameNames) {
                     Text("A price target is ready").font(.system(.title2, design: .rounded, weight: .bold))
                     Text(reason).font(.subheadline)
-                    NavigationLink { HomeShopView() } label: { OrbitHomeAction(title: "Check bids", prominent: true) }
+                    NavigationLink { HomeShopView() } label: { OrbitHomeAction(title: String(localized: "Check bids"), prominent: true) }
                         .buttonStyle(.plain)
                 } else if let goal = agenda?.selected.first {
-                    Text(gameNames.goal(goal)).font(.system(.title2, design: .rounded, weight: .bold))
-                    Text("You said · Priority \(goal.priority)/5" + (goal.minutes.map { " · \($0) min" } ?? ""))
+                    Text(playerTitle(goal)).font(.system(.title2, design: .rounded, weight: .bold))
+                    Text(goal.minutes.map { String(localized: "You said · Priority \(goal.priority)/5 · \($0) min") }
+                         ?? String(localized: "You said · Priority \(goal.priority)/5"))
                         .font(.subheadline).foregroundStyle(.secondary)
-                    Button(action: route) { OrbitHomeAction(title: "See this step", prominent: true) }
+                    Button(action: route) { OrbitHomeAction(title: String(localized: "See this step"), prominent: true) }
                         .buttonStyle(.plain)
                 } else if sample && saved.plan.goals.isEmpty {
                     Text("Make a little time for your planet").font(.system(.title2, design: .rounded, weight: .bold))
                     Text("Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.")
                         .font(.subheadline)
-                    Button(action: addSampleGoals) { OrbitHomeAction(title: "Try two sample goals", prominent: true) }
+                    Button(action: addSampleGoals) { OrbitHomeAction(title: String(localized: "Try two sample goals"), prominent: true) }
                         .buttonStyle(.plain).disabled(updating)
                 } else if let suggestion = saved.progress?.unfinished(draft.focus ?? saved.plan.collectionFocus ?? .nearestFinish).first {
                     Text("Open \(suggestion.category.capitalized) in your Omnidex")
                         .font(.system(.title2, design: .rounded, weight: .bold))
                     Text("\(suggestion.collected) of \(suggestion.total) recorded · Time needed is unknown")
                         .font(.subheadline)
-                    Button(action: route) { OrbitHomeAction(title: "See today’s route", prominent: true) }
+                    Button(action: route) { OrbitHomeAction(title: String(localized: "See today’s route"), prominent: true) }
                         .buttonStyle(.plain)
                 } else {
                     Text("Make this visit your own").font(.system(.title3, design: .rounded, weight: .bold))
                     Text("No saved goal fits this visit yet.").font(.subheadline)
-                    Button { editing = PlayGoal(title: "") } label: { OrbitHomeAction(title: "Add a goal", prominent: true) }
+                    Button { editing = PlayGoal(title: "") } label: { OrbitHomeAction(title: String(localized: "Add a goal"), prominent: true) }
                         .buttonStyle(.plain)
                 }
             }
@@ -544,7 +578,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         } label: {
             HStack {
                 Text(draft.notFarming ? "and I am" : "and I feel like").font(.system(.headline, design: .rounded))
-                Text(draft.outingMood?.title ?? (draft.notFarming ? "not farming" : "making a plan"))
+                Text(draft.outingMood?.title ?? (draft.notFarming ? String(localized: "not farming") : String(localized: "making a plan")))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(OrbitPalette.honeyInk)
                     .padding(.horizontal, 12).frame(minHeight: 44)
@@ -553,7 +587,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Visit mood")
-        .accessibilityValue(draft.outingMood?.title ?? (draft.notFarming ? "Not farming" : "Making a plan"))
+        .accessibilityValue(draft.outingMood?.title ?? (draft.notFarming ? String(localized: "Not farming") : String(localized: "Making a plan")))
         .disabled(saved == nil)
     }
 
@@ -572,13 +606,13 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             HStack {
                                 Image(systemName: excluded ? "checkmark.circle.fill" : "circle")
                                     .accessibilityHidden(true)
-                                Text(gameNames.goal(goal))
+                                Text(playerTitle(goal))
                                 Spacer()
                                 Text(excluded ? "Left out" : "Available").font(.caption.weight(.semibold))
                             }
                         }
                         .buttonStyle(VisitTextButtonStyle())
-                        .accessibilityLabel(excluded ? "Bring back \(gameNames.goal(goal))" : "Leave out \(gameNames.goal(goal))")
+                        .accessibilityLabel(excluded ? "Bring back \(playerTitle(goal))" : "Leave out \(playerTitle(goal))")
                         .accessibilityAddTraits(excluded ? .isSelected : [])
                     }
                 }
@@ -613,7 +647,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         if dynamicTypeSize.isAccessibilitySize {
                             Menu("Leave sample") {
                                 ForEach(FirstMoveView.SampleExit.allCases, id: \.self) { room in
-                                    Button(room.rawValue) { leavingSample = room }
+                                    Button(room.title) { leavingSample = room }
                                 }
                             }
                             .frame(minHeight: 44)
@@ -630,12 +664,12 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     Button { leavingSample = room } label: {
                                         VStack(spacing: 3) {
                                             Image(systemName: room.symbol).accessibilityHidden(true)
-                                            Text(room.rawValue).font(.caption.weight(.semibold))
+                                            Text(room.title).font(.caption.weight(.semibold))
                                         }
                                         .frame(maxWidth: .infinity, minHeight: 48)
                                         .contentShape(Rectangle())
                                     }
-                                    .accessibilityHint("Leave the sample and open your \(room.rawValue.lowercased()).")
+                                    .accessibilityHint("Leave the sample and open your \(room.title).")
                                 }
                             }
                         }
@@ -782,7 +816,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 Text("Try a different time")
             }
         }
-        .accessibilityValue(gameNames.goal(goal))
+        .accessibilityValue(playerTitle(goal))
         .tint(inBook ? OrbitPalette.paper : nil)
         .disabled(updating)
     }
@@ -800,7 +834,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             } label: {
                 HStack {
-                    Text(preferred.map { "First choice · " + gameNames.goal($0) } ?? "Choose a first goal")
+                    Text(preferred.map { "First choice · " + playerTitle($0) } ?? "Choose a first goal")
                     Spacer(minLength: 4)
                     Image(systemName: choosingFirst ? "chevron.up" : "chevron.down")
                         .font(.caption.weight(.semibold))
@@ -820,7 +854,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                 }
                 ForEach(open) { goal in
-                    let label = gameNames.goal(goal) + (goal.minutes.map { " · \($0) min" } ?? "")
+                    let label = playerTitle(goal) + (goal.minutes.map { " · \($0) min" } ?? "")
                     let preview = visit.firstChoicePreview(goal.id, in: agenda, names: gameNames)
                     Button {
                         draft.firstGoalID = goal.id
@@ -851,7 +885,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func savedClue(for goal: PlayGoal, scope: PlayGoalScope) -> some View {
         if let sighting = goal.sighting {
             SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
-                .accessibilityHint("Checks the clues for “\(gameNames.goal(goal))” without changing this visit.")
+                .accessibilityHint("Checks the clues for “\(playerTitle(goal))” without changing this visit.")
                 .disabled(updating)
         }
     }
@@ -868,7 +902,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text((offer.needsTime ? "Try a time for “" : "Resume “") + gameNames.goal(offer.goal) + "”")
+                    Text((offer.needsTime ? "Try a time for “" : "Resume “") + playerTitle(offer.goal) + "”")
                     Text(offer.bookmark.text).foregroundStyle(.primary).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     if let note = offer.goal.note {
                         Text(note).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
@@ -904,7 +938,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func skipOptions(for goal: PlayGoal, onPlanet: Bool) -> some View {
         let held = draft.reserveGoalIDs.contains(goal.id)
         Button("Skip goal for now") { draft.skipped.insert(goal.id) }
-            .accessibilityValue(gameNames.goal(goal))
+            .accessibilityValue(playerTitle(goal))
             .accessibilityHint(held ? "Keeps the supplies you set aside." : "Frees its time and automatic packing for this visit.")
             .tint(inBook ? OrbitPalette.paper : nil)
             .disabled(updating)
@@ -913,7 +947,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 draft.reserveGoalIDs.insert(goal.id)
                 draft.skipped.insert(goal.id)
             }
-            .accessibilityValue(gameNames.goal(goal))
+            .accessibilityValue(playerTitle(goal))
             .accessibilityHint("Leaves this goal open and sets aside its saved batch or gift before pricing the surplus.")
             .tint(inBook ? OrbitPalette.paper : nil)
             .disabled(updating)
@@ -924,7 +958,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         Group {
             if let saved {
                 if let finished = draft.finished, saved.plan.goals.contains(where: { $0.id == finished.goal.id && $0.completed }) {
-                    Button("Undo finish · \(gameNames.goal(finished.goal))") {
+                    Button("Undo finish · \(playerTitle(finished.goal))") {
                         let restored = draft.minutes == finished.after ? finished.before : draft.minutes
                         change(finished.goal, completed: false, minutes: restored)
                     }
@@ -961,7 +995,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                                                     visit: suggestion, focus: focus,
                                                                     rosterCard: saved.rosterCard,
                                                                     interactiveRows: true, lowestFavorFirst: draft.lowestFavorFirst,
-                                                                    includeCollectionLine: false, names: gameNames)
+                                                                    includeCollectionLine: false, names: gameNames, playerFacing: true)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.scheduled.enumerated()), id: \.element.goal.id) { index, step in
                         let goal = step.goal
@@ -977,7 +1011,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     change(goal, completed: true, minutes: remaining.map(String.init) ?? draft.minutes)
                                 } label: {
                                     Text(compactVisit && remaining.map({ $0 > 0 }) == true
-                                         ? "Finish · \(remaining ?? 0) min left" : finishLabel(remaining))
+                                         ? String(localized: "Finish · \(remaining ?? 0) min left") : finishLabel(remaining))
                                         .font(compactVisit ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                                 }
                                 .accessibilityLabel(finishLabel(remaining))
@@ -1011,7 +1045,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         }
                     }
                     ForEach(agenda.skipped) { goal in
-                        Button("Bring back · \(gameNames.goal(goal))") {
+                        Button("Bring back · \(playerTitle(goal))") {
                             draft.skipped.remove(goal.id)
                             draft.farmingSkipped.remove(goal.id)
                         }.disabled(updating)
@@ -1054,7 +1088,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                     if let addition = agenda.addingGoal {
                         Button("Keep all goals · Try \(addition.minutes) minutes") { draft.minutes = String(addition.minutes) }
-                            .accessibilityHint("Add \(gameNames.goal(addition.goal)) to this visit. Your usual budget stays the same.")
+                            .accessibilityHint("Add \(playerTitle(addition.goal)) to this visit. Your usual budget stays the same.")
                             .disabled(updating)
                     }
                     if !agenda.otherVisits.isEmpty {
@@ -1063,7 +1097,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                             ForEach(agenda.otherVisits.indices, id: \.self) { index in
                                 let option = agenda.otherVisits[index]
-                                Button("\(gameNames.goal(option.goal)) · Try \(option.minutes) minutes") {
+                                Button("\(playerTitle(option.goal)) · Try \(option.minutes) minutes") {
                                     draft.minutes = String(option.minutes)
                                 }
                                 .disabled(updating)
@@ -1099,7 +1133,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         }
                     }
                     ForEach(visit.openPackingGoals.filter { draft.reserveGoalIDs.contains($0.id) }) { goal in
-                        Button("Keep only when scheduled · \(gameNames.goal(goal))") { draft.reserveGoalIDs.remove(goal.id) }
+                        Button("Keep only when scheduled · \(playerTitle(goal))") { draft.reserveGoalIDs.remove(goal.id) }
                             .accessibilityHint("Removes the extra reservation without changing your schedule.")
                             .disabled(updating)
                     }
@@ -1115,13 +1149,13 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         }
                     }
                     ForEach(agenda.needsEstimate) { goal in
-                        Button("Estimate · \(gameNames.goal(goal))") { editing = goal }.disabled(updating)
+                        Button("Estimate · \(playerTitle(goal))") { editing = goal }.disabled(updating)
                         if goal.id != draft.firstGoalID { tryEstimate(goal) }
                     }
                     ForEach(agenda.outsideBudget) { goal in
                         Button { editing = saved.plan.goals.first { $0.id == goal.id } } label: {
                             VStack(alignment: .leading) {
-                                Text("Edit · \(gameNames.goal(goal))")
+                                Text("Edit · \(playerTitle(goal))")
                                 if let minutes = goal.minutes {
                                     Text("Outside this budget · \(minutes) min").font(.footnote).foregroundStyle(.secondary)
                                 }
@@ -1187,13 +1221,13 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(gameNames.goal(step.goal)).font(.system(.subheadline, design: .rounded, weight: .bold))
+                            Text(playerTitle(step.goal)).font(.system(.subheadline, design: .rounded, weight: .bold))
                             Spacer(minLength: 8)
-                            Text(step.goal.minutes.map { "\($0) min" } ?? "Time unknown").font(.subheadline.weight(.semibold))
+                            Text(step.goal.minutes.map { String(localized: "\($0) min") } ?? String(localized: "Time unknown")).font(.subheadline.weight(.semibold))
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(gameNames.goal(step.goal)).font(.headline)
-                            Text(step.goal.minutes.map { "\($0) min" } ?? "Time unknown").font(.subheadline)
+                            Text(playerTitle(step.goal)).font(.headline)
+                            Text(step.goal.minutes.map { String(localized: "\($0) min") } ?? String(localized: "Time unknown")).font(.subheadline)
                         }
                     }
                     let details = step.details.trimmingCharacters(in: .newlines)
@@ -1202,7 +1236,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(step.text(position: position))
+                .accessibilityLabel(spokenStep(step, position: position))
                 .accessibilityAddTraits(.isStaticText)
                 actions().buttonStyle(VisitTextButtonStyle())
             }
@@ -1215,6 +1249,15 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .accessibilityHidden(true)
             }
         }
+    }
+
+    private func spokenStep(_ step: LocalPlanetSession.ScheduledVisitMove, position: Int) -> String {
+        guard PlayerLanguage.locale.language.languageCode?.identifier != "en" else { return step.text(position: position) }
+        let title = playerTitle(step.goal)
+        let priority = step.goal.priority
+        let line = step.goal.minutes.map { String(localized: "Step \(position): \(title). Priority \(priority) out of 5. \($0) min.") }
+            ?? String(localized: "Step \(position): \(title). Priority \(priority) out of 5. Time unknown.")
+        return line + step.details
     }
 
     var body: some View {
@@ -1349,9 +1392,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             Button("Cancel", role: .cancel) {}
         } message: { choice in
             if choice.resume, let minutes {
-                Text("How many of your \(minutes) minutes can you spend on “\(gameNames.goal(choice.goal))”? This tries it first without changing the saved plan.")
+                Text("How many of your \(minutes) minutes can you spend on “\(playerTitle(choice.goal))”? This tries it first without changing the saved plan.")
             } else {
-                Text("Enter 1 to 1440 minutes for “\(gameNames.goal(choice.goal))”. Your saved plan stays the same.")
+                Text("Enter 1 to 1440 minutes for “\(playerTitle(choice.goal))”. Your saved plan stays the same.")
             }
         }
         .alert("Couldn’t update this goal", isPresented: $changeFailed) {
@@ -1363,7 +1406,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         .confirmationDialog("Leave the sample planet?", isPresented: Binding(get: { leavingSample != nil }, set: {
             if !$0 { leavingSample = nil }
         }), presenting: leavingSample) { room in
-            Button("Leave and open \(room.rawValue)") { exitSample?(room) }
+            Button("Leave and open \(room.title)") { exitSample?(room) }
             Button("Stay on the sample", role: .cancel) {}
         } message: { _ in
             Text("The sample visit and its changes will be discarded. Your own planet is separate.")
@@ -1477,7 +1520,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                 draft.showRouteChoices.toggle()
                             }
                         } label: {
-                            Text(draft.showRouteChoices ? "Done changing" : "Change the plan")
+                            Text(draft.showRouteChoices ? String(localized: "Done changing") : String(localized: "Change the plan"))
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 10)
                                 .frame(minHeight: 44)
@@ -1630,8 +1673,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             }
                             Text(step.title).strikethrough(done)
                         }
-                        let time = step.minutes == 0 ? "No time" : "\(step.minutes) min"
-                        Text(["You said", step.repeats.label, done ? "Done" : time].joined(separator: " · "))
+                        let time = step.minutes == 0 ? String(localized: "No time") : String(localized: "\(step.minutes) min")
+                        let status = done ? String(localized: "Done") : time
+                        Text("You said · \(step.repeats.playerLabel) · \(status)")
                             .font(.footnote).foregroundStyle(.secondary)
                         if draft.changingSteps {
                             HStack {
@@ -1907,9 +1951,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     private func finishLabel(_ remaining: Int?) -> String {
-        guard let remaining else { return "Finish this goal" }
-        if remaining == 0 { return "Finish this goal and end the visit" }
-        return "Finish and plan for \(remaining) min"
+        guard let remaining else { return String(localized: "Finish this goal") }
+        if remaining == 0 { return String(localized: "Finish this goal and end the visit") }
+        return String(localized: "Finish and plan for \(remaining) min")
     }
 
     private func change(_ goal: PlayGoal, completed: Bool, minutes: String) {
@@ -1961,6 +2005,16 @@ private struct VisitTextButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
+    }
+}
+
+private extension PersonalVisitStep.Repeat {
+    var playerLabel: String {
+        switch self {
+        case .today: String(localized: "Just today")
+        case .daily: String(localized: "Every day")
+        case .weekly: String(localized: "Every week")
+        }
     }
 }
 
@@ -2016,7 +2070,7 @@ private struct PersonalStepEditor: View {
             Text("How long").font(.caption.weight(.semibold))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 150 : 72), spacing: 6)], spacing: 6) {
                 ForEach(timeChoices, id: \.self) { time in
-                    choice(time == 0 ? "No time" : "\(time) min", selected: draft.step.minutes == time) {
+                    choice(time == 0 ? String(localized: "No time") : String(localized: "\(time) min"), selected: draft.step.minutes == time) {
                         draft.step.minutes = time
                     }
                     .accessibilityIdentifier("personal-step-time-\(time)")
@@ -2025,7 +2079,7 @@ private struct PersonalStepEditor: View {
             Text("How often").font(.caption.weight(.semibold))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 150 : 92), spacing: 6)], spacing: 6) {
                 ForEach(PersonalVisitStep.Repeat.allCases) { repetition in
-                    choice(repetition.label, selected: draft.step.repeats == repetition) {
+                    choice(repetition.playerLabel, selected: draft.step.repeats == repetition) {
                         draft.step.repeats = repetition
                     }
                     .accessibilityIdentifier("personal-step-repeat-\(repetition.rawValue)")
@@ -2035,7 +2089,7 @@ private struct PersonalStepEditor: View {
                 Button("Not now", action: cancel)
                     .buttonStyle(.borderless)
                 Spacer()
-                let label = existing ? "Save" : "Add to today"
+                let label = existing ? String(localized: "Save") : String(localized: "Add to today")
                 Button(label) { save(draft.step) }
                     .buttonStyle(.borderedProminent)
                     .tint(OrbitPalette.honey)

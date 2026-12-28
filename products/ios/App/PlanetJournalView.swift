@@ -15,7 +15,7 @@ struct PlanetJournalView: View {
     private static let sproutMarkOnDark = UIImage(named: "on-dark-2048x1581")
 
     @AppStorage(SproutEntry.preferenceKey) private var sproutEntry = SproutEntry.device
-    @AppStorage(GameLanguage.preferenceKey) private var gameLanguage = GameLanguage.selected
+    @AppStorage(GameLanguage.preferenceKey) private var gameLanguageOverride: String?
     @AppStorage("preferOfflineTabletVisit") private var preferOfflineTabletVisit = false
     @State private var journal = DeviceJournal(.files)
     private let cardJournal = DeviceJournal.connectedCards
@@ -113,12 +113,19 @@ struct PlanetJournalView: View {
     private enum BookRoom: String, CaseIterable, Identifiable {
         case today = "Today", journal = "Journal", market = "Market", almanac = "Almanac"
         var id: Self { self }
+        var title: String {
+            switch self {
+            case .today: String(localized: "Today")
+            case .journal: String(localized: "Journal")
+            case .market: String(localized: "Market")
+            case .almanac: String(localized: "Almanac")
+            }
+        }
         var navigationTitle: String {
             switch self {
-            case .today: "Today"
-            case .journal: "My journal"
-            case .market: "Home crop bids"
-            case .almanac: "Almanac"
+            case .today, .almanac: title
+            case .journal: String(localized: "My journal")
+            case .market: String(localized: "Home crop bids")
             }
         }
         var shortcut: KeyEquivalent {
@@ -293,7 +300,7 @@ struct PlanetJournalView: View {
                 if websiteReset == .cleared { websiteReset = .idle }
             }
             .sheet(isPresented: $writingFirstPage) {
-                WriteMemoryPage(scope: .personal, name: "Personal journal") { _ in
+                WriteMemoryPage(scope: .personal, name: String(localized: "Personal journal")) { _ in
                     orbitReadingRevision += 1
                 }
             }
@@ -563,14 +570,15 @@ struct PlanetJournalView: View {
                     .accessibilityIdentifier("open-reading-status")
                     .disabled(clearingSignIn)
                 if let reading {
-                    Button(reading.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings") {
+                    Button(reading.origin == .planetCard ? String(localized: "Open saved Planet Card") : String(localized: "Open imported readings")) {
                         orbitDestination = .reading(reading)
                     }
                     .disabled(loading || importing)
                 }
-                Picker("Game language", selection: $gameLanguage) {
+                Picker("Game language", selection: $gameLanguageOverride) {
+                    Text("Follow app language").tag(nil as String?)
                     ForEach(GameLanguage.allCases, id: \.self) { language in
-                        Text(language.label).tag(language)
+                        Text(language.label).tag(Optional(language.rawValue))
                     }
                 }
                 // Without this, a menu lists every choice in place, with no word on what they are.
@@ -1545,13 +1553,13 @@ struct PlanetJournalView: View {
                     Group {
                         if UIDevice.current.userInterfaceIdiom == .pad {
                             ViewThatFits(in: .horizontal) {
-                                Label(room.rawValue, systemImage: room.symbol)
-                                Text(room.rawValue)
+                                Label(room.title, systemImage: room.symbol)
+                                Text(room.title)
                                 Image(systemName: room.symbol)
                             }
-                            .accessibilityLabel(room.rawValue)
+                            .accessibilityLabel(room.title)
                         } else {
-                            Label(room.rawValue, systemImage: room.symbol)
+                            Label(room.title, systemImage: room.symbol)
                         }
                     }
                         .font(.subheadline.weight(.semibold))
@@ -1859,7 +1867,7 @@ struct PlanetJournalView: View {
                         Text("Sign in on the game’s own page and open your Planet Card. Review the reading before keeping it on this device.")
                             .font(.subheadline)
                         Button(action: openPlanetCard) {
-                            OrbitHomeAction(title: "Find my planet", symbol: "link", prominent: !reviewingPicture)
+                            OrbitHomeAction(title: String(localized: "Find my planet"), symbol: "link", prominent: !reviewingPicture)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("Open HoYoLAB Planet Card")
@@ -1868,12 +1876,12 @@ struct PlanetJournalView: View {
                             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                         alternatives {
                             Button { orbitDestination = .sample } label: {
-                                OrbitHomeAction(title: "Sample planet")
+                                OrbitHomeAction(title: String(localized: "Sample planet"))
                             }
                             .accessibilityIdentifier("Explore a sample planet")
                             .accessibilityHint("Try it offline without signing in.")
                             Button { writingFirstPage = true } label: {
-                                OrbitHomeAction(title: "Write a page")
+                                OrbitHomeAction(title: String(localized: "Write a page"))
                             }
                         }
                         .buttonStyle(.plain)
@@ -1884,7 +1892,7 @@ struct PlanetJournalView: View {
                     .simultaneousGesture(pullOpenToday(enabled: pullsOpen), including: pullsOpen ? .all : .subviews)
                 } else if let initial, !bookNavigation || bookRoom != .today {
                     Button { orbitDestination = .reading(initial) } label: {
-                        OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
+                        OrbitHomeAction(title: initial.origin == .planetCard ? String(localized: "Open saved Planet Card") : String(localized: "Open imported readings"),
                                         symbol: "doc.text")
                     }
                     .buttonStyle(.plain)
@@ -1943,7 +1951,7 @@ struct PlanetJournalView: View {
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: room.symbol).accessibilityHidden(true)
-                            Text(room.rawValue).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(room.title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
                         // A darker mark keeps the small white label readable. A lighter one does not.
@@ -1952,8 +1960,8 @@ struct PlanetJournalView: View {
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(room.shortcut, modifiers: .command)
-                    .accessibilityLabel(room == .journal ? "Open my journal" : room.rawValue)
-                    .accessibilityShowsLargeContentViewer { Label(room.rawValue, systemImage: room.symbol) }
+                    .accessibilityLabel(room == .journal ? String(localized: "Open my journal") : room.title)
+                    .accessibilityShowsLargeContentViewer { Label(room.title, systemImage: room.symbol) }
                     .accessibilityAddTraits(selected == room ? .isSelected : [])
                     .disabled(room == .market ? clearingSignIn : room != .almanac && (loading || importing))
                 }
@@ -2741,7 +2749,7 @@ private struct SamplePlanetView: View {
                                sample: true, exitSample: exitSample)
             } else { Text("Sample readings are unavailable.") }
         }
-        .navigationTitle("Sample planet")
+        .navigationTitle(String(localized: "Sample planet"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(OrbitPalette.night, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -2783,7 +2791,7 @@ private struct PlanetTimeline: View {
                         FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
                                       sample: true, exitSample: exitSample)
                     } label: {
-                        OrbitHomeAction(title: "Try a 15-minute visit", prominent: true)
+                        OrbitHomeAction(title: String(localized: "Try a 15-minute visit"), prominent: true)
                     }
                     .buttonStyle(.plain)
                 }

@@ -818,6 +818,55 @@ final class JournalNavigationTests: XCTestCase {
         waitForExpectations(timeout: 20)
     }
 
+    func testGermanFirstVisitAndJournalSave() {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE",
+                                "-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = #"{"deu":[],"eng":[]}"#
+        app.launch()
+        func keepPicture(_ name: String) {
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = "German · " + name
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+
+        let greeting = app.staticTexts["orbit-planet-name"]
+        XCTAssertTrue(greeting.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(greeting.label, "Lieber kleiner Planet,")
+        keepPicture("Home")
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("15 Minuten ausprobieren", in: app)
+        let practice = app.buttons["Zwei Beispielziele ausprobieren"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 10), app.debugDescription)
+        revealVisitRow(practice, in: app, towardStart: true)
+        keepPicture("Sample visit")
+        practice.tap()
+        let finish = app.buttons["finish-first-goal"]
+        revealVisitRow(finish, in: app)
+        XCTAssertEqual(finish.label, "Abschließen und für 10 Min. weiterplanen")
+        keepPicture("Planned visit")
+        finish.tap()
+        XCTAssertTrue(app.buttons["undo-first-goal"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        goBack(in: app)
+
+        app.buttons["Eine Seite schreiben"].firstMatch.tap()
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8), app.debugDescription)
+        words.tap()
+        let entry = "Am Teich " + String(UUID().uuidString.prefix(6))
+        words.typeText(entry)
+        keepPicture("Writing a page")
+        openJournalSheetRow("Seite speichern", in: app)
+        XCTAssertTrue(app.staticTexts[entry].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Tagebuchseite"].exists, app.debugDescription)
+        keepPicture("Saved page")
+    }
+
     func testIPadTodayKeepsReadingsBesideTheVisit() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         continueAfterFailure = false

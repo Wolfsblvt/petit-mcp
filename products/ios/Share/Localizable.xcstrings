@@ -1,0 +1,72 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Close": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        }
+      }
+    },
+    "Couldn’t keep these pictures. Try again or choose them in Dear Planet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Bilder ließen sich nicht sichern. Versuch es erneut oder wähle sie in Dear Planet aus."
+          }
+        }
+      }
+    },
+    "Done": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertig"
+          }
+        }
+      }
+    },
+    "Keeping picture %lld of %lld…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild %1$lld von %2$lld wird gesichert …"
+          }
+        }
+      }
+    },
+    "Kept %lld of %lld pictures. Some couldn’t be opened. Open Dear Planet to choose a destination.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld Bildern gesichert. Einige ließen sich nicht öffnen. Öffne Dear Planet und wähle, wohin die Bilder sollen."
+          }
+        }
+      }
+    },
+    "Saved on this device. Open Dear Planet to choose a destination.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät gesichert. Öffne Dear Planet und wähle, wohin die Bilder sollen."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

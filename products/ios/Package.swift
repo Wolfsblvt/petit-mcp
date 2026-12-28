@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PlanetCompanion",
+    defaultLocalization: "en",
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
         .library(name: "PlanetCore", targets: ["PlanetCore"]),
@@ -13,8 +14,9 @@ let package = Package(
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "a0ae212ebf6eab5f754c3129608bc5557637e605")
     ],
     targets: [
-        .target(name: "PlanetCore", resources: [.copy("gift-hints.json"), .copy("launch-rewards.json")]),
-        .target(name: "PlanetTools", dependencies: ["PlanetCore", .product(name: "MCP", package: "swift-sdk")]),
+        .target(name: "PlanetCore", resources: [.copy("gift-hints.json"), .copy("launch-rewards.json"), .process("Resources")]),
+        .target(name: "PlanetTools", dependencies: ["PlanetCore", .product(name: "MCP", package: "swift-sdk")],
+                resources: [.process("Resources")]),
         .testTarget(name: "PlanetCoreTests", dependencies: ["PlanetCore", "PlanetTools"], resources: [.copy("Fixtures")])
     ]
 )

@@ -486,11 +486,11 @@ struct DatedPages: View {
 
     private func pageSummary(_ page: MemoryPage) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(page.title.isEmpty ? "Journal page" : page.title).font(.headline)
+            Text(page.title.isEmpty ? String(localized: "Journal page") : page.title).font(.headline)
             if isTablet && page.title.isEmpty && voice != .agent && !page.playerText.isEmpty {
                 Text(page.playerText).lineLimit(textSize.isAccessibilitySize ? nil : 2)
             }
-            Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+            Text(page.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))).foregroundStyle(.secondary)
             if let place = page.place { Text(place).foregroundStyle(.secondary) }
             if !page.allowsRecall { Text("Just for you").font(.footnote) }
         }
@@ -1009,8 +1009,8 @@ private struct PageContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let label = page.ideaLabel { Text(label).font(.headline) }
-            Text(page.isIdea ? "Saved " + page.recordedAt.formatted(date: .long, time: .shortened)
-                             : page.date.formatted(date: .long, time: .shortened))
+            Text(page.isIdea ? String(localized: "Saved \(page.recordedAt.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))")
+                             : page.date.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))
                 .font(.subheadline).foregroundStyle(.secondary)
             if !page.title.isEmpty { Text(page.title).font(.title2.bold()) }
             if let place = page.place, removals == nil { Text(place).font(.subheadline.weight(.semibold)) }
@@ -1972,7 +1972,7 @@ private struct JournalPicturePicker: View {
                     selection = []
                 } catch {
                     guard !Task.isCancelled else { return }
-                    problem = "A new picture couldn’t be opened. Choose it again or discard the new selection."
+                    problem = String(localized: "A new picture couldn’t be opened. Choose it again or discard the new selection.")
                 }
                 reading = false
             }
@@ -2071,10 +2071,10 @@ struct WriteMemoryPage: View {
                             TextField("Place (optional)", text: $ideaPlace)
                                 .accessibilityIdentifier("memory-idea-place")
                         } else if let place = resume?.place ?? startingPlace, place != name {
-                            Text("Place · " + place).foregroundStyle(.secondary)
+                            Text("Place · \(place)").foregroundStyle(.secondary)
                         }
                         TextField("Title (optional)", text: $title)
-                        TextField(idea ? "What would you like to try?" : "What happened? Why did it matter?",
+                        TextField(idea ? String(localized: "What would you like to try?") : String(localized: "What happened? Why did it matter?"),
                                   text: $words, axis: .vertical)
                             .lineLimit(3...10)
                             .accessibilityIdentifier("memory-words")
@@ -2127,13 +2127,15 @@ struct WriteMemoryPage: View {
                         Text("Draft on this device · Excluded from Sprout and journal exports").font(.footnote)
                             .accessibilityIdentifier("memory-draft-saved")
                     }
-                    Button(saving ? "Saving…" : "Save page") { save() }
+                    Button(saving ? String(localized: "Saving…") : String(localized: "Save page")) { save() }
                         .disabled(reading || !selection.isEmpty ||
                                   (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
-                .navigationTitle(goalMoment != nil ? "Keep this moment" : recordingOutcome ? "How it turned out" : resumedDraft ? "Resume page" : "New page")
+                .navigationTitle(goalMoment != nil ? String(localized: "Keep this moment")
+                                 : recordingOutcome ? String(localized: "How it turned out")
+                                 : resumedDraft ? String(localized: "Resume page") : String(localized: "New page"))
                 .toolbar {
-                    Button(ready && hasContent ? "Keep draft" : "Close") {
+                    Button(ready && hasContent ? String(localized: "Keep draft") : String(localized: "Close")) {
                         if ready && (hasContent || checkpoint != nil) { save(finish: false) }
                         else { closeEditor() }
                     }.disabled(saving || reading || (ready && !selection.isEmpty))
@@ -2193,11 +2195,11 @@ struct WriteMemoryPage: View {
                     return
                 }
                 draft = try await MemoryBook.device.drafts(in: scope).first { $0.id == sourceMessageID }
-            } catch { problem = "Couldn’t open this page. Close it and reopen the journal."; return }
+            } catch { problem = String(localized: "Couldn’t open this page. Close it and reopen the journal."); return }
         }
         if let draft {
             do { pictures = try await MemoryBook.device.draftPictures(draft, in: scope) }
-            catch { problem = "Couldn’t open this draft. Close it and reopen the journal."; return }
+            catch { problem = String(localized: "Couldn’t open this draft. Close it and reopen the journal."); return }
             id = draft.id
             checkpoint = draft
             words = draft.playerText
@@ -2265,7 +2267,7 @@ struct WriteMemoryPage: View {
                 }
                 saved = result
                 onSave(result)
-            } catch { problem = "Couldn’t save this page. Check the pictures and free space, then try again." }
+            } catch { problem = String(localized: "Couldn’t save this page. Check the pictures and free space, then try again.") }
         }
     }
 
@@ -2359,7 +2361,7 @@ private struct AddPagePictures: View {
             Form {
                 Section {
                     Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty } ?? "Journal page")
-                    Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                    Text(page.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))).foregroundStyle(.secondary)
                     if !page.allowsRecall { Text("Just for you") }
                     if !page.pictures.isEmpty { Text("Already on this page · \(page.pictures.count)") }
                 }

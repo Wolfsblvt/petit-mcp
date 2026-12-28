@@ -7,11 +7,19 @@ public enum ReminderRequest: Equatable, Sendable {
     case cancel(target: String)
     case help
 
-    public init?(_ message: String) {
+    public init?(_ message: String, playerLanguage: String = "en") {
         let line = message.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased().replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: ".?! "))
+        // These are exact, read-only asks. Broader German requests remain regular chat.
+        if Locale.Language(identifier: playerLanguage).languageCode?.identifier == "de" {
+            if ["zeig mir meine erinnerungen", "welche erinnerungen habe ich"].contains(line) {
+                self = .list
+                return
+            }
+            if line == "hilfe zu erinnerungen" { self = .help; return }
+        }
         let request = Self.groups(#"^(?:please |(?:can|could|would) you )?(.+?)(?:,? please)?$"#, in: line)?.first ?? line
         if Self.groups(#"^(?:(?:list|show me|show)(?: my| all my| all| the)? (?:calendar )?reminders|what reminders (?:are set|do i have)|what are my reminders)$"#,
                        in: request) != nil {

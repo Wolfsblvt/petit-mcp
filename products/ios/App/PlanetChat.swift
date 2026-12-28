@@ -22,9 +22,9 @@ enum SproutEntry: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .device: "Ask Sprout"
+        case .device: String(localized: "Ask Sprout")
         case .appleCloud: rawValue
-        case .openAI, .claude: "API chat"
+        case .openAI, .claude: String(localized: "API chat")
         }
     }
 }
@@ -81,11 +81,11 @@ struct PlanetChat: View {
 
     private var offlineAnswer: Button<Text> {
         let label: String
-        if savedGoal != nil { label = "Check this goal offline" }
-        else if clue != nil { label = "Check this clue offline" }
-        else if harvest != nil { label = "Compare this harvest offline" }
-        else if visit != nil { label = "Check this visit offline" }
-        else { label = "Plan my next move offline" }
+        if savedGoal != nil { label = String(localized: "Check this goal offline") }
+        else if clue != nil { label = String(localized: "Check this clue offline") }
+        else if harvest != nil { label = String(localized: "Compare this harvest offline") }
+        else if visit != nil { label = String(localized: "Check this visit offline") }
+        else { label = String(localized: "Plan my next move offline") }
         return Button(label) { showingAnswer = true }
     }
 
@@ -136,10 +136,10 @@ struct PlanetChat: View {
                                 offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue,
                                 focusDraftOnOpen: focusDraftOnOpen, draft: openingQuestion)
             } else {
-                unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
+                unavailable(String(localized: "On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device."))
             }
             #else
-            unavailable("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.")
+            unavailable(String(localized: "Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build."))
             #endif
         case .openAI, .claude:
             APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample,
@@ -1096,11 +1096,11 @@ private struct AppleChatProvider {
 
     static let device = Self(name: "Apple Intelligence · On this device", isCloud: false, unavailable: {
         switch SystemLanguageModel.default.availability {
-        case .unavailable(.deviceNotEligible): return "This device doesn’t support Apple Intelligence. You can still use Planet questions."
+        case .unavailable(.deviceNotEligible): return String(localized: "This device doesn’t support Apple Intelligence. You can still use Planet questions.")
         case .unavailable(.appleIntelligenceNotEnabled): return "Turn on Apple Intelligence in Settings to chat on this device."
-        case .unavailable(.modelNotReady): return "Apple’s on-device model is still getting ready. Planet questions are available now."
+        case .unavailable(.modelNotReady): return String(localized: "Apple’s on-device model is still getting ready. Planet questions are available now.")
         case .available: return nil
-        default: return "Apple Intelligence is currently unavailable. Planet questions are still available."
+        default: return String(localized: "Apple Intelligence is currently unavailable. Planet questions are still available.")
         }
     }, makeSession: { tools, instructions, transcript in
         if let transcript { return LanguageModelSession(tools: tools, transcript: transcript) }
@@ -1314,7 +1314,8 @@ private struct ApplePlanetChat: View {
                 Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
                     .font(.footnote)
             }
-            TextField(catalogue == nil ? "Write a journal note" : (guidesOnly ? "Ask about a public guide" : "Ask about this planet"),
+            TextField(catalogue == nil ? String(localized: "Write a journal note") :
+                      (guidesOnly ? String(localized: "Ask about a public guide") : String(localized: "Ask about this planet")),
                       text: $draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(1...4)
                 .disabled(captureBusy)
@@ -1455,6 +1456,7 @@ private struct ApplePlanetChat: View {
 
             \(purpose)
             \(outings)
+            \(SproutVoice.replyLanguageInstruction(PlayerLanguage.identifier))
             \(SproutVoice.gameplayInstructions(in: catalogue))
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
@@ -1513,7 +1515,7 @@ private struct ApplePlanetChat: View {
         #endif
 
         do {
-            let base = OnDeviceChatContext.answerInstructions(guidesOnly: guidesOnly)
+            let base = OnDeviceChatContext.answerInstructions(guidesOnly: guidesOnly, replyLanguage: PlayerLanguage.identifier)
             let answerReserve = OnDeviceChatContext.answerReply + OnDeviceChatContext.framing
             let baseCost = await DeviceContextTokens.instructions(base)
             let toolsCost = await DeviceContextTokens.tools(tools)
@@ -1573,7 +1575,7 @@ private struct ApplePlanetChat: View {
                 let result = readings.isEmpty ? "Ask again to use the current journal." : "Here are the results that were returned."
                 messages.append(Message(speaker: "Journal", text: "The journal changed during this answer. " + result, readings: readings))
             } else {
-                let more = await turn.hasLongReading ? "\n\nOpen Journal evidence for the complete reading." : ""
+                let more = await turn.hasLongReading ? "\n\n" + String(localized: "Open Journal evidence for the complete reading.") : ""
                 messages.append(Message(speaker: "Planet companion", text: answer.content + more, readings: readings))
             }
         } catch {
@@ -1598,8 +1600,8 @@ private struct ApplePlanetChat: View {
             }
             if draft.isEmpty { draft = prompt }
             notice = ranOut
-                ? "This question didn’t fit on this device. Your draft is still here. Try asking about one part."
-                : (Task.isCancelled ? "Response stopped." : provider.unavailable() ?? "Apple Intelligence couldn’t finish this response.")
+                ? String(localized: "This question didn’t fit on this device. Your draft is still here. Try asking about one part.")
+                : (Task.isCancelled ? String(localized: "Response stopped.") : provider.unavailable() ?? String(localized: "Apple Intelligence couldn’t finish this response."))
         }
     }
 
@@ -1609,7 +1611,7 @@ private struct ApplePlanetChat: View {
     private func send() {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, response == nil else { return }
-        if !sample, let request = ReminderRequest(prompt) {
+        if !sample, let request = ReminderRequest(prompt, playerLanguage: PlayerLanguage.identifier) {
             draft = ""
             messages.append(Message(speaker: "You", text: prompt, permitsJournalSave: false, localReminder: true))
             response = Task { @MainActor in

@@ -69,6 +69,23 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertTrue(shop.report().contains("Moonberry"))
     }
 
+    func testPlayerMarketMarksAnUnconfirmedGameNameWithoutChangingTheSourceName() throws {
+        let current = try names()
+        XCTAssertEqual(current.playerMarket("1", fallback: "Moonberry"), "Mondbeere")
+        XCTAssertEqual(current.market("99", fallback: "Pear"), "Pear")
+        XCTAssertNotEqual(current.playerMarket("99", fallback: "Pear"), "Pear")
+
+        let oldIndex = Data(#"""
+        {"language":"deu","entries":{"crop.1":{"display":"Moonberry"}},
+         "slugs":{},"marketIDs":{"1":"crop.1"},"neighbors":{}}
+        """#.utf8)
+        let restored = try JSONDecoder().decode(GameNames.self, from: oldIndex)
+        XCTAssertEqual(restored.market("1", fallback: "Pear"), "Moonberry")
+        let shown = restored.playerMarket("1", fallback: "Pear")
+        XCTAssertTrue(shown.contains("Moonberry"))
+        XCTAssertNotEqual(shown, "Moonberry")
+    }
+
     func testResidentListsUseCatalogueNamesAndKeepUnknownSpellings() throws {
         let german = try JSONDecoder().decode([IndexName].self, from: Data(#"[{"id":"neighbor.1","slug":"moss","kind":"neighbor","name":"Moos"}]"#.utf8))
         let english = try JSONDecoder().decode([IndexName].self, from: Data(#"[{"id":"neighbor.1","slug":"moss","kind":"neighbor","name":"Moss"}]"#.utf8))

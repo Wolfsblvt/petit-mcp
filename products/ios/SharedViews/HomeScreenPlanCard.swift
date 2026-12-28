@@ -30,8 +30,8 @@ struct HomeScreenPlanCard: View {
             if wide, let plan {
                 ForEach(Array(plan.steps.dropFirst().enumerated()), id: \.offset) { _, step in
                     HStack(alignment: .lastTextBaseline, spacing: 4) {
-                        Text("Then: " + step.title).lineLimit(plan.steps.count > 2 ? 1 : 2)
-                        if let minutes = step.minutes { Text("· \(minutes) min").fixedSize() }
+                        Text("Then: \(step.title)", tableName: "WidgetPlan").lineLimit(plan.steps.count > 2 ? 1 : 2)
+                        if let minutes = step.minutes { Text("· \(minutes) min", tableName: "WidgetPlan").fixedSize() }
                     }
                     .font(.footnote)
                     .accessibilityElement(children: .combine)
@@ -49,7 +49,7 @@ struct HomeScreenPlanCard: View {
 
     @ViewBuilder private var minutes: some View {
         if let minutes = plan?.steps.first?.minutes {
-            Text("\(minutes) min")
+            Text("\(minutes) min", tableName: "WidgetPlan")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(fresh ? honeyInk : paper)
                 .padding(.horizontal, 8).padding(.vertical, 2)
@@ -60,13 +60,14 @@ struct HomeScreenPlanCard: View {
     private var footer: some View {
         HStack(spacing: 0) {
             if let savedOn {
-                Text(fresh ? savedOn.prefix(1).uppercased() + savedOn.dropFirst() : "From \(savedOn)")
-                    .accessibilityLabel("Plan from \(savedOn)")
+                Text(fresh ? savedOn.prefix(1).uppercased() + savedOn.dropFirst()
+                     : String(localized: "From \(savedOn)", table: "WidgetPlan"))
+                    .accessibilityLabel(Text("Plan from \(savedOn)", tableName: "WidgetPlan"))
             } else {
                 Text(invitation)
             }
             if wide, let reset = plan?.nextReset(after: date) {
-                (Text(" · Daily reset in ") + Text(reset, style: .timer)).monospacedDigit()
+                Text(" · Daily reset in \(Text(reset, style: .timer))", tableName: "WidgetPlan").monospacedDigit()
             }
         }
         .lineLimit(wide ? 1 : 4)
@@ -79,13 +80,15 @@ struct HomeScreenPlanCard: View {
 
     private var savedOn: String? {
         guard let plan, !fresh || !plan.steps.isEmpty else { return nil }
-        return fresh ? "today, \(plan.savedAt.formatted(date: .omitted, time: .shortened))"
-            : plan.savedAt.formatted(.dateTime.month().day())
+        let time = plan.savedAt.formatted(.dateTime.hour().minute().locale(PlayerLanguage.locale))
+        return fresh ? String(localized: "today, \(time)", table: "WidgetPlan")
+            : plan.savedAt.formatted(.dateTime.month().day().locale(PlayerLanguage.locale))
     }
 
     private var invitation: String {
-        guard let plan else { return "Open Today to choose a first step." }
-        return plan.hasOpenGoals ? "Open Today to try more time." : "Add a goal, or just look around."
+        guard let plan else { return String(localized: "Open Today to choose a first step.", table: "WidgetPlan") }
+        return plan.hasOpenGoals ? String(localized: "Open Today to try more time.", table: "WidgetPlan")
+            : String(localized: "Add a goal, or just look around.", table: "WidgetPlan")
     }
 }
 
@@ -113,9 +116,10 @@ struct LockScreenPlanLine: View {
     /// An older plan names its day before anything else, because there is room for little more.
     private var details: [String] {
         guard let plan else { return [] }
-        let minutes = plan.steps.first?.minutes.map { "\($0) min" }
+        let minutes = plan.steps.first?.minutes.map { String(localized: "\($0) min", table: "WidgetPlan") }
         guard plan.isFromToday(at: date) else {
-            return ["From " + plan.savedAt.formatted(.dateTime.month().day())] + [minutes].compactMap { $0 }
+            let day = plan.savedAt.formatted(.dateTime.month().day().locale(PlayerLanguage.locale))
+            return [String(localized: "From \(day)", table: "WidgetPlan")] + [minutes].compactMap { $0 }
         }
         return [minutes, plan.planetName].compactMap { $0 }
     }
@@ -123,9 +127,10 @@ struct LockScreenPlanLine: View {
 
 private extension HomeScreenPlan {
     static func firstLine(of plan: Self?) -> String {
-        guard let plan else { return "Plan your next visit" }
+        guard let plan else { return String(localized: "Plan your next visit", table: "WidgetPlan") }
         if let step = plan.steps.first { return step.title }
-        return plan.hasOpenGoals ? "No saved goal fits your usual time" : "Nothing left on your plan"
+        return plan.hasOpenGoals ? String(localized: "No saved goal fits your usual time", table: "WidgetPlan")
+            : String(localized: "Nothing left on your plan", table: "WidgetPlan")
     }
 }
 
