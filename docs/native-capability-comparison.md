@@ -19,13 +19,13 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 The phone offers `plan_furniture`, `plan_decorating`, `plan_crafting_session`, `get_play_preferences` and `update_play_preferences`. The [native fixtures](../products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift) exercise shop currencies, temporary offers, owned pieces, Home Rating tiers and shared crafting counts.
 
 - **Furniture**. The phone matches exact names and IDs against the whole public furniture table. A shared name asks the player to choose. It uses currency-bearing shop rows and keeps temporary offers apart. The server in this checkout also returns a bare catalogue value.
-- **Decorating**. Sprout suggests sets and pieces from the player’s words and explains each match. Open a set or name pieces, tell Sprout what you have and ask for a budget in one currency or Home Rating. The phone uses English catalogue names and keeps this answer in the conversation.
+- **Decorating**. Sprout suggests sets and pieces from the player’s words and explains each match. Open a set or name pieces, tell Sprout what you have and ask for a budget in one currency or Home Rating. Sprout accepts game names and keeps this answer in the conversation.
 - **Crafting session**: same fit and the same smaller-batch or extra-craft suggestion. A saved recipe goal uses its saved batch size on both sides: `save_goal` crafts on the server, `change_play_goal` crafts or the goal editor’s Batch stepper on the phone. With one recipe, the phone says the largest batch the recorded counts cover where the server suggests trying that batch.
 - **Play preferences**: the server keeps one default visit length, collection focus and reward priority per player. The phone keeps them per play plan, because each planet already owns its usual visit length, collection focus and Omnidex rewards, and the personal plan has a visit length only. Omitting a field keeps it and null forgets it, as on the server. Every change reports the previous values and the exact call that restores them.
 
 ## Shopping, selling weeks and cooking
 
-- **Shop prices**. Ask Sprout what Loomix sells, open a shelf by ID or ask what fits 500 Footprints. `browse_shops` gives the cheapest priced listing per currency on each shelf. A budget checks one offer at a time. With `affordable` and a currency it uses the open planet’s dated count. Check stock in game. The phone matches English names and reads the whole shops and currency tables on device.
+- **Shop prices**. Ask Sprout what Loomix sells, open a shelf by ID or ask what fits 500 Footprints. `browse_shops` gives the cheapest priced listing per currency on each shelf. A budget checks one offer at a time. With `affordable` and a currency it uses the open planet’s dated count. Check stock in game. The phone matches game names and reads the whole shops and currency tables on device.
 - **Selling**. `get_greenmarket_weeks` finds the current and next featured weeks for a crop across the whole calendar. Use `include_weeks` on a harvest or bag sale to add the dates to a saved price comparison. The phone uses the game server when known and labels the UTC fallback. Compare bids for the grade before selling.
 - **Cooking**. `plan_memo` links the oven and blender to Mobai’s Memos. A later gift report can put a recipe count in doubt. The bag check names the stack, its count and the gift. Give Sprout an updated count for this check or save a fresh count to reuse it.
 - **Rain**. Ask what comes out in the rain without a wanted list. `find_what_to_catch` names creatures and habitats using the conditions you give. With an empty list, `plan_creature_outing` can also answer a question about those conditions.
@@ -54,8 +54,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 `find_what_to_catch` and `find_who_likes_item` exist on the phone with the servers' names and meaning. `products/ios/Tests/PlanetCoreTests/CatchAndGiveTests.swift` feeds the phone the same synthetic catalogue as `tests/test_catch_and_give.py` and checks the same answers.
 
-- **What can I catch**: the phone accepts “tonight” and “by day” and ranks time and weather matches alongside seasonal ones. Both support `best_paid_first` for listed one-star sell prices, with unconfirmed windows last. The time filter change is in [#330](https://github.com/Wolfsblvt/petit-mcp/pull/330). “Listed”, “open” and “unconfirmed” keep their server meaning, and a creature with no saved mark stays unknown. The question takes no description of a sighting and returns no descriptions, so a hint-first mystery stays unspoiled. The open planet's collection notes and gallery marks join on the device; there is no planet argument. Names are English.
-- **Who would like this**: same reactions and reasons for the same evidence. An exact gift listing and a liked or disliked trait stay labelled apart, a Neighbor with both is mixed, a Neighbor with no listed reaction is unknown, and shopkeepers are left out. The open planet's roster comes first with Card favor, and `clock` checks the gifts reported this game day. Item names are matched in English with plurals and close-name choices; Sprout translates the player's words. The phone reads the whole Neighbor list, name index and item table, so no item, Neighbor or roster name reaches the source.
+- **What can I catch**: the phone accepts “tonight” and “by day” and ranks time and weather matches alongside seasonal ones. Both support `best_paid_first` for listed one-star sell prices, with unconfirmed windows last. The time filter change is in [#330](https://github.com/Wolfsblvt/petit-mcp/pull/330). “Listed”, “open” and “unconfirmed” keep their server meaning, and a creature with no saved mark stays unknown. The question takes no description of a sighting and returns no descriptions, so a hint-first mystery stays unspoiled. The open planet's collection notes and gallery marks join on the device; there is no planet argument. Creature names follow the selected game language.
+- **Who would like this**: same reactions and reasons for the same evidence. An exact gift listing and a liked or disliked trait stay labelled apart, a Neighbor with both is mixed, a Neighbor with no listed reaction is unknown, and shopkeepers are left out. The open planet's roster comes first with Card favor, and `clock` checks the gifts reported this game day. Item names match in the game language or English. English plurals work and close names come back as choices. The phone reads the whole Neighbor list, name index and item table, so no item, Neighbor or roster name reaches the source.
 - **Varied gift dishes**: the phone's gift round already reserved each suggested dish's ingredients for the stops after it, so it never suggested one dish to everyone. It now also names a dish that only fits if an earlier stop's dish is dropped, as one the player could cook, with the stop it competes for ingredients with and nothing set aside for it.
 - **Cook a Dish Footprint**: this was never a gap. A task on the phone's board always carries its objective from the English public task table, so recognising an open “Cook a Dish” task never depends on a display language. Fish or seafood cooking tasks still get no dish.
 
@@ -83,11 +83,11 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Plan one recipe against the bag | `plan_recipe`, `plan_recipe_from_journal` | `lookup_cooking_recipe` | Same for `counts_for_this_check`; a saved goal also uses its saved batch |
 | Plan several crafts from one bag | `plan_crafting_session` | Same name | Same; see above |
 | Plan a furniture piece | `plan_furniture` | Same name | Differs. Phone prices come from currency-bearing shop rows |
-| Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Differs. English catalogue names and a read-only look |
+| Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Read-only look with game names for pieces and sets |
 | Suggest or price a player outfit | `plan_outfit` | Same name | Both use published sets, named pieces and dated clothing counts. The phone uses `use_saved` for the open planet. Prices cover missing pieces in one currency at a time |
 | Find crafts from my materials | `find_crafts_from_my_bag` | Same name | Each design gets the same bag. The phone uses `use_saved` for the open planet and `said_counts` for this check only. An open amount leaves its shortfall and batch limit unknown |
-| What can I cook from my bag | `find_dishes_from_my_bag` | Same name | The phone uses `browse` for the public menu and `ingredient` for an English name or ID. Both support `dish_type` and `best_paid_first` with a raw value for a fully priced allocation |
-| Undiscovered dishes | `plan_dish_discoveries` | Same name | Both filter by dish type and can rank by listed minimum price. The phone matches English ingredient names |
+| What can I cook from my bag | `find_dishes_from_my_bag` | Same name | The phone uses `browse` for the public menu and `ingredient` for a game name or ID. Both support `dish_type` and `best_paid_first` with a raw value for a fully priced allocation |
+| Undiscovered dishes | `plan_dish_discoveries` | Same name | Both filter by dish type and can rank by listed minimum price. The phone matches ingredients in the game language or English |
 | Chef Level plan from saved progress | `plan_cooking_progress` | Same name | Same |
 | Published Chef Level milestones without a planet | `get_chef_level_requirements` | Same name | Same: the level is the player’s report, and a level the table skips stays unlisted |
 | Quest dishes by title, Memo or ingredients | `resolve_quest_dish` | Same name | Sprout accepts one ingredient or a list in any catalogue language. Each needs its own slot. The recipe screen still takes one ingredient |
@@ -102,7 +102,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Read dated bag counts | `list_ingredient_counts` | `get_crop_bag` | Same ability |
 | Record or forget counts | `record_bag_counts`, `record_ingredient_count`, `forget_ingredient_count` | `change_crop_bag`, Backpack screen | Same ability |
 | Keep the bag up to date after gaining or using items | `change_bag_by_name`, `undo_bag_change` | Same names | Both use one change ID for the whole report. Uncounted stacks stay unknown. A gain preserves a pending gift recount. Undo leaves later edits alone. Receipts stay local to the journal and are omitted from exports |
-| Record counts by displayed name | `record_named_bag_counts` | Same name, plus the Backpack screenshot importer | Differs: English names only, and a count the player reports is recorded as of now, so a screenshot needs its capture time. A newer count already on the planet is kept and reported instead of failing the whole batch |
+| Record counts by displayed name | `record_named_bag_counts` | Same name, plus the Backpack screenshot importer | A count the player reports is recorded as of now, so a screenshot needs its capture time. A newer count already on the planet is kept and reported instead of failing the whole batch |
 | Gathering trip | `plan_gathering_trip` | Same name | Same |
 | Vignettes | `discover_vignettes`, `plan_vignette` | Same names, plus `save_vignette_goal` | Same; the phone can also keep the checklist as a goal |
 | Wallet | `get_recorded_wallet` | Same name | Same |
@@ -151,11 +151,11 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Mark a saved entry discovered or wanted | `set_collection_state` | `record_collection_entry` with a state | Same ability |
 | Record a page of named entries with catalogue IDs | `record_collection_page` | `add_collection_names` keeps names without IDs | Differs |
 | Forget a collection entry | `forget_collection_entry` | Same name, Collection notes screen | Differs: the phone names the note by category and exact name, because its notes have no catalogue entry ID. The reply repeats the note and the call that records it again |
-| Match transcribed Omnidex names to the catalogue | `match_catalogue_names` | Same name; `compare_recipe_book` matches recipe labels | Differs: English names. Matching runs on the device and saves nothing, as on the server |
+| Match transcribed Omnidex names to the catalogue | `match_catalogue_names` | Same name; `compare_recipe_book` matches recipe labels | Matching runs on the device and saves nothing, as on the server |
 | Omni-Gallery marks and plans | `record_museum_donations`, `list_museum_donations`, `forget_museum_donation`, `plan_museum_donations`, `plan_saved_museum_donations` | Same names | Same |
 | Combine gallery observations and check progress | `compare_museum_reports`, `plan_saved_museum_donations` | `plan_saved_museum_donations` | Both count published creatures by hall and exhibit. Conflicting marks are separate. Unmarked creatures stay unknown and appear by name only on request |
 | Creature outings and sightings | `plan_creature_outing`, `narrow_creature_sighting` | Same names | Same |
-| What can I catch by season, hour, weather, region or habitat | `find_what_to_catch` | Same name | Differs: English names. The open planet stands for the `planet` argument |
+| What can I catch by season, hour, weather, region or habitat | `find_what_to_catch` | Same name | The open planet stands for the `planet` argument |
 
 ### Neighbors
 
@@ -165,7 +165,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited`, `list_neighbor_visits` | Differs: the phone notes today’s visit rather than any visit time |
 | One Neighbor’s guide | `plan_neighbor_visit` | `lookup_neighbor_gifts` | Same ability |
 | Gift plans and rounds | `plan_neighbor_gift_from_journal`, `plan_neighbor_gift_round`, `plan_neighbor_round`, `plan_neighbor_chats`, `plan_resident_birthdays` | Same names, plus `plan_neighbor_gift` and `record_neighbor_gift_count` | Same, including a varied dish per stop and the Neighbor a competing dish is shared with |
-| Who would like an item | `find_who_likes_item` | Same name | Differs: English item names, which Sprout translates. The open planet stands for the `planet` argument |
+| Who would like an item | `find_who_likes_item` | Same name | The open planet stands for the `planet` argument |
 | Interactive gift comparison | `show_neighbor_gift_comparison` | Neighbor guide screen | App; the server view is an MCP App surface |
 | Wardrobe guide | `get_neighbor_wardrobe_guide` | Same name | Same |
 | Snowfall invitations and keepsakes | `plan_snowfall_invitation`, `plan_snowfall_keepsake` | Same names | Same |
@@ -188,7 +188,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
-| Search the catalogue | `search_catalogue` | Same name | Same |
+| Search the catalogue | `search_catalogue` | Same name | The phone searches the whole public index locally, with exact matches first |
 | Read one full catalogue entry | `get_catalogue_entry` | Same name | Same: the entry as the catalogue publishes it, or a note that it lists none |
 | Game tables, guides, news, events, codes, launch rules | `lookup_game_reference`, `search_game_guides`, `get_game_news`, `get_event_calendar`, `list_redeem_codes`, `get_launch_reward_rules` | Same names | Same |
 
@@ -202,8 +202,10 @@ Workspace-wide export, import and deletion (`export_workspace_data`, `export_cro
 
 The phone offers some abilities with no server counterpart: saving a chosen catalogue gift for a Neighbor visit (`plan_neighbor_gift`), counting a stack of a loved gift (`record_neighbor_gift_count`), comparing two dated rosters (`compare_neighbor_rosters`), suggesting the next Omnidex category from the plan’s collection focus (`next_collection_visit`), a journal outing for the player’s mood (`suggest_journal_outing`) and a live web check-in read through the app’s signed-in page (`check_web_check_in_now`).
 
+## Game names
+
+For game names, Sprout can pass the optional `language` field to the tools above. Use `eng`, `deu`, `fra`, `spa`, `por`, `ita`, `rus`, `tur`, `vie`, `tha`, `jpn`, `kor`, `chs` or `cht`. The default is English. Sprout compares the requested names and English aliases by catalogue ID on the phone. A shared name needs a choice. Missing translations fall back to English. Saved notes and offline recipe cards show their original text. The English task board supplies the objective for daily tasks.
+
 ## Remaining gaps
 
-These are the phone gaps recorded above, ordered by how often a player is likely to meet them:
-
-Sprout’s general name matcher and absolute bag counts use English. Relative bag changes and quest ingredients also accept catalogue language codes. Chat saves text-only pages. Deleting a goal or forgetting a collection entry has no undo.
+Chat saves text-only pages. Deleting a goal or forgetting a collection entry has no undo.

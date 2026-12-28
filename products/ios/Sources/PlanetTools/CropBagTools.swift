@@ -69,7 +69,7 @@ enum CropBagTools {
 
     static let list = Tool(name: "get_crop_bag", title: "What’s in my backpack?",
         description: "Read this planet’s dated backpack counts, including crop market grades, catalogue ingredients and gifts, and personally named items. Personal labels do not establish crafting or sale eligibility. Ask for a new count when a recipe or gift may have used a stack.",
-        inputSchema: ["type": "object", "additionalProperties": false, "properties": .object([:])],
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": ["language": CatalogueLanguage.schema]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let sale = Tool(name: "plan_bag_sale", title: "What surplus could I sell at the home shop?",
@@ -90,7 +90,7 @@ enum CropBagTools {
     static let normalPrices = Tool(name: "get_normal_sell_prices", title: "What are these worth at normal prices?",
         description: "Rank stacks by the catalogue's normal sell price. Use it when no live Starmigo price is saved or the player asks what something normally sells for. Give harvest as in-game names or exact IDs with quantities, or leave it out to price this planet's recorded bag surplus. The bag keeps one cook of each learned dish and what open goals need, and any minimum totals passed in keep by exact ID. Says that today's shop or a buyer may pay differently.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-            "harvest": harvestSchema, "keep": keepSchema]],
+            "language": CatalogueLanguage.schema, "harvest": harvestSchema, "keep": keepSchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let change = Tool(name: "change_crop_bag", title: "Record crop counts or forget a count",
@@ -108,7 +108,7 @@ enum CropBagTools {
     static let named = Tool(name: "record_named_bag_counts", title: "Record counts by the names the game shows",
         description: "Save checked stack counts by the names the game displays, such as a transcribed Backpack. Each name is matched on this device against the public catalogue index, so the names are not sent. Only a name with one exact entry is recorded; unclear and conflicting names stay unrecorded and are listed. Zero is a known count. Omitted stacks keep their earlier state. For a screenshot, give source screenshot and its capture time. An older reading never replaces a newer count.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["readings"], "properties": [
-            "readings": ["type": "array", "minItems": 1, "maxItems": 500, "items": [
+            "language": CatalogueLanguage.schema, "readings": ["type": "array", "minItems": 1, "maxItems": 500, "items": [
                 "type": "object", "additionalProperties": false, "required": ["name", "quantity"],
                 "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 300],
                                "quantity": ["type": "integer", "minimum": 0]]]],
@@ -118,7 +118,7 @@ enum CropBagTools {
 
     static func recordNamed(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
                             reader: CatalogueReader) async throws -> String {
-        guard Set(arguments.keys).isSubset(of: ["readings", "source", "observed_at"]),
+        guard Set(arguments.keys).isSubset(of: ["readings", "source", "observed_at", "language"]),
               case .array(let rows) = arguments["readings"], (1...500).contains(rows.count),
               case .string(let source) = arguments["source"] ?? .string("player_report"),
               ["player_report", "screenshot"].contains(source) else {
@@ -152,6 +152,7 @@ enum CropBagTools {
         }
         do {
             let result = try await journal.recordNamedCounts(readings, reader: reader, in: scope,
+                                                              language: CatalogueLanguage.read(arguments["language"]),
                                                               screenshotTakenAt: observed.map { min($0, .now) })
             return (result.report + ["Counts keep the date of this report. Use get_crop_bag to read them back."]).joined(separator: "\n")
         } catch PlayGoalJournal.InputError.changedPlan {
@@ -166,8 +167,15 @@ enum CropBagTools {
         case named.name:
             return try await recordNamed(arguments, journal: journal, scope: scope, reader: reader)
         case list.name:
-            guard arguments.isEmpty else { throw MCPError.invalidParams("This operation takes no arguments.") }
-            return try await journal.read(scope).backpackReport
+            guard arguments.keys.allSatisfy({ $0 == "language" }) else { throw MCPError.invalidParams("Give only the game language.") }
+            let language = try CatalogueLanguage.read(arguments["language"])
+            let saved = try await journal.read(scope)
+            guard language != "eng" else { return saved.backpackReport }
+            do { return try await reader.backpackReport(saved, language: language) }
+            catch {
+                try Task.checkCancellation()
+                return "The game names are unavailable. Here are the saved labels.\n" + saved.backpackReport
+            }
         case sale.name:
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
                                                     "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",

@@ -41,9 +41,9 @@ enum CatalogueLookup {
     }
 
     static let tool = Tool(name: "search_catalogue", title: "Find a game item by name",
-        description: "Find public items, materials, crops, recipes and other entries by name. Use it when the player names an item and you need its exact catalogue ID for a gathering trip. This sends the search term to Miracle Parade. Use only a public game name and clarify if multiple entries match.",
+        description: "Find public items, materials, crops, recipes and other entries by name. Use it when the player names an item and you need its exact catalogue ID for a gathering trip. Pass language and the game name as given. Search runs on this device. Clarify if multiple entries match.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
-                      "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 100],
+                      "properties": ["language": CatalogueLanguage.schema, "query": ["type": "string", "minLength": 1, "maxLength": 100],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": .int(CatalogueReader.searchLimit)]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -381,16 +381,16 @@ enum CatalogueLookup {
     }
 
     static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
-        guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
+        guard arguments.keys.allSatisfy(["query", "limit", "language"].contains),
               case .string(let query) = arguments["query"],
               (1...100).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
               case .int(let limit) = arguments["limit"] ?? .int(8), (1...CatalogueReader.searchLimit).contains(limit) else {
             throw MCPError.invalidParams("Enter a public game name of up to 100 characters and an optional result limit from 1 to \(CatalogueReader.searchLimit).")
         }
-        let matches = try await reader.searchEntries(query, limit: limit)
+        let matches = try await reader.searchNames(query, language: CatalogueLanguage.read(arguments["language"]), limit: limit)
         guard !matches.isEmpty else { return "Miracle Parade returned no entries for this search." }
-        let rows = matches.map { "\($0.name) · \($0.kind) · catalogue ID \($0.id) · slug \($0.slug)" }
-        return (["Miracle Parade · public catalogue results"] + rows).joined(separator: "\n")
+        let heading = matches.count > 1 ? "Which entry do you mean?" : "Miracle Parade · public catalogue results"
+        return ([heading] + matches.map(\.line)).joined(separator: "\n")
     }
 
     static let entry = Tool(name: "get_catalogue_entry", title: "Show one catalogue entry in full",
@@ -417,13 +417,13 @@ enum CatalogueLookup {
     static let matchNames = Tool(name: "match_catalogue_names", title: "Which catalogue entries do these names match?",
         description: "Match names read from an Omnidex page or another screen with the public catalogue. Matching runs on this device against the public index, so the names are not sent. Give a catalogue kind from search_catalogue to narrow similar names. Only one exact entry resolves a name; the rest stay unresolved with their candidates, never guessed. Matching saves nothing.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["names"],
-                      "properties": ["names": ["type": "array", "minItems": 1, "maxItems": 500,
+                      "properties": ["language": CatalogueLanguage.schema, "names": ["type": "array", "minItems": 1, "maxItems": 500,
                                                "items": ["type": "string", "minLength": 1, "maxLength": 300]],
                                      "kind": ["type": "string", "pattern": "^[a-z][a-z0-9-]{0,119}$"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func matchReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
-        guard arguments.keys.allSatisfy({ ["names", "kind"].contains($0) }),
+        guard arguments.keys.allSatisfy({ ["names", "kind", "language"].contains($0) }),
               case .array(let values) = arguments["names"], (1...500).contains(values.count) else {
             throw MCPError.invalidParams("Give 1 to 500 names read from the screen.")
         }
@@ -440,7 +440,7 @@ enum CatalogueLookup {
             }
             kind = text
         }
-        let result = try await reader.matchNames(names, kind: kind)
+        let result = try await reader.matchNames(names, kind: kind, language: CatalogueLanguage.read(arguments["language"]))
         var lines = ["Matched on this device · \(result.matched.count) of \(result.matched.count + result.unresolved.count) names"]
         var shown = Set<String>()
         for name in names where shown.insert(name).inserted {

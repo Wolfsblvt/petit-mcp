@@ -2,8 +2,8 @@ import Foundation
 
 extension CatalogueReader {
     /// Compare the full calendar to the game clock. A featured crop gives a reason to compare bids.
-    public func greenmarketWeeks(for crops: [String], server: BeforeResetGuide.Server?, at now: Date = .now) async throws -> String {
-        let calendar = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
+    public func greenmarketWeeks(for crops: [String], server: BeforeResetGuide.Server?, language: String = "eng", at now: Date = .now) async throws -> String {
+        let calendar = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [], language: language)
         let zone = server?.zone ?? TimeZone(secondsFromGMT: 0)!
         let clock = BeforeResetGuide(now: now, server: server, localZone: zone, reportedReset: nil)
         let wallTime = String(clock.local(now).prefix(19)).replacingOccurrences(of: " ", with: "T")
@@ -23,14 +23,23 @@ extension CatalogueReader {
             let base = key.replacingOccurrences(of: #"^(plump|strange|stunted|dreamcrown|[a-z]+ crown) "#,
                                                 with: "", options: .regularExpression)
             let names = Set([key, base] + GiftFinder.singularForms(base))
+            let matching = calendar.market.flatMap(\.crops).filter { row in
+                [row[language], row["eng"]].compactMap { $0 }.contains { names.contains(RecipeGuide.catalogueNameKey($0)) }
+            }
+            let identities = Set(matching.compactMap { $0["eng"] ?? $0[language] })
+            if identities.count > 1 {
+                lines.append("Which crop do you mean? " + identities.sorted().joined(separator: ", "))
+                continue
+            }
+            let display = matching.first?[language] ?? matching.first?["eng"] ?? crop
             let listed = weeks.filter { week in
-                week.cropNames.contains { names.contains(RecipeGuide.catalogueNameKey($0)) }
+                week.crops.contains { row in identities.contains(row["eng"] ?? row[language] ?? "") }
             }
             guard let first = listed.first else {
                 lines.append("\(crop) · No current or upcoming featured week found. Check the crop name and calendar.")
                 continue
             }
-            lines.append(crop)
+            lines.append(display)
             let current = first.start <= wallTime
             if current { lines.append("Featured now · through \(first.end)") }
             if let next = listed.dropFirst(current ? 1 : 0).first {

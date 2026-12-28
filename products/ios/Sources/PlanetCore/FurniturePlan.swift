@@ -137,13 +137,13 @@ extension RecipeGuide {
     }
 
     /// Resolve one piece by exact name or furniture ID, then gather its published crafting and shop information.
-    public func furniture(_ item: String, quantity: Int) async throws -> FurniturePlan.Resolution {
+    public func furniture(_ item: String, quantity: Int, language: String = "eng") async throws -> FurniturePlan.Resolution {
         let typed = item.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty, quantity > 0 else { throw Failure.invalidQuery }
-        let table = try await reader.furnitureTable()
+        let table = try await reader.furnitureTable(language: language)
         let keyName = Self.catalogueNameKey(typed)
         let matches = table.pieces.filter {
-            $0.id == typed || Self.catalogueNameKey($0.name) == keyName
+            $0.id == typed || [$0.name, $0.english].map(Self.catalogueNameKey).contains(keyName)
         }
         guard let entity = matches.first else { return .noExactMatch(typed) }
         guard matches.count == 1 else {
@@ -154,7 +154,7 @@ extension RecipeGuide {
         var options: [FurniturePlan.CraftingOption]?
         var indexMaterials: [String: [Recipe.Material]] = [:]
         do {
-            let index = try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [])
+            let index = try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [], language: language)
             var bySlug: [String: (title: String, yield: Int?, conflicting: Bool)] = [:]
             var order: [String] = []
             for lead in index where lead.outputID == key
@@ -163,7 +163,7 @@ extension RecipeGuide {
                 if let prior = bySlug[lead.slug] {
                     bySlug[lead.slug]?.conflicting = prior.conflicting || prior.yield != lead.outputQty
                 } else {
-                    bySlug[lead.slug] = (lead.title, lead.outputQty, false)
+                    bySlug[lead.slug] = (lead.displayTitle(language), lead.outputQty, false)
                     order.append(lead.slug)
                 }
             }
@@ -184,10 +184,10 @@ extension RecipeGuide {
             do {
                 let requirements: [RecipeRequirement]
                 if let rows = indexMaterials[only.slug], !rows.isEmpty {
-                    requirements = Recipe.requirements(rows, names: [:])
+                    requirements = Recipe.requirements(rows, names: [:], language: language)
                 } else {
                     // The index can omit materials. Only the catalogue's own recipe slug identifies the detail.
-                    let recipe = try await self.recipe(only.slug)
+                    let recipe = try await self.recipe(only.slug, language: language)
                     requirements = SavedRecipe(recipe).requirements ?? []
                 }
                 let output = only.outputPerCraft.flatMap { per -> Int? in

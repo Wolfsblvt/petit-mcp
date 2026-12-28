@@ -90,7 +90,12 @@ public struct CreatureGuide: Decodable, Sendable {
         public let habitat: String?
         private let spawn: [Window]?
         private let extra: [Field]?
-        public var title: String { name["eng"] ?? id }
+        fileprivate var language = "eng"
+        public var title: String { name[language] ?? english }
+        public var english: String { name["eng"] ?? id }
+        public func matchesName(_ query: String) -> Bool {
+            [title, english].map(RecipeGuide.catalogueNameKey).contains(RecipeGuide.catalogueNameKey(query))
+        }
 
         public init(from decoder: Decoder) throws {
             let row = try CatalogueValue(from: decoder)
@@ -318,14 +323,23 @@ public struct CreatureGuide: Decodable, Sendable {
     }
 
     public static func loadDirectory(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Directory {
-        var address = URLComponents(url: creatureSource, resolvingAgainstBaseURL: false)!
-        if language != "eng" { address.queryItems = [.init(name: "langs", value: language + ",eng")] }
-        guard let url = address.url else { throw CatalogueReader.Failure.invalidQuery }
-        let (rows, date) = try await reader.guide([CatalogueValue].self, from: url, route: "critter")
-        let creatures = rows.compactMap(Creature.init)
+        let (rows, date) = try await creatureRows(using: reader, language: language)
+        let creatures = rows.compactMap { row -> Creature? in
+            var creature = Creature(row)
+            creature?.language = language
+            return creature
+        }
         return Directory(creatures: creatures, offlineNotice: date.map {
             "Creatures · Saved reference from \($0.ISO8601Format()). Check sightings in game."
         })
+    }
+
+    static func creatureRows(using reader: CatalogueReader, language: String) async throws -> ([CatalogueValue], Date?) {
+        guard CatalogueReader.languageCodes.contains(language) else { throw CatalogueReader.Failure.invalidQuery }
+        var address = URLComponents(url: creatureSource, resolvingAgainstBaseURL: false)!
+        if language != "eng" { address.queryItems = [.init(name: "langs", value: language + ",eng")] }
+        guard let url = address.url else { throw CatalogueReader.Failure.invalidQuery }
+        return try await reader.guide([CatalogueValue].self, from: url, route: "critter")
     }
 
     public static func sample() throws -> Self {
@@ -351,17 +365,18 @@ public struct CreatureGuide: Decodable, Sendable {
         }
     }
 
-    /// Only unique English matches can join a route. Keep uncertain windows and unmatched names visible.
+    /// Only unique catalogue matches can join a route. Keep uncertain windows and unmatched names visible.
     public func outing(for notes: [CollectionNote], conditions: Conditions) -> Outing {
-        let index = Dictionary(grouping: creatures) { $0.title.lowercased() }
         var matched: [Creature] = []
         var unmatched: [String] = []
         for note in notes where note.category == .creatures && note.state == .wanted {
             if let id = note.portableEntryID, id.hasPrefix("critter.") {
                 let found = creatures.filter { $0.id == id }
                 if found.count == 1 { matched.append(found[0]) } else { unmatched.append(note.name) }
-            } else if let found = index[note.name.lowercased()], found.count == 1 { matched.append(found[0]) }
-            else { unmatched.append(note.name) }
+            } else {
+                let found = creatures.filter { $0.matchesName(note.name) }
+                if found.count == 1 { matched.append(found[0]) } else { unmatched.append(note.name) }
+            }
         }
         return outing(targets: matched, conditions: conditions, unmatched: unmatched)
     }

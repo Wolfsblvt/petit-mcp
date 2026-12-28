@@ -13,7 +13,7 @@ enum MuseumLookup {
     static let preview = Tool(name: "plan_museum_donations", title: "Match a reviewed Omni-Gallery report",
         description: "Match visible or typed donation marks locally to unique public creature names or IDs. Return matched rows, unresolved names and conflicting duplicate rows for review. No marks are saved by this operation.",
         inputSchema: ["type": "object", "required": ["entries"], "additionalProperties": false,
-            "properties": ["entries": ["type": "array", "minItems": 1, "items": entrySchema]]],
+            "properties": ["language": CatalogueLanguage.schema, "entries": ["type": "array", "minItems": 1, "items": entrySchema]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
     static let list = Tool(name: "list_museum_donations", title: "Read my dated Omni-Gallery marks",
         description: "Read the selected planet’s explicit donation observations. Missing marks are unknown; discovery totals do not prove donation.",
@@ -21,9 +21,9 @@ enum MuseumLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let record = Tool(name: "record_museum_donations", title: "Save a confirmed Omni-Gallery mark",
-        description: "When asked, record a confirmed donated or not_donated mark from a player report or screenshot. Use an exact public creature ID or unambiguous English name and the observation's actual timestamp. Omitted creatures stay unknown.",
+        description: "When asked, record a confirmed donated or not_donated mark from a player report or screenshot. Use an exact public creature ID or unambiguous game name with language and the observation's actual timestamp. Omitted creatures stay unknown.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["entries"],
-            "properties": ["entries": ["type": "array", "minItems": 1, "items": entrySchema], "confirm_conflict": ["type": "boolean"]]],
+            "properties": ["language": CatalogueLanguage.schema, "entries": ["type": "array", "minItems": 1, "items": entrySchema], "confirm_conflict": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static let forget = Tool(name: "forget_museum_donation", title: "Forget a saved donation mark",
@@ -103,12 +103,13 @@ enum MuseumLookup {
         }
         if name == record.name || name == preview.name {
             let writing = name == record.name
-            guard arguments.keys.allSatisfy((writing ? ["entries", "confirm_conflict"] : ["entries"]).contains),
+            guard arguments.keys.allSatisfy((writing ? ["entries", "confirm_conflict", "language"] : ["entries", "language"]).contains),
                   case .array(let rows) = arguments["entries"], !rows.isEmpty,
                   case .bool(let confirm) = arguments["confirm_conflict"] ?? .bool(false) else {
                 throw MCPError.invalidParams("Give reviewed donation observation entries.")
             }
-            let directory = sample ? try CreatureGuide.sample().directory : try await CreatureGuide.loadDirectory(using: reader)
+            let language = try CatalogueLanguage.read(arguments["language"])
+            let directory = sample ? try CreatureGuide.sample().directory : try await CreatureGuide.loadDirectory(using: reader, language: language)
             var matches: [MuseumDonation] = []
             var gaps: [String] = []
             for row in rows {
@@ -119,7 +120,13 @@ enum MuseumLookup {
                       let at = PlanetReading.instant(stamp) else {
                     throw MCPError.invalidParams("Each entry needs a creature, visible mark, observation source and timestamp.")
                 }
-                guard let creature = directory.museumMatch(query) else { gaps.append("Unresolved creature: " + query); continue }
+                let candidates = directory.museumCandidates(query)
+                guard candidates.count == 1, let creature = candidates.first else {
+                    let choices = candidates.map { "\($0.title) [\($0.id)]" }
+                    gaps.append(choices.isEmpty ? "Unresolved creature: " + query :
+                                "Which creature is “\(query)”? " + choices.joined(separator: ", "))
+                    continue
+                }
                 matches.append(MuseumDonation(role: role, creature: creature, mark: mark, source: source, at: at))
             }
             for (id, entries) in Dictionary(grouping: matches, by: \.id) where entries.count > 1 { gaps.append("Resolve duplicate marks for \(id)") }
@@ -139,7 +146,7 @@ enum MuseumLookup {
         let gallery = GalleryProgress(directory: guide.directory, saved: saved.museumDonations,
                                       reports: reports, language: language, nameUnmarked: names)
         let targets = gallery.targets.filter {
-            filters.query.isEmpty || $0.title.localizedStandardContains(filters.query) || $0.id == filters.query
+            filters.query.isEmpty || [$0.title, $0.english].contains { $0.localizedStandardContains(filters.query) } || $0.id == filters.query
         }
         let outing = guide.outing(targets: targets, conditions: filters.conditions)
         var lines = [report(saved)] + gallery.lines

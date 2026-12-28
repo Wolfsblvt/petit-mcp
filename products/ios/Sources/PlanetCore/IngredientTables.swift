@@ -23,8 +23,10 @@ struct IngredientTables: Sendable {
     struct LocalText: Decodable, Sendable {
         let names: [String: String]
         var eng: String? { names["eng"] }
+        func localized(_ language: String) -> String? { names[language].flatMap { $0.isEmpty ? nil : $0 } ?? eng }
         init(from decoder: Decoder) throws {
-            names = try decoder.singleValueContainer().decode([String: String].self)
+            let value = try CatalogueValue(from: decoder)
+            names = value.object?.compactMapValues(\.string) ?? value.string.map { ["eng": $0] } ?? [:]
         }
     }
     struct ClassRef: Decodable, Sendable { let key: String?; let name: LocalText? }
@@ -65,23 +67,23 @@ struct IngredientTables: Sendable {
     }
 
     /// Read the public tables, or return nil when one cannot be read so the examples stay the whole answer.
-    static func read(using reader: CatalogueReader, creatures: Bool) async throws -> IngredientTables? {
+    static func read(using reader: CatalogueReader, creatures: Bool, language: String = "eng") async throws -> IngredientTables? {
         var tables = IngredientTables()
         for table in Table.allCases where creatures || table != .critter {
             let rows: [Row]
             do {
-                rows = try await Self.rows(using: reader, table: table)
+                rows = try await Self.rows(using: reader, table: table, language: language)
             } catch {
                 try Task.checkCancellation()
                 return nil
             }
-            tables.add(rows, from: table)
+            tables.add(rows, from: table, language: language)
         }
         return tables
     }
 
     /// Build the index from decoded public rows. Used by `read` and by tests with synthetic rows.
-    private mutating func add(_ rows: [Row], from table: Table) {
+    private mutating func add(_ rows: [Row], from table: Table, language: String) {
         for row in rows {
             guard let id = row.id, !id.isEmpty else { continue }
             let keys: [String]
@@ -91,7 +93,7 @@ struct IngredientTables: Sendable {
             } else {
                 keys = (row.countsAs ?? []).compactMap(\.key)
             }
-            let member = Member(id: id, name: row.name?.eng ?? id, grade: table == .critter ? row.rarity : row.cookingGrade, price: row.price)
+            let member = Member(id: id, name: row.name?.localized(language) ?? id, grade: table == .critter ? row.rarity : row.cookingGrade, price: row.price)
             for key in keys { members[key, default: []].append(member) }
         }
     }

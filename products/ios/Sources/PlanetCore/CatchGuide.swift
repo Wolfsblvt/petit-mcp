@@ -45,6 +45,7 @@ public enum CatchGuide {
         public var season: CreatureGuide.Season?
         public var hour: Int?
         public var weather: CreatureGuide.Weather?
+        public var language = "eng"
         public var bestPaidFirst = false
 
         public init(kind: Kind? = nil, habitat: String? = nil, region: Region? = nil,
@@ -178,8 +179,8 @@ public enum CatchGuide {
     }
 
     /// Read the whole public creature table. Nothing from the question or the journal is sent with it.
-    static func loadTable(using reader: CatalogueReader) async throws -> (rows: [CatalogueValue], notice: String?) {
-        let (rows, date) = try await reader.guide([CatalogueValue].self, from: CreatureGuide.creatureSource, route: "critter")
+    static func loadTable(using reader: CatalogueReader, language: String = "eng") async throws -> (rows: [CatalogueValue], notice: String?) {
+        let (rows, date) = try await CreatureGuide.creatureRows(using: reader, language: language)
         return (rows, date.map { "Creatures · Saved reference from \($0.ISO8601Format()). Check catches in game." })
     }
 
@@ -201,7 +202,7 @@ public enum CatchGuide {
             rows = try sampleTable()
             notice = "Sample creatures"
         } else {
-            let table = try await loadTable(using: reader)
+            let table = try await loadTable(using: reader, language: question.language)
             rows = table.rows
             notice = table.notice
         }
@@ -214,7 +215,7 @@ public enum CatchGuide {
             row["kind"]?.string == "critter" &&
                 row["id"]?.string.map { $0.range(of: #"^critter\.[0-9]{1,20}\z"#, options: .regularExpression) != nil } == true
         }
-        let joined = plan.map { marks(for: creatures, plan: $0) }
+        let joined = plan.map { marks(for: creatures, plan: $0, language: question.language) }
         var found: [Row] = []
         for creature in creatures {
             let kind = creature["category"]?.string.flatMap { categoryKind[$0] }
@@ -227,7 +228,7 @@ public enum CatchGuide {
             let evidence = joined?.evidence[id] ?? []
             let price = creature["sellPrice"]?.listedPrice
             let stars = creature["extra"]?.array?.first { $0["label"]?.english == "Sell price by stars" }?["value"]?.english
-            found.append(Row(id: id, name: creature["name"]?.english ?? id, kind: kind, habitat: creature["habitat"]?.string,
+            found.append(Row(id: id, name: creature["name"]?.localized(question.language) ?? id, kind: kind, habitat: creature["habitat"]?.string,
                              sellPrice: price, sellPriceByStars: price == nil ? nil : stars,
                              windows: listedWindows(rules), clues: clues(creature), fit: fit?.fit, unconfirmed: fit?.unclear ?? [],
                              onlyInAskedSeason: onlyIn(question.season, rules: rules),
@@ -397,12 +398,14 @@ public enum CatchGuide {
     /// Join saved creature notes and gallery marks to catalogue creatures, on this device.
     ///
     /// A note without a catalogue ID is matched by its exact name, and only when one creature has that name.
-    static func marks(for creatures: [CatalogueValue], plan: PlayGoals) -> (evidence: [String: [Mark]], unmatched: Int) {
+    static func marks(for creatures: [CatalogueValue], plan: PlayGoals, language: String = "eng") -> (evidence: [String: [Mark]], unmatched: Int) {
         let ids = Set(creatures.compactMap { $0["id"]?.string })
         var byName: [String: Set<String>] = [:]
         for creature in creatures {
-            guard let id = creature["id"]?.string, let name = creature["name"]?.english else { continue }
-            byName[RecipeGuide.catalogueNameKey(name), default: []].insert(id)
+            guard let id = creature["id"]?.string, let name = creature["name"] else { continue }
+            for label in [name.english, name.localized(language)].compactMap({ $0 }) {
+                byName[RecipeGuide.catalogueNameKey(label), default: []].insert(id)
+            }
         }
         var evidence: [String: [Mark]] = [:]
         var unmatched = 0

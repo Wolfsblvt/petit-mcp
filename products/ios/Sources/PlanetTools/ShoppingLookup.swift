@@ -5,17 +5,17 @@ import PlanetCore
 enum ShoppingLookup {
     private static let text: Value = ["type": "string", "minLength": 1, "maxLength": 160]
     static let tool = Tool(name: "browse_shops", title: "What does this shop sell and what can I afford?",
-        description: "Browse public shelves, find an item price or compare individual offers with a budget. Use English shop, shelf, item or kind names. A shop like Loomix shows shelves and their cheapest listings. Pass a shelf ID as shop to open it. For 500 Footprints use budget 500 and currency Footprints. To use the open planet’s dated count instead, set affordable true and name the currency. Keep temporary and introductory offers separate. Check stock in game.",
+        description: "Browse public shelves, find an item price or compare individual offers with a budget. Use shop, shelf, item and currency names with language. Use English for kind. A shop like Loomix shows shelves and their cheapest listings. Pass a shelf ID as shop to open it. For 500 Footprints use budget 500 and currency Footprints. To use the open planet’s dated count instead, set affordable true and name the currency. Keep temporary and introductory offers separate. Check stock in game.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-            "shop": text, "item": text, "kind": text, "currency": text,
+            "language": CatalogueLanguage.schema, "shop": text, "item": text, "kind": text, "currency": text,
             "budget": ["type": "integer", "minimum": 0], "affordable": ["type": "boolean"],
             "limit": ["type": "integer", "minimum": 1, "maximum": 50], "offset": ["type": "integer", "minimum": 0]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let weeks = Tool(name: "get_greenmarket_weeks", title: "When is a good week to sell this crop?",
-        description: "Find the current and next featured Greenmarket weeks for a crop, such as tomatoes, even without saved bids. Pass the English crop name and the game server if known. A featured week is a chance to compare prices. Use get_home_crop_bids for actual offers.",
+        description: "Find the current and next featured Greenmarket weeks for a crop, such as tomatoes, even without saved bids. Pass the crop name with language and the game server if known. A featured week is a chance to compare prices. Use get_home_crop_bids for actual offers.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"], "properties": [
-            "crop": text, "game_server": BeforeResetLookup.clockFields["game_server"]!
+            "language": CatalogueLanguage.schema, "crop": text, "game_server": BeforeResetLookup.clockFields["game_server"]!
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static func label(_ args: [String: Value], _ key: String) throws -> String? {
@@ -29,7 +29,7 @@ enum ShoppingLookup {
 
     static func report(_ args: [String: Value], reader: CatalogueReader, journal: PlayGoalJournal,
                        scope: PlayGoalScope) async throws -> String {
-        guard args.keys.allSatisfy(["shop", "item", "kind", "currency", "budget", "affordable", "limit", "offset"].contains),
+        guard args.keys.allSatisfy(["language", "shop", "item", "kind", "currency", "budget", "affordable", "limit", "offset"].contains),
               case .bool(let affordable) = args["affordable"] ?? .bool(false),
               case .int(let limit) = args["limit"] ?? .int(10), (1...50).contains(limit),
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
@@ -46,15 +46,17 @@ enum ShoppingLookup {
         if affordable && budget == nil && scope.role != nil { plan = try await journal.read(scope) }
         return try await reader.shopReport(shop: label(args, "shop"), item: label(args, "item"), kind: label(args, "kind"),
                                            currency: label(args, "currency"), budget: budget, affordable: affordable,
-                                           plan: plan, limit: limit, offset: offset)
+                                           plan: plan, limit: limit, offset: offset,
+                                           language: CatalogueLanguage.read(args["language"]))
     }
 
     static func weekReport(_ args: [String: Value], reader: CatalogueReader, role: PlanetReading.Role?) async throws -> String {
-        guard args.keys.allSatisfy(["crop", "game_server"].contains), let crop = try label(args, "crop") else {
+        guard args.keys.allSatisfy(["crop", "game_server", "language"].contains), let crop = try label(args, "crop") else {
             throw MCPError.invalidParams("Give a crop name and optionally the game server.")
         }
         let server = try BeforeResetLookup.clockPlan(args.filter { $0.key == "game_server" }, at: .now).server
-        return try await reader.greenmarketWeeks(for: [crop], server: server ?? gameServer(role))
+        return try await reader.greenmarketWeeks(for: [crop], server: server ?? gameServer(role),
+                                                  language: CatalogueLanguage.read(args["language"]))
     }
 
     private static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {

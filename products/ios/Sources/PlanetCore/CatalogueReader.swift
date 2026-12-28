@@ -128,8 +128,8 @@ public actor CatalogueReader {
             private let groups: [CropGroup]?
             private struct CropGroup: Decodable, Sendable { let crops: [[String: String]] }
 
-            var cropNames: [String] {
-                (groups ?? []).flatMap(\.crops).flatMap { $0.values }
+            var crops: [[String: String]] {
+                (groups ?? []).flatMap(\.crops)
             }
 
             public var featuredCrops: [String] {
@@ -370,6 +370,7 @@ public actor CatalogueReader {
     }
 
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem], language: String = "eng") async throws -> T {
+        guard Self.languageCodes.contains(language) else { throw Failure.invalidQuery }
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
         url.queryItems = params + [URLQueryItem(name: "langs", value: language == "eng" ? "eng" : language + ",eng")]

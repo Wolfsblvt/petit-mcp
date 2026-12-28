@@ -1222,7 +1222,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CollectionTools.compareBook.name {
-                let guide = samplePrices ? DishGuide.sample : try await recipes.dishGuide()
+                let language = try CatalogueLanguage.read(request.arguments?["language"])
+                let guide = samplePrices ? DishGuide.sample : try await recipes.dishGuide(language: language)
                 let report = try CollectionTools.compareRecipeBook(request.arguments ?? [:], guide: guide, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
@@ -1252,16 +1253,17 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CropBagTools.normalPrices.name {
                 let arguments = request.arguments ?? [:]
-                guard Set(arguments.keys).isSubset(of: ["harvest", "keep"]) else {
+                guard Set(arguments.keys).isSubset(of: ["harvest", "keep", "language"]) else {
                     throw MCPError.invalidParams("Give harvest stacks, or keep totals for the recorded bag.")
                 }
+                let language = try CatalogueLanguage.read(arguments["language"])
                 let report: String
                 if let harvest = arguments["harvest"] {
                     guard arguments["keep"] == nil else { throw MCPError.invalidParams("Keep totals apply to the recorded bag, not a typed harvest.") }
-                    report = await recipes.normalPrices(harvest: try CropBagTools.harvestStacks(harvest))
+                    report = await recipes.normalPrices(harvest: try CropBagTools.harvestStacks(harvest), language: language)
                 } else {
                     let keep = try CropBagTools.quantitiesToKeep(arguments["keep"])
-                    report = await recipes.normalPrices(bag: try await goals.read(scope), keeping: keep)
+                    report = await recipes.normalPrices(bag: try await goals.read(scope), keeping: keep, language: language)
                 }
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }

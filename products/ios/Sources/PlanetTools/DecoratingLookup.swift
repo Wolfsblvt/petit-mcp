@@ -10,7 +10,7 @@ enum DecoratingLookup {
     }
 
     static let tool = Tool(name: "plan_decorating", title: "What would suit my room or garden?",
-        description: "Suggest sets and pieces for a room or garden. Pass the player's own words in feel, adding English mood words for another language. Give colors, materials, kinds such as bed or lighting, max_size such as 2x2 and a budget with its currency only when specified. Open a set with set_name or choose pieces by English name or ID. Pass have for pieces already owned. Set home_rating when asked. Mood and placement are Sprout’s suggestions. Prices come from the public shop table. Nothing is saved.",
+        description: "Suggest sets and pieces for a room or garden. Pass the player's own words in feel, adding English mood words for another language. Give colors, materials, kinds such as bed or lighting, max_size such as 2x2 and a budget with its currency only when specified. Open a set with set_name or choose pieces by game name with language or ID. Pass have for pieces already owned. Set home_rating when asked. Mood and placement are Sprout’s suggestions. Prices come from the public shop table. Nothing is saved.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "feel": ["type": "string", "minLength": 1, "maxLength": 2000],
             "place": ["type": "string", "enum": ["room", "garden"]],
@@ -19,12 +19,12 @@ enum DecoratingLookup {
             "budget": ["type": "object", "additionalProperties": false, "required": ["amount", "currency"],
                        "properties": ["amount": ["type": "integer", "minimum": 1, "maximum": 1000000000],
                                       "currency": ["type": "string", "enum": ["Dough", "Footprint", "Bazaar Jelly"]]]],
-            "set_name": ["type": "string", "minLength": 1, "maxLength": 300],
+            "language": CatalogueLanguage.schema, "set_name": ["type": "string", "minLength": 1, "maxLength": 300],
             "pieces": list(60), "have": list(60), "home_rating": ["type": "boolean"]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
-        guard args.keys.allSatisfy(["feel", "place", "colors", "materials", "kinds", "max_size", "budget",
+        guard args.keys.allSatisfy(["language", "feel", "place", "colors", "materials", "kinds", "max_size", "budget",
                                    "set_name", "pieces", "have", "home_rating"].contains) else {
             throw MCPError.invalidParams("Use the decorating fields listed by plan_decorating.")
         }
@@ -44,6 +44,7 @@ enum DecoratingLookup {
             return try array.map { try text($0, field: key) }
         }
         var question = DecoratingGuide.Question()
+        question.language = try CatalogueLanguage.read(args["language"])
         if let value = args["feel"] { question.feel = try text(value, field: "feel", limit: 2000) }
         if let value = args["set_name"] { question.setName = try text(value, field: "set_name") }
         if let value = args["place"] {

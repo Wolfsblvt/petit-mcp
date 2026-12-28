@@ -32,12 +32,18 @@ extension PlayGoals {
     /// Recorded ingredients and gifts keyed by catalogue ID, independent of the market crop bag.
     public var recordedIngredients: [BagCrop] { ingredientBag.filter { !$0.isPersonalItem } }
 
-    public var backpackReport: String {
-        var lines = [bagReport]
+    public var backpackReport: String { backpackReport(names: [:]) }
+
+    func backpackReport(names: [String: String]) -> String {
+        let crops = cropBag.map { crop in
+            stackReport(crop, displayName: crop.catalogueItemID.flatMap { names[$0] })
+        }
+        var lines = [crops.isEmpty ? "No crop counts recorded for this planet." :
+                     (["Player-reported crop bag"] + crops).joined(separator: "\n")]
         let ingredients = recordedIngredients
         if !ingredients.isEmpty {
             lines.append("Recorded ingredients and gifts · catalogue IDs")
-            lines += ingredients.map { stackReport($0, ingredientID: $0.itemID) }
+            lines += ingredients.map { stackReport($0, ingredientID: $0.itemID, displayName: names[$0.itemID]) }
         }
         let named = namedStacks
         if !named.isEmpty {
@@ -88,7 +94,7 @@ extension PlayGoals {
         stackReport(crop)
     }
 
-    private func stackReport(_ stack: BagCrop, ingredientID: String? = nil) -> String {
+    private func stackReport(_ stack: BagCrop, ingredientID: String? = nil, displayName: String? = nil) -> String {
         let reference = stack.catalogueItemID.map { " · catalogue \($0)" } ?? ""
         let item = ingredientID ?? stack.catalogueItemID
         let check: String
@@ -98,7 +104,7 @@ extension PlayGoals {
             check = needsRecount(stack, ingredientID: item)
                 ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
         }
-        return "\(stack.label) [\(stack.itemID)] · \(stack.quantity) counted · \(stack.observedAt.ISO8601Format()) · \(stack.sourceLabel)\(reference)\(check)"
+        return "\(displayName ?? stack.label) [\(stack.itemID)] · \(stack.quantity) counted · \(stack.observedAt.ISO8601Format()) · \(stack.sourceLabel)\(reference)\(check)"
     }
 
     public var openPackingGoals: [PlayGoal] {

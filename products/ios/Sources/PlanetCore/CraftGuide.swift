@@ -35,7 +35,7 @@ public enum CraftGuide {
         static func match(_ question: Question, card: CatalogueValue, piece: FurniturePiece?, name: String) -> Int {
             guard let item = question.item else { return 1 }
             let key = RecipeGuide.catalogueNameKey(item)
-            let names = [name, piece?.name, card["name"]?.localized(question.language), card["name"]?.label,
+            let names = [name, piece?.name, piece?.english, card["name"]?.localized(question.language), card["name"]?.label,
                          card["slug"]?.string, card["id"]?.string, card["output"]?["id"]?.string]
                 .compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
             if names.contains(key) { return 3 }
@@ -81,7 +81,7 @@ public enum CraftGuide {
         for reading in question.said {
             let key = RecipeGuide.catalogueNameKey(reading.name)
             var matches = keys.filter { aliases[$0]?.contains(key) == true }
-            if matches.isEmpty && question.language == "eng" {
+            if matches.isEmpty {
                 let forms = GiftFinder.singularForms(key)
                 matches = keys.filter { aliases[$0]?.isDisjoint(with: forms) == false }
             }
@@ -218,7 +218,7 @@ public enum CraftGuide {
                       materials[key]?["name"] == nil else { continue }
                 materials[key] = item
             }
-            let piece = index[id].flatMap { FurniturePiece($0, prices: [:]) }
+            let piece = index[id].flatMap { FurniturePiece($0, prices: [:], language: language) }
             let place = piece?.place ?? "either"
             if let wanted = question.place, place != wanted && place != "either" { continue }
             let name = index[id]?["name"]?.localized(language) ?? card["name"]?.localized(language) ?? id
@@ -230,6 +230,10 @@ public enum CraftGuide {
         if !question.said.isEmpty {
             let reported = question.said.map { "\($0.name) · " + ($0.quantity.map(String.init) ?? "some") }
             lines.append("For this check · " + reported.joined(separator: ", "))
+        }
+        let exact = designs.filter { $0.match == 3 }
+        if Set(exact.map(\.id)).count > 1 {
+            return "Which piece do you mean? " + exact.map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
         }
         let bag = stock(materials, question: question, plan: plan, notes: &lines)
         let best = designs.map(\.match).max()

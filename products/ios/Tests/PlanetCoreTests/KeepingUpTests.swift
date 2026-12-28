@@ -24,7 +24,16 @@ private final class KeepingUpCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"item.4","kind":"item","name":"Pear"},
              {"id":"item.5","kind":"item","name":"Pear"}]
             """#
-        case "/v1/search-index?langs=eng", "/v1/search-index?lang=deu&langs=deu,eng":
+        case "/v1/search-index?lang=deu&langs=deu,eng":
+            body = #"""
+            [{"id":"item.2","kind":"item","name":"Erdbeeren"},
+             {"id":"item.3","kind":"item","name":"Ei"},
+             {"id":"item.4","kind":"item","name":"Birne"},
+             {"id":"item.5","kind":"item","name":"Birne"},
+             {"id":"item.6","kind":"item","name":"Egg"},
+             {"id":"recipe.1","kind":"recipe","name":"Frühstück","slug":"breakfast"}]
+            """#
+        case "/v1/search-index?langs=eng":
             body = #"[{"id":"recipe.1","kind":"recipe","name":"Breakfast","slug":"breakfast"},{"id":"recipe.3","kind":"recipe","name":"Country Breakfast","slug":"country-breakfast"}]"#
         case "/v1/crop?langs=eng", "/v1/crop?langs=deu,eng":
             body = #"""
@@ -39,7 +48,7 @@ private final class KeepingUpCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"critter.2","name":{"eng":"Silver Minnow"},"extra":[{"label":{"eng":"Exhibit"},"value":{"eng":"Aquarium · Lake"}}]},
              {"id":"critter.3","name":{"eng":"Red Minnow"},"extra":[{"label":{"eng":"Exhibit"},"value":{"eng":"Aquarium · Sea"}}]}]
             """#
-        case "/v1/datasets/cooking?langs=eng":
+        case "/v1/datasets/cooking?langs=eng", "/v1/datasets/cooking?langs=deu,eng":
             body = #"{"sections":[{"id":"dishes","rows":[{"chef":2,"dish":[{"ref":"recipe.1","name":{"eng":"Breakfast"}},{"ref":"recipe.3","name":{"eng":"Country Breakfast"}}]}]}]}"#
         case "/v1/recipe?langs=eng", "/v1/recipe?langs=deu,eng":
             body = #"""
@@ -48,7 +57,7 @@ private final class KeepingUpCatalogue: URLProtocol, @unchecked Sendable {
                        {"label":{"eng":"Cooked in"},"value":{"eng":"Pan","deu":"Pfanne"}}]},
              {"id":"recipe.2","slug":"eggplant","name":{"eng":"Eggplant"},"extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Vegetable"}}]}]
             """#
-        case "/v1/recipe/breakfast?langs=eng":
+        case "/v1/recipe/breakfast?langs=eng", "/v1/recipe/breakfast?langs=deu,eng":
             body = #"{"id":"recipe.1","slug":"breakfast","name":{"eng":"Breakfast"},"dish":{"slots":[]}}"#
         default:
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -67,6 +76,47 @@ final class KeepingUpTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [KeepingUpCatalogue.self]
         return URLSession(configuration: config)
+    }
+
+    func testGameNamesAndEnglishAliasesShareOneStackAndKeepCollisionsOpen() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let transport = transport()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+            recipes: RecipeGuide(session: transport), gradeReader: CatalogueReader(session: transport))
+        let tools = try await session.catalogue()
+        let result = try await tools.perform("record_named_bag_counts", argumentsJSON: #"""
+        {"language":"deu","readings":[{"name":"Erdbeeren","quantity":4},{"name":"Strawberry","quantity":4},
+          {"name":"Birne","quantity":3},{"name":"Egg","quantity":1}]}
+        """#)
+        XCTAssertTrue(result.contains("Erdbeeren × 4") && result.contains("item.4") && result.contains("item.6"), result)
+        let plan = try await journal.read(scope)
+        XCTAssertEqual(plan.recordedIngredients.map(\.itemID), ["item.2"])
+        let search = try await tools.perform("search_catalogue", argumentsJSON: #"{"language":"deu","query":"Strawberry"}"#)
+        XCTAssertTrue(search.contains("Erdbeeren · item · catalogue ID item.2"), search)
+        let names = try await tools.perform("match_catalogue_names", argumentsJSON: #"{"language":"deu","names":["Egg","Ei"]}"#)
+        XCTAssertTrue(names.contains("Egg · ambiguous") && names.contains("Ei → Ei"), names)
+        let invalid = try? await tools.perform("match_catalogue_names", argumentsJSON: #"{"language":"private","names":["Ei"]}"#)
+        XCTAssertNil(invalid)
+        await session.close()
+    }
+
+    func testGameIngredientAndEnglishAliasFindTheSameDishLocally() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let transport = transport()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(),
+            recipes: RecipeGuide(session: transport), gradeReader: CatalogueReader(session: transport))
+        let tools = try await session.catalogue()
+        for ingredient in ["Tomate", "Tomato"] {
+            let menu = try await tools.perform("plan_dish_discoveries", argumentsJSON:
+                #"{"language":"deu","ingredient":"\#(ingredient)"}"#)
+            XCTAssertTrue(menu.contains("Frühstück") && menu.contains("Tomate · Ingredient label only"), menu)
+        }
+        let query = try await tools.perform("lookup_cooking_recipe", argumentsJSON: #"{"language":"deu","query":"Breakfast"}"#)
+        XCTAssertTrue(query.contains("Frühstück (slug: breakfast)"), query)
+        let book = try await tools.perform("compare_recipe_book", argumentsJSON: #"{"language":"deu","marks":{"Frühstück":"learned"}}"#)
+        XCTAssertTrue(book.contains("Frühstück [recipe.1]"), book)
+        await session.close()
     }
 
     func testOneBagChangeSurvivesReopeningAndUndoRespectsANewerCount() async throws {

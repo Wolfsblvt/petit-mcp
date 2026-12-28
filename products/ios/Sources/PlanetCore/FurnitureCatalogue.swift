@@ -3,13 +3,14 @@ import Foundation
 /// A shop row with its own currency. A rotating shelf is a possibility, even for a standing price.
 struct FurniturePrice: Sendable {
     let shop, currency: String
+    var displayCurrency: String? = nil
     let amount: Int
     let temporary: Bool
     let restocks: String?
     let level, limit: Int?
 
     func line(quantity: Int = 1, displayCurrency: String? = nil) -> String {
-        let currency = displayCurrency ?? self.currency
+        let currency = displayCurrency ?? self.displayCurrency ?? self.currency
         var line = "\(shop) · \(amount) \(currency) each"
         if temporary { line += " · temporary offer, check in game" }
         let total = amount.multipliedReportingOverflow(by: quantity)
@@ -20,9 +21,9 @@ struct FurniturePrice: Sendable {
         return line
     }
 
-    static func read(_ table: CatalogueValue) -> [String: [FurniturePrice]] {
+    static func read(_ table: CatalogueValue, language: String = "eng") -> [String: [FurniturePrice]] {
         var prices: [String: [FurniturePrice]] = [:]
-        for listing in ShopListing.read(table) {
+        for listing in ShopListing.read(table, language: language) {
             guard let id = listing.id, RecipeGuide.isFurnitureID(id), listing.price.amount > 0 else { continue }
             prices[id, default: []].append(listing.price)
         }
@@ -74,7 +75,8 @@ extension CatalogueValue {
 
 /// The public facts shared by individual furniture queries and a decorating plan.
 struct FurniturePiece: Sendable {
-    let id, name, description, kind, place: String
+    let id, name, english, description, kind, place: String
+    let displayTheme: String?
     let theme: String?
     let colors, materials, sources: [String]
     let size: DecoratingGuide.Size?
@@ -85,13 +87,15 @@ struct FurniturePiece: Sendable {
         "Home Goods", "Hanging Decor", "Bathroom", "Home Appliances", "Kitchen Appliances", "Hanging Plants"]
     private static let gardenKinds: Set<String> = ["Street Decor", "Playground Decor", "Farm Decor", "Landscape Plants", "Paths & Bridges"]
 
-    init?(_ row: CatalogueValue, prices: [String: [FurniturePrice]]) {
+    init?(_ row: CatalogueValue, prices: [String: [FurniturePrice]], language: String = "eng") {
         guard let id = row["id"]?.string, RecipeGuide.isFurnitureID(id) else { return nil }
         self.id = id
-        name = row["name"]?.label ?? id
+        name = row["name"]?.localized(language) ?? id
+        english = row["name"]?.label ?? name
         description = row["description"]?.label ?? ""
         kind = row["subCategory"]?.string ?? ""
         theme = row.field("setTheme")?.label
+        displayTheme = row.field("setTheme")?.localized(language)
         colors = row.tags("colors")
         materials = row.tags("materials")
         craftable = row["recipe"]?.object != nil
@@ -110,28 +114,28 @@ struct FurniturePiece: Sendable {
         } else {
             size = nil
         }
-        var clues = (row.field("sources")?.array ?? []).compactMap { $0["label"]?.label }
+        var clues = (row.field("sources")?.array ?? []).compactMap { $0["label"]?.localized(language) }
         for fact in row["extra"]?.array ?? [] {
             guard let label = fact["label"]?.label, ["How to get", "Obtained from"].contains(label),
-                  let value = fact["value"]?.label, !clues.contains(value) else { continue }
+                  let value = fact["value"]?.localized(language), !clues.contains(value) else { continue }
             clues.append(value)
         }
         sources = clues
     }
 
     func standingPrice(in currency: String? = nil) -> FurniturePrice? {
-        prices.filter { !$0.temporary && (currency == nil || $0.currency == currency) }.min { $0.amount < $1.amount }
+        prices.filter { !$0.temporary && (currency == nil || $0.currency == currency || $0.displayCurrency == currency) }.min { $0.amount < $1.amount }
     }
 }
 
 extension CatalogueReader {
     /// Only fixed public tables enter these requests. A missing shop table leaves the furniture usable.
-    func furnitureTable() async throws -> (pieces: [FurniturePiece], pricesAvailable: Bool) {
-        let rows = try await read([CatalogueValue].self, path: "furniture", route: "furniture", params: [])
-        let shops = try await furnitureReference("shops")
-        let prices = shops.map(FurniturePrice.read) ?? [:]
+    func furnitureTable(language: String = "eng") async throws -> (pieces: [FurniturePiece], pricesAvailable: Bool) {
+        let rows = try await read([CatalogueValue].self, path: "furniture", route: "furniture", params: [], language: language)
+        let shops = try await furnitureReference("shops", language: language)
+        let prices = shops.map { FurniturePrice.read($0, language: language) } ?? [:]
         var seen = Set<String>()
-        let pieces = rows.compactMap { FurniturePiece($0, prices: prices) }.filter { seen.insert($0.id).inserted }
+        let pieces = rows.compactMap { FurniturePiece($0, prices: prices, language: language) }.filter { seen.insert($0.id).inserted }
         return (pieces, shops != nil)
     }
 

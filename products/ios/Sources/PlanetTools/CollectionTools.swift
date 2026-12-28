@@ -9,12 +9,12 @@ enum CollectionTools {
     static let compareBook = Tool(name: "compare_recipe_book", title: "Match visible recipe marks",
         description: "Match readable recipe labels to unique canonical IDs. Give the screenshot capture time when known. Unknown marks are excluded from saveable observations. This preview does not save.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["marks"], "properties": [
-            "marks": ["type": "object", "additionalProperties": ["type": "string", "enum": ["learned", "locked", "unknown"]]],
+            "language": CatalogueLanguage.schema, "marks": ["type": "object", "additionalProperties": ["type": "string", "enum": ["learned", "locked", "unknown"]]],
             "observed_at": ["type": "string", "format": "date-time"], "uid": roleField, "server": roleField]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func compareRecipeBook(_ arguments: [String: Value], guide: DishGuide, scope: PlayGoalScope) throws -> String {
-        guard let role = scope.role, arguments.keys.allSatisfy(["marks", "observed_at", "uid", "server"].contains),
+        guard let role = scope.role, arguments.keys.allSatisfy(["marks", "observed_at", "uid", "server", "language"].contains),
               case .object(let marks) = arguments["marks"], !marks.isEmpty else {
             throw MCPError.invalidParams("Supply visible recipe labels and marks for the selected planet.")
         }
@@ -40,7 +40,9 @@ enum CollectionTools {
                 throw MCPError.invalidParams("Choose learned, locked or unknown for each label.")
             }
             guard let dish = guide.recipeBookMatches([label]).first, let name = dish.name else {
-                lines.append("\(label): no unique recipe match")
+                let choices = guide.recipeCandidates(label).map { "\($0.name ?? $0.id) [\($0.id)]" }
+                lines.append(choices.isEmpty ? "\(label): no unique recipe match" :
+                             "Which recipe is “\(label)”? " + choices.joined(separator: ", "))
                 continue
             }
             lines.append("\(name) [\(dish.id)] · \(raw) · \(dish.conditions)")
