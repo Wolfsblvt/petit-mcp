@@ -159,6 +159,13 @@ struct PlayPlanView: View {
                 }
             } catch { self.error = "Couldn’t open the saved play plan." }
         }
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope else { return }
+            Task {
+                do { plan = try await journal.read(scope) }
+                catch { self.error = "Couldn’t reload this plan." }
+            }
+        }
         .sheet(item: $editing) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,
                            readings: readings, countsChanged: { plan = $0 },

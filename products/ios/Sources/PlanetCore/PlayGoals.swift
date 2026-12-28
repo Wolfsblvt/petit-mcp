@@ -1014,6 +1014,9 @@ public actor PlayGoalJournal {
         _ = try update(.personal) { $0.notifiedPeriods?.removeValue(forKey: notice.itemID) }
     }
 
+    /// The object is the restored plan's scope. A tapped file can replace a plan that another screen still shows.
+    public static let planRestored = Notification.Name("petit.play-plan-restored")
+
     /// Apply only the replacement the player previewed. Other journals can change independently.
     public func restore(_ preview: PlayPlanRestore) async throws -> PlayGoals {
         if let pages = preview.journalPages {
@@ -1025,6 +1028,7 @@ public actor PlayGoalJournal {
         let current = try read(preview.scope)
         if current == preview.incoming { return current }
         guard current == preview.current else { throw PlayPlanFileError.planChanged }
+        defer { NotificationCenter.default.post(name: Self.planRestored, object: preview.scope) }
         return try update(preview.scope) { plan in
             var restored = preview.incoming
             // A portable merge starts from this plan. A replacement has no local receipts.
