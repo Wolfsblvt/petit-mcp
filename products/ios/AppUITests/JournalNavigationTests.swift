@@ -7691,11 +7691,22 @@ final class JournalNavigationTests: XCTestCase {
     ///
     /// Run this on a narrow iPhone, the Duo and an iPad. Each picture is attached as “Room · name · appearance”.
     /// The journal's pages are the app's sample pages, the goal is invented and the bids are the bundled sample shop.
-    @MainActor func testPhotographBookRoomsByDay() { photographBookRooms("light", .light) }
+    @MainActor func testPhotographBookRoomsByDay() throws { try photographBookRooms("light", .light) }
 
-    @MainActor func testPhotographBookRoomsAtNight() { photographBookRooms("dark", .dark) }
+    @MainActor func testPhotographBookRoomsAtNight() throws { try photographBookRooms("dark", .dark) }
 
-    @MainActor private func photographBookRooms(_ label: String, _ appearance: XCUIDevice.Appearance) {
+    /// 0 is a black screen and 1 a white one.
+    @MainActor private func averageBrightness(_ screenshot: XCUIScreenshot) throws -> Double {
+        let side = 32
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let grays = UnsafeRawBufferPointer(start: try XCTUnwrap(context.data), count: side * side)
+        return grays.reduce(0) { $0 + Double($1) } / Double(grays.count) / 255
+    }
+
+    @MainActor private func photographBookRooms(_ label: String, _ appearance: XCUIDevice.Appearance) throws {
         continueAfterFailure = false
         executionTimeAllowance = 420
         addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
@@ -7757,6 +7768,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(labelled("Plant the pear trees").waitForExistence(timeout: 10), app.debugDescription)
         photograph("Play plan")
+        // Paper by day and the night sky in the dark. A picture under the wrong name would settle nothing.
+        let brightness = try averageBrightness(XCUIScreen.main.screenshot())
+        if appearance == .dark && brightness > 0.5 {
+            throw XCTSkip("The simulator stayed light. Start the workflow with dark_phone to see the rooms at night.")
+        }
+        XCTAssertEqual(brightness > 0.5, appearance == .light, "The play plan is \(brightness) bright on a \(label) phone.")
         goBack(in: app)
 
         let market = app.buttons["Market"].firstMatch

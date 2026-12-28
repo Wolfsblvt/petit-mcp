@@ -23,6 +23,10 @@ on:
         description: Run specific JournalNavigationTests methods on iPhone, separated by commas
         type: string
         default: ''
+      dark_phone:
+        description: Set the iPhone simulator to dark appearance before the journeys start
+        type: boolean
+        default: false
       record_phone_video:
         description: Record the simulator display during a focused iPhone journey
         type: boolean
@@ -100,6 +104,7 @@ jobs:
           PART: ${{ matrix.part }}
           PHONE_TEST: ${{ inputs.phone_test }}
           USE_DUO: ${{ inputs.duo }}
+          DARK_PHONE: ${{ inputs.dark_phone }}
           RECORD_PHONE_VIDEO: ${{ inputs.record_phone_video }}
         run: |
           set -o pipefail
@@ -159,6 +164,11 @@ jobs:
           fi
           echo "JOURNAL_SIMULATOR=$phone" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$phone" -b
+          if [[ "$DARK_PHONE" == "true" ]]; then
+            # Asking for dark appearance from inside a journey left the app light.
+            xcrun simctl ui "$phone" appearance dark
+          fi
+          echo "Simulator appearance: $(xcrun simctl ui "$phone" appearance)"
           selection=()
           if [[ -n "$PHONE_TEST" ]]; then
             IFS=, read -r -a methods <<< "$PHONE_TEST"
@@ -182,7 +192,7 @@ jobs:
             # Skip what the other parts run, so a journey this list misses runs in every part instead of in none.
             while read -r method; do
               others+=("-skip-testing:JournalUITests/JournalNavigationTests/$method")
-            done < <(sed -nE 's/^ *func (test[A-Za-z0-9_]+)\(\).*/\1/p' AppUITests/JournalNavigationTests.swift \
+            done < <(sed -nE 's/^ *(@MainActor )?func (test[A-Za-z0-9_]+)\(\).*/\2/p' AppUITests/JournalNavigationTests.swift \
               | awk -v part="${PART#phone-}" '(NR - 1) % 3 + 1 != part')
             echo "$PART leaves ${#others[@]} journeys to the other parts"
           fi
