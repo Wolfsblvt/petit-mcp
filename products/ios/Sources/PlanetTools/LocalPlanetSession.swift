@@ -202,6 +202,7 @@ public struct LocalPlanetSession: Sendable {
                 "query", "goal_id", "market_id", "available_minutes", "collection_focus", "lowest_favor_first",
                 "since", "source", "offset", "target_dough", "home_only", "skip_buyer_codes", "crop_units",
                 "keep", "reserve_visit", "reserve_goal_ids", "skip_goal_ids", "visit_estimates", "first_goal_id", "harvest",
+                "include_weeks",
             ]
             return readQuestions { schema in
                 guard schema["additionalProperties"] == .bool(false) else { return false }
@@ -211,9 +212,13 @@ public struct LocalPlanetSession: Sendable {
             }
         }
 
+        /// These read the public calendar only when asked to add selling weeks. A plain question stays on this device.
+        private static let localUntilAsked: Set<String> = ["get_home_crop_bids", CropBagTools.sale.name]
+
         private func readQuestions(accepting accept: ([String: Value]) -> Bool) -> [Question] {
             tools.filter { tool in
-                guard tool.annotations.readOnlyHint == true, tool.annotations.openWorldHint == false,
+                guard tool.annotations.readOnlyHint == true,
+                      tool.annotations.openWorldHint == false || Self.localUntilAsked.contains(tool.name),
                       case .object(let schema) = tool.inputSchema, accept(schema) else { return false }
                 if case .array(let required) = schema["required"] { return required.isEmpty }
                 return true
@@ -291,7 +296,7 @@ public struct LocalPlanetSession: Sendable {
                       firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil,
                       goalQuery: String? = nil, goalID: String? = nil, marketID: String? = nil,
                       travel: SaleTravel = .init(), lowestFavorFirst: Bool? = nil,
-                      reportOffset: Int? = nil, prioritizeReward: Bool? = nil) async throws -> Reply {
+                      reportOffset: Int? = nil, prioritizeReward: Bool? = nil, includeWeeks: Bool? = nil) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["query"] = goalQuery.map(Value.string)
         arguments["goal_id"] = goalID.map(Value.string)
@@ -300,6 +305,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["lowest_favor_first"] = lowestFavorFirst.map(Value.bool)
         arguments["prioritize_reward"] = prioritizeReward.map(Value.bool)
+        if includeWeeks == true, harvest != nil || name == CropBagTools.sale.name { arguments["include_weeks"] = .bool(true) }
         arguments["since"] = since.map(Value.string)
         arguments["source"] = source.map(Value.string)
         arguments["offset"] = reportOffset.map(Value.int)

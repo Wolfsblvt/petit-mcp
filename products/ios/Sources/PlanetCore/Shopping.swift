@@ -92,7 +92,8 @@ extension CatalogueReader {
         var rows = ShopListing.read(table)
         guard !rows.isEmpty else { throw Failure.unavailable }
         if let shop {
-            let exact = rows.filter { $0.shelf == RecipeGuide.catalogueNameKey(shop) }
+            // A shelf ID is copied as it stands. “Loomix” is the shop, even when one shelf has the ID “loomix”.
+            let exact = rows.filter { $0.shelf == shop.trimmingCharacters(in: .whitespacesAndNewlines) }
             rows = exact.isEmpty ? rows.filter { ShopListing.matches(shop, $0.price.shop) || ShopListing.matches(shop, $0.shelf) } : exact
         }
         if let item {
