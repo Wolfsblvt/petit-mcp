@@ -68,6 +68,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Save, edit, finish or reopen a goal | `save_goal`, `edit_goal`, `finish_goal` | `change_play_goal` | Same for saved batch sizes |
 | Delete a goal | `delete_goal` | `delete_play_goal`, Play plan screen | Differs: Sprout deletes one goal only when it is given the goal’s ID and exact title, and the two must agree. The reply repeats what the goal held, because the phone has no undo for a deleted goal. Pausing with `change_play_goal` keeps it |
 | Find goals and bookmarks | `list_goals` | `list_play_goals` | Same |
+| Remember why a goal mattered | `save_goal` with `journal_page`, `edit_goal` with `add_journal_page`, `list_goals` | Goal editor, `search_journal_pages` with `goal_id` | Both follow the original and later pages. The phone transfers links from the selected planet in v31 |
 | Which goals use this ingredient | `find_goals_by_ingredient` | `list_play_goals` with ingredient words or an exact item ID | Same ability |
 | Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Differs: with `prioritize_reward`, a Dishes reward points to `plan_dish_discoveries` instead of naming a dish. The First move screen has no reward switch; ask Sprout or save the preference |
 | Remember play preferences | `get_play_preferences`, `update_play_preferences` | Same names | Differs: per plan; `prioritize_reward` on planet plans only |

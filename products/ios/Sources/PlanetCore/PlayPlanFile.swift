@@ -31,6 +31,18 @@ public struct PlayPlanRestore: Sendable {
     public let current: PlayGoals
     public let incoming: PlayGoals
     public let exportedAt: Date
+    let journalPages: MemoryBook.RestorePreview?
+    let memories: MemoryBook
+
+    init(scope: PlayGoalScope, current: PlayGoals, incoming: PlayGoals, exportedAt: Date,
+         journalPages: MemoryBook.RestorePreview? = nil, memories: MemoryBook = .device) {
+        self.scope = scope
+        self.current = current
+        self.incoming = incoming
+        self.exportedAt = exportedAt
+        self.journalPages = journalPages
+        self.memories = memories
+    }
 }
 
 extension PlayGoalJournal {

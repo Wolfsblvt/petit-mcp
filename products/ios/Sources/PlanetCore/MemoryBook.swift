@@ -17,6 +17,9 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var agentName: String?
     public fileprivate(set) var pictures: [String]
     public fileprivate(set) var correction: String?
+    // Older native pages carry the correction but may have no date for it.
+    fileprivate var correctedAt: String?
+    fileprivate var portableEvent: String?
     public fileprivate(set) var allowsRecall: Bool
     public fileprivate(set) var place: String?
     fileprivate var formerPlaceNames: [String]?
@@ -322,7 +325,8 @@ public actor MemoryBook {
         let page = MemoryPage(id: id, recordedAt: existing?.recordedAt ?? Date(), happenedAt: happenedAt,
                               title: title, playerText: words, agentNote: note, agentName: note.isEmpty ? nil : agentName,
                               pictures: identifiers,
-                              correction: existing?.correction, allowsRecall: allowsRecall, place: currentPlace ?? existing?.place,
+                              correction: existing?.correction, correctedAt: existing?.correctedAt,
+                              portableEvent: existing?.portableEvent, allowsRecall: allowsRecall, place: currentPlace ?? existing?.place,
                               formerPlaceNames: existing?.formerPlaceNames, referencePicture: existing?.referencePicture,
                               travelingRecipe: travelingRecipe ?? existing?.travelingRecipe,
                               travelingInvitation: travelingInvitation ?? existing?.travelingInvitation,
@@ -450,7 +454,10 @@ public actor MemoryBook {
             guard page.playerText.isEmpty else { throw Problem.changed }
             current[index].playerText = words
         }
-        if let happenedAt { current[index].happenedAt = happenedAt }
+        if let happenedAt, happenedAt != page.happenedAt {
+            current[index].happenedAt = happenedAt
+            current[index].portableEvent = nil
+        }
         if let place {
             let name = place.trimmingCharacters(in: .whitespacesAndNewlines)
             let listed = Self.placePage(named: name, in: current)
@@ -471,7 +478,11 @@ public actor MemoryBook {
             current[index].referencePicture = page.pictures[picture]
         }
         if current[index].referencePictureIndex == nil { current[index].referencePicture = nil }
-        current[index].correction = trimmed.isEmpty ? nil : trimmed
+        let correction = trimmed.isEmpty ? nil : trimmed
+        if correction != page.correction {
+            current[index].correction = correction
+            current[index].correctedAt = correction == nil ? nil : PortableJournalPage.timestamp(.now)
+        }
         current[index].allowsRecall = allowsRecall
         let updated = current[index]
         if updated.date != page.date { current.sort { $0.date > $1.date } }
@@ -808,6 +819,8 @@ extension MemoryBook {
         public let additions: [MemoryPage]
         public let duplicates: Int
         public let conflicts: [MemoryPage]
+        /// Pages the player moved to another book here. Their goals still open them there.
+        public internal(set) var moved: [MemoryPage] = []
         public var pictureCount: Int { originals.count }
         fileprivate let scope: PlayGoalScope
         fileprivate let reviewed: [MemoryPage]
@@ -915,6 +928,11 @@ extension MemoryBook {
             guard Self.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
             try Self.validateImage(bytes)
         }
+        return try previewPages(restoredPages, pictures: archive.pictures, in: scope)
+    }
+
+    private func previewPages(_ restoredPages: [MemoryPage], pictures: [String: Data],
+                      in scope: PlayGoalScope) throws -> RestorePreview {
         let reviewed = try pages(in: scope)
         let current = Dictionary(uniqueKeysWithValues: reviewed.map { ($0.id, $0) })
         let additions = restoredPages.filter { current[$0.id] == nil }
@@ -922,7 +940,7 @@ extension MemoryBook {
         let required = Set(additions.flatMap(\.pictures))
         return RestorePreview(additions: additions, duplicates: restoredPages.count - additions.count - conflicts.count,
                               conflicts: conflicts, scope: scope, reviewed: reviewed,
-                              originals: archive.pictures.filter { required.contains($0.key) })
+                              originals: pictures.filter { required.contains($0.key) })
     }
 
     /// A second import is a no-op. A changed local copy always wins over an older archive.
@@ -931,5 +949,143 @@ extension MemoryBook {
         guard !preview.additions.isEmpty else { return }
         let merged = (preview.reviewed + preview.additions).sorted { $0.date > $1.date }
         try open().write(merged, in: scope, adding: preview.originals)
+    }
+}
+
+/// The desktop archive keeps the original text, its correction and ordered picture bytes.
+/// A goal references these records by scope and ID, never by title.
+struct PortableJournalPage: Decodable, Sendable {
+    struct Picture: Decodable, Sendable {
+        let image: Data
+        let image_sha256: String
+    }
+
+    let id: UUID
+    let scope: String
+    let title: String
+    let player_text: String
+    let agent_note: String
+    let recorded_at: String
+    let happened_at: String?
+    let correction: String?
+    let corrected_at: String?
+    let place: String?
+    let recall: Bool
+    let image: Data?
+    let image_sha256: String?
+    let extra_pictures: [Picture]?
+    let request_hash: String
+
+    // Python hashes json.dumps([title, player_text, agent_note, event, digest, ...]).
+    // Its default ASCII encoding uses UTF-16 escapes, including surrogate pairs.
+    static func fingerprint(title: String, words: String, note: String, event: String?,
+                            place: String?, digests: [String]) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        func quoted(_ value: String?) throws -> String {
+            guard let value else { return "null" }
+            let json = String(decoding: try encoder.encode(value), as: UTF8.self)
+            return json.utf16.map { unit in
+                unit < 127 ? String(UnicodeScalar(UInt8(unit))) : String(format: "\\u%04x", unit)
+            }.joined()
+        }
+        var fields = try [quoted(title), quoted(words), quoted(note), quoted(event), quoted(digests.first)]
+        if let place { fields.append(try quoted(place)) }
+        if digests.count > 1 {
+            let extra = try digests.dropFirst().map { try quoted($0) }
+            fields.append("[" + extra.joined(separator: ", ") + "]")
+        }
+        let bytes = Data(("[" + fields.joined(separator: ", ") + "]").utf8)
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func timestamp(_ date: Date) -> String {
+        let whole = Date(timeIntervalSinceReferenceDate: floor(date.timeIntervalSinceReferenceDate))
+        let micros = min(999_999, Int((date.timeIntervalSince(whole) * 1_000_000).rounded()))
+        let suffix = micros == 0 ? "" : String(format: ".%06d", micros)
+        return String(whole.ISO8601Format().dropLast()) + suffix + "+00:00"
+    }
+}
+
+extension MemoryBook {
+    /// Only the open book's recallable pages can travel with its plan. A moved,
+    /// forgotten or private page must never be replaced by a same-ID page elsewhere.
+    func portablePages(_ ids: Set<UUID>, in scope: PlayGoalScope) throws -> [UUID: Data] {
+        guard let role = scope.role, !ids.isEmpty else { return [:] }
+        var result: [UUID: Data] = [:]
+        for page in try pages(in: scope) where ids.contains(page.id) && page.allowsRecall {
+            let bytes = try page.pictures.map { try original($0, in: scope) }
+            guard bytes.count <= 32, bytes.count < 2 || bytes.reduce(0, { $0 + $1.count }) <= 20 * 1024 * 1024,
+                  bytes.allSatisfy(Self.portablePicture),
+                  page.place.map({ $0.unicodeScalars.count <= 120 && $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") == $0 }) != false
+            else { continue }
+            let event = page.portableEvent ?? page.happenedAt.map(PortableJournalPage.timestamp)
+            let recorded = PortableJournalPage.timestamp(page.recordedAt)
+            let hash = try PortableJournalPage.fingerprint(title: page.title, words: page.playerText,
+                note: page.agentNote, event: event, place: page.place, digests: page.pictures)
+            var row: [String: Any] = [
+                "scope": "\(role.server)/\(role.uid)", "id": page.id.uuidString.lowercased(),
+                "recorded_at": recorded, "happened_at": event as Any? ?? NSNull(),
+                "title": page.title, "player_text": page.playerText, "agent_note": page.agentNote,
+                "correction": page.correction as Any? ?? NSNull(), "corrected_at": page.correctedAt as Any? ?? NSNull(),
+                "place": page.place as Any? ?? NSNull(), "recall": true, "request_hash": hash,
+                "image": bytes.first?.base64EncodedString() as Any? ?? NSNull(),
+                "image_sha256": page.pictures.first as Any? ?? NSNull()
+            ]
+            if bytes.count > 1 {
+                row["extra_pictures"] = zip(bytes, page.pictures).dropFirst().map {
+                    ["image": $0.0.base64EncodedString(), "image_sha256": $0.1]
+                }
+            }
+            result[page.id] = try JSONSerialization.data(withJSONObject: row)
+        }
+        return result
+    }
+
+    private static func portablePicture(_ bytes: Data) -> Bool {
+        if bytes.starts(with: [255, 216, 255]) { return bytes.suffix(2) == Data([255, 217]) }
+        return bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+            && bytes.suffix(8) == Data([73, 69, 78, 68, 174, 66, 96, 130])
+    }
+
+    func previewPortablePages(_ rows: [PortableJournalPage], in scope: PlayGoalScope) throws -> RestorePreview {
+        var incoming: [MemoryPage] = []
+        var moved: [MemoryPage] = []
+        var pictures: [String: Data] = [:]
+        let here = Set(try pages(in: scope).map(\.id))
+        for row in rows {
+            let extras = row.extra_pictures ?? []
+            let bytes = [row.image].compactMap { $0 } + extras.map(\.image)
+            let keys = [row.image_sha256].compactMap { $0 } + extras.map(\.image_sha256)
+            let event = row.happened_at.flatMap(PlanetReading.instant)
+            let hash = try PortableJournalPage.fingerprint(title: row.title, words: row.player_text,
+                note: row.agent_note, event: row.happened_at, place: row.place, digests: keys)
+            guard row.recall, let recorded = PlanetReading.instant(row.recorded_at),
+                  row.happened_at == nil || event != nil,
+                  row.correction != nil || row.corrected_at == nil,
+                  row.corrected_at.map({ PlanetReading.instant($0) != nil }) != false,
+                  (row.image == nil) == (row.image_sha256 == nil), extras.isEmpty || row.image != nil,
+                  keys.count <= 32, Set(keys).count == keys.count, hash == row.request_hash else {
+                throw PortablePlayerError.invalidFile
+            }
+            for (key, data) in zip(keys, bytes) {
+                guard Self.portablePicture(data), Self.digest(data) == key else { throw ArchiveProblem.damagedArchive }
+                try Self.validateImage(data)
+                pictures[key] = data
+            }
+            let page = MemoryPage(id: row.id, recordedAt: recorded, happenedAt: event, title: row.title,
+                                  playerText: row.player_text, agentNote: row.agent_note, pictures: keys,
+                                  correction: row.correction, correctedAt: row.corrected_at,
+                                  portableEvent: row.happened_at, allowsRecall: true, place: row.place)
+            // A page moved away and back is here again, although its old forwarding note remains.
+            if !here.contains(row.id), try open().moveDestination(row.id, from: scope) != nil {
+                moved.append(page)
+            } else {
+                incoming.append(page)
+            }
+        }
+        var preview = try previewPages(incoming, pictures: pictures, in: scope)
+        preview.moved = moved
+        return preview
     }
 }

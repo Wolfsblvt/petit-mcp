@@ -936,7 +936,13 @@ public actor PlayGoalJournal {
     }
 
     /// Apply only the replacement the player previewed. Other journals can change independently.
-    public func restore(_ preview: PlayPlanRestore) throws -> PlayGoals {
+    public func restore(_ preview: PlayPlanRestore) async throws -> PlayGoals {
+        if let pages = preview.journalPages {
+            guard try read(preview.scope) == preview.current else { throw PlayPlanFileError.planChanged }
+            // Write the reviewed pages first. If the plan changes during that write, a fresh
+            // preview can reuse the saved pages without replacing the intervening edit.
+            try await preview.memories.restore(pages, in: preview.scope)
+        }
         let current = try read(preview.scope)
         if current == preview.incoming { return current }
         guard current == preview.current else { throw PlayPlanFileError.planChanged }

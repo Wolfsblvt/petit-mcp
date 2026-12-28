@@ -33,7 +33,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
                           bag_counts_at, bag_observation, compare_stock, observation_time, plan_from_records)
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
-from .goal_edits import GoalEdits
+from .goal_edits import GoalEdits, GoalPage
 from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
@@ -1773,15 +1773,18 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
               bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
-              setup: gathering.SavedSetup | None = None, look: decorating.DecoratingLook | None = None) -> dict[str, Any]:
+              setup: gathering.SavedSetup | None = None, look: decorating.DecoratingLook | None = None,
+              journal_page: GoalPage | None = None) -> dict[str, Any]:
     """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts), setup or look to keep them.
     A local legend, such as a creature that keeps getting away, is a goal too. Add each attempt with edit_goal story_entry.
     Use setup for a saved screenshot checklist or the setup_draft returned by plan_vignette for one planet.
     Use look for the look_draft returned by plan_decorating, so the player can come back to a room or garden they chose.
+    To save a goal from a journal page, pass journal_page with scope and entry_id from search_journal_pages.
+    The link keeps the page's reason available without copying its words. Omit it to preserve the original.
     A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup, look)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup, look, journal_page)
 
 
 @mcp.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
@@ -1802,10 +1805,12 @@ async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> 
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
     """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
     Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
+    For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
+    Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(), query, goal_id)}
+    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(recall=True), query, goal_id)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1817,7 +1822,8 @@ async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts, setup or look. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
+    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts, setup or look. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen.
+    Use add_journal_page to add a later page to the story, journal_page to set the original, or remove_journal_page to unlink one. Pass only scope and entry_id from search_journal_pages. Unlinking keeps the page."""
     return journal().edit_goal(id, changes)
 
 

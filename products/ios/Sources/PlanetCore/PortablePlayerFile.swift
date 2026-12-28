@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–30)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–31)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -29,18 +29,18 @@ public enum PortablePlayerError: LocalizedError {
 
 extension PlayGoalJournal {
     public func previewPortablePlayer(from url: URL, in scope: PlayGoalScope,
-                                      catalogue: RecipeGuide? = nil) async throws -> PortablePlayerPreview {
+                                      catalogue: RecipeGuide? = nil, memories: MemoryBook = .device) async throws -> PortablePlayerPreview {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return try await previewPortablePlayer(Data(contentsOf: url), in: scope, catalogue: catalogue)
+        return try await previewPortablePlayer(Data(contentsOf: url), in: scope, catalogue: catalogue, memories: memories)
     }
 
     /// Merge representable records into a copy. Nothing reaches the journal until restore is confirmed.
     public func previewPortablePlayer(_ data: Data, in scope: PlayGoalScope,
-                                      catalogue: RecipeGuide? = nil) async throws -> PortablePlayerPreview {
+                                      catalogue: RecipeGuide? = nil, memories: MemoryBook = .device) async throws -> PortablePlayerPreview {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
         let current = try read(scope)
-        let packet = try PortablePlayerPacket(data, existingGoals: current.goals)
+        let packet = try PortablePlayerPacket(data, existingGoals: current.goals, scope: "\(role.server)/\(role.uid)")
         var merged = current
         var book = current.recipeBookEntries
         var donations = current.museumDonations
@@ -55,7 +55,20 @@ extension PlayGoalJournal {
         var goals = current.goals
         var added: [String] = []
         var skipped = packet.unmapped
+        let pagePreview = packet.pages.isEmpty ? nil : try await memories.previewPortablePages(packet.pages, in: scope)
+        let conflicts = Set(pagePreview?.conflicts.map(\.id) ?? [])
+        for page in pagePreview?.additions ?? [] {
+            added.append("Journal page · \(page.title) · \(page.pictures.count) originals")
+        }
+        for page in pagePreview?.moved ?? [] {
+            skipped.append("Journal page · \(page.title): you moved it to another book here. That copy stays as it is.")
+        }
         for goal in packet.goals {
+            if goals.contains(goal) { continue }
+            if !conflicts.isDisjoint(with: goal.linkedPageIDs) {
+                skipped.append("Goal · \(goal.title): a linked page already has a different or private copy here.")
+                continue
+            }
             if let old = goals.first(where: { $0.portableID == goal.portableID || $0.id == goal.id }) {
                 if old != goal {
                     skipped.append("Goal · \(goal.title): a different version is already saved. The imported goal stays in the source file.")
@@ -342,18 +355,19 @@ extension PlayGoalJournal {
         merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits,
                                   donations: donations, gifts: gifts, cooking: cooking, chats: chats, snowfall: snowfall,
                                   cropFields: cropFields, goals: goals)
-        let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt)
+        let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt,
+                                   journalPages: pagePreview, memories: memories)
         return PortablePlayerPreview(plan: plan, added: added, skipped: skipped)
     }
 
     /// The versioned shapes are accepted by the Python restore command. This partial export
     /// leaves the original native plan, pictures and readings in their existing stores.
     public func exportPortablePlayer(in scope: PlayGoalScope, at date: Date = .now,
-                                    dishGuide: DishGuide? = nil) throws -> PortablePlayerExport {
+                                    dishGuide: DishGuide? = nil, memories: MemoryBook = .device) async throws -> PortablePlayerExport {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
         let plan = try read(scope)
         var included: [String] = []
-        var omitted = ["Goals without a portable look or finish date, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
+        var omitted = ["Goals without a portable look, finish date or linked page, preferences, price watches, task boards, market and planet readings and other journal pages remain in their native stores. Use their existing backups to keep them.",
                        "Journal take-back decisions stay in their original backups.",
                        "Some desktop readings use microsecond precision."]
         var book: [[String: Any]] = []
@@ -511,8 +525,15 @@ extension PlayGoalJournal {
             row["report_id"] = entry.id.uuidString.lowercased()
             return row
         }
+        let pages = try await memories.portablePages(Set(plan.goals.flatMap(\.linkedPageIDs)), in: scope)
+        var includedPages = Set<UUID>()
         let goalRows = try plan.goals.compactMap { goal -> [String: Any]? in
-            guard goal.decoratingLook != nil || (goal.portableID != nil && goal.finishDate != nil) else { return nil }
+            let linked = goal.linkedPageIDs.filter { pages[$0] != nil }
+            if linked.count < goal.linkedPageIDs.count {
+                omitted.append("Goal · \(goal.title): only available pages in this book can travel with it.")
+            }
+            guard !linked.isEmpty || goal.decoratingLook != nil || (goal.portableID != nil && goal.finishDate != nil)
+            else { return nil }
             guard goal.validPortableDetails, PortablePlayerPacket.name(goal.title) else {
                 omitted.append("Goal · \(goal.title): keep this goal in the native plan.")
                 return nil
@@ -534,6 +555,15 @@ extension PlayGoalJournal {
                 row["look"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(look))
             }
             row["finished_at"] = goal.portableFinishedAt ?? goal.finishDate.map(PlanetReading.exportTimestamp)
+            func reference(_ id: UUID) -> [String: String] {
+                ["scope": "\(role.server)/\(role.uid)", "entry_id": id.uuidString.lowercased()]
+            }
+            if let original = goal.journalPageID, pages[original] != nil {
+                row["journal_page"] = reference(original)
+            }
+            let supporting = goal.supportingJournalPageIDs.filter { pages[$0] != nil }
+            if !supporting.isEmpty { row["supporting_journal_pages"] = supporting.map(reference) }
+            includedPages.formUnion(linked)
             included.append("Goal · \(goal.title) [\(id)]")
             return row
         }
@@ -572,6 +602,14 @@ extension PlayGoalJournal {
             packet["format"] = "petit-player-v29"
             packet["goals"] = goalRows
             packet["told_planets"] = [Any]()
+        }
+        if !includedPages.isEmpty {
+            packet["format"] = "petit-player-v31"
+            packet["journal_pages"] = try includedPages.sorted { $0.uuidString < $1.uuidString }.map { id in
+                guard let data = pages[id] else { throw PortablePlayerError.invalidFile }
+                return try JSONSerialization.jsonObject(with: data)
+            }
+            included.append("\(includedPages.count) linked journal pages with their original pictures")
         }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
@@ -690,6 +728,10 @@ struct PortableDecoratingLook: Codable, Equatable, Sendable {
 }
 
 extension PlayGoal {
+    var linkedPageIDs: [UUID] {
+        [journalPageID].compactMap { $0 } + supportingJournalPageIDs
+    }
+
     var validPortableDetails: Bool {
         portableID.map(PortablePlayerPacket.goalID) != false && decoratingLook?.valid != false
             && portableFinishedAt.map { completed && PlanetReading.instant($0) != nil } != false
@@ -706,18 +748,26 @@ private struct PortableGoalFields: Decodable {
     let bookmarked_at: String?
     let look: PortableDecoratingLook?
     let finished_at: String?
+    let journal_page: PortablePageLink?
+    let supporting_journal_pages: [PortablePageLink]?
+}
+
+private struct PortablePageLink: Decodable, Hashable {
+    let scope: String
+    let entry_id: UUID
 }
 
 private struct PortablePlayerPacket {
     let object: [String: Any]
     let exportedAt: Date
     let goals: [PlayGoal]
+    let pages: [PortableJournalPage]
     let unmapped: [String]
 
-    init(_ data: Data, existingGoals: [PlayGoal]) throws {
+    init(_ data: Data, existingGoals: [PlayGoal], scope: String) throws {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...30).first(where: { format == "petit-player-v\($0)" }),
+              let version = (1...31).first(where: { format == "petit-player-v\($0)" }),
               version >= 25 || object["neighbor_reports"] == nil,
               version >= 27 || object["crop_field_reports"] == nil,
               version >= 28 || object["told_planets"] == nil,
@@ -746,9 +796,12 @@ private struct PortablePlayerPacket {
         var unmapped: [String] = []
         var goals: [PlayGoal] = []
         var goalIDs: Set<String> = []
+        var linkedIDs: Set<UUID> = []
         for (index, row) in (object["goals"] as? [Any] ?? []).enumerated() {
             guard let fields = row as? [String: Any] else { throw PortablePlayerError.invalidFile }
-            guard fields["look"] != nil || fields["finished_at"] != nil else {
+            let linked = fields["journal_page"] != nil || fields["supporting_journal_pages"] != nil
+            guard !linked || version >= 31 else { throw PortablePlayerError.invalidFile }
+            guard linked || fields["look"] != nil || fields["finished_at"] != nil else {
                 let title = fields["title"] as? String ?? "row \(index + 1)"
                 unmapped.append("Other goals · \(title): stays in the source file.")
                 continue
@@ -757,14 +810,34 @@ private struct PortablePlayerPacket {
                 throw PortablePlayerError.invalidFile
             }
             let localID = existingGoals.first { $0.portableID == id }?.id ?? UUID(uuidString: id) ?? UUID()
-            let goal = try Self.readGoal(fields, id: id, localID: localID)
+            let goal = try Self.readGoal(fields, id: id, localID: localID, scope: scope)
+            if linked && goal.linkedPageIDs.isEmpty {
+                unmapped.append("Goal · \(goal.title): its pages belong to another book.")
+                continue
+            }
+            linkedIDs.formUnion(goal.linkedPageIDs)
             goals.append(goal)
             let unsupported = Set(fields.keys).subtracting(["id", "title", "priority", "minutes", "done", "paused",
-                                                          "note", "bookmark", "bookmarked_at", "look", "finished_at"])
+                                                          "note", "bookmark", "bookmarked_at", "look", "finished_at",
+                                                          "journal_page", "supporting_journal_pages"])
             if !unsupported.isEmpty {
                 unmapped.append("Goal · \(goal.title): \(unsupported.sorted().joined(separator: ", ")) stay in the source file.")
             }
         }
+        var pages: [PortableJournalPage] = []
+        if !linkedIDs.isEmpty {
+            for row in object["journal_pages"] as? [[String: Any]] ?? [] {
+                guard row["scope"] as? String == scope, let id = row["id"] as? String,
+                      let uuid = UUID(uuidString: id), linkedIDs.contains(uuid) else { continue }
+                let page = try Self.decode(PortableJournalPage.self, row)
+                guard page.recall else { throw PortablePlayerError.invalidFile }
+                pages.append(page)
+            }
+            guard Set(pages.map(\.id)) == linkedIDs, pages.count == linkedIDs.count else {
+                throw PortablePlayerError.invalidFile
+            }
+        }
+        self.pages = pages
         for (key, value) in object.sorted(by: { $0.key < $1.key }) where key != "format" && key != "exported_at" {
             if key == "goals" { continue }
             if mapped.contains(key), arrays.contains(where: { $0.1 == key && $0.0 <= version }) {
@@ -782,14 +855,15 @@ private struct PortablePlayerPacket {
                     }
                 }
                 if !rows.isEmpty {
-                    unmapped.append("Keep the original journal archive. This transfer does not restore pages or apply take-back decisions on this device.")
+                    unmapped.append("Keep the original journal archive. This transfer does not apply take-back decisions on this device.")
                 }
                 continue
             }
             if key == "journal_pages", let rows = value as? [Any] {
-                if !rows.isEmpty {
-                    let pages = rows.count == 1 ? "1 page stays" : "\(rows.count) pages stay"
-                    unmapped.append("Journal archive · \(pages) in the source file with original pictures and metadata.")
+                let remaining = rows.count - pages.count
+                if remaining > 0 {
+                    let label = remaining == 1 ? "1 page stays" : "\(remaining) pages stay"
+                    unmapped.append("Journal archive · \(label) in the source file with original pictures and metadata.")
                 }
                 continue
             }
@@ -816,7 +890,7 @@ private struct PortablePlayerPacket {
         id.range(of: #"^[a-z0-9][a-z0-9-]{0,63}$"#, options: .regularExpression) != nil
     }
 
-    static func readGoal(_ row: [String: Any], id: String, localID: UUID) throws -> PlayGoal {
+    static func readGoal(_ row: [String: Any], id: String, localID: UUID, scope: String) throws -> PlayGoal {
         // SQLite exports done as 0 or 1. Accept JSON booleans from other writers too.
         guard let value = row["done"] as? NSNumber, value == 0 || value == 1 else {
             throw PortablePlayerError.invalidFile
@@ -843,6 +917,15 @@ private struct PortablePlayerPacket {
         goal.portableFinishedAt = fields.finished_at
         goal.decoratingLook = fields.look
         goal.isPutAway = fields.paused == true
+        let supporting = fields.supporting_journal_pages ?? []
+        let links = [fields.journal_page].compactMap { $0 } + supporting
+        guard Set(links).count == links.count, links.allSatisfy({ validJournalScope($0.scope) }),
+              (row["journal_page"] == nil) == (fields.journal_page == nil),
+              (row["supporting_journal_pages"] == nil) == (fields.supporting_journal_pages == nil) else {
+            throw PortablePlayerError.invalidFile
+        }
+        if let page = fields.journal_page, page.scope == scope { goal.journalPageID = page.entry_id }
+        for page in supporting where page.scope == scope { goal.addSupportingJournalPage(page.entry_id) }
         if let text = fields.note {
             guard note(text) else { throw PortablePlayerError.invalidFile }
             goal.setNote(text)

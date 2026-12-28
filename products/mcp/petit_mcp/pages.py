@@ -418,7 +418,7 @@ def restore_taken_back(db: sqlite3.Connection, records: list[dict]) -> None:
         db.execute("INSERT INTO journal_taken_back(scope,id) VALUES (?,?)", key)
 
 
-def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
+def restore_pages(db: sqlite3.Connection, records: list[dict], *, allow_undated_corrections: bool = False) -> None:
     """Check original pictures and page contents before publishing the restored journal."""
     for record in records:
         page = ArchivedPage.model_validate(record)
@@ -442,7 +442,9 @@ def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
                                [item[2] for item in originals[1:]])
         if digest != page.image_sha256 or expected != page.request_hash:
             raise ValueError("The journal page or its picture has changed since capture.")
-        if (page.correction is None) != (page.corrected_at is None):
+        if page.correction is None and page.corrected_at is not None:
+            raise ValueError("Incomplete journal correction.")
+        if page.correction is not None and page.corrected_at is None and not allow_undated_corrections:
             raise ValueError("Incomplete journal correction.")
         db.execute("""
             INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,player_text,

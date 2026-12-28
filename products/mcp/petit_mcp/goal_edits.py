@@ -2,14 +2,42 @@
 
 from datetime import UTC, datetime
 from typing import Annotated, Literal, TypedDict
+from uuid import UUID
 
-from pydantic import ConfigDict, Field, StrictBool, StringConstraints, with_config
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, with_config
 
 from .collection import Name, Note
 from .decorating import DecoratingLook
 from .gathering import SavedSetup
 from .planning import Minutes
 from .recipes import CraftingList
+
+
+class GoalPage(BaseModel):
+    """The exact scope and entry_id returned by search_journal_pages."""
+
+    model_config = ConfigDict(extra="forbid")
+    scope: Annotated[str, Field(pattern=r"^(personal|[a-zA-Z0-9_-]{1,80}/[0-9]{1,24})$")]
+    entry_id: UUID
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return self.scope, str(self.entry_id)
+
+
+def attach_goal_pages(goals: list[dict], rows, *, recall: bool = False) -> None:
+    """Project ordered links from the current page rows. Only a recall request needs the words."""
+    by_id = {goal["id"]: goal for goal in goals}
+    for row in rows:
+        goal = by_id[row["goal_id"]]
+        page = {"scope": row["scope"], "entry_id": row["entry_id"]}
+        if recall:
+            page.update(title=row["title"], recorded_at=row["recorded_at"], happened_at=row["happened_at"],
+                        player_text=row["player_text"], agent_note=row["agent_note"], correction=row["correction"])
+        if row["position"] == 0:
+            goal["journal_page"] = page
+        else:
+            goal.setdefault("supporting_journal_pages", []).append(page)
 
 
 @with_config(ConfigDict(extra="forbid"))
@@ -48,12 +76,17 @@ class GoalEdits(TypedDict, total=False):
     setup: SavedSetup | None
     look: DecoratingLook | None
     story_entry: GoalStoryEntry
+    journal_page: GoalPage | None
+    add_journal_page: GoalPage
+    remove_journal_page: GoalPage
 
 
 def normalize_goal_edits(changes: GoalEdits, *, completed: bool) -> GoalEdits:
     """Finish and reopen clear a pause. A pause alone never undoes a completion."""
     if not changes:
         raise ValueError("Choose at least one goal field to change.")
+    if len(changes.keys() & {"journal_page", "add_journal_page", "remove_journal_page"}) > 1:
+        raise ValueError("Make one journal page change at a time.")
     if changes.get("paused") and changes.get("done", completed):
         raise ValueError("Reopen a completed goal before putting it away.")
     if "done" in changes and "paused" not in changes:

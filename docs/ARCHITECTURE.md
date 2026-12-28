@@ -41,7 +41,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `places.py` | Revisit a place: one named corner's journal pages in order, its first and latest picture, and open goals that mention it |
 | `invitations.py` | Traveling invitation cards in the phone's file format, shared as text or a file. Received words are presented as the sender's |
 | `traveling_recipes.py` | Pass the Bowl recipe cards in the phone's file format, one changed ingredient per version |
-| `goal_edits.py` and `planning.py` | Apply the same goal changes in both journals and schedule open goals within the player's time budget |
+| `goal_edits.py` and `planning.py` | Apply the same goal changes in both journals and schedule open goals within the player's time budget. Goal links use the page scope and ID, with position zero for the original. Both stores join against current recall permission and drop links on deletion |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
 
 MCP clients can read `what_should_i_do_next` from `structuredContent` using its advertised output schema. Each recommendation includes the action, reason and source, alongside evidence specific to that activity. The session budget and settings describe which goal estimates fit and where the player's preferences came from. A client reading the JSON text still receives the existing plan. In the structured result, a null optional reward or harvest field means that comparison was not supplied.

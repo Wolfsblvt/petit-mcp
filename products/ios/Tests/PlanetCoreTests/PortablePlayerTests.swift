@@ -3,6 +3,60 @@ import Foundation
 import XCTest
 
 final class PortablePlayerTests: XCTestCase {
+    func testPythonNativeGoalPagesRoundTrip() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
+            throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let data = try Data(contentsOf: directory.appendingPathComponent("python-v31.json"))
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let book = MemoryBook(directory: directory.appendingPathComponent("pages", isDirectory: true))
+        let journal = PlayGoalJournal(file: directory.appendingPathComponent("goals-v31.json"))
+        let preview = try await journal.previewPortablePlayer(data, in: scope, memories: book)
+        let before = try await book.pages(in: scope)
+        XCTAssertTrue(before.isEmpty)
+        let restored = try await journal.restore(preview.plan)
+        let goal = try XCTUnwrap(restored.goals.first { $0.portableID == "pond" })
+        XCTAssertEqual(goal.journalPageID, UUID(uuidString: "00000000-0000-4000-8000-000000000023"))
+        XCTAssertEqual(goal.supportingJournalPageIDs, [try XCTUnwrap(UUID(uuidString: "00000000-0000-4000-8000-000000000031"))])
+        let pages = try await book.pages(in: scope)
+        XCTAssertEqual(pages.count, 2)
+        let later = try XCTUnwrap(pages.first { $0.id == goal.supportingJournalPageIDs.first })
+        XCTAssertEqual(later.correction, "By the pond")
+        XCTAssertEqual(later.pictures.count, 2)
+        let retry = try await journal.previewPortablePlayer(data, in: scope, memories: book)
+        XCTAssertTrue(retry.added.isEmpty)
+        let export = try await journal.exportPortablePlayer(in: scope, memories: book)
+        try export.data.write(to: directory.appendingPathComponent("native-v31.json"), options: .withoutOverwriting)
+
+        let privatePage = try await book.save(id: UUID(), in: scope, title: "Hidden", playerText: "Private", allowsRecall: false)
+        var changed = goal
+        changed.addSupportingJournalPage(privatePage.id)
+        _ = try await journal.save(changed, in: scope)
+        let filtered = try await journal.exportPortablePlayer(in: scope, memories: book)
+        XCTAssertFalse(String(decoding: filtered.data, as: UTF8.self).contains("Hidden"))
+        XCTAssertFalse(String(decoding: filtered.data, as: UTF8.self).contains(privatePage.id.uuidString.lowercased()))
+
+        // A page the player moved stays in its new book, and a goal that names it still arrives.
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "124", server: "fixture"))
+        try await book.move(later, from: scope, to: other)
+        let fresh = PlayGoalJournal(file: directory.appendingPathComponent("goals-v31-moved.json"))
+        let moved = try await fresh.previewPortablePlayer(data, in: scope, memories: book)
+        XCTAssertTrue(moved.skipped.contains { $0.contains(later.title) && $0.contains("another book") }, "\(moved.skipped)")
+        let replanned = try await fresh.restore(moved.plan)
+        XCTAssertTrue(replanned.goals.contains { $0.portableID == "pond" })
+        let away = try await book.pages(in: scope)
+        XCTAssertFalse(away.contains { $0.id == later.id })
+        let followed = try await book.linkedPage(later.id, from: scope)
+        XCTAssertEqual(followed?.scope, other)
+
+        // Moved back, it is an ordinary page of this book again.
+        try await book.move(later, from: other, to: scope)
+        let settled = try await fresh.previewPortablePlayer(data, in: scope, memories: book)
+        XCTAssertTrue(settled.added.isEmpty, "\(settled.added)")
+        XCTAssertFalse(settled.skipped.contains { $0.contains(later.title) }, "\(settled.skipped)")
+    }
+
     func testPythonNativeGoalRoundTrip() async throws {
         guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
             throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
@@ -115,7 +169,7 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertTrue(newer.skipped.contains { $0.contains("Planet names") })
         XCTAssertTrue(newer.skipped.contains { $0.contains("Garden") && $0.contains("crafts") })
         XCTAssertEqual(newer.plan.incoming.goals.first?.decoratingLook?.pieces, ["furniture.1"])
-        for version in [28, 31] {
+        for version in [28, 32] {
             backup["format"] = "petit-player-v\(version)"
             do {
                 _ = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: backup), in: scope)
