@@ -314,6 +314,20 @@ def name_key(text):
     return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")
 
 
+def singular_forms(text: str) -> list[str]:
+    """English plurals the catalogue does not carry: strawberries, tomatoes, carrots."""
+    word = text.strip()
+    lowered = word.casefold()
+    forms = []
+    if lowered.endswith("ies") and len(word) > 4:
+        forms.append(word[:-3] + "y")
+    if lowered.endswith("es") and len(word) > 3:
+        forms.append(word[:-2])
+    if lowered.endswith("s") and len(word) > 3:
+        forms.append(word[:-1])
+    return forms
+
+
 def _close(said: str, name: str) -> bool:
     """"Bridge" is part of "Teak Garden Bridge", and "Kartoffeln" extends "Kartoffel"."""
     words = said.split()
