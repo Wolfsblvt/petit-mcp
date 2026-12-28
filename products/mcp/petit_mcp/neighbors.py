@@ -15,11 +15,12 @@ from .harvest import ConflictingHarvest
 from .ingredients import PlanetRole, compare_stock, reserve_checks
 
 VISIT_GIFT_LIMIT = 5
-VISIT_DESCRIPTION = """Look up one Neighbor by name or public slug for listed gifts, category clues, birthday,
-pastimes, profile facts and their next Bond requirement. Uses dated bag counts and gift reports on the selected
-planet. Give planet when several are saved. Report counted gifts with their dates and keep the player's reactions
-beside public preferences. If the player mentions an actual gift they just gave, pass its name and any reaction as
-gift_given. Use that reaction as player evidence even for unlisted gifts. Say nothing was saved by this lookup
+VISIT_DESCRIPTION = """What gift does this Neighbor like? Look one up by the name the player uses, including shopkeepers
+and other planet staff: who they are, birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts, category
+clues and their next Bond requirement. pastimes answers what they do all day and at which hours, for a player who can't
+find them. Uses dated bag counts and gift reports on the selected planet. Give planet when several are saved.
+Report counted gifts with their dates and keep the player's reactions beside public preferences.
+If the player mentions an actual gift they just gave, pass its name and any reaction as gift_given. Use that reaction as player evidence even for unlisted gifts. Say nothing was saved by this lookup
 and offer to remember it. Use record_neighbor_visit only on request, with the reaction in note.
 Only pass explicitly requested public candidate IDs for item trait lookups. Keep positive and negative category
 clues together. A gift absent from the public list can still have a player-reported reaction.
@@ -391,10 +392,14 @@ def visit_journal(plan: dict, role: PlanetRole | None, choice: dict | None, bag:
         gifts, gift_days = history.get("visits", []), history.get("gift_days", [])
         bag_status = "no_counts"
         if bag:
-            bag_status = "matched" if plan["status"] == "ok" else "preferences_unavailable"
+            bag_status = "preferences_unavailable" if plan["status"] != "ok" else "matched" if matches else "no_listed_gift"
         personal.update(status="saved" if bag or gifts or gift_days else "nothing_saved",
                         planet=role.model_dump(), bag_gifts=matches, bag_status=bag_status,
                         gifts=gifts, gift_days=gift_days)
+        if bag_status == "no_listed_gift":
+            latest = max(row["observed_at"] for row in bag)
+            personal["bag_note"] = (f"The saved bag was checked. None of its {len(bag)} counted items is a listed loved or liked gift "
+                                    f"(latest count {latest}). plan_neighbor_gift_from_journal compares the bag with their category tastes.")
         if history.get("next_offset") is not None or history.get("next_gift_day_offset") is not None:
             personal["more_gifts"] = "Read list_neighbor_visits with the saved Neighbor name for older entries."
     if gift_given:

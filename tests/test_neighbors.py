@@ -323,6 +323,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                              [("Dish 01", "loved", 2), ("Dish 12", "liked", 1)])
             self.assertTrue(all(row["counted_at"].startswith("2026-03-01T10:00:00") for row in bag_only["bag_gifts"]))
             self.assertEqual(bag_only["gifts"], [])
+            other = {"uid": "44", "server": role["server"]}
+            await call("record_bag_counts", **other, counts={"recipe.99": 7}, observed_at=stamp)
+            unlisted = (await call("plan_neighbor_visit", **request, planet=other))["visit_journal"]
+            self.assertEqual((unlisted["bag_status"], unlisted["bag_gifts"]), ("no_listed_gift", []))
+            self.assertIn("None of its 1 counted items", unlisted["bag_note"])
+            self.assertNotIn("bag_note", bag_only)
             for day in range(2, 9):
                 await call("record_neighbor_visit", **role, name="Cove", visited_at=f"2026-03-{day:02d}T12:00:00Z",
                            gift="Dish 01" if day == 8 else f"Gift {day}")
