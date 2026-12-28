@@ -32,6 +32,8 @@ Ask “How has my river bench changed?” to revisit a place you named on your p
 
 Ask “What can I fish in winter, and where?” or “Who should I give my strawberries to?” The workspace answers from the public catalogue and tells your own discoveries, donations and Neighbors apart from what it does not know. It reads only your marks and roster for the planet you name, and sends none of them to the catalogue. A read-only connection can ask both.
 
+Ask “I want to decorate my house in a cozy cottage style, what should I get?” to get furniture sets and pieces that suit the mood, with the reason shown apart from what the catalogue lists. Opening a set lists shop prices and, when you say which pieces you have, what is still missing. Keeping the look with your goals needs write access; a read-only connection can ask for ideas and reopen a kept look. Your words and pieces are compared on this server and never sent to the catalogue.
+
 Traveling invitations and **Pass the Bowl** recipes work the same as on the [private origin](private-origin.md#take-me-somewhere). Making or opening a card stores nothing in the workspace.
 
 ## Look up a web check-in reward

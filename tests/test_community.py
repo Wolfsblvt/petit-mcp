@@ -29,6 +29,7 @@ from petit_mcp.transfer import restore_player
 from petit_mcp.visits import DayGift, GiftReports, Visit
 from test_before_reset import public_reference as reset_reference
 from test_catch_and_give import Catalogue as CatchCatalogue
+from test_decorating import Catalogue as FurnitureCatalogue
 from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
 from test_personal_answers import BERRY, GRAIN, ROLE as PERSONAL_ROLE, call as private_call, public as personal_catalogue
@@ -143,6 +144,36 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual({row[0] for row in seen if row[1] == "player-two"}, {"collection", "donations", "roster"})
         private = json.dumps(catalogue.calls)
         for text in ("player-one", "player-two", "Cove", "Elm", "88"):
+            self.assertNotIn(text, private)
+
+    async def test_hosted_decorating_reads_only_the_callers_own_kept_look(self):
+        """The goal read is replaced, so this proves the hosted wiring and not the PostgreSQL query."""
+        look = {"feel": "cozy", "set": "Hearthside", "pieces": ["furniture.1", "furniture.2"], "have": ["furniture.1"]}
+        catalogue = FurnitureCatalogue()
+        seen = []
+
+        async def goals(journal, player):
+            seen.append(player)
+            return [{"id": "bedroom", "title": "Cozy bedroom", "priority": 3, "minutes": None, "done": False,
+                     **({"look": look} if player == "player-one" else {})}]
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=catalogue.fetch), patch.object(CommunityJournal, "list", goals):
+                async def answer(player, arguments):
+                    result = await self.call(self.token(player, READ), "plan_decorating", arguments)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                ideas = await answer("player-two", {"feel": "a cozy cottage garden", "place": "garden"})
+                self.assertEqual(ideas["sets"][0]["set"], "Hearthside")
+                mine = await answer("player-one", {"goal_id": "bedroom", "have": ["Hearthside Chair"]})
+                self.assertEqual(mine["have"], ["Hearthside Bed", "Hearthside Chair"])
+                self.assertEqual(mine["missing"], 0)
+                theirs = await answer("player-two", {"goal_id": "bedroom"})
+                self.assertEqual(theirs["status"], "not_found")
+        self.assertEqual(seen, ["player-one", "player-two"])
+        private = json.dumps(catalogue.calls)
+        for text in ("player-one", "player-two", "Hearthside Chair", "cozy", "bedroom"):
             self.assertNotIn(text, private)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
@@ -302,7 +333,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
-                  "suggest_journal_outing", "plan_crafting_session"}
+                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):

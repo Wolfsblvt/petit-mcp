@@ -11,6 +11,7 @@ from .collection import (CollectionAdditions, CollectionEntry, CollectionPage, E
                          collection_results, collection_search_role)
 from .ingredients import BagSource, bag_receipt
 from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
+from .decorating import DecoratingLook
 from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
@@ -67,6 +68,10 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS goal_setups (id TEXT PRIMARY KEY, setup TEXT NOT NULL);
                     CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_setup AFTER DELETE ON goals BEGIN
                         DELETE FROM goal_setups WHERE id=OLD.id;
+                    END;
+                    CREATE TABLE IF NOT EXISTS goal_looks (id TEXT PRIMARY KEY, look TEXT NOT NULL);
+                    CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_look AFTER DELETE ON goals BEGIN
+                        DELETE FROM goal_looks WHERE id=OLD.id;
                     END;
                     CREATE TABLE IF NOT EXISTS goal_stories (id TEXT PRIMARY KEY, story_entries TEXT NOT NULL);
                     CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_story AFTER DELETE ON goals BEGIN
@@ -232,7 +237,7 @@ class Journal:
 
     def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool,
                   note: str | None = None, bookmark: str | None = None, crafts: CraftingList | None = None,
-                  setup: SavedSetup | None = None):
+                  setup: SavedSetup | None = None, look: DecoratingLook | None = None):
         with self.open() as db:
             db.execute("""INSERT INTO goals VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
@@ -245,6 +250,8 @@ class Journal:
                 self._write_crafts(db, key, crafts)
             if setup is not None:
                 self._write_setup(db, key, setup)
+            if look is not None:
+                self._write_look(db, key, look)
         return {"id": key, "status": "saved"}
 
     @staticmethod
@@ -282,6 +289,14 @@ class Journal:
             db.execute("INSERT INTO goal_setups VALUES (?,?) ON CONFLICT(id) DO UPDATE SET setup=excluded.setup",
                        (key, setup.model_dump_json(exclude_none=True)))
 
+    @staticmethod
+    def _write_look(db, key: str, look: DecoratingLook | None):
+        if look is None:
+            db.execute("DELETE FROM goal_looks WHERE id=?", (key,))
+        else:
+            db.execute("INSERT INTO goal_looks VALUES (?,?) ON CONFLICT(id) DO UPDATE SET look=excluded.look",
+                       (key, look.model_dump_json(exclude_none=True)))
+
     def edit_goal(self, key: str, changes: GoalEdits) -> dict:
         """Apply one player's edits together without replacing other fields or creating a missing goal."""
         if not changes:
@@ -309,6 +324,8 @@ class Journal:
                 self._write_crafts(db, key, changes["crafts"])
             if "setup" in changes:
                 self._write_setup(db, key, changes["setup"])
+            if "look" in changes:
+                self._write_look(db, key, changes["look"])
             if "story_entry" in changes:
                 story = db.execute("SELECT story_entries FROM goal_stories WHERE id=?", (key,)).fetchone()
                 entries = json.loads(story["story_entries"]) if story else []
@@ -321,10 +338,11 @@ class Journal:
     @staticmethod
     def read_goals(db) -> list[dict]:
         """Read player goals and optional instructions in a single journal snapshot."""
-        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, setup, story_entries, goal_pauses.id AS paused FROM goals
+        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, setup, look, story_entries, goal_pauses.id AS paused FROM goals
                              LEFT JOIN goal_pauses USING (id)
                              LEFT JOIN goal_notes USING (id) LEFT JOIN goal_bookmarks USING (id)
                              LEFT JOIN goal_crafts USING (id) LEFT JOIN goal_stories USING (id) LEFT JOIN goal_setups USING (id)
+                             LEFT JOIN goal_looks USING (id)
                              ORDER BY done, priority DESC, goals.id""")
         goals = [{key: row[key] for key in row.keys() if key == "minutes" or row[key] is not None} for row in rows]
         for goal in goals:
@@ -334,6 +352,8 @@ class Journal:
                 goal["crafts"] = json.loads(goal["crafts"])
             if "setup" in goal:
                 goal["setup"] = json.loads(goal["setup"])
+            if "look" in goal:
+                goal["look"] = json.loads(goal["look"])
             if "story_entries" in goal:
                 goal["story_entries"] = json.loads(goal["story_entries"])
         return goals

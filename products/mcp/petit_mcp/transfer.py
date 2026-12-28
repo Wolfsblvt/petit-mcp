@@ -17,6 +17,7 @@ from .connect import save
 from .journal import Journal, utc_instant
 from .private_files import write_private
 from .collection import CollectionEntry, Note
+from .decorating import DecoratingLook
 from .goal_edits import SavedGoalStoryEntry
 from .gathering import SavedSetup
 from .ingredients import PlanetRole, RecordedIngredient
@@ -26,7 +27,7 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 29))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 30))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -161,6 +162,11 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields)
         if told_planets:
             backup.update(format="petit-player-v28", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+                          neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
+                          told_planets=told_planets)
+        if any("look" in goal for goal in goals):
+            # Only a journal with a decorating look needs the newer format, so other backups still open on older readers.
+            backup.update(format="petit-player-v29", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
                           told_planets=told_planets)
     else:
@@ -435,6 +441,10 @@ def restore_player(source: Path, directory: Path) -> dict:
                     if version < 19:
                         raise ValueError("Saved setups require a v19 backup.")
                     Journal._write_setup(db, goal["id"], SavedSetup.model_validate(goal["setup"]))
+                if "look" in goal:
+                    if version < 29:
+                        raise ValueError("Decorating looks require a v29 backup.")
+                    Journal._write_look(db, goal["id"], DecoratingLook.model_validate(goal["look"]))
                 if "story_entries" in goal:
                     if version < 17:
                         raise ValueError("Goal stories require a v17 backup.")
