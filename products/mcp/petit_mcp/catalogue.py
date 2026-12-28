@@ -3,6 +3,7 @@
 import asyncio
 from collections import OrderedDict
 from datetime import UTC, date, datetime
+from difflib import get_close_matches
 from email.utils import parsedate_to_datetime
 import math
 import re
@@ -396,7 +397,7 @@ def _close(said: str, name: str) -> bool:
 
 
 async def match_names(names: list[str], language: str, *, kind: str | None = None, inventory_only: bool = False,
-                      selected_ids: set[str] | None = None, close: int = 0) -> dict:
+                      selected_ids: set[str] | None = None, close: int = 0, suggest_typos: bool = False) -> dict:
     """Resolve displayed names against a language index without sending player text to the source.
 
     With `close`, a name without an exact match lists up to that many names it is part of, or that it extends."""
@@ -410,6 +411,7 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
     labels = dict.fromkeys(names)
     index = {name_key(label): {} for label in labels}
     selected = {}
+    spellings = {}
     near = {label: [] for label in labels}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
@@ -423,9 +425,11 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
             return {"status": "source_schema_changed", "source": SOURCE}
         keys = {name_key(alias) for alias in (row["name"], row.get("alt")) if isinstance(alias, str)} & index.keys()
         beside = [label for label in labels if _close(name_key(label), name_key(row["name"]))] if close else []
-        if not keys and not beside and not (selected_ids and item_id in selected_ids):
+        if not keys and not beside and not suggest_typos and not (selected_ids and item_id in selected_ids):
             continue
         summary = {field: row[field] for field in ("id", "name", "alt", "kind", "slug", "catalogNo") if field in row}
+        if suggest_typos:
+            spellings.setdefault(name_key(row["name"]), []).append(summary)
         for label in beside:
             near[label].append(summary)
         if selected_ids and item_id in selected_ids:
@@ -433,6 +437,8 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
         for key in keys:
             index[key][item_id] = summary
 
+    if suggest_typos and not spellings:
+        return {"status": "source_schema_changed", "source": SOURCE}
     matched, unresolved = {}, []
     for label in labels:
         options = index[name_key(label)]
@@ -440,6 +446,9 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
             matched[label] = next(iter(options.values()))
         else:
             nearest = sorted(near[label], key=lambda row: (len(row["name"]), row["name"]))
+            if suggest_typos and not options and not nearest:
+                for key in get_close_matches(name_key(label), spellings, n=close, cutoff=0.65):
+                    nearest.extend(spellings[key])
             unresolved.append({"name": label, "reason": "ambiguous" if options else "no_exact_match",
                                "candidates": list(options.values()) or nearest[:close],
                                **({"more_close_names": len(nearest) - close} if not options and len(nearest) > close else {})})

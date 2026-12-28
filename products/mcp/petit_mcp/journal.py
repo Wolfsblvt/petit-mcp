@@ -10,14 +10,14 @@ from uuid import uuid4
 from .progress import ReadingSource, check_comparison_dates, compare_readings, count, progress_timeline, reading_coverage
 from .collection import (CollectionAdditions, CollectionEntry, CollectionPage, EntryState,
                          collection_results, collection_search_role)
-from .ingredients import BagSource, bag_receipt
+from .ingredients import BagSource, PlanetRole, bag_receipt
 from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
 from .decorating import DecoratingLook
 from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import DayGift, GiftReports, Visit, compare_rosters, days_begun, gifts_since, later_days, latest_gifts
-from . import bag_changes, cooking_progress, crop_breeding, museum, neighbor_reports, recipe_book
+from . import bag_changes, catch_log, cooking_progress, crop_breeding, museum, neighbor_reports, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -639,6 +639,41 @@ class Journal:
                     db.execute("INSERT OR IGNORE INTO screenshot_stacks VALUES (?,?,?)", (uid, server, stack["item_id"]))
             db.execute("UPDATE bag_changes SET status='taken_back' WHERE uid=? AND server=? AND change_id=?", (uid, server, str(change_id)))
         return bag_changes.take_back_receipt(change_id, restore, kept)
+
+    def record_catch(self, planet: PlanetRole, reference: dict) -> dict:
+        """One transaction for matching existing clues and recording only new discoveries."""
+        scope = (planet.uid, planet.server)
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("""SELECT entry_id,name,state,category,note,observed_at FROM collection_entries
+                WHERE uid=? AND server=?""", scope)
+            answer = catch_log.prepare(planet, reference, rows)
+            if undo := answer.get("undo"):
+                stamp = undo["recorded_at"]
+                for row in answer["catches"]:
+                    if row["status"] != "discovered":
+                        continue
+                    db.execute("""INSERT INTO collection_entries VALUES (?,?,?,?,'discovered','creatures','',?)
+                        ON CONFLICT(uid,server,entry_id) DO UPDATE SET state=excluded.state,observed_at=excluded.observed_at""",
+                               (*scope, row["entry_id"], row["name"], stamp))
+        return answer
+
+    def take_back_catch(self, undo: catch_log.Undo) -> dict:
+        changed = set()
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for row in undo.changes:
+                scope = (undo.planet.uid, undo.planet.server, row.entry_id, utc_instant(undo.recorded_at.isoformat()))
+                if row.previous == "new":
+                    result = db.execute("""DELETE FROM collection_entries WHERE uid=? AND server=? AND entry_id=?
+                        AND state='discovered' AND note='' AND category='creatures' AND observed_at=?""", scope)
+                else:
+                    result = db.execute("""UPDATE collection_entries SET state='wanted',observed_at=?
+                        WHERE uid=? AND server=? AND entry_id=? AND state='discovered' AND observed_at=?""",
+                                        (datetime.now(UTC).isoformat(timespec="microseconds"), *scope))
+                if result.rowcount:
+                    changed.add(row.entry_id)
+        return catch_log.undo_result(undo, changed)
 
     def record_collection(self, entry: CollectionEntry):
         with self.open() as db:
