@@ -84,6 +84,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Plan several crafts from one bag | `plan_crafting_session` | Same name | Same; see above |
 | Plan a furniture piece | `plan_furniture` | Same name | Differs. Phone prices come from currency-bearing shop rows |
 | Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Differs. English catalogue names and a read-only look |
+| Suggest or price a player outfit | `plan_outfit` | Same name | Both use published sets, named pieces and dated clothing counts. The phone uses `use_saved` for the open planet. Prices cover missing pieces in one currency at a time |
+| Find crafts from my materials | `find_crafts_from_my_bag` | Same name | Each design gets the same bag. The phone uses `use_saved` for the open planet and `said_counts` for this check only. An open amount leaves its shortfall and batch limit unknown |
 | What can I cook from my bag | `find_dishes_from_my_bag` | Same name | The phone uses `browse` for the public menu and `ingredient` for an English name or ID. Both support `dish_type` and `best_paid_first` with a raw value for a fully priced allocation |
 | Undiscovered dishes | `plan_dish_discoveries` | Same name | Both filter by dish type and can rank by listed minimum price. The phone matches English ingredient names |
 | Chef Level plan from saved progress | `plan_cooking_progress` | Same name | Same |

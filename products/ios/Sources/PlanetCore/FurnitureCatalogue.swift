@@ -8,7 +8,8 @@ struct FurniturePrice: Sendable {
     let restocks: String?
     let level, limit: Int?
 
-    func line(quantity: Int = 1) -> String {
+    func line(quantity: Int = 1, displayCurrency: String? = nil) -> String {
+        let currency = displayCurrency ?? self.currency
         var line = "\(shop) · \(amount) \(currency) each"
         if temporary { line += " · temporary offer, check in game" }
         let total = amount.multipliedReportingOverflow(by: quantity)
@@ -30,6 +31,17 @@ struct FurniturePrice: Sendable {
 }
 
 extension CatalogueValue {
+    func localized(_ language: String) -> String? {
+        self[language]?.label ?? label
+    }
+
+    func facts(_ labels: Set<String>, language: String) -> [String] {
+        (self["extra"]?.array ?? []).compactMap { fact in
+            guard let label = fact["label"]?.label, labels.contains(label) else { return nil }
+            return fact["value"]?.localized(language)
+        }
+    }
+
     var label: String? {
         guard let text = (english ?? string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text
@@ -123,9 +135,9 @@ extension CatalogueReader {
         return (pieces, shops != nil)
     }
 
-    func furnitureReference(_ key: String) async throws -> CatalogueValue? {
+    func furnitureReference(_ key: String, language: String = "eng") async throws -> CatalogueValue? {
         do {
-            let table = try await read(CatalogueValue.self, path: "datasets/" + key, route: "datasets", params: [])
+            let table = try await read(CatalogueValue.self, path: "datasets/" + key, route: "datasets", params: [], language: language)
             return table["sections"]?.array == nil ? nil : table
         } catch {
             try Task.checkCancellation()
