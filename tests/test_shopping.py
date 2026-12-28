@@ -67,6 +67,7 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         self.assertIn("browse_shops", server.instructions[:2000])
         shelves = await self.ask(shop="Loomix")
         self.assertEqual([s["listings"] for s in shelves["shelves"]], [3, 1, 1])
+        self.assertEqual(shelves["shelves"][0]["cheapest"], [{"name": "Berry Lamp", "price": 300, "currency": "Footprint"}])
         first = await self.ask(shop="Loomix Trendy Picks", limit=2)
         self.assertEqual([r["price"] for r in first["entries"]], [300, 500])
         second = await self.ask(shop=shelves["shelves"][0]["id"], offset=first["next_offset"])

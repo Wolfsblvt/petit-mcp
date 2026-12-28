@@ -17,7 +17,7 @@ COVERAGE = ("Listed possibilities only. Check today's shelf, unlocks and remaini
             "Each price is for one item. A budget tests each offer separately. "
             "Temporary and introductory offers have their own conditions.")
 GUIDE = """What does a shop sell, how much is an item, or what can I buy with my funds?
-Use shop for a shop, shelf or both in the player's words, e.g. Loomix Trendy Picks. A broad shop shows shelves first.
+Use shop for a shop, shelf or both in the player's words, e.g. Loomix Trendy Picks. A broad shop shows shelves first, each with its cheapest listing.
 Pass a shelf ID as shop to open it. Use item for a name or catalogue ID, kind for clothes, furniture, seeds, hairstyles
 or a more specific type. Use currency and budget for a stated amount. For saved funds use affordable=true, currency
 and the selected planet. Give the balance date. Results are cheapest first within each currency. Check today's stock
@@ -64,12 +64,21 @@ def _currency_key(text: str) -> str:
             "jellies": "bazaar jelly", "neighbor outfit tokens": "neighbor outfit token"}.get(key, key)
 
 
+def _cheapest(rows: list[ShopListing]) -> list[dict]:
+    """The lowest price in each currency, leaving out free starter offers."""
+    lowest = {}
+    for row in sorted(rows, key=lambda row: (row.price, row.name)):
+        if row.price:
+            lowest.setdefault(row.display_currency, {"name": row.name, "price": row.price, "currency": row.display_currency})
+    return list(lowest.values())
+
+
 def _shelves(rows: list[ShopListing]) -> list[dict]:
     shelves = defaultdict(list)
     for row in rows:
         shelves[row.section].append(row)
     return [{"id": key, "shop": group[0].title, "listings": len(group),
-             "currencies": sorted({row.display_currency for row in group}),
+             "currencies": sorted({row.display_currency for row in group}), "cheapest": _cheapest(group),
              **({"temporary": True} if all(row.temporary for row in group) else {})}
             for key, group in shelves.items()]
 
