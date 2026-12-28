@@ -1,4 +1,4 @@
-"""Match a player's transcribed stack labels against the public catalogue on this host."""
+"""Name a player's stacks from whole public tables on this host, and match transcribed stack labels."""
 
 from collections import defaultdict
 from typing import Annotated
@@ -22,7 +22,7 @@ Readings = Annotated[list[StackReading], Field(min_length=1, max_length=500)]
 
 async def resolve(readings: Readings, language: str) -> dict:
     """Fetch only a public language index. Match names and check alias conflicts locally."""
-    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True)
+    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)
     if reference["status"] != "ok":
         return reference
     matched = reference.pop("matched")
@@ -39,3 +39,28 @@ async def resolve(readings: Readings, language: str) -> dict:
             reference["unresolved"].append({"item_id": item_id, "reason": "conflicting_quantities",
                                             "readings": [reading.model_dump() for reading in group]})
     return {**reference, "counts": counts}
+
+
+async def labelled(records: list[dict], language: str) -> tuple[list[dict], dict | None]:
+    """Name a planet's stacks from the whole public index, so a player hears names and the bag stays on this host.
+
+    When the index is down, plans continue with IDs and the second value says so."""
+    from . import sample  # The practice journal imports the planners, so read its flag lazily.
+    unnamed = {row["item_id"] for row in records if not row.get("name")}
+    if not unnamed or sample.sample_active.get():
+        return records, None
+    reference = await catalogue.match_names([], language, selected_ids=unnamed)
+    if reference["status"] != "ok":
+        return records, {"status": reference["status"], "source": catalogue.SOURCE,
+                         "coverage": "The public name list could not be read. Stacks without a name keep their catalogue ID."}
+    names = reference["selected"]
+    return [{**row, "name": names[row["item_id"]]["name"]} if row["item_id"] in unnamed & names.keys() else row
+            for row in records], None
+
+
+async def label_counts(observation: dict, language: str) -> dict:
+    """Add public display names to a bag reading. IDs stay if the lookup fails."""
+    if not (counts := observation.get("counts")):
+        return observation
+    counts, names = await labelled(counts, language)
+    return {**observation, "counts": counts, **({"bag_names": names} if names else {})}

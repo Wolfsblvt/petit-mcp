@@ -142,6 +142,23 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(event["community_summary"], "Sample community summary")
             self.assertEqual(event["official_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
 
+    async def test_an_appliance_question_names_its_memo_when_no_guide_does(self):
+        from petit_mcp.server import search_game_guides
+        with patch.object(catalogue, "fetch", side_effect=lambda *_, **__: {"status": "ok", "data": {"chunks": []}}):
+            found = await search_game_guides("How do I unlock the Blender?")
+            self.assertNotIn("cookware_unlock", await search_game_guides("ovenbird"))
+        self.assertEqual(found["passages"], [])
+        self.assertEqual({key: (row["memo_query"], row["talk_to"]) for key, row in found["cookware_unlock"].items()},
+                         {"blender": ("More New Kitchen Appliances", "Mobai")})
+
+    async def test_calendars_start_today_when_no_date_is_given(self):
+        from petit_mcp.server import get_event_calendar, get_game_calendar
+        with patch.object(catalogue, "game_calendar", return_value={"status": "unavailable"}) as game, \
+                patch.object(catalogue, "event_calendar", return_value={}) as events, patch.object(catalogue, "crop_seasons", return_value={}):
+            await get_game_calendar()
+            await get_event_calendar()
+        self.assertEqual({game.await_args.args[0], events.await_args.args[0]}, {datetime.now(UTC).date()})
+
     async def test_game_calendar_overlapping_windows_and_featured_crops(self):
         from petit_mcp.server import get_game_calendar
 
@@ -152,9 +169,19 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             {**window("2026-12-15", "2026-12-22"), "groups": [{"crops": [{"eng": "Rice"}, {"eng": "Rice"}]}]},
             {**window("2026-12-01", "2026-12-08"), "groups": []},
         ]}
-        with patch.object(catalogue, "fetch", side_effect=lambda *args: {"status": "ok", "data": raw}) as lookup:
+        crops = [{"id": "crop.1", "name": {"deu": "Weizen"}, "seasons": ["spring", "winter"]},
+                 {"id": "crop.2", "name": {"deu": "Reis"}, "seasons": ["winter", "spring"]}]
+
+        def respond(path, **params):
+            return {"status": "ok", "data": crops if path == "/crop" else raw} if crops or path != "/crop" else {"status": "rate_limited"}
+        with patch.object(catalogue, "fetch", side_effect=respond):
             result = await get_game_calendar(date(2026, 12, 15), windows=2, language="deu")
-            lookup.assert_awaited_once_with("/datasets/calendar")
+            self.assertIn("no planting deadline", result["crop_seasons"]["meaning"])
+            crops[1]["seasons"] = ["spring"]
+            limited = await get_game_calendar(date(2026, 12, 15), language="deu")
+            self.assertEqual(limited["crop_seasons"], {"limited_to_some_seasons": {"Reis": ["spring"]}})
+            crops = []
+            self.assertNotIn("crop_seasons", await get_game_calendar(date(2026, 12, 15)))
             self.assertEqual([row["featured_crops"] for row in result["market"]], [["Weizen"], ["Rice"]])
             self.assertEqual(result["seasons"][0]["season"], "winter")
             self.assertNotIn("value", result["market"][0])
@@ -215,8 +242,20 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 "url": catalogue.SOURCE + passage["path"], "excerpt": passage["text"]}])
             lookup.assert_awaited_once_with("/retrieve", q="sample bond", limit=4, lang="eng")
             self.assertEqual((await search_game_guides("unknown"))["passages"], [])
+            self.assertNotIn("cookware_unlock", found)
             self.assertEqual((await search_game_guides("invalid"))["status"], "source_schema_changed")
             self.assertEqual((await search_game_guides("later"))["status"], "rate_limited")
+
+    async def test_guide_search_links_page_sections_and_one_odd_row_hides_nothing(self):
+        def row(path, **change):
+            return {"title": "Crop grades", "path": path, "text": "A sample passage.", **change}
+        rows = [row("/greennote#grades"), row("//other.example"), row("/greennote", text=None),
+                row("/greennote#grades?next=//other.example"), row("/guides/crops")]
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "source": catalogue.SOURCE, "data": {"chunks": rows}}):
+            found = await catalogue.search_guides("grades", 8, "eng")
+        self.assertEqual(found["status"], "ok")
+        self.assertEqual([passage["url"] for passage in found["passages"]],
+                         [catalogue.SOURCE + "/greennote#grades", catalogue.SOURCE + "/guides/crops"])
 
     async def test_simultaneous_readers_share_only_the_same_public_query(self):
         requests = []
@@ -254,8 +293,8 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
 
     async def test_reported_item_uses_are_paged_by_relation_and_local_ids_stay_local(self):
         def result(path, **params):
-            if path == "/entities":
-                self.assertEqual(params, {"ids": "forage.50000", "langs": "eng"})
+            if path == "/forage":
+                self.assertEqual(params, {"langs": "eng"})
                 return {"status": "ok", "data": [{"id": "forage.50000", "name": {"eng": "Egg"},
                         "cooksInto": [{"id": "recipe.9"}], "countsAs": [{"name": {"eng": "Produce"}}]}]}
             if path == "/recipe":
@@ -283,13 +322,22 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             lookup.reset_mock()
             more = await catalogue.item_uses("forage.50000", "eng", "cooksInto", 2, dishes["next_offset"])
             self.assertEqual(more["uses"][0]["entries"][0]["slug"], "dish-11")
-            self.assertEqual([call.args[0] for call in lookup.await_args_list], ["/entities", "/recipe"])
+            self.assertEqual([call.args[0] for call in lookup.await_args_list], ["/forage", "/recipe"])
             lookup.reset_mock()
             end = await catalogue.item_uses("forage.50000", "eng", "usedIn", 2, 2)
             lookup.assert_awaited_once_with("/forage/forage.50000/backlinks", langs="eng")
             self.assertEqual(len(end["uses"]), 1)
             self.assertEqual(end["uses"][0]["entries"][0]["slug"], "dish-2")
             self.assertIsNone(end["uses"][0]["next_offset"])
+
+    async def test_crops_and_fish_list_the_dishes_they_cook_into(self):
+        for item_id in ("crop.7", "critter.7"):
+            tables = {f"/{item_id.split('.')[0]}": [{"id": item_id, "cooksInto": [{"id": "recipe.3"}]}],
+                      "/recipe": [{"id": "recipe.3", "name": {"eng": "Fixture Pie"}}]}
+            with self.subTest(item_id), patch.object(catalogue, "fetch",
+                    side_effect=lambda path, **_: {"status": "ok", "data": tables[path]}):
+                page = await catalogue.item_uses(item_id, "eng", "cooksInto", 2, 0)
+            self.assertEqual([entry["name"] for entry in page["uses"][0]["entries"]], ["Fixture Pie"])
 
     async def test_gift_links_survive_unavailable_cooking_data_and_vice_versa(self):
         down = {"status": "rate_limited"}
