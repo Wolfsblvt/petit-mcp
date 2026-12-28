@@ -19,15 +19,15 @@ struct RecipeGuideView: View {
     @State private var message: String?
 
     var body: some View {
-        List {
-            if choose == nil {
-                NavigationLink("Pass the Bowl") { TravelingRecipeView(scope: sample ? nil : scope) }
-            }
+        let title: LocalizedStringKey = choose == nil ? "Recipe guide" : "Choose a recipe"
+        GuidePage(.cooking, title: title) {
             if sample, let choose {
-                Section("Sample recipes") {
+                Section {
                     ForEach(examples, id: \.slug) { recipe in
                         Button(recipe.title) { choose(recipe) }
                     }
+                } header: {
+                    GuideHeading("Sample recipes")
                 }
                 .task {
                     do { examples = try SavedRecipe.sampleRecipes() }
@@ -41,33 +41,17 @@ struct RecipeGuideView: View {
                     }
                 } footer: { Text("Use the sample planet’s bag offline. The second example adds goals for a loaf and crackers that share the same Wheat.") }
             }
-            if choose == nil && scope.role != nil {
-                NavigationLink("Discover a dish") {
-                    DishDiscoveryView(journal: journal, scope: scope, sample: sample)
-                }
-                NavigationLink("What can I make?") {
-                    PantryView(journal: journal, scope: scope, sample: sample)
-                }
-                if !sample {
-                    NavigationLink("Crafts worth selling") {
-                        CraftSaleView(journal: journal, scope: scope)
-                    }
-                    NavigationLink("Plan Chef progress") {
-                        CookingPlanView(journal: journal, scope: scope, mode: .progress)
-                    }
-                    NavigationLink("Identify a quest dish") {
-                        CookingPlanView(journal: journal, scope: scope, mode: .quest)
-                    }
-                }
-            }
+            // The search answers the page's question, so it leads. The other cooking pages follow the results.
             Section {
                 TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)
-                Button("Search recipes", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Search recipes", action: search)
+                    .buttonStyle(GuideMainButtonStyle())
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: { Text("Search by game name or English name in the Miracle Parade catalogue.") }
             if busy { ProgressView("Looking up recipes…") }
             if let message { Text(message).foregroundStyle(.secondary) }
             if !recipes.isEmpty {
-                Section("Recipes matching “\(query)”") {
+                Section {
                     ForEach(recipes) { recipe in
                         NavigationLink {
                             RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: sample,
@@ -80,11 +64,37 @@ struct RecipeGuideView: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
+                } header: {
+                    GuideHeading("Recipes matching “\(query)”")
+                }
+            }
+            if choose == nil {
+                Section {
+                    NavigationLink {
+                        TravelingRecipeView(scope: sample ? nil : scope)
+                    } label: { GuideLinkLabel("Pass the Bowl", symbol: "paperplane") }
+                    if scope.role != nil {
+                        NavigationLink {
+                            DishDiscoveryView(journal: journal, scope: scope, sample: sample)
+                        } label: { GuideLinkLabel("Discover a dish", symbol: "sparkles") }
+                        NavigationLink {
+                            PantryView(journal: journal, scope: scope, sample: sample)
+                        } label: { GuideLinkLabel("What can I make?", symbol: "basket") }
+                        if !sample {
+                            NavigationLink {
+                                CraftSaleView(journal: journal, scope: scope)
+                            } label: { GuideLinkLabel("Crafts worth selling", symbol: "tag") }
+                            NavigationLink {
+                                CookingPlanView(journal: journal, scope: scope, mode: .progress)
+                            } label: { GuideLinkLabel("Plan Chef progress", symbol: "chart.line.uptrend.xyaxis") }
+                            NavigationLink {
+                                CookingPlanView(journal: journal, scope: scope, mode: .quest)
+                            } label: { GuideLinkLabel("Identify a quest dish", symbol: "questionmark.circle") }
+                        }
+                    }
                 }
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle(choose == nil ? "Recipe guide" : "Choose a recipe")
         .task(id: searchID) {
             guard searchID != nil else { return }
             do {
@@ -127,13 +137,13 @@ private struct CraftSaleView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.cooking, title: "Crafts worth selling") {
             if let page {
                 Section {
                     ForEach(Array(page.notes.enumerated()), id: \.offset) { _, note in Text(note) }
                 }
                 ForEach(page.groups.filter { !$0.choices.isEmpty }, id: \.title) { group in
-                    Section(group.title) {
+                    Section {
                         ForEach(Array(group.choices.enumerated()), id: \.offset) { _, choice in
                             DisclosureGroup {
                                 ForEach(Array(choice.details.enumerated()), id: \.offset) { _, line in
@@ -147,6 +157,8 @@ private struct CraftSaleView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                    } header: {
+                        GuideHeading(group.title)
                     }
                 }
                 if let offset = page.nextOffset {
@@ -164,7 +176,6 @@ private struct CraftSaleView: View {
                 ProgressView("Comparing listed prices…")
             }
         }
-        .navigationTitle("Crafts worth selling")
         .task(id: request) {
             page = nil
             problem = nil
@@ -316,7 +327,8 @@ struct CookingPlanView: View {
     }
 
     var body: some View {
-        List {
+        let resultHeading: LocalizedStringKey = mode == .progress ? "Your cooking plan" : "Possible matches"
+        GuidePage(.cooking, title: mode.title) {
             Group {
                 switch mode {
                 case .progress: chefOptions
@@ -333,11 +345,13 @@ struct CookingPlanView: View {
                     guard let query else { return }
                     result = nil
                     start(query)
-                }.disabled(query == nil)
+                }
+                .buttonStyle(GuideMainButtonStyle())
+                .disabled(query == nil)
             }
             if let problem { Text(problem) }
             if let result, result.check.query == query {
-                Section(mode == .progress ? "Your cooking plan" : "Possible matches") {
+                Section {
                     ForEach(Array(result.sections.enumerated()), id: \.offset) { _, section in
                         Text(section).textSelection(.enabled)
                     }
@@ -346,11 +360,11 @@ struct CookingPlanView: View {
                             start(result.check.query, offset: nextOffset, previousGameDayStart: result.gameDayStart)
                         }.disabled(request != nil)
                     }
+                } header: {
+                    GuideHeading(resultHeading)
                 }
             }
         }
-        .navigationTitle(mode.title)
-        .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: gameNames.code) { _ in
             if let result, request == nil, result.check.query == query {
@@ -478,7 +492,7 @@ struct PantryReserveOptions: View {
     @State private var countedItems: [PantryReserve] = []
 
     var body: some View {
-        Section("Set items aside") {
+        Section {
             ForEach($reserves) { $reserve in
                 LabeledContent(gameNames.name(reserve.id, fallback: reserve.name)) {
                     TextField("Quantity to keep", text: $reserve.amount)
@@ -500,6 +514,8 @@ struct PantryReserveOptions: View {
             if PantryReserve.quantities(reserves) == nil {
                 Text("Use a positive whole number for each item you’re keeping.").foregroundStyle(.secondary)
             }
+        } header: {
+            GuideHeading("Set items aside")
         }
         .task { await load() }
     }
@@ -537,7 +553,7 @@ private struct RecipeDetailView: View {
     var body: some View {
         let recipe = full ?? summary
         let planName = scope.role == nil ? "My play plan" : "This planet’s plan"
-        List {
+        GuidePage(.cooking, title: gameNames.name(recipe.id, fallback: recipe.title)) {
             Section {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
@@ -556,7 +572,7 @@ private struct RecipeDetailView: View {
                 }
             }
             if !recipe.isMaterialCraft {
-                Section("Ingredients") {
+                Section {
                     if let slots = recipe.dish?.slots, !slots.isEmpty {
                         ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
                             VStack(alignment: .leading) {
@@ -566,13 +582,17 @@ private struct RecipeDetailView: View {
                         }
                     } else if let ingredients = recipe.ingredients { Text(ingredients) }
                     else if full != nil { Text("The catalogue gives no ingredients for this entry.") }
+                } header: {
+                    GuideHeading("Ingredients")
                 }
             }
             if !recipe.materialRequirements.isEmpty {
-                Section("Crafting materials") {
+                Section {
                     ForEach(Array(recipe.materialRequirements.enumerated()), id: \.offset) { _, row in
                         LabeledContent(row.label, value: row.quantity.map { "\($0) required" } ?? "Check quantity in game")
                     }
+                } header: {
+                    GuideHeading("Crafting materials")
                 }
             }
             if let message {
@@ -586,12 +606,13 @@ private struct RecipeDetailView: View {
             }
             if let choose {
                 Button("Use this recipe") { choose(SavedRecipe(recipe)) }
+                    .buttonStyle(GuideMainButtonStyle())
                     .disabled(full == nil && message == nil)
             } else {
                 if !recipe.isMaterialCraft {
                     NavigationLink("Make a traveling recipe") { TravelingRecipeView(scope: sample ? nil : scope, seedTitle: recipe.title) }
                 }
-                Section(planName) {
+                Section {
                     Button(recipe.isMaterialCraft ? "Add crafting goal" : "Add cooking goal") {
                         addingGoal = true
                         Task { @MainActor in
@@ -607,17 +628,20 @@ private struct RecipeDetailView: View {
                             goalNotice = "Several goals match this recipe. Open the plan to choose one."
                             } catch { goalNotice = "Couldn’t save the recipe goal. Try again." }
                         }
-                    }.disabled(addingGoal || (full == nil && message == nil))
+                    }
+                    .buttonStyle(GuideMainButtonStyle())
+                    .disabled(addingGoal || (full == nil && message == nil))
                     if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
                     NavigationLink(scope.role == nil ? "Open My play plan" : "Open this planet’s plan") {
                         PlayPlanView(journal: journal, scope: scope, sample: sample)
                     }
                     if sample { Text("Goals in the sample last while the sample planet is open.").font(.footnote) }
+                } header: {
+                    GuideHeading(planName)
                 }
             }
             Link("View on Miracle Parade", destination: recipe.source)
         }
-        .navigationTitle(gameNames.name(recipe.id, fallback: recipe.title))
         .task(id: [String(attempt), gameNames.code]) {
             if loaded && full == nil { full = summary; return }
             message = nil
@@ -645,14 +669,16 @@ struct TravelingRecipeView: View {
     @State private var problem: String?
 
     var body: some View {
-        Form {
+        GuidePage(.cooking, title: "Pass the Bowl") {
             JournalImportButton(title: "Open a traveling recipe from Files", select: open, fileKind: .recipe)
             if let received {
-                Section("The bowl that reached you") {
+                Section {
                     Text(received.readableCard).textSelection(.enabled)
                     Button("Review this version") { preview = received }
+                } header: {
+                    GuideHeading("The bowl that reached you")
                 }
-                Section("Change one ingredient") {
+                Section {
                     Picker("Ingredient", selection: $swapIndex) {
                         ForEach(received.current.ingredients.indices, id: \.self) { index in
                             Text("\(index + 1). \(received.current.ingredients[index])").tag(index)
@@ -660,6 +686,8 @@ struct TravelingRecipeView: View {
                     }
                     TextField("Replacement and quantity", text: $replacement)
                         .accessibilityIdentifier("traveling-recipe-replacement")
+                } header: {
+                    GuideHeading("Change one ingredient")
                 }
             } else {
                 Section {
@@ -667,20 +695,21 @@ struct TravelingRecipeView: View {
                         .lineLimit(4...9)
                         .accessibilityIdentifier("traveling-recipe-ingredients")
                 } header: {
-                    Text("What went in your bowl?")
+                    GuideHeading("What went in your bowl?")
                 } footer: {
                     Text("Write the ingredients and quantities you used in the game.")
                 }
             }
-            Section("On the card") {
+            Section {
                 TextField("Name this version", text: $title)
                     .accessibilityIdentifier("traveling-recipe-title")
                 TextField("What made it yours?", text: $note, axis: .vertical).lineLimit(2...5)
                     .accessibilityIdentifier("traveling-recipe-note")
+            } header: {
+                GuideHeading("On the card")
             }
             if let problem { Text(problem) }
         }
-        .navigationTitle("Pass the Bowl")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Review", action: review).accessibilityLabel("Review traveling recipe")
@@ -869,7 +898,7 @@ private struct CookingIngredientPicker: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.cooking, title: "Choose an ingredient") {
             if selection != nil {
                 Button("Any ingredient") { selection = nil; dismiss() }
             }
@@ -896,8 +925,6 @@ private struct CookingIngredientPicker: View {
                 }
             }
         }
-        .navigationTitle("Choose an ingredient")
-        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Ingredient name or ID")
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
@@ -968,7 +995,7 @@ struct DishDiscoveryView: View {
     @FocusState private var editing: CookingField?
 
     var body: some View {
-        List {
+        GuidePage(.cooking, title: "Discover a dish") {
             Section {
                 CookingFilters(level: $level, station: $station, ingredient: $ingredient, mealEffect: $mealEffect,
                                sample: sample, editing: $editing)
@@ -990,15 +1017,15 @@ struct DishDiscoveryView: View {
                 if level.isEmpty || (Int(level) ?? 0) > 0 {
                     let ideas = table.ideas(in: plan, chefLevel: Int(level), cookware: station.isEmpty ? nil : station,
                                             ingredient: ingredient, mealEffect: mealEffect)
-                    Section("Dishes to try · \(ideas.count)") {
+                    Section {
                         if ideas.isEmpty { Text("No more dishes to suggest with these filters.") }
                         ForEach(ideas) { idea in row(idea) }
+                    } header: {
+                        GuideHeading("Dishes to try · \(ideas.count)", figures: true)
                     }
                 }
             } else if failure == nil { ProgressView("Looking for dishes…") }
         }
-        .navigationTitle("Discover a dish")
-        .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
@@ -1082,17 +1109,18 @@ struct CatalogueRecipeView: View {
             if let recipe {
                 RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: false, loaded: true)
             } else if let menuDish {
-                List {
-                    Section("From the public menu") {
+                GuidePage(.cooking, title: menuDish.name ?? slug) {
+                    Section {
                         if let ingredients = menuDish.displayIngredients { Text(ingredients) }
                         if !menuDish.conditions.isEmpty { Text(menuDish.conditions) }
+                    } header: {
+                        GuideHeading("From the public menu")
                     }
                     if let message {
                         Text("Full recipe unavailable. \(message)")
                         Button("Try again") { attempt += 1 }
                     } else { ProgressView("Opening full recipe…") }
                 }
-                .navigationTitle(menuDish.name ?? slug)
             } else if let message {
                 VStack {
                     Text(message)
@@ -1137,7 +1165,7 @@ struct PantryView: View {
     @FocusState private var editing: CookingField?
 
     var body: some View {
-        List {
+        GuidePage(.cooking, title: "What can I make?") {
             if let plan {
                 Section {
                     let saved = PantryMenu.saved(in: plan)
@@ -1152,7 +1180,7 @@ struct PantryView: View {
                             } label: { row(choice) }
                         }
                     }
-                } header: { Text("Saved dishes") } footer: {
+                } header: { GuideHeading("Saved dishes") } footer: {
                     Text("Each dish gets the whole bag for this comparison. To share ingredients, open a dish and choose Make other recipes too. Completed goals are included.")
                 }
                 if !sample {
@@ -1165,8 +1193,6 @@ struct PantryView: View {
                 Text("Couldn’t open this planet’s bag. Return to the guide and try again.")
             } else { ProgressView("Opening bag…") }
         }
-        .navigationTitle("What can I make?")
-        .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
         .task {
             do {
@@ -1238,8 +1264,9 @@ struct PantryView: View {
             Toggle("Best estimated sale first", isOn: $bestPaidFirst)
             if level.isEmpty || (Int(level) ?? 0) > 0 {
                 Button("Check the menu") { editing = nil; requested = 0 }
+                    .buttonStyle(GuideMainButtonStyle())
             }
-        } header: { Text("More dishes") } footer: {
+        } header: { GuideHeading("More dishes") } footer: {
             Text("Check five recipes at a time from Miracle Parade. Your counts stay here. Check your unlocks and any missing level or cookware in game.")
         }
         .disabled(requested != nil)
@@ -1266,7 +1293,9 @@ struct PantryView: View {
                 if offset > 0 { Button("Previous dishes") { requested = max(0, offset - 5) } }
                 if let next = page.nextOffset { Button("Next dishes") { requested = next } }
             } header: {
-                if page.total > 0 { Text("Dishes \(offset + 1)–\(page.nextOffset ?? page.total) of \(page.total)") }
+                if page.total > 0 {
+                    GuideHeading("Dishes \(offset + 1)–\(page.nextOffset ?? page.total) of \(page.total)", figures: true)
+                }
             } footer: {
                 if let levelEvidence { Text(levelEvidence.line) }
             }
@@ -1310,7 +1339,7 @@ private struct OneIngredientAwaySection: View {
                 } else { ProgressView("Checking the menu against your bag…") }
             }
         } header: {
-            Text("One ingredient away")
+            GuideHeading("One ingredient away")
         } footer: {
             if case .matches(_, let evidence) = answer {
                 Text("Compares the whole public menu with your saved Bag. " + OneIngredientAway.coverage)

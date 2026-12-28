@@ -11,6 +11,7 @@ This map points to the durable product and engineering decisions behind the play
 - [Architecture](ARCHITECTURE.md) maps the implemented Python modules and distinguishes the selected native architecture.
 - [Dear Little Planet guide](planet-journal/README.md) walks through a visit, account controls and the guides on iPhone and iPad.
 - [Native companion](ios-companion.md) describes the standalone iOS app, local MCP, data access, model providers and product acceptance.
+- [Building a guide page](guide-pages.md) shows how an iOS guide page is put together from the shared journal-look blocks.
 - [Native capability comparison](native-capability-comparison.md) compares what players can do through the servers with the phone app and Sprout, including gaps and hosted-only abilities.
 - [Development](DEVELOPMENT.md) covers local setup, tests, and source connections.
 - [Website source](../website/) builds the public-facing homepage. The build remains a preview until a public host is selected and qualified.

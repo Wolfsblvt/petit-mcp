@@ -1,0 +1,391 @@
+import SwiftUI
+import UIKit
+
+/// What a guide page helps with. The stamp on its sky card tells the pages apart at a glance.
+enum GuidePageKind {
+    case cooking, catching, shopping, tonight, gallery
+
+    var symbol: String {
+        switch self {
+        case .cooking: "fork.knife"
+        case .catching: "fish"
+        case .shopping: "bag"
+        case .tonight: "moon.stars"
+        case .gallery: "building.columns"
+        }
+    }
+
+    /// The pages about this evening sit under the late sky.
+    var lateSky: Bool { self == .tonight }
+}
+
+/// Paper and ink by day. In the dark appearance the page is the night sky and the ink is paper.
+enum GuidePagePalette {
+    private static func adaptive(_ light: UIColor, _ dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    private static let paperTone = UIColor(red: 1, green: 245.0 / 255, blue: 214.0 / 255, alpha: 1)
+    private static let inkTone = UIColor(red: 0.23, green: 0.14, blue: 0.22, alpha: 1)
+    private static let honeyTone = UIColor(red: 1, green: 0.83, blue: 0.42, alpha: 1)
+
+    static let ground = adaptive(paperTone, UIColor(red: 14.0 / 255, green: 18.0 / 255, blue: 48.0 / 255, alpha: 1))
+    /// The slip a group of rows sits on.
+    static let slip = adaptive(UIColor(red: 1, green: 252.0 / 255, blue: 242.0 / 255, alpha: 1),
+                               UIColor(red: 33.0 / 255, green: 41.0 / 255, blue: 90.0 / 255, alpha: 1))
+    static let ink = adaptive(inkTone, paperTone)
+    /// Supporting text. Readable at footnote size on the slip and on the ground in both appearances.
+    static let quiet = adaptive(inkTone.withAlphaComponent(0.74), paperTone.withAlphaComponent(0.78))
+    /// Plain buttons, links and switches. Honey is too light to read on paper, so the day colour is the horizon's teal.
+    static let action = adaptive(UIColor(red: 0.08, green: 0.34, blue: 0.39, alpha: 1), honeyTone)
+    static let rule = adaptive(inkTone.withAlphaComponent(0.14), paperTone.withAlphaComponent(0.16))
+    /// The highlighter stroke behind a handwritten heading.
+    static let mark = adaptive(honeyTone.withAlphaComponent(0.85), honeyTone.withAlphaComponent(0.32))
+    /// The honey note keeps its colour in both appearances, like the paper slip of an answer card.
+    static let note = Color(red: 1, green: 230.0 / 255, blue: 168.0 / 255)
+    static let skyEdge = adaptive(.clear, UIColor.white.withAlphaComponent(0.25))
+}
+
+private struct OnGuidePageKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A section shared with a page that is still a plain list reads this to keep that page's look.
+    var onGuidePage: Bool {
+        get { self[OnGuidePageKey.self] }
+        set { self[OnGuidePageKey.self] = newValue }
+    }
+}
+
+extension Font {
+    /// The journal's handwriting, for headings. Amounts, prices and times stay in the system typeface.
+    static var guideHand: Font { .custom("ShantellSansNormal-Regular", size: 19, relativeTo: .headline) }
+    /// The line that answers the page's question. The same weight as an answer card's headline.
+    static var guideAnswerLead: Font { .system(.title3, design: .rounded, weight: .bold) }
+}
+
+/// A guide page in the journal's look: a list on paper under a small piece of night sky.
+///
+/// It stays a list, so pickers, fields, links, swipe actions and VoiceOver behave as they do on a plain page.
+struct GuidePage<Content: View>: View {
+    private let kind: GuidePageKind
+    private let title: Text
+    private let content: Content
+    /// The bar repeats the title only once the sky card has scrolled away.
+    @State private var skyVisible = true
+
+    init(_ kind: GuidePageKind, title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.kind = kind
+        self.title = Text(title)
+        self.content = content()
+    }
+
+    /// A title that is already in the player's language, such as a recipe's name.
+    init<Title: StringProtocol>(_ kind: GuidePageKind, title: Title, @ViewBuilder content: () -> Content) {
+        self.kind = kind
+        self.title = Text(title)
+        self.content = content()
+    }
+
+    var body: some View {
+        List {
+            Section {
+                GuideSkyCard(kind: kind, title: title)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .onAppear { skyVisible = true }
+                    .onDisappear { skyVisible = false }
+            }
+            content
+                .listRowBackground(GuidePagePalette.slip)
+                .listRowSeparatorTint(GuidePagePalette.rule)
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        // The paper reaches the edges of an iPad page while the rows keep their reading column.
+        .tabletReadingWidth(onSky: true)
+        .background { GuidePageGround().ignoresSafeArea() }
+        // Text marked secondary anywhere on the page takes the quiet ink, which stays readable on paper.
+        .foregroundStyle(GuidePagePalette.ink, GuidePagePalette.quiet)
+        .tint(GuidePagePalette.action)
+        .environment(\.onGuidePage, true)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                title.font(.headline)
+                    .foregroundStyle(GuidePagePalette.ink)
+                    .opacity(skyVisible ? 0 : 1)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// The page's name over the night sky, with the planet and the stamp of what the page helps with.
+private struct GuideSkyCard: View {
+    let kind: GuidePageKind
+    let title: Text
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        Group {
+            if textSize.isAccessibilitySize {
+                // The artwork steps aside so the name keeps the full width.
+                VStack(alignment: .leading, spacing: 10) {
+                    GuideStamp(symbol: kind.symbol)
+                    name
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 6) {
+                    name.padding(.leading, 18).padding(.vertical, 16)
+                    Spacer(minLength: 0)
+                    artwork
+                }
+                .frame(minHeight: 96)
+            }
+        }
+        .background {
+            (kind.lateSky ? OrbitPalette.lateSky : OrbitPalette.sky)
+                .overlay { GuideStars(count: 23, spread: 0.55) }
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(GuidePagePalette.skyEdge).allowsHitTesting(false) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var name: some View {
+        title.font(.system(.title, design: .serif, weight: .semibold))
+            .foregroundStyle(.white)
+            .fixedSize(horizontal: false, vertical: true)
+            // A title is already large. Beyond this size it would leave no room for the answer.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// The home's planet rising at the corner, with the stamp where the orbit ring comes round.
+    private var artwork: some View {
+        let planet = CGPoint(x: 111, y: 91)
+        return ZStack {
+            ring(front: false).position(planet)
+            Image("OrbitWorld").resizable().scaledToFit()
+                .frame(width: 150, height: 150)
+                .position(planet)
+            ring(front: true).position(planet)
+            GuideStamp(symbol: kind.symbol).position(x: 14, y: 38)
+        }
+        .frame(width: 150, height: 96)
+        .accessibilityHidden(true)
+    }
+
+    private func ring(front: Bool) -> some View {
+        Ellipse().stroke(Color(red: 1, green: 0.83, blue: 0.50).opacity(front ? 0.92 : 0.55), lineWidth: 1.5)
+            .frame(width: 250, height: 96)
+            .mask(alignment: front ? .bottom : .top) { Rectangle().frame(height: 49) }
+            .rotationEffect(.degrees(16))
+    }
+}
+
+private struct GuideStamp: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(OrbitPalette.honeyInk)
+            .frame(width: 44, height: 44)
+            .background(OrbitPalette.honey, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+/// The dot grid of a journal page by day. At night the same ground carries stars.
+private struct GuidePageGround: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        GuidePagePalette.ground.overlay {
+            if scheme == .dark {
+                GuideStars(count: 46, spread: 0.97)
+            } else {
+                Canvas { context, size in
+                    let dot = HarvestSlipPalette.ink.opacity(0.13)
+                    var y: CGFloat = 6
+                    while y < size.height {
+                        var x: CGFloat = 11
+                        while x < size.width {
+                            context.fill(Path(ellipseIn: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)), with: .color(dot))
+                            x += 22
+                        }
+                        y += 22
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// The same scattered stars as the home's sky. Their places are fixed, so nothing moves.
+private struct GuideStars: View {
+    let count: Int
+    /// How far down the stars reach, as a share of the height.
+    let spread: Double
+
+    var body: some View {
+        Canvas { context, size in
+            for index in 0..<count {
+                let x = size.width * (0.05 + Double((index * 37) % 91) / 100)
+                let y = size.height * (0.03 + spread * Double((index * 23) % 97) / 100)
+                let bright = index.isMultiple(of: 7)
+                let radius = bright ? 1.6 : 0.8
+                context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
+                             with: .color(.white.opacity(bright ? 0.65 : 0.28)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A section's heading in the journal's handwriting.
+///
+/// A heading that carries a count or a range keeps the system typeface: pass `figures: true`.
+/// On a page that is still a plain list it is that list's ordinary heading.
+struct GuideHeading: View {
+    private let text: Text
+    private let figures: Bool
+    @ScaledMetric(relativeTo: .headline) private var stroke: CGFloat = 9
+    @Environment(\.onGuidePage) private var onGuidePage
+
+    init(_ key: LocalizedStringKey, figures: Bool = false) {
+        text = Text(key)
+        self.figures = figures
+    }
+
+    /// A heading that is already in the player's language, such as a group the catalogue names.
+    init<Words: StringProtocol>(_ words: Words, figures: Bool = false) {
+        text = Text(words)
+        self.figures = figures
+    }
+
+    var body: some View {
+        if !onGuidePage {
+            text
+        } else if figures {
+            text.font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(GuidePagePalette.quiet)
+                .textCase(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            text.font(.guideHand)
+                .foregroundStyle(GuidePagePalette.ink)
+                .textCase(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 3)
+                .background(alignment: .bottom) {
+                    GuidePagePalette.mark.frame(height: stroke).padding(.bottom, 2)
+                }
+        }
+    }
+}
+
+/// A link's name with the glyph of where it leads. The glyph steps aside at accessibility sizes.
+struct GuideLinkLabel: View {
+    private let title: Text
+    private let symbol: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ key: LocalizedStringKey, symbol: String) {
+        title = Text(key)
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            title
+        } else {
+            Label { title } icon: { Image(systemName: symbol) }
+        }
+    }
+}
+
+/// The one main action of a page: the honey button from the home.
+struct GuideMainButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration)
+    }
+
+    private struct Face: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(OrbitPalette.honeyInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(OrbitPalette.honey, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+                .contentShape(Rectangle())
+        }
+    }
+}
+
+/// The line that answers the page's question, with what qualifies it, on a honey note in both appearances.
+///
+/// It is one row. Its texts stay separate for VoiceOver and for tests that look for the exact line.
+struct GuideAnswer<Details: View>: View {
+    private let lead: Text
+    private let details: Details
+
+    init(_ lead: LocalizedStringKey, @ViewBuilder details: () -> Details) {
+        self.lead = Text(lead)
+        self.details = details()
+    }
+
+    /// An answer that is already in the player's language, such as a count the planner wrote.
+    init<Words: StringProtocol>(_ lead: Words, @ViewBuilder details: () -> Details) {
+        self.lead = Text(lead)
+        self.details = details()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            lead.font(.guideAnswerLead).monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+            details
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        // Paper ink on honey in both appearances, like an answer card.
+        .foregroundStyle(HarvestSlipPalette.ink, HarvestSlipPalette.quietInk)
+        .tint(HarvestSlipPalette.ink)
+        .background(GuidePagePalette.note, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2))
+        .listRowBackground(GuidePagePalette.note)
+        .listRowSeparator(.hidden)
+    }
+}
+
+extension GuideAnswer where Details == EmptyView {
+    init(_ lead: LocalizedStringKey) {
+        self.init(lead) { EmptyView() }
+    }
+
+    init<Words: StringProtocol>(_ lead: Words) {
+        self.init(lead) { EmptyView() }
+    }
+}

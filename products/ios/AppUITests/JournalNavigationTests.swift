@@ -1549,6 +1549,10 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Almanac", in: app)
         openAlmanacGuide("Recipe guide", in: app)
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        let page = XCTAttachment(screenshot: app.screenshot())
+        page.name = "Recipe guide in the journal's look"
+        page.lifetime = .keepAlways
+        add(page)
     }
 
     private func openAlmanacGuide(_ name: String, in app: XCUIApplication) {
