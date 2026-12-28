@@ -114,7 +114,7 @@ struct QuestPantry: Sendable {
             else { result[name] = options }
         }
         for name in listed { add(name, labels(name)) }
-        var words = clue.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        var words = clue.split(whereSeparator: { !$0.isLetter && !$0.isNumber })[...]
         while !words.isEmpty {
             var consumed = 1
             for size in (1...min(3, words.count)).reversed() {
