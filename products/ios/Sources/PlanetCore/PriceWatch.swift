@@ -182,10 +182,7 @@ extension HomeShopReading {
         let lines = watches.compactMap { watch -> String? in
             let result = watch.evaluate(self, at: now, language: language)
             if matchesOnly && !result.reached { return nil }
-            let label = language == .player
-                ? language.core("%@ [%@] · target %@ Dough per unit",
-                                names.playerMarket(watch.itemID, fallback: watch.name), watch.itemID, String(watch.minimum))
-                : names.watch(watch)
+            let label = language == .player ? names.playerWatch(watch) : names.watch(watch)
             return label + "\n" + result.advice.text
         }
         guard !lines.isEmpty else { return matchesOnly ? "" : language.core("No price watches saved on this device.") }

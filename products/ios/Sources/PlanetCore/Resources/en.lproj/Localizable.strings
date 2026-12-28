@@ -252,8 +252,8 @@
 "Open recipe or gift goals excluded from this estimate: %@." = "Open recipe or gift goals excluded from this estimate: %@.";
 
 " You set aside %@ from this count." = " You set aside %@ from this count.";
-"%@ [%@] · %@ counted · %@ · recheck because %@." = "%@ [%@] · %@ counted · %@ · recheck because %@.";
-"%@ [%@] · %@ counted · keep %@ · %@ available · %@" = "%@ [%@] · %@ counted · keep %@ · %@ available · %@";
+"%@ · %@ counted · %@ · recheck because %@." = "%@ · %@ counted · %@ · recheck because %@.";
+"%@ · %@ counted · keep %@ · %@ available · %@" = "%@ · %@ counted · keep %@ · %@ available · %@";
 "%@ extra kept" = "%@ extra kept";
 "%@ extra to reach your minimum of %@" = "%@ extra to reach your minimum of %@";
 "%@ is left out. Recheck it because %@." = "%@ is left out. Recheck it because %@.";
@@ -395,7 +395,7 @@
 "No price watches saved on this device." = "No price watches saved on this device.";
 "Starmigo home shop · %@ · %@" = "Starmigo home shop · %@ · %@";
 
-"%@ [%@] · target %@ Dough per unit" = "%@ [%@] · target %@ Dough per unit";
+"%@ · target %@ Dough per unit" = "%@ · target %@ Dough per unit";
 "Home bids only. No buyer board saved with this display." = "Home bids only. No buyer board saved with this display.";
 "Period ends: %@" = "Period ends: %@";
 
@@ -496,25 +496,25 @@
 "Possible last gifts · order uncertain:" = "Possible last gifts · order uncertain:";
 "If a gift is still needed, recount" = "If a gift is still needed, recount";
 "Recount" = "Recount";
-"%@ %@ [%@] before packing. Last count: %@ · %@ · %@." = "%@ %@ [%@] before packing. Last count: %@ · %@ · %@.";
+"%@ %@ before packing. Last count: %@ · %@ · %@." = "%@ %@ before packing. Last count: %@ · %@ · %@.";
 "%@ %@ before packing · last count %@" = "%@ %@ before packing · last count %@";
 "If a gift is still needed, bring" = "If a gift is still needed, bring";
 "Bring" = "Bring";
-"%@ %@ [%@] · listed %@. " = "%@ %@ [%@] · listed %@. ";
-"Swap only this stop: %@ [%@]." = "Swap only this stop: %@ [%@].";
+"%@ %@ · listed %@. " = "%@ %@ · listed %@. ";
+"Swap only this stop: %@." = "Swap only this stop: %@.";
 "%@ %@ · listed %@" = "%@ %@ · listed %@";
 "Swap only this stop: %@" = "Swap only this stop: %@";
 "Surplus-first swap: %@ · %@ usable here · possible repeat." = "Surplus-first swap: %@ · %@ usable here · possible repeat.";
-"%@ [%@] · learned recipe · %@. %@" = "%@ [%@] · learned recipe · %@. %@";
+"%@ · learned recipe · %@. %@" = "%@ · learned recipe · %@. %@";
 "Check what is left in the bag after the other stops." = "Check what is left in the bag after the other stops.";
 "If a gift is still needed, check the ingredient grades before cooking" = "If a gift is still needed, check the ingredient grades before cooking";
 "Check the ingredient grades before cooking" = "Check the ingredient grades before cooking";
-"%@ %@ [%@] · learned recipe · %@. Check what is left in the bag after the other stops." = "%@ %@ [%@] · learned recipe · %@. Check what is left in the bag after the other stops.";
+"%@ %@ · learned recipe · %@. Check what is left in the bag after the other stops." = "%@ %@ · learned recipe · %@. Check what is left in the bag after the other stops.";
 "If a gift is still needed, consider cooking" = "If a gift is still needed, consider cooking";
 "Possible cook after confirming the gift:" = "Possible cook after confirming the gift:";
 "Could cook" = "Could cook";
 "Cook" = "Cook";
-"%@ 1 × %@ [%@] · learned recipe · %@." = "%@ 1 × %@ [%@] · learned recipe · %@.";
+"%@ 1 × %@ · learned recipe · %@." = "%@ 1 × %@ · learned recipe · %@.";
 "%@ 1 × %@ · %@" = "%@ 1 × %@ · %@";
 "Competes for ingredients with the dish for %@" = "Competes for ingredients with the dish for %@";
 "Competes for ingredients with the dish for %@. Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one." = "Competes for ingredients with the dish for %@. Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one.";
@@ -789,12 +789,12 @@
 "Check the %@ requirement in the in-game recipe." = "Check the %@ requirement in the in-game recipe.";
 "%@: check the required quantity and eligible items in game." = "%@: check the required quantity and eligible items in game.";
 "%@: %@ of %@ allocated." = "%@: %@ of %@ allocated.";
-"  Keep %@ × %@ [%@] · %@ counted %@ · %@" = "  Keep %@ × %@ [%@] · %@ counted %@ · %@";
+"  Keep %@ × %@ · %@ counted %@ · %@" = "  Keep %@ × %@ · %@ counted %@ · %@";
 "Check your bag for %@. The recorded counts leave %@ unfilled for %@." = "Check your bag for %@. The recorded counts leave %@ unfilled for %@.";
 " Eligible items include %@." = " Eligible items include %@.";
 "  Check your bag for %@ more. Some alternatives in this plan are uncounted or unlisted." = "  Check your bag for %@ more. Some alternatives in this plan are uncounted or unlisted.";
 "  Still need %@ after allocating the recorded stacks." = "  Still need %@ after allocating the recorded stacks.";
-"%@ [%@] · %@ counted %@. " = "%@ [%@] · %@ counted %@. ";
+"%@ · %@ counted %@. " = "%@ · %@ counted %@. ";
 "Your gift report for %@ · %@ · %@ may affect this count." = "Your gift report for %@ · %@ · %@ may affect this count.";
 "these %@ recipes together" = "these %@ recipes together";
 "all %@ goals together" = "all %@ goals together";
@@ -1020,7 +1020,7 @@
 "Recipe options · %@" = "Recipe options · %@";
 " · Recount after the reported gift for %@. The remaining quantity is unknown." = " · Recount after the reported gift for %@. The remaining quantity is unknown.";
 " · Recount after finishing a recipe or gift. The remaining quantity is unknown." = " · Recount after finishing a recipe or gift. The remaining quantity is unknown.";
-"%@ [%@] · %@ counted · %@ · %@%@%@" = "%@ [%@] · %@ counted · %@ · %@%@%@";
+"%@ · %@ counted · %@ · %@%@" = "%@ · %@ counted · %@ · %@%@";
 "No count recorded for market grade [%@]." = "No count recorded for market grade [%@].";
 "No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling." = "No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling.";
 "For this goal alone" = "For this goal alone";
@@ -1029,7 +1029,6 @@
 "Other ingredients cover this plan" = "Other ingredients cover this plan";
 "%@ · %@ unallocated in this comparison." = "%@ · %@ unallocated in this comparison.";
 "%@ (catalogue wording unconfirmed)" = "%@ (catalogue wording unconfirmed)";
-" · catalogue %@" = " · catalogue %@";
 "Glenn’s Goods · %@ %@ estimate" = "Glenn’s Goods · %@ %@ estimate";
 " at %@ %@ each" = " at %@ %@ each";
 "%@ × %@%@ · %@ %@" = "%@ × %@%@ · %@ %@";
@@ -1538,7 +1537,7 @@
 "No dated roster is saved for this planet. Share a Planet Card with its Neighbors to put them first." = "No dated roster is saved for this planet. Share a Planet Card with its Neighbors to put them first.";
 "Open a planet to put its Neighbors first with their Favor and today's reported gifts." = "Open a planet to put its Neighbors first with their Favor and today's reported gifts.";
 "Reactions come from the catalogue's per-gift lists and its published liked and disliked traits. A trait match says why a Neighbor probably reacts that way and is shown apart from an exact gift listing. Only colours, materials, styles, kinds of furniture or clothing, plants, dish types and a few dish ingredients are compared; other traits and other grades of the same crop are not. A Neighbor with no listed reaction is unknown, not neutral. Favor levels are dated Planet Card readings, and no report of a gift is not proof that none was given." = "Reactions come from the catalogue's per-gift lists and its published liked and disliked traits. A trait match says why a Neighbor probably reacts that way and is shown apart from an exact gift listing. Only colours, materials, styles, kinds of furniture or clothing, plants, dish types and a few dish ingredients are compared; other traits and other grades of the same crop are not. A Neighbor with no listed reaction is unknown, not neutral. Favor levels are dated Planet Card readings, and no report of a gift is not proof that none was given.";
-"%@ [%@] · need %@" = "%@ [%@] · need %@";
+"%@ · need %@" = "%@ · need %@";
 " · have %@ · missing %@" = " · have %@ · missing %@";
 " · count and shortfall open" = " · count and shortfall open";
 " · if confirmed, %@ would cover %@ crafts of this stack" = " · if confirmed, %@ would cover %@ crafts of this stack";
@@ -1862,3 +1861,6 @@
 "This reading is for the website account. Check again for current status. In-game tasks are separate." = "This reading is for the website account. Check again for current status. In-game tasks are separate.";
 "Move-in wish · %@ · %@" = "Move-in wish · %@ · %@";
 "What you saw a Neighbor enjoy counts too. Check today’s gift availability in the game." = "What you saw a Neighbor enjoy counts too. Check today’s gift availability in the game.";
+"Gift for %@ · %@" = "Gift for %@ · %@";
+"Unnamed item" = "Unnamed item";
+"Unnamed item (%@)" = "Unnamed item (%@)";

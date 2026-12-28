@@ -210,7 +210,7 @@ extension HomeShopReading {
         guard let id = matches.first else { return language.core("No matching crop in the saved home bids.") }
         guard matches.count == 1 else { return language.core("Several grades match. Open Market to choose the exact grade.") }
         guard let bid = bids.first(where: { $0.itemID == id }) else { return language.core("No matching crop in the saved home bids.") }
-        let name = language.usesLocalizedProse ? names.playerMarket(bid.itemID, fallback: bid.label) : names.bid(bid)
+        let name = language == .player ? names.playerBid(bid) : names.bid(bid)
         return language.core("%@. %@.", name, HomePrices(self).quote(for: id, language: language).label)
     }
 

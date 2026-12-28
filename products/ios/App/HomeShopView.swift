@@ -348,7 +348,7 @@ struct HomeShopView: View {
                     }
                     ForEach(Array(reading.bids.enumerated()), id: \.offset) { _, bid in
                         VStack(alignment: .leading) {
-                            let name = gameNames.bid(bid)
+                            let name = gameNames.playerBid(bid)
                             let price = reading.price(for: bid, units: Int(quantity), language: .player)
                             if textSize.isAccessibilitySize {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -367,7 +367,7 @@ struct HomeShopView: View {
                     GuideSection("On the board only") {
                         ForEach(boardOnly, id: \.itemID) { crop in
                             VStack(alignment: .leading) {
-                                Text(gameNames.bid(crop))
+                                Text(gameNames.playerBid(crop))
                                 comparison(for: crop, in: reading)
                             }
                         }
@@ -574,7 +574,7 @@ private struct HomeBidAssessmentView: View {
 
     private func referenceRow(_ reference: HomeBidReference) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(reference.title).font(.headline)
+            Text(gameNames.playerMarket(reference.itemID, fallback: reference.name)).font(.headline)
             Text(reference.bidLabel).font(.title3.weight(.semibold)).monospacedDigit()
             if let range = reference.range {
                 if let bid = reference.bid, range.contains(bid), range.lowerBound < range.upperBound {
@@ -613,7 +613,7 @@ private struct HomePriceHistoryView: View {
                 Section {
                     Picker("Crop grade", selection: Binding(get: { grade }, set: { selected = $0 })) {
                         ForEach(crops, id: \.itemID) { crop in
-                            if let id = crop.itemID { Text("\(gameNames.bid(crop)) · \(id)").tag(id) }
+                            if let id = crop.itemID { Text(gameNames.playerBid(crop)).tag(id) }
                         }
                     }
                     .wholeChoiceAtLargeText()
@@ -679,7 +679,7 @@ struct PriceWatchesView: View {
                             Text("Previously selected grade · not in current display").tag(selected)
                         }
                         ForEach(crops, id: \.itemID) { bid in
-                            if let id = bid.itemID { Text("\(gameNames.bid(bid)) [\(id)]").tag(id) }
+                            if let id = bid.itemID { Text(gameNames.playerBid(bid)).tag(id) }
                         }
                     }
                     .wholeChoiceAtLargeText()
@@ -774,7 +774,7 @@ struct PriceWatchesView: View {
                 Toggle("Notify me when my price is met", isOn: Binding(get: { enabled }, set: {
                     changeNotifications($0, for: watch)
                 }))
-                .accessibilityLabel("Notify me when my price is met for \(gameNames.market(watch.itemID, fallback: watch.name))")
+                .accessibilityLabel("Notify me when my price is met for \(gameNames.playerMarket(watch.itemID, fallback: watch.name))")
                 .accessibilityIdentifier("Notify me when my price is met")
                 let boundaries = [Date.now, plan.notifiedPeriod(for: watch)].compactMap { $0 }
                 TimelineView(.explicit(boundaries.sorted())) { context in
@@ -785,7 +785,7 @@ struct PriceWatchesView: View {
                     Link("Open notification settings", destination: url)
                 }
             }
-            Button("Stop watching \(gameNames.market(watch.itemID, fallback: watch.name))") { change(watch.itemID, nil) }
+            Button("Stop watching \(gameNames.playerMarket(watch.itemID, fallback: watch.name))") { change(watch.itemID, nil) }
                 .buttonStyle(.borderless)
         }
     }
@@ -982,12 +982,7 @@ private struct HarvestView: View {
                     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                         : AnyLayout(HStackLayout(spacing: 12))
                     layout {
-                        VStack(alignment: .leading) {
-                            Text(gameNames.bid(bid)).font(.body.weight(.semibold))
-                            if let id = bid.itemID, choices.filter({ gameNames.bid($0) == gameNames.bid(bid) }).count > 1 {
-                                Text(id).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        Text(gameNames.playerBid(bid)).font(.body.weight(.semibold))
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                         TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }),
                                   prompt: Text("Units").foregroundColor(.white.opacity(0.78)))
@@ -995,7 +990,7 @@ private struct HarvestView: View {
                             .monospacedDigit().padding(10)
                             .frame(minWidth: 78, maxWidth: typeSize.isAccessibilitySize ? .infinity : 110, minHeight: 44)
                             .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                            .accessibilityLabel("Units of \(gameNames.bid(bid))").focused($editing, equals: .crop(key))
+                            .accessibilityLabel("Units of \(gameNames.playerBid(bid))").focused($editing, equals: .crop(key))
                     }
                     .padding(.vertical, 9)
                     Divider()

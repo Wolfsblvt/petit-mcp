@@ -43,7 +43,7 @@ struct GiftFinderView: View {
                             search(item.item)
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(gameNames.stack(item.stack))
+                                Text(gameNames.playerStack(item.stack))
                                 Text("\(item.stack.quantity) counted · \(item.stack.observedAt.formatted())")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if item.stack.observedAt > planet.now || planet.plan.needsRecount(item.stack, ingredientID: item.item) {

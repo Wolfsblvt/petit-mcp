@@ -111,6 +111,29 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertNotEqual(shown, "Moonberry")
     }
 
+    func testPlayerCropLabelsKeepGradesDistinctAndUseIDsForUnnamedItems() throws {
+        let rows = try JSONDecoder().decode([IndexName].self, from: Data(#"""
+        [{"id":"forage.30214","name":"Verkümmerter Weizen"},
+         {"id":"forage.30215","name":"Weizen"},
+         {"id":"forage.30217","name":"Üppiger Weizen"}]
+        """#.utf8))
+        let names = GameNames(language: .deu, rows: rows.map { (row: $0, english: nil) })
+        let bids = ["30214", "30215", "30217"].map {
+            HomeShopReading.Bid(itemID: $0, name: "Wheat", unitPrice: 3)
+        }
+        XCTAssertEqual(bids.map(names.playerBid), ["Verkümmerter Weizen", "Weizen", "Üppiger Weizen"])
+        let watch = PriceWatch(itemID: "30215", name: "Item 30215", minimum: 20)
+        XCTAssertTrue(names.playerWatch(watch).contains("Weizen"))
+        XCTAssertFalse(names.playerWatch(watch).contains(watch.itemID))
+        XCTAssertTrue(names.watch(watch).contains("[30215]"))
+
+        let first = names.playerMarket("99901", fallback: "Item 99901")
+        let second = names.playerMarket("99902", fallback: nil)
+        XCTAssertTrue(first.contains("(99901)"))
+        XCTAssertTrue(second.contains("(99902)"))
+        XCTAssertNotEqual(first, second)
+    }
+
     func testResidentListsUseCatalogueNamesAndKeepUnknownSpellings() throws {
         let german = try JSONDecoder().decode([IndexName].self, from: Data(#"[{"id":"neighbor.1","slug":"moss","kind":"neighbor","name":"Moos"}]"#.utf8))
         let english = try JSONDecoder().decode([IndexName].self, from: Data(#"[{"id":"neighbor.1","slug":"moss","kind":"neighbor","name":"Moss"}]"#.utf8))

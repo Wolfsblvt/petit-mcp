@@ -128,7 +128,7 @@ struct RecipeBagView: View {
 
     private var packingList: some View {
         GuidePage(.cooking, title: primary?.recipe.map(gameNames.recipe)
-                  ?? primary?.giftVisit.map { gameNames.name($0.giftID, fallback: $0.giftName) } ?? String(localized: "Packing")) {
+                  ?? primary?.giftVisit.map { gameNames.playerName($0.giftID, fallback: $0.giftName) } ?? String(localized: "Packing")) {
             if let plan, let primary {
                 let recipe = primary.recipe
                 let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && $0.isOpen }
@@ -141,7 +141,7 @@ struct RecipeBagView: View {
                 let packing = plan.packRecipes(orders, giftGoals: visits, names: gameNames, copy: .player)
                 GuideSection(recipe.map { $0.isMaterialCraft ? String(localized: "Crafting plan") : String(localized: "Cooking plan") } ?? String(localized: "Gift plan")) {
                     if let gift = primary.giftVisit {
-                        let item = gameNames.name(gift.giftID, fallback: gift.giftName)
+                        let item = gameNames.playerName(gift.giftID, fallback: gift.giftName)
                         Text("Bring \(item) to \(gameNames.neighbor(gift)). Catalogue reaction: \(gift.reaction.reviewTitle).")
                     }
                     if recipe != nil { craftCount(String(localized: "Crafts"), text: $crafts, prompt: String(localized: "Quantity")) }
@@ -149,7 +149,7 @@ struct RecipeBagView: View {
                         DisclosureGroup(bringing.isEmpty ? String(localized: "Pack gifts too") : String(localized: "Also bringing · \(bringing.count)", locale: PlayerLanguage.locale)) {
                             ForEach(gifts) { goal in
                                 if let gift = goal.giftVisit {
-                                    Toggle(String(localized: "\(gameNames.name(gift.giftID, fallback: gift.giftName)) for \(gameNames.neighbor(gift))"),
+                                    Toggle(String(localized: "\(gameNames.playerName(gift.giftID, fallback: gift.giftName)) for \(gameNames.neighbor(gift))"),
                                            isOn: Binding(get: { extras[goal.id] != nil },
                                                          set: { extras[goal.id] = $0 ? "1" : nil }))
                                 }
@@ -221,8 +221,7 @@ struct RecipeBagView: View {
                             edit = item
                         } label: {
                             VStack(alignment: .leading) {
-                                LabeledContent(gameNames.name(item.id, fallback: item.name), value: record.map { String($0.quantity) } ?? String(localized: "Uncounted"))
-                                Text(item.id).font(.caption).foregroundStyle(.secondary)
+                                LabeledContent(gameNames.playerName(item.id, fallback: item.name), value: record.map { String($0.quantity) } ?? String(localized: "Uncounted"))
                                 if let record {
                                     if plan.needsRecount(record, ingredientID: item.id, ingredientName: item.name) {
                                         Text("You may have used some for a recipe or gift. Tap to check the count.").font(.footnote)
@@ -272,7 +271,7 @@ struct RecipeBagView: View {
             } catch { self.error = String(localized: "Couldn’t open the bag for this planet.") }
         }
         .sheet(item: $edit) { item in
-            IngredientCountSheet(name: gameNames.name(item.id, fallback: item.name), record: item.record, sample: sample) { quantity, takenAt in
+            IngredientCountSheet(name: gameNames.playerName(item.id, fallback: item.name), record: item.record, sample: sample) { quantity, takenAt in
                 let updated = try await journal.countIngredient(goalID: item.goalID, itemID: item.id, quantity: quantity,
                                                                 in: scope, screenshotTakenAt: takenAt)
                 applyCounts(updated)

@@ -872,9 +872,7 @@ struct PlayGoalEditor: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(AdviceLanguage.player.usesLocalizedProse
-                             ? item.label(copy: .player, names: gameNames)
-                             : gameNames.name(item.selectedID, fallback: item.label))
+                        Text(item.label(copy: .player, names: gameNames))
                         if let setupBag {
                             Text(item.comparison(in: setupBag, copy: .player)).font(.footnote).foregroundStyle(.secondary)
                         }

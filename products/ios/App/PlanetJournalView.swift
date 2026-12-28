@@ -2843,7 +2843,7 @@ private struct PlanetTimeline: View {
                     } else {
                         Text("Your priority \(nextGoal.priority)/5")
                     }
-                    if let gift = nextGoal.giftVisit { Text(AdviceLanguage.player.usesLocalizedProse ? gameNames.playerPackingNote(gift) : gameNames.packingNote(gift)) }
+                    if let gift = nextGoal.giftVisit { Text(gameNames.playerPackingNote(gift)) }
                 }
                 if let packing = agenda.packingGoals.first, let role = cards.first?.role {
                     GuideSection("Pack for this visit") {
@@ -3722,7 +3722,7 @@ private struct JournalAnswer: View {
                 Text("Words or catalogue ID").tag(nil as String?)
                 Section("Counted grades") {
                     ForEach(countedGrades) { crop in
-                        Text(gameNames.stack(crop) + " · " + crop.itemID).tag(Optional(crop.itemID))
+                        Text(gameNames.playerStack(crop)).tag(Optional(crop.itemID))
                     }
                 }
                 if let id = options.marketID, !countedGrades.contains(where: { $0.itemID == id }) {

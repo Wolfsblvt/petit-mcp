@@ -82,7 +82,8 @@ public enum CraftGuide {
         var line: String { line(copy: .tool) }
 
         func line(copy: AdviceLanguage) -> String {
-            var line = copy.core("%@ [%@] · need %@", name, id, need)
+            let label = copy == .player ? GameNames().playerName(id, fallback: name) : "\(name) [\(id)]"
+            var line = copy.core("%@ · need %@", label, need)
             if let have, let missing {
                 line += copy.core(" · have %@ · missing %@", have, missing)
             } else {
@@ -117,7 +118,8 @@ public enum CraftGuide {
         var lines: [String] { lines(copy: .tool) }
 
         func lines(copy: AdviceLanguage) -> [String] {
-            var lines = ["\(name) [\(id)] · \(copy.core(place))" + (outputPerCraft.map { copy.core(" · %@ per craft", $0) } ?? ""),
+            let label = copy == .player ? GameNames().playerName(id, fallback: name) : "\(name) [\(id)]"
+            var lines = ["\(label) · \(copy.core(place))" + (outputPerCraft.map { copy.core(" · %@ per craft", $0) } ?? ""),
                          copy.core("Inspo Card · %@", unlocks.isEmpty ? copy.core("unlock unknown") : unlocks.joined(separator: " · "))]
             guard complete else { return lines + [copy.core("Incomplete recipe · check the card in game.")] }
             lines += materials.map { $0.line(copy: copy) }

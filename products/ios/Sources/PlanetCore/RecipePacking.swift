@@ -419,7 +419,7 @@ extension RecipePacking {
         var marketIDs: [String: String] = [:]
         var groups: [(label: String, purpose: String, units: Int, slots: [RecipeRequirement], grades: [String: String]?)] = []
         for gift in gifts {
-            let name = gameNames.name(gift.giftID, fallback: gift.giftName)
+            let name = itemName(gift.giftID, gift.giftName)
             let neighbor = gameNames.neighbor(gift)
             let item = RecipeRequirement(label: name, quantity: 1, choices: [gift.item], partial: false)
             groups.append((copy.core("1 × %@ for %@", name, neighbor), copy.core("%@’s gift", neighbor), 1, [item], gift.marketIDs))
@@ -531,7 +531,9 @@ extension RecipePacking {
                         usedRecounts.insert(item.id)
                     }
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
-                    lines.append(copy.core("  Keep %@ × %@ [%@] · %@ counted %@ · %@", amount, title, item.id, row.quantity, copy.stamp(row.observedAt), row.sourceLabel(copy: copy)))
+                    let label = copy == .player ? title : "\(title) [\(item.id)]"
+                    lines.append(copy.core("  Keep %@ × %@ · %@ counted %@ · %@", amount, label, row.quantity,
+                                           copy.stamp(row.observedAt), row.sourceLabel(copy: copy)))
                     slotRow.stacks.append(.init(title: title, itemID: item.id, kept: amount, counted: row.quantity,
                                                 observedAt: row.observedAt, source: row.sourceLabel(copy: copy)))
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
@@ -566,7 +568,8 @@ extension RecipePacking {
             guard let stack = counts[id],
                   let gift = plan.possibleGiftUse(of: stack, ingredientID: id, ingredientName: names[id], at: now) else { return nil }
             let name = itemName(id, names[id] ?? stack.label)
-            return copy.core("%@ [%@] · %@ counted %@. ", name, id, stack.quantity, copy.stamp(stack.observedAt))
+            let label = copy == .player ? name : "\(name) [\(id)]"
+            return copy.core("%@ · %@ counted %@. ", label, stack.quantity, copy.stamp(stack.observedAt))
                 + copy.core("Your gift report for %@ · %@ · %@ may affect this count.", gift.name, gift.gift, gift.timing.description)
         }
         let bundle = gifts.isEmpty ? copy.core("these %@ recipes together", orders.count) : copy.core("all %@ goals together", groups.count)

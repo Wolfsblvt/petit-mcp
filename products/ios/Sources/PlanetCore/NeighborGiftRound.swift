@@ -443,6 +443,9 @@ private struct GiftRoundStop {
               needsGiftCheck: Bool, copy: AdviceLanguage) -> NeighborGuide.GiftRoundPlan.Stop {
         var lines: [String] = []
         if needsGiftCheck { lines.append(copy.core("A date-only report overlaps the start. Check whether it counts before packing.")) }
+        func itemLabel(_ name: String, _ id: String) -> String {
+            copy == .player ? GameNames().playerName(id, fallback: name) : "\(name) [\(id)]"
+        }
         var suggestion: String?
         typealias Step = NeighborGuide.GiftRoundPlan.Step
         var step: Step?
@@ -456,20 +459,20 @@ private struct GiftRoundStop {
         }
         if let recount, let favorite = favorites.first(where: { $0.id == recount }), let count = favorite.count {
             let action = needsGiftCheck ? copy.core("If a gift is still needed, recount") : copy.core("Recount")
-            lines.append(copy.core("%@ %@ [%@] before packing. Last count: %@ · %@ · %@.", action, favorite.gift.title, favorite.id, count.quantity, copy.stamp(count.observedAt), count.sourceLabel(copy: copy)))
+            lines.append(copy.core("%@ %@ before packing. Last count: %@ · %@ · %@.", action, itemLabel(favorite.gift.title, favorite.id), count.quantity, copy.stamp(count.observedAt), count.sourceLabel(copy: copy)))
             step = Step(readiness: .recount, line: copy.core("%@ %@ before packing · last count %@", action, favorite.gift.title, count.quantity),
                         swap: nil, countedAt: count.observedAt)
         }
         if let id, let chosen = favorites.first(where: { $0.id == id }) {
             suggestion = chosen.gift.title
             let action = needsGiftCheck ? copy.core("If a gift is still needed, bring") : copy.core("Bring")
-            lines.append(copy.core("%@ %@ [%@] · listed %@. ", action, chosen.gift.title, id, chosen.gift.reaction.label(copy: copy).lowercased()) + chosen.detail(copy: copy))
+            lines.append(copy.core("%@ %@ · listed %@. ", action, itemLabel(chosen.gift.title, id), chosen.gift.reaction.label(copy: copy).lowercased()) + chosen.detail(copy: copy))
             var substitutes = remaining
             substitutes[id, default: 0] += 1
             let options = availableFavorites(substitutes)
             let different = options.first { $0.id != id }
             if let different {
-                lines.append(copy.core("Swap only this stop: %@ [%@].", different.gift.title, different.id))
+                lines.append(copy.core("Swap only this stop: %@.", itemLabel(different.gift.title, different.id)))
             }
             step = Step(readiness: needsGiftCheck ? .check : .packed,
                         line: copy.core("%@ %@ · listed %@", action, chosen.gift.title, chosen.gift.reaction.label(copy: copy).lowercased()),
@@ -479,7 +482,7 @@ private struct GiftRoundStop {
                 lines.append(copy.core("Surplus-first swap: %@ · %@ usable here · possible repeat.", plentiful.gift.title, substitutes[plentiful.id] ?? 0))
             }
         } else if let gift = prepared, let check = gift.cookwareCheck {
-            lines.append(copy.core("%@ [%@] · learned recipe · %@. %@", gift.dish.name, gift.dish.id, gift.dish.reason, check))
+            lines.append(copy.core("%@ · learned recipe · %@. %@", itemLabel(gift.dish.name, gift.dish.id), gift.dish.reason, check))
             lines.append(copy.core("Check what is left in the bag after the other stops."))
             // A stack to recount stays the first thing to do at this stop.
             step = step ?? Step(readiness: .check, line: "\(gift.dish.name) · \(check)", swap: nil, countedAt: nil)
@@ -487,7 +490,7 @@ private struct GiftRoundStop {
         } else if let gift = prepared, gift.requiresGradeCheck {
             let action = needsGiftCheck ? copy.core("If a gift is still needed, check the ingredient grades before cooking")
                 : copy.core("Check the ingredient grades before cooking")
-            lines.append(copy.core("%@ %@ [%@] · learned recipe · %@. Check what is left in the bag after the other stops.", action, gift.dish.name, gift.dish.id, gift.dish.reason))
+            lines.append(copy.core("%@ %@ · learned recipe · %@. Check what is left in the bag after the other stops.", action, itemLabel(gift.dish.name, gift.dish.id), gift.dish.reason))
             step = step ?? Step(readiness: .check, line: "\(action) \(gift.dish.name)", swap: nil, countedAt: nil)
             lines += gift.recipe.instructions(copy: copy).dropFirst()
         } else if let gift = prepared {
@@ -498,7 +501,7 @@ private struct GiftRoundStop {
                 else if gift.dish.conditional { copy.core("Possible cook after confirming the gift:") }
                 else if competing { copy.core("Could cook") }
                 else { copy.core("Cook") }
-            lines.append(copy.core("%@ 1 × %@ [%@] · learned recipe · %@.", action, gift.dish.name, gift.dish.id, gift.dish.reason))
+            lines.append(copy.core("%@ 1 × %@ · learned recipe · %@.", action, itemLabel(gift.dish.name, gift.dish.id), gift.dish.reason))
             let covered = !needsGiftCheck && !gift.dish.conditional && !competing
             step = step ?? Step(readiness: covered ? .cook : .check, line: copy.core("%@ 1 × %@ · %@", action, gift.dish.name, gift.dish.reason),
                         swap: competing ? copy.core("Competes for ingredients with the dish for %@", gift.competesWith.joined(separator: ", ")) : nil,

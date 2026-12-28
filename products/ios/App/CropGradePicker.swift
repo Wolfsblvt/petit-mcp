@@ -22,10 +22,7 @@ struct CropGradePicker: View {
                         choose(grade)
                         dismiss()
                     } label: {
-                        VStack(alignment: .leading) {
-                            Text(grade.name)
-                            Text("Market item \(grade.itemID)").font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(grade.name)
                     }
                     .disabled(excluding.contains(grade.itemID))
                 }

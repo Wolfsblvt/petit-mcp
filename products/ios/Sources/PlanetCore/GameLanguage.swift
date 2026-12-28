@@ -120,8 +120,13 @@ public struct GameNames: Codable, Sendable {
     }
 
     /// A player-facing market label carries uncertainty about a missing translated name.
-    public func playerMarket(_ id: String?, fallback: String) -> String {
-        playerName(id.flatMap { marketIDs[$0] }, fallback: fallback)
+    public func playerMarket(_ id: String?, fallback: String?) -> String {
+        let label = id.map { fallback == "Item " + $0 } == true ? nil : fallback
+        return playerLabel(id.flatMap { marketIDs[$0] }, fallback: label, reference: id)
+    }
+
+    public func playerBid(_ bid: HomeShopReading.Bid) -> String {
+        playerMarket(bid.itemID, fallback: bid.name)
     }
 
     /// Resolve a published crop label only when the catalogue supplies an unambiguous exact match.
@@ -136,7 +141,8 @@ public struct GameNames: Codable, Sendable {
     /// Preserve player labels and mark catalogue names whose selected spelling is unknown.
     public func playerStack(_ stack: BagCrop) -> String {
         if stack.isPersonalItem { return stack.label }
-        return playerName(stack.catalogueItemID ?? marketIDs[stack.itemID], fallback: stack.label)
+        let id = stack.catalogueItemID ?? marketIDs[stack.itemID] ?? stack.itemID
+        return playerLabel(id, fallback: stack.name, reference: stack.itemID)
     }
 
     public func bid(_ bid: HomeShopReading.Bid) -> String {
@@ -156,6 +162,13 @@ public struct GameNames: Codable, Sendable {
     public func watch(_ watch: PriceWatch) -> String {
         let title = market(watch.itemID, fallback: watch.name)
         return "\(title) [\(watch.itemID)] · target \(watch.minimum) Dough per unit"
+    }
+
+    /// Format the watch for the app without exposing a known grade's locator.
+    public func playerWatch(_ watch: PriceWatch) -> String {
+        let copy = AdviceLanguage.player
+        return copy.core("%@ · target %@ Dough per unit",
+                         playerMarket(watch.itemID, fallback: watch.name), copy.number(watch.minimum))
     }
 
     public func requirement(_ slot: RecipeRequirement) -> String {
@@ -259,8 +272,16 @@ public struct GameNames: Codable, Sendable {
 
     /// Show a catalogue label with its selected-language evidence.
     public func playerName(_ id: String?, fallback: String) -> String {
+        playerLabel(id, fallback: fallback, reference: id)
+    }
+
+    private func playerLabel(_ id: String?, fallback: String?, reference: String?) -> String {
         let entry = id.flatMap { entries[$0] }
-        let label = entry?.display ?? fallback
+        let fallback = fallback?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let label = entry?.display ?? fallback, !label.isEmpty, label != id, label != reference else {
+            let copy = AdviceLanguage.player
+            return reference.map { copy.core("Unnamed item (%@)", $0) } ?? copy.core("Unnamed item")
+        }
         guard language != .eng, entry?.confirmedLanguage != language else { return label }
         return String(localized: "\(label) (game name unconfirmed)", bundle: .module,
                       comment: "Keep the available spelling when a name in the chosen game language is unverified.")

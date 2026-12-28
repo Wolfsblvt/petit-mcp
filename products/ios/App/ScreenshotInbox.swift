@@ -1146,7 +1146,7 @@ private struct ScreenshotCard: View {
         VStack(alignment: .leading, spacing: 16) {
             if let applied = item.applied {
                 ForEach(applied.applied) { row in
-                    Text("\(gameNames.stack(row)) × \(row.quantity) · Added to bag automatically")
+                    Text("\(gameNames.playerStack(row)) × \(row.quantity) · Added to bag automatically")
                 }
                 Button("Undo automatic counts") { undo(applied) }
             }
@@ -1702,7 +1702,7 @@ private struct CookingBookProgressReview: View {
                     .textInputAutocapitalization(.never)
                 capPicker(String(localized: "Repeat XP cap"), selection: $repeatCap)
                 ForEach(dishes) { dish in
-                    DisclosureGroup(gameNames.name(dish.id, fallback: dish.name ?? dish.id)) {
+                    DisclosureGroup(gameNames.playerName(dish.id, fallback: dish.name ?? dish.id)) {
                         ForEach(DishCounter.allCases, id: \.self) { counter in
                             TextField(counter.rawValue, text: Binding(
                                 get: { dishCounters[dish.id]?[counter] ?? "" },
@@ -1904,7 +1904,7 @@ struct SetupBagReviewButton: View {
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(row.label).font(.headline)
                                             if let item = selections[index] {
-                                                Text("Selected · \(item.name) [\(item.id)]").font(.footnote).foregroundStyle(.secondary)
+                                                Text("Selected · \(gameNames.playerName(item.id, fallback: item.name))").font(.footnote).foregroundStyle(.secondary)
                                             }
                                             Text(repeated(index) ? String(localized: "This item is selected more than once. Check the required total.") :
                                                  row.backpackComparison(in: comparison.plan, selected: selections[index]))
@@ -2061,7 +2061,7 @@ private struct BatchBackpackPicture: View {
                     .font(.footnote)
             }
             if let applied = item.applied {
-                ForEach(applied.applied) { row in Text("\(gameNames.stack(row)) × \(row.quantity) · Updated automatically") }
+                ForEach(applied.applied) { row in Text("\(gameNames.playerStack(row)) × \(row.quantity) · Updated automatically") }
                 Button("Undo automatic counts") {
                     undoing = true
                     Task {
@@ -2193,7 +2193,7 @@ private struct SlotEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             if let slot {
                 if let previous, !previous.isPersonalItem {
-                    Text(gameNames.stack(previous)).bold()
+                    Text(gameNames.playerStack(previous)).bold()
                 } else if let chosenTaught {
                     Button("Change \(chosenTaught.label)") { self.chosenTaught = nil }
                 } else if let grade {
@@ -2225,7 +2225,7 @@ private struct SlotEditor: View {
                     if !ingredients.isEmpty {
                         Menu("Choose an item from a saved goal") {
                             ForEach(ingredients) { item in
-                                Button(gameNames.name(item.id, fallback: item.name) + " · " + item.id) { ingredient = item }
+                                Button(gameNames.playerName(item.id, fallback: item.name)) { ingredient = item }
                             }
                         }
                     }
@@ -2405,8 +2405,7 @@ struct BackpackItemPicker: View {
                                 .accessibilityHidden(true)
                             }
                             VStack(alignment: .leading) {
-                                Text(item.name)
-                                Text(item.id).font(.caption).foregroundStyle(.secondary)
+                                Text(gameNames.playerName(item.id, fallback: item.name))
                                 if closest == item.id {
                                     Text("Closest of the compared pictures · Check the exact item")
                                         .font(.caption).foregroundStyle(.secondary)

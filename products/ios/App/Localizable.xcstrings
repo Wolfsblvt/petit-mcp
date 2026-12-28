@@ -232,28 +232,6 @@
         }
       }
     },
-    "%@ [%@] · Last count: %lld. Enter the total you see now, including any units to keep.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ [%2$@] · Zuletzt gezählt: %3$lld. Gib die ganze sichtbare Menge ein, auch was du behalten willst."
-          }
-        }
-      }
-    },
-    "%@ [%@] · target %@ Dough per unit": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ [%2$@] · Ziel: %3$@ Moneten pro Stück"
-          }
-        }
-      }
-    },
     "%@ at %@": {
       "extractionState": "manual",
       "localizations": {
@@ -540,17 +518,6 @@
         }
       }
     },
-    "%@ · %lld counted": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · Gezählt: %2$lld"
-          }
-        }
-      }
-    },
     "%@ · %lld min": {
       "extractionState": "manual",
       "localizations": {
@@ -613,6 +580,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · Nur für dich"
+          }
+        }
+      }
+    },
+    "%@ · Last count: %lld. Enter the total you see now, including any units to keep.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Zuletzt gezählt: %2$lld. Gib die ganze sichtbare Menge ein, auch was du behalten willst."
           }
         }
       }
@@ -1126,6 +1104,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld counted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gezählt: %lld"
           }
         }
       }
@@ -12284,17 +12273,6 @@
         }
       }
     },
-    "Crop %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erntegut %@"
-          }
-        }
-      }
-    },
     "Crop and target": {
       "extractionState": "manual",
       "localizations": {
@@ -19968,17 +19946,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Markt für diesen Besuch"
-          }
-        }
-      }
-    },
-    "Market item %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marktartikel %@"
           }
         }
       }
@@ -29050,13 +29017,13 @@
         }
       }
     },
-    "Recount %@ [%@]": {
+    "Recount %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ [%2$@] neu zählen"
+            "value": "%@ neu zählen"
           }
         }
       }
@@ -33294,13 +33261,13 @@
         }
       }
     },
-    "Selected · %@ [%@]": {
+    "Selected · %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausgewählt · %1$@ [%2$@]"
+            "value": "Ausgewählt · %@"
           }
         }
       }
@@ -33675,6 +33642,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mehrere Ziele passen zu diesem Rezept. Öffne den Plan, um eins auszuwählen."
+          }
+        }
+      }
+    },
+    "Several recipes share this name. Check the conditions in game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Rezepte haben diesen Namen. Prüfe die Bedingungen im Spiel."
           }
         }
       }

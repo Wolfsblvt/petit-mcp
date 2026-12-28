@@ -252,8 +252,8 @@
 "Open recipe or gift goals excluded from this estimate: %@." = "Offene Rezept- oder Geschenkziele außerhalb dieser Schätzung: %@.";
 
 " You set aside %@ from this count." = " Davon hast du %@ zurückgelegt.";
-"%@ [%@] · %@ counted · %@ · recheck because %@." = "%1$@ [%2$@] · %3$@ gezählt · %4$@ · Prüfe erneut, weil %5$@.";
-"%@ [%@] · %@ counted · keep %@ · %@ available · %@" = "%1$@ [%2$@] · %3$@ gezählt · %4$@ zurücklegen · %5$@ übrig · %6$@";
+"%@ · %@ counted · %@ · recheck because %@." = "%1$@ · %2$@ gezählt · %3$@ · Prüfe erneut, weil %4$@.";
+"%@ · %@ counted · keep %@ · %@ available · %@" = "%1$@ · %2$@ gezählt · %3$@ zurücklegen · %4$@ übrig · %5$@";
 "%@ extra kept" = "%@ zusätzlich zurückgelegt";
 "%@ extra to reach your minimum of %@" = "%1$@ zusätzlich, damit dein Mindestvorrat von %2$@ bleibt";
 "%@ is left out. Recheck it because %@." = "%1$@ fehlt im Vergleich. Prüfe erneut, weil %2$@.";
@@ -395,7 +395,7 @@
 "No price watches saved on this device." = "Auf diesem Gerät sind keine Preisalarme gespeichert.";
 "Starmigo home shop · %@ · %@" = "Starmigo zu Hause · Stand: %1$@ · %2$@";
 
-"%@ [%@] · target %@ Dough per unit" = "%1$@ [%2$@] · Zielpreis: %3$@ Moneten pro Stück";
+"%@ · target %@ Dough per unit" = "%1$@ · Zielpreis: %2$@ Moneten pro Stück";
 "Home bids only. No buyer board saved with this display." = "Nur Angebote zu Hause. Zu dieser Ansicht wurde keine Angebotstafel gespeichert.";
 "Period ends: %@" = "Angebotszeitraum endet: %@";
 
@@ -496,25 +496,25 @@
 "Possible last gifts · order uncertain:" = "Mögliche letzte Geschenke · Reihenfolge unklar:";
 "If a gift is still needed, recount" = "Falls noch ein Geschenk fehlt, zähl nach:";
 "Recount" = "Zähl nach:";
-"%@ %@ [%@] before packing. Last count: %@ · %@ · %@." = "%@ %@ [%@], bevor du packst. Letzte Zählung: %@ · %@ · %@.";
+"%@ %@ before packing. Last count: %@ · %@ · %@." = "%@ %@, bevor du packst. Letzte Zählung: %@ · %@ · %@.";
 "%@ %@ before packing · last count %@" = "%@ %@, bevor du packst · zuletzt gezählt: %@";
 "If a gift is still needed, bring" = "Falls noch ein Geschenk fehlt, bring mit:";
 "Bring" = "Bring mit:";
-"%@ %@ [%@] · listed %@. " = "%@ %@ [%@] · laut Katalog: %@. ";
-"Swap only this stop: %@ [%@]." = "Tausch nur für diesen Besuch: %@ [%@].";
+"%@ %@ · listed %@. " = "%@ %@ · laut Katalog: %@. ";
+"Swap only this stop: %@." = "Tausch nur für diesen Besuch: %@.";
 "%@ %@ · listed %@" = "%@ %@ · laut Katalog: %@";
 "Swap only this stop: %@" = "Tausch nur für diesen Besuch: %@";
 "Surplus-first swap: %@ · %@ usable here · possible repeat." = "Tausch aus dem größeren Vorrat: %@ · %@ hier verfügbar · vielleicht schon einmal verschenkt.";
-"%@ [%@] · learned recipe · %@. %@" = "%@ [%@] · gelerntes Rezept · %@. %@";
+"%@ · learned recipe · %@. %@" = "%@ · gelerntes Rezept · %@. %@";
 "Check what is left in the bag after the other stops." = "Schau nach, was nach den anderen Besuchen noch im Rucksack ist.";
 "If a gift is still needed, check the ingredient grades before cooking" = "Falls noch ein Geschenk fehlt, prüfe vor dem Kochen die Zutatenqualität für";
 "Check the ingredient grades before cooking" = "Prüfe vor dem Kochen die Zutatenqualität für";
-"%@ %@ [%@] · learned recipe · %@. Check what is left in the bag after the other stops." = "%@ %@ [%@] · gelerntes Rezept · %@. Schau nach, was nach den anderen Besuchen noch im Rucksack ist.";
+"%@ %@ · learned recipe · %@. Check what is left in the bag after the other stops." = "%@ %@ · gelerntes Rezept · %@. Schau nach, was nach den anderen Besuchen noch im Rucksack ist.";
 "If a gift is still needed, consider cooking" = "Falls noch ein Geschenk fehlt, könntest du kochen:";
 "Possible cook after confirming the gift:" = "Falls das Geschenk noch fehlt, könntest du kochen:";
 "Could cook" = "Du könntest kochen:";
 "Cook" = "Koch";
-"%@ 1 × %@ [%@] · learned recipe · %@." = "%@ 1 × %@ [%@] · gelerntes Rezept · %@.";
+"%@ 1 × %@ · learned recipe · %@." = "%@ 1 × %@ · gelerntes Rezept · %@.";
 "%@ 1 × %@ · %@" = "%@ 1 × %@ · %@";
 "Competes for ingredients with the dish for %@" = "Braucht dieselben Zutaten wie das Gericht für %@";
 "Competes for ingredients with the dish for %@. Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one." = "Braucht dieselben Zutaten wie das Gericht für %@. Der erfasste Bestand im Rucksack reicht für eines der Gerichte. Wähl, für welchen Besuch du es mitnimmst. Für diesen Besuch ist nichts zurückgelegt.";
@@ -789,12 +789,12 @@
 "Check the %@ requirement in the in-game recipe." = "Schau im Rezept im Spiel nach, was für %@ erforderlich ist.";
 "%@: check the required quantity and eligible items in game." = "%@: Schau im Spiel nach, welche Gegenstände du in welcher Menge brauchst.";
 "%@: %@ of %@ allocated." = "%1$@: %2$@ von %3$@ eingeplant.";
-"  Keep %@ × %@ [%@] · %@ counted %@ · %@" = "  Behalte %1$@ × %2$@ [%3$@] · %4$@ gezählt am %5$@ · %6$@";
+"  Keep %@ × %@ · %@ counted %@ · %@" = "  Behalte %1$@ × %2$@ · %3$@ gezählt am %4$@ · %5$@";
 "Check your bag for %@. The recorded counts leave %@ unfilled for %@." = "Schau nach %1$@ in deinem Rucksack. Mit den erfassten Mengen fehlen für %3$@ noch %2$@.";
 " Eligible items include %@." = " Dafür kommen zum Beispiel %@ infrage.";
 "  Check your bag for %@ more. Some alternatives in this plan are uncounted or unlisted." = "  Schau nach, ob du noch %@ im Rucksack hast. Manche Alternativen sind noch nicht gezählt oder stehen nicht in der Liste.";
 "  Still need %@ after allocating the recorded stacks." = "  Nach dem Einteilen der gezählten Stapel fehlen noch %@.";
-"%@ [%@] · %@ counted %@. " = "%1$@ [%2$@] · %3$@ gezählt am %4$@. ";
+"%@ · %@ counted %@. " = "%1$@ · %2$@ gezählt am %3$@. ";
 "Your gift report for %@ · %@ · %@ may affect this count." = "Dein Geschenkeintrag für %1$@ · %2$@ · %3$@ kann diese Menge beeinflussen.";
 "these %@ recipes together" = "diese %@ Rezepte zusammen";
 "all %@ goals together" = "alle %@ Ziele zusammen";
@@ -1020,7 +1020,7 @@
 "Recipe options · %@" = "Mögliche Zutaten · %@";
 " · Recount after the reported gift for %@. The remaining quantity is unknown." = " · Zähle nach dem gemeldeten Geschenk (%@) noch einmal. Die übrige Menge ist unbekannt.";
 " · Recount after finishing a recipe or gift. The remaining quantity is unknown." = " · Zähle nach dem Kochen oder Verschenken noch einmal. Die übrige Menge ist unbekannt.";
-"%@ [%@] · %@ counted · %@ · %@%@%@" = "%1$@ [%2$@] · %3$@ gezählt · %4$@ · %5$@%6$@%7$@";
+"%@ · %@ counted · %@ · %@%@" = "%1$@ · %2$@ gezählt · %3$@ · %4$@%5$@";
 "No count recorded for market grade [%@]." = "Für die Marktqualität [%@] ist keine Zählung gespeichert.";
 "No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling." = "Kein offenes Rezept und kein Geschenk ist mit dieser Qualität verknüpft. Prüfe unverknüpfte Zutaten vor dem Verkauf.";
 "For this goal alone" = "Nur für dieses Ziel";
@@ -1029,7 +1029,6 @@
 "Other ingredients cover this plan" = "Andere Zutaten reichen für diesen Plan";
 "%@ · %@ unallocated in this comparison." = "%1$@ · %2$@ in diesem Vergleich nicht eingeplant.";
 "%@ (catalogue wording unconfirmed)" = "%@ (Katalogtext unbestätigt)";
-" · catalogue %@" = " · Katalog %@";
 "Glenn’s Goods · %@ %@ estimate" = "Glenns Glänzende Güter · geschätzt %1$@ %2$@";
 " at %@ %@ each" = " zu je %1$@ %2$@";
 "%@ × %@%@ · %@ %@" = "%1$@ × %2$@%3$@ · %4$@ %5$@";
@@ -1538,7 +1537,7 @@
 "No dated roster is saved for this planet. Share a Planet Card with its Neighbors to put them first." = "Für diesen Planeten ist keine datierte Bewohnerliste gespeichert. Teile eine Planetenkarte mit seinen Nachbarn, um sie zuerst zu sehen.";
 "Open a planet to put its Neighbors first with their Favor and today's reported gifts." = "Öffne einen Planeten, um seine Nachbarn zuerst zu sehen, zusammen mit ihrer Zuneigung und den für heute gemeldeten Geschenken.";
 "Reactions come from the catalogue's per-gift lists and its published liked and disliked traits. A trait match says why a Neighbor probably reacts that way and is shown apart from an exact gift listing. Only colours, materials, styles, kinds of furniture or clothing, plants, dish types and a few dish ingredients are compared; other traits and other grades of the same crop are not. A Neighbor with no listed reaction is unknown, not neutral. Favor levels are dated Planet Card readings, and no report of a gift is not proof that none was given." = "Die Reaktionen stammen aus den Geschenklisten und veröffentlichten Vorlieben im Katalog. Ein passendes Merkmal erklärt eine mögliche Reaktion und erscheint getrennt von ausdrücklich aufgeführten Geschenken. Verglichen werden Farben, Materialien, Stile, Möbel- und Kleidungsarten, Pflanzen, Gerichtarten und einige Zutaten. Andere Merkmale und Qualitätsstufen derselben Feldfrucht werden nicht verglichen. Fehlt eine Reaktion, ist sie unbekannt. Die Zuneigungsstufen stammen aus datierten Planetenkarten. Auch ohne Meldung kann ein Geschenk abgegeben worden sein.";
-"%@ [%@] · need %@" = "%1$@ [%2$@] · Bedarf %3$@";
+"%@ · need %@" = "%1$@ · Bedarf %2$@";
 " · have %@ · missing %@" = " · Vorhanden %1$@ · Fehlen %2$@";
 " · count and shortfall open" = " · Bestand und Fehlmenge unbekannt";
 " · if confirmed, %@ would cover %@ crafts of this stack" = " · Falls bestätigt, reichen %1$@ davon für %2$@ Herstellungen";
@@ -1862,3 +1861,6 @@
 "This reading is for the website account. Check again for current status. In-game tasks are separate." = "Dieser Abruf gilt für dein Konto auf der Website. Prüfe den Status erneut, wenn du den aktuellen Stand brauchst. Aufgaben im Spiel sind davon unabhängig.";
 "Move-in wish · %@ · %@" = "Einzugswunsch · %1$@ · %2$@";
 "What you saw a Neighbor enjoy counts too. Check today’s gift availability in the game." = "Was du selbst beobachtet hast, zählt auch. Prüfe im Spiel, ob du heute etwas verschenken kannst.";
+"Gift for %@ · %@" = "Geschenk für %1$@ · %2$@";
+"Unnamed item" = "Gegenstand ohne Namen";
+"Unnamed item (%@)" = "Gegenstand ohne Namen (%@)";
