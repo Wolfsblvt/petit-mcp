@@ -2223,9 +2223,11 @@ def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-def finish_goal(id: GoalId) -> dict[str, Any]:
-    """Mark a goal the player finished. Preserve its title, priority and estimated minutes in their journal."""
-    return {"id": id, "status": "completed" if journal().finish_goal(id) else "not_found"}
+def finish_goal(id: GoalId, journal_page: GoalPage | None = None) -> dict[str, Any]:
+    """Mark a goal the player finished. Preserve its title, priority and estimated minutes in their journal.
+    When they also want to remember the moment, save that page first with remember_journal_page. Then pass its
+    scope and entry_id as journal_page, so the page joins the goal's story."""
+    return {"id": id, "status": "completed" if journal().finish_goal(id, journal_page) else "not_found"}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

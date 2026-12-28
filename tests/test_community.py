@@ -87,6 +87,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertFalse((await self.call(writer, "save_goal", goal)).get("isError"))
             later = {"scope": "personal", "entry_id": str(uuid4())}
             await self.call(writer, "remember_journal_page", {"entry_id": later["entry_id"], "player_text": "Rain"})
+            finish = {"id": "pond", "journal_page": later}
+            self.assertTrue((await self.call(reader, "finish_goal", finish))["isError"])
+            unknown = {**finish, "journal_page": {**later, "entry_id": str(uuid4())}}
+            self.assertTrue((await self.call(writer, "finish_goal", unknown))["isError"])
+            self.assertFalse((await self.call(reader, "list_goals"))["structuredContent"]["goals"][0]["done"])
+            self.assertEqual((await self.call(writer, "finish_goal", finish))["structuredContent"]["status"], "completed")
             edit = {"id": "pond", "changes": {"add_journal_page": later}}
             self.assertTrue((await self.call(reader, "edit_goal", edit))["isError"])
             self.assertFalse((await self.call(writer, "edit_goal", edit)).get("isError"))

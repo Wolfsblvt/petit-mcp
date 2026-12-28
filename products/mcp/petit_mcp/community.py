@@ -1675,11 +1675,13 @@ class CommunityJournal:
                                    (*owner, *changes["remove_journal_page"].key))
             return {"id": key, "status": "updated"}
 
-    async def finish(self, player: str, key: str) -> dict:
+    async def finish(self, player: str, key: str, page: GoalPage | None = None) -> dict:
+        goal = (self.settings.issuer, player, key)
         async with self.connect() as conn:
             result = await conn.execute("""UPDATE petit_goals SET done=true,paused=false,
-                finished_at=CASE WHEN done THEN finished_at ELSE now() END WHERE issuer=%s AND player=%s AND id=%s""",
-                                        (self.settings.issuer, player, key))
+                finished_at=CASE WHEN done THEN finished_at ELSE now() END WHERE issuer=%s AND player=%s AND id=%s""", goal)
+            if result.rowcount and page:
+                await self._write_goal_page(conn, goal, page, original=False)
             return {"id": key, "status": "completed" if result.rowcount else "not_found"}
 
     async def delete(self, player, key):
@@ -3255,9 +3257,11 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-    async def finish_goal(id: GoalId) -> dict[str, Any]:
-        """Mark a goal the player finished and keep its title, priority and estimated minutes. Requires planet.write."""
-        return await journal.finish(player_subject(write=True), id)
+    async def finish_goal(id: GoalId, journal_page: GoalPage | None = None) -> dict[str, Any]:
+        """Mark a goal the player finished. Preserve its title, priority and estimated minutes in their journal. Requires planet.write.
+        When they also want to remember the moment, save that page first with remember_journal_page. Then pass its
+        scope and entry_id as journal_page, so the page joins the goal's story."""
+        return await journal.finish(player_subject(write=True), id, journal_page)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def delete_goal(id: GoalId) -> dict[str, Any]:
