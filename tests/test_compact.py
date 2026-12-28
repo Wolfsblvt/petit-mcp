@@ -49,6 +49,7 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
 
     def test_money_already_in_the_players_words_needs_no_second_name(self):
         self.assertEqual(money_names({"currency": "Moneten", "price_dough": 5}, "deu"), {})
+        self.assertEqual(money_names({"cost": "50 Moneten", "note": "normal Dough, not live bids"}, "deu"), {"Dough": "Moneten"})
         self.assertEqual(money_names({"note": "Sourdough and doughnuts"}, "deu"), {})
         self.assertEqual(money_names({"price_dough": 5}, "eng"), {})
         self.assertEqual(money_names({"creatures": [{"sell_price": 220}]}, "fra"), {"Dough": "Sous"})
