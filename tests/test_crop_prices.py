@@ -31,6 +31,21 @@ class HomeBidContext(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(missing["status"], "unmatched_item_id")
         self.assertNotIn("above_minimum", outside)
 
+    async def test_a_bid_the_player_heard_about_has_a_published_price_without_any_reading(self):
+        def grade(identity, name, title, **prices):
+            return {"item": [{"ref": identity, "name": title}], "grade": {"eng": name}, **prices}
+        table = {"sections": [{"id": "potato", "rows": [
+            grade("forage.40", "Regular", {"eng": "Potato", "deu": "Kartoffel"}, sell=24, market_low=12, market_high=48),
+            grade("forage.42", "Plump", {"eng": "Plump Potato"}, sell=50)]}]}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}) as fetch:
+            for said in ("potatoes", "Kartoffel", "40"):
+                price = (await crop_prices.published(said))["published_price"]
+                self.assertEqual((price["crop"], price["grade"], price["normal_price"], price["greenmarket_range"]),
+                                 ("Potato", "Regular", 24, [12, 48]))
+            self.assertNotIn("greenmarket_range", (await crop_prices.published("plump-potato"))["published_price"])
+            self.assertEqual(await crop_prices.published("Turnip"), {})
+        self.assertEqual({(call.args, tuple(call.kwargs)) for call in fetch.await_args_list}, {(("/datasets/crop-grades",), ())})
+
     async def test_missing_and_empty_readings_and_catalogue_backoff(self):
         shop = {"source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "facts": {}}
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "12"}) as fetch:

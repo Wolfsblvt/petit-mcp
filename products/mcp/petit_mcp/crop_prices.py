@@ -30,6 +30,35 @@ def grade_index(data: dict | None, language: str) -> dict[str, list[dict]] | Non
     return grades or None
 
 
+async def published(crop: str) -> dict:
+    """The listed price of one named grade, so a bid the player mentions can be judged without any reading.
+
+    The whole table is read in every language and matched here. A plain crop name means the regular grade."""
+    lookup = await catalogue.fetch("/datasets/crop-grades")
+    data = lookup.get("data") if lookup["status"] == "ok" else None
+    sections = data.get("sections") if isinstance(data, dict) else None
+    said = {catalogue.name_key(form) for form in (crop, crop.replace("-", " "), *catalogue.singular_forms(crop))}
+    found = {}
+    for section in sections if isinstance(sections, list) else []:
+        for row in section.get("rows") or [] if isinstance(section, dict) else []:
+            for item in row.get("item") or [] if isinstance(row, dict) else []:
+                names, identity = item.get("name"), item.get("ref")
+                if not isinstance(names, dict) or not isinstance(identity, str) or type(row.get("sell")) is not int:
+                    continue
+                known = {catalogue.name_key(name) for name in names.values() if isinstance(name, str)}
+                if said & known or crop in (identity, identity.partition(".")[2]):
+                    found[identity] = {"crop": catalogue.localized(names, "eng"), "grade": catalogue.localized(row.get("grade"), "eng"),
+                                       "normal_price": row["sell"]}
+                    low, high = row.get("market_low"), row.get("market_high")
+                    if type(low) is int and type(high) is int and 0 <= low <= high:
+                        found[identity]["greenmarket_range"] = [low, high]
+    if len(found) != 1:
+        return {}
+    price, = found.values()
+    return {"published_price": {**price, "currency": "Dough", "reference": catalogue.SOURCE + "/data/crop-grades",
+                                "meaning": "Community reference for this grade, not a live bid. Other grades have their own prices."}}
+
+
 def assess(row: dict, grades: dict[str, list[dict]] | None, conflicting: set[str]) -> dict:
     """Keep unknown reference values and contradictory readings out of the arithmetic."""
     item_id = str(row["id"]) if row.get("id") is not None else None

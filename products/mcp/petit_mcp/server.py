@@ -2299,8 +2299,10 @@ async def crop_buyers_and_weeks(crop: str, quantity: Annotated[int, Field(ge=1)]
                                 limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
     home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip.
-    For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next."""
-    return {**find_crop_buyers(crop, quantity, limit), **await market_weeks.featured({crop: [crop]})}
+    For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next.
+    To judge a bid the player mentions, place it in published_price: the normal price and Greenmarket range of that grade."""
+    weeks, price = await asyncio.gather(market_weeks.featured({crop: [crop]}), crop_prices.published(crop))
+    return {**find_crop_buyers(crop, quantity, limit), **weeks, **price}
 
 
 def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: int) -> dict:
