@@ -22,7 +22,9 @@ Open the **Planet** menu and choose **Game language** to see catalogue names in 
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
-Use **Connection → Sprout chat provider** to choose what opens from **Ask Sprout**. It starts **On device** unless you change it. Apple cloud, OpenAI and Claude open their setup screens, where you can choose whether to include the journal before starting a conversation.
+Use **Connection → Sprout chat provider** or **Your planet → Who answers** to choose what opens from **Ask Sprout**. The app remembers your choice. It starts **On device** until you change it. Apple cloud, OpenAI and Claude open their setup screens with **Include this journal** off. Opening setup sends no question or journal to the model.
+
+If you can’t chat, tap **Ask the journal** to use the selected journal offline. In cloud or API setup, **Choose provider** lets you try another route for this visit. In API setup you can also switch between OpenAI and Claude.
 
 Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. In the newer source preview, tap **Reading status** next to the saved readings in **Today**. On iPad you can also find it under the greeting on Orbit. **Connection → Reading status** and **Your planet** also lead there in the preview. Each Card section has its own date, so a newer collection reading does not make an older roster current. **Check saved readings** reloads the dates already stored on this device. Follow a source’s link to read it again.
 
@@ -438,7 +440,7 @@ If you see **Recheck saved prices**, tap it before you travel or sell. The time 
 
 On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in **Ask Sprout** to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls.
 
-The initial choice offers public guides and information you type. Enable **Include this journal** before starting to use your saved records and make changes through chat. Those results can include your planet ID, registration and login times, past online status, buyer codes, inventory and notes. Return to **Ask Sprout** to continue on device. Starting a new cloud conversation lets you make a new choice.
+The initial choice offers public guides and information you type. Enable **Include this journal** before starting to use your saved records and make changes through chat. Those results can include your planet ID, registration and login times, past online status, buyer codes, inventory and notes. If you opened cloud setup from an on-device conversation, go back to continue on device. If cloud is your starting provider, choose **On device** in setup. Starting a new cloud conversation lets you make a new choice.
 
 The simulator can exercise the choice and disclosure. A cloud answer needs a compatible device, available quota and an eligible build. Check [Apple’s access requirements](https://developer.apple.com/private-cloud-compute/) before distribution. The project does not configure a signing entitlement or purchase additional quota. A denied or interrupted request stays with the selected provider.
 

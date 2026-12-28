@@ -23,6 +23,9 @@ struct PlanetCompanionApp: App {
 
     init() {
         #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_RESET_SPROUT_PROVIDER"] == "1" {
+            UserDefaults.standard.removeObject(forKey: SproutEntry.preferenceKey)
+        }
         if ProcessInfo.processInfo.environment["JOURNAL_TEST_RESET_READING_CHOICES"] == "1" {
             let defaults = UserDefaults.standard
             for key in [BackgroundReadings.foregroundCardChoiceKey, BackgroundReadings.openingCardKey,

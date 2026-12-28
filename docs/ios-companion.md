@@ -145,9 +145,11 @@ Cancellation, retries and provider changes must not repeat a completed state cha
 
 The model is replaceable while the companion remains local. The initial implementation uses Apple’s system model and adds the following providers as complete, supported choices. Exact models come from runtime availability or the provider’s supported catalogue, rather than a permanently hard-coded marketing name.
 
-**Home entry.** Opening **Ask Sprout** from the planet opening should use the player’s preferred provider and the journal they select. A fresh install starts on device. Choosing a cloud or API provider should open that provider’s existing setup and consent screen. The preference selects the entry screen. Sending a question and sharing a journal still require the choices shown there. If the preferred provider is unavailable, the player should see why and be able to choose another provider or open the journal’s offline tools.
+**Home entry.** A fresh install starts **On device**. The app remembers **Sprout chat provider** under **Connection** and **Your planet → Who answers**. **Ask Sprout** opens the selected journal directly in on-device chat, Private Cloud Compute setup or API setup with OpenAI or Claude selected. Opening the screen sends no question or journal data to a model. Remote setup starts with **Include this journal** off. Listing API models and sending a question each require a separate action.
 
-The current Home entry opens on-device chat. The Apple cloud and API routes are available from there, but Home does not yet remember a preferred provider. The acceptance check is to choose a provider in Settings, return to **Ask Sprout** after relaunch, and verify that it opens the selected route with the chosen journal. Repeat with the on-device choice and with a provider that is unavailable. Opening a route alone should send no question or journal data.
+If access is unavailable, the screen explains what’s missing. **Ask the journal** opens offline questions for the same journal. The player can try another provider from setup or use the API and cloud controls in on-device chat. A choice made here lasts for this visit. Only Settings changes the starting provider.
+
+The [simulator journey](../products/ios/AppUITests/JournalNavigationTests.swift) checks the fresh default, relaunch with Claude and on-device chat, a cloud limit, the selected planet’s offline answer and a temporary switch. Live provider access and physical-device behavior require separate verification.
 
 | Provider | Planned access | Where inference runs | Material qualification |
 | --- | --- | --- | --- |
