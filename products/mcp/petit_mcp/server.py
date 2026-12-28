@@ -625,7 +625,8 @@ def _collection_warnings(book: Journal, categories: dict, latest: dict) -> dict:
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = None,
                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
-    """Find nearby rewards from a card or reported subgroup counts. A card score also gives Archivist ranks."""
+    """How do I earn Omni-Vouchers, and which Omnidex reward is closest? Compares a card or reported subgroup counts with the
+    milestones. A track without a count lists all its milestones, even before a planet is connected. A card score also gives Archivist ranks."""
     latest = get_saved_planet(uid, server)
     book = journal()
     if latest.get("retrieval") != "saved_observation":
@@ -635,9 +636,9 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
         reports = book.omnidex_counts(planet.uid, planet.server) if planet else []
         if reports:
             return await omnidex_rewards.plan({"role": planet.model_dump()}, {}, subgroup_counts, language, reports)
-        if subgroup_counts:
-            return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
-        return latest
+        if uid is None and server is None:
+            return {**await omnidex_rewards.plan({}, {}, subgroup_counts, language), "planet": latest.get("status")}
+        return await omnidex_rewards.plan({}, {}, subgroup_counts, language) if subgroup_counts else latest
     categories = book.collection_card(latest)
     role = latest["role"]
     reports = book.omnidex_counts(role["uid"], role["server"])
@@ -3007,8 +3008,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     reward_info = {}
     if prioritize_reward:
         selected = roles[0] if len(roles) == 1 else {"uid": uid, "server": server}
-        reward = (await plan_omnidex_rewards(**selected, subgroup_counts=subgroup_counts, language=language)
-                  if len(roles) <= 1 else {"status": "choose_role"})
+        if len(roles) > 1:
+            reward = {"status": "choose_role"}
+        elif selected["uid"] is None and not subgroup_counts:
+            reward = {"status": "not_connected"}
+        else:
+            reward = await plan_omnidex_rewards(**selected, subgroup_counts=subgroup_counts, language=language)
         dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:
             role = reward["role"]

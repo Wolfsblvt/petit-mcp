@@ -121,6 +121,9 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         with patch.object(catalogue, "fetch", side_effect=response) as lookup:
             tables = await lookup_game_reference(query="bond")
             self.assertEqual(tables["entries"][0]["table"], "bond-levels")
+            missed = await lookup_game_reference(query="Sample Voucher")
+            self.assertEqual((missed["total_matches"], missed["tables"]), (0, {"bond-levels": "Bond Levels"}))
+            self.assertIn("rows were not searched", missed["coverage"])
             answer = await lookup_game_reference("bond-levels", "Sample Friend", limit=1)
             self.assertEqual(answer["total_matches"], 2)
             self.assertEqual(answer["next_offset"], 1)
@@ -129,7 +132,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             second = await lookup_game_reference("bond-levels", "Sample Friend", limit=1, offset=1)
             self.assertEqual(second["entries"][0]["fields"]["memo"], "Next Memo")
             self.assertIsNone(second["next_offset"])
-            self.assertEqual(lookup.await_args_list[1].kwargs, {"langs": "eng"})
+            self.assertEqual(lookup.await_args_list[2].kwargs, {"langs": "eng"})
 
     async def test_news_preserves_official_links_and_marks_community_summaries(self):
         from petit_mcp.server import get_game_news
