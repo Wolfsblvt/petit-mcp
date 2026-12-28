@@ -125,8 +125,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Assess home bids and price history | `assess_home_crop_bids`, `get_crop_price_history` | Same names | Same |
 | Shop shelf changes | `get_shop_stock_changes` | Same name | Same |
 | Find a seed or good | `find_shop_stock` | Same name, plus `find_seed_listings` for the saved seed board | Same |
-| Price watches | `watch_crop_price`, `list_crop_watches`, `forget_crop_watch` | `change_price_watch`, `check_price_watches` | Same ability |
-| Price alert delivery history | `get_crop_alert_history` | None | No phone meaning while the phone delivers no price alerts |
+| Price watches | `watch_crop_price`, `list_crop_watches`, `forget_crop_watch` | `change_price_watch`, `check_price_watches` | The phone can notify once per watch and price period after a qualifying check. Turn it on in Market. Sprout can read the setting. |
+| Price alert delivery history | `get_crop_alert_history` | None | The phone remembers the last alerted period to avoid repeats. Tap the notification for the crop, price and observation time. |
 | Seed shopping | `plan_seed_shopping` | Same name | Same |
 | Decide what to plant | `compare_crops_to_plant` | Same name | Both compare seed costs, seedling stages, regular and Dreamcrown prices, Greenmarket ranges and featured weeks. The phone can also show the seeds you counted and crops you already planted alongside the comparison. Neither source gives growing hours |
 | Seed purchases for planting targets | `plan_seed_planting` | Same name | Both price counted shortages. The phone shows the dated saved home shelf and seed board, checks home first and suggests visit codes covering the most remaining names. Expired and unconfirmed periods give no stop. Without a trip budget it uses the planet’s last recorded Dough |

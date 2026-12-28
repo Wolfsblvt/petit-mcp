@@ -245,6 +245,8 @@ struct PlanetJournalView: View {
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
                 case .shop(let end):
                     HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
+                case .priceNotice(let notice, let crop):
+                    PriceNoticeView(notice: notice, crop: crop)
                 case .widgetLandmark:
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
                 case .widgetPlan:
@@ -3362,7 +3364,8 @@ struct PlanetQuestions: View {
                 catch { failure = "Couldn’t read the home shop. Other planet questions are available." }
                 let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
                                                                samplePrices: sample, checkIn: .device,
-                                                               shopJournal: sample ? nil : .appDisplay)
+                                                               shopJournal: sample ? nil : .appDisplay,
+                                                               priceNoticeSettings: { await PriceWatchAlerts.settings() })
                 do {
                     let available = try await opened.questions()
                     try Task.checkCancellation()

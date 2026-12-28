@@ -315,6 +315,7 @@ import WebKit
             guard allowed(), !reviewing, reviewRevision == startedBeforeReview else { throw CancellationError() }
             let journal = HomeShopJournal.appDisplay
             if let updated = try await journal.saveAutomatic(reading, replacing: previous, grant: grant, allowed: allowed) {
+                await PriceWatchAlerts.check(updated, allowed: allowed)
                 saved = updated
                 nextRequest = .distantPast
                 let unavailable = (updated.unavailableBoards ?? []).map(\.title)
@@ -624,6 +625,7 @@ struct StarmigoShopSheet: View {
                                         do { hadSavedDisplay = try await HomeShopJournal.appDisplay.read() != nil }
                                         catch { hadSavedDisplay = true }
                                         try await save(reviewed)
+                                        await PriceWatchAlerts.check(reviewed)
                                         guard !browser.retired else { throw CancellationError() }
                                         ForegroundMarket.shared.enableAfterReview(hadSavedDisplay: hadSavedDisplay)
                                         dismiss()

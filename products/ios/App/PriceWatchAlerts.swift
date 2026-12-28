@@ -1,0 +1,125 @@
+import PlanetCore
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// Only a successful shop check calls this. Opening a saved display never replays old prices.
+@MainActor
+enum PriceWatchAlerts {
+    nonisolated static let prefix = "price-watch."
+
+    static func settings() async -> PriceNoticeSettings {
+        let current = await UNUserNotificationCenter.current().notificationSettings()
+        let allowed = current.authorizationStatus == .authorized && current.alertSetting == .enabled
+        let defaults = UserDefaults.standard
+        return PriceNoticeSettings(
+            allowed: allowed,
+            liveChecks: defaults.string(forKey: HomeShopJournal.deviceRefreshGrantKey) != nil,
+            backgroundChecks: defaults.bool(forKey: BackgroundReadings.enabledKey)
+                && UIApplication.shared.backgroundRefreshStatus == .available
+        )
+    }
+
+    /// Only the player's switch can request permission. A denied request leaves the target intact.
+    static func allowNotifications() async throws -> PriceNoticeSettings {
+        let center = UNUserNotificationCenter.current()
+        let current = await center.notificationSettings()
+        if current.authorizationStatus == .notDetermined || current.authorizationStatus == .provisional {
+            _ = try await center.requestAuthorization(options: [.alert])
+        }
+        return await settings()
+    }
+
+    static func check(_ reading: HomeShopReading, allowed: @Sendable () -> Bool = { true }) async {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") { return }
+        #endif
+        let journal = PlayGoalJournal.device
+        guard let plan = try? await journal.read(.personal) else { return }
+        let watches = plan.watches.filter(plan.notifies)
+        guard !watches.isEmpty else { return }
+        let names = await CatalogueReader.shared.savedNames(GameLanguage.selected) ?? GameNames()
+        let center = UNUserNotificationCenter.current()
+        for watch in watches {
+            let current = await settings()
+            guard !Task.isCancelled, allowed(),
+                  let notice = try? await journal.claimPriceNotice(itemID: watch.itemID, reading: reading, at: .now,
+                                                                 settings: current)
+            else { continue }
+            let identifier = prefix + notice.itemID + "." + String(notice.periodEnd.timeIntervalSince1970)
+            do {
+                let content = UNMutableNotificationContent()
+                let crop = reading.watchableCrops.first { $0.itemID == notice.itemID }
+                content.title = names.market(notice.itemID, fallback: crop?.label ?? "Crop " + notice.itemID)
+                content.body = "Your price was met · \(notice.price) Dough per unit"
+                content.userInfo = ["priceNotice": try JSONEncoder().encode(notice)]
+                let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+                // The board can expire during the journal write. Recheck before handing it to iOS.
+                guard !Task.isCancelled, allowed(), Date.now < notice.endsAt else {
+                    try await journal.releasePriceNotice(notice)
+                    continue
+                }
+                try await center.add(request)
+            } catch {
+                // A failed call can still have reached Notification Center.
+                let delivered = await center.deliveredNotifications()
+                if !delivered.contains(where: { $0.request.identifier == identifier }) {
+                    try? await journal.releasePriceNotice(notice)
+                }
+            }
+        }
+    }
+
+    nonisolated static func notice(from request: UNNotificationRequest) -> PriceNotice? {
+        guard request.identifier.hasPrefix(prefix), let data = request.content.userInfo["priceNotice"] as? Data else {
+            return nil
+        }
+        return try? JSONDecoder().decode(PriceNotice.self, from: data)
+    }
+}
+
+/// The alert is a dated observation. A later reading or a removed target can change today's advice.
+struct PriceNoticeView: View {
+    let notice: PriceNotice
+    let crop: String
+    @State private var watch: PriceWatch? = nil
+    @State private var reading: HomeShopReading? = nil
+    @State private var failure: String? = nil
+
+    var body: some View {
+        List {
+            Section("Price found") {
+                Text(crop + " [\(notice.itemID)]").font(.headline)
+                Text("\(notice.price) Dough per unit").font(.title3.weight(.semibold))
+                Text("Observed " + notice.observedAt.formatted())
+                TimelineView(.explicit([Date.now, notice.endsAt].sorted())) { context in
+                    Text((context.date < notice.endsAt ? "Bid ends " : "Bid ended ") + notice.endsAt.formatted())
+                }
+            }
+            if let watch {
+                Section("Your target") {
+                    Text("\(watch.minimum) Dough per unit")
+                    if let reading {
+                        Text("Latest shop display " + reading.observedAt.formatted())
+                        TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
+                            MarketAdviceView(advice: watch.evaluate(reading, at: context.date).advice)
+                        }
+                    }
+                    NavigationLink("Price watches") {
+                        PriceWatchesView(reading: reading, journal: .device, sample: false, initialGrade: notice.itemID)
+                    }
+                }
+            }
+            if let failure { Text(failure) }
+            Text("Confirm the bid in game before travelling.").font(.footnote)
+        }
+        .navigationTitle("Price watch")
+        .task {
+            do {
+                watch = try await PlayGoalJournal.device.read(.personal).watches.first { $0.itemID == notice.itemID }
+                reading = try await HomeShopJournal.appDisplay.read()
+                if watch == nil { failure = "This watch is no longer saved." }
+            } catch { failure = "Couldn’t open the latest target or shop display." }
+        }
+    }
+}

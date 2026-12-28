@@ -311,6 +311,7 @@ private struct APIConversation: View {
                     opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals,
                                                                homeShop: shop, samplePrices: sample, deviceMoveIn: false, checkIn: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
+                                                               priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                                marketRefresh: marketRefresh,
                                                                cardRefresh: cardRefresh,
                                                                checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))
