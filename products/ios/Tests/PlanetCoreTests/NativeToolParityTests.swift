@@ -409,6 +409,7 @@ final class NativeToolParityTests: XCTestCase {
         let tools = try await session.catalogue()
         let name = "plan_bigger_project"
         XCTAssertTrue(tools.selectionIndex.contains("plan_bigger_project · Days off"))
+        XCTAssertTrue(tools.selectionIndex.contains("What do I unlock next on my planet?"))
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("never a promise"))
 
         let answer = try await tools.perform(name, argumentsJSON:
