@@ -139,7 +139,7 @@ extension CatalogueReader {
         var neighbors: [GiftFinder.Neighbor] = []
         if earning != nil {
             if !stacks.isEmpty {
-                do { earning?.menu = try await dishGuide(language: language) }
+                do { earning?.menu = try await RecipeGuide(reader: self).dishGuide(language: language) }
                 catch {
                     try Task.checkCancellation()
                     missing.append("cooking")
