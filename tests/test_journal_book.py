@@ -293,12 +293,34 @@ class BookRendering(unittest.TestCase):
                 all_pages = []
                 for volume in plan["volumes"]:
                     self.assertEqual(volume["dates"], "1 September 2026")
-                    picked = volume["pages_in_order"]
-                    made, _ = handle(private_book("Full year", pages_in_order=list(map(UUID, picked))))
+                    made, _ = handle(private_book("Full year", pages_in_order=entries[::-1],
+                                                  first_page=UUID(volume["first_page"]), last_page=UUID(volume["last_page"])))
                     self.assertEqual(made["page_count"], volume["page_count"])
                     self.assertLessEqual(made["bytes"], book.MAX_BOOK_BYTES)
                     all_pages.extend(page["entry_id"] for page in made["pages"])
                 self.assertEqual(all_pages, list(map(str, entries[::-1])))
+                with self.assertRaises(book.BookProblem) as refused:
+                    private_book("Full year", first_page=uuid4())
+                self.assertEqual(str(refused.exception), book.VOLUME_CHANGED)
+
+    def test_a_small_book_gives_each_print_copy_more_room_than_a_full_one(self):
+        def budget(count):
+            rows = [{"entry_id": str(uuid4()), "title": "Dusk", "place": None, "player_text": "A memory", "agent_note": "",
+                     "correction": "", "happened_at": None, "recorded_at": "2026-09-01T00:00:00+00:00", "recall": True,
+                     "image_size": 2 * 1024 * 1024, "image_format": "png"} for _ in range(count)]
+            draft = book.BookDraft(book.Selection(rows, []), "Year", "all", "", "", "")
+            self.assertEqual(draft.picture_mode(), "copies")
+            return draft.copy_budget
+
+        self.assertGreater(budget(30), 900 * 1024)
+        self.assertGreaterEqual(budget(book.MAX_BOOK_PAGES), book.BOOK_COPY_BYTES)
+
+    def test_a_long_book_lists_a_few_pages_for_the_assistant_and_all_for_the_card(self):
+        listed = [{"entry_id": str(number)} for number in range(book.PAGES_LISTED + 5)]
+        result = book.Shelf().result("local", {"book_id": "handle", "page_count": len(listed), "pages": list(listed)})
+        self.assertEqual(result.structuredContent["pages"], listed[:book.PAGES_LISTED])
+        self.assertEqual(result.structuredContent["pages_not_listed"], 5)
+        self.assertEqual(result.meta["pages"], listed)
 
     def test_a_waiting_file_belongs_to_its_owner_and_a_link_opens_once(self):
         shelf = book.Shelf()

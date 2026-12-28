@@ -38,7 +38,10 @@ AssistantName = Annotated[str, Field(max_length=40)]
 TimeZone = Annotated[str, Field(max_length=64, description="IANA time zone for printed dates, such as Europe/Berlin")]
 MAX_BOOK_PAGES = 400
 MAX_BOOK_BYTES = 40 * 1024 * 1024
+# Every volume a player is offered leaves at least this much for each picture's copy. A smaller book gives each one more.
 BOOK_COPY_BYTES = 72 * 1024
+# A year's page list would crowd out the conversation. The card always gets the whole list.
+PAGES_LISTED = 60
 DOCUMENT_END = "</body></html>\n"
 POSTCARD_PIXELS = 1200
 POSTCARD_QUALITY = 88
@@ -49,6 +52,8 @@ MAKING_AT_ONCE = 1
 WITHDRAWAL_MEMORY = 10 * 60
 TOO_LARGE = "This would be too large to hand over in one file. Choose fewer pages or a shorter span."
 CHANGED = "A page changed while the file was being made. Nothing was made. Ask again."
+VOLUME_CHANGED = ("The first or last page of this volume isn't in the selection. Use the same choices as before, or ask for "
+                  "the whole book again to see its volumes.")
 MIME_TYPE = "text/html"
 CONTENT_SECURITY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 PRIVATE_NOTE = "Pages you keep just for yourself never go into a book an assistant makes."
@@ -88,8 +93,10 @@ def has_words(page: dict, voice: Voice) -> bool:
 
 
 def choose(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None, before: datetime | None = None,
-           order: list[UUID] | None = None, leave_out: list[UUID] | None = None) -> tuple[list[dict], list[str]]:
-    """Pick the book's pages. An explicit order wins over the time span. Unknown IDs are reported, never explained."""
+           order: list[UUID] | None = None, leave_out: list[UUID] | None = None, first_page: UUID | None = None,
+           last_page: UUID | None = None) -> tuple[list[dict], list[str]]:
+    """Pick the book's pages. An explicit order wins over the time span. Unknown IDs are reported, never explained.
+    A volume is the stretch between two of the chosen pages, so a page written later never shifts it."""
     if since and before and since >= before:
         raise BookProblem("Choose a start earlier than the end of the span.")
     available = {page["entry_id"].lower(): page for page in rows}
@@ -111,6 +118,13 @@ def choose(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None,
     left = {str(entry_id) for entry_id in leave_out or []}
     skipped += [page["entry_id"] for page in chosen if page["entry_id"] in left]
     chosen = [page for page in chosen if page["entry_id"] not in left]
+    if chosen and (first_page or last_page):
+        places = {page["entry_id"].lower(): number for number, page in enumerate(chosen)}
+        first = places.get(str(first_page)) if first_page else 0
+        last = places.get(str(last_page)) if last_page else len(chosen) - 1
+        if first is None or last is None or first > last:
+            raise BookProblem(VOLUME_CHANGED)
+        chosen = chosen[first:last + 1]
     if not chosen:
         raise BookProblem("No pages fit this book. Try a wider span, another voice or the planet the pages were kept under.")
     return chosen, skipped
@@ -141,10 +155,12 @@ def smallest_book(pages: list[dict]) -> int:
 
 def select_book(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None, before: datetime | None = None,
                 order: list[UUID] | None = None, leave_out: list[UUID] | None = None,
+                first_page: UUID | None = None, last_page: UUID | None = None,
                 time_zone_name: str | None = None) -> Selection:
     """Choose the pages before any picture is read."""
     zone = time_zone(time_zone_name)
-    chosen, skipped = choose(rows, voice, since=since, before=before, order=order, leave_out=leave_out)
+    chosen, skipped = choose(rows, voice, since=since, before=before, order=order, leave_out=leave_out,
+                             first_page=first_page, last_page=last_page)
     return Selection(chosen, skipped, zone)
 
 
@@ -307,7 +323,7 @@ def prepared_copy(data: bytes, *, byte_budget: int | None = None) -> bytes:
         if byte_budget is None:
             return jpeg(picture, POSTCARD_QUALITY)
         # Try full resolution first. Exceptionally dense pictures trade some size for a clean print copy.
-        for pixels, quality in ((1200, 82), (1200, 68), (1000, 68), (850, 65), (700, 55), (600, 35), (450, 30)):
+        for pixels, quality in ((1200, 88), (1200, 78), (1200, 68), (1000, 68), (850, 65), (700, 55), (600, 35), (450, 30)):
             picture.thumbnail((pixels, pixels))
             encoded = jpeg(picture, quality)
             if len(encoded) <= byte_budget:
@@ -470,6 +486,7 @@ class BookDraft:
                           made_at=datetime.now(UTC))
         self.copies: dict[str, bytes] = {}
         self.copy_bytes_left = 0
+        self.copy_budget = BOOK_COPY_BYTES
 
     def layout_size(self, pages: list[dict], *, print_copies: bool = False) -> int:
         """Count the real UTF-8 markup with empty image payloads."""
@@ -489,6 +506,7 @@ class BookDraft:
         if self.layout_size(pages) + original_bytes <= MAX_BOOK_BYTES:
             return "originals"
         self.copy_bytes_left = MAX_BOOK_BYTES - self.layout_size(pages, print_copies=True)
+        self.copy_budget = max(BOOK_COPY_BYTES, self.copy_bytes_left // len(self.selection.picture_ids or pages) * 3 // 4 - 3)
         return "copies" if self.copy_bytes_left >= 0 else "volumes"
 
     def add_copy(self, page: dict, data: bytes | None) -> bool:
@@ -497,7 +515,7 @@ class BookDraft:
         if data is None:
             raise BookProblem(CHANGED)
         try:
-            copied = prepared_copy(original(page, data), byte_budget=BOOK_COPY_BYTES)
+            copied = prepared_copy(original(page, data), byte_budget=self.copy_budget)
         except BookProblem:
             # Charge the whole fallback figure so it fits even with a very short image label.
             self.copy_bytes_left -= len(copy_figure(None, "").encode("utf-8"))
@@ -528,11 +546,12 @@ class BookDraft:
         for start in range(0, len(pages), batch):
             for volume in fit(pages[start:start + batch]):
                 volumes.append({"volume": len(volumes) + 1, "dates": span(volume, self.selection.zone),
-                                "page_count": len(volume), "pages_in_order": [page["entry_id"] for page in volume]})
+                                "page_count": len(volume), "first_page": volume[0]["entry_id"],
+                                "last_page": volume[-1]["entry_id"]})
         shelf.check_withdrawals(owner, (page["entry_id"] for page in pages), since)
         result = {"status": "needs_volumes", "page_count": len(pages), "volumes": volumes,
-                  "handover": "Offer these volumes by date and page count. To make one, use its exact pages_in_order "
-                              "with the same journal, title, voices, words and time zone."}
+                  "handover": "Offer these volumes by date and page count. To make one, repeat this request with every choice "
+                              "unchanged and add the volume's first_page and last_page."}
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
                               structuredContent=result)
 
@@ -760,12 +779,17 @@ class Shelf:
             made["handover"] = ("This server hands the file over only through the card under this answer, in an app that "
                                 "shows cards. If no card appears, tell the player plainly that they cannot collect it here, "
                                 "and suggest trying in an app that shows cards. Never paste the file or invent a link.")
+        meta = {"book_id": handle}
+        if len(made.get("pages", [])) > PAGES_LISTED:
+            meta["pages"] = made["pages"]
+            made["pages"] = made["pages"][:PAGES_LISTED]
+            made["pages_not_listed"] = made["page_count"] - PAGES_LISTED
         if made.get("picture_note"):
             made["handover"] += " " + made["picture_note"]
         if missing := made.get("pictures_unavailable"):
             made["handover"] += f" Tell the player {missing} of their pictures could not be copied."
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(made, ensure_ascii=False))],
-                              structuredContent=made, _meta={"book_id": handle})
+                              structuredContent=made, _meta=meta)
 
 
 def download_response(shelf: Shelf, ticket: str, *, head: bool = False):
@@ -803,7 +827,7 @@ the book marks as an assistant's, with assistant_name if you have one. Saved pag
 Pages kept just for the player are never included or described. not_included lists only IDs the player chose to
 leave out or that had nothing in the chosen voices.
 Follow handover and tell the player whether the pictures are originals or print copies. For needs_volumes, offer the
-returned dates and page counts. Make a chosen volume with its pages_in_order. Never paste the file or invent a link."""
+returned dates and page counts, then repeat the request with the chosen volume's first_page and last_page. Never paste the file or invent a link."""
 POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app, as one HTML file: the
 player's own words as caption, with up to two pictures from journal pages. Pass the page IDs whose pictures the player
 chose and the same planet, or leave picture_pages out for a card with words alone. When the player asks you to write the

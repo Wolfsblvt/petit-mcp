@@ -74,7 +74,9 @@
       if (book) {
         byId("book-pages-summary").textContent = "Pages in this book";
         const rows = list.querySelector("ol");
-        rows.replaceChildren(...made.pages.map(page =>
+        // A long book lists its first pages for the assistant and all of them for this card.
+        const pages = Array.isArray(result._meta.pages) ? result._meta.pages : made.pages;
+        rows.replaceChildren(...pages.map(page =>
           element("li", [page.title || page.place || "A page", bookDate(page.date)].filter(Boolean).join(" · "))));
       }
       byId("book-private").hidden = !book;

@@ -420,13 +420,15 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
                             before: AwareDatetime | None = None, voice: pages.Voice = "all",
                             pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
                             leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            first_page: UUID | None = None, last_page: UUID | None = None,
                             opening_words: book.Words = "", assistant_words: book.Words = "",
                             assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
     def make():
         began = books.begin()
         source = journal()
         selection = book.select_book(pages.book_rows(source, planet), voice, since=since, before=before,
-                                     order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
+                                     order=pages_in_order, leave_out=leave_out,
+                                     first_page=first_page, last_page=last_page, time_zone_name=time_zone)
         draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name)
         mode = draft.picture_mode()
         if mode == "volumes":
