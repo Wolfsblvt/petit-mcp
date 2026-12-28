@@ -1610,49 +1610,51 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func compactVisitSources(at now: Date) -> some View {
         if let saved {
             glassPanel {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 180 : 88), alignment: .leading)], alignment: .leading, spacing: 5) {
-                    if let latest = saved.readings.first {
-                        freshness(label: latest.source == "HoYoLAB Planet Card" ? "Card" : "Reading", source: latest.source,
-                                  observed: latest.observedAt, now: now)
-                    } else {
-                        Text("○ Card unknown")
-                    }
-                    if showsMarket(for: saved) {
-                        if let shop {
-                            freshness(label: "Shop", source: "Starmigo", observed: shop.observedAt, now: now)
-                        } else {
-                            Text(shopFailed ? String(localized: "○ Shop unavailable") : String(localized: "○ Shop unknown"))
-                        }
-                    }
-                    let counts = saved.plan.cropBag + saved.plan.ingredientBag
-                    if let oldest = counts.min(by: { $0.observedAt < $1.observedAt }) {
-                        freshness(label: "Bag", source: "Oldest bag count · \(oldest.sourceLabel)",
-                                  observed: oldest.observedAt, now: now)
-                    } else if saved.scope.role != nil {
-                        Text("○ Bag unknown")
-                    }
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("compact-visit-sources")
-                if showsMarket(for: saved) && shop != nil || openReadingStatus != nil {
-                    let layout = dynamicTypeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
-                    layout {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    VStack(alignment: .leading, spacing: 5) {
+                        WrappingRow { visitSources(of: saved, at: now) }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("compact-visit-sources")
                         if showsMarket(for: saved), let shop {
                             Text(shop.period(at: now)).font(.caption)
                         }
-                        if let openReadingStatus {
-                            Spacer(minLength: 0)
-                            readingStatusButton(openReadingStatus)
-                        }
+                    }
+                    if let openReadingStatus {
+                        Spacer(minLength: 0)
+                        readingStatusButton(openReadingStatus)
                     }
                 }
                 if checkingCard { Text("Asking the game…").font(.footnote) }
                 if let cardCheckMessage { Text(cardCheckMessage).font(.footnote) }
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder private func visitSources(of saved: Visit, at now: Date) -> some View {
+        if let latest = saved.readings.first {
+            freshness(label: latest.source == "HoYoLAB Planet Card" ? String(localized: "Card") : String(localized: "Reading"),
+                      source: latest.source, observed: latest.observedAt, now: now)
+        } else {
+            Text("○ Card unknown")
+        }
+        if showsMarket(for: saved) {
+            if let shop {
+                freshness(label: String(localized: "Shop"), source: "Starmigo", observed: shop.observedAt, now: now)
+            } else {
+                Text(shopFailed ? String(localized: "○ Shop unavailable") : String(localized: "○ Shop unknown"))
+            }
+        }
+        let counts = saved.plan.cropBag + saved.plan.ingredientBag
+        if let oldest = counts.min(by: { $0.observedAt < $1.observedAt }) {
+            freshness(label: String(localized: "Bag"), source: String(localized: "Oldest bag count · \(oldest.sourceLabel)"),
+                      observed: oldest.observedAt, now: now)
+        } else if saved.scope.role != nil {
+            Text("○ Bag unknown")
         }
     }
 

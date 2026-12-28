@@ -4020,6 +4020,17 @@
         }
       }
     },
+    "Bag": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rucksack"
+          }
+        }
+      }
+    },
     "Bag count unknown": {
       "extractionState": "manual",
       "localizations": {
@@ -4794,6 +4805,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgenommen am %@"
+          }
+        }
+      }
+    },
+    "Card": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karte"
           }
         }
       }
@@ -31716,6 +31738,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regal wird aufgefüllt"
+          }
+        }
+      }
+    },
+    "Shop": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markt"
           }
         }
       }
