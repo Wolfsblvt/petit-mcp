@@ -136,7 +136,7 @@ async def dishes_from_said_counts(readings: bag_names.Readings, states: dict, re
         return {**resolved, "said_counts": "unresolved",
                 "action": "The public catalogue is unavailable. Try again shortly, or name a dish to check by hand."}
     counts = resolved["counts"]
-    result = await page(states, said_records(counts, records), uid, server)
+    result = await page(states, said_records(counts, records), uid, server, set(counts))
     said = {"source": SAID, "saved": False, "counts": counts, "matched": resolved["matched"]}
     if resolved["unresolved"]:
         said["unresolved"] = resolved["unresolved"]
