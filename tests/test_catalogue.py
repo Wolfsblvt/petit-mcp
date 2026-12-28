@@ -214,6 +214,17 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await search_game_guides("invalid"))["status"], "source_schema_changed")
             self.assertEqual((await search_game_guides("later"))["status"], "rate_limited")
 
+    async def test_guide_search_links_page_sections_and_one_odd_row_hides_nothing(self):
+        def row(path, **change):
+            return {"title": "Crop grades", "path": path, "text": "A sample passage.", **change}
+        rows = [row("/greennote#grades"), row("//other.example"), row("/greennote", text=None),
+                row("/greennote#grades?next=//other.example"), row("/guides/crops")]
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "source": catalogue.SOURCE, "data": {"chunks": rows}}):
+            found = await catalogue.search_guides("grades", 8, "eng")
+        self.assertEqual(found["status"], "ok")
+        self.assertEqual([passage["url"] for passage in found["passages"]],
+                         [catalogue.SOURCE + "/greennote#grades", catalogue.SOURCE + "/guides/crops"])
+
     async def test_simultaneous_readers_share_only_the_same_public_query(self):
         requests = []
         started = asyncio.Event()
