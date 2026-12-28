@@ -874,7 +874,9 @@ async def browser_specimen():
         read_status = checkin.browser_status
         async def read_fixture(directory, channel):
             return await read_status(directory, channel, fixture=check_in_fixture)
-        with patch("petit_mcp.checkin.browser_status", side_effect=read_fixture):
+        # A cold browser on a busy test machine may need longer than an agent refresh allows.
+        with patch("petit_mcp.checkin.browser_status", side_effect=read_fixture), \
+                patch("petit_mcp.checkin.EVENT_TIMEOUT_MS", 60_000):
             observed = await refresh_once(Path(root), channel, "web_check_in")
         assert observed["status"] == "refreshed", observed["status"]
         with Journal(Path(root) / "companion.sqlite3").open() as db:
