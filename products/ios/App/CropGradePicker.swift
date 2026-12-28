@@ -45,6 +45,6 @@ struct CropGradePicker: View {
             try Task.checkCancellation()
             grades = result
         }
-        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        catch { if !Task.isCancelled { self.error = PlayerError.message(error, fallback: "Couldn’t load crop grades. Try opening the picker again.") } }
     }
 }

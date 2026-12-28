@@ -181,7 +181,7 @@ struct CreatureOutingView: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { self.error = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { self.error = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
         .task(id: [String(vignetteAttempt), gameNames.code]) {
@@ -532,7 +532,7 @@ struct CreatureSightingView: View {
                     directory = try await CreatureGuide.loadDirectory(language: language, copy: .player)
                 }
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
     }

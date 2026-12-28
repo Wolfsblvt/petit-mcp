@@ -30,6 +30,7 @@ SWIFT_STATIC_COPY = re.compile(
     r'|\.(?:alert|confirmationDialog|navigationTitle|accessibilityLabel|accessibilityHint|help'
     r'|accessibilityValue|configurationDisplayName|description|needsValueError)\s*\(\s*'
     r'|\bString\(localized:\s*|\b(?:LocalizedString(?:Resource|Key)|TypeDisplayRepresentation)\s*=\s*'
+    r'|\bPlayerError\.message\(\w+,\s*fallback:\s*'
     r'|\b(?:requestValueDialog|shortTitle|dialog):\s*'
 )
 SWIFT_BRANCH_CALL = re.compile(
@@ -429,6 +430,19 @@ def check_package(path: Path, language: str, terms: GameTerms) -> tuple[int, lis
     table_path = path / f'{language}.lproj/Localizable.strings'
     translated = read_strings(table_path)
     errors = [f'{key!r}: remove the {language} key or add its English source.' for key in translated.keys() - source.keys()]
+    for file, call in {
+        'PlanetCore': [('PlayerFacingError.swift', r'\.core\(\s*')],
+        'PlanetTools': [
+            ('ModelExchange.swift', r'\.tools\(\s*'),
+            ('ModelTurn.swift', r'\bInterruption\(\.\w+,\s*'),
+        ],
+    }[path.parent.name]:
+        swift_file = path.parent / file
+        for number, line in enumerate(swift_file.read_text(encoding='utf-8').splitlines(), 1):
+            for match in re.finditer(call, line):
+                literal = swift_literal(line, match.end())
+                if literal and literal[0] not in source:
+                    errors.append(f'{file}:{number}: add {literal[0]!r} to the English and {language} tables.')
     for key, value in source.items():
         target = translated.get(key, '')
         if not target.strip():

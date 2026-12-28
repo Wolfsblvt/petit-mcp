@@ -138,7 +138,7 @@ struct ShopGuideView: View {
                 nextOffset = answer.nextOffset
                 if !answer.currencies.isEmpty && asked.currency.isEmpty { currencies = answer.currencies }
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
     }
@@ -319,7 +319,7 @@ struct ShopGuideView: View {
                 conditional += answer.conditional
                 nextOffset = answer.nextOffset
             } catch {
-                failure = CatalogueReader.Failure.display(error)
+                failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
         }
     }
@@ -356,7 +356,7 @@ struct SeedShoppingLoader: View {
                 try Task.checkCancellation()
                 table = result
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
     }

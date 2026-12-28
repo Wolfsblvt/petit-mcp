@@ -137,7 +137,7 @@ struct VoyagePlanView: View {
     }
 
     private var reportError: String? {
-        if case .failure(let error) = input { return error.localizedDescription }
+        if case .failure(let error) = input { return PlayerError.message(error, fallback: "Couldn’t check this voyage. Check the details and try again.") }
         return nil
     }
 
@@ -233,7 +233,7 @@ struct VoyagePlanView: View {
             guide = map
             await planTrip()
         } catch {
-            if !Task.isCancelled { failure = error.localizedDescription }
+            if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t open the voyage guide. Try again when you’re online.") }
         }
     }
 
@@ -249,7 +249,7 @@ struct VoyagePlanView: View {
             try Task.checkCancellation()
             if report == self.report { answer = result }
         } catch {
-            if !Task.isCancelled, report == self.report { failure = error.localizedDescription }
+            if !Task.isCancelled, report == self.report { failure = PlayerError.message(error, fallback: "Couldn’t work out this route. Check the voyage details and try again.") }
         }
     }
 }

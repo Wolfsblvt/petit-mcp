@@ -201,7 +201,7 @@ struct CropFieldPlanView: View {
             storedFields = try await journal.read(scope).cropFields
             fieldMessage = message
         } catch {
-            fieldMessage = error.localizedDescription
+            fieldMessage = PlayerError.message(error, fallback: "Couldn’t complete this change to the bed. Reopen the bed and check the current entry.")
         }
     }
 
@@ -249,7 +249,7 @@ struct CropFieldPlanView: View {
             open(report)
             await readSavedFields(message: "Saved \(report.name).")
         } catch {
-            fieldMessage = error.localizedDescription
+            fieldMessage = PlayerError.message(error, fallback: "Couldn’t complete this change to the bed. Reopen the bed and check the current entry.")
         }
     }
 
@@ -262,7 +262,7 @@ struct CropFieldPlanView: View {
             if opened?.id == report.id { startAnotherBed(after: report) }
             await readSavedFields(message: removed ? String(localized: "Forgot \(report.name).", locale: PlayerLanguage.locale) : String(localized: "That report was already removed."))
         } catch {
-            fieldMessage = error.localizedDescription
+            fieldMessage = PlayerError.message(error, fallback: "Couldn’t complete this change to the bed. Reopen the bed and check the current entry.")
         }
     }
 
@@ -385,7 +385,7 @@ struct CropFieldPlanView: View {
             result = next
         } catch {
             guard !Task.isCancelled, request == id else { return }
-            failure = error.localizedDescription
+            failure = PlayerError.message(error, fallback: "Couldn’t check this bed. Look over the marked squares and counts and try again.")
         }
     }
 
@@ -467,10 +467,12 @@ struct CropFieldPlanView: View {
         }
     }
 
-    private enum FieldInputError: LocalizedError {
+    private enum FieldInputError: LocalizedError, PlayerFacingError {
         case crop, count(String, Int)
 
-        var errorDescription: String? {
+        var errorDescription: String? { playerMessage }
+
+        var playerMessage: String {
             switch self {
             case .crop: String(localized: "Enter the base crop you want to grow.")
             case .count(let label, let minimum): String(localized: "Enter a whole number of \(minimum) or more for \(label), or leave it blank.", locale: PlayerLanguage.locale)

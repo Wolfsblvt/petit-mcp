@@ -1,5 +1,6 @@
 import Foundation
 import MCP
+import PlanetCore
 
 /// One question, bound to one provider and the MCP session the player chose to share.
 /// The transport supplies complete responses only. It never needs a reference to the journal.
@@ -34,6 +35,12 @@ public actor ModelTurn {
         public let action: Action
         public let message: String
         public let partialText: String
+        private let requestError: ModelRequestError?
+
+        /// Display only. The original interruption text remains available to callers.
+        public var playerMessage: String {
+            requestError?.playerMessage ?? AdviceLanguage.player.tools(message)
+        }
 
         public var allowsRequest: Bool { action == .retry || action == .continueAnswer }
 
@@ -45,10 +52,11 @@ public actor ModelTurn {
             }
         }
 
-        init(_ action: Action, _ message: String, text: String = "") {
+        init(_ action: Action, _ message: String, text: String = "", requestError: ModelRequestError? = nil) {
             self.action = action
             self.message = message
             self.partialText = text
+            self.requestError = requestError
         }
     }
 
@@ -72,11 +80,12 @@ public actor ModelTurn {
             case .requestTooLarge: action = .newQuestion
             case .keyRequired, .accessDenied, .modelUnavailable, .refused: action = .settings
             }
-            stop(Interruption(action, failure.localizedDescription))
+            stop(Interruption(action, failure.localizedDescription, requestError: failure))
         } else if error is CancellationError {
             stop(Interruption(.retry, "Response stopped."))
         } else if error is URLError {
-            stop(Interruption(.retry, ModelRequestError.offline.localizedDescription))
+            let failure = ModelRequestError.offline
+            stop(Interruption(.retry, failure.localizedDescription, requestError: failure))
         } else {
             stop(Interruption(.newQuestion, "Couldn’t use the provider’s reply. Check any completed results before asking again."))
         }

@@ -111,7 +111,7 @@ struct RecipeGuideView: View {
                 if result.isEmpty { message = String(localized: "No matching recipes. Try another name.") }
             } catch {
                 guard !Task.isCancelled else { return }
-                message = error.localizedDescription
+                message = PlayerError.message(error, fallback: "Couldn’t search for recipes. Try again when you’re online.")
             }
             busy = false
         }
@@ -463,7 +463,7 @@ struct CookingPlanView: View {
             if error is ReportedResetExpired {
                 problem = String(localized: "That reset time has passed. Enter the next reset shown in game, or choose your game server.")
             } else {
-                problem = String(localized: "Couldn’t complete this check. Try again with the same details. \(error.localizedDescription)")
+                problem = PlayerError.message(error, fallback: "Couldn’t check this recipe. Check the details and try again.")
             }
         }
     }
@@ -657,7 +657,7 @@ private struct RecipeDetailView: View {
                 try Task.checkCancellation()
                 full = detail
             }
-            catch { if !Task.isCancelled { message = error.localizedDescription } }
+            catch { if !Task.isCancelled { message = PlayerError.message(error, fallback: "Couldn’t check this recipe. Check the details and try again.") } }
         }
     }
 }
@@ -944,7 +944,7 @@ private struct CookingIngredientPicker: View {
                     choices = items
                 }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t check this recipe. Check the details and try again.") }
             }
         }
     }
@@ -1144,7 +1144,7 @@ struct CatalogueRecipeView: View {
                 guard detail.id == recipeID, !requiresDish || !detail.isMaterialCraft else { throw RecipeGuide.Failure.missing }
                 recipe = detail
             } catch {
-                if !Task.isCancelled { message = error.localizedDescription }
+                if !Task.isCancelled { message = PlayerError.message(error, fallback: "Couldn’t check this recipe. Check the details and try again.") }
             }
         }
     }
@@ -1224,7 +1224,7 @@ struct PantryView: View {
                 try Task.checkCancellation()
                 oneAway = result
             } catch {
-                if !Task.isCancelled { oneAway = nil; oneAwayFailure = error.localizedDescription }
+                if !Task.isCancelled { oneAway = nil; oneAwayFailure = PlayerError.message(error, fallback: "Couldn’t check this recipe. Check the details and try again.") }
             }
         }
         .task(id: [String(requested ?? -1), gameNames.code]) {
@@ -1239,7 +1239,7 @@ struct PantryView: View {
                 page = menu
                 offset = start
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t check this recipe. Check the details and try again.") }
             }
         }
     }

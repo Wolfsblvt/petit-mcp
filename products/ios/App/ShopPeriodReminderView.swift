@@ -146,7 +146,7 @@ struct ShopPeriodReminderView: View {
                     needsSettings = settings.authorizationStatus == .denied
                 }
                 guard requested.time > .now else {
-                    feedback = "That reminder time has passed."
+                    feedback = String(localized: "That reminder time has passed.")
                     return
                 }
                 if !needsSettings {

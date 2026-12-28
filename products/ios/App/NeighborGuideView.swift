@@ -99,7 +99,7 @@ struct NeighborGuideView: View {
                 if matches.isEmpty { notice = String(localized: "No matching Neighbors. Try another name.") }
             } catch {
                 guard !Task.isCancelled else { return }
-                notice = error.localizedDescription
+                notice = PlayerError.message(error, fallback: "Couldn’t search for Neighbors. Try again when you’re online.")
             }
             loading = false
         }
@@ -354,7 +354,7 @@ struct MoveInCheck: View {
             if let wish { selected = wish.id }
             if message == "Couldn’t open this plan." { message = nil }
         } catch {
-            if !Task.isCancelled { message = "Couldn’t open this plan." }
+            if !Task.isCancelled { message = String(localized: "Couldn’t open this plan.") }
         }
     }
 }
@@ -699,7 +699,7 @@ struct NeighborGiftRoundView: View {
             result = (options, report)
         } catch {
             guard !Task.isCancelled, check?.id == current.id else { return }
-            failure = String(localized: "Couldn’t finish checking the round. Try again with the same details. \(error.localizedDescription)")
+            failure = PlayerError.message(error, fallback: "Couldn’t check this gift round. Check your choices and try again.")
         }
     }
 }
@@ -740,7 +740,7 @@ struct ResidentBirthdayView: View {
                     guide = calendar
                 }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this Neighbor check. Check the details and try again.") }
             }
         }
     }
@@ -900,7 +900,7 @@ struct NeighborGiftView: View {
                                     journalChanged()
                                 } catch PlayGoalJournal.InputError.ambiguousGoal {
                                     saveNotice = String(localized: "Several visits to this Neighbor are open. Finish the earlier visit first.")
-                                } catch { saveNotice = "Couldn’t save the visit. Try again." }
+                                } catch { saveNotice = String(localized: "Couldn’t save the visit. Try again.") }
                             }
                         }.disabled(selectedGift == nil || saving)
                         if let saveNotice { Text(saveNotice).font(.footnote) }
@@ -1001,7 +1001,7 @@ struct NeighborGiftView: View {
                     try Task.checkCancellation()
                     visit = result
                 }
-            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            } catch { if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this Neighbor check. Check the details and try again.") } }
         }
         .task(id: [String(attempt), gameNames.code]) {
             // An extra: the visit stays usable when this table can't be read.
@@ -1172,7 +1172,7 @@ private struct NeighborBondEditor: View {
                 await onChange()
                 dismiss()
             } catch {
-                message = error.localizedDescription
+                message = PlayerError.message(error, fallback: "Couldn’t save this Bond Level. Check the current entry before trying again.")
             }
         }
     }
@@ -1218,7 +1218,7 @@ private struct NeighborCookingView: View {
                 let book = try await RecipeGuide.shared.dishGuide(language: gameNames.code)
                 try Task.checkCancellation()
                 choices = visit.cookingAlternatives(in: book, plan: plan)
-            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            } catch { if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this Neighbor check. Check the details and try again.") } }
         }
     }
 }
@@ -1368,7 +1368,7 @@ private struct NeighborGiftComparisonView: View {
                 try Task.checkCancellation()
                 matches = results.filter(\.canLinkBackpack).map { .init(id: $0.id, name: $0.name, icon: $0.iconURL) }
             } catch {
-                if !Task.isCancelled { searchError = error.localizedDescription }
+                if !Task.isCancelled { searchError = PlayerError.message(error, fallback: "Couldn’t search for gifts. Try again when you’re online.") }
             }
         }
         .task(id: ComparisonRequest(ids: selected.map(\.id), attempt: attempt, language: gameNames.code)) {
@@ -1386,7 +1386,7 @@ private struct NeighborGiftComparisonView: View {
                 try Task.checkCancellation()
                 candidates = Dictionary(uniqueKeysWithValues: compared.candidates.map { ($0.id, $0) })
             } catch {
-                if !Task.isCancelled { comparisonError = error.localizedDescription }
+                if !Task.isCancelled { comparisonError = PlayerError.message(error, fallback: "Couldn’t compare these gifts. Try again with the same choices.") }
             }
         }
     }

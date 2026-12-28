@@ -235,7 +235,7 @@ struct DailyGuideView: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
         .alert("Checklist", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
@@ -460,7 +460,7 @@ private struct TaskByNameForm: View {
                 updated(plan)
                 dismiss()
             } catch let error as DailyGuide.Checklist.ReportError {
-                failure = CatalogueReader.Failure.display(error)
+                failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             } catch {
                 failure = String(localized: "Couldn’t add this task. Reopen the checklist to see your latest changes.")
             }
@@ -878,7 +878,7 @@ struct BeforeResetView: View {
             result = Result(options: current.options, answer: answer, checkedAt: .now)
         } catch {
             guard !Task.isCancelled, check?.id == current.id else { return }
-            problem = String(localized: "Couldn’t check the plan. Try again with the same details. \(CatalogueReader.Failure.display(error))")
+            problem = PlayerError.message(error, fallback: "Couldn’t check the plan. Try again with the same details.")
         }
     }
 

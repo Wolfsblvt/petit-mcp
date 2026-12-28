@@ -427,7 +427,7 @@ private struct GatheringStopsView: View {
         .task(id: attempt) {
             error = nil
             do { guide = try await RecipeGuide.shared.gathering(for: packing, sample: sample, copy: .player, names: gameNames) }
-            catch let failure as CatalogueReader.Failure { error = failure.localizedDescription }
+            catch let failure as CatalogueReader.Failure { error = failure.playerMessage }
             catch { self.error = String(localized: "Couldn’t load gathering stops. Your packing list is still available.") }
         }
     }

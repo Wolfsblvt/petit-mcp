@@ -3606,7 +3606,7 @@ struct PlanetQuestions: View {
                     session = opened
                 } catch { await opened.close(); throw error }
             } catch {
-                if !Task.isCancelled { failure = "Couldn’t open this planet’s local tools." }
+                if !Task.isCancelled { failure = String(localized: "Couldn’t open this planet’s local tools.") }
             }
         }
         .onDisappear {
@@ -3876,7 +3876,7 @@ private struct JournalAnswer: View {
                 matchingBag = nil
                 answerCards = []
                 guard validMinutes(options.minutes) else {
-                    answer = "Enter a whole number from 1 to 1440 minutes."
+                    answer = String(localized: "Enter a whole number from 1 to 1440 minutes.")
                     return
                 }
                 guard options.units.isEmpty || (Int(options.units) ?? 0) > 0 else {
@@ -3901,8 +3901,9 @@ private struct JournalAnswer: View {
                     }
                 } catch {
                     if !Task.isCancelled {
-                        answer = visit == nil ? String(localized: "Couldn’t read this answer. Close it and try again.")
-                            : String(localized: "Couldn’t check the original visit. Return to First move and reopen it with your current goals.")
+                        answer = visit == nil
+                            ? PlayerError.message(error, fallback: "Couldn’t read this answer. Close it and try again.")
+                            : PlayerError.message(error, fallback: "Couldn’t check the original visit. Return to First move and reopen it with your current goals.")
                     }
                 }
             }

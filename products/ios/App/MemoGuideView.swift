@@ -82,7 +82,7 @@ struct MemoGuideView: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
         .sheet(item: $draft) { draft in
@@ -208,7 +208,7 @@ struct GameGuidesView: View {
                 completedQuery = request.query
             } catch {
                 guard !Task.isCancelled else { return }
-                failure = CatalogueReader.Failure.display(error)
+                failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
             loading = false
         }
@@ -293,7 +293,7 @@ struct GameCalendarView: View {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                failure = CatalogueReader.Failure.display(error)
+                failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
         }
     }
@@ -430,7 +430,7 @@ struct GameEventCalendarView: View {
                 loadedDay = requestedDay
             } catch {
                 guard !Task.isCancelled else { return }
-                failure = CatalogueReader.Failure.display(error)
+                failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
         }
     }
@@ -523,7 +523,7 @@ struct GameNewsView: View {
             announcements = latest
         } catch {
             guard !Task.isCancelled else { return }
-            failure = CatalogueReader.Failure.display(error)
+            failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
         }
     }
 }
@@ -651,7 +651,7 @@ struct ReferenceTablesView: View {
         .task(id: attempt) {
             failure = nil
             do { listings = try await CatalogueReader.shared.referenceTables() }
-            catch { if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) } }
+            catch { if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") } }
         }
     }
 }
@@ -756,7 +756,7 @@ private struct ReferenceRowsView: View {
                 table = result
                 readAt = .now
             }
-            catch { if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) } }
+            catch { if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") } }
         }
         .sheet(item: $draft) { entry in
             PlayGoalEditor(goal: entry.goal, existing: false, journal: journal, scope: scope, sample: sample,
@@ -814,10 +814,10 @@ private struct VignetteAcquisitionView: View {
                 } else {
                     comparison = try await RecipeGuide.shared.gathering(targets: setup.gatheringTargets, in: plan)
                 }
-            } catch { if !Task.isCancelled { comparisonError = CatalogueReader.Failure.display(error) } }
+            } catch { if !Task.isCancelled { comparisonError = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") } }
             do {
                 crafts = try await RecipeGuide.shared.craftingRecipes(for: Set(setup.gatheringTargets.keys))
-            } catch { if !Task.isCancelled { craftError = CatalogueReader.Failure.display(error) } }
+            } catch { if !Task.isCancelled { craftError = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") } }
         }
     }
 }

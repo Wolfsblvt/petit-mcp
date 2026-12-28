@@ -217,8 +217,11 @@ private struct SharedFilePreview: View {
             } catch is CancellationError {
                 return
             } catch {
-                problem = (error as? SharedFileFormat.Problem)?.localizedDescription
-                    ?? String(localized: "This file couldn’t be read, so try opening another copy.")
+                if error is CocoaError, let detail = PlayerError.externalDetail(error) {
+                    problem = String(localized: "Files couldn’t open this document. It says: \(detail)")
+                } else {
+                    problem = PlayerError.message(error, fallback: "This file couldn’t be read, so try opening another copy.")
+                }
             }
         }
     }

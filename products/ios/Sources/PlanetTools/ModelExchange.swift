@@ -1,7 +1,8 @@
 import Foundation
+import PlanetCore
 
 /// Failures safe to present without copying response bodies or network diagnostics into chat.
-public enum ModelRequestError: Error, LocalizedError, Equatable {
+public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
     case keyRequired, accessDenied, modelUnavailable, requestTooLarge, busy, offline, refused
 
     public var errorDescription: String? {
@@ -13,6 +14,19 @@ public enum ModelRequestError: Error, LocalizedError, Equatable {
         case .busy: "Check your API usage limits or try again later."
         case .offline: "Couldn’t reach the model provider. Check your connection."
         case .refused: "The provider didn’t accept this request. Check the model and its tool support."
+        }
+    }
+
+    public var playerMessage: String {
+        let copy = AdviceLanguage.player
+        return switch self {
+        case .keyRequired: copy.tools("Enter your API key in the provider settings.")
+        case .accessDenied: copy.tools("This account couldn’t use the selected model. Check your API key and model access.")
+        case .modelUnavailable: copy.tools("This model is unavailable for your account. Choose another model in settings.")
+        case .requestTooLarge: copy.tools("Try a shorter question in a new conversation.")
+        case .busy: copy.tools("The provider is busy or your usage limit was reached. Try again later.")
+        case .offline: copy.tools("Couldn’t reach the chat provider. Check your connection and try again.")
+        case .refused: copy.tools("The provider didn’t accept the request. Try a different model in settings.")
         }
     }
 }

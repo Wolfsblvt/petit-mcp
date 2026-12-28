@@ -707,3 +707,22 @@
 "The reaction you saw: %@" = "The reaction you saw: %@";
 "I haven’t saved this gift." = "I haven’t saved this gift.";
 "Ask me to remember it and tell me when you gave it." = "Ask me to remember it and tell me when you gave it.";
+
+// Chat provider errors and interruptions
+"Enter your API key in the provider settings." = "Enter your API key in the provider settings.";
+"This account couldn’t use the selected model. Check your API key and model access." = "This account couldn’t use the selected model. Check your API key and model access.";
+"This model is unavailable for your account. Choose another model in settings." = "This model is unavailable for your account. Choose another model in settings.";
+"Try a shorter question in a new conversation." = "Try a shorter question in a new conversation.";
+"The provider is busy or your usage limit was reached. Try again later." = "The provider is busy or your usage limit was reached. Try again later.";
+"Couldn’t reach the chat provider. Check your connection and try again." = "Couldn’t reach the chat provider. Check your connection and try again.";
+"The provider didn’t accept the request. Try a different model in settings." = "The provider didn’t accept the request. Try a different model in settings.";
+"A tool stopped partway through. Check the journal before repeating a change." = "Sprout couldn’t finish one step. Check the journal before asking to repeat the change.";
+"Response stopped." = "Response stopped.";
+"Couldn’t use the provider’s reply. Check any completed results before asking again." = "Couldn’t use the provider’s reply. Check any completed results before asking again.";
+"The connection closed before the answer finished." = "The connection closed before the answer finished. You can retry the request.";
+"Claude paused this answer." = "Claude paused this answer. You can continue it.";
+"The model reached its output limit before giving an answer. Try a smaller question." = "There wasn’t enough room to answer this question. Try asking about one part.";
+"The model reached its output limit." = "The answer ran out of room. You can continue it.";
+"The conversation filled the model’s context. Ask a shorter question." = "This conversation got too long. Ask a shorter question in a new conversation.";
+"The provider filtered this answer." = "The provider withheld this answer. Try asking a different way.";
+"The provider stopped this answer." = "The provider stopped this answer. You can start a new question.";

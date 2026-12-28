@@ -122,7 +122,7 @@ struct NeighborChatsView: View {
         do {
             plan = try await journal.read(scope)
             failure = nil
-        } catch { failure = error.localizedDescription }
+        } catch { failure = PlayerError.message(error, fallback: "Couldn’t open the conversation list. Try again.") }
     }
 }
 
@@ -204,7 +204,7 @@ private struct NeighborChatEditor: View {
         do {
             changed(try await journal.recordNeighborChat(report, replacing: previous, in: scope))
             dismiss()
-        } catch { problem = error.localizedDescription }
+        } catch { problem = PlayerError.message(error, fallback: "Couldn’t complete this conversation entry. Check the details and try again.") }
     }
 
     @MainActor private func forget() async {
@@ -214,6 +214,6 @@ private struct NeighborChatEditor: View {
         do {
             changed(try await journal.forgetNeighborChat(previous, in: scope))
             dismiss()
-        } catch { problem = error.localizedDescription }
+        } catch { problem = PlayerError.message(error, fallback: "Couldn’t remove the conversation entry. Check the list before trying again.") }
     }
 }

@@ -75,7 +75,7 @@ struct CompanionConnectionView: View {
     private func connect(callback: URL) {
         guard let window else { message = String(localized: "Reopen the connection settings in this window."); return }
         guard let connection = try? CompanionConnection(address: address) else {
-            message = String(localized: "Enter the companion’s HTTPS MCP address.")
+            message = String(localized: "Enter the secure address for your companion connection. It starts with https://.")
             return
         }
         let browser = CompanionBrowser(window: window, callback: callback)
@@ -93,7 +93,7 @@ struct CompanionConnectionView: View {
                 if !existing { try? connection.forgetAuthorization() }
                 guard !Task.isCancelled else { return }
                 if (error as? CompanionConnection.Problem) == .missingJournal {
-                    message = String(localized: "This MCP doesn’t offer journal pages. Check the address and workspace.")
+                    message = String(localized: "This connection doesn’t offer journal pages. Check the address and workspace.")
                 } else if (error as? CompanionConnection.Problem) == .authorizationRequired {
                     message = String(localized: "This companion did not provide an authenticated workspace. Choose a connection that asks you to sign in.")
                 } else if (error as? CompanionConnection.Problem) == .secureStorage {
