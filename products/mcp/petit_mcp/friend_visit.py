@@ -158,8 +158,8 @@ async def plan(part: Part, planet: PlanetRole | None, records: list, goals: list
         # A visitor cannot fill the host's rack, but can sell crops at the host's market.
         offer = offer if hosting else [row for row in offer if row["kind"] == "crop"]
         answer.update(offer=offer[:LISTED], flowers=flowers[:LISTED], more_spare=max(0, len(offer) - LISTED),
-                      held=[{"item_id": key, "name": name(key), "quantity": sum(reason["quantity"] for reason in reasons)}
-                            for key, reasons in bag.reasons.items() if reasons][:LISTED],
+                      kept_for_plans=[{"item_id": key, "name": name(key), "quantity": sum(reason["quantity"] for reason in reasons)}
+                                      for key, reasons in bag.reasons.items() if reasons][:LISTED],
                       check_plans=(bag.unchecked + bag.gaps)[:LISTED], recount=sorted(map(name, bag.recount))[:LISTED],
                       future_counts=[name(row["item_id"]) for row in bag.future][:LISTED])
     else:
