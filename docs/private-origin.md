@@ -38,6 +38,20 @@ Ask “What can I fish in winter, and where?” `find_what_to_catch` lists the c
 
 Ask “Who should I give my strawberries to?” `find_who_likes_item` shows who loves, likes or dislikes the item and why. Your planet's Neighbors come first with their dated Favor, and a game server or reset time adds the gifts already reported today. Your bag, roster and marks stay on this server.
 
+
+## Keep up with what I just did
+
+Say “My friend gave me 3 pumpkins, add that to my stuff” or “I picked 12 wheat and used two eggs.” `change_bag_by_name` takes every item in the sentence by the names players use, changes each saved count and says what each stack is now, so the assistant never does the sum. A plural such as “pumpkins” is read as “Pumpkin”. Any other name must match one item exactly; otherwise it comes back as a question and nothing is saved for it.
+
+A stack with no saved count stays unknown, because there is nothing to add to. The answer says a count is needed, and the assistant asks how many the player has. A use larger than the saved count is not saved, and the answer says what the count is. If a Neighbor gift was reported after that count, the answer flags the stack for a recount. Each change carries the assistant's `change_id`: repeating the same call returns the first answer and leaves the bag alone, and a reused ID with different items is refused.
+
+`undo_bag_change` takes a mistaken change back once. Each stack returns to its earlier count and date, including a screenshot reading. A stack counted or changed since is left as it is and listed in `left_alone`. The same `change_id` never applies again. Change records only exist so repeats and take-backs are safe. They stay on this server and are not part of full backups.
+
+## Tell me my week
+
+Ask “What did I do on my planet last week?” `what_did_i_do` answers for any stretch the player names, from `since` up to but not including `before`: journal pages and the places they name, gifts and Neighbor visits, cooking reports and learned recipes, museum donations, discoveries, goals marked finished, and how the profile moved between the last saved readings at each end of the stretch. It uses the planet's journal and the personal one, and the player's only planet when none is named.
+
+Each entry says whether its date is **when it happened** (the player said so) or **only when it was written down**: a saved mark or reading says the state was seen then, not when the thing took place. What was never saved appears under `nothing_saved` in plain words, and the assistant is told not to fill it in. Private pages are left out and not counted. Goals carry a finish date from the moment this version first saw them finish; earlier finished goals are counted as undated and are never placed in a stretch. A busy stretch shows the first entries of each section with `see_more`. Call again with that `section` and `offset` to read the rest.
 ## Share an invitation
 
 `make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.

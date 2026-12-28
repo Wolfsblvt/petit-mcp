@@ -83,3 +83,11 @@ The first sunrise over an open journal caught the mood, but Wolf wanted a cuter 
 On 16 December 2026 Wolf chose **Dear Little Planet** as the public brand and **Dear Planet** as the Home Screen name. The previous working name Planet Journal described a feature; the new name gives the whole companion an affectionate identity, like a letter to a player's own world. Planet & Page was a close alternative with a strong planet-and-book metaphor, but Wolf preferred the personality of Dear Little Planet. The name belongs to the practical companion and its living journal together, not just memory or AI chat.
 
 The [identity and voice](BRANDING.md) preserves the selected name, positioning, product vocabulary, Sprout's separate voice and app and website copy direction. It does not change the existing technical MCP interface, current package or asset coordinates, signing identity, supported capabilities or public release standing. Carry the visible rename across the product deliberately, with a rendered short-name check and ordinary publication qualification.
+
+### Keep the bag in step with what happened, and tell the week without inventing it
+
+On 28 December 2026 real play questions showed two gaps: the server only accepted absolute counts, so an assistant had to ask a player for the total before adding three pumpkins, and no single answer brought together a week of saved pages, gifts, cooking, donations, discoveries and goals.
+
+A bag change is relative to the saved count and never guesses one. An uncounted stack stays unknown, a use below zero is not saved, and a retry is safe through the assistant's `change_id`. Taking a change back restores only stacks nothing has touched since, because a later count is better evidence than an undo. Names match exactly or by their other number; a near match stays a question, since a wrong stack would silently corrupt the bag.
+
+The week states for every entry whether the player said when it happened or the journal only wrote it down, and says what was never saved. Goals had no finish date, so the journal now records one when a goal is finished. Earlier finished goals stay undated and are not placed in a stretch.

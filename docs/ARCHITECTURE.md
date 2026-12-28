@@ -29,6 +29,8 @@ The Python application serves a single player's journal over stdio or authentica
 | `gift_finder.py` | Who would like this: start from one item and show each Neighbor's listed reaction, from an exact gift listing or a liked trait, with the Neighbors on a planet first, their dated Favor and gifts reported since the reset |
 | `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list. A stop without a packed gift can suggest a learned dish that fits a documented like, without reserving its ingredients |
 | `journal.py` | Local goals shared across planets and observations scoped to a verified role |
+| `bag_changes.py` | Keep up with me: match said item names, change each saved count from its own count, repeat safely by `change_id` and take a change back |
+| `week.py` | Tell me my week: join pages, places, visits, cooking, donations, discoveries, finished goals and profile readings for a stretch, separating when it happened from when it was written down |
 | `pages.py` and `community_pages.py` | Dated journal pages with both voices, an optional place and an original picture. Private pages stay out of recall |
 | `outings.py` | Take me somewhere: the phone's outing selection over recallable pages and open goals with a creature clue, hint first |
 | `places.py` | Revisit a place: one named corner's journal pages in order, its first and latest picture, and open goals that mention it |

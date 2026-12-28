@@ -26,7 +26,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, bag_names, catching, checkin, crop_prices, daily_tasks, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet
+from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -226,6 +226,12 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, id text NOT NULL, title text NOT NULL,
                 priority smallint NOT NULL, minutes integer, done boolean NOT NULL,
                 PRIMARY KEY (issuer, player, id))""")
+            await conn.execute("ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS finished_at timestamptz")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_bag_changes (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                change_id text NOT NULL, fingerprint text NOT NULL, status text NOT NULL, saved_at timestamptz NOT NULL,
+                receipt jsonb NOT NULL, stacks jsonb NOT NULL,
+                PRIMARY KEY (issuer, player, uid, server, change_id))""")
             await conn.execute("""ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS note text,
                 ADD COLUMN IF NOT EXISTS bookmark text, ADD COLUMN IF NOT EXISTS bookmarked_at timestamptz,
                 ADD COLUMN IF NOT EXISTS crafts jsonb, ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false,
@@ -797,6 +803,113 @@ class CommunityJournal:
                 (self.settings.issuer, player, uid, server, item_id))
             return {"item_id": item_id, "removed": bool(result.rowcount)}
 
+    async def _stored_bag_change(self, conn, owner, change_id, *, lock: bool = False) -> dict | None:
+        result = await conn.execute("""SELECT change_id,fingerprint,status,receipt,stacks FROM petit_bag_changes
+            WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND change_id=%s""" + (" FOR UPDATE" if lock else ""),
+                                    (*owner, str(change_id)))
+        return await result.fetchone()
+
+    async def replay_bag_change(self, player, uid, server, change_id, request: str) -> dict | None:
+        """The earlier answer for a repeated call, read before anything is looked up."""
+        async with self.connect() as conn:
+            return bag_changes.replay(await self._stored_bag_change(conn, (self.settings.issuer, player, uid, server), change_id), request)
+
+    async def change_bag(self, player, uid, server, change_id, request: str, items: list[dict], unresolved: list[dict]) -> dict:
+        """Add and subtract what the player just did, each stack from its own saved count, in one step."""
+        from psycopg.types.json import Jsonb
+
+        reports = await self.gift_reports(player, uid, server)
+        now = datetime.now(UTC)
+        owner = (self.settings.issuer, player, uid, server)
+        async with self.connect() as conn:
+            # One planet's bag changes take turns, so two calls never start from the same count.
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (json.dumps(["bag_change", *owner]),))
+            if repeated := bag_changes.replay(await self._stored_bag_change(conn, owner, change_id, lock=True), request):
+                return repeated
+            result = await conn.execute("""SELECT item_id,quantity,observed_at,source FROM petit_ingredient_counts
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=ANY(%s::text[]) FOR UPDATE""",
+                                        (*owner, [item["item_id"] for item in items]))
+            rows = [{**row, "observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()]
+            before = {row["item_id"]: row for row in rows}
+            writes, outcomes = bag_changes.settle(rows, items, reports)
+            stacks = []
+            for outcome in outcomes:
+                if outcome["status"] != "saved":
+                    continue
+                written = max(now, datetime.fromisoformat(before[outcome["item_id"]]["observed_at"]))
+                await conn.execute("""UPDATE petit_ingredient_counts SET quantity=%s, observed_at=%s, source='player_report'
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""",
+                                   (writes[outcome["item_id"]], written, *owner, outcome["item_id"]))
+                stacks.append(bag_changes.stored_stack(outcome, written.isoformat(), before[outcome["item_id"]]))
+            answer = bag_changes.receipt(change_id, now.isoformat(), outcomes, unresolved)
+            if stacks:
+                await conn.execute("""INSERT INTO petit_bag_changes
+                    (issuer,player,uid,server,change_id,fingerprint,status,saved_at,receipt,stacks)
+                    VALUES (%s,%s,%s,%s,%s,%s,'applied',%s,%s,%s)""",
+                                   (*owner, str(change_id), request, now, Jsonb(answer), Jsonb(stacks)))
+        return answer
+
+    async def take_back_bag_change(self, player, uid, server, change_id) -> dict:
+        """Put back each stack the change left alone since, and say plainly which ones were counted again."""
+        owner = (self.settings.issuer, player, uid, server)
+        async with self.connect() as conn:
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (json.dumps(["bag_change", *owner]),))
+            stored = await self._stored_bag_change(conn, owner, change_id, lock=True)
+            if stored is None:
+                return {"status": "unknown_change", "change_id": str(change_id),
+                        "action": "No saved change has this ID for this planet. Nothing was changed."}
+            if stored["status"] == "taken_back":
+                return {"status": "already_taken_back", "change_id": str(change_id)}
+            result = await conn.execute("""SELECT item_id,quantity,observed_at FROM petit_ingredient_counts
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=ANY(%s::text[]) FOR UPDATE""",
+                                        (*owner, [stack["item_id"] for stack in stored["stacks"]]))
+            current = {row["item_id"]: {**row, "observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()}
+            restore, kept = bag_changes.restorable(stored["stacks"], current)
+            for stack in restore:
+                await conn.execute("""UPDATE petit_ingredient_counts SET quantity=%s, observed_at=%s, source=%s
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""",
+                                   (stack["was"], datetime.fromisoformat(stack["was_counted_at"]), stack["was_source"],
+                                    *owner, stack["item_id"]))
+            await conn.execute("""UPDATE petit_bag_changes SET status='taken_back'
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND change_id=%s""", (*owner, str(change_id)))
+        return bag_changes.take_back_receipt(change_id, restore, kept)
+
+    async def week_records(self, player: str, uid: str | None, server: str | None, since: datetime, before: datetime) -> dict:
+        """Everything this player's workspace saved for a stretch of time: the planet's records, finished goals and the profile."""
+        owner = (self.settings.issuer, player)
+        async with self.connect() as conn:
+            await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            goals = await (await conn.execute("""SELECT id,title,finished_at FROM petit_goals
+                WHERE issuer=%s AND player=%s AND done AND finished_at>=%s AND finished_at<%s ORDER BY finished_at""",
+                                              (*owner, since, before))).fetchall()
+            undated = (await (await conn.execute("""SELECT COUNT(*) AS n FROM petit_goals
+                WHERE issuer=%s AND player=%s AND done AND finished_at IS NULL""", owner)).fetchone())["n"]
+            records = {"goals": [{**goal, "finished_at": goal["finished_at"].astimezone(UTC).isoformat()} for goal in goals],
+                       "goals_undated": undated, "visits": [], "day_gifts": [], "cooking_reports": [], "recipe_marks": [],
+                       "donations": [], "discoveries": [], "profile": {}}
+            if uid is None:
+                return records
+            planet = (*owner, uid, server)
+            window = (*planet, since, before)
+            visits_ = await (await conn.execute("""SELECT name,visited_at,gift,note FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND visited_at>=%s AND visited_at<%s""", window)).fetchall()
+            records["visits"] = self.visit_rows(visits_)
+            days = await (await conn.execute("""SELECT name,gifted_on,time_zone,gift,note FROM petit_neighbor_gift_days
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", planet)).fetchall()
+            records["day_gifts"] = self.day_gift_rows(days)
+            cooking = await (await conn.execute("""SELECT payload FROM petit_cooking_reports
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY report_id""", planet)).fetchall()
+            records["cooking_reports"] = [json.loads(row["payload"]) for row in cooking]
+            for key, table, condition in (("recipe_marks", "petit_recipe_book_entries", "mark='learned'"),
+                                          ("donations", "petit_museum_donations", "mark='donated'"),
+                                          ("discoveries", "petit_collection_entries", "state='discovered'")):
+                rows = await (await conn.execute(f"""SELECT name,observed_at FROM {table}
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND {condition}
+                    AND observed_at>=%s AND observed_at<%s""", window)).fetchall()
+                records[key] = [{**row, "observed_at": row["observed_at"].astimezone(UTC).isoformat()} for row in rows]
+        records["profile"] = await self.changes(player, uid, server, since, until=before)
+        return records
+
     async def share(self, player: str, card: SubmittedCard) -> dict:
         from psycopg.types.json import Jsonb
 
@@ -1236,10 +1349,12 @@ class CommunityJournal:
 
         async with self.connect() as conn:
             await conn.execute("""INSERT INTO petit_goals
-                (issuer,player,id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts,setup)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s,%s)
+                (issuer,player,id,title,priority,minutes,done,finished_at,note,bookmark,bookmarked_at,crafts,setup)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s,%s,CASE WHEN %s THEN now() END,%s,%s)
                 ON CONFLICT (issuer,player,id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done,
+                finished_at=CASE WHEN excluded.done AND NOT petit_goals.done THEN now()
+                                 WHEN excluded.done THEN petit_goals.finished_at END,
                 paused=petit_goals.paused AND NOT excluded.done,
                 crafts=COALESCE(excluded.crafts, petit_goals.crafts),
                 setup=COALESCE(excluded.setup, petit_goals.setup),
@@ -1247,7 +1362,7 @@ class CommunityJournal:
                 bookmark=CASE WHEN %s THEN excluded.bookmark ELSE petit_goals.bookmark END,
                 bookmarked_at=CASE WHEN %s AND excluded.bookmark IS DISTINCT FROM petit_goals.bookmark
                                    THEN excluded.bookmarked_at ELSE petit_goals.bookmarked_at END""",
-                               (self.settings.issuer, player, key, title, priority, minutes, done, note or None,
+                               (self.settings.issuer, player, key, title, priority, minutes, done, done, note or None,
                                 bookmark or None, bool(bookmark), Jsonb(crafts) if crafts else None,
                                 Jsonb(setup.model_dump(mode="json", exclude_none=True)) if setup else None,
                                 note is not None, bookmark is not None, bookmark is not None))
@@ -1283,6 +1398,10 @@ class CommunityJournal:
                 assignments += """, bookmarked_at=CASE WHEN bookmark IS NOT DISTINCT FROM %s THEN bookmarked_at
                                                        WHEN %s THEN now() ELSE NULL END"""
                 values.extend([text, bool(text)])
+            if "done" in changes:
+                # Finishing dates the goal once; reopening clears it. Both read the row as it was.
+                assignments += ", finished_at=CASE WHEN %s AND NOT done THEN now() WHEN %s THEN finished_at END"
+                values.extend([changes["done"], changes["done"]])
             if fields:
                 await conn.execute(f"UPDATE petit_goals SET {assignments} WHERE issuer=%s AND player=%s AND id=%s",
                                    (*values, *owner))
@@ -1290,7 +1409,8 @@ class CommunityJournal:
 
     async def finish(self, player: str, key: str) -> dict:
         async with self.connect() as conn:
-            result = await conn.execute("UPDATE petit_goals SET done=true,paused=false WHERE issuer=%s AND player=%s AND id=%s",
+            result = await conn.execute("""UPDATE petit_goals SET done=true,paused=false,
+                finished_at=CASE WHEN done THEN finished_at ELSE now() END WHERE issuer=%s AND player=%s AND id=%s""",
                                         (self.settings.issuer, player, key))
             return {"id": key, "status": "completed" if result.rowcount else "not_found"}
 
@@ -1389,6 +1509,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_bag_changes WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_cooking_reports WHERE issuer=%s AND player=%s", owner)
@@ -1612,6 +1733,24 @@ def application(settings: CommunitySettings, keys=None):
             rows = await community_pages.records(conn, (journal.settings.issuer, player), pages.scope(planet))
         return places.revisit(rows, await journal.list(player), place, planet=planet,
                               journal_scope=pages.scope(planet), offset=offset)
+
+    @app.tool(title="What did I do on my planet?", description=week.TOOL, annotations=READ_LOCAL)
+    async def what_did_i_do(since: AwareDatetime, before: AwareDatetime | None = None, planet: PlanetRole | None = None,
+                            section: week.Section | None = None, offset: Annotated[int, Field(ge=0)] = 0,
+                            limit: Annotated[int, Field(ge=1, le=25)] | None = None) -> dict[str, Any]:
+        player = player_subject()
+        end = week.check_stretch(since, before)
+        chosen, ask = week.resolve_planet(planet, await journal.planning_roles(player))
+        if ask:
+            return ask
+        owner = (journal.settings.issuer, player)
+        async with journal.connect() as conn:
+            journals = [("personal", await community_pages.records(conn, owner, "personal"))]
+            if chosen:
+                journals.insert(0, (pages.scope(chosen), await community_pages.records(conn, owner, pages.scope(chosen))))
+        records = await journal.week_records(player, chosen.uid if chosen else None, chosen.server if chosen else None, since, end)
+        return week.build(records, week.page_events(journals, since, end), since, end, planet=chosen,
+                          section=section, offset=offset, limit=limit)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
     community_pages.register(app, journal, player_subject)
@@ -2093,6 +2232,24 @@ def application(settings: CommunitySettings, keys=None):
         if result.get("counts"):
             result["journal"] = await journal.record_bag_counts(player, uid, server, result["counts"], stamp, source)
         return result
+
+    @app.tool(title="Change my bag by what I just did", description=bag_changes.CHANGE_TOOL + " Requires planet.write.",
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=True))
+    async def change_bag_by_name(uid: PlanetUid, server: Region, changes: bag_changes.Changes, change_id: UUID,
+                                 language: Language = "eng") -> dict[str, Any]:
+        player = player_subject(write=True)
+        asked = bag_changes.fingerprint(changes)
+        if repeated := await journal.replay_bag_change(player, uid, server, change_id, asked):
+            return repeated
+        result = await bag_changes.resolve(changes, language)
+        if result["status"] != "ok":
+            return result
+        return await journal.change_bag(player, uid, server, change_id, asked, result["items"], result["unresolved"])
+
+    @app.tool(title="Take back a bag change", description=bag_changes.UNDO_TOOL + " Requires planet.write.",
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def undo_bag_change(uid: PlanetUid, server: Region, change_id: UUID) -> dict[str, Any]:
+        return await journal.take_back_bag_change(player_subject(write=True), uid, server, change_id)
 
     @app.tool(annotations=READ_SOURCE)
     async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None,
