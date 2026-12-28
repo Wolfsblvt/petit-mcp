@@ -13,6 +13,7 @@ from . import catalogue
 from .catalogue import field_value as _value, resolve_pieces as resolve, tags as _tags
 from .collection import Name, Note
 from .ingredients import ItemId
+from .item_kinds import PART_OF_TYPE, SAME_TYPE, furniture_labels, is_type, lookup
 from .reference_tables import read_shops, regular_price, shop_offers
 
 Place = Literal["room", "garden"]
@@ -300,14 +301,16 @@ def piece_fit(entry: dict, wanted: dict) -> tuple[float, list[dict]]:
     return score, why
 
 
-def kind_matches(kinds: list[str] | None, all_kinds: set[str]) -> tuple[set[str] | None, list[str]]:
-    """Match "bed" to Beds and "lamp" or "lights" to Lighting when the word is part of the kind's name."""
+def kind_matches(kinds: list[str] | None, all_kinds: dict[str, set[str]]) -> tuple[set[str] | None, list[str]]:
+    """Match "bed" to Beds, "lamp" to Lighting and "Stuhl" to Seating. Each kind brings its label in the player's language."""
     if not kinds:
         return None, []
     chosen, missing = set(), []
     for word in kinds:
-        key = catalogue.name_key(word).rstrip("s")
-        found = {kind for kind in all_kinds if key and key in catalogue.name_key(kind)}
+        said = lookup(word, SAME_TYPE | PART_OF_TYPE) or word
+        key = catalogue.name_key(said).rstrip("s")
+        found = {kind for kind, names in all_kinds.items()
+                 if any(is_type(said, name) or key and key in catalogue.name_key(name) for name in names)}
         chosen |= found
         if not found:
             missing.append(word)
@@ -495,7 +498,10 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
         if entry["set_key"]:
             by_set.setdefault(entry["set_key"], []).append(entry)
             set_keys.setdefault(entry["set_key"], {catalogue.name_key(entry["set_key"])})
-    all_kinds = {e["kind"] for e in entries if isinstance(e["kind"], str)}
+    all_kinds: dict[str, set[str]] = {}
+    for row in furniture["data"]:
+        if names := furniture_labels(row, language):
+            all_kinds.setdefault(names[0], set()).update(names)
     chosen_kinds, unknown_kinds = kind_matches(kinds, all_kinds)
     limit = parse_size(max_size) if max_size else None
     wanted = reading(feel, colors, materials)

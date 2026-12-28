@@ -53,8 +53,10 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"recipe.2","slug":"drink","name":{"eng":"Juice","deu":"Saft"},
               "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Pear"}}]}]
             """#
-        case "/v1/forage?langs=deu,eng", "/v1/critter?langs=deu,eng", "/v1/item?langs=deu,eng", "/v1/clothing?langs=deu,eng":
+        case "/v1/forage?langs=deu,eng", "/v1/critter?langs=deu,eng", "/v1/item?langs=deu,eng":
             body = "[]"
+        case "/v1/clothing?langs=eng", "/v1/clothing?langs=deu,eng":
+            body = #"[{"id":"clothing.5","name":{"eng":"Berry Hat"},"category":"hat"}]"#
         case "/v1/furniture?langs=eng", "/v1/furniture?langs=deu,eng":
             body = #"""
             [{"id":"furniture.1","kind":"furniture","name":{"eng":"Sample Bench","deu":"Musterbank"},"buyPrice":{"value":21},
@@ -67,7 +69,8 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Redeemed at Giftarium"}}]},
              {"id":"furniture.8","kind":"furniture","name":{"eng":"Sample Lamp"},"setTheme":{"value":"Hearthside"},
               "subCategory":"Lighting","colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]},
-              "extra":[{"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods"}}]},
+              "extra":[{"label":{"eng":"Type","deu":"Typ"},"value":{"eng":"Lighting","deu":"Beleuchtung"}},
+                       {"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods"}}]},
              {"id":"furniture.9","name":{"eng":"Hearthside Bed"},"subCategory":"Beds","footprint":{"value":{"w":3,"h":2}},
               "setTheme":{"value":"Hearthside"},"colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}},
              {"id":"furniture.10","name":{"eng":"Wicker Chair"},"materials":{"value":["material:natural-fiber"]}},
@@ -162,7 +165,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"item":[{"name":{"eng":"Cloud Fringe"}}],"price":500,"currency":{"eng":"Footprint"}},
               {"item":[{"name":{"eng":"No Currency"}}],"price":1}]},
               {"id":"loomix-event","title":{"eng":"Loomix Mart: Festival"},"rows":[
-              {"item":[{"name":{"eng":"Berry Hat"}}],"price":150,"currency":{"eng":"Footprint"},"restocks":{"eng":"Limited time"}}]},
+              {"item":[{"ref":"clothing.5","name":{"eng":"Berry Hat"}}],"price":150,"currency":{"eng":"Footprint"},"restocks":{"eng":"Limited time"}}]},
               {"id":"box-contents","rows":[{"item":[{"name":{"eng":"Surprise"}}],"price":0,"currency":{"eng":"Footprint"}}]},
               {"id":"glenn-offers","rows":[
               {"item":[{"ref":"furniture.8"}],"price":25,"currency":{"eng":"Dough"},"level":2,"limit":10}]}]}
@@ -317,6 +320,22 @@ final class NativeToolParityTests: XCTestCase {
         let shop = try await tools.perform("browse_shops", argumentsJSON:
             #"{"language":"deu","item":"Lake Curls","currency":"Spuren","budget":400}"#)
         XCTAssertTrue(shop.contains("Seelocken") && shop.contains("400 Spuren each"), shop)
+        for (kind, language, piece) in [("Seating", "eng", "furniture.1"), ("bed", "eng", "furniture.9"),
+                                        ("lamps", "eng", "furniture.8"), ("Beleuchtung", "deu", "furniture.8")] {
+            let sold = try await tools.perform("browse_shops", argumentsJSON:
+                #"{"language":"\#(language)","kind":"\#(kind)","currency":"Dough"}"#)
+            let others = ["furniture.1", "furniture.8", "furniture.9"].filter { $0 != piece }
+            XCTAssertTrue(sold.contains(piece) && !others.contains(where: sold.contains), sold)
+        }
+        for (kind, name) in [("lamps", "Sample Lamp"), ("Beleuchtung", "Sample Lamp"), ("sofa", "Musterbank")] {
+            let ideas = try await tools.perform("plan_decorating", argumentsJSON:
+                #"{"language":"deu","kinds":["\#(kind)"]}"#)
+            XCTAssertTrue(ideas.contains(name) && !ideas.contains("No kind named"), ideas)
+        }
+        let hats = try await tools.perform("browse_shops", argumentsJSON: #"{"kind":"headwear"}"#)
+        XCTAssertTrue(hats.contains("1 matching offers") && hats.contains("Berry Hat"), hats)
+        let byType = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"headwear"}"#)
+        XCTAssertTrue(byType.contains("1 matching offers") && byType.contains("Berry Hat"), byType)
         let look = try await tools.perform("plan_decorating", argumentsJSON:
             #"{"language":"deu","pieces":["Musterbank"],"have":["Sample Bench"]}"#)
         XCTAssertTrue(look.contains("Musterbank [furniture.1]"), look)

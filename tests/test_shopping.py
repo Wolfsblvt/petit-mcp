@@ -45,7 +45,11 @@ def public_tables(path, **params):
         shelf("prize-kiosk-1", "Galactic Bazaar Prize Kiosk: Treasures", listing("Bird Box", 100, "item.1", "Bazaar Jelly")),
         shelf("box-contents", "Gift boxes", listing("Box Surprise", 0)),
     ]}
-    data = {"/datasets/shops": shops, "/currency": [{"id": FOOTPRINT, "name": {"eng": "Footprint"}}]}
+    furniture = [{"id": f"furniture.{n}", "subCategory": kind, "extra": [{"label": {"eng": "Type", "deu": "Typ"},
+                                                                          "value": {"eng": kind, "deu": german}}]}
+                 for n, kind, german in ((1, "Seating", "Stuhl"), (2, "Tables", "Tisch"), (3, "Lighting", "Beleuchtung"))]
+    data = {"/datasets/shops": shops, "/currency": [{"id": FOOTPRINT, "name": {"eng": "Footprint"}}],
+            "/furniture": furniture, "/clothing": [{"id": "clothing.1", "category": "bottom"}, {"id": "clothing.2", "category": "hat"}]}
     return {"status": "ok", "source": "fixture", "data": data[path]}
 
 
@@ -62,6 +66,32 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
     async def ask(self, **args):
         _, result = await server.mcp.call_tool("browse_shops", args)
         return result
+
+    async def test_an_item_type_finds_pieces_whose_names_leave_it_out(self):
+        for kind, language, name in (("Seating", "eng", "Berry Chair"), ("table", "eng", "Berry Table"),
+                                     ("lights", "eng", "Berry Lamp"), ("Beleuchtung", "deu", "Berry Lamp"),
+                                     ("Lighting", "deu", "Berry Lamp"), ("chairs", "eng", "Berry Chair")):
+            with self.subTest(kind=kind, language=language):
+                result = await self.ask(kind=kind, language=language)
+                self.assertEqual([row["name"] for row in result["entries"]], [name])
+        sofas = await self.ask(kind="sofas")
+        self.assertEqual([row["name"] for row in sofas["entries"]], ["Berry Chair"])
+        self.assertIn("type Seating", sofas["kind_coverage"])
+        for kind, name in (("hats", "Berry Hat"), ("headwear", "Berry Hat"), ("bottoms", "Summer Skirt")):
+            result = await self.ask(kind=kind)
+            self.assertEqual({row["name"] for row in result.get("entries", []) + result.get("conditional_offers", [])}, {name})
+        by_type = await self.ask(item="headwear")
+        self.assertEqual([row["name"] for row in by_type.get("entries", []) + by_type.get("conditional_offers", [])], ["Berry Hat"])
+        self.assertIn("No item is called headwear", by_type["item_matched"])
+        missing = await self.ask(kind="Beds")
+        self.assertEqual((missing["status"], missing["furniture_kinds"]), ("no_listed_match", ["Lighting", "Seating", "Tables"]))
+
+    async def test_an_unread_furniture_table_is_not_an_empty_shop(self):
+        def shops_only(path, **params):
+            return {"status": "unavailable"} if path == "/furniture" else public_tables(path, **params)
+        with patch("petit_mcp.catalogue.fetch", side_effect=shops_only):
+            self.assertIn("could not be read", (await self.ask(kind="Seating"))["kind_coverage"])
+            self.assertEqual((await self.ask(kind="chairs"))["entries"][0]["name"], "Berry Chair")
 
     async def test_shop_to_shelf_to_cheapest_two(self):
         self.assertIn("browse_shops", server.instructions[:2000])

@@ -87,9 +87,14 @@ public struct DecoratingGuide: Sendable {
             lines.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: question.language))")
         }
         for kind in question.kinds {
-            var key = RecipeGuide.catalogueNameKey(kind)
+            let said = ItemKind.widerType(kind) ?? ItemKind.type(kind)
+            var key = RecipeGuide.catalogueNameKey(said)
             while key.hasSuffix("s") { key.removeLast() }
-            let matching = available.filter { !key.isEmpty && RecipeGuide.catalogueNameKey($0).contains(key) }
+            let matching = Set(pieces.filter { piece in
+                !piece.kind.isEmpty && [piece.kind, piece.displayKind ?? piece.kind].contains { label in
+                    ItemKind.isType(said, label) || !key.isEmpty && RecipeGuide.catalogueNameKey(label).contains(key)
+                }
+            }.map(\.kind))
             if matching.isEmpty { lines.append("No kind named “\(kind)”. Known kinds · " + available.sorted().joined(separator: ", ")) }
             kinds.formUnion(matching)
         }
