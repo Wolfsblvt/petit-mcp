@@ -16,10 +16,12 @@ Offset = Annotated[int, Field(ge=0)]
 COVERAGE = ("Listed possibilities only. Check today's shelf, unlocks and remaining purchases in game. "
             "Each price is for one item. A budget tests each offer separately. "
             "Temporary and introductory offers have their own conditions.")
+GLENN_LEVELS = catalogue.SOURCE + "/guides/glenns-goods"
 GUIDE = """What does a shop sell, how much is an item, or what can I buy with my funds?
 Use shop for a shop, shelf or both in the player's words, e.g. Loomix Trendy Picks. A broad shop shows shelves first, each with its cheapest listing.
 Pass a shelf ID as shop to open it. Use item for a name or catalogue ID, kind for clothes, furniture, seeds, hairstyles
 or a furniture type such as Lighting or Seating. Currency Omni-Voucher opens the Giftarium, where vouchers are spent.
+Is it worth upgrading Glenn's stall? Shop "Glenn's Goods" also lists what each higher shop level adds.
 Use currency and budget for a stated amount. For saved funds use affordable=true, currency and the selected planet. Give the balance date. Results are cheapest first within each
 currency. Check today's stock and keep temporary and introductory offers separate. Use offset=next_offset for more."""
 
@@ -115,6 +117,25 @@ def _shelves(rows: list[ShopListing]) -> list[dict]:
              "currencies": sorted({row.display_currency for row in group}), "cheapest": _cheapest(group),
              **({"temporary": True} if all(row.temporary for row in group) else {})}
             for key, group in shelves.items()]
+
+
+def _shop_levels(rows: list[ShopListing]) -> dict:
+    """What a better Glenn's Goods adds, counted from the level each offer needs."""
+    glenn = [row for row in rows if row.section.startswith("glenn-") and row.level]
+    opens_at = {}
+    for row in glenn:
+        opens_at[row.section] = min(row.level, opens_at.get(row.section, row.level))
+    added = []
+    for level in sorted({row.level for row in glenn if row.level > 1}):
+        shelves = Counter(row.title for row in glenn if row.level == level)
+        fresh = sorted({row.title for row in glenn if opens_at[row.section] == level})
+        added.append({"level": level, "more_items": sum(shelves.values()), "by_shelf": dict(shelves.most_common()),
+                      **({"new_shelves": fresh} if fresh else {})})
+    if not added:
+        return {}
+    return {"shop_levels": {"adds": added, "url": GLENN_LEVELS, "coverage":
+            "Counted from the level each listed item needs. Several shelves also show more items a day at a higher level. "
+            "No table gives the cost of a level or how to reach it. Ask what the upgrade screen in game says."}}
 
 
 async def _balance(rows: list[ShopListing], budget: int | None, records: list[dict], language: str) -> dict:
@@ -234,7 +255,7 @@ async def browse(*, shop: str | None, item: str | None, kind: str | None, curren
     elif not item and not kind:
         shelves = _shelves(rows)
         if len(shelves) > 1:
-            return {**answer, "status": "shelves", "shelves": shelves, "action": "Pass a shelf ID as shop to see its prices."}
+            return {**answer, "status": "shelves", "shelves": shelves, **(_shop_levels(rows) if shop else {}), "action": "Pass a shelf ID as shop to see its prices."}
 
     # Keep conditional offers out of the regular ranking, including the first free Star Anchors.
     rows.sort(key=lambda row: (row.temporary or row.price == 0, row.currency, row.price, row.name, row.section))
