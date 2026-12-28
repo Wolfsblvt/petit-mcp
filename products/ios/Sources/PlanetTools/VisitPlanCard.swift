@@ -50,7 +50,9 @@ extension AnswerCard {
                 details: ["\(collection.collected) of \(collection.total) discoveries"])
         }
 
-        var also = advice.followUps.filter { $0 != advice.collectionLine }
+        // The picture states the balance beside its bar. Repeating it below would say "0 min left" of a plan that runs over.
+        let pictured = budget == nil || steps.isEmpty ? nil : advice.remainingLine
+        var also = advice.followUps.filter { $0 != advice.collectionLine && $0 != pictured }
         let headline: String
         if let first = steps.first {
             headline = extras.lead.isEmpty ? "First: " + first.title : first.title

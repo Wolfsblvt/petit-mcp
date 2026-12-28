@@ -7475,7 +7475,7 @@ final class JournalNavigationTests: XCTestCase {
         // On a cold keyboard launch XCTest can lose the first tap. Never retry the text itself.
         if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { minutes.tap() }
         minutes.typeText("12")
-        let budget = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12 min left")).firstMatch
+        let budget = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "12 min free")).firstMatch
         XCTAssertTrue(budget.waitForExistence(timeout: 5))
         let open = app.buttons["Open this play plan"]
         for _ in 0..<3 where !open.isHittable { app.swipeUp() }
@@ -7494,9 +7494,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
         goBack(in: app)
-        // The answer card names the goal and keeps the remaining minutes on their own line.
-        for words in ["First: Visit the pond", "7 min left"] {
-            let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        // The answer card names the goal and says how much of the visit is still open.
+        for words in ["First: Visit the pond", "7 min free"] {
+            let updated = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
         }
         let planCard = XCTAttachment(screenshot: app.screenshot())

@@ -232,6 +232,7 @@ final class AnswerCardTests: XCTestCase {
         // The bar gets one piece for each timed step, in order, and leaves the rest of the visit open.
         XCTAssertEqual(card.picture, .minutes(.init(available: 20, steps: [5, 10])))
         XCTAssertTrue(card.plainText().contains("15 of 20 min\n5 min free"), card.plainText())
+        XCTAssertFalse(card.plainText().contains("min left"), card.plainText())
 
         // A goal that does not fit is named as a caution, not dropped.
         let tight = try await session.reply("plan_play_session", availableMinutes: 7)

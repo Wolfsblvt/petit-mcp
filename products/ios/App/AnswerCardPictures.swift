@@ -84,7 +84,7 @@ struct AnswerCardPictures: View {
                 "First: Water the orchard", figure: "15 of 20 min", minutes: .init(available: 20, steps: [5, 10, nil]),
                 steps: [orchard, fishing,
                         .init("Open Fish in your Omnidex", step: 3, value: "Time unknown", details: [.init("7 of 8 discoveries")])],
-                also: ["5 min left after planned goals."], cautions: ["Outside this budget: Build the long pier"], read: read)),
+                cautions: ["Outside this budget: Build the long pier"], read: read)),
             Page(name: "Plan · over the time, long words", card: plan(
                 "Wheat sells for 17 Dough at home until the prices change", figure: "24 of 20 min",
                 minutes: .init(available: 20, steps: [nil, 4, 12, 8, nil]),
@@ -96,7 +96,7 @@ struct AnswerCardPictures: View {
                               details: [.init("Your priority 5 of 5")]),
                         .init("Go fishing", step: 4, value: "8 min", details: [.init("Your priority 3 of 5")]),
                         .init("Open Fish in your Omnidex", step: 5, value: "Time unknown", details: [.init("7 of 8 discoveries")])],
-                also: ["0 min left after planned goals."], read: read)),
+                read: read)),
             Page(name: "Plan · no time given", card: plan(
                 "First: Tidy the workshop", figure: "5 min planned", minutes: .init(available: nil, steps: [nil, 5, nil]),
                 steps: [.init("Tidy the workshop", step: 1, value: "Time unknown", details: [.init("Your priority 4 of 5")]),
