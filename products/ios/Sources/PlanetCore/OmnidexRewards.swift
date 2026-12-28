@@ -73,6 +73,8 @@ public struct OmnidexRewards: Decodable, Sendable {
         public let tracks: [Track]
         public let rank: String?
         public let unknown: [String]
+        /// Every listed milestone of the tracks in `unknown`, one line for each track.
+        let withoutCount: [String]
 
         public var nearest: [Track] {
             guard let gap = tracks.first?.gap else { return [] }
@@ -92,7 +94,7 @@ public struct OmnidexRewards: Decodable, Sendable {
                 lines.append([track.summary, track.prizes, track.source].filter { !$0.isEmpty }.joined(separator: "\n"))
             }
             if let rank { lines.append(rank) }
-            if !unknown.isEmpty { lines.append("Unknown counts: " + unknown.joined(separator: ", ")) }
+            if !withoutCount.isEmpty { lines.append((["No count yet. All listed milestones:"] + withoutCount).joined(separator: "\n")) }
             lines.append("Miracle Parade · \(OmnidexRewards.source.absoluteString)\nCheck discoveries and claims in game.")
             return lines.joined(separator: "\n\n")
         }
@@ -166,7 +168,14 @@ public struct OmnidexRewards: Decodable, Sendable {
         }
         let scoreCard = readings.filter { $0.role == role && $0.counters["omnidex.score"] != nil }
             .sorted { $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt }.first
-        return Plan(tracks: known, rank: nextRank(scoreCard), unknown: unknown.sorted())
+        return Plan(tracks: known, rank: nextRank(scoreCard), unknown: unknown.sorted(),
+                    withoutCount: unknown.sorted().map(allMilestones))
+    }
+
+    private func allMilestones(_ track: String) -> String {
+        let rows = (milestones[track] ?? []).sorted { ($0.count ?? 0) < ($1.count ?? 0) }
+        let steps = rows.map { row in [String(row.count ?? 0), row.prizes(language: language)].filter { !$0.isEmpty }.joined(separator: ": ") }
+        return ([track.capitalized] + steps).joined(separator: " · ")
     }
 
     private func nextRank(_ reading: PlanetReading?) -> String? {

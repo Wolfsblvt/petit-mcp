@@ -35,7 +35,8 @@ class SharedOutings(unittest.TestCase):
         rows = fixture_rows(fixture)
         for case in fixture["cases"]:
             with self.subTest(case=case):
-                outing = outings.suggest(case["mood"], case["minutes"], rows, [], case["reroll"], case.get("day", 0))
+                outing = outings.suggest(case["mood"], case["minutes"], rows, [], case["reroll"], case.get("day", 0),
+                                         case.get("long_ago", False))
                 self.assertEqual([outing["hint"], outing["opening"], outing["optional_step"], outing["reason"]],
                                  [case["hint"], case["opening"], case["optional_step"], case["reason"]])
                 self.assertEqual(outing["page"]["title"] if "page" in outing else None, case["page_title"])
@@ -60,6 +61,24 @@ class SharedOutings(unittest.TestCase):
         self.assertNotIn("moved the bench", hidden["reason"])
         corrected = outings.suggest("unwind", 12, [{**bench, "correction": "Now I like it after dark.\nmore"}, photo], [])
         self.assertTrue(corrected["reason"].endswith("Now I like it after dark."))
+
+    def test_somewhere_from_long_ago_starts_with_the_place_the_journal_forgot(self):
+        rows = fixture_rows(json.loads((FIXTURES / "journal-outings.json").read_text()))
+        for day in range(3):
+            first = outings.suggest("wander", 15, rows, [], day=day, long_ago=True)
+            self.assertEqual(first["page"]["place"], "River bench")
+        # The second bench page is the latest word on it, though the first one explains it.
+        self.assertEqual((first["page"]["title"], first["page"]["last_in_journal"]), ("First sunset", "2026-01-03"))
+        second = outings.suggest("wander", 15, rows, [], 1, long_ago=True)
+        self.assertEqual(second["page"]["place"], "Lantern steps")
+        self.assertEqual(outings.suggest("wander", 15, rows, [], 2, long_ago=True)["page"]["place"], "River bench")
+
+        unnamed = [{**row, "place": None} for row in rows]
+        found = outings.suggest("surprise", 15, unnamed, [], long_ago=True)
+        self.assertEqual(found["opening"], "Open “First sunset” in your journal. If it’s about a spot on your planet, go and see it again.")
+        self.assertIsNone(found["page"]["place"])
+        everything = [outings.suggest("surprise", 15, unnamed, [], turn, long_ago=True)["page"]["title"] for turn in range(8)]
+        self.assertNotIn("Hidden", everything)
 
     def test_an_open_saved_clue_leads_a_discovery_and_finished_or_paused_goals_do_not(self):
         clue = {"id": "blue-fin", "title": "Blue fin at the river", "done": 0, "bookmark": "hint river small rain 22",
@@ -123,6 +142,19 @@ class PrivateServerOutings(unittest.TestCase):
         self.assertIn("invitation_prompt", other["outing"])
         self.assertNotIn("page", other["outing"])
         self.assertEqual(other["next_reroll"], 2)
+
+    def test_somewhere_from_long_ago_keeps_the_hint_first_and_says_when_it_was_written(self):
+        empty = server.suggest_journal_outing("wander", planet=self.planet, long_ago=True)
+        self.assertIn("general idea", empty["note"])
+        pages.save(self.book, self.planet, uuid4(), "The old mill", "I liked how quiet it was.", "",
+                   datetime(2026, 3, 1, tzinfo=UTC), None)
+        hint = server.suggest_journal_outing("wander", planet=self.planet, long_ago=True)
+        self.assertNotIn("mill", json.dumps(hint))
+        self.assertNotIn("note", hint)
+        shown = server.suggest_journal_outing("wander", reveal_outing=True, planet=self.planet, long_ago=True)["outing"]
+        self.assertEqual((shown["page"]["title"], shown["page"]["last_in_journal"]), ("The old mill", "2026-03-01"))
+        self.assertNotIn("keep_memory", shown)
+        self.assertNotIn("invitation_prompt", shown)
 
     def test_a_kept_memory_carries_the_place_and_search_finds_it(self):
         first = pages.save(self.book, None, uuid4(), "After the walk", "The lanterns were lit.", "", None, None,

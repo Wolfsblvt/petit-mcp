@@ -103,6 +103,20 @@ final class HomeShopTests: XCTestCase {
         XCTAssertNil(empty)
     }
 
+    func testShopQuestionsSayWhenNoDisplayIsSaved() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+            shopJournal: HomeShopJournal(file: folder.appendingPathComponent("shop.json")))
+        for question in ["get_home_crop_bids", "get_shop_stock_changes", "find_seed_listings", "find_shop_stock"] {
+            let answer = try await session.answer(question)
+            XCTAssertTrue(answer.contains("no saved home shop reading"), question + ": " + answer)
+        }
+        let history = try await session.catalogue().perform("get_crop_price_history", argumentsJSON: #"{"crop":"Wheat"}"#)
+        XCTAssertTrue(history.contains("no saved home shop reading"), history)
+        await session.close()
+    }
+
     func testChatMarketRefreshUsesTheSameSavedDisplayForTheNextOperation() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

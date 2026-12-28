@@ -24,6 +24,12 @@ enum NeighborGiftRoundLookup {
 
     static func report(_ arguments: [String: Value], guide: NeighborGuide, readings: [PlanetReading],
                        plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> String {
+        try await answer(arguments, guide: guide, readings: readings, plan: plan, recipes: recipes, now: now).text
+    }
+
+    /// The round in words, with its card when at least one stop is named.
+    static func answer(_ arguments: [String: Value], guide: NeighborGuide, readings: [PlanetReading],
+                       plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> (text: String, cards: [AnswerCard]) {
         guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag", "for_tomorrow"].contains($0) }),
               case .bool(let lowest) = arguments["lowest_favor_first"] ?? .bool(false),
               case .bool(let tomorrow) = arguments["for_tomorrow"] ?? .bool(false), !tomorrow || arguments["gifted_since"] == nil,
@@ -74,7 +80,12 @@ enum NeighborGiftRoundLookup {
         }
         let round = try await guide.planGiftRound(card: roster.card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
                                               lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now, language: GameLanguage.selected.rawValue)
-        return dateEvidence + round.text
+        var card = round.card
+        if tomorrow { card?.summary.append("Planned for after the next reset. Bring these once it has passed.") }
+        if let pending = roster.pending {
+            card?.cautions.insert("A later Planet Card is outside this plan. Check its observation time · \(pending.ISO8601Format()).", at: 0)
+        }
+        return (dateEvidence + round.text, [card].compactMap { $0 })
     }
 
     static func reserves(_ value: Value?) throws -> [String: Int] {

@@ -183,14 +183,21 @@ class InvitationsAndCatches(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((player, uid, server), ("reader", "42", "garden"))
             return {"status": "observed", "observed_at": STAMP, "entries": [{"name": "Vale"}]}
 
+        async def reports(journal, player, uid, server):
+            self.assertEqual((player, uid, server), ("reader", "42", "garden"))
+            return [{"report": {"type": "bond", "neighbor": "Vale", "bond_level": 2, "source": "screenshot",
+                                "observed_at": STAMP}}]
+
         from petit_mcp.galaxy import Home
 
         with patch.object(CommunityJournal, "home", return_value=Home()), \
+                patch.object(CommunityJournal, "list_neighbor_reports", reports), \
                 patch.object(CommunityJournal, "roster", roster), patch.object(CommunityJournal, "record_catch",
                 return_value={"status": "ok"}) as save:
             async with hosted.running():
                 answer = await hosted.call(reader, INVITE, {"planet": ROLE})
                 self.assertEqual(answer["structuredContent"]["neighbors"][0]["residency"], "seen_on_card")
+                self.assertEqual(answer["structuredContent"]["neighbors"][0]["reported_bond"], 2)
                 args = {"planet": ROLE, "names": ["Moonfish"]}
                 self.assertTrue((await hosted.call(reader, CATCH, args))["isError"])
                 save.assert_not_called()

@@ -517,10 +517,13 @@ struct PlanetJournalView: View {
                         Text(language.label).tag(language)
                     }
                 }
+                // Without this, a menu lists every choice in place, with no word on what they are.
+                .pickerStyle(.menu)
                 .accessibilityIdentifier("game-language")
                 Picker("Sprout chat provider", selection: $sproutEntry) {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                 }
+                .pickerStyle(.menu)
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
                 Button("Companion MCP") { managingCompanion = true }
@@ -1678,6 +1681,8 @@ struct PlanetJournalView: View {
                             findingPlanetInBook: Bool = false, openingHeight: CGFloat? = nil) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
+        // At the largest text sizes this card is longer than the screen. A swipe there scrolls to its buttons.
+        let pullsOpen = openingHeight != nil && !dynamicTypeSize.isAccessibilitySize
         let reviewingPicture = switch bookScreenshotReview {
         case .picture, .shared: bookNavigation
         case .inbox, nil: false
@@ -1742,7 +1747,7 @@ struct PlanetJournalView: View {
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
                 } else if firstEvening {
                     VStack(alignment: .leading, spacing: 8) {
-                        if openingHeight != nil {
+                        if pullsOpen {
                             Capsule().fill(.white.opacity(todayPull >= phoneTodayOpenDistance ? 0.9 : 0.45))
                                 .frame(width: 32, height: 4)
                                 .frame(maxWidth: .infinity)
@@ -1776,7 +1781,7 @@ struct PlanetJournalView: View {
                     .padding(12)
                     .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
                     .contentShape(RoundedRectangle(cornerRadius: 18))
-                    .simultaneousGesture(pullOpenToday(enabled: openingHeight != nil), including: openingHeight == nil ? .none : .all)
+                    .simultaneousGesture(pullOpenToday(enabled: pullsOpen), including: pullsOpen ? .all : .subviews)
                 } else if let initial, !bookNavigation || bookRoom != .today {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
@@ -2640,6 +2645,7 @@ private struct SamplePlanetView: View {
 
 private struct PlanetTimeline: View {
     @Environment(\.gameNames) private var gameNames
+    @Environment(\.dynamicTypeSize) private var textSize
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let journalID: UUID
@@ -2656,7 +2662,9 @@ private struct PlanetTimeline: View {
             let agenda = plan?.agenda()
             if sample, let role = cards.first?.role {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 12) {
+                    let greeting = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    greeting {
                         Image("OrbitWorld").resizable().scaledToFit().frame(width: 76, height: 76)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
@@ -3431,6 +3439,7 @@ struct PlanetQuestions: View {
 }
 
 private struct JournalAnswer: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let question: LocalPlanetSession.Question
     let session: LocalPlanetSession
@@ -3461,6 +3470,7 @@ private struct JournalAnswer: View {
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
     @State private var goalLink: LocalPlanetSession.GoalLink?
     @State private var matchingBag: LocalPlanetSession.BagLink?
+    @State private var answerCards: [AnswerCard] = []
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
 
     private var usesMarket: Bool {
@@ -3495,12 +3505,11 @@ private struct JournalAnswer: View {
             .focused($editingAnswer)
             .submitLabel(.done)
             .onSubmit { editingAnswer = false }
-        Picker("Status", selection: $options.search.state) {
-            Text("All").tag(nil as CollectionNote.State?)
-            ForEach(CollectionNote.State.allCases, id: \.self) { state in
-                Text(state.rawValue.capitalized).tag(Optional(state))
-            }
-        }.pickerStyle(.segmented)
+        if textSize.isAccessibilitySize {
+            reportStatusPicker.pickerStyle(.navigationLink)
+        } else {
+            reportStatusPicker.pickerStyle(.segmented)
+        }
         Picker("Category", selection: $options.search.category) {
             Text("All categories").tag(nil as CollectionNote.Category?)
             ForEach(CollectionNote.Category.allCases, id: \.self) { category in
@@ -3508,6 +3517,15 @@ private struct JournalAnswer: View {
             }
         }
         CollectionReportFilter(after: $options.search.after)
+    }
+
+    private var reportStatusPicker: some View {
+        Picker("Status", selection: $options.search.state) {
+            Text("All").tag(nil as CollectionNote.State?)
+            ForEach(CollectionNote.State.allCases, id: \.self) { state in
+                Text(state.rawValue.capitalized).tag(Optional(state))
+            }
+        }
     }
 
     @ViewBuilder private var goalFilters: some View {
@@ -3626,8 +3644,18 @@ private struct JournalAnswer: View {
                     default: EmptyView()
                     }
                 }
-                Section("From your journal") {
-                    if let answer { Text(answer).textSelection(.enabled) }
+                if answer != nil, !answerCards.isEmpty {
+                    Section("From your journal") {
+                        AnswerCards(cards: answerCards, scope: scope, readings: cards, goals: goals, sample: sample)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
+                // The dated words stay in full under a card, for reading closely, copying and VoiceOver.
+                Section(answerCards.isEmpty ? "From your journal" : "In full") {
+                    if let answer {
+                        Text(answer).textSelection(.enabled).accessibilityIdentifier("journal-answer-text")
+                    }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
                         Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
@@ -3643,7 +3671,8 @@ private struct JournalAnswer: View {
                                    sample: sample, collections: collections, outings: outing.map { [$0] } ?? [],
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
                                    observations: observations, goalLinks: goalLink.map { [$0] } ?? [],
-                                   matchingBags: matchingBag.map { [$0] } ?? [])
+                                   matchingBags: matchingBag.map { [$0] } ?? [],
+                                   onCard: AnswerCards.offered(answerCards, scope: scope, sample: sample))
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task {
@@ -3666,6 +3695,7 @@ private struct JournalAnswer: View {
                 observations = []
                 goalLink = nil
                 matchingBag = nil
+                answerCards = []
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -3686,6 +3716,7 @@ private struct JournalAnswer: View {
                         observations = result.observations
                         goalLink = result.goal
                         matchingBag = result.matchingBag
+                        answerCards = result.cards
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
                     }
@@ -3708,7 +3739,10 @@ private struct JournalAnswer: View {
                             .accessibilityLabel("Read current Starmigo prices")
                             .accessibilityIdentifier("journal-answer-market")
                     }
-                    Button("Close answer") { dismiss() }
+                    Button { dismiss() } label: {
+                        if textSize.isAccessibilitySize { Text("Close") } else { Text("Close answer") }
+                    }
+                    .accessibilityLabel("Close answer")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     if question.id != "list_collection_entries" {
@@ -3734,6 +3768,8 @@ struct JournalAnswerLinks: View {
     var observations: [LocalPlanetSession.ReadingEvidence] = []
     var goalLinks: [LocalPlanetSession.GoalLink] = []
     var matchingBags: [LocalPlanetSession.BagLink] = []
+    /// Destinations an answer card above already offers. They are not repeated as plain links.
+    var onCard: [AnswerCard.Action] = []
 
     private func outingTitle(_ selection: CreatureOutingSelection) -> String {
         let conditions = selection.conditions
@@ -3786,12 +3822,12 @@ struct JournalAnswerLinks: View {
                 }
             }
         }
-        if !sample, scope == .personal,
+        if !sample, scope == .personal, !onCard.contains(.openMarket),
            !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "find_seed_listings", "find_shop_stock", "check_price_watches", "change_price_watch",
                                    "compare_crop_bids", "assess_home_crop_bids", "refresh_market"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
         }
-        if used.contains("lookup_cooking_recipe") {
+        if used.contains("lookup_cooking_recipe"), !onCard.contains(.openRecipes) {
             NavigationLink("Open recipe guide") {
                 RecipeGuideView(journal: goals, scope: scope, sample: sample)
             }
@@ -3814,7 +3850,7 @@ struct JournalAnswerLinks: View {
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
                                    "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
                                    "find_who_likes_item", "plan_neighbor_invitation", "record_move_in_progress", "save_move_in_goal",
-                                   "list_neighbor_gifts", "get_neighbor_wardrobe_guide"]) {
+                                   "list_neighbor_gifts", "get_neighbor_wardrobe_guide"]), !onCard.contains(.openGifts) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil }, readings: cards)
             }
@@ -3897,8 +3933,10 @@ struct JournalAnswerLinks: View {
                     }
                 }
             }
-            NavigationLink("Open this play plan") {
-                PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
+            if !onCard.contains(.openPlan) {
+                NavigationLink("Open this play plan") {
+                    PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
+                }
             }
         }
         if used.contains("get_launch_reward_rules") {
@@ -3926,7 +3964,7 @@ struct JournalAnswerLinks: View {
                 }
             }
             if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale", "record_named_bag_counts", "change_bag_by_name",
-                                       "undo_bag_change", "review_bag_space", "find_item_uses"]) {
+                                       "undo_bag_change", "review_bag_space", "find_item_uses"]), !onCard.contains(.countBag) {
                 NavigationLink("Check this bag") {
                     CropBagView(journal: goals, scope: scope, sample: sample)
                 }

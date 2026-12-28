@@ -1,0 +1,39 @@
+{
+  "/recipe": [
+    {
+      "id": "recipe.1", "slug": "fixture-bench", "name": {"eng": "Garden Bench"},
+      "output": {"id": "furniture.1", "kind": "furniture"}, "outputQty": 2,
+      "materials": [{"item": {"id": "forage.1"}, "qty": 2}, {"item": {"id": "forage.1"}, "qty": 3},
+                    {"item": {"id": "forage.2"}, "qty": 4}],
+      "extra": [{"label": {"eng": "Obtained from"}, "value": {"eng": "Memo reward", "deu": "Memo-Belohnung"}}]
+    },
+    {
+      "id": "recipe.2", "slug": "fixture-chair", "name": {"eng": "Garden Chair"},
+      "output": {"id": "furniture.2", "kind": "furniture"}, "outputQty": 1,
+      "materials": [{"item": {"id": "forage.1"}, "qty": 6}]
+    },
+    {
+      "id": "recipe.3", "slug": "fixture-bed", "name": {"eng": "Bed"},
+      "output": {"id": "furniture.3", "kind": "furniture"}, "outputQty": 1,
+      "materials": [{"item": {"id": "forage.1"}, "qty": 1}]
+    },
+    {
+      "id": "recipe.4", "slug": "fixture-table", "name": {"eng": "Fir Table"},
+      "output": {"id": "furniture.4", "kind": "furniture"}, "outputQty": 1,
+      "materials": [{"item": {"id": "forage.3"}, "qty": 2}]
+    }
+  ],
+  "/furniture": [
+    {"id": "furniture.1", "name": {"eng": "Garden Bench", "deu": "Gartenbank"},
+     "subCategory": "Street Decor", "sellPrice": {"game": {"value": 40}}},
+    {"id": "furniture.2", "name": {"eng": "Garden Chair"}, "subCategory": "Street Decor", "sellPrice": 8},
+    {"id": "furniture.3", "name": {"eng": "Bed"}, "subCategory": "Beds", "sellPrice": 9}
+  ],
+  "/forage": [
+    {"id": "forage.1", "name": {"eng": "Wood", "deu": "Holz"}, "sellPrice": {"value": 2}},
+    {"id": "forage.3", "name": {"eng": "Fir Timber"}},
+    {"id": "forage.2", "name": {"eng": "Stone", "deu": "Stein"}, "sellPrice": 3,
+     "extra": [{"label": {"eng": "Obtained from"}, "value": {"eng": "Mining", "deu": "Abbauen"}}]}
+  ],
+  "/critter": [{"id": "critter.1", "name": {"eng": "Pond Beetle"}, "sellPrice": 10}]
+}

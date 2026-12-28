@@ -1,12 +1,15 @@
 """Exercise one read-only call across a whole synthetic roster and the named lookup."""
 
 from datetime import UTC, datetime
+import json
+from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import call, patch
 from uuid import uuid4
 
-from petit_mcp import catalogue, server
+from petit_mcp import catalogue, server, transfer
+from petit_mcp.journal import Journal
 
 ROLE = {"uid": "42", "server": "one"}
 ROSTER = {"status": "observed", "observed_at": "2026-01-03T10:00:00Z", "returned_count": 8,
@@ -19,6 +22,7 @@ def references(path, **params):
     names = ["Vale", "Fern", "Cove", "Brook", "Glenn", "Trixie"]
     people = [{"name": {"eng": name}, "id": f"neighbor.{i}"} for i, name in enumerate(names)]
     people[1]["name"].update(deu="Farn", jpn="シダ")
+    people[4]["role"] = "npc"
     memos = [{"neighbor": [{"ref": f"neighbor.{i}"}], "level": level,
               "memo": {"eng": f"Story {i} at {level}", "deu": f"Geschichte {i} bei {level}"}}
              for i in range(4) for level in range(2, 9)]
@@ -27,7 +31,12 @@ def references(path, **params):
               "recipe": [{"ref": f"recipe.{i}", "name": {"eng": f"Secret Recipe: Pie {i}", "deu": f"Kuchen {i}"}}]}
              for i in range(3)]
     data = {"/neighbor": people, "/datasets/bond-levels": {"sections": [
-        {"id": "bond-memos", "rows": memos}, {"id": "bff-gifts", "rows": gifts}]}}
+        {"id": "bond-memos", "rows": memos}, {"id": "bff-gifts", "rows": gifts}]},
+        "/datasets/friendship": {"sections": [
+            {"id": "favor-levels", "rows": [{"level": level, "stage": {"eng": f"Stage {level}"},
+                                             "unlocks": {"eng": f"Ladder {level}", "deu": f"Stufe {level}"}} for level in range(1, 9)]},
+            {"id": "perks", "rows": [{"neighbor": [{"ref": "neighbor.2"}], "level": level, "perk": {"eng": f"Perk {level}"},
+                                      "effect": {"eng": "Sample help"}} for level in (6, 3)]}]}}
     return {"status": "ok", "source": "fixture", "data": data[path]}
 
 
@@ -41,6 +50,22 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
     async def ask(self, **args):
         _, answer = await server.mcp.call_tool("plan_neighbor_bonds", {"planet": ROLE, **args})
         return answer
+
+    async def test_someone_without_bond_rows_still_shows_what_the_next_favor_level_unlocks(self):
+        answer = await self.ask(neighbor="Glenn")
+        glenn = answer["neighbors"][0]
+        self.assertEqual((glenn["next_favor"]["level"], glenn["next_favor"]["unlocks"]), (8, "Ladder 8"))
+        self.assertIn("staff may differ", glenn["next_favor"]["check"])
+        self.assertIn("next_favor", answer["suggestion"]["reason"])
+        self.assertIn("one gift a day", answer["how_it_grows"])
+
+        def without(path, **params):
+            return {"status": "unavailable"} if path == "/datasets/friendship" else references(path, **params)
+        self.fetch.side_effect = without
+        answer = await self.ask(neighbor="Glenn")
+        self.assertNotIn("next_favor", answer["neighbors"][0])
+        self.assertIn("Check in game", answer["neighbors"][0]["note"])
+        self.assertEqual(answer["sources"]["favor_levels"]["status"], "unavailable")
 
     async def test_complete_comparison_and_one_answer_levels(self):
         tools = {t.name: t for t in await server.mcp.list_tools()}
@@ -67,7 +92,11 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(glenn["listed"] or trixie["listed"])
         self.assertEqual(unknown["name"], "Unknown")
         langs = ",".join(catalogue.LANGUAGES)
-        self.assertEqual(self.fetch.await_args_list, [call("/neighbor", langs=langs), call("/datasets/bond-levels", langs=langs)])
+        self.assertEqual(self.fetch.await_args_list, [call(path, langs=langs) for path in
+                                                        ("/neighbor", "/datasets/bond-levels", "/datasets/friendship")])
+        self.assertEqual(fern["next_favor"], {"level": 1, "stage": "Stage 1", "unlocks": "Stufe 1"})
+        self.assertEqual(cove["next_favor"]["own_perks"], [{"level": 6, "name": "Perk 6", "effect": "Sample help"}])
+        self.assertIn("no level after", vale["next_favor"]["note"])
         repeat = await self.ask()
         self.assertEqual(repeat["suggestion"]["check_first"], "Vale")
         self.assertNotIn("name", repeat["suggestion"])
@@ -104,7 +133,15 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
     async def test_missing_roster_and_unavailable_reference(self):
         self.assertEqual((await self.ask(neighbor="Nobody"))["status"], "choose_neighbor")
         with patch("petit_mcp.server._planning_roster", return_value={}):
-            self.assertEqual((await self.ask())["status"], "roster_needed")
+            everyone = await self.ask()
+            self.assertEqual(everyone["status"], "no_roster")
+            self.assertEqual(everyone["neighbors"][0], {"name": "Vale", "id": "neighbor.0",
+                                                        "bond_8_gifts": {"outfit": "Coat 0", "recipe": "Secret Recipe: Pie 0"}})
+            self.assertEqual((await self.ask(reward="Kuchen 2"))["suggestion"]["name"], "Cove")
+            told = await self.ask(progress=[{"neighbor": "Vale", "bond_level": 3}, {"neighbor": "Fern", "bond_level": 6},
+                                            {"neighbor": "Misspelled", "bond_level": 1}])
+            self.assertEqual([row["name"] for row in told["neighbors"]], ["Vale", "Fern", "Misspelled"])
+            self.assertEqual((told["status"], told["suggestion"]["name"]), ("ok", "Fern"))
         self.fetch.side_effect = None
         self.fetch.return_value = {"status": "rate_limited"}
         self.assertEqual((await self.ask(neighbor="Glenn"))["status"], "reference_unavailable")
@@ -129,3 +166,58 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
                 current = await self.ask(progress=[{"neighbor": "Heyu", "bond_level": 8}])
                 self.assertNotIn("next_requirement", current["neighbors"][0])
                 self.assertEqual(current["neighbors"][0]["rewards"]["outfit"]["levels_remaining"], 0)
+
+    async def test_save_correct_transfer_and_forget_bond_outside_roster_and_catalogue(self):
+        state = server.journal().path.parent
+        older = {"type": "bond", "neighbor": "Maple", "bond_level": 5, "source": "player_report",
+                 "observed_at": "2026-01-02T08:00:00Z"}
+        newer = {**older, "bond_level": 4, "source": "screenshot", "observed_at": "2026-01-03T08:00:00Z"}
+        first_id, newest_id = str(uuid4()), str(uuid4())
+        for report_id, report in [(first_id, older), (newest_id, newer)]:
+            await server.mcp.call_tool("record_neighbor_report", {**ROLE, "report_id": report_id, "report": report})
+
+        answer = await self.ask()
+        maple = next(row for row in answer["neighbors"] if row["name"] == "Maple")
+        self.assertEqual(maple["bond_level"], 4)
+        self.assertFalse(maple["listed"])
+        self.assertGreaterEqual(maple["bond_age_days"], 0)
+        self.assertIn("screenshot", maple["bond_source"])
+
+        corrected = {**newer, "bond_level": 3}
+        await server.mcp.call_tool("record_neighbor_report", {
+            **ROLE, "report_id": newest_id, "report": corrected, "replacing": newer,
+        })
+        self.assertEqual((await self.ask(neighbor="Maple"))["neighbors"][0]["bond_level"], 3)
+        export = state / "player.json"
+        transfer.export_player(state, export)
+        self.assertIn('"petit-player-v33"', export.read_text())
+        target = Path(self.enterContext(TemporaryDirectory())) / "restored"
+        transfer.restore_player(export, target)
+        restored = Journal(target / "companion.sqlite3").list_neighbor_reports(**ROLE)
+        self.assertEqual({row["report_id"]: row["report"] for row in restored}, {first_id: older, newest_id: corrected})
+
+        await server.mcp.call_tool("forget_neighbor_report", {**ROLE, "report_type": "bond", "report_id": newest_id})
+        self.assertEqual((await self.ask(neighbor="Maple"))["neighbors"][0]["bond_level"], 5)
+        await server.mcp.call_tool("forget_neighbor_report", {**ROLE, "report_type": "bond", "report_id": first_id})
+        self.assertIsNone((await self.ask(neighbor="Maple"))["neighbors"][0]["bond_level"])
+        compatible = state / "without-bond.json"
+        transfer.export_player(state, compatible)
+        self.assertIn('"petit-player-v21"', compatible.read_text())
+
+    async def test_a_level_read_out_now_takes_the_servers_time_and_survives_a_retry(self):
+        async def tell(report_id, level):
+            content = await server.mcp.call_tool("record_neighbor_report", {**ROLE, "report_id": report_id, "report": {
+                "type": "bond", "neighbor": "Maple", "bond_level": level, "source": "player_report"}})
+            return json.loads(content[0].text)
+
+        before = datetime.now(UTC).replace(microsecond=0)
+        first = str(uuid4())
+        saved = await tell(first, 4)
+        at = datetime.fromisoformat(saved["report"]["observed_at"])
+        self.assertTrue(before <= at <= datetime.now(UTC))
+        with patch("petit_mcp.neighbor_reports.datetime", wraps=datetime) as later:
+            later.now.return_value = at.replace(year=at.year + 1)
+            retry = await tell(first, 4)
+        self.assertEqual((retry["status"], retry["report"]), ("recorded", saved["report"]))
+        # A new level needs its own ID, or it would overwrite what the player said before.
+        self.assertEqual((await tell(first, 5))["status"], "report_changed")

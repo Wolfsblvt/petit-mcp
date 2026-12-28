@@ -124,7 +124,7 @@ class FriendVisits(JournalFixture):
 
         self.assertEqual({row["name"]: row["spare"] for row in answer["offer"]}, {"Ore": 2, "Berry": 5, "River Minnow": 1})
         self.assertEqual(answer["flowers"][0]["name"], "Violet")
-        self.assertEqual({row["name"]: row["quantity"] for row in answer["held"]},
+        self.assertEqual({row["name"]: row["quantity"] for row in answer["kept_for_plans"]},
                          {"Berry": 4, "River Minnow": 1, "Summer Carp": 1})
         self.assertEqual((answer["gift"]["status"], answer["gift"]["boxes"]), ("materials_ready", 2))
         self.assertEqual(answer["show"][0]["name"], "Bakery corner")
