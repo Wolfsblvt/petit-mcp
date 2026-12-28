@@ -9,6 +9,7 @@ enum CatchAndGiveLookup {
         description: "For “It’s raining. What should I do?” use weather rain, even with no wanted list. List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
+            + "For “Which fish sell for the most tonight?” set kind fish, planet_hour tonight and best_paid_first true. Compare listed one-star prices. "
             + "For planet_hour, use tonight (22) or by day (12). Creatures listed only in the asked season, time or weather "
             + "come first among equally good fits with the same saved status. On a planet, what they already discovered or donated is told apart from what "
             + "is new to them; a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set "
@@ -23,6 +24,7 @@ enum CatchAndGiveLookup {
             "region": ["type": "string", "enum": .array(CatchGuide.Region.allCases.map { .string($0.rawValue) })],
             "habitat": ["type": "string", "description": .string("A catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ")
                 + ", or river, sea, high lake.")],
+            "best_paid_first": ["type": "boolean"],
             "skip_ones_i_have": ["type": "boolean"],
             "limit": ["type": "integer", "minimum": 1, "maximum": 50],
             "offset": ["type": "integer", "minimum": 0]
@@ -42,13 +44,17 @@ enum CatchAndGiveLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static let catchFields: Set = ["kind", "season", "planet_hour", "weather", "region", "habitat",
-                                           "skip_ones_i_have", "limit", "offset"]
+                                           "best_paid_first", "skip_ones_i_have", "limit", "offset"]
 
     static func question(_ arguments: [String: Value]) throws -> CatchGuide.Question {
         guard arguments.keys.allSatisfy({ catchFields.contains($0) }) else {
-            throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, skip_ones_i_have, limit or offset.")
+            throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, best_paid_first, skip_ones_i_have, limit or offset.")
         }
         var question = CatchGuide.Question()
+        guard case .bool(let paid) = arguments["best_paid_first"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Use true or false for best_paid_first.")
+        }
+        question.bestPaidFirst = paid
         if let field = arguments["kind"] {
             guard case .string(let word) = field,
                   let kind = CatchGuide.kindWords[word.trimmingCharacters(in: .whitespaces).lowercased()] else {

@@ -11,6 +11,7 @@ struct IngredientTables: Sendable {
         let name: String
         /// Plants record the grade they cook at. Creatures record it as their star rarity.
         let grade: Int?
+        let price: Double?
     }
 
     /// A graded slot accepts only items cooked at that grade. The tables carry the same numeric grade.
@@ -37,8 +38,9 @@ struct IngredientTables: Sendable {
         let creatureClass: LocalText?
         let cookingGrade: Int?
         let rarity: Int?
+        let price: Double?
 
-        enum CodingKeys: String, CodingKey { case id, name, countsAs, classKey, cookingGrade, rarity, creatureClass }
+        enum CodingKeys: String, CodingKey { case id, name, countsAs, classKey, cookingGrade, rarity, creatureClass, sellPrice }
         private struct Value: Decodable, Sendable { let value: Int? }
 
         init(from decoder: Decoder) throws {
@@ -49,6 +51,7 @@ struct IngredientTables: Sendable {
             classKey = try? fields.decode(String.self, forKey: .classKey)
             creatureClass = try? fields.decode(LocalText.self, forKey: .creatureClass)
             cookingGrade = try? fields.decode(Int.self, forKey: .cookingGrade)
+            price = (try? fields.decode(CatalogueValue.self, forKey: .sellPrice))?.listedPrice
             rarity = (try? fields.decode(Int.self, forKey: .rarity)) ?? (try? fields.decode(Value.self, forKey: .rarity))?.value
         }
     }
@@ -88,7 +91,7 @@ struct IngredientTables: Sendable {
             } else {
                 keys = (row.countsAs ?? []).compactMap(\.key)
             }
-            let member = Member(id: id, name: row.name?.eng ?? id, grade: table == .critter ? row.rarity : row.cookingGrade)
+            let member = Member(id: id, name: row.name?.eng ?? id, grade: table == .critter ? row.rarity : row.cookingGrade, price: row.price)
             for key in keys { members[key, default: []].append(member) }
         }
     }
