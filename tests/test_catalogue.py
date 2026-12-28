@@ -152,9 +152,19 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             {**window("2026-12-15", "2026-12-22"), "groups": [{"crops": [{"eng": "Rice"}, {"eng": "Rice"}]}]},
             {**window("2026-12-01", "2026-12-08"), "groups": []},
         ]}
-        with patch.object(catalogue, "fetch", side_effect=lambda *args: {"status": "ok", "data": raw}) as lookup:
+        crops = [{"id": "crop.1", "name": {"deu": "Weizen"}, "seasons": ["spring", "winter"]},
+                 {"id": "crop.2", "name": {"deu": "Reis"}, "seasons": ["winter", "spring"]}]
+
+        def respond(path, **params):
+            return {"status": "ok", "data": crops if path == "/crop" else raw} if crops or path != "/crop" else {"status": "rate_limited"}
+        with patch.object(catalogue, "fetch", side_effect=respond):
             result = await get_game_calendar(date(2026, 12, 15), windows=2, language="deu")
-            lookup.assert_awaited_once_with("/datasets/calendar")
+            self.assertIn("no planting deadline", result["crop_seasons"]["meaning"])
+            crops[1]["seasons"] = ["spring"]
+            limited = await get_game_calendar(date(2026, 12, 15), language="deu")
+            self.assertEqual(limited["crop_seasons"], {"limited_to_some_seasons": {"Reis": ["spring"]}})
+            crops = []
+            self.assertNotIn("crop_seasons", await get_game_calendar(date(2026, 12, 15)))
             self.assertEqual([row["featured_crops"] for row in result["market"]], [["Weizen"], ["Rice"]])
             self.assertEqual(result["seasons"][0]["season"], "winter")
             self.assertNotIn("value", result["market"][0])

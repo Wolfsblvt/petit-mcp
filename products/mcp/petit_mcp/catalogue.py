@@ -176,6 +176,21 @@ async def game_calendar(starting: date, windows: int, language: str) -> dict:
             "coverage": "Community reference schedule, including windows that overlap the requested game date. Times are game server wall times without offsets. Verify the in-game clock. Featured crops are not bid prices, stocks or guaranteed future prices."}
 
 
+async def crop_seasons(language: str) -> dict:
+    """Say which crops the catalogue limits to a season, so a season change never sounds like a planting deadline."""
+    result = await fetch("/crop", langs=language)
+    rows = result.pop("data", None)
+    known = [row for row in rows if isinstance(row, dict) and isinstance(row.get("seasons"), list) and row["seasons"]] \
+        if result["status"] == "ok" and isinstance(rows, list) else []
+    if not known:
+        return {}
+    every = set().union(*(row["seasons"] for row in known))
+    limited = {localized(row.get("name"), language) or row["id"]: row["seasons"] for row in known if set(row["seasons"]) != every}
+    answer = {"limited_to_some_seasons": limited} if limited else {
+        "meaning": "The catalogue lists every crop for every season. A season change sets no planting deadline and rules out no crop."}
+    return {"crop_seasons": answer}
+
+
 async def recent_news(since: date | None, limit: int, language: str) -> dict:
     """Read the community index of official announcements with direct official links."""
     params = {"limit": limit}
