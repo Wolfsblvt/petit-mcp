@@ -272,3 +272,43 @@ public enum CraftGuide {
         return lines.joined(separator: "\n")
     }
 }
+
+extension CraftGuide {
+    /// What each furniture design is made from, by furniture ID. Only whole public tables are read.
+    struct Materials: Sendable {
+        let designs: [String: [String: Int]]
+        let names: [String: String]
+
+        /// The largest amounts first, so the shopping list starts with the long errand.
+        func line(_ amounts: [String: Int]) -> String {
+            amounts.map { (name: names[$0.key] ?? $0.key, amount: $0.value) }
+                .sorted { $0.amount != $1.amount ? $0.amount > $1.amount : $0.name < $1.name }
+                .map { "\($0.amount) \($0.name)" }.joined(separator: ", ")
+        }
+    }
+
+    static func materials(language: String, using reader: CatalogueReader) async throws -> Materials {
+        let cards = try await reader.read([CatalogueValue].self, path: "recipe", route: "recipe-list", params: [], language: language)
+        var designs: [String: [String: Int]] = [:]
+        var names: [String: String] = [:]
+        for card in cards {
+            guard let id = card["output"]?["id"]?.string, RecipeGuide.isFurnitureID(id), designs[id] == nil else { continue }
+            let needs = Design.requirements(card, crafts: 1)
+            guard !needs.isEmpty else { continue }
+            designs[id] = needs
+            for line in card["materials"]?.array ?? [] {
+                guard let item = line["item"], let key = item["id"]?.string else { continue }
+                if let name = item["name"]?.localized(language) { names[key] = name }
+            }
+        }
+        for (path, route) in [("forage", "forage-table"), ("critter", "critter-table")] {
+            // A missing table costs a name, not the amounts.
+            let rows = try? await reader.read([CatalogueValue].self, path: path, route: route, params: [], language: language)
+            try Task.checkCancellation()
+            for row in rows ?? [] {
+                if let id = row["id"]?.string, let name = row["name"]?.localized(language) { names[id] = name }
+            }
+        }
+        return Materials(designs: designs, names: names)
+    }
+}

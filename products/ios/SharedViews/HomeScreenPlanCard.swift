@@ -29,7 +29,7 @@ struct HomeScreenPlanCard: View {
             if !wide { minutes }
             if wide, let plan {
                 ForEach(Array(plan.steps.dropFirst().enumerated()), id: \.offset) { _, step in
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    HStack(alignment: .lastTextBaseline, spacing: 4) {
                         Text("Then: " + step.title).lineLimit(plan.steps.count > 2 ? 1 : 2)
                         if let minutes = step.minutes { Text("· \(minutes) min").fixedSize() }
                     }
@@ -75,12 +75,7 @@ struct HomeScreenPlanCard: View {
     }
 
     private var fresh: Bool { plan?.isFromToday(at: date) == true }
-
-    private var title: String {
-        guard let plan else { return "Plan your next visit" }
-        if let step = plan.steps.first { return step.title }
-        return plan.hasOpenGoals ? "No saved goal fits your usual time" : "Nothing left on your plan"
-    }
+    private var title: String { HomeScreenPlan.firstLine(of: plan) }
 
     private var savedOn: String? {
         guard let plan, !fresh || !plan.steps.isEmpty else { return nil }
@@ -91,6 +86,46 @@ struct HomeScreenPlanCard: View {
     private var invitation: String {
         guard let plan else { return "Open Today to choose a first step." }
         return plan.hasOpenGoals ? "Open Today to try more time." : "Add a goal, or just look around."
+    }
+}
+
+/// The next step above or below the clock, where the system chooses the colors.
+struct LockScreenPlanLine: View {
+    let plan: HomeScreenPlan?
+    let date: Date
+    let inline: Bool
+
+    var body: some View {
+        if inline {
+            Text(([HomeScreenPlan.firstLine(of: plan)] + details.prefix(1)).joined(separator: " · "))
+        } else {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(HomeScreenPlan.firstLine(of: plan)).font(.system(.headline, design: .rounded))
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                if !details.isEmpty {
+                    Text(details.joined(separator: " · ")).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+
+    /// An older plan names its day before anything else, because there is room for little more.
+    private var details: [String] {
+        guard let plan else { return [] }
+        let minutes = plan.steps.first?.minutes.map { "\($0) min" }
+        guard plan.isFromToday(at: date) else {
+            return ["From " + plan.savedAt.formatted(.dateTime.month().day())] + [minutes].compactMap { $0 }
+        }
+        return [minutes, plan.planetName].compactMap { $0 }
+    }
+}
+
+private extension HomeScreenPlan {
+    static func firstLine(of plan: Self?) -> String {
+        guard let plan else { return "Plan your next visit" }
+        if let step = plan.steps.first { return step.title }
+        return plan.hasOpenGoals ? "No saved goal fits your usual time" : "Nothing left on your plan"
     }
 }
 

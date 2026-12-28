@@ -215,9 +215,11 @@ Open **My little planet** after naming a place. Turn the illustrated globe by dr
 
 The Home Screen can show your next step. Add **Your next step** from the widget gallery on a build that includes it. The small widget shows the first step of the plan you last opened in Today. The medium one adds the two after it. Your little planet sits in the corner. Both use your usual play time, leave out goals you skipped and update when you leave the app. A plan from an earlier day shows its date. Tap the widget to open that plan.
 
+The Lock Screen can show the same first step, with its minutes and your planet’s name. Touch and hold the Lock Screen, choose **Customize**, then tap the row below the clock or the line above it and pick **Your next step**.
+
 To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
 
-The step titles you wrote are visible to anyone who can see your Home Screen. Notes, journal pages, prices and account details stay in the app.
+The step titles you wrote are visible to anyone who can see your Home Screen or your Lock Screen. While the phone is locked, the Lock Screen follows your iPhone’s own choice about hiding widget details. Notes, journal pages, prices and account details stay in the app.
 
 For a view of a favorite place, add **Your planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
 
