@@ -457,7 +457,7 @@ enum CatalogueLookup {
         func report(_ ending: String? = nil, display: String? = nil, excerpts: [String] = []) -> (text: String, display: String?) {
             let text = (clues.map { $0.text } + [ending].compactMap { $0 } + excerpts).joined(separator: "\n\n")
             guard showTranslation else { return (text, nil) }
-            let shown = (clues.map { $0.display ?? player.tools("Original wording:\n%@", $0.text) }
+            let shown = (clues.map { $0.display ?? (player.usesLocalizedProse ? player.tools("Original wording:\n%@", $0.text) : $0.text) }
                 + [display].compactMap { $0 } + excerpts).joined(separator: "\n\n")
             return (text, shown)
         }
