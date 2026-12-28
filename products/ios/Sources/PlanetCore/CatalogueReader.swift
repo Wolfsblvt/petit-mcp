@@ -322,7 +322,7 @@ public actor CatalogueReader {
         public let category: String?
         public var id: String { officialId }
         public var headline: String { officialTitles?.eng ?? title?.eng ?? "" }
-        func headline(in language: String) -> String {
+        public func headline(in language: String) -> String {
             officialTitles?.names[language] ?? title?.names[language] ?? headline
         }
         public var communitySummary: String? { summary?.eng }

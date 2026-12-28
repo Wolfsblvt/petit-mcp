@@ -195,7 +195,10 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertEqual(PlayerLanguage.publishedTime("2026-12-28", locale: english), "Dec 28, 2026")
         let nearby = PlayerLanguage.publishedTime("2026-12-27T06:00:00", showsYear: false, locale: german)
         XCTAssertTrue(nearby.hasPrefix("27. Dez.") && nearby.hasSuffix("06:00") && !nearby.contains("2026"), nearby)
-        for untouched in ["2026-12-27 06:00:00+08:00", "To be announced", "2026-02-30", ""] {
+        let zoned = PlayerLanguage.publishedTime("2026-11-30T23:59:00+08:00", locale: german)
+        XCTAssertTrue(zoned.hasPrefix("30. Nov. 2026") && zoned.hasSuffix("23:59 (UTC+8)"), zoned)
+        XCTAssertTrue(PlayerLanguage.publishedTime("2026-11-30T23:59:00Z", locale: german).hasSuffix("23:59 (UTC)"))
+        for untouched in ["To be announced", "2026-02-30", ""] {
             XCTAssertEqual(PlayerLanguage.publishedTime(untouched, locale: german), untouched)
         }
     }

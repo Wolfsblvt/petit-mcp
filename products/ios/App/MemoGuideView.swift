@@ -400,35 +400,20 @@ struct GameEventCalendarView: View {
     var body: some View {
         GuideReadingPage(.season, title: "Event deadlines") {
             VStack(alignment: .leading, spacing: 20) {
-                DatePicker("In-game date", selection: $day, displayedComponents: .date)
+                GuidePaper { DatePicker("In-game date", selection: $day, displayedComponents: .date) }
                 if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
                 if let calendar, let loadedDay {
                     if calendar.weekDeadlineCount == 0 {
-                        Text("No published deadlines in the next 7 game days.").font(.title3.weight(.semibold))
+                        Text("No published deadlines in the next 7 game days.").font(.guideAnswerLead)
                     } else {
                         let count = calendar.weekDeadlineCount
                         Text(count == 1 ? String(localized: "1 published deadline in the next 7 game days.")
                              : String(localized: "\(count) published deadlines in the next 7 game days.", locale: PlayerLanguage.locale))
-                            .font(.title3.weight(.semibold))
+                            .font(.guideAnswerLead)
                     }
-                    Text("From \(loadedDay)").font(.subheadline).foregroundStyle(.secondary)
                     if calendar.events.isEmpty { Text("No published event windows from this date.") }
                     ForEach(calendar.events) { event in
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text((event.upcoming(on: loadedDay) ? "Upcoming · Starts " : "Started ") + event.start.replacingOccurrences(of: "T", with: " "))
-                                .font(.caption).foregroundStyle(.secondary)
-                            Text(event.title).font(.headline)
-                            Text(event.end == nil ? event.endingLabel : String(localized: "Ends \(event.endingLabel)", locale: PlayerLanguage.locale)).font(.subheadline.weight(.semibold))
-                            if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
-                            if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
-                            if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
-                            if let occasion = event.reminder, occasion.key != focusedReminder?.key,
-                               occasion.publishedDay >= ReminderOccasion.dayText(.now) {
-                                CalendarReminderButton(occasion: occasion)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Divider()
+                        GuidePaper { eventDetails(event, on: loadedDay) }
                     }
                     if calendar.totalMatching > calendar.events.count {
                         Text("Showing \(calendar.events.count) of \(calendar.totalMatching) published events.").font(.footnote).foregroundStyle(.secondary)
@@ -462,10 +447,30 @@ struct GameEventCalendarView: View {
             }
         }
     }
+
+    private func eventDetails(_ event: CatalogueReader.EventWindow, on day: String) -> some View {
+        let start = PlayerLanguage.publishedTime(event.start)
+        let ending = event.end.map { PlayerLanguage.publishedTime($0) }
+        return VStack(alignment: .leading, spacing: 7) {
+            Text(event.upcoming(on: day) ? String(localized: "Upcoming · Starts \(start)") : String(localized: "Started \(start)"))
+                .font(.caption).foregroundStyle(.secondary)
+            Text(event.title).font(.headline)
+            Text(ending.map { String(localized: "Ends \($0)", locale: PlayerLanguage.locale) } ?? event.endingLabel)
+                .font(.subheadline.weight(.semibold))
+            if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
+            if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
+            if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
+            if let occasion = event.reminder, occasion.key != focusedReminder?.key,
+               occasion.publishedDay >= ReminderOccasion.dayText(.now) {
+                CalendarReminderButton(occasion: occasion)
+            }
+        }
+    }
 }
 
 /// Source-linked announcements are available without a game sign-in.
 struct GameNewsView: View {
+    @Environment(\.gameNames) private var gameNames
     @State private var announcements: [CatalogueReader.Announcement]?
     @State private var failure: String?
 
@@ -478,13 +483,13 @@ struct GameNewsView: View {
                 if let announcements {
                     if announcements.isEmpty { Text("No announcements available right now.") }
                     ForEach(announcements) { announcement in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(announcement.date + (announcement.category.map { " · " + $0.capitalized } ?? ""))
+                        GuidePaper {
+                            Text(PlayerLanguage.publishedTime(announcement.date) + (kind(of: announcement).map { " · " + $0 } ?? ""))
                                 .font(.caption).foregroundStyle(.secondary)
                             if let url = announcement.officialURL {
                                 Link(destination: url) {
                                     HStack(alignment: .firstTextBaseline) {
-                                        Text(announcement.headline).font(.title3.weight(.semibold))
+                                        Text(announcement.headline(in: gameNames.code)).font(.title3.weight(.semibold))
                                         Spacer()
                                         Image(systemName: "arrow.up.right").font(.footnote)
                                     }
@@ -495,7 +500,6 @@ struct GameNewsView: View {
                                 Text("Community summary").font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        Divider()
                     }
                 }
                 if let failure {
@@ -513,6 +517,15 @@ struct GameNewsView: View {
         }
         .task { await refresh() }
         .refreshable { await refresh() }
+    }
+
+    private func kind(of announcement: CatalogueReader.Announcement) -> String? {
+        switch announcement.category {
+        case "notice": String(localized: "Notice")
+        case "event": String(localized: "Event")
+        case "guide": String(localized: "Guide")
+        case let other: other?.capitalized
+        }
     }
 
     private func refresh() async {

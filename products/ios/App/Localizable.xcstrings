@@ -13133,6 +13133,17 @@
         }
       }
     },
+    "Event": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        }
+      }
+    },
     "Event Center deadline · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -15341,6 +15352,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Wachstumsdauer ist unbekannt. Prüfe vor dem Planen die Zeit am Beet."
+          }
+        }
+      }
+    },
+    "Guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leitfaden"
           }
         }
       }
@@ -21429,6 +21451,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es wurde nichts gespeichert. Öffne das Rezept oder Geschenk mit Internetverbindung und speichere es erneut, um die Marktqualität zu aktualisieren."
+          }
+        }
+      }
+    },
+    "Notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilung"
           }
         }
       }
@@ -32842,6 +32875,17 @@
         }
       }
     },
+    "Started %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begonnen am %@"
+          }
+        }
+      }
+    },
     "Status": {
       "extractionState": "manual",
       "localizations": {
@@ -36468,6 +36512,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kommende Erntewechsel"
+          }
+        }
+      }
+    },
+    "Upcoming · Starts %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommt bald · Beginnt %@"
           }
         }
       }
