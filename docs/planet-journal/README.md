@@ -292,7 +292,7 @@ Open **Event deadlines** in Game guides or **Check event deadlines** in the play
 
 Open **Almanac → Redeem codes** to check Miracle Parade’s last reported verification and the listed deadline for each code. Search for a code to check it even after it closes. Sprout can use the same list. Tap **Open official redemption** to take the code to HoYoverse, or enter it in game and check your in-game mail. The guide keeps earlier confirmations separate from current success on your account.
 
-Ask Sprout “Which islet is worth visiting tonight and what should I bring?” She can compare your wanted creatures, donation marks and open goals, or go by what you tell her. Give the in-game hour, season and weather to narrow the catches. If on-device picture chat is available, show her your chart or departure screen.
+Ask Sprout “Which islet is worth visiting tonight and what should I bring?” She can compare your wanted creatures, donation marks and open goals, or go by what you tell her. Give the in-game hour and weather to narrow the catches. Sprout uses the published season unless you name another. If on-device picture chat is available, show her your chart or departure screen.
 
 Open **Almanac → Plan a Starsea voyage** to budget one Star Anchor per docking and check islets against your current chart. Enter a material, creature, Neighbor or islet name to find published leads. Name the islets you can dock at and the Neighbors you can select to get a plan based on your actual choices. Leave either list blank if you are unsure. Published tiers describe islet variants. Confirm encounters and resources in game. Seasonal move-in has its own check under **Season of Snowfall**.
 

@@ -78,7 +78,7 @@
             </select></label>
             <label>Location<select id="outing-biome">
               <option value="">Any</option><option value="planetoid.starsea">Starsea islets</option>
-              <option value="planetoid.hexia">Hexia</option><option value="planetoid.tafa">Tafa</option>
+              <option value="planetoid.hexia">Hexia</option><option value="planetoid.tafa">Taffeh</option>
             </select></label>
           </div>
           <div id="wanted-controls">
@@ -2373,7 +2373,7 @@
       if (row.creature_outing && outing) {
         const report = outing.report;
         const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
-        const summary = [report.weather, report.season, hour, report.biome?.replace("planetoid.", "")].filter(Boolean);
+        const summary = [report.weather, report.season, hour, {"planetoid.starsea": "Starsea", "planetoid.hexia": "Hexia", "planetoid.tafa": "Taffeh"}[report.biome] || report.biome].filter(Boolean);
         if (report.query) block.append(element("p", "Wanted creatures matching “" + report.query + "”", "source"));
         if (summary.length) block.append(element("p", summary.join(" · "), "source"));
         appendCatchClues(block, outing, hostCapabilities.serverTools && toolArguments && collectionPlanet(plan));

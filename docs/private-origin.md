@@ -50,6 +50,8 @@ Ask “How has my river bench changed?” `revisit_journal_place` lists the corn
 
 Ask “What can I fish in winter, and where?” `find_what_to_catch` lists the creatures by kind, season, in-game hour, weather, region or habitat, with where each can be found and its catch notes. With your planet it separates what you have discovered or donated from what is new to you. A creature you never marked stays unknown. The answer never includes catalogue descriptions, and a creature you saw and want a hint about goes to `narrow_creature_sighting` instead.
 
+Ask “Which fish am I missing that I can catch together tonight?” Use `same_spot: true` with `kind: "fish"`, `planet_hour: "tonight"` and the planet if known. The best spot comes first. The tool counts distinct wanted or undonated creatures with a shared published window. With no matching needs it ranks unmarked creatures separately.
+
 Ask “Who should I give my strawberries to?” `find_who_likes_item` shows who loves, likes or dislikes the item and why. Your planet's Neighbors come first with their dated Favor, and a game server or reset time adds the gifts already reported today. Your bag, roster and marks stay on this server.
 
 ## Help me decorate

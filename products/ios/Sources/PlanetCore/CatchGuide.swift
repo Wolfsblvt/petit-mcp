@@ -6,7 +6,12 @@ import Foundation
 /// mystery, so only the catch notes are kept, and the question takes no description of what the player saw.
 public enum CatchGuide {
     public enum Kind: String, CaseIterable, Sendable { case fish, bug, shore }
-    public enum Region: String, CaseIterable, Sendable { case hexia, tafa, starsea }
+    public enum Region: String, CaseIterable, Sendable {
+        case hexia, tafa, starsea
+
+        /// The galaxy as the game writes it.
+        public var title: String { self == .tafa ? "Taffeh" : rawValue.capitalized }
+    }
     /// Evidence strength of a creature's best listed window, best first.
     public enum Fit: String, Sendable { case listed, open, unconfirmed }
     public enum Status: String, CaseIterable, Sendable {
@@ -47,6 +52,31 @@ public enum CatchGuide {
         public var weather: CreatureGuide.Weather?
         public var language = "eng"
         public var bestPaidFirst = false
+        public var sameSpot = false
+        public var wholeYear = false
+        var seasonNotice: String?
+
+        /// Use the same published day for catch lists and earnings. Future rotations cannot fill a calendar gap.
+        public func resolvingSeason(using reader: CatalogueReader, sample: Bool = false) async -> Question {
+            var resolved = self
+            if wholeYear {
+                resolved.seasonNotice = "Whole year"
+            } else if season == nil {
+                // Match the server's UTC clock assumption against the published game wall times.
+                let now = String(Date.now.ISO8601Format().prefix(19))
+                let today = String(now.prefix(10))
+                if !sample, let calendar = try? await reader.gameCalendar(starting: today, windows: 8),
+                   let window = calendar.seasons.first(where: { $0.start <= now && now <= $0.end }),
+                   let label = window.season?.lowercased(),
+                   let current = CreatureGuide.Season(rawValue: label == "fall" ? "autumn" : label) {
+                    resolved.season = current
+                    resolved.seasonNotice = "Assumed \(current.rawValue) from Miracle Parade’s current calendar (UTC)."
+                } else {
+                    resolved.seasonNotice = "Current season unavailable. Check in game or specify a season."
+                }
+            }
+            return resolved
+        }
 
         public init(kind: Kind? = nil, habitat: String? = nil, region: Region? = nil,
                     season: CreatureGuide.Season? = nil, hour: Int? = nil, weather: CreatureGuide.Weather? = nil) {
@@ -62,7 +92,7 @@ public enum CatchGuide {
 
         var labels: [String] {
             [kind.map { $0 == .shore ? "Shore creatures" : $0.rawValue.capitalized + ($0 == .bug ? "s" : "") },
-             habitat.map(CreatureGuide.habitatTitle), region.map { $0.rawValue.capitalized },
+             habitat.map(CreatureGuide.habitatTitle), region.map(\.title),
              season.map { $0.rawValue.capitalized }, hour.map { "\($0):00 in game" }, weather.map { $0.rawValue.capitalized }]
                 .compactMap { $0 }
         }
@@ -133,9 +163,12 @@ public enum CatchGuide {
         public let skipNeedsPlanet: Bool
         public let nextOffset: Int?
         public let notice: String?
+        let spotReport: String?
 
         public var text: String {
+            if let spotReport { return spotReport }
             var lines = ["What can I catch · " + (question.labels.isEmpty ? "Any creature" : question.labels.joined(separator: " · "))]
+            if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
             var counts = ["Matching \(matching)"]
             counts += Kind.allCases.compactMap { kind in byKind[kind].map { "\(kind.rawValue) \($0)" } }
             counts += [Fit.listed, .open, .unconfirmed].compactMap { fit in byFit[fit].map { "\(fit.rawValue) \($0)" } }
@@ -239,6 +272,7 @@ public enum CatchGuide {
         }
         let joined = plan.map { marks(for: creatures, plan: $0, language: question.language) }
         var found: [Row] = []
+        var candidates: [CatalogueValue] = []
         for creature in creatures {
             let kind = creature["category"]?.string.flatMap { categoryKind[$0] }
             if let asked = question.kind, kind != asked { continue }
@@ -248,6 +282,10 @@ public enum CatchGuide {
             if question.hasConditions && fit == nil { continue }
             let id = creature["id"]?.string ?? ""
             let evidence = joined?.evidence[id] ?? []
+            if question.sameSpot {
+                if needsCatch(evidence) || status(evidence) == .unknown { candidates.append(creature) }
+                continue
+            }
             let price = creature["sellPrice"]?.listedPrice
             let stars = creature["extra"]?.array?.first { $0["label"]?.english == "Sell price by stars" }?["value"]?.english
             found.append(Row(id: id, name: creature["name"]?.localized(question.language) ?? id, kind: kind, habitat: creature["habitat"]?.string,
@@ -256,12 +294,12 @@ public enum CatchGuide {
                              onlyInAskedSeason: onlyIn(question.season, rules: rules),
                              onlyAtAskedTime: question.hour.map { hour in
                                  !rules.isEmpty && rules.allSatisfy { rule in
-                                     rule["hours"].flatMap { hourMatches($0, hour: hour) } == true
+                                     onlyTime(rule, hour: hour)
                                  }
                              } ?? false,
                              onlyInAskedWeather: question.weather.map { weather in
                                  !rules.isEmpty && rules.allSatisfy { rule in
-                                     rule["weather"].flatMap { weatherMatches($0, weather: weather) } == true
+                                     onlyWeather(rule, weather: weather)
                                  }
                              } ?? false,
                              status: joined.map { _ in status(evidence) }, marks: evidence))
@@ -293,7 +331,225 @@ public enum CatchGuide {
                       onlyInAskedSeason: onlyCount, onlyAtAskedTime: timeCount, onlyInAskedWeather: weatherCount,
                       youHave: youHave, unmatchedNotes: joined?.unmatched ?? 0,
                       shownWithoutOnesYouHave: shownWithout, skipNeedsPlanet: skipOnesIHave && joined == nil,
-                      nextOffset: end < found.count ? end : nil, notice: notice)
+                      nextOffset: end < found.count ? end : nil, notice: notice,
+                      spotReport: question.sameSpot ? sharedSpots(candidates, question: question, marks: joined?.evidence ?? [:],
+                                                                  limit: limit, offset: offset, notice: notice) : nil)
+    }
+
+    // MARK: One place and time
+
+    private struct Place: Hashable {
+        let habitat: String
+        let region: Region
+        let season: CreatureGuide.Season
+    }
+
+    private typealias Hours = [Int: Set<String>]
+
+    private struct Stop: Hashable {
+        let habitat: String
+        let season: CreatureGuide.Season
+        /// Nil when everything counted here appears in any weather.
+        let weather: CreatureGuide.Weather?
+        let start: Int
+        let length: Int
+        let ids: Set<String>
+
+        var hours: [Int] { (0..<length).map { (start + $0) % 24 } }
+    }
+
+    /// Expand each rule separately, so two rules never combine. The catalogue leaves out a condition it does not
+    /// limit. One that is listed but cannot be read gives no place.
+    private static func places(_ creature: CatalogueValue, question: Question)
+        -> [(place: Place, weather: CreatureGuide.Weather?, hours: [Int])] {
+        guard let habitat = creature["habitat"]?.string, CreatureGuide.knownHabitats.contains(habitat) else { return [] }
+        var found: [(place: Place, weather: CreatureGuide.Weather?, hours: [Int])] = []
+        for rule in (creature["spawn"]?.array ?? []).compactMap(\.object) {
+            let biomes = rule["biomes"].map { biomeIDs($0) ?? [] }
+            let listedSeasons = rule["seasons"].map { seasonNames($0) ?? [] }
+            let hours = (0..<24).filter { hour in rule["hours"].map { hourMatches($0, hour: hour) == true } ?? true }
+            var skies: [CreatureGuide.Weather?] = [nil]
+            if let listed = rule["weather"] {
+                skies = CreatureGuide.Weather.allCases.filter { sky in
+                    (question.weather == nil || question.weather == sky) && weatherMatches(listed, weather: sky) == true
+                }
+            }
+            guard !hours.isEmpty else { continue }
+            for season in CreatureGuide.Season.allCases
+            where (question.season == nil || question.season == season) && listedSeasons?.contains(season.rawValue) != false {
+                for region in Region.allCases
+                where (question.region == nil || question.region == region)
+                    && biomes?.contains("planetoid." + region.rawValue) != false {
+                    for sky in skies {
+                        found.append((Place(habitat: habitat, region: region, season: season), sky, hours))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /// Consecutive clock hours with identical catches, including across midnight.
+    private static func runs(_ hours: Hours, requested: Int?) -> [(start: Int, length: Int, ids: Set<String>)] {
+        // A creature that arrives later must not shorten the window for those here now.
+        var eligible = hours
+        if let requested {
+            let here = hours[requested] ?? []
+            eligible = hours.mapValues { $0.intersection(here) }
+        }
+        eligible = eligible.filter { !$0.value.isEmpty }
+        if eligible.count == 24, let ids = eligible[0], eligible.values.allSatisfy({ $0 == ids }) { return [(0, 24, ids)] }
+        var result: [(start: Int, length: Int, ids: Set<String>)] = []
+        for (start, ids) in eligible where eligible[(start + 23) % 24] != ids {
+            var length = 1
+            while length < 24 && eligible[(start + length) % 24] == ids { length += 1 }
+            if let requested, (requested + 24 - start) % 24 >= length { continue }
+            result.append((start, length, ids))
+        }
+        return result
+    }
+
+    private static func at(_ skies: [CreatureGuide.Weather?: Hours], _ weathers: Set<CreatureGuide.Weather?>,
+                           only pool: Set<String>) -> Hours {
+        var found: Hours = [:]
+        for weather in weathers {
+            for (hour, ids) in skies[weather] ?? [:] {
+                let kept = ids.intersection(pool)
+                if !kept.isEmpty { found[hour, default: []].formUnion(kept) }
+            }
+        }
+        return found
+    }
+
+    private static func sharedSpots(_ creatures: [CatalogueValue], question: Question, marks: [String: [Mark]],
+                                    limit: Int, offset: Int, notice: String?) -> String {
+        var table: [Place: [CreatureGuide.Weather?: Hours]] = [:]
+        var names: [String: String] = [:]
+        var rules: [String: [CatalogueValue]] = [:]
+        var needed: Set<String> = []
+        var checks: Set<String> = []
+        var isletsOnly: Set<String> = []
+        for creature in creatures {
+            guard let id = creature["id"]?.string else { continue }
+            names[id] = creature["name"]?.localized(question.language) ?? id
+            rules[id] = creature["spawn"]?.array ?? []
+            if needsCatch(marks[id] ?? []) { needed.insert(id) }
+            var regions: Set<Region> = []
+            for (place, weather, hours) in places(creature, question: question) {
+                if question.hour.map({ hours.contains($0) }) ?? true { regions.insert(place.region) }
+                // Starsea is many islets with their own lists, so it is no single spot unless the player asks for it.
+                guard place.region != .starsea || question.region == .starsea else { continue }
+                for hour in hours { table[place, default: [:]][weather, default: [:]][hour, default: []].insert(id) }
+            }
+            if regions.isEmpty { checks.insert(id) }
+            else if regions == [.starsea] && question.region == nil { isletsOnly.insert(id) }
+        }
+
+        // A known need always outranks a crowd of unmarked species.
+        let personal = !needed.subtracting(checks).subtracting(isletsOnly).isEmpty
+        let pool = personal ? needed : Set(names.keys)
+        // The same catches in several regions are one choice for the player.
+        var stops: [Stop: [Region]] = [:]
+        for (place, skies) in table {
+            let steady = at(skies, [nil, question.weather], only: pool)
+            // Weather is not the player's to choose. Lead with what appears in any weather when something does.
+            let usable = question.hour.map { steady[$0] != nil } ?? !steady.isEmpty
+            var options: [(CreatureGuide.Weather?, Hours)] = [(question.weather, steady)]
+            if !usable && question.weather == nil {
+                options = CreatureGuide.Weather.allCases.map { ($0, at(skies, [$0], only: pool)) }
+            }
+            for (weather, hours) in options {
+                for run in runs(hours, requested: question.hour) {
+                    let stop = Stop(habitat: place.habitat, season: place.season, weather: weather,
+                                    start: run.start, length: run.length, ids: run.ids)
+                    stops[stop, default: []].append(place.region)
+                }
+            }
+        }
+
+        var lines = [(["One spot"] + question.labels).joined(separator: " · ")]
+        if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
+        func order(_ region: Region) -> Int { Region.allCases.firstIndex(of: region) ?? 0 }
+        var covered: Set<String> = []
+        var shown = 0
+        while shown < 3 {
+            // After the best stop, an alternative earns its place by what it adds.
+            func rank(_ entry: (key: Stop, value: [Region])) -> [Int] {
+                [-entry.key.ids.subtracting(covered).count, -entry.key.ids.count, -entry.key.length,
+                 entry.value.map(order).min() ?? 0]
+            }
+            func title(_ stop: Stop) -> String {
+                [stop.habitat, stop.season.rawValue, stop.weather?.rawValue ?? ""].joined(separator: " ") + " \(100 + stop.start)"
+            }
+            let best = stops.min { left, right in
+                let a = rank(left), b = rank(right)
+                return a == b ? title(left.key) < title(right.key) : a.lexicographicallyPrecedes(b)
+            }
+            guard let best, !best.key.ids.isSubset(of: covered) else { break }
+            let stop = best.key
+            let regions = best.value.sorted { order($0) < order($1) }
+            stops[stop] = nil
+            covered.formUnion(stop.ids)
+            shown += 1
+            let hour = question.hour ?? stop.start
+            let skies = regions.first.flatMap { table[Place(habitat: stop.habitat, region: $0, season: stop.season)] } ?? [:]
+            var leaving: [String: [String]] = [:]
+            var urgency: [String: Int] = [:]
+            for id in stop.ids {
+                let windows = rules[id] ?? []
+                guard !windows.isEmpty else { continue }
+                var labels: [String] = []
+                var score = 0
+                if let sky = stop.weather, windows.allSatisfy({ onlyWeather($0, weather: sky) }) { labels.append("weather"); score += 4 }
+                if windows.allSatisfy({ onlyTime($0, hour: hour) }) { labels.append("hours"); score += 2 }
+                if onlyIn(stop.season, rules: windows) { labels.append("season"); score += 1 }
+                if !labels.isEmpty { leaving[id] = labels }
+                urgency[id] = score
+            }
+            let others = at(skies, [nil, stop.weather], only: Set(names.keys).subtracting(needed))
+            var unmarked = others[stop.start] ?? []
+            for hour in stop.hours { unmarked.formIntersection(others[hour] ?? []) }
+            let place = [CreatureGuide.habitatTitle(stop.habitat), regions.map(\.title).joined(separator: " or "),
+                         stop.season.rawValue.capitalized, stop.weather?.rawValue.capitalized ?? "Any weather"]
+            let time = stop.length == 24 ? "all day" : "\(stop.start):00–\((stop.start + stop.length - 1) % 24):00"
+            let count = stop.ids.intersection(needed).count
+            lines.append(([shown == 1 ? "Best" : "Alternative"] + place
+                          + [time, "\(count) needed", "\(unmarked.count) unknown"]).joined(separator: " · "))
+            // What will not wait comes first.
+            let ordered = stop.ids.sorted { left, right in
+                let a = urgency[left] ?? 0, b = urgency[right] ?? 0
+                return a == b ? (names[left] ?? left, left) < (names[right] ?? right, right) : a > b
+            }
+            let page = ordered.dropFirst(offset).prefix(min(limit, 20))
+            let labels = page.map { id -> String in
+                let suffix = leaving[id].map { " (leaves when " + $0.joined(separator: "/") + " changes)" } ?? ""
+                return (names[id] ?? id) + suffix
+            }
+            lines.append((personal ? "Needed · " : "Unknown · ") + labels.joined(separator: ", "))
+            if stop.weather == nil {
+                for sky in CreatureGuide.Weather.allCases {
+                    let extra = (at(skies, [sky], only: pool)[hour] ?? []).subtracting(stop.ids).compactMap { names[$0] }.sorted()
+                    if !extra.isEmpty { lines.append("Also in \(sky.rawValue) · " + extra.prefix(5).joined(separator: ", ")) }
+                }
+            }
+            if offset + page.count < ordered.count { lines.append("Next offset · \(offset + page.count)") }
+        }
+        if shown == 0 { lines.append("No shared spot fits. Check conditions or ask for individual windows.") }
+        if !isletsOnly.isEmpty {
+            let wanted = isletsOnly.intersection(needed)
+            let examples = (wanted.isEmpty ? isletsOnly : wanted).compactMap { names[$0] }.sorted().prefix(5).joined(separator: ", ")
+            lines.append("Only on Starsea islets · \(wanted.count) needed · \(isletsOnly.count - wanted.count) unknown · \(examples)")
+        }
+        if question.region == .starsea { lines.append("Each islet has its own list. Use plan_starsea_voyage to choose one.") }
+        if !checks.isEmpty {
+            let count = checks.intersection(needed).count
+            let examples = checks.compactMap { names[$0] }.sorted().prefix(5).joined(separator: ", ")
+            lines.append("Check only · \(count) needed · \(checks.count - count) unknown · \(examples)")
+        }
+        lines.append("Distinct kinds, not sighting odds. Game hours inclusive. An unlisted condition counts as no limit. Unknown means unmarked. Check access.")
+        if let notice { lines.append(notice) }
+        lines.append("Miracle Parade · " + CreatureGuide.creatureSource.absoluteString)
+        return lines.joined(separator: "\n")
     }
 
     // MARK: Listed windows
@@ -383,7 +639,10 @@ public enum CatchGuide {
         rules.compactMap(\.object).map { rule in
             var parts: [String] = []
             if let regions = biomeIDs(rule["biomes"]) {
-                parts.append(regions.map { $0.replacingOccurrences(of: "planetoid.", with: "").capitalized }.joined(separator: ", "))
+                parts.append(regions.map { id in
+                    let name = id.replacingOccurrences(of: "planetoid.", with: "")
+                    return Region(rawValue: name)?.title ?? name.capitalized
+                }.joined(separator: ", "))
             }
             if let seasons = seasonNames(rule["seasons"]) { parts.append(seasons.map(\.capitalized).joined(separator: ", ")) }
             if let hours = rule["hours"]?.array, !hours.isEmpty {
@@ -403,7 +662,17 @@ public enum CatchGuide {
     /// True when every listed window names exactly the asked season and no other.
     static func onlyIn(_ season: CreatureGuide.Season?, rules: [CatalogueValue]) -> Bool {
         guard let season, !rules.isEmpty else { return false }
-        return rules.allSatisfy { rule in rule.object.map { seasonNames($0["seasons"]) == [season.rawValue] } ?? false }
+        return rules.allSatisfy { Set(seasonNames($0["seasons"]) ?? []) == [season.rawValue] }
+    }
+
+    static func onlyWeather(_ rule: CatalogueValue, weather: CreatureGuide.Weather) -> Bool {
+        guard let listed = rule["weather"]?.array, !listed.isEmpty else { return false }
+        return listed.allSatisfy { $0.string?.lowercased() == weather.rawValue }
+    }
+
+    static func onlyTime(_ rule: CatalogueValue, hour: Int) -> Bool {
+        guard let ranges = rule["hours"], hourMatches(ranges, hour: hour) == true else { return false }
+        return (0..<24).contains { hourMatches(ranges, hour: $0) == false }
     }
 
     /// The catalogue's notes for finding a catch and locating its exhibit. Descriptions and trivia stay out.
@@ -443,7 +712,13 @@ public enum CatchGuide {
         return (evidence, unmatched)
     }
 
-    /// Donated outranks discovered, and either outranks a mark that only says it is still missing. No mark is unknown.
+    /// A discovery can still need a gallery donation. Keep that need distinct from discovery status.
+    private static func needsCatch(_ marks: [Mark]) -> Bool {
+        let kinds = Set(marks.map(\.kind))
+        return !kinds.contains("donated") && (kinds.contains("wanted") || kinds.contains("not_donated"))
+    }
+
+    /// The ordinary list describes what the player has already seen.
     static func status(_ marks: [Mark]) -> Status {
         let kinds = Set(marks.map(\.kind))
         if kinds.contains("donated") { return .donated }

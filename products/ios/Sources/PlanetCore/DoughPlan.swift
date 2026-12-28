@@ -162,7 +162,8 @@ extension BagReview {
         lines += checks.prefix(3)
         if !question.labels.isEmpty { lines.append(question.labels.joined(separator: " · ")) }
         var unknown: [String] = []
-        if question.season == nil { unknown.append("season changes species and forage") }
+        if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
+        if question.season == nil && !question.wholeYear { unknown.append("season changes species and forage") }
         if question.hour == nil { unknown.append("game hour changes catch windows") }
         if question.weather == nil { unknown.append("weather changes appearances") }
         unknown.append("unlocked places limit where you can go")

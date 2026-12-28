@@ -106,6 +106,86 @@ class FixtureJournal(unittest.IsolatedAsyncioTestCase):
 
 
 class WhatCanICatch(FixtureJournal):
+    async def test_one_spot_counts_needed_kinds_across_the_table_before_paging(self):
+        self.catalogue.calendar["seasons"] = [
+            {"start": "2000-01-01T06:00:00", "end": "2100-01-01T05:59:59", "season": "winter"}]
+        night = {"biomes": biome("hexia", "tafa"), "seasons": ["winter"], "hours": [[18, 6]], "weather": ["rain"]}
+        late = {**night, "biomes": biome("tafa"), "hours": [[20, 3]], "weather": ["rain", "snow"]}
+        rows = [
+            creature(10, "Blue", "fish", "Sea", night, german="Blau"),
+            creature(11, "Gold", "fish", "Sea", late, german="Gold"),
+            creature(12, "Unmarked", "fish", "Sea", late),
+            creature(13, "River", "fish", "InlandRiver", night),
+            creature(14, "No sky", "fish", "Sea", {**late, "weather": ["fog"]}),
+            creature(15, "Boundary", "fish", "Sea", {**late, "hours": [[22, 6]]}),
+            creature(16, "Summer", "fish", "Sea", {**late, "seasons": ["summer"]}),
+            {**creature(17, "Split", "fish", "Sea"),
+             "spawn": [{**late, "hours": [[6, 18]]}, {**late, "seasons": ["summer"]}]},
+        ]
+        rows[0]["spawn"].append(night)
+        self.catalogue.tables["/critter"] = rows
+        for key in (10, 13, 14, 15, 17):
+            await self.call("record_collection_entry", {**PLANET, "entry_id": f"critter.{key}", "name": f"Private {key}",
+                                                       "state": "wanted", "category": "creatures"})
+        await self.call("record_collection_entry", {**PLANET, "entry_id": "critter.11", "name": "Gold",
+                                                   "state": "discovered", "category": "creatures"})
+        await self.call("record_museum_donations", {"entries": [{**PLANET, "creature_id": "critter.11", "name": "Gold",
+                                                                "mark": "not_donated", "source": "player_report"}]})
+        args = {"kind": "fish", "planet_hour": "tonight", "same_spot": True, "language": "de"}
+        answer = await self.call("find_what_to_catch", {**args, "planet": PLANET})
+        self.assertIn("assumed", answer["season_basis"])
+        self.assertEqual(answer["asked"]["season"], "winter")
+        best, *alternatives = answer["spots"]
+        self.assertEqual((best["habitat"], best["regions"], best["weather"]), ("Sea", ["Taffeh"], "rain"))
+        self.assertEqual((best["first_hour"], best["last_hour"]), (21, 2))
+        self.assertEqual((best["needed_count"], best["unknown_count"]), (2, 1))
+        self.assertEqual(best["needed"], ["Blau", "Gold"])
+        self.assertEqual(best["leaving_when_changed"]["Blau"], ["weather", "hours", "season"])
+        self.assertNotIn("weather", best["leaving_when_changed"]["Gold"])
+        self.assertTrue(alternatives)
+        self.assertEqual(answer["check_only"]["needed"], 2)
+        self.assertEqual(answer["check_only"]["names"], ["Boundary", "No sky"])
+        self.assertNotIn("Split", str(answer))
+        self.assertNotIn("Summer", str(answer))
+        self.assertNotIn("Private", self.public_requests())
+        self.assertEqual(self.catalogue.calls, [("/datasets/calendar", {}), ("/critter", {"langs": "deu,eng"})])
+        public = await self.call("find_what_to_catch", {**args, "season": "year", "limit": 1})
+        self.assertEqual(public["ranked_by"], "unknown")
+        self.assertEqual(public["spots"][0]["unknown_count"], 3)
+        self.assertEqual(public["spots"][0]["next_offset"], 1)
+        self.assertEqual(public["spots"][0]["needed_count"], 0)
+        self.assertEqual(self.catalogue.calls[-1], ("/critter", {"langs": "deu,eng"}))
+
+    async def test_a_condition_the_catalogue_does_not_list_is_no_limit(self):
+        self.catalogue.calendar["seasons"] = [
+            {"start": "2100-01-01T06:00:00", "end": "2100-02-01T05:59:59", "season": "winter"}]
+        every = {"biomes": biome("hexia", "tafa", "starsea")}
+        self.catalogue.tables["/critter"] = [
+            creature(20, "Always", "fish", "Sea", every),
+            creature(21, "Nights", "fish", "Sea", {**every, "hours": [[18, 6]]}),
+            creature(22, "Days", "fish", "Sea", {**every, "hours": [[6, 18]]}),
+            creature(23, "Drizzle", "fish", "Sea", {**every, "weather": ["rain"]}),
+            creature(24, "Lakeside", "fish", "Lowlake", {"biomes": biome("tafa")}),
+            creature(25, "Faraway", "fish", "Sea", {"biomes": biome("starsea")}),
+            creature(26, "Garbled", "fish", "Sea", {**every, "hours": "late"}),
+        ]
+        ask = {"same_spot": True, "kind": "fish"}
+        answer = await self.call("find_what_to_catch", {**ask, "planet_hour": "tonight"})
+        self.assertIn("unavailable", answer["season_basis"])
+        best, lake = answer["spots"]
+        self.assertEqual((best["habitat"], best["regions"], best["weather"]), ("Sea", ["Hexia", "Taffeh"], "any"))
+        self.assertEqual((best["first_hour"], best["last_hour"], best["unknown"]), (19, 5, ["Nights", "Always"]))
+        self.assertEqual(best["also_when"], {"rain": ["Drizzle"]})
+        self.assertEqual(lake["unknown"], ["Lakeside"])
+        self.assertEqual(answer["check_only"]["names"], ["Garbled"])
+        self.assertEqual(answer["only_on_starsea_islets"]["names"], ["Faraway"])
+
+        whole = (await self.call("find_what_to_catch", ask))["spots"]
+        self.assertEqual({name for spot in whole for name in spot["unknown"]}, {"Always", "Nights", "Days", "Lakeside"})
+        islets = await self.call("find_what_to_catch", {**ask, "region": "starsea"})
+        self.assertIn("Faraway", islets["spots"][0]["unknown"])
+        self.assertIn("own list", islets["islets"])
+
     async def test_winter_fish_show_where_and_what_only_comes_in_winter(self):
         answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter"})
         names = [row["name"] for row in answer["creatures"]]
@@ -115,7 +195,7 @@ class WhatCanICatch(FixtureJournal):
         self.assertEqual((eel["fit"], eel.get("only_in_asked_season")), ("listed", None))
         self.assertEqual(minnow["fit"], "open")
         self.assertEqual((odd["fit"], odd["unconfirmed_conditions"]), ("unconfirmed", ["season"]))
-        self.assertEqual(trout["windows"][0]["regions"], ["tafa"])
+        self.assertEqual(trout["windows"][0]["regions"], ["Taffeh"])
         self.assertEqual(trout["habitat"], "Inland river")
         self.assertEqual(trout["clues"]["islets"], "Fixture Islet")
         self.assertEqual((answer["matching"], answer["only_in_asked_season"]), (4, 1))
@@ -212,7 +292,7 @@ class WhatCanICatch(FixtureJournal):
                          {"Winter Eel": "discovered"})
         duplicate = [{**creature(9, "Twin", "fish", "Sea")}, {**creature(10, "Twin", "fish", "Sea")}]
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": duplicate}):
-            twins = await catching.catchable(None, None, None, None, None, None, "eng", collection=[
+            twins = await catching.catchable(None, None, None, "year", None, None, "eng", collection=[
                 {"entry_id": "local.t", "name": "Twin", "category": "creatures", "state": "discovered"}], donations=[])
         self.assertEqual(twins["unmatched_creature_notes"], 1)
         self.assertEqual({row["you"]["status"] for row in twins["creatures"]}, {"unknown"})
@@ -357,12 +437,14 @@ class FindingThemFromTheirWords(unittest.IsolatedAsyncioTestCase):
     async def test_both_questions_reach_their_tool_in_a_shortened_introduction(self):
         # A client was observed passing on only the first 4,000 characters.
         opening = server.instructions[:4000]
+        self.assertIn("find_what_to_catch", opening[:2000])
+        self.assertIn("same_spot", opening[:2000])
         tools = {tool.name: tool for tool in await server.mcp.list_tools()}
         for tool in ("find_what_to_catch", "find_who_likes_item", "narrow_creature_sighting"):
             with self.subTest(tool=tool):
                 self.assertIn(tool, opening)
                 self.assertIn(tool, tools)
-        for tool, cues in (("find_what_to_catch", ("fish in winter", "Fluss angeln")),
+        for tool, cues in (("find_what_to_catch", ("fish in winter", "Fluss angeln", "fehlenden Fische", "same_spot")),
                            ("find_who_likes_item", ("give my strawberries to", "Erdbeeren"))):
             for cue in cues:
                 self.assertIn(cue, tools[tool].description)

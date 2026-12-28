@@ -4,12 +4,12 @@ import PlanetCore
 
 enum BagReviewLookup {
     static let earnings = Tool(name: "plan_earn_dough", title: "How do I earn the most Dough tonight?",
-        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. Pass minutes, known game conditions, language and said_counts by name for this answer only. Use keep_in_bag for extra holds by ID, including gifts. Keep collection needs. Give dated prices per item, never a rate or evening total. Cooking replaces selling its ingredients.",
+        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. Pass minutes, known game conditions, language and said_counts by name for this answer only. Season defaults to the current calendar. Use year for all seasons. Use keep_in_bag for extra holds by ID, including gifts. Keep collection needs. Give dated prices per item, never a rate or evening total. Cooking replaces selling its ingredients.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
             "language": CatalogueLanguage.schema, "said_counts": PantryLookup.saidCountsSchema,
             "keep_in_bag": NeighborGiftRoundLookup.reserveSchema,
-            "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
+            "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
                                      ["type": "string", "description": "Tonight (22) or by day (12)"]]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],

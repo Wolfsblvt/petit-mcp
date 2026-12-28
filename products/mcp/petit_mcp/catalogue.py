@@ -194,8 +194,18 @@ async def game_calendar(starting: date, windows: int, language: str) -> dict:
 
 async def current_season(now: datetime | None = None) -> str | None:
     """Name the season the published calendar lists today, or nothing when it cannot be read."""
-    calendar = await game_calendar((now or datetime.now(UTC)).date(), 1, "eng")
-    return calendar["seasons"][0]["season"] if calendar["status"] == "ok" and calendar["seasons"] else None
+    # Calendar times are game wall times. Use UTC as the shared clock assumption on both hosts.
+    instant = (now or datetime.now(UTC)).replace(tzinfo=None)
+    calendar = await game_calendar(instant.date(), 8, "eng")
+    if calendar["status"] != "ok":
+        return None
+    for window in calendar["seasons"]:
+        start = datetime.fromisoformat(window["start"]).replace(tzinfo=None)
+        end = datetime.fromisoformat(window["end"]).replace(tzinfo=None)
+        if start <= instant <= end:
+            season = window["season"].casefold()
+            return "autumn" if season == "fall" else season
+    return None
 
 
 async def crop_seasons(language: str) -> dict:

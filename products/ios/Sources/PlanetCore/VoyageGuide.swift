@@ -63,19 +63,19 @@ extension VoyageGuide {
     /// Use the same access checks and departure budget as a named trip. Only this tool asks for a ranking.
     public func tonight(_ asked: Report, saved: PlayGoals?, reader: CatalogueReader,
                         language: String, at now: Date) async throws -> Tonight {
-        var report = asked
+        let question = await CatchGuide.Question(region: .starsea, season: asked.season, hour: asked.planetHour,
+                                                 weather: asked.weather).resolvingSeason(using: reader)
+        var report = asked.changing(season: question.season)
         var base = try plan(report, at: now)
         if base.destinations.isEmpty, let resource = report.destination {
             // A resource can come from a listed tree without appearing on the map itself.
-            report = report.wanting(resource)
+            report = report.changing(season: report.season, wanting: resource)
             base = try plan(report, at: now)
         }
-        var warnings: [String] = []
+        var warnings: [String] = question.seasonNotice.map { [$0] } ?? []
         let goals = saved?.goals.filter(\.isOpen) ?? []
         let wanted = saved?.wantedCreatures(matching: "") ?? []
         let donations = saved?.museumDonations.filter { $0.mark == .notDonated } ?? []
-        let question = CatchGuide.Question(region: .starsea, season: report.season,
-                                           hour: report.planetHour, weather: report.weather)
         var creatures: [CreatureGuide.Creature] = []
         var routes: CreatureGuide?
         if !wanted.isEmpty || !donations.isEmpty || report.want?.isEmpty == false || report.craft != nil
@@ -168,6 +168,7 @@ extension VoyageGuide {
             } else { warnings.append("Check the exact name or ID for \(name).") }
         }
         let directory = Dictionary(creatures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let targeted = !(report.want ?? []).isEmpty || report.craft != nil
         var outside = Set<String>()
         var options: [Choice] = []
         for destination in base.destinations {
@@ -194,7 +195,8 @@ extension VoyageGuide {
                 guard seen.insert(id).inserted else { continue }
                 var why = reasons[id] ?? []
                 let checkingWindow = directory[id] != nil && (report.planetHour != nil || report.weather != nil || report.season != nil)
-                if why.isEmpty && report.destination == nil && !checkingWindow { continue }
+                // Someone after wood or a dish does not need the rest of the catch list.
+                if why.isEmpty && report.destination == nil && (!checkingWindow || targeted) { continue }
                 if let creature = directory[id] {
                     let window = creature.voyageWindow(question)
                     guard let fit = window.fit else { outside.insert(name); continue }
@@ -296,11 +298,12 @@ public struct VoyageGuide: Sendable {
             case want, craft, season, weather, planetHour = "planet_hour"
         }
 
-        /// Look for the named resource among what each islet gives instead of on the map.
-        func wanting(_ resource: String) -> Self {
+        /// Set the season. A resource named as the destination becomes something to look for on each islet.
+        func changing(season: CreatureGuide.Season?, wanting resource: String? = nil) -> Self {
             .init(voyageUnlocked: voyageUnlocked, anchors: anchors, plannedLandings: plannedLandings, zone: zone,
-                  dockableIslets: dockableIslets, distinctLandings: distinctLandings, companions: companions, skill: skill,
-                  observedAt: observedAt, want: (want ?? []) + [resource], craft: craft, season: season, weather: weather,
+                  destination: resource == nil ? destination : nil, dockableIslets: dockableIslets,
+                  distinctLandings: distinctLandings, companions: companions, skill: skill, observedAt: observedAt,
+                  want: resource.map { (want ?? []) + [$0] } ?? want, craft: craft, season: season, weather: weather,
                   planetHour: planetHour)
         }
 

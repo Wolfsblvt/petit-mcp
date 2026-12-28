@@ -21,6 +21,8 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         fixtures = Path(__file__).resolve().parents[1] / "products/ios/Tests/PlanetCoreTests/Fixtures"
         def table(path, **params):
             name = path.removeprefix("/datasets/")
+            if name == "calendar":
+                return {"status": "ok", "data": {"seasons": [], "market": []}}
             filename = "sample-voyage-islets" if name == "islets" else "sample-voyage-companions"
             return {"status": "ok", "data": json.loads((fixtures / f"{filename}.json").read_text(encoding="utf-8"))}
 
@@ -42,8 +44,9 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             closed = await plan(Report(anchors=2, destination="Sample Lantern",
                 dockable_islets=["Encounter: Lantern Bay"]), at=END)
             self.assertEqual(closed["destinations"][0]["access"], "season_ended")
-            self.assertTrue(all(call.args in {("/datasets/islets",), ("/datasets/voyage-companions",)}
-                                and call.kwargs == {"langs": "eng"} for call in fetch.await_args_list))
+            self.assertEqual({call.args[0] for call in fetch.await_args_list},
+                             {"/datasets/islets", "/datasets/voyage-companions", "/datasets/calendar"})
+            self.assertTrue(all(call.kwargs in ({}, {"langs": "eng"}) for call in fetch.await_args_list))
 
     async def test_voyage_anchor_shortfall_respects_the_shop_and_bag_limits(self):
         from petit_mcp import server

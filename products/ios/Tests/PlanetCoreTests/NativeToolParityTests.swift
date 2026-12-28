@@ -167,7 +167,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             """#
         case "/v1/datasets/calendar?langs=eng":
             body = #"""
-            {"seasons":[],"market":[
+            {"seasons":[{"start":"2000-01-01T06:00:00","end":"2100-01-01T05:59:59","season":"winter"}],"market":[
               {"start":"2026-03-01T06:00:00","end":"2026-03-08T05:59:59","groups":[{"crops":[{"eng":"Tomato"}]}]},
               {"start":"2026-03-08T06:00:00","end":"2026-03-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},
               {"start":"2026-05-01T06:00:00","end":"2026-05-08T05:59:59","groups":[{"crops":[{"eng":"Tomato"}]}]}]}
@@ -299,6 +299,10 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(saved.ingredientBag.isEmpty)
         let next = try await tools.perform(name, argumentsJSON: #"{"language":"deu"}"#)
         XCTAssertTrue(next.contains("Tell me your counts"), next)
+        XCTAssertTrue(next.contains("Assumed winter"), next)
+        XCTAssertFalse(next.contains("Summer bug"), next)
+        let year = try await tools.perform(name, argumentsJSON: #"{"language":"deu","season":"year"}"#)
+        XCTAssertTrue(year.contains("Whole year") && year.contains("Summer bug"), year)
         XCTAssertTrue(next.contains("unlocked places"), next)
         XCTAssertFalse(next.contains("Sell 3 spare"), next)
         await session.close()

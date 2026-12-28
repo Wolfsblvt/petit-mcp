@@ -11,7 +11,8 @@ from .visits import GiftReports
 DESCRIPTION = (
     "How do I earn the most Dough tonight? What sells best right now? Compare the spare bag, catches, "
     "gathering and cooking. Pass minutes, known game conditions, language and said_counts by name for this "
-    "answer only. Use keep_in_bag for extra holds by ID, including gifts. Keep collection needs. "
+    "answer only. Season defaults to the current calendar. Use year for all seasons. Keep collection needs. "
+    "Use keep_in_bag for extra holds by ID, including gifts. "
     "Give dated prices per item, not an hourly rate or evening total. Cooking replaces selling its ingredients."
 )
 SHORTLIST = 3
@@ -146,11 +147,13 @@ async def plan(planet: PlanetRole | None, records: list, goals: list, states: di
     """Read only fixed public tables. Counts, reservations, marks and the comparison stay local."""
     now = datetime.now(UTC)
     records, uncertain, said = await spare.chat_counts(records, said_counts, language, now)
+    season, basis = await catching.resolve_season(season)
     asked = {"season": season, "planet_hour": planet_hour, "weather": weather, "region": region}
     checks = {"season": "Which catches and forage are in season?", "planet_hour": "Which windows are open now?",
               "weather": "Rain, snow or dry can change what appears.", "region": "Unlocked regions and islets limit where you can go."}
     answer = {"source": "Miracle Parade", "currency": "Dough", "minutes": minutes, "conditions": asked,
-              "check": [hint for key, hint in checks.items() if asked[key] is None],
+              "season_basis": basis,
+              "check": [hint for key, hint in checks.items() if asked[key] is None and (key != "season" or basis != "whole year")],
               "coverage": "Prices per item. No catch or gathering rates or session total. Confirm unlocked places, grades and bids. "
                           "Keep the first needed catch and check unmarked ones. Each dish replaces selling its ingredients.",
               "sell": [], "cook_instead": []}

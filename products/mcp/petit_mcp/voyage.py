@@ -313,7 +313,7 @@ def _creature_lead(row: dict, report: Report) -> dict:
         rules = []
     fit = catching.creature_fit(rules, "starsea", report.season, report.planet_hour, report.weather)
     windows = [window for window in catching.listed_windows(rules)
-               if not window["regions"] or "starsea" in window["regions"]]
+               if not window["regions"] or "Starsea" in window["regions"]]
     checks = [label for label, value, field in (
         ("in-game hour", report.planet_hour, "hours"), ("season", report.season, "seasons"),
         ("weather", report.weather, "weather")) if value is None and any(w[field] for w in windows)]
@@ -412,7 +412,8 @@ def _rank(targets: list[dict], report: Report, journal: Journal, needs: dict, cr
             gaps = needs.get(key, [])
             if gaps:
                 reasons.append("check_bag" if all(gap.get("check_bag") for gap in gaps) else "needed")
-            if not reasons and not report.destination and not (conditions and key in by_id):
+            # Someone after wood or a dish does not need the rest of the catch list.
+            if not reasons and not report.destination and (wanted or report.craft or not (conditions and key in by_id)):
                 continue
             lead = {"name": item.get("name") or key, "id": key, "reasons": reasons}
             if item.get("from"):
@@ -475,6 +476,8 @@ async def plan(report: Report, *, at: datetime | None = None, language: str = "e
     if report.observed_at and report.observed_at > now:
         raise ValueError("Use a past voyage observation time with a UTC offset or leave it unknown.")
     reported = report.model_dump(mode="json", exclude_none=True)
+    season, season_basis = await catching.resolve_season(report.season)
+    report = report.model_copy(update={"season": season})
     journal = journal or Journal([], [], [], [])
     warnings = []
     islets, companions, needs = await asyncio.gather(
@@ -516,7 +519,7 @@ async def plan(report: Report, *, at: datetime | None = None, language: str = "e
     anchors = report.anchors
     valid_count = anchors is not None and anchors <= ANCHOR_CAPACITY
     shortfall = max(0, report.planned_landings - anchors) if valid_count else None
-    return {"status": "ok", "player_report": reported,
+    return {"status": "ok", "player_report": reported, "season": season, "season_basis": season_basis,
             "planet": planet.model_dump() if planet else None, "planet_choice": choice,
             "recommendation": recommendation, "warnings": warnings,
             "anchor_budget": {"needed": report.planned_landings, "reported": anchors, "shortfall": shortfall,

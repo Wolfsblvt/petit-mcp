@@ -34,7 +34,7 @@ from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, wo
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import DayGift, GiftReports, Visit
 from test_before_reset import public_reference as reset_reference
-from test_catch_and_give import Catalogue as CatchCatalogue
+from test_catch_and_give import Catalogue as CatchCatalogue, biome, creature
 from test_decorating import Catalogue as FurnitureCatalogue
 from test_shopping import FOOTPRINT, PLANET, public_tables as shop_tables
 from test_outfits import public_tables as outfit_tables
@@ -323,6 +323,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     return result["structuredContent"]
 
                 catch = {"kind": "fish", "season": "winter", "planet": planet}
+                night = {"biomes": biome("hexia"), "seasons": ["winter"], "hours": [[18, 6]], "weather": ["snow"]}
+                catalogue.tables["/critter"] = [creature(1, "Frost Trout", "fish", "Sea", night),
+                                                creature(2, "Eel", "fish", "Sea", night)]
+                query = {**catch, "same_spot": True, "planet_hour": "tonight"}
+                owned = await answer("player-one", "find_what_to_catch", query)
+                other = await answer("player-two", "find_what_to_catch", query)
+                self.assertEqual(owned["spots"][0]["unknown"], ["Eel"])
+                self.assertEqual(other["spots"][0]["unknown"], ["Eel", "Frost Trout"])
+                del catalogue.tables["/critter"]
                 mine = await answer("player-one", "find_what_to_catch", catch)
                 self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["Frost Trout"], "discovered")
                 self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["River Minnow"], "donated")
@@ -822,7 +831,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["structuredContent"]["recommendation"]["first"]["islet"], "Pebble Pond Islet")
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
-        routes = {"list_planets", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+        routes = {"list_planets", "find_what_to_catch", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit",

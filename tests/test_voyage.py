@@ -18,6 +18,8 @@ CHART = {"voyage_unlocked": True, "anchors": 1, "dockable_islets": ["Moon Ore Is
 
 
 def tables(path, **params):
+    if path == "/datasets/calendar":
+        return {"status": "ok", "data": {"seasons": [], "market": []}}
     assert set(params) == {"langs"} and params["langs"] in {"eng", "deu,eng"}, params
     if path == "/recipe":
         return {"status": "ok", "data": [
@@ -50,6 +52,24 @@ class VoyageChoice(unittest.IsolatedAsyncioTestCase):
     async def ask(self, **report):
         _, answer = await server.mcp.call_tool("plan_starsea_voyage", {"report": report})
         return answer
+
+    async def test_the_published_season_is_assumed_and_said(self):
+        def winter(path, **params):
+            if path == "/datasets/calendar":
+                return {"status": "ok", "data": {"market": [], "seasons": [
+                    {"season": "winter", "start": "2000-01-01T06:00:00", "end": "2100-01-01T05:59:59"}]}}
+            return tables(path, **params)
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=winter):
+            assumed = await self.ask(**CHART, want=["Blue fin"])
+            told = await self.ask(**CHART, want=["Blue fin"], season="summer")
+        self.assertEqual(assumed["season"], "winter")
+        self.assertIn("assumed", assumed["season_basis"])
+        self.assertNotIn("season", assumed["player_report"])
+        self.assertIn("Blue fin", " ".join(assumed["warnings"]))
+        self.assertNotIn("first", assumed["recommendation"])
+        self.assertEqual(told["season_basis"], "requested")
+        self.assertEqual([lead["name"] for lead in told["recommendation"]["first"]["leads"]], ["Blue fin"])
 
     async def test_first_choice_uses_this_planets_marks_and_dated_material_gap(self):
         book = server.journal()
