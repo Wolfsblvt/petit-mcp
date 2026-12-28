@@ -84,3 +84,53 @@ Summary("Save \(\.$note) in my journal")
         source = "What ${kind} can I catch in ${applicationName}"
         self.assertIsNone(localizations.compatible(source, "In ${applicationName}: Welche ${kind}?"))
         self.assertIn("keep all named parameters", localizations.compatible(source, "Was kann ich fangen?"))
+
+    def test_game_terms_check_each_plural_and_allow_a_scoped_exception(self):
+        relative = "App/Localizable.xcstrings"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            table = root / relative
+            table.parent.mkdir()
+            glossary = root / "game-terms.json"
+            glossary.write_text(json.dumps({
+                "terms": {
+                    "Bag": {
+                        "english": r"\bbags?\b",
+                        "translations": {
+                            "de": {"word": "Rucksack", "match": r"\bRucks(?:ack|äck)\w*\b"},
+                            "fr": {"word": "sac"},
+                        },
+                    },
+                },
+                "exceptions": [{
+                    "language": "de", "file": relative, "key": "Accessory label", "term": "Bag",
+                    "reason": "A wearable fashion accessory, separate from the inventory.",
+                }],
+            }))
+            one = {"stringUnit": {"state": "translated", "value": "In %lld Rucksackfach"}}
+            other = {"stringUnit": {"state": "translated", "value": "In %lld Beuteln"}}
+            table.write_text(json.dumps({
+                "sourceLanguage": "en",
+                "strings": {
+                    "Count label": {"localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "In %lld bags"}},
+                        "de": {"variations": {"plural": {"one": one, "other": other}}},
+                    }},
+                    "Accessory label": {"localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "Bag"}},
+                        "de": {"stringUnit": {"state": "translated", "value": "Umhängetasche"}},
+                    }},
+                },
+            }))
+            with patch.object(localizations, "IOS", root):
+                german = localizations.GameTerms(glossary, "de")
+                _, errors = localizations.check_catalogue(table, "de", german)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("'Count label': use 'Rucksack'", errors[0])
+                self.assertIn("(other)", errors[0])
+                self.assertEqual(german.check(table, "Other label", "bags", "In den Rucksäcken"), [])
+                self.assertTrue(german.check(root / "Widget/Localizable.xcstrings", "Accessory label", "Bag", "Tasche"))
+                self.assertEqual(german.check(table, "Badge", "Badge", "Abzeichen"), [])
+                french = localizations.GameTerms(glossary, "fr")
+                self.assertEqual(french.check(table, "Other label", "Bag", "Dans le sac"), [])
+                self.assertTrue(french.check(table, "Accessory label", "Bag", "Pochette"))

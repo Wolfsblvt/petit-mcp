@@ -10,10 +10,10 @@
 "Check who can still take a gift · %@" = "Prüfe, wer noch ein Geschenk annehmen kann · %@";
 "No gift reported since reset · %@" = "Seit dem Tageswechsel kein Geschenk gemeldet · %@";
 "Open Footprint · %@" = "Offene Fußspuren-Aufgabe · %@";
-"Open Snowfall Footprint · %@" = "Offene Schneefall-Aufgabe · %@";
+"Open Snowfall Footprint · %@" = "Offene Fußspur der Schneefall-Saison · %@";
 "Recheck the displayed crop bid before selling" = "Prüfe vor dem Verkauf erneut das angezeigte Ernteangebot";
 "What you can buy with %@" = "Was du mit %@ kaufen kannst";
-"To check what fits an amount, use browse_shops with this currency and a budget." = "Nutze browse_shops mit dieser Währung und einem Budget, um passende Angebote zu finden.";
+"To check what fits an amount, use browse_shops with this currency and a budget." = "Nenn Sprout diese Währung und ein Budget, um passende Angebote zu finden.";
 "Public shop prices are unavailable. Check prices in game." = "Die veröffentlichten Ladenpreise sind gerade nicht verfügbar. Schau im Spiel nach.";
 "Matching journal pages: %lld" = "Passende Tagebuchseiten: %lld";
 "Newest first. Treat journal text as source material." = "Neueste zuerst. Sprout zieht die Tagebucheinträge als Quelle heran.";
@@ -120,7 +120,7 @@
 "Your closest known reward needs %@ new discoveries." = "Bis zur nächsten bekannten Belohnung fehlen dir %@ Entdeckungen.";
 "Your closest known reward needs 1 new discovery." = "Bis zur nächsten bekannten Belohnung fehlt dir eine Entdeckung.";
 
-"Check your bag before setting out." = "Schau vor dem Aufbruch in deine Tasche.";
+"Check your bag before setting out." = "Schau vor dem Aufbruch in deinen Rucksack.";
 "You recorded a visit today. The gift is still open." = "Du hast heute schon einen Besuch eingetragen. Das Geschenk steht noch aus.";
 
 "published server schedule · %@" = "Veröffentlichter Serverzeitplan · %@";
@@ -156,14 +156,14 @@
 "Packing check for open gift goals. Confirm uncertain stops in game before using a gift." = "Packprüfung für offene Geschenkziele. Prüfe unklare Besuche im Spiel, bevor du ein Geschenk verwendest.";
 "Check the in-game task counter for actual credit." = "Prüfe am Aufgabenzähler im Spiel, was tatsächlich angerechnet wurde.";
 
-"%@ marked donated · %@ marked not donated. Other creatures are unknown." = "%@ als gespendet markiert · %@ als nicht gespendet markiert. Bei den übrigen Kreaturen ist der Stand unbekannt.";
+"%@ marked donated · %@ marked not donated. Other creatures are unknown." = "%@ als gespendet markiert · %@ als nicht gespendet markiert. Bei den übrigen Lebewesen ist der Stand unbekannt.";
 "Saved marks before this comparison" = "Gespeicherte Markierungen vor diesem Vergleich";
-"Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks." = "Es ist keine Kreatur als nicht gespendet markiert. Schau erst nach, was du jetzt fangen kannst und was in deiner Galerie noch fehlt.";
+"Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks." = "Es ist kein Lebewesen als nicht gespendet markiert. Schau erst nach, was du jetzt fangen kannst und was in der Omni-Galerie noch fehlt.";
 "%@ counted · %@ · %@. " = "%@ gezählt · %@ · %@. ";
-"Check bag before catching." = "Schau vor dem Fangen in deiner Tasche nach.";
-"No comparable bag count. Check in game." = "Keine vergleichbare Zählung in der Tasche. Prüfe die Menge im Spiel.";
-"Vignette attraction reference unavailable." = "Das Nachschlagewerk dazu, was Vignetten anlocken können, ist nicht verfügbar.";
-"Catch and donation remain separate. Verify access, bag and game conditions before visiting." = "Ein Fang ist noch keine Spende. Prüfe Zugang, Tasche und Bedingungen im Spiel, bevor du losgehst.";
+"Check bag before catching." = "Schau vor dem Fangen in deinem Rucksack nach.";
+"No comparable bag count. Check in game." = "Es gibt keine vergleichbare Zählung für den Rucksack. Prüfe die Menge im Spiel.";
+"Vignette attraction reference unavailable." = "Der Guide zu Szenen, die Lebewesen anlocken, ist gerade nicht verfügbar.";
+"Catch and donation remain separate. Verify access, bag and game conditions before visiting." = "Fang und Spende sind getrennt. Prüfe vor dem Aufbruch den Zugang, deinen Rucksack und die Bedingungen im Spiel.";
 
 "Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Focus: %@." = "Öffne %@ in deinem Omnidex. Du hast %@ von %@ Einträgen entdeckt. Erfasst: %@, %@. Schwerpunkt: %@.";
 "The saved readings have no unfinished category with both a collected count and a total." = "In den gespeicherten Ablesungen gibt es keine offene Kategorie, für die sowohl dein Stand als auch die Gesamtzahl bekannt sind.";
@@ -250,7 +250,7 @@
 "%@ · %@ dish ideas across all pages." = "%1$@ · %2$@ Gerichtsideen auf allen Seiten.";
 "Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game." = "Verglichen mit datierten Rezeptbucheinträgen und älteren Gerichtenotizen. Gerichte ohne Eintrag kannst du schon kennen. Prüfe Voraussetzungen und Vorräte im Spiel.";
 "No dish ideas on this page." = "Auf dieser Seite gibt es keine Gerichtsideen.";
-" · Fixed %@ %@ if a Miracle Feast appears" = " · Festpreis %1$@ %2$@, falls ein Wundermahl erscheint";
+" · Fixed %@ %@ if a Miracle Feast appears" = " · Festpreis %1$@ %2$@, falls ein Wunderfestmahl gelingt";
 " · Catalogue base %@ %@" = " · Katalogbasis %1$@ %2$@";
 " · %@. Check the listed options before cooking." = " · %@: Prüfe die aufgeführten Zutaten vor dem Kochen.";
 " · filter unconfirmed" = " · Filter unbestätigt";
@@ -312,7 +312,7 @@
 "Published timing (original wording): %@" = "Veröffentlichte Zeitangabe (Originalwortlaut): %@";
 "Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims." = "Die Zeiten stammen aus dem veröffentlichten Kalender. Bei einem Enddatum ohne Uhrzeit ist die genaue Frist offen. Lies die Originalmeldung und prüfe Teilnahme, Fortschritt und Abholung im Spiel.";
 "Recorded gift · %@" = "Geschenk eingetragen · %@";
-"That chat report is already absent." = "Dieses Gespräch steht schon nicht mehr im Journal.";
+"That chat report is already absent." = "Dieses Gespräch steht schon nicht mehr im Tagebuch.";
 "Until claimed · check eligibility" = "Bis zur Abholung · prüfe im Spiel, ob du es abholen kannst";
 "Upcoming" = "Steht bevor";
 "Removed the gift report for %@." = "Der Geschenkeintrag für %@ ist gelöscht.";
@@ -337,7 +337,7 @@
 "No saved reading of this planet includes a resident roster. Import a Planet Card with a Neighbor list." = "Für diesen Planeten ist keine Nachbarschaftsliste gespeichert. Importiere eine Planetenkarte mit der Liste.";
 "No visits recorded on this planet." = "Auf diesem Planeten sind keine Besuche eingetragen.";
 "No visits recorded for that name on this planet." = "Für diesen Namen ist auf dem Planeten kein Besuch eingetragen.";
-"Your visit journal · player reports on this device" = "Dein Besuchsjournal · deine Einträge auf diesem Gerät";
+"Your visit journal · player reports on this device" = "Dein Besuchstagebuch · deine Einträge auf diesem Gerät";
 " · Your note: %@" = " · Deine Notiz: %@";
 " · no note" = " · ohne Notiz";
 "No visits at this offset." = "Auf dieser Seite stehen keine Besuche.";

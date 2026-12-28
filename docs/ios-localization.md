@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources cover the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts, along with player-facing advice and receipts in the Swift packages. An Apple build, localization export and device check establish coverage in use.
+This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources cover the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts, along with player-facing advice and receipts in the Swift packages. A shared glossary keeps authored game terms consistent across those resources. An Apple build, localization export and device check establish coverage in use.
 
 ## Language on the phone
 
@@ -17,6 +17,16 @@ The app and its extensions declare their languages in their bundles. iOS chooses
 3. Keep a plain SwiftUI literal in a localizable initializer where it fits. Use `String(localized:)` when UIKit, a notification, a dynamic SwiftUI title or other code needs a `String`. Move constructions such as `prefix + name + suffix` to a whole sentence with a name argument. An argument can move using a positional placeholder such as `%2$@`. Keep its type. Put singular and plural variants in the same entry. Keep words that serve as identifiers and enum raw values stable, with presentation at their call site.
 4. Put App Shortcut trigger phrases in the app target’s localized `AppShortcuts.strings` so they work on iOS 16. Keep parameter summaries in the app’s ordinary catalog. Both use named tokens such as `${applicationName}` and `${crop}`. Preserve the token when translating the surrounding phrase. Keep existing Shortcut return values stable and use the Siri dialog and snippet for presentation.
 5. Run `python3 products/ios/check-localizations.py` from the repository root. It checks resource translations, typed placeholders, named parameters, and German plural variants. It also reports plain literals at known screen boundaries, including multiline calls to `searchable`, `LabeledContent` values and app helpers that take a `String`. Use a localized `Text` for a search prompt and `String(localized:)` for a value that takes a string. A catalogue entry alone cannot make a plain `String` use the translation. For an intentionally verbatim literal, add `// localization-verbatim: reason` on its line. Name the reason, such as a package name shown with its license. Run with `--language <tag>` for another language. Inventory the text supplied by variables and shared Swift packages when changing a screen. The source check does not trace values through variables, infer Swift overloads, or prove what an iPhone renders or speaks.
+
+## Use the glossary for game terms
+
+[The game glossary](../products/ios/game-terms.json) records the English terms, their public sources and the preferred wording by language. The offline checker reviews the checked-in catalogues, including plural forms, both Swift packages, and the App Shortcut phrases. The app does not load the glossary. Keep **Omnidex** for the collection book and **Omni-Galerie** for the museum. **Rucksack** is the companion’s editorial choice for the bag.
+
+- Use the table or an exact bilingual public entry to verify a new term. Record the source beside it. Leave the existing unconfirmed-name fallback available for catalogue entries without verified wording.
+- Add the new language tag to a term’s `translations` with its `word`. The checker looks for that word or phrase, ignoring case. Use the optional `match` regular expression to recognize inflection and compounds, such as **Rucksacks**, **Rucksäcken** and **Rucksackbestand**. The `english` regular expression applies to the actual English value when the resource supplies one.
+- Use natural sentences and address a German player as **du**. If the English happens to use a term in its ordinary sense, record an exception in the glossary with the `language`, resource `file` relative to `products/ios`, exact English resource `key`, glossary `term`, and a specific `reason`. The exception suppresses that one term for that resource entry. Run the checker with `--language <tag>` for the translation you edited.
+
+## Export from Xcode
 
 For source discovery on a Mac, run from a disposable checkout of the candidate. Keep the export outside the translated source directories.
 

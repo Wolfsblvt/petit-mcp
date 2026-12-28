@@ -821,7 +821,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ × %2$lld · Automatisch zum Beutel hinzugefügt"
+            "value": "%1$@ × %2$lld · Automatisch in den Rucksack gelegt"
           }
         }
       }
@@ -927,13 +927,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Beete mit Kronenqualität: %lld"
+                  "value": "Beete für Königsfrüchte: %lld"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Beete mit Kronenqualität: %lld"
+                  "value": "Beete für Königsfrüchte: %lld"
                 }
               }
             }
@@ -1053,13 +1053,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Schneefall-Berichte: %lld"
+                  "value": "Berichte zur Schneefall-Saison: %lld"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Schneefall-Berichte: %lld"
+                  "value": "Berichte zur Schneefall-Saison: %lld"
                 }
               }
             }
@@ -1240,7 +1240,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tiernotizen mit einem Namen, den der Katalog nicht zuordnen kann: %lld."
+            "value": "Notizen zu Lebewesen mit einem Namen, den der Katalog nicht zuordnen kann: %lld."
           }
         }
       }
@@ -1272,13 +1272,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld passendes Tier"
+                  "value": "%lld passendes Lebewesen"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld passende Tiere"
+                  "value": "%lld passende Lebewesen"
                 }
               }
             }
@@ -2050,13 +2050,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Ufertier"
+                  "value": "%lld Strandlebewesen"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Ufertiere"
+                  "value": "%lld Strandlebewesen"
                 }
               }
             }
@@ -2284,7 +2284,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Änderung könnte begonnen haben. Schau im Journal nach, bevor du erneut fragst."
+            "value": "Eine Änderung könnte begonnen haben. Schau im Tagebuch nach, bevor du erneut fragst."
           }
         }
       }
@@ -2339,7 +2339,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine aufgeführte Einrichtung kann diese Tiere anlocken. Prüfe den Aufbau und die Fangbedingungen im Spiel."
+            "value": "Eine aufgeführte Einrichtung kann diese Lebewesen anlocken. Prüfe den Aufbau und die Fangbedingungen im Spiel."
           }
         }
       }
@@ -2691,7 +2691,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Setze ein Tier auf die Suchliste dieses Planeten. Suche und Abgleich laufen auf diesem Gerät."
+            "value": "Setze ein Lebewesen auf die Suchliste dieses Planeten. Suche und Abgleich laufen auf diesem Gerät."
           }
         }
       }
@@ -3488,7 +3488,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rechne mit einem Sternanker pro Anlegen, auch bei einer Rückkehr zur selben Insel. Veröffentlichte Stufen stehen für Varianten der Inseln."
+            "value": "Rechne mit einem Sternanker pro Anlegen, auch bei einer Rückkehr zur selben Sterneninsel. Veröffentlichte Stufen stehen für Varianten der Sterneninseln."
           }
         }
       }
@@ -3697,7 +3697,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bei einem nicht aufgeführten Geschenk ist die Reaktion unbekannt. Prüfe deinen Beutel und was du heute verschenken kannst."
+            "value": "Bei einem nicht aufgeführten Geschenk ist die Reaktion unbekannt. Prüfe deinen Rucksack und was du heute verschenken kannst."
           }
         }
       }
@@ -4346,7 +4346,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beutelmenge unbekannt"
+            "value": "Bestand im Rucksack unbekannt"
           }
         }
       }
@@ -4357,7 +4357,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Taschen-Screenshot"
+            "value": "Screenshot vom Rucksack"
           }
         }
       }
@@ -4368,7 +4368,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beutelplatz %lld"
+            "value": "Rucksackfach %lld"
           }
         }
       }
@@ -4379,7 +4379,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überschuss im Beutel"
+            "value": "Überschuss im Rucksack"
           }
         }
       }
@@ -4706,7 +4706,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bindungsstufe in Starcove"
+            "value": "Vertrautheitsstufe in der Sternenbucht"
           }
         }
       }
@@ -4717,7 +4717,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bindungsstufe · %@"
+            "value": "Vertrautheitsstufe · %@"
           }
         }
       }
@@ -4882,7 +4882,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nimm einen Sternanker und %@ mit. Lass etwas Platz im Beutel."
+            "value": "Nimm einen Sternanker und %@ mit. Lass im Rucksack etwas Platz."
           }
         }
       }
@@ -5715,7 +5715,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bindungsstufen oder einen Nachbarn prüfen"
+            "value": "Vertrautheitsstufen oder einen Nachbarn prüfen"
           }
         }
       }
@@ -5737,7 +5737,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Szenen für diese Tiere suchen"
+            "value": "Szenen für diese Lebewesen suchen"
           }
         }
       }
@@ -5825,7 +5825,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geburtstagsgeschenke im Beutel prüfen"
+            "value": "Geburtstagsgeschenke im Rucksack prüfen"
           }
         }
       }
@@ -5946,7 +5946,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe Beutel, Zugang und Fangbedingungen im Spiel. Eine Spende muss separat bestätigt werden."
+            "value": "Prüfe den Rucksack, den Zugang und die Fangbedingungen im Spiel. Eine Spende muss separat bestätigt werden."
           }
         }
       }
@@ -6078,7 +6078,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zutaten in der Tasche prüfen"
+            "value": "Zutaten im Rucksack prüfen"
           }
         }
       }
@@ -6100,7 +6100,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meinen Beutel prüfen"
+            "value": "Meinen Rucksack prüfen"
           }
         }
       }
@@ -6276,7 +6276,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe den Beutel und versuch es noch einmal. Diese Schätzung verwendet weiterhin die vorige Menge."
+            "value": "Schau im Rucksack nach und versuch es noch einmal. Die Schätzung beruht noch auf der vorherigen Menge."
           }
         }
       }
@@ -6287,7 +6287,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe die Tasche. Eine spätere Änderung könnte diese Mengen verändert haben."
+            "value": "Prüfe den Rucksack. Eine spätere Änderung könnte diese Mengen verändert haben."
           }
         }
       }
@@ -6375,7 +6375,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe Datum und Anzahl. Für die Tasche gibt es vielleicht schon eine neuere Ablesung."
+            "value": "Prüfe Datum und Menge. Vielleicht gibt es schon einen neueren Stand für den Rucksack."
           }
         }
       }
@@ -6408,7 +6408,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sieh im Journal und in den Ergebnissen unten nach, bevor du um eine weitere Änderung bittest."
+            "value": "Sieh im Tagebuch und in den Ergebnissen unten nach, bevor du um eine weitere Änderung bittest."
           }
         }
       }
@@ -6441,7 +6441,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleiche die aufgeführten Inselnamen mit deiner Karte und Zone."
+            "value": "Vergleiche die Namen der Sterneninseln mit deiner Karte und Zone."
           }
         }
       }
@@ -6496,7 +6496,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe den Namen in Starcove (Spielname unbestätigt). Für diese Auswahl ist die Einzugsliste nicht verfügbar."
+            "value": "Prüfe den Namen in der Sternenbucht. Für diese Auswahl ist die Einzugsliste nicht verfügbar."
           }
         }
       }
@@ -6595,7 +6595,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schau im gespeicherten Fangführer für diese Stunde nach. Du kannst nach Fischen, Insekten oder Küstentieren fragen."
+            "value": "Schau im gespeicherten Fangführer für diese Stunde nach. Du kannst nach Fischen, Insekten oder Strandlebewesen fragen."
           }
         }
       }
@@ -6683,7 +6683,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diesen Beutel prüfen"
+            "value": "Diesen Rucksack prüfen"
           }
         }
       }
@@ -6705,7 +6705,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geschenk in der Tasche prüfen"
+            "value": "Dieses Geschenk im Rucksack suchen"
           }
         }
       }
@@ -6727,7 +6727,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vorräte für dieses Rezept prüfen"
+            "value": "Zutaten für dieses Rezept im Rucksack prüfen"
           }
         }
       }
@@ -6980,7 +6980,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beutelmengen werden geprüft …"
+            "value": "Bestand im Rucksack wird geprüft …"
           }
         }
       }
@@ -7002,7 +7002,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tiere und Inseln werden geprüft …"
+            "value": "Lebewesen und Sterneninseln werden geprüft …"
           }
         }
       }
@@ -7134,7 +7134,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speisekarte wird mit deinem Beutel verglichen …"
+            "value": "Speisekarte wird mit deinem Rucksack verglichen …"
           }
         }
       }
@@ -7167,7 +7167,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rezeptführer und Beutel werden geprüft …"
+            "value": "Rezeptführer und Rucksack werden geprüft …"
           }
         }
       }
@@ -7178,7 +7178,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erfasster Beutel wird geprüft …"
+            "value": "Erfasster Bestand im Rucksack wird geprüft …"
           }
         }
       }
@@ -7200,7 +7200,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Beutel wird geprüft …"
+            "value": "Dein Rucksack wird geprüft …"
           }
         }
       }
@@ -7398,7 +7398,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screenshot der Tasche wählen"
+            "value": "Screenshot vom Rucksack wählen"
           }
         }
       }
@@ -7915,7 +7915,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus deinem Beutel wählen"
+            "value": "Aus deinem Rucksack wählen"
           }
         }
       }
@@ -8091,7 +8091,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle, wohin die Bilder sollen. Beim gemeinsamen Schreiben kannst du Szenen aufbewahren. Gut lesbare Mengen kannst du in den Beutel eines Planeten übernehmen. Wenn du fertig bist, wisch die geteilten Kopien weg."
+            "value": "Wähle, wohin die Bilder sollen. Beim gemeinsamen Schreiben kannst du Szenen aufbewahren. Gut lesbare Mengen kannst du in den Rucksack eines Planeten übernehmen. Wenn du fertig bist, wisch die geteilten Kopien weg."
           }
         }
       }
@@ -8223,7 +8223,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eindeutige Mengen mit Aufnahmezeit werden automatisch in die Tasche übernommen. Hier kannst du sie rückgängig machen."
+            "value": "Eindeutige Mengen mit Aufnahmezeit werden automatisch in den Rucksack übernommen. Hier kannst du die Änderungen rückgängig machen."
           }
         }
       }
@@ -8641,7 +8641,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erinnerungsstücke der Schneefall-Saison vergleichen"
+            "value": "Andenken der Schneefall-Saison vergleichen"
           }
         }
       }
@@ -8674,7 +8674,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beutel mit Preisen zu Hause vergleichen"
+            "value": "Rucksackbestand mit den Preisen zu Hause vergleichen"
           }
         }
       }
@@ -8861,7 +8861,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit meinem Beutel vergleichen"
+            "value": "Mit meinem Rucksack vergleichen"
           }
         }
       }
@@ -8927,7 +8927,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleicht die ganze öffentliche Speisekarte mit deinem gespeicherten Beutel. "
+            "value": "Vergleicht die ganze öffentliche Speisekarte mit dem erfassten Bestand in deinem Rucksack. "
           }
         }
       }
@@ -8938,7 +8938,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleicht die ganze öffentliche Speisekarte mit deiner gespeicherten Tasche. %@"
+            "value": "Vergleicht die ganze öffentliche Speisekarte mit dem erfassten Bestand in deinem Rucksack. %@"
           }
         }
       }
@@ -9804,7 +9804,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Screenshot ließ sich nicht vollständig lesen. Prüfe die Tasche oder speichere eine Notiz mit dem Bild."
+            "value": "Der Screenshot ließ sich nicht vollständig lesen. Prüfe den Rucksack oder speichere eine Notiz mit dem Bild."
           }
         }
       }
@@ -10013,7 +10013,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Tasche dieses Planeten ließ sich nicht öffnen."
+            "value": "Der Rucksack dieses Planeten ließ sich nicht öffnen."
           }
         }
       }
@@ -10024,7 +10024,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Lebensraumführer ließ sich nicht öffnen."
+            "value": "Der Guide zu Lebensräumen für Lebewesen ließ sich nicht öffnen."
           }
         }
       }
@@ -10563,7 +10563,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Beutel dieses Planeten ließ sich nicht öffnen. Geh zum Rezeptführer zurück und versuch es noch einmal."
+            "value": "Der Rucksack dieses Planeten ließ sich nicht öffnen. Geh zum Rezeptführer zurück und versuch es noch einmal."
           }
         }
       }
@@ -10574,7 +10574,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Tasche dieses Planeten ließ sich nicht öffnen. Du kannst weiter nach Namen suchen."
+            "value": "Der Rucksack dieses Planeten ließ sich nicht öffnen. Du kannst weiter nach Namen suchen."
           }
         }
       }
@@ -10937,7 +10937,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Beutel dieses Planeten ließ sich nicht lesen. Prüfe die Mengen im Spiel."
+            "value": "Der Rucksack dieses Planeten ließ sich nicht lesen. Prüfe die Mengen im Spiel."
           }
         }
       }
@@ -10948,7 +10948,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Beutel dieses Planeten ließ sich nicht lesen. Geh zurück und öffne die Vorschau erneut."
+            "value": "Der Rucksack dieses Planeten ließ sich nicht lesen. Geh zurück und öffne die Vorschau erneut."
           }
         }
       }
@@ -11058,7 +11058,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Tasche ließ sich nicht neu laden."
+            "value": "Der Rucksack ließ sich nicht neu laden."
           }
         }
       }
@@ -11091,7 +11091,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Symbolzuordnung ließ sich nicht entfernen. Öffne die Tasche erneut und prüfe den neuesten Bestand."
+            "value": "Die Symbolzuordnung ließ sich nicht entfernen. Öffne den Rucksack erneut und prüfe den neuesten Bestand."
           }
         }
       }
@@ -11135,7 +11135,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Ablesung ließ sich nicht löschen. Öffne die Tasche erneut und prüfe sie."
+            "value": "Diese Ablesung ließ sich nicht löschen. Öffne den Rucksack erneut und prüfe sie."
           }
         }
       }
@@ -11157,7 +11157,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Bild oder die Tasche ließ sich nicht erneut öffnen. Prüfe das Original und versuch es noch einmal."
+            "value": "Das Bild oder der Rucksack ließ sich nicht erneut öffnen. Prüfe das Original und versuch es noch einmal."
           }
         }
       }
@@ -11696,7 +11696,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Taschenbestand ließ sich mit diesem Bild nicht aktualisieren. Prüfe die Mengen von Hand."
+            "value": "Mit diesem Bild ließ sich der Rucksackbestand nicht aktualisieren. Prüfe die Mengen von Hand."
           }
         }
       }
@@ -12125,7 +12125,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Handwerk und meine Tasche"
+            "value": "Herstellen mit dem, was im Rucksack ist"
           }
         }
       }
@@ -12235,7 +12235,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausflug zum Tierefinden"
+            "value": "Ausflug zu den Lebewesen"
           }
         }
       }
@@ -12246,7 +12246,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tiere"
+            "value": "Lebewesen"
           }
         }
       }
@@ -12301,7 +12301,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erntebeutel"
+            "value": "Ernte im Rucksack"
           }
         }
       }
@@ -12479,7 +12479,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kronenqualität"
+            "value": "Qualitätsstufe der Königsfrucht"
           }
         }
       }
@@ -12876,7 +12876,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verschiedene Inselchen, die du schon besucht hast"
+            "value": "Verschiedene Sterneninseln, die du schon besucht hast"
           }
         }
       }
@@ -13316,7 +13316,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für jeden Entwurf zählt der ganze Beutel einzeln. Es wird nichts gespeichert oder ausgegeben. Prüfe deine Ideenkarten im Spiel. Zimmer und Garten sind Vorschläge."
+            "value": "Für jeden Entwurf zählt der ganze Rucksack einzeln. Es wird nichts gespeichert oder ausgegeben. Prüfe deine Ideenkarten im Spiel. Zimmer und Garten sind Vorschläge."
           }
         }
       }
@@ -13327,7 +13327,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für jedes Gericht zählt hier der ganze Beutel. Wenn du die Zutaten aufteilen möchtest, öffne ein Gericht und wähle „Auch andere Rezepte zubereiten“. Abgeschlossene Ziele zählen mit."
+            "value": "Für jedes Gericht zählt hier der ganze Rucksack. Wenn du die Zutaten aufteilen möchtest, öffne ein Gericht und wähle „Auch andere Rezepte zubereiten“. Abgeschlossene Ziele zählen mit."
           }
         }
       }
@@ -14427,7 +14427,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Besondere Tiere · "
+            "value": "Besondere Lebewesen · "
           }
         }
       }
@@ -14438,7 +14438,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Besondere Tiere · %@"
+            "value": "Besondere Lebewesen · %@"
           }
         }
       }
@@ -14537,7 +14537,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ernte für %lld Moneten in meinem Beutel finden"
+            "value": "Ernte für %lld Moneten in meinem Rucksack finden"
           }
         }
       }
@@ -14581,7 +14581,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einen Rucksackartikel finden"
+            "value": "Einen Gegenstand im Rucksack suchen"
           }
         }
       }
@@ -14603,7 +14603,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Tier nach Namen suchen"
+            "value": "Lebewesen nach Namen suchen"
           }
         }
       }
@@ -14614,7 +14614,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Tier für die Markierung suchen"
+            "value": "Lebewesen zum Markieren suchen"
           }
         }
       }
@@ -15648,7 +15648,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus deinem Beutel"
+            "value": "Aus deinem Rucksack"
           }
         }
       }
@@ -16606,7 +16606,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hausbewertung"
+            "value": "Hauswertung"
           }
         }
       }
@@ -16749,7 +16749,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lebensräume für Tiere"
+            "value": "Lebensräume für Lebewesen"
           }
         }
       }
@@ -16936,7 +16936,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In der gespeicherten Tasche ist kein Geschenk bestätigt."
+            "value": "Im erfassten Rucksackbestand ist kein Geschenk bestätigt."
           }
         }
       }
@@ -17055,7 +17055,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wenn %1$@ auf deinem Planeten ist, könntest du %2$@ mitbringen. Gespeicherter Taschenbestand · %3$@. Schau zuerst im Spiel nach."
+            "value": "Wenn %1$@ auf deinem Planeten ist, könntest du %2$@ mitbringen. Gespeicherter Rucksackbestand · %3$@. Schau zuerst im Spiel nach."
           }
         }
       }
@@ -17572,7 +17572,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inspo Card (Name unbestätigt) · %@"
+            "value": "Ideenkarte · %@"
           }
         }
       }
@@ -17649,7 +17649,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Insel, Rohstoff, Tier oder Nachbar"
+            "value": "Sterneninsel, Rohstoff, Lebewesen oder Nachbar"
           }
         }
       }
@@ -17660,7 +17660,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inseln zum Nachsehen"
+            "value": "Sterneninseln zum Nachsehen"
           }
         }
       }
@@ -17671,7 +17671,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inseln, an denen du anlegen kannst"
+            "value": "Sterneninseln, an denen du anlegen kannst"
           }
         }
       }
@@ -18068,7 +18068,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lege einen ausgewählten Screenshot zum Prüfen unter „Geteilte Screenshots“ auf diesem Gerät ab. Wähle das Tagebuch und bestätige Änderungen am Inventar in der App."
+            "value": "Lege einen ausgewählten Screenshot zum Prüfen unter „Geteilte Screenshots“ auf diesem Gerät ab. Wähle das Tagebuch und bestätige Änderungen am Rucksack in der App."
           }
         }
       }
@@ -18156,7 +18156,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ernte aus meiner Tasche zurücklegen"
+            "value": "Ernte aus meinem Rucksack zurücklegen"
           }
         }
       }
@@ -18233,7 +18233,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte hier Erinnerungen und Referenzbilder fest. Öffne einen gespeicherten Planeten, um seine Tasche zu aktualisieren."
+            "value": "Halte hier Erinnerungen und Referenzbilder fest. Öffne einen gespeicherten Planeten, um den Bestand in seinem Rucksack zu aktualisieren."
           }
         }
       }
@@ -18738,7 +18738,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Später auf den Inseln"
+            "value": "Später auf den Sterneninseln"
           }
         }
       }
@@ -18936,7 +18936,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lass den Namen frei, um deine Bewohnerliste zu vergleichen oder Belohnungen anzusehen. Gib nur eine Vertrautheitsstufe ein, die du im Spiel geprüft hast."
+            "value": "Lass den Namen frei, um deine Bewohnerliste zu vergleichen oder Belohnungen anzusehen. Gib nur eine Vertrautheitsstufe ein, die du in der Sternenbucht geprüft hast."
           }
         }
       }
@@ -19057,7 +19057,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verknüpfe ein Tier, das du auf diesem Planeten als entdeckt markiert hast. Speichere, um die Bestimmung zu übernehmen."
+            "value": "Verknüpfe ein Lebewesen, das du auf diesem Planeten als entdeckt markiert hast. Speichere, um die Bestimmung zu übernehmen."
           }
         }
       }
@@ -19134,7 +19134,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die aufgeführten Funde sind Hinweise. Bei nicht markierten Tieren und nicht gezählten Stapeln ist der Stand unbekannt."
+            "value": "Die aufgeführten Funde sind Hinweise. Bei nicht markierten Lebewesen und nicht gezählten Stapeln ist der Stand unbekannt."
           }
         }
       }
@@ -19189,7 +19189,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Einträge zeigen, wo und wann ein Tier auftauchen kann. Fehlende Bedingungen sind im Katalog nicht eingeschränkt, und die genaue Uhrzeit beim Wechsel bleibt offen. Prüfe Bedingungen und Zugang im Spiel."
+            "value": "Die Einträge zeigen, wo und wann ein Lebewesen auftauchen kann. Fehlende Bedingungen sind im Katalog nicht eingeschränkt, und die genaue Uhrzeit beim Wechsel bleibt offen. Prüfe Bedingungen und Zugang im Spiel."
           }
         }
       }
@@ -19538,7 +19538,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Luca Arbor (Spielname unbestätigt)"
+            "value": "Luca-Baum"
           }
         }
       }
@@ -19549,7 +19549,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baumfortschritt"
+            "value": "Guide zum Luca-Baum"
           }
         }
       }
@@ -19560,7 +19560,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baumfortschritt: Belohnungen und Kosten"
+            "value": "Luca-Baum: Belohnungen und Kosten"
           }
         }
       }
@@ -19934,7 +19934,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für passende Treffer braucht es das Tierverzeichnis. Deine Beobachtungen bleiben hier verfügbar."
+            "value": "Der Abgleich braucht das Verzeichnis der Lebewesen. Deine Beobachtungen bleiben hier verfügbar."
           }
         }
       }
@@ -20307,7 +20307,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Miracle Parade · Tierverzeichnis"
+            "value": "Miracle Parade · Verzeichnis der Lebewesen"
           }
         }
       }
@@ -20318,7 +20318,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Miracle Parade · Tiere"
+            "value": "Miracle Parade · Lebewesen"
           }
         }
       }
@@ -21330,7 +21330,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für diesen Planeten ist keine Menge für %@ gespeichert. Gib einen Betrag ein oder zähle zuerst im Beutel nach."
+            "value": "Für diesen Planeten ist keine Menge für %@ gespeichert. Gib einen Betrag ein oder zähle zuerst im Rucksack nach."
           }
         }
       }
@@ -21374,7 +21374,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für diesen Planeten sind keine Rucksackmengen gespeichert."
+            "value": "Für diesen Planeten ist noch kein Rucksackbestand erfasst."
           }
         }
       }
@@ -21451,7 +21451,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Tiere stehen noch in keiner Sammelnotiz und haben keine Galeriemarkierung. Aus einer Omnidex-Summe lässt sich nicht ablesen, welche du schon hast."
+            "value": "Zu diesen Lebewesen gibt es noch keine Sammelnotiz oder Markierung in der Omni-Galerie. Aus der Gesamtzahl im Omnidex lässt sich nicht ablesen, welche du schon hast."
           }
         }
       }
@@ -21495,7 +21495,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Verzeichnis gab es keine Treffer für bestätigt ungespendete Tiere."
+            "value": "Im Verzeichnis gab es keine Treffer für Lebewesen, die als nicht gespendet markiert sind."
           }
         }
       }
@@ -21880,7 +21880,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine passenden Rucksackartikel. Versuch es mit dem Namen aus dem Spiel."
+            "value": "Keine passenden Gegenstände im Rucksack. Versuch es mit dem Namen aus dem Spiel."
           }
         }
       }
@@ -22078,7 +22078,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine öffentlichen Einträge zu passenden Tieren."
+            "value": "Keine öffentlichen Einträge zu passenden Lebewesen."
           }
         }
       }
@@ -22386,7 +22386,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In den veröffentlichten Szenen sind diese Tiere nicht aufgeführt."
+            "value": "Diese Lebewesen sind in keiner veröffentlichten Szene aufgeführt."
           }
         }
       }
@@ -22573,7 +22573,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es gibt noch keinen gespeicherten Tierführer. Öffne den Fangführer, um nachzusehen."
+            "value": "Es gibt noch keinen gespeicherten Guide zu Lebewesen. Öffne den Fangführer, um nachzusehen."
           }
         }
       }
@@ -22672,7 +22672,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für diesen Plan gibt es keine gespeicherte Nachbarliste oder bestätigte Geschenkidee. Öffne die Geschenkerunde, um deine Tasche zu prüfen oder einen Nachbarn anzugeben."
+            "value": "Für diesen Plan gibt es keine gespeicherte Nachbarliste oder bestätigte Geschenkidee. Öffne die Geschenkerunde und schau im Rucksack nach oder gib einen Nachbarn an."
           }
         }
       }
@@ -22771,7 +22771,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein gesuchtes Tier passt zu dieser Suche."
+            "value": "Kein gesuchtes Lebewesen passt zu dieser Suche."
           }
         }
       }
@@ -23211,7 +23211,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Älteste Bestandsaufnahme · %@"
+            "value": "Älteste Zählung im Rucksack · %@"
           }
         }
       }
@@ -23222,7 +23222,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ältester Taschenbestand · %@."
+            "value": "Älteste Zählung im Rucksack · %@."
           }
         }
       }
@@ -23266,7 +23266,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kategorien der Omni-Galerie"
+            "value": "Omnidex-Kategorien"
           }
         }
       }
@@ -23310,7 +23310,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Omni-Galerie-Übersicht"
+            "value": "Omnidex-Übersicht"
           }
         }
       }
@@ -23486,7 +23486,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Beutel für passende Ziele (%lld)"
+            "value": "Ein Rucksack für passende Ziele (%lld)"
           }
         }
       }
@@ -23497,7 +23497,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Beutel für die Runde"
+            "value": "Ein Rucksack für die Runde"
           }
         }
       }
@@ -23629,7 +23629,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur die ausgewählten Artikel werden im öffentlichen Katalog abgefragt. Für die Schätzung werden deine gespeicherten Beutelmengen verwendet."
+            "value": "Nur die ausgewählten Artikel werden im öffentlichen Katalog abgefragt. Für die Schätzung zählt, was du im Rucksack erfasst hast."
           }
         }
       }
@@ -23651,7 +23651,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Mengen und Zeitpunkt werden im Beutel gespeichert. Das Bild kommt nicht ins Tagebuch."
+            "value": "Nur Mengen und Zeitpunkt werden im Rucksack gespeichert. Das Bild kommt nicht ins Tagebuch."
           }
         }
       }
@@ -23805,7 +23805,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne die Journalbelege für die bisherigen Ergebnisse. Frag nach einem Teil davon, um weiterzumachen."
+            "value": "Öffne die Tagebuchbelege für die bisherigen Ergebnisse. Frag nach einem Teil davon, um weiterzumachen."
           }
         }
       }
@@ -24003,7 +24003,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne ein Rezept, um seine Materialien zu vergleichen. Prüfe vor dem Herstellen die Freischaltung und den aktuellen Beutel."
+            "value": "Öffne ein Rezept, um seine Materialien zu vergleichen. Prüfe vor dem Herstellen, was freigeschaltet ist und was du im Rucksack hast."
           }
         }
       }
@@ -24740,7 +24740,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beutel wird geöffnet …"
+            "value": "Rucksack wird geöffnet …"
           }
         }
       }
@@ -24795,7 +24795,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tierverzeichnis wird geöffnet …"
+            "value": "Verzeichnis der Lebewesen wird geöffnet …"
           }
         }
       }
@@ -24806,7 +24806,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lebensräume werden geöffnet …"
+            "value": "Guide zu Lebensräumen für Lebewesen wird geöffnet …"
           }
         }
       }
@@ -24817,7 +24817,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erntebeutel wird geöffnet …"
+            "value": "Ernte im Rucksack wird geöffnet …"
           }
         }
       }
@@ -25136,7 +25136,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tierverzeichnis wird geöffnet …"
+            "value": "Verzeichnis der Lebewesen wird geöffnet …"
           }
         }
       }
@@ -25419,7 +25419,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Andere Tiere bleiben unbekannt. Omnidex-Entdeckungen bestätigen keine Spenden."
+            "value": "Andere Lebewesen bleiben unbekannt. Omnidex-Entdeckungen bestätigen keine Spenden."
           }
         }
       }
@@ -26350,7 +26350,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Beet für Kronenqualität planen"
+            "value": "Ein Beet für Königsfrüchte planen"
           }
         }
       }
@@ -26383,7 +26383,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einen Tierausflug planen"
+            "value": "Einen Ausflug zu den Lebewesen planen"
           }
         }
       }
@@ -26570,7 +26570,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plane den nächsten Besuch und prüfe, ob in deinem erfassten Beutel ein Geschenk liegt."
+            "value": "Plane den nächsten Besuch und prüfe, ob du ein passendes Geschenk im Rucksack erfasst hast."
           }
         }
       }
@@ -27032,7 +27032,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mögliche Inselstopps"
+            "value": "Mögliche Stopps auf Sterneninseln"
           }
         }
       }
@@ -27967,7 +27967,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Bindung zu Nachbarn stärken"
+            "value": "Die Vertrautheit mit Nachbarn stärken"
           }
         }
       }
@@ -27989,7 +27989,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach meinem gespeicherten Beutel sortieren"
+            "value": "Nach dem Bestand in meinem Rucksack sortieren"
           }
         }
       }
@@ -28033,7 +28033,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beutel-Screenshot lesen"
+            "value": "Screenshot vom Rucksack lesen"
           }
         }
       }
@@ -28121,7 +28121,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lies die restlichen Bilder ein, um sie vor der Aktualisierung des Beutels zu vergleichen."
+            "value": "Lies die restlichen Bilder ein, um sie zu vergleichen, bevor du den Rucksackbestand aktualisierst."
           }
         }
       }
@@ -28473,7 +28473,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tierliste wird gelesen …"
+            "value": "Liste der Lebewesen wird gelesen …"
           }
         }
       }
@@ -28506,7 +28506,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einrichtung und Beutel werden gelesen …"
+            "value": "Einrichtung und Rucksackbestand werden geprüft …"
           }
         }
       }
@@ -28869,7 +28869,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erfasse die Stufe, die du im Spiel gesehen hast. Die Zuneigung auf der Planetenkarte ist eine andere Angabe."
+            "value": "Erfasse die Stufe, die du in der Sternenbucht gesehen hast. Die Zuneigung auf der Planetenkarte ist eine andere Angabe."
           }
         }
       }
@@ -30266,7 +30266,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inselrouten erneut laden"
+            "value": "Routen zu Sterneninseln erneut laden"
           }
         }
       }
@@ -30931,7 +30931,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispieltiere"
+            "value": "Beispiel-Lebewesen"
           }
         }
       }
@@ -31008,7 +31008,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispielplanet · erfundene Inseln und Besatzung"
+            "value": "Beispielplanet · erfundene Sterneninseln und Besatzung"
           }
         }
       }
@@ -31750,7 +31750,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speichere den Artikel auf dem nächsten Bildschirm. Nur die bestätigte Menge und Zeit kommen in den Beutel."
+            "value": "Speichere den Artikel auf dem nächsten Bildschirm. Nur die bestätigte Menge und Zeit kommen in den Rucksack."
           }
         }
       }
@@ -31849,7 +31849,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit dem Speichern endet die Planung für dieses Ziel. Eingeplante Vorräte können dann als verkaufbarer Überschuss erscheinen. Die erfassten Beutelmengen bleiben erhalten."
+            "value": "Mit dem Speichern endet die Planung für dieses Ziel. Eingeplante Vorräte können dann als verkaufbarer Überschuss erscheinen. Die erfassten Rucksackmengen bleiben erhalten."
           }
         }
       }
@@ -31958,7 +31958,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gespeicherte Beete für Kronenqualität"
+            "value": "Gespeicherte Beete für Königsfrüchte"
           }
         }
       }
@@ -32024,7 +32024,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der gespeicherte Beutel ist nicht verfügbar. Hier steht die öffentliche Übersicht."
+            "value": "Der gespeicherte Rucksack ist nicht verfügbar. Hier steht die öffentliche Übersicht."
           }
         }
       }
@@ -32442,7 +32442,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Speichern entfernst du das Rezept und seinen Zutatenbedarf aus diesem Ziel. Die erfassten Beutelmengen bleiben erhalten."
+            "value": "Beim Speichern entfernst du das Rezept und seinen Zutatenbedarf aus diesem Ziel. Die erfassten Rucksackmengen bleiben erhalten."
           }
         }
       }
@@ -33366,7 +33366,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trenne Inselnamen mit Kommas. Lass das Feld frei, wenn du dir unsicher bist. Deine Eingaben bleiben auf diesem Gerät."
+            "value": "Trenne die Namen der anlaufbaren Sterneninseln mit Kommas. Lass das Feld frei, wenn du dir unsicher bist. Deine Eingaben bleiben auf diesem Gerät."
           }
         }
       }
@@ -33443,7 +33443,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eins pro Besuch zurücklegen. Die erfassten Beutelmengen bleiben erhalten."
+            "value": "Eins pro Besuch zurücklegen. Die erfassten Rucksackmengen bleiben erhalten."
           }
         }
       }
@@ -33916,7 +33916,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Küstentiere"
+            "value": "Strandlebewesen"
           }
         }
       }
@@ -33927,7 +33927,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Punkte für die Hausbewertung anzeigen"
+            "value": "Punkte für die Hauswertung anzeigen"
           }
         }
       }
@@ -33971,7 +33971,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle gesuchten Tiere anzeigen"
+            "value": "Alle gesuchten Lebewesen anzeigen"
           }
         }
       }
@@ -34026,7 +34026,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weitere Tiere anzeigen"
+            "value": "Weitere Lebewesen anzeigen"
           }
         }
       }
@@ -34741,7 +34741,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sprout sieht diese Seite nicht. Taschenbestände werden getrennt erfasst."
+            "value": "Sprout sieht diese Seite nicht. Der Rucksackbestand wird getrennt erfasst."
           }
         }
       }
@@ -35896,7 +35896,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Planetenkarte fasst Pflanzen und Tiere zusammen. Gib nur die Mengen ein, die du kennst. Beim Verlassen werden deine Eingaben geleert."
+            "value": "Die Planetenkarte fasst Pflanzen und Lebewesen zusammen. Gib nur die Mengen ein, die du kennst. Beim Verlassen werden deine Eingaben geleert."
           }
         }
       }
@@ -36094,7 +36094,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei enthält Ziele, eigene Schritte, Aufgabenliste, Rezepte, Geschenke, Beutelmengen, Besuche und Einstellungen dieses Plans. Gerätepläne enthalten Preisalarme. Planetenpläne enthalten Planeten-ID, Server, Berichte zu Nachbarn, Schneefall-Fortschritt und gespeicherte Beete für Kronenqualität. Wähle einen privaten Ort in „Dateien“."
+            "value": "Die Datei enthält Ziele, eigene Schritte, Aufgabenliste, Rezepte, Geschenke, Rucksackbestand, Besuche und Einstellungen dieses Plans. Gerätepläne enthalten Preisalarme. Planetenpläne enthalten Planeten-ID, Server, Berichte zu Nachbarn, den Fortschritt in der Schneefall-Saison und gespeicherte Beete für Königsfrüchte. Wähle einen privaten Ort in „Dateien“."
           }
         }
       }
@@ -37403,7 +37403,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Vorschau verwendet die erfassten Mengen. Deine Ziele, dein Besuch und der Beutel bleiben wie zuvor."
+            "value": "Die Vorschau verwendet die erfassten Mengen. Deine Ziele, dein Besuch und der Rucksack bleiben wie zuvor."
           }
         }
       }
@@ -37645,7 +37645,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeitpunkt der Beutelzählung"
+            "value": "Zeitpunkt der Zählung im Rucksack"
           }
         }
       }
@@ -37943,7 +37943,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reisekarte oder Wunderkarte (Spielname unbestätigt)"
+            "value": "Reisekarte oder Wunder-Reisekarte"
           }
         }
       }
@@ -38240,7 +38240,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich möchte mich diesmal der Kategorie widmen, die ich am wenigsten erkundet habe."
+            "value": "Ich möchte mich diesmal der Kategorie widmen, die ich im Omnidex am wenigsten erkundet habe."
           }
         }
       }
@@ -38306,7 +38306,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich möchte mir die Kategorie ansehen, die fast vollständig ist."
+            "value": "Ich möchte mir die Kategorie ansehen, die im Omnidex fast vollständig ist."
           }
         }
       }
@@ -38317,7 +38317,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispiel für einen Beutel-Screenshot ausprobieren"
+            "value": "Einen Beispiel-Screenshot vom Rucksack ausprobieren"
           }
         }
       }
@@ -38856,7 +38856,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vignetten freischalten"
+            "value": "Szenen freischalten"
           }
         }
       }
@@ -39105,7 +39105,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bestandszahlen aktualisiert: %1$lld. Bei %2$lld ausgewählten Bildern ließ sich der Bestand nicht aktualisieren. Versuch es bei diesen Bildern erneut oder prüfe sie einzeln."
+            "value": "Bestandszahlen aktualisiert: %1$lld. Bei %2$lld ausgewählten Bildern ließ sich der Rucksackbestand nicht aktualisieren. Versuch es mit diesen Bildern erneut oder prüfe sie einzeln."
           }
         }
       }
@@ -39556,7 +39556,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Inseltyp verwenden"
+            "value": "Art der Sterneninsel verwenden"
           }
         }
       }
@@ -39600,7 +39600,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nutze den Beutel des Beispielplaneten offline. Das zweite Beispiel legt Ziele für ein Brot und für Cracker an, die denselben Weizen brauchen."
+            "value": "Nutze den Rucksack des Beispielplaneten offline. Das zweite Beispiel legt Ziele für ein Brot und für Cracker an, die denselben Weizen brauchen."
           }
         }
       }
@@ -39644,7 +39644,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verwendet für den gewählten Beutel die Preise von zu Hause auf diesem Gerät. Starmigo liefert keine Planeten-ID für den Markt."
+            "value": "Vergleicht den ausgewählten Rucksackbestand mit den Preisen für zu Hause auf diesem Gerät. Starmigo liefert keine Planeten-ID für den Markt."
           }
         }
       }
@@ -40051,7 +40051,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Szenen, die Tiere anlocken"
+            "value": "Szenen, die Lebewesen anlocken"
           }
         }
       }
@@ -40150,7 +40150,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Menge wird beim Packen, beim Zurücklegen für den Verkauf und beim Beutelvergleich eingeplant."
+            "value": "Diese Menge wird beim Packen, beim Zurücklegen für den Verkauf und beim Abgleich mit dem Rucksack eingeplant."
           }
         }
       }
@@ -40282,7 +40282,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gesuchtes Tier oder Hinweis"
+            "value": "Gesuchtes Lebewesen oder Hinweis"
           }
         }
       }
@@ -40491,7 +40491,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was kann ich mit meinem Beutel herstellen?"
+            "value": "Was kann ich mit dem Inhalt meines Rucksacks herstellen?"
           }
         }
       }
@@ -41598,7 +41598,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Beutel"
+            "value": "Dein Rucksack"
           }
         }
       }
@@ -41609,7 +41609,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Beutel und Markt"
+            "value": "Dein Rucksack und Markt"
           }
         }
       }
@@ -42511,7 +42511,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "○ Tascheninhalt unbekannt"
+            "value": "○ Rucksackinhalt unbekannt"
           }
         }
       }
