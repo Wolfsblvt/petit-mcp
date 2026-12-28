@@ -1025,7 +1025,7 @@ private struct LookUpRecipe: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ChangePlayGoal: FoundationModels.Tool {
     let name = "change_play_goal"
-    let description = "Save, pause, finish or reopen a goal when requested. Use recordSighting for a separate encounter and save to correct the original. Use recordStory to remember an attempt or guess reported by the player, using their words. Use linkDiscovery when the player identifies a story with a creature already marked discovered on this planet. Use clearIdentification to leave the mystery open. For a single visit use plan_play_session. Use a known goal ID when renaming or when titles match several goals."
+    let description = "Save, pause, finish or reopen a goal when requested. After finish, use its goal ID for a requested page with remember_journal_page. Use recordSighting for a separate encounter and save to correct the original. Use recordStory to remember an attempt or guess reported by the player, using their words. Use linkDiscovery when the player identifies a story with a creature already marked discovered on this planet. Use clearIdentification to leave the mystery open. For a single visit use plan_play_session. Use a known goal ID when renaming or when titles match several goals."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 

@@ -1999,6 +1999,8 @@ struct WriteMemoryPage: View {
     var resume: MemoryPage?
     var moveDestinations: [PageMoveDestination] = []
     var didMove: ((PageMoveDestination) -> Void)? = nil
+    var goalMoment: GoalMoment? = nil
+    var didLinkGoal: ((PlayGoals, UUID) -> Void)? = nil
     var close: (() -> Void)? = nil
     var onSave: (MemoryPage) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -2025,10 +2027,26 @@ struct WriteMemoryPage: View {
     @State private var saving = false
     @State private var problem: String?
     @State private var saved: MemoryPage?
+    @State private var pendingGoalLink: UUID?
 
     var body: some View {
         NavigationStack {
-            if let saved {
+            if let saved, let pendingGoalLink {
+                Form {
+                    Text("Page saved. Couldn’t link it to the goal.")
+                    Button("Retry goal link") {
+                        saving = true
+                        Task {
+                            await link(saved, to: pendingGoalLink)
+                            saving = false
+                        }
+                    }
+                    Button("Open saved page") { self.pendingGoalLink = nil }
+                }
+                .disabled(saving)
+                .navigationTitle("Journal page saved")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: closeEditor) } }
+            } else if let saved {
                 ReviewMemoryPage(scope: scope, page: saved, moveDestinations: moveDestinations, didMove: didMove)
                     .toolbar {
                         if let close { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
@@ -2039,6 +2057,9 @@ struct WriteMemoryPage: View {
             } else {
                 Form {
                     Section(name) {
+                        if let goalMoment {
+                            Text("For “\(goalMoment.title)”").foregroundStyle(.secondary)
+                        }
                         if !recordingOutcome {
                             Picker("Page kind", selection: $idea) {
                                 Text("Memory").tag(false)
@@ -2096,7 +2117,8 @@ struct WriteMemoryPage: View {
                              : "The journal keeps its own copy of each selected picture on this device.")
                     }
                     Section {
-                        Toggle("Just for you", isOn: $privatePage)
+                        Toggle(goalMoment != nil || checkpoint?.draftGoalID != nil ? "Just for me" : "Just for you",
+                               isOn: $privatePage)
                     } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
                     if let problem { Text(problem) }
                     if draftFailure {
@@ -2110,7 +2132,7 @@ struct WriteMemoryPage: View {
                         .disabled(reading || !selection.isEmpty ||
                                   (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
-                .navigationTitle(recordingOutcome ? "How it turned out" : resumedDraft ? "Resume page" : "New page")
+                .navigationTitle(goalMoment != nil ? "Keep this moment" : recordingOutcome ? "How it turned out" : resumedDraft ? "Resume page" : "New page")
                 .toolbar {
                     Button(ready && hasContent ? "Keep draft" : "Close") {
                         if ready && (hasContent || checkpoint != nil) { save(finish: false) }
@@ -2212,7 +2234,8 @@ struct WriteMemoryPage: View {
                     checkpoint = try await MemoryBook.device.keepDraft(id: id, replacing: checkpoint, in: scope,
                         title: edits.title, playerText: edits.words, agentNote: agentNote, agentName: agentName,
                         pictures: edits.photos == persistedPhotos ? nil : pictures,
-                        happenedAt: edits.date, allowsRecall: !edits.privatePage, place: edits.place, idea: edits.idea)
+                        happenedAt: edits.date, allowsRecall: !edits.privatePage, place: edits.place, idea: edits.idea,
+                        goalID: goalMoment?.id)
                     persistedPhotos = edits.photos
                     storedEdits = edits
                 } else if let checkpoint {
@@ -2238,10 +2261,22 @@ struct WriteMemoryPage: View {
             guard let checkpoint else { return }
             do {
                 let result = try await MemoryBook.device.finishDraft(checkpoint, in: scope)
+                if let goalID = checkpoint.draftGoalID {
+                    await link(result, to: goalID)
+                }
                 saved = result
                 onSave(result)
             } catch { problem = "Couldn’t save this page. Check the pictures and free space, then try again." }
         }
+    }
+
+    @MainActor private func link(_ page: MemoryPage, to goalID: UUID) async {
+        do {
+            let journal = goalMoment?.journal ?? .device
+            let plan = try await journal.linkJournalPage(page.id, to: goalID, in: scope)
+            pendingGoalLink = nil
+            didLinkGoal?(plan, page.id)
+        } catch { pendingGoalLink = goalID }
     }
 }
 
@@ -2389,6 +2424,7 @@ private struct AddPagePictures: View {
 struct JournalPageGoalAction: View {
     let scope: PlayGoalScope
     let page: MemoryPage
+    let onFinish: (GoalMoment) -> Void
     @State private var draft: PlayGoal?
     @State private var savedGoal: String?
     @State private var visibleQuests: [ScreenshotText.QuestEntry] = []
@@ -2428,6 +2464,7 @@ struct JournalPageGoalAction: View {
         }
         .sheet(item: $draft) { goal in
             PlayGoalEditor(goal: goal, existing: false, journal: .device, scope: scope, sample: false,
+                           onFinish: onFinish,
                            save: { edited in
                                try await PlayGoalJournal.device.save(edited, in: scope)
                                savedGoal = edited.title
@@ -2451,6 +2488,41 @@ struct JournalPageGoalAction: View {
     }
 }
 
+private struct PageGoalLinks: View {
+    @Environment(\.gameNames) private var gameNames
+    let scope: PlayGoalScope
+    let pageID: UUID
+    @State private var goals: [SavedGoalMatch] = []
+
+    var body: some View {
+        Group {
+            if !goals.isEmpty {
+                Section("Play goals for this page") {
+                    ForEach(goals) { match in
+                        NavigationLink(gameNames.goal(match.goal)) {
+                            PlayPlanView(journal: .device, scope: match.scope, requestedGoalID: match.goal.id)
+                        }
+                        .accessibilityIdentifier("open-page-goal")
+                    }
+                }
+            }
+        }
+        .task(id: pageID) {
+            let candidates = (try? await PlayGoalJournal.device.goalsReferencingJournalPage(pageID)) ?? []
+            var matches: [SavedGoalMatch] = []
+            for candidate in candidates {
+                if candidate.scope == scope {
+                    matches.append(candidate)
+                } else if let moved = try? await MemoryBook.device.linkedPage(pageID, from: candidate.scope, forAssistant: false),
+                          moved.scope == scope {
+                    matches.append(candidate)
+                }
+            }
+            if !Task.isCancelled { goals = matches }
+        }
+    }
+}
+
 struct ReviewMemoryPage: View {
     let scope: PlayGoalScope
     let page: MemoryPage
@@ -2458,6 +2530,7 @@ struct ReviewMemoryPage: View {
     var suggestedNote: String? = nil
     var changed: ((MemoryPage?) -> Void)? = nil
     var canStartGoal = true
+    var canOpenLinkedGoals = true
     var moveDestinations: [PageMoveDestination] = []
     var didMove: ((PageMoveDestination) -> Void)? = nil
     @State private var firstWords = ""
@@ -2483,6 +2556,7 @@ struct ReviewMemoryPage: View {
     @State private var observationTask: Task<Void, Never>?
     @State private var observationProblem: String?
     @State private var recordingOutcome = false
+    @State private var goalMoment: GoalMoment?
     @AppStorage("companion-mcp-address") private var companionAddress = ""
 
     private var currentPage: MemoryPage { annotatedPage ?? page }
@@ -2494,7 +2568,7 @@ struct ReviewMemoryPage: View {
             if !page.isIdea {
                 DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
                 RecipeBookReviewButton(scope: scope, page: page).disabled(hasChanges)
-                SetupBagReviewButton(scope: scope, page: page).disabled(hasChanges)
+                SetupBagReviewButton(scope: scope, page: page, onFinish: { goalMoment = $0 }).disabled(hasChanges)
             }
             if !page.isIdea && !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
@@ -2532,6 +2606,9 @@ struct ReviewMemoryPage: View {
                 .disabled(hasChanges)
             }
             if canStartGoal { goalSection }
+            if canOpenLinkedGoals {
+                PageGoalLinks(scope: scope, pageID: page.id).disabled(hasChanges)
+            }
             if page.isIdea {
                 Section("How it turned out") {
                     Button(page.idea == .done ? "Reopen idea" : "Mark idea done") {
@@ -2620,6 +2697,7 @@ struct ReviewMemoryPage: View {
             Button("Delete page", role: .destructive) { deleting = true }
         }
         .tabletReadingWidth()
+        .goalMomentOffer($goalMoment, in: scope)
         .navigationTitle(page.isIdea ? "Journal idea" : "Journal page")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
@@ -2752,7 +2830,7 @@ struct ReviewMemoryPage: View {
 
     private var goalSection: some View {
         Section {
-            JournalPageGoalAction(scope: scope, page: currentPage).disabled(hasChanges)
+            JournalPageGoalAction(scope: scope, page: currentPage, onFinish: { goalMoment = $0 }).disabled(hasChanges)
             if currentPage.isIdea {
                 NavigationLink("Explore furniture for this idea") {
                     IdeaFurnitureView(page: currentPage)

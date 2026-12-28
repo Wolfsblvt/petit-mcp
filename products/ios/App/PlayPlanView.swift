@@ -1,5 +1,6 @@
 import PlanetCore
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct PlayPlanView: View {
@@ -11,12 +12,15 @@ struct PlayPlanView: View {
     var readings: [PlanetReading] = []
     var openedFromAnswer = false
     var requestedGoalID: UUID?
+    var offerForRequestedGoal = false
     @State private var handledRequest = false
     @State private var plan: PlayGoals?
     @State private var editing: PlayGoal?
     @State private var search = ""
     @State private var editingBudget = false
     @State private var error: String?
+    @State private var goalMoment: GoalMoment?
+    @State private var editingMoment: GoalMoment?
 
     var body: some View {
         List {
@@ -155,6 +159,9 @@ struct PlayPlanView: View {
                 guard let requestedGoalID, !handledRequest else { return }
                 handledRequest = true
                 if let goal = current.goals.first(where: { $0.id == requestedGoalID }) {
+                    if offerForRequestedGoal && goal.completed && !sample {
+                        editingMoment = GoalMoment(goal: goal, journal: journal, scope: scope, names: gameNames)
+                    }
                     editing = goal
                 } else {
                     error = "That goal is no longer in this plan. Search your current goals here."
@@ -168,12 +175,14 @@ struct PlayPlanView: View {
                 catch { self.error = "Couldn’t reload this plan." }
             }
         }
-        .sheet(item: $editing) { goal in
+        .sheet(item: $editing, onDismiss: { editingMoment = nil }) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,
-                           readings: readings, countsChanged: { plan = $0 },
+                           readings: readings, countsChanged: { plan = $0 }, initialMoment: editingMoment,
+                           onFinish: { goalMoment = $0 },
                            save: { edited in plan = try await journal.save(edited, in: scope) },
                            delete: { plan = try await journal.delete(goal.id, in: scope) })
         }
+        .goalMomentOffer($goalMoment, in: scope, linked: { current, _ in plan = current })
         .sheet(isPresented: $editingBudget) {
             PlayBudgetEditor(minutes: plan?.minutes) { minutes in plan = try await journal.setMinutes(minutes, in: scope) }
         }
@@ -205,7 +214,16 @@ struct PlayPlanView: View {
                         if !goal.isPutAway {
                             Button(goal.completed ? "Reopen" : "Finish") {
                                 Task {
-                                    do { plan = try await journal.setCompleted(!goal.completed, id: goal.id, in: scope) }
+                                    do {
+                                        let current = try await journal.setCompleted(!goal.completed, id: goal.id, in: scope)
+                                        plan = current
+                                        if !sample, !goal.completed,
+                                           let finished = current.goals.first(where: { $0.id == goal.id }) {
+                                            goalMoment = GoalMoment(goal: finished, journal: journal, scope: scope, names: gameNames)
+                                        } else if goalMoment?.id == goal.id {
+                                            goalMoment = nil
+                                        }
+                                    }
                                     catch { self.error = "Couldn’t change this goal. Reopen the plan and try again." }
                                 }
                             }
@@ -214,6 +232,83 @@ struct PlayPlanView: View {
                 }
             }
         }
+    }
+}
+
+/// An offer belongs to the screen that just finished a goal and only lives in view state.
+struct GoalMoment: Identifiable {
+    let id: UUID
+    let title: String
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+
+    init(goal: PlayGoal, journal: PlayGoalJournal, scope: PlayGoalScope, names: GameNames) {
+        id = goal.id
+        title = names.goal(goal)
+        self.journal = journal
+        self.scope = scope
+    }
+}
+
+extension View {
+    func goalMomentOffer(_ offer: Binding<GoalMoment?>, in scope: PlayGoalScope?,
+                         linked: ((PlayGoals, UUID) -> Void)? = nil) -> some View {
+        modifier(GoalMomentOffer(offer: offer, scope: scope, linked: linked))
+    }
+}
+
+private struct GoalMomentOffer: ViewModifier {
+    @Binding var offer: GoalMoment?
+    let scope: PlayGoalScope?
+    let linked: ((PlayGoals, UUID) -> Void)?
+    @State private var writing: GoalMoment?
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Group {
+                    if let moment = offer, moment.scope == scope { prompt(for: moment).transition(.opacity) }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: offer?.id)
+            }
+            .onChange(of: offer?.id) { id in
+                if id != nil && UIAccessibility.isVoiceOverRunning {
+                    UIAccessibility.post(notification: .announcement, argument: String(localized: "Goal finished. Keep this moment is available."))
+                }
+            }
+            .onChange(of: scope) { _ in offer = nil }
+            .onChange(of: phase) { if $0 == .background { offer = nil } }
+            .onDisappear { offer = nil }
+            .sheet(item: $writing) { moment in
+                WriteMemoryPage(scope: moment.scope, name: moment.scope == .personal ? "Personal journal" : "This planet’s journal",
+                                recordingOutcome: true, goalMoment: moment, didLinkGoal: linked, onSave: { _ in })
+            }
+    }
+
+    private func prompt(for moment: GoalMoment) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Finished · \(moment.title)")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+            Button {
+                offer = nil
+                writing = moment
+            } label: {
+                Text("Keep this moment")
+                    .multilineTextAlignment(.leading)
+                    .frame(minHeight: 44)
+            }
+            .accessibilityHint("Opens a journal page for words or pictures.")
+            .accessibilityIdentifier("keep-finished-moment")
+        }
+        .frame(maxWidth: 560, alignment: .leading)
+        .padding(.horizontal)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
     }
 }
 
@@ -598,6 +693,7 @@ struct PlayGoalEditor: View {
     @State private var choosingRecipe = false
     private let originallyPutAway: Bool
     private let originalRecipe: SavedRecipe?
+    private let originallyCompleted: Bool
     private let readings: [PlanetReading]
     private let countsChanged: ((PlayGoals) -> Void)?
     @State private var saving = false
@@ -606,6 +702,7 @@ struct PlayGoalEditor: View {
     @State private var linkedPage: MemoryBook.LinkedPage?
     @State private var linkedPageUnavailable = false
     @State private var setupBag: PlayGoals?
+    @State private var goalMoment: GoalMoment?
     @Environment(\.dismiss) private var dismiss
     let existing: Bool
     let journal: PlayGoalJournal
@@ -613,14 +710,19 @@ struct PlayGoalEditor: View {
     let sample: Bool
     let save: (PlayGoal) async throws -> Void
     let delete: () async throws -> Void
+    private let onFinish: (GoalMoment) -> Void
 
     init(goal: PlayGoal, existing: Bool, journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool,
          readings: [PlanetReading] = [], countsChanged: ((PlayGoals) -> Void)? = nil,
+         initialMoment: GoalMoment? = nil, onFinish: @escaping (GoalMoment) -> Void,
          save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
         self.readings = readings
         _goal = State(initialValue: goal)
         originallyPutAway = goal.isPutAway
+        originallyCompleted = goal.completed
         originalRecipe = goal.recipe
+        _goalMoment = State(initialValue: initialMoment)
+        self.onFinish = onFinish
         self.countsChanged = countsChanged
         _note = State(initialValue: goal.note ?? "")
         _bookmark = State(initialValue: goal.bookmark?.text ?? "")
@@ -654,14 +756,17 @@ struct PlayGoalEditor: View {
                 recipeSection
                 closingRows
             }
+            .goalMomentOffer($goalMoment, in: scope, linked: { _, pageID in
+                goal.addSupportingJournalPage(pageID)
+            })
             .navigationTitle("Play goal").navigationBarTitleDisplayMode(.inline)
             .sheet(item: $linkedPage) { link in
-                NavigationStack { ReviewMemoryPage(scope: link.scope, page: link.page, canStartGoal: false) }
+                NavigationStack { ReviewMemoryPage(scope: link.scope, page: link.page, canStartGoal: false, canOpenLinkedGoals: false) }
             }
             .alert("Original page unavailable", isPresented: $linkedPageUnavailable) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("The page may be private, deleted or missing from this copy of the journal.")
+                Text("The page may have been deleted or may be missing from this copy of the journal.")
             }
             .sheet(isPresented: $choosingRecipe) {
                 NavigationStack {
@@ -695,7 +800,13 @@ struct PlayGoalEditor: View {
                             goal.minutes = Int(estimate)
                             goal.setNote(note)
                             goal.setBookmark(bookmark)
-                            do { try await save(goal); dismiss() } catch { failure = true }
+                            do {
+                                try await save(goal)
+                                if !sample && goal.completed && !originallyCompleted {
+                                    onFinish(GoalMoment(goal: goal, journal: journal, scope: scope, names: gameNames))
+                                }
+                                dismiss()
+                            } catch { failure = true }
                         }
                     }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate) || goal.setup?.valid == false)
                 }
@@ -977,7 +1088,7 @@ struct PlayGoalEditor: View {
 
     private func openLinkedPage(_ id: UUID) {
         Task {
-            linkedPage = try? await MemoryBook.device.linkedPage(id, from: scope)
+            linkedPage = try? await MemoryBook.device.linkedPage(id, from: scope, forAssistant: false)
             linkedPageUnavailable = linkedPage == nil
         }
     }
@@ -998,7 +1109,7 @@ private struct GoalEvidenceRow: View {
             Text(loaded ? "Journal page unavailable" : "Opening journal reference…")
                 .foregroundStyle(.secondary)
                 .task(id: id) {
-                    page = try? await MemoryBook.device.linkedPage(id, from: scope)
+                    page = try? await MemoryBook.device.linkedPage(id, from: scope, forAssistant: false)
                     loaded = true
                 }
         }

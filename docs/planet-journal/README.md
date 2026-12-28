@@ -407,6 +407,10 @@ In development builds with **A step of your own** in Today, tap **Add your own**
 
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
 
+After you finish a saved goal, tap **Keep this moment** to write a page, add pictures, or both. The page goes in the same journal as the goal. Turn on **Just for me** to keep it out of Sprout’s recall. Find it again under **Story so far** on the goal or follow **Play goals for this page** from the journal. You can also carry on playing. The offer itself creates no draft, and reopening the goal keeps any page you saved.
+
+In chat, tell Sprout “I finished the lantern path. Put it in my journal.” Sprout can mark the matching goal finished and save a page with it. When only part of the request succeeds, Sprout reports what was saved.
+
 Use **Skip goal for now** to free time in this visit while keeping the goal on your plan. Use **Bring back** beside the goal to reconsider it. In previews with **Bring back what I left out**, you can restore several skipped goals at once. Today recalculates what fits in the same visit budget.
 
 ### Pick up where you left off

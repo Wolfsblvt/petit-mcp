@@ -14,6 +14,7 @@ struct CropCareView: View {
     @State private var watered: Bool?
     @State private var pests: Bool?
     @State private var draft: PlayGoal?
+    @State private var goalMoment: GoalMoment?
     @State private var saved: String?
     @State private var attempt = 0
     @State private var failure: String?
@@ -120,8 +121,10 @@ struct CropCareView: View {
                 }
             }
         }
+        .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { item in
             PlayGoalEditor(goal: item, existing: false, journal: journal, scope: scope, sample: sample,
+                           onFinish: { goalMoment = $0 },
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved = edited.title

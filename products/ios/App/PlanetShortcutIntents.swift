@@ -214,8 +214,11 @@ struct FinishSavedGoalIntent: AppIntent {
         let receipt = match.goal.completed
             ? "Already marked done\(PlanetShortcut.dated(match.goal.finishDate))."
             : "Just marked done in your saved play plan."
-        return try PlanetShortcut.reply(receipt + " Open the goal and turn off Completed to take it back.",
-            opening: .init(page: .goals, scope: match.scope, itemID: match.goal.id))
+        let next = match.goal.completed ? " Open the goal to reopen it."
+            : " Open the goal to keep this moment or reopen it."
+        return try PlanetShortcut.reply(receipt + next,
+            opening: .init(page: .goals, scope: match.scope, itemID: match.goal.id,
+                           offerFinishedMoment: match.goal.completed ? nil : true))
     }
 }
 
@@ -226,6 +229,7 @@ struct PlanetShortcutRoute: Codable, Equatable, Sendable {
     var scope: PlayGoalScope?
     var itemID: UUID?
     var hour: Int?
+    var offerFinishedMoment: Bool?
 }
 
 struct OpenPlanetShortcutPageIntent: AppIntent {
@@ -374,7 +378,8 @@ struct PlanetShortcutDestination: View {
                         ReviewMemoryPage(scope: scope, page: journalPage)
                     }
                 case .goals:
-                    PlayPlanView(journal: .device, scope: scope, readings: selection.readings, requestedGoalID: route.itemID)
+                    PlayPlanView(journal: .device, scope: scope, readings: selection.readings,
+                                 requestedGoalID: route.itemID, offerForRequestedGoal: route.offerFinishedMoment == true)
                 case .market:
                     HomeShopView()
                 }

@@ -247,6 +247,7 @@ private struct OutingVignetteView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     @State private var draft: PlayGoal?
+    @State private var goalMoment: GoalMoment?
     @State private var saved = false
 
     var body: some View {
@@ -264,8 +265,10 @@ private struct OutingVignetteView: View {
             Link("Vignette catalogue on Miracle Parade", destination: ReferenceTable.source("vignettes"))
         }
         .navigationTitle(lead.name)
+        .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { goal in
             PlayGoalEditor(goal: goal, existing: false, journal: journal, scope: scope, sample: false,
+                           onFinish: { goalMoment = $0 },
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved = true
@@ -389,6 +392,7 @@ struct CreatureSightingView: View {
     @State private var sighting: CreatureGuide.Sighting
     @State private var revealed: CreatureGuide.Sighting?
     @State private var draft: PlayGoal?
+    @State private var goalMoment: GoalMoment?
     @State private var saved: String?
     @State private var failure: String?
     @State private var attempt = 0
@@ -499,9 +503,11 @@ struct CreatureSightingView: View {
             }
         }
         .navigationTitle("What did I see?")
+        .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { item in
             if let journal {
                 PlayGoalEditor(goal: item, existing: false, journal: journal, scope: scope, sample: sample,
+                               onFinish: { goalMoment = $0 },
                                save: { edited in
                                    _ = try await journal.save(edited, in: scope)
                                    saved = edited.title

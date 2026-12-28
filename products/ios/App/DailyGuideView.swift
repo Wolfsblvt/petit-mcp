@@ -82,6 +82,7 @@ struct DailyGuideView: View {
     @State private var openIDs: [Int] = []
     @State private var completed = ""
     @State private var draft: DailyGuide.Activity?
+    @State private var goalMoment: GoalMoment?
     @State private var saved = Set<String>()
     @State private var attempt = 0
     @State private var failure: String?
@@ -224,9 +225,11 @@ struct DailyGuideView: View {
         .alert("Checklist", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
             Button("OK") { saveError = nil }
         } message: { Text(saveError ?? "") }
+        .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { item in
             PlayGoalEditor(goal: item.goal(sample: sample, reference: guide?.offlineNotice),
                            existing: false, journal: journal, scope: scope, sample: sample,
+                           onFinish: { goalMoment = $0 },
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(item.id)

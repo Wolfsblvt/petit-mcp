@@ -129,6 +129,7 @@ private struct SnowfallPlan: View {
     @State private var reportStatus: String?
     @State private var reportProblem: String?
     @State private var draft: PlayGoal?
+    @State private var goalMoment: GoalMoment?
     @State private var saved = false
 
     private var travelPass: Binding<Bool?> {
@@ -243,8 +244,10 @@ private struct SnowfallPlan: View {
         } message: {
             if let selectedReport { Text(reportLabel(selectedReport)) }
         }
+        .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { item in
             PlayGoalEditor(goal: item, existing: false, journal: journal, scope: scope, sample: sample,
+                           onFinish: { goalMoment = $0 },
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved = true

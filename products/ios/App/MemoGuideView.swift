@@ -23,6 +23,7 @@ struct MemoGuideView: View {
     @State private var attempt = 0
     @State private var draft: Draft?
     @State private var saved = Set<String>()
+    @State private var goalMoment: GoalMoment?
 
     init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, initialQuery: String = "", initialNeighbor: String = "") {
         self.journal = journal
@@ -90,15 +91,18 @@ struct MemoGuideView: View {
             switch draft {
             case .goal(let item):
                 PlayGoalEditor(goal: item.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
+                               onFinish: { goalMoment = $0 },
                                save: { edited in
                                    _ = try await journal.save(edited, in: scope)
                                    saved.insert(item.id)
                                }, delete: {})
             case .request(let item):
                 NeighborRequestEditor(journal: journal, scope: scope, memoTitle: item.title,
-                                      neighbor: item.neighborNames.count == 1 ? item.neighborNames[0] : "")
+                                      neighbor: item.neighborNames.count == 1 ? item.neighborNames[0] : "",
+                                      onFinish: sample ? nil : { goalMoment = $0 })
             }
         }
+        .goalMomentOffer($goalMoment, in: scope)
     }
 }
 
@@ -636,6 +640,7 @@ private struct ReferenceRowsView: View {
     @State private var attempt = 0
     @State private var readAt: Date?
     @State private var draft: SetupDraft?
+    @State private var goalMoment: GoalMoment?
     @State private var saved: Set<String> = []
     @State private var playerPlan: PlayGoals?
     @State private var compareBag = true
@@ -722,11 +727,13 @@ private struct ReferenceRowsView: View {
         }
         .sheet(item: $draft) { entry in
             PlayGoalEditor(goal: entry.goal, existing: false, journal: journal, scope: scope, sample: sample,
+                           onFinish: { goalMoment = $0 },
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(entry.matchID)
                            }, delete: {})
         }
+        .goalMomentOffer($goalMoment, in: scope)
     }
 }
 

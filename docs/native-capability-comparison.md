@@ -82,6 +82,7 @@ A phone without a language model reaches these answers from the Almanac and from
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
 | Save, edit, finish or reopen a goal | `save_goal`, `edit_goal`, `finish_goal` | `change_play_goal` | Same for saved batch sizes |
+| Keep a finished goal’s moment | `finish_goal` with `journal_page` | **Keep this moment** in the app, or `change_play_goal` then `remember_journal_page` with `goal_id` | The phone can finish the goal even if the page save fails. A linked page and goal can be opened from each other |
 | Delete a goal | `delete_goal` | `delete_play_goal`, Play plan screen | Sprout requires the goal’s ID and matching title. Pausing with `change_play_goal` keeps it |
 | Bring back a deleted goal | `undo_goal_deletion` | Same name in Sprout | Restores the goal and available page links. The servers also require the goal ID |
 | Find goals and bookmarks | `list_goals` | `list_play_goals` | Same |

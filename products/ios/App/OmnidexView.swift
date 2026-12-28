@@ -110,6 +110,7 @@ struct RewardVisit: View {
     @State private var entered: [String: String] = [:]
     @State private var playerPlan: PlayGoals?
     @State private var draft: OmnidexRewards.Track?
+    @State private var goalMoment: GoalMoment?
     @State private var saved = Set<String>()
     @State private var failure: String?
     @State private var attempt = 0
@@ -187,9 +188,11 @@ struct RewardVisit: View {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
+        .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { track in
             PlayGoalEditor(goal: track.goal(sample: sample, reference: guide?.offlineNotice),
                            existing: false, journal: journal, scope: scope, sample: sample,
+                           onFinish: { goalMoment = $0 },
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(track.id)
