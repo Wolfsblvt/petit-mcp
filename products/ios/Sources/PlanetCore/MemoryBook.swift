@@ -3,6 +3,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import os
 
 /// Both voices belong to one moment. Reading an agent's note never changes who said what.
 public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
@@ -169,6 +170,8 @@ public actor MemoryBook {
     public static let journalDidChange = Notification.Name("PlanetJournal.memoryJournalDidChange")
     public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged, placeNameInUse, pictureLimit }
     private let directory: URL
+    enum OriginalFileCheckpoint { case installed, referencesRetired }
+    private let afterOriginalChange: (@Sendable (OriginalFileCheckpoint) throws -> Void)?
     private var storage: Storage?
     private var revisions: [PlayGoalScope: Int] = [:]
 
@@ -305,13 +308,30 @@ public actor MemoryBook {
                         pictures: [picture], happenedAt: captured, allowsRecall: false, place: place)
     }
 
-    public init(directory: URL) { self.directory = directory }
+    public init(directory: URL) {
+        self.directory = directory
+        afterOriginalChange = nil
+    }
+
+    init(directory: URL, afterOriginalChange: @escaping @Sendable (OriginalFileCheckpoint) throws -> Void) {
+        self.directory = directory
+        self.afterOriginalChange = afterOriginalChange
+    }
 
     private func open() throws -> Storage {
         if let storage { return storage }
-        let store = try Storage(directory: directory)
+        let store = try Storage(directory: directory, afterOriginalChange: afterOriginalChange)
         storage = store
+        if afterOriginalChange == nil {
+            Task(priority: .background) { [weak self] in
+                await self?.recoverOriginalFiles()
+            }
+        }
         return store
+    }
+
+    func recoverOriginalFiles() {
+        storage?.recoverOriginalFiles()
     }
 
     /// The local player can always read their own private pages.
@@ -659,7 +679,11 @@ public actor MemoryBook {
 
     /// Decode a small, oriented preview without saving a picture into the journal.
     public static func preview(_ bytes: Data, pixels: Int) throws -> CGImage {
-        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+        try preview(CGImageSourceCreateWithData(bytes as CFData, nil), pixels: pixels)
+    }
+
+    private static func preview(_ imageSource: CGImageSource?, pixels: Int) throws -> CGImage {
+        guard let source = imageSource,
               CGImageSourceGetStatus(source) == .statusComplete,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -674,13 +698,23 @@ public actor MemoryBook {
     }
 
     /// The book index contains only words and references. Load original bytes on demand.
-    // The only stored property is a private queue context. Every access runs inside performAndWait,
+    // The only mutable state is a private queue context. Every access runs inside performAndWait,
     // and no managed object escapes that queue. Core Data cannot express that guarantee to Swift.
     private final class Storage: @unchecked Sendable {
         private let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        private let restoredOriginals: URL
+        private let afterOriginalChange: (@Sendable (OriginalFileCheckpoint) throws -> Void)?
+        // A separate book key keeps the launch lookup on the existing (book, item) index.
+        private static let cleanupBook = "original-cleanup"
+        private static let log = Logger(subsystem: "com.wolfsblvt.petitplanet", category: "JournalOriginals")
+        // Existing payloads are complete, ImageIO-readable originals. This tag identifies a
+        // file reference without changing the Core Data model or migrating those originals.
+        private static let fileReference = Data("petit-original:".utf8)
 
-        init(directory: URL) throws {
+        init(directory: URL, afterOriginalChange: (@Sendable (OriginalFileCheckpoint) throws -> Void)?) throws {
             let folder = directory.appendingPathComponent("PlanetJournal", isDirectory: true)
+            restoredOriginals = folder.appendingPathComponent("RestoredOriginals", isDirectory: true)
+            self.afterOriginalChange = afterOriginalChange
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let entity = NSEntityDescription()
             entity.name = "MemoryRecord"
@@ -710,7 +744,10 @@ public actor MemoryBook {
         }
 
         private func row(_ scope: PlayGoalScope, _ item: String, create: Bool = false) throws -> NSManagedObject? {
-            let book = try bookKey(scope)
+            try row(book: bookKey(scope), item, create: create)
+        }
+
+        private func row(book: String, _ item: String, create: Bool = false) throws -> NSManagedObject? {
             let request = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
             request.predicate = NSPredicate(format: "book == %@ AND item == %@", book, item)
             if let found = try context.fetch(request).first { return found }
@@ -774,13 +811,95 @@ public actor MemoryBook {
                 }
                 // Release the managed copy before the next original, even during one long export.
                 if !record.hasChanges { context.refresh(record, mergeChanges: false) }
+                if let original = originalReference(for: bytes, key: key) {
+                    return try Data(contentsOf: originalFile(for: original), options: .mappedIfSafe)
+                }
                 return bytes
             }
         }
 
+        private struct Original: Codable {
+            let key: String
+            let group: UUID
+
+            var reference: Data { Storage.fileReference + Data(group.uuidString.utf8) }
+            var hasDigestKey: Bool {
+                key.utf8.count == 64 && key.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+            }
+        }
+
+        private struct OriginalCleanup: Codable {
+            let book: String
+            let originals: [Original]
+        }
+
+        private func originalReference(for payload: Data, key: String) -> Original? {
+            guard payload.starts(with: Self.fileReference),
+                  let group = UUID(uuidString: String(decoding: payload.dropFirst(Self.fileReference.count), as: UTF8.self))
+            else { return nil }
+            let original = Original(key: key, group: group)
+            return original.hasDigestKey ? original : nil
+        }
+
+        private func originalFile(for original: Original) -> URL {
+            restoredOriginals.appendingPathComponent(original.group.uuidString, isDirectory: true)
+                .appendingPathComponent(original.key)
+        }
+
+        func restore(_ pages: [MemoryPage], in scope: PlayGoalScope, from staging: JournalBackupStaging,
+                     keys: Set<String>, progress: TransferProgress?) throws {
+            let group = UUID()
+            var additions: [String: Data] = [:]
+            var alreadyKept: [URL] = []
+            progress?(0, keys.count)
+            for (offset, key) in keys.sorted().enumerated() {
+                try Task.checkCancellation()
+                let file = staging.directory.appendingPathComponent(key)
+                // Each read is released before the next, and only small references enter the managed context.
+                try autoreleasepool {
+                    let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
+                    guard MemoryBook.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
+                    if let existing = try? picture(key, in: scope), MemoryBook.digest(existing) == key {
+                        alreadyKept.append(file)
+                    } else {
+                        additions[key] = Original(key: key, group: group).reference
+                    }
+                }
+                progress?(offset + 1, keys.count)
+            }
+            try Task.checkCancellation()
+            guard !additions.isEmpty else { return try write(pages, in: scope) }
+            let manager = FileManager.default
+            for file in alreadyKept { try manager.removeItem(at: file) }
+            try manager.createDirectory(at: restoredOriginals, withIntermediateDirectories: true)
+            let destination = restoredOriginals.appendingPathComponent(group.uuidString, isDirectory: true)
+            // Commit the cleanup candidates before installing any originals. Committing their
+            // references and pages together also clears this record.
+            let installing = try context.performAndWait {
+                defer { context.reset() }
+                let item = try markOriginals(additions.keys.map { Original(key: $0, group: group) }, in: scope)
+                try context.save()
+                return item
+            }
+            do {
+                try manager.moveItem(at: staging.directory, to: destination)
+            } catch {
+                recoverOriginalFiles(item: installing)
+                throw error
+            }
+            try afterOriginalChange?(.installed)
+            do {
+                try write(pages, in: scope, adding: additions, completingInstall: installing)
+            } catch {
+                recoverOriginalFiles(item: installing)
+                throw error
+            }
+        }
+
         func write(_ pages: [MemoryPage]?, in scope: PlayGoalScope, adding: [String: Data] = [:],
-                   removing: Set<String> = [], drafts: [MemoryPage]? = nil, clearSettings: Bool = false) throws {
-            try context.performAndWait {
+                   removing: Set<String> = [], drafts: [MemoryPage]? = nil, clearSettings: Bool = false,
+                   completingInstall: String? = nil) throws {
+            let retired = try context.performAndWait {
                 defer { context.reset() }
                 if clearSettings {
                     for key in ["quiet", "keepsake", "landmarks"] {
@@ -790,23 +909,34 @@ public actor MemoryBook {
                     moves.predicate = NSPredicate(format: "book == %@ AND item BEGINSWITH %@", try bookKey(scope), "moved-")
                     for record in try context.fetch(moves) { context.delete(record) }
                 }
-                try update(pages, in: scope, adding: adding, removing: removing, drafts: drafts)
+                let retired = try markOriginals(update(pages, in: scope, adding: adding, removing: removing, drafts: drafts), in: scope)
+                if let completingInstall, let record = try row(book: Self.cleanupBook, completingInstall) {
+                    context.delete(record)
+                }
                 try context.save()
+                return retired
+            }
+            if let retired {
+                try afterOriginalChange?(.referencesRetired)
+                recoverOriginalFiles(item: retired)
             }
             NotificationCenter.default.post(name: MemoryBook.journalDidChange, object: scope)
         }
 
         func move(_ id: UUID, from source: PlayGoalScope, sourcePages: [MemoryPage],
                   to destination: PlayGoalScope, destinationPages: [MemoryPage], pictures: [String: Data]) throws {
-            try context.performAndWait {
+            let retired = try context.performAndWait {
                 defer { context.reset() }
-                try update(destinationPages, in: destination, adding: pictures)
-                try update(sourcePages, in: source, removing: Set(pictures.keys))
+                let replaced = try markOriginals(update(destinationPages, in: destination, adding: pictures), in: destination)
+                let removed = try markOriginals(update(sourcePages, in: source, removing: Set(pictures.keys)), in: source)
                 let key = "moved-" + id.uuidString
                 try row(source, key, create: true)?.setValue(JSONEncoder().encode(destination), forKey: "payload")
                 if let prior = try row(destination, key) { context.delete(prior) }
                 try context.save()
+                return [replaced, removed].compactMap { $0 }
             }
+            if !retired.isEmpty { try afterOriginalChange?(.referencesRetired) }
+            for item in retired { recoverOriginalFiles(item: item) }
             NotificationCenter.default.post(name: MemoryBook.journalDidChange, object: source)
             NotificationCenter.default.post(name: MemoryBook.journalDidChange, object: destination)
         }
@@ -818,16 +948,83 @@ public actor MemoryBook {
             }
         }
 
+        private func markOriginals(_ originals: [Original], in scope: PlayGoalScope) throws -> String? {
+            guard !originals.isEmpty else { return nil }
+            let item = UUID().uuidString
+            let pending = try OriginalCleanup(book: bookKey(scope), originals: originals)
+            try row(book: Self.cleanupBook, item, create: true)?.setValue(JSONEncoder().encode(pending), forKey: "payload")
+            return item
+        }
+
+        /// A failed file removal leaves its durable candidates for the next open.
+        func recoverOriginalFiles(item: String? = nil) {
+            context.performAndWait {
+                defer { context.reset() }
+                let request = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
+                request.predicate = item.map { NSPredicate(format: "book == %@ AND item == %@", Self.cleanupBook, $0) }
+                    ?? NSPredicate(format: "book == %@", Self.cleanupBook)
+                do {
+                    for record in try context.fetch(request) {
+                        do {
+                            try recoverOriginalFiles(record)
+                            context.delete(record)
+                        } catch {
+                            Self.log.error("Journal original cleanup is still pending")
+                        }
+                    }
+                    if context.hasChanges { try context.save() }
+                } catch {
+                    Self.log.error("Could not reconcile pending journal originals")
+                }
+            }
+        }
+
+        private func recoverOriginalFiles(_ record: NSManagedObject) throws {
+            guard let payload = record.value(forKey: "payload") as? Data else { throw Problem.damaged }
+            let pending = try JSONDecoder().decode(OriginalCleanup.self, from: payload)
+            guard pending.originals.allSatisfy(\.hasDigestKey) else { throw Problem.damaged }
+            let manager = FileManager.default
+            var groups: Set<URL> = []
+            for original in pending.originals {
+                if let existing = try row(book: pending.book, original.key) {
+                    guard let reference = existing.value(forKey: "payload") as? Data else { throw Problem.damaged }
+                    if reference == original.reference { continue }
+                }
+                let file = originalFile(for: original)
+                try removeIfPresent(file)
+                groups.insert(file.deletingLastPathComponent())
+            }
+            for group in groups {
+                do {
+                    if try manager.contentsOfDirectory(atPath: group.path).isEmpty { try removeIfPresent(group) }
+                } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {}
+            }
+        }
+
+        private func removeIfPresent(_ file: URL) throws {
+            do { try FileManager.default.removeItem(at: file) }
+            catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {}
+        }
+
         private func update(_ pages: [MemoryPage]?, in scope: PlayGoalScope, adding: [String: Data] = [:],
-                            removing: Set<String> = [], drafts: [MemoryPage]? = nil) throws {
+                            removing: Set<String> = [], drafts: [MemoryPage]? = nil) throws -> [Original] {
+            var retired: [Original] = []
             for (key, bytes) in adding {
-                try row(scope, key, create: true)?.setValue(bytes, forKey: "payload")
+                if let record = try row(scope, key, create: true) {
+                    if let previous = record.value(forKey: "payload") as? Data,
+                       previous != bytes, let file = originalReference(for: previous, key: key) { retired.append(file) }
+                    record.setValue(bytes, forKey: "payload")
+                }
             }
             if !removing.isEmpty {
                 let saved = try pages ?? readIndex(scope, "pages")
                 let unfinished = try drafts ?? readIndex(scope, "drafts")
                 for key in removing.subtracting((saved + unfinished).flatMap(\.pictures)) {
-                    if let image = try row(scope, key) { context.delete(image) }
+                    if let image = try row(scope, key) {
+                        if let payload = image.value(forKey: "payload") as? Data,
+                           let file = originalReference(for: payload, key: key) { retired.append(file) }
+                        context.delete(image)
+                    }
                 }
             }
             for (item, entries) in [("pages", pages), ("drafts", drafts)] {
@@ -838,6 +1035,7 @@ public actor MemoryBook {
                     try row(scope, item, create: true)?.setValue(JSONEncoder().encode(entries), forKey: "payload")
                 }
             }
+            return retired
         }
     }
 }
@@ -856,7 +1054,22 @@ extension MemoryBook {
         let pages: [MemoryPage]
     }
 
-    public enum ArchiveProblem: Error { case wrongBook, missingPicture, damagedArchive }
+    public enum ArchiveProblem: Error, Equatable { case wrongBook, missingPicture, damagedArchive, newerVersion, tooLarge }
+
+    /// Completed and total originals, reported off the UI thread.
+    public typealias TransferProgress = @Sendable (_ completed: Int, _ total: Int) -> Void
+
+    fileprivate enum RestoreOriginals: Sendable {
+        case memory([String: Data])
+        case staged(JournalBackupStaging, Set<String>)
+
+        var count: Int {
+            switch self {
+            case .memory(let pictures): return pictures.count
+            case .staged(_, let keys): return keys.count
+            }
+        }
+    }
 
     public struct RestorePreview: Sendable {
         public let additions: [MemoryPage]
@@ -867,13 +1080,42 @@ extension MemoryBook {
         public var pictureCount: Int { originals.count }
         fileprivate let scope: PlayGoalScope
         fileprivate let reviewed: [MemoryPage]
-        fileprivate let originals: [String: Data]
+        fileprivate var originals: RestoreOriginals
     }
 
     /// Export the reviewed pages in this book. Do not copy the device's internal journal identifier.
     public func backup(in scope: PlayGoalScope, matching reviewed: [MemoryPage]) throws -> Data {
         guard !reviewed.isEmpty, try pages(in: scope) == reviewed else { throw Problem.changed }
         return try archive(reviewed, in: scope)
+    }
+
+    /// Stream a whole reviewed book to a new protected file. The actor keeps the index and
+    /// originals on the same revision, and a failed or cancelled write removes its output.
+    public func writeBackup(to destination: URL, in scope: PlayGoalScope, matching reviewed: [MemoryPage],
+                            progress: TransferProgress? = nil) throws {
+        try Task.checkCancellation()
+        guard !reviewed.isEmpty, try pages(in: scope) == reviewed else { throw Problem.changed }
+        let index = try JSONEncoder().encode(Index(role: scope.role, pages: reviewed))
+        let keys = Set(reviewed.flatMap(\.pictures)).sorted()
+        try JournalBackupFile.createExport(at: destination)
+        do {
+            let file = try FileHandle(forWritingTo: destination)
+            defer { try? file.close() }
+            try JournalBackupFile.writeHeader(index: index, to: file)
+            progress?(0, keys.count)
+            for (offset, key) in keys.enumerated() {
+                try Task.checkCancellation()
+                try autoreleasepool {
+                    try JournalBackupFile.writeRecord(original(key, in: scope), to: file)
+                }
+                progress?(offset + 1, keys.count)
+            }
+            try Task.checkCancellation()
+            try file.close()
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
     }
 
     /// Keep a portable copy of just the open page, including its privacy choice and originals.
@@ -954,28 +1196,105 @@ extension MemoryBook {
         pages.filter { (includePrivate || $0.allowsRecall) && (dates?.contains($0.date) ?? true) }
     }
 
-    public func preview(from url: URL, in scope: PlayGoalScope) throws -> RestorePreview {
+    public func preview(from url: URL, in scope: PlayGoalScope, progress: TransferProgress? = nil) throws -> RestorePreview {
+        try Task.checkCancellation()
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        return try preview(Data(contentsOf: url, options: .mappedIfSafe), in: scope)
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        if try file.read(upToCount: JournalBackupFile.signature.count) == JournalBackupFile.signature {
+            return try previewBackup(file, in: scope, progress: progress)
+        }
+        return try previewLegacy(file, in: scope, progress: progress)
+    }
+
+    private func previewLegacy(_ file: FileHandle, in scope: PlayGoalScope, progress: TransferProgress?) throws -> RestorePreview {
+        do {
+            return try previewLegacy(file.readWholeFile(upTo: JournalBackupFile.maximumLegacyBytes),
+                                     in: scope, stage: true, progress: progress)
+        } catch is FileReadLimitExceeded {
+            throw ArchiveProblem.tooLarge
+        }
     }
 
     /// No writes until the player accepts the exact destination and preview.
     public func preview(_ data: Data, in scope: PlayGoalScope) throws -> RestorePreview {
+        try previewLegacy(data, in: scope, stage: false, progress: nil)
+    }
+
+    private func previewLegacy(_ data: Data, in scope: PlayGoalScope, stage: Bool,
+                               progress: TransferProgress?) throws -> RestorePreview {
+        try Task.checkCancellation()
+        guard data.count <= JournalBackupFile.maximumLegacyBytes else { throw ArchiveProblem.tooLarge }
         let archive = try JSONDecoder().decode(Archive.self, from: data)
-        guard archive.format == "petit-journal-v1", archive.indexSHA256 == Self.digest(archive.index)
-        else { throw ArchiveProblem.damagedArchive }
-        let index = try JSONDecoder().decode(Index.self, from: archive.index)
+        if archive.format.hasPrefix("petit-journal-v"), let version = Int(archive.format.dropFirst("petit-journal-v".count)),
+           version > 1 { throw ArchiveProblem.newerVersion }
+        guard archive.format == "petit-journal-v1", archive.indexSHA256 == Self.digest(archive.index) else {
+            throw ArchiveProblem.damagedArchive
+        }
+        let restoredPages = try archivePages(archive.index, in: scope)
+        var preview = try previewPages(restoredPages, pictures: stage ? [:] : archive.pictures, in: scope)
+        let required = Set(preview.additions.flatMap(\.pictures))
+        let staging = stage && !required.isEmpty ? try JournalBackupStaging() : nil
+        let keys = Set(restoredPages.flatMap(\.pictures)).sorted()
+        progress?(0, keys.count)
+        for (offset, key) in keys.enumerated() {
+            try Task.checkCancellation()
+            guard let bytes = archive.pictures[key] else { throw ArchiveProblem.missingPicture }
+            guard Self.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
+            try autoreleasepool {
+                try Self.validateImage(bytes)
+                if let staging, required.contains(key) {
+                    try JournalBackupFile.createOriginal(at: staging.directory.appendingPathComponent(key), contents: bytes)
+                }
+            }
+            progress?(offset + 1, keys.count)
+        }
+        try Task.checkCancellation()
+        if let staging { preview.originals = .staged(staging, required) }
+        return preview
+    }
+
+    private func previewBackup(_ file: FileHandle, in scope: PlayGoalScope, progress: TransferProgress?) throws -> RestorePreview {
+        let reader = try JournalBackupFile.Reader(afterSignature: file)
+        let version = try reader.readNumber()
+        if version > JournalBackupFile.version { throw ArchiveProblem.newerVersion }
+        guard version == JournalBackupFile.version else { throw ArchiveProblem.damagedArchive }
+        let restoredPages = try archivePages(reader.readIndex(), in: scope)
+        var preview = try previewPages(restoredPages, pictures: [:], in: scope)
+        let required = Set(preview.additions.flatMap(\.pictures))
+        let keys = Set(restoredPages.flatMap(\.pictures)).sorted()
+        let staging = try JournalBackupStaging()
+        let incoming = staging.directory.appendingPathComponent("incoming")
+        let manager = FileManager.default
+        progress?(0, keys.count)
+        for (offset, key) in keys.enumerated() {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                try reader.readPicture(key, to: incoming)
+                _ = try Self.preview(CGImageSourceCreateWithURL(incoming as CFURL, nil), pixels: 64)
+            }
+            if required.contains(key) {
+                // readPicture verified the key against its lowercase hex digest before use as a path.
+                try manager.moveItem(at: incoming, to: staging.directory.appendingPathComponent(key))
+            } else {
+                try manager.removeItem(at: incoming)
+            }
+            progress?(offset + 1, keys.count)
+        }
+        guard try reader.isAtEnd() else { throw ArchiveProblem.damagedArchive }
+        try Task.checkCancellation()
+        if !required.isEmpty { preview.originals = .staged(staging, required) }
+        return preview
+    }
+
+    private func archivePages(_ indexData: Data, in scope: PlayGoalScope) throws -> [MemoryPage] {
+        let index = try JSONDecoder().decode(Index.self, from: indexData)
         guard index.role == scope.role else { throw ArchiveProblem.wrongBook }
         let restoredPages = index.pages.map { $0.restoringCardAttribution() }
         guard !restoredPages.isEmpty, Set(restoredPages.map(\.id)).count == restoredPages.count
         else { throw ArchiveProblem.damagedArchive }
-        for key in Set(restoredPages.flatMap(\.pictures)) {
-            guard let bytes = archive.pictures[key] else { throw ArchiveProblem.missingPicture }
-            guard Self.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
-            try Self.validateImage(bytes)
-        }
-        return try previewPages(restoredPages, pictures: archive.pictures, in: scope)
+        return restoredPages
     }
 
     private func previewPages(_ restoredPages: [MemoryPage], pictures: [String: Data],
@@ -987,15 +1306,23 @@ extension MemoryBook {
         let required = Set(additions.flatMap(\.pictures))
         return RestorePreview(additions: additions, duplicates: restoredPages.count - additions.count - conflicts.count,
                               conflicts: conflicts, scope: scope, reviewed: reviewed,
-                              originals: pictures.filter { required.contains($0.key) })
+                              originals: .memory(pictures.filter { required.contains($0.key) }))
     }
 
     /// A second import is a no-op. A changed local copy always wins over an older archive.
-    public func restore(_ preview: RestorePreview, in scope: PlayGoalScope) throws {
+    public func restore(_ preview: RestorePreview, in scope: PlayGoalScope, progress: TransferProgress? = nil) throws {
+        try Task.checkCancellation()
         guard preview.scope == scope, try pages(in: scope) == preview.reviewed else { throw Problem.changed }
         guard !preview.additions.isEmpty else { return }
         let merged = (preview.reviewed + preview.additions).sorted { $0.date > $1.date }
-        try open().write(merged, in: scope, adding: preview.originals)
+        let store = try open()
+        switch preview.originals {
+        case .memory(let originals):
+            try Task.checkCancellation()
+            try store.write(merged, in: scope, adding: originals)
+        case .staged(let staging, let keys):
+            try store.restore(merged, in: scope, from: staging, keys: keys, progress: progress)
+        }
     }
 }
 

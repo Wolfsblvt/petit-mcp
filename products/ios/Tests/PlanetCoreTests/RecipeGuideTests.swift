@@ -86,7 +86,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = ##"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."},{"title":"Sample Bond levels","path":"/guides/sample-bond#levels","text":"Each level lists its Memo."},{"title":"Elsewhere","path":"//example.test/page","text":"Not a guide page."}]}"##
             status = 200
         } else if url.path == "/v1/datasets/upgrades", fields.count == 1 && fields["langs"] != nil {
-            body = #"{"sections":[{"id":"starboat","rows":[{"step":1,"upgrade":{"eng":"Sample Battery Pack"},"result":{"eng":"4 cells"},"cost":[{"qty":3,"name":{"eng":"Wandering Star"}}]}]}]}"#
+            body = #"{"sections":[{"id":"starboat","rows":[{"step":1,"upgrade":{"eng":"Sample Battery Pack"},"result":{"eng":"4 cells"},"cost":[{"qty":3,"name":{"eng":"Wandering Star"}}]}]},{"id":"vibe-beacon","rows":[{"stage":2,"motif":{"eng":"Moon"}},{"stage":1,"motif":{"eng":"Star"},"popularity":50}]}]}"#
             status = 200
         } else if url.path == "/v1/datasets/calendar", fields == ["langs": "eng"] {
             body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
@@ -419,6 +419,8 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(news.contains("Community summary: Sample community summary"), news)
         let tableIndex = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"query":"bond"}"#)
         XCTAssertTrue(tableIndex.contains("bond-levels · Bond Levels"), tableIndex)
+        let missed = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"query":"Sample Voucher"}"#)
+        XCTAssertTrue(missed.contains("Their rows were not searched.") && missed.contains("bond-levels"), missed)
         let table = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"table":"bond-levels","query":"Sample Friend","limit":1}"#)
         XCTAssertTrue(table.contains("Sample Friend [neighbor.1]"), table)
         XCTAssertTrue(table.contains("Reaches Bond level: 3"), table)
@@ -560,6 +562,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("4 cells · 3 × Wandering Star"), answer)
         XCTAssertTrue(answer.contains("En Root Signs"), answer)
         XCTAssertTrue(answer.contains("https://miracleparade.com/data/upgrades"), answer)
+        let beacon = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"How do I get more visitors?"}"#)
+        XCTAssertTrue(beacon.contains("Stage 1 · Star · 50 Popularity to the next stage\nStage 2 · Moon · the last one listed"), beacon)
+        XCTAssertFalse(PopularityGuide.asked("Which Neighbor visits today?"))
         await session.close()
     }
 

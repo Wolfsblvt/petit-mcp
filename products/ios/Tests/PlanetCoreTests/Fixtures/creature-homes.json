@@ -1,0 +1,27 @@
+{
+  "/furniture": [
+    {"id":"furniture.1816","name":{"eng":"Glass Pond","deu":"Glasteich"},"leafType":{"value":"furniture:eco-tank"},"size":{"value":{"w":1,"h":1}},"recipe":{"id":"recipe.10"},"sources":{"value":[{"label":{"eng":"Memo reward","deu":"Memo-Belohnung"}}]}},
+    {"id":"furniture.1819","name":{"eng":"Bug House"},"leafType":{"value":"furniture:eco-tank"}},
+    {"id":"furniture.1766","name":{"eng":"General Home"},"leafType":{"value":"furniture:eco-tank"}},
+    {"id":"furniture.1601","name":{"eng":"Decorative Aquarium"},"leafType":{"value":"furniture:cabinet"}}
+  ],
+  "/critter": [
+    {"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Fixture Trout","deu":"Testforelle"},"habitat":"InlandRiver","spawn":[{"seasons":["winter"],"hours":[[8,12]]}]},
+    {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Fixture Beetle"},"habitat":"Trees"}
+  ],
+  "/recipe": [
+    {"id":"recipe.10","output":{"id":"furniture.1816","kind":"furniture"},"materials":[{"item":{"id":"forage.1","kind":"forage"},"qty":3}]}
+  ],
+  "/forage": [
+    {"id":"forage.1","name":{"eng":"Pebble","deu":"Kiesel"}}
+  ],
+  "/datasets/shops": {
+    "sections":[{"id":"fixture-shop","title":{"eng":"Fixture Shop"},"rows":[{"item":[{"ref":"furniture.1816","name":{"eng":"Glass Pond"}}],"currency":"Dough","price":80}]}]
+  },
+  "/datasets/vignettes": {
+    "sections":[{"id":"fixture","columns":[{"key":"name"},{"key":"attracts"}],"rows":[
+      {"name":{"eng":"Fixture Pond","deu":"Testteich"},"attracts":[{"ref":"critter.1","name":{"eng":"Fixture Trout","deu":"Testforelle"}}]},
+      {"name":{"eng":"Fixture Glade"},"attracts":[{"ref":"critter.2","name":{"eng":"Fixture Beetle"}}]}
+    ]}]
+  }
+}

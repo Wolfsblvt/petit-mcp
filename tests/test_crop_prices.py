@@ -43,7 +43,15 @@ class HomeBidContext(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((price["crop"], price["grade"], price["normal_price"], price["greenmarket_range"]),
                                  ("Potato", "Regular", 24, [12, 48]))
             self.assertNotIn("greenmarket_range", (await crop_prices.published("plump-potato"))["published_price"])
-            self.assertEqual(await crop_prices.published("Turnip"), {})
+            self.assertEqual((await crop_prices.published("Turnip"))["published_price"]["status"], "not_a_listed_crop")
+            unread = {"status": "no_observation", "action": "Open the shop."}
+            asked = await crop_prices.judge(unread, "deu", "Potato")
+            self.assertEqual((asked["status"], asked["published_price"]["crop"], asked["published_price"]["greenmarket_range"]),
+                             ("no_observation", "Kartoffel", [12, 48]))
+            self.assertEqual((await crop_prices.judge(None, "eng", "Turnip"))["published_price"]["status"], "not_a_listed_crop")
+            fetch.return_value = {"status": "source_unavailable"}
+            self.assertEqual((await crop_prices.judge(None, "eng", "Turnip"))["published_price"]["status"], "price_not_found")
+            self.assertEqual(await crop_prices.judge(unread, "eng", None), unread)
         self.assertEqual({(call.args, tuple(call.kwargs)) for call in fetch.await_args_list}, {(("/datasets/crop-grades",), ())})
 
     async def test_missing_and_empty_readings_and_catalogue_backoff(self):

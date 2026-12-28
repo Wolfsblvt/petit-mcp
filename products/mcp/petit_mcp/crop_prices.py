@@ -1,9 +1,17 @@
 """Compare dated home shop bids with published Greenmarket ranges for the same harvest grade."""
 
 from datetime import UTC, datetime
+from typing import Annotated
+
+from pydantic import Field
 
 from . import catalogue
 from .market import unit_bid, unix_seconds
+
+# An empty reading is not the end of "is this a good price?".
+JUDGE_WITHOUT_READING = {"judge_a_price": "assess_home_crop_bids with the crop's name gives its normal price and usual Greenmarket range "
+                                          "without any saved reading. Use it before saying a price can't be judged."}
+AskedCrop = Annotated[str, Field(min_length=1, max_length=100)]
 
 
 def grade_index(data: dict | None, language: str) -> dict[str, list[dict]] | None:
@@ -30,10 +38,11 @@ def grade_index(data: dict | None, language: str) -> dict[str, list[dict]] | Non
     return grades or None
 
 
-async def published(crop: str) -> dict:
+async def published(crop: str, language: str = "eng") -> dict:
     """The listed price of one named grade, so a bid the player mentions can be judged without any reading.
 
-    The whole table is read in every language and matched here. A plain crop name means the regular grade."""
+    The whole table is read in every language and matched here. A plain crop name means the regular grade.
+    A table that was read and lists no such crop says so. An empty answer means the price stays unknown."""
     lookup = await catalogue.fetch("/datasets/crop-grades")
     data = lookup.get("data") if lookup["status"] == "ok" else None
     sections = data.get("sections") if isinstance(data, dict) else None
@@ -47,11 +56,15 @@ async def published(crop: str) -> dict:
                     continue
                 known = {catalogue.name_key(name) for name in names.values() if isinstance(name, str)}
                 if said & known or crop in (identity, identity.partition(".")[2]):
-                    found[identity] = {"crop": catalogue.localized(names, "eng"), "grade": catalogue.localized(row.get("grade"), "eng"),
+                    found[identity] = {"crop": catalogue.localized(names, language), "grade": catalogue.localized(row.get("grade"), language),
                                        "normal_price": row["sell"]}
                     low, high = row.get("market_low"), row.get("market_high")
                     if type(low) is int and type(high) is int and 0 <= low <= high:
                         found[identity]["greenmarket_range"] = [low, high]
+    if sections and not found:
+        return {"published_price": {"crop": crop, "status": "not_a_listed_crop", "reference": catalogue.SOURCE + "/data/crop-grades",
+                                    "meaning": "The community's crop table lists no crop with this name in any game language. "
+                                               "Tell the player, and ask what the game calls it."}}
     if len(found) != 1:
         return {}
     price, = found.values()
@@ -119,3 +132,13 @@ async def home_bids(shop: dict, language: str) -> dict:
     if grades is None:
         return {**result, "status": lookup["status"] if lookup["status"] != "ok" else "source_schema_changed"}
     return {**result, "status": "assessed"}
+
+
+async def judge(shop: dict | None, language: str, crop: str | None) -> dict:
+    """Saved home bids against published prices, and the price of a crop the player asks about with or without a reading."""
+    bids = await home_bids(shop, language) if shop is not None else {"status": "no_shared_shop"}
+    if not crop:
+        return bids
+    return {**bids, **(await published(crop, language)
+                       or {"published_price": {"crop": crop, "status": "price_not_found",
+                                               "action": "Check the crop's full name and grade. The reference may also be unavailable right now."}})}

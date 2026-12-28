@@ -203,6 +203,11 @@ public enum CraftGuide {
     }
 
     public static func report(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?) async throws -> String {
+        try await report(question, using: reader, plan: plan, itemIDs: nil)
+    }
+
+    static func report(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?,
+                       itemIDs: Set<String>?) async throws -> String {
         guard CatalogueReader.languageCodes.contains(question.language),
               (1...1000000000).contains(question.crafts), (1...12).contains(question.limit), question.offset >= 0,
               question.said.allSatisfy({ ($0.quantity ?? 0) >= 0 }) else { throw CatalogueReader.Failure.invalidQuery }
@@ -225,6 +230,7 @@ public enum CraftGuide {
         for card in recipes {
             guard card["output"]?["kind"]?.string == "furniture", let id = card["output"]?["id"]?.string,
                   RecipeGuide.isFurnitureID(id), card["id"]?.string != nil else { continue }
+            if let itemIDs, !itemIDs.contains(id) { continue }
             let needs = Design.requirements(card, crafts: question.crafts)
             for key in needs.keys where materials[key] == nil { materials[key] = index[key] ?? .fields([:]) }
             for line in card["materials"]?.array ?? [] {
@@ -252,7 +258,7 @@ public enum CraftGuide {
         let bag = stock(materials, question: question, plan: plan, notes: &lines)
         let best = designs.map(\.match).max()
         let results = designs.filter { design in
-            design.match == best && (question.item != nil || design.needs.keys.contains { bag[$0]?.relevant == true })
+            design.match == best && (itemIDs != nil || question.item != nil || design.needs.keys.contains { bag[$0]?.relevant == true })
         }.map { Comparison($0, bag: bag, rows: materials, question: question) }.sorted(by: Comparison.first)
         let covered = results.filter(\.covered)
         let check = results.filter { !$0.covered }
@@ -264,5 +270,45 @@ public enum CraftGuide {
         if count == 0 { lines.append("No matching designs. Try a name or count a material first.") }
         if question.offset < count - question.limit { lines.append("next_offset: \(question.offset + question.limit)") }
         return lines.joined(separator: "\n")
+    }
+}
+
+extension CraftGuide {
+    /// What each furniture design is made from, by furniture ID. Only whole public tables are read.
+    struct Materials: Sendable {
+        let designs: [String: [String: Int]]
+        let names: [String: String]
+
+        /// The largest amounts first, so the shopping list starts with the long errand.
+        func line(_ amounts: [String: Int]) -> String {
+            amounts.map { (name: names[$0.key] ?? $0.key, amount: $0.value) }
+                .sorted { $0.amount != $1.amount ? $0.amount > $1.amount : $0.name < $1.name }
+                .map { "\($0.amount) \($0.name)" }.joined(separator: ", ")
+        }
+    }
+
+    static func materials(language: String, using reader: CatalogueReader) async throws -> Materials {
+        let cards = try await reader.read([CatalogueValue].self, path: "recipe", route: "recipe-list", params: [], language: language)
+        var designs: [String: [String: Int]] = [:]
+        var names: [String: String] = [:]
+        for card in cards {
+            guard let id = card["output"]?["id"]?.string, RecipeGuide.isFurnitureID(id), designs[id] == nil else { continue }
+            let needs = Design.requirements(card, crafts: 1)
+            guard !needs.isEmpty else { continue }
+            designs[id] = needs
+            for line in card["materials"]?.array ?? [] {
+                guard let item = line["item"], let key = item["id"]?.string else { continue }
+                if let name = item["name"]?.localized(language) { names[key] = name }
+            }
+        }
+        for (path, route) in [("forage", "forage-table"), ("critter", "critter-table")] {
+            // A missing table costs a name, not the amounts.
+            let rows = try? await reader.read([CatalogueValue].self, path: path, route: route, params: [], language: language)
+            try Task.checkCancellation()
+            for row in rows ?? [] {
+                if let id = row["id"]?.string, let name = row["name"]?.localized(language) { names[id] = name }
+            }
+        }
+        return Materials(designs: designs, names: names)
     }
 }

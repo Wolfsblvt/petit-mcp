@@ -5445,6 +5445,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testGameLanguageKeepsTodayAndReopensTheSavedPlanetOffline() throws {
         continueAfterFailure = false
+        // Two launches and three trips through the menu outlast the default allowance.
+        executionTimeAllowance = 420
         let app = isolatedPlayPlanApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
                                 "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
@@ -5483,8 +5485,12 @@ final class JournalNavigationTests: XCTestCase {
                 NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "game-language", "Game language")).firstMatch
             menu.tap()
             // A tap that ends the list's scrolling doesn't open the menu.
-            if !picker.waitForExistence(timeout: 5) { menu.tap() }
+            if !app.buttons["open-planet-overview"].waitForExistence(timeout: 5) { menu.tap() }
             XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+            let choices = XCTAttachment(screenshot: app.screenshot())
+            choices.name = "Planet menu before choosing \(label)"
+            choices.lifetime = .keepAlways
+            add(choices)
             picker.tap()
             let choice = app.buttons[label].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
@@ -5494,9 +5500,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Visit Moonberry Hill"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
         let restore = app.buttons["Bring back · Craft Mondkuchen"]
         revealVisitRow(restore, in: app, towardStart: true)
-        XCTAssertEqual(budget.value as? String, "12")
         restore.tap()
         revealVisitRow(app.staticTexts["Craft Mondkuchen"].firstMatch, in: app, towardStart: true)
+        // The list drops rows that scroll away, so bring the minutes back before reading them.
+        revealVisitRow(budget, in: app, towardStart: true)
+        XCTAssertEqual(budget.value as? String, "12")
         let switched = XCTAttachment(screenshot: app.screenshot())
         switched.name = "Today · German catalogue, original player words"
         switched.lifetime = .keepAlways
@@ -5556,6 +5564,7 @@ final class JournalNavigationTests: XCTestCase {
         let preview = app.descendants(matching: .any).matching(step).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(preview.label.contains("Plan from today"), preview.label)
+        XCTAssertTrue(app.descendants(matching: .any)["On the Lock Screen: Water the test orchard"].firstMatch.exists, app.debugDescription)
         let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         page.name = "Home Screen widget preview"
         page.lifetime = .keepAlways

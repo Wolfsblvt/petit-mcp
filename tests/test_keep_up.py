@@ -320,10 +320,28 @@ class MyWeek(Fixture):
         self.assertEqual((part["total"], len(part["events"]), part["more"]), (20, 6, 14))
         self.assertTrue(all(event["words_shortened"] for event in part["events"]))
         self.assertLess(len(json.dumps(answer)), 8000)
-        rest = await self.week(section="pages", offset=part["see_more"]["offset"], limit=10)
-        self.assertEqual([event["title"] for event in rest["sections"]["pages"]["events"]][:2], ["Page 07", "Page 08"])
+        # The opening look reaches from the first page to the last. Reading on starts at the beginning and keeps the order.
+        titles = [event["title"] for event in part["events"]]
+        self.assertEqual((titles[0], titles[-1]), ("Page 01", "Page 20"))
+        self.assertEqual(titles, sorted(set(titles)))
+        self.assertNotIn("by_month", part)
+        self.assertTrue(part["shown"].startswith("6 of 20, "), part["shown"])
+        rest = await self.week(limit=10, **part["see_more"])
+        self.assertEqual([event["title"] for event in rest["sections"]["pages"]["events"]][:2], ["Page 01", "Page 02"])
         self.assertEqual(list(rest["sections"]), ["pages"])
-        self.assertEqual(rest["sections"]["pages"]["see_more"]["offset"], 16)
+        self.assertEqual(rest["sections"]["pages"]["see_more"]["offset"], 10)
+
+    async def test_a_season_is_told_from_all_its_months(self):
+        for month, pages in ((9, 9), (10, 3), (11, 1)):
+            for day in range(1, pages + 1):
+                self.keep(f"{month}-{day}", "A page.", datetime(2026, month, day, 12, tzinfo=UTC))
+        season = {"since": "2026-09-01T00:00:00+00:00", "before": "2026-12-01T00:00:00+00:00", "planet": PLANET}
+        part = (await self.call("what_did_i_do", season))["sections"]["pages"]
+        self.assertEqual(part["by_month"], {"2026-09": 9, "2026-10": 3, "2026-11": 1})
+        self.assertEqual([event["title"] for event in part["events"]][::5], ["9-1", "11-1"])
+        self.assertEqual((part["total"], part["more"]), (13, 7))
+        latest = (await self.call("what_did_i_do", {**season, "limit": 1}))["sections"]["pages"]
+        self.assertEqual([event["title"] for event in latest["events"]], ["11-1"])
 
     async def test_the_only_planet_is_used_and_several_planets_are_asked_about(self):
         self.book.record_bag_counts(**PLANET, counts={"crop.1": 1}, observed_at=WHEN)

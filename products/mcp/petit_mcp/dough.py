@@ -16,6 +16,7 @@ DESCRIPTION = (
     "Use keep_in_bag for extra holds by ID, including gifts. "
     "codes lists redeem codes that pay Dough, the quickest start with none. "
     "Give dated prices per item, not an hourly rate or evening total. Use cooking_sale for a successful cook estimate. "
+    "For furniture worth crafting to sell, use find_crafts_from_my_bag with for_dough. "
     "Only cook_instead beats the raw sale across the estimate; cooking_comparisons may be uncertain or pay less."
 )
 SHORTLIST = 3
