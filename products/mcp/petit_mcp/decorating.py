@@ -81,7 +81,7 @@ DESCRIPTION = (
     "want it cheap without an amount, pass a budget of 300 Dough and say you assumed it. The answer suggests "
     "a few furniture sets and pieces, says why each fits, and keeps that suggestion apart from the catalogue's pieces, "
     "sources, shop prices and materials. Open one with set_name or pieces; pass have to shrink it to what is missing. "
-    "Save look_draft as save_goal look to keep it; come back with goal_id. Set home_rating when they ask about it.")
+    "Save look_draft as save_goal look to keep it; come back with goal_id. Set home_rating when they ask about it or how to raise it; no style is needed.")
 COVERAGE = (
     "Sets, pieces, colours, materials, sizes and how to get each piece come from the public furniture catalogue. Prices come "
     "from its shop table with their currency; a piece without a listed shop price has none here, and a rotating shelf may "
@@ -140,7 +140,7 @@ PLAIN_WORDS = {"the", "and", "with", "all", "this", "that", "for", "can", "own",
 ROOM_KINDS = {"Beds", "Cabinets", "Racks & Shelves", "Storage Containers", "Rugs", "Home Goods", "Hanging Decor",
               "Bathroom", "Home Appliances", "Kitchen Appliances", "Hanging Plants"}
 GARDEN_KINDS = {"Street Decor", "Playground Decor", "Farm Decor", "Landscape Plants", "Paths & Bridges"}
-TIER = re.compile(r"^(\d+) or more")
+TIER = re.compile(r"\b(\d+) or more")
 
 
 def _footprint(row: dict) -> tuple[float, float] | None:
@@ -399,15 +399,35 @@ def rating_tiers(table: dict, language: str) -> dict[str, dict]:
             check = catalogue.localized(row.get("check"), "eng") or ""
             entry = criteria.setdefault(key, {"criterion": catalogue.localized(row.get("criterion"), language),
                                               "cap": row.get("cap"), "tiers": []})
-            match = TIER.match(check)
+            match = TIER.search(check)
             entry["tiers"].append({"check": catalogue.localized(row.get("check"), language), "points": row.get("points"),
                                    **({"needs": int(match[1])} if match else {})})
     return criteria
 
 
+def star_levels(table: dict, language: str) -> list[dict]:
+    for section in table.get("sections") or []:
+        if isinstance(section, dict) and section.get("id") == "star-levels":
+            return [{"level": catalogue.localized(r.get("rank"), language), "needs": r.get("score"),
+                     **({"unlocks": u} if (u := catalogue.localized(r.get("unlocks"), language)) else {})}
+                    for r in section.get("rows") or [] if isinstance(r, dict)]
+    return []
+
+
+def rating_rules(table: dict, language: str) -> dict:
+    """Everything the Home Rating counts, for a player who asks how to raise it before naming a style."""
+    return {"criteria": list(rating_tiers(table, language).values()), "star_levels": star_levels(table, language),
+            "reference_url": catalogue.SOURCE + "/data/home-rating",
+            "coverage": "The public table of what the evaluator counts inside the home; a garden piece is not one of them. "
+                        "Tiers of one criterion do not stack: only the highest one reached pays. This companion cannot see what "
+                        "stands in the home. The Home Rating screen in game shows the current score."}
+
+
 def home_rating(table: dict, pieces: list[dict], language: str) -> dict:
     """What the public Home Rating table says, and where this look would stand if every piece were placed in one home."""
     criteria = rating_tiers(table, language)
+    outdoors = sum(p["suits"] == "garden" for p in pieces)
+    pieces = [p for p in pieces if p["suits"] != "garden"]
     largest = lambda field: max(Counter(v for p in pieces for v in p[field]).values(), default=0)
     sets = Counter(p["set_key"] for p in pieces if p["set_key"])
     counts = {"Pieces from one set": max(sets.values(), default=0), "Variety of sets": len(sets),
@@ -422,18 +442,13 @@ def home_rating(table: dict, pieces: list[dict], language: str) -> dict:
         upcoming = next((t for t in tiers if count < t["needs"]), None)
         shown.append({"criterion": entry["criterion"], "this_look": count, "points": reached, "most": entry["cap"],
                       **({"next": {"needs": upcoming["needs"], "points": upcoming["points"]}} if upcoming else {})})
-    stars = []
-    for section in table.get("sections") or []:
-        if isinstance(section, dict) and section.get("id") == "star-levels":
-            stars = [{"level": catalogue.localized(r.get("rank"), language), "needs": r.get("score"),
-                      **({"unlocks": u} if (u := catalogue.localized(r.get("unlocks"), language)) else {})}
-                     for r in section.get("rows") or [] if isinstance(r, dict)]
     return {"criteria": shown,
             "not_counted": ["Matching style: the catalogue lists no style for any piece",
                             "Rare furniture and Decorations: the catalogue does not say how each piece counts",
                             "Furniture count and repeats: they depend on everything in the home"],
-            "star_levels": stars, "reference_url": catalogue.SOURCE + "/data/home-rating",
-            "coverage": "Counted as if every piece of this look stood in one home. The rating counts everything placed there, "
+            **({"garden_pieces_not_counted": outdoors} if outdoors else {}),
+            "star_levels": star_levels(table, language), "reference_url": catalogue.SOURCE + "/data/home-rating",
+            "coverage": "Counted as if every piece of this look stood inside one home. The rating counts everything placed there, "
                         "and tiers of one criterion do not stack. Check the Home Rating screen in game."}
 
 
@@ -529,9 +544,15 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     feel_key = catalogue.name_key(feel or "")
     named = any(len(key) > 1 and key in feel_key for keys in set_keys.values() for key in keys)
     if not (understood(wanted) or place or chosen_kinds or named or budget):
+        if rating is not None:
+            return {**base, "status": "rating_rules", "home_rating": rating_rules(rating, language),
+                    "action": "Tell the player which criteria usually pay most and what costs points. Ask for their current score and "
+                              "what they already placed. Pass pieces with home_rating to count a look, or a style in feel to get ideas."}
         return {**base, "status": "tell_me_more", "known_moods": [words[0] for words in MOODS],
                 "action": "Ask how the room or garden should feel, or which colours, materials or pieces the player imagines. "
                           "Pass their words as feel, with English mood words for another language."}
+    # The evaluator only looks inside the home, so a garden fence is no cheap way to a better rating.
+    place = place or ("room" if rating else None)
     return _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, chosen_kinds,
                   limit, budget, rating, language)
 
@@ -606,9 +627,7 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
         result["action"] = ("Ask which colours, materials or kind of piece the player imagines, or pass set_name to open a "
                             "set they already like.")
     if rating is not None:
-        criteria = rating_tiers(rating, language)
-        result["home_rating"] = {"from_sets": [criteria[k] for k in ("Pieces from one set", "Variety of sets") if k in criteria],
-                                 "reference_url": catalogue.SOURCE + "/data/home-rating",
+        result["home_rating"] = {**rating_rules(rating, language),
                                  "note": "Open a set with home_rating to see where a whole look would stand."}
     result["next"] = ("Open a set with set_name, or name pieces, to list each piece with how to get it and its shop prices. "
                       "Pass have with the pieces the player owns to see what is missing.")

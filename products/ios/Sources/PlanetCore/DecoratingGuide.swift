@@ -113,8 +113,13 @@ public struct DecoratingGuide: Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// The evaluator only looks inside the home, so a garden fence is no cheap way to a better rating.
+    private var wantedPlace: String? {
+        question.place ?? (question.homeRating && question.setName == nil && question.pieces.isEmpty ? "room" : nil)
+    }
+
     private func exclusion(_ piece: FurniturePiece, checkKind: Bool = true) -> String? {
-        if let place = question.place, piece.place != place && piece.place != "either" { return "suits a " + piece.place }
+        if let place = wantedPlace, piece.place != place && piece.place != "either" { return "suits a " + piece.place }
         if checkKind, !kinds.isEmpty && !kinds.contains(piece.kind) { return "another kind" }
         if let limit = question.maxSize, let size = piece.size, !size.fits(limit) { return "too big" }
         return nil
@@ -138,6 +143,7 @@ public struct DecoratingGuide: Sendable {
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
         guard needsMatch || question.place != nil || !kinds.isEmpty || question.budget != nil else {
             return ["How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."]
+                + (rating.map(HomeRating.rules) ?? [])
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
         for (theme, members) in sets {
@@ -146,7 +152,7 @@ public struct DecoratingGuide: Sendable {
             let match = reading.match(reading.names(theme) ? theme : members.first?.displayTheme ?? theme, pieces: members)
             guard !needsMatch || match.score > 0 else { continue }
             var reasons = match.reasons
-            if let place = question.place { reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)") }
+            if let place = wantedPlace { reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)") }
             if !kinds.isEmpty { reasons.append("includes " + members.filter { kinds.contains($0.kind) }.map(\.name).joined(separator: ", ")) }
             ranked.append((theme, fitting, match.score * Double(fitting.count) / Double(members.count), reasons))
         }
@@ -214,8 +220,9 @@ public struct DecoratingGuide: Sendable {
             lines.append("Why I suggest it · " + reasons.joined(separator: " · "))
             lines += details(idea.piece)
         }
-        if lines.isEmpty { return ["No match. Try another colour, material or kind, or open a set by name."] }
-        if let rating { lines += HomeRating.lines(rating, pieces: nil) }
+        let rules = rating.map(HomeRating.rules) ?? []
+        if lines.isEmpty { return ["No match. Try another colour, material or kind, or open a set by name."] + rules }
+        lines += rules
         lines.append("Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing.")
         return lines
     }
