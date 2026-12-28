@@ -7690,7 +7690,7 @@ final class JournalNavigationTests: XCTestCase {
         // The simulators run a newer iOS than the oldest one the app supports.
         guard #available(iOS 17, *) else { throw XCTSkip("The accessibility audit needs iOS 17.") }
         // The audit calls these clipped although every word shows in this screen's attachment, at the normal and the largest size.
-        let wholeInPictures = ["Add goal", "Journal page",
+        let wholeInPictures = ["Add goal", "Journal page", "Crop grade", "Gift to bring",
                                "The offline answer uses your journal. It leaves the chat draft unsent."]
         var found: [String] = []
         try app.performAccessibilityAudit { issue in
