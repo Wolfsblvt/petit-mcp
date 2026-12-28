@@ -68,6 +68,7 @@ public struct DecoratingGuide: Sendable {
     private let reading: DecoratingReading
     private let kinds: Set<String>
     private let rating: CatalogueValue?
+    private let houses: [String]
     private let pricesAvailable: Bool
     private let owned: [FurniturePiece]
 
@@ -75,6 +76,7 @@ public struct DecoratingGuide: Sendable {
     public static func report(_ question: Question, using reader: CatalogueReader) async throws -> String {
         let table = try await reader.furnitureTable(language: question.language)
         let rating = question.homeRating ? try await reader.furnitureReference("home-rating") : nil
+        let upgrades = question.homeRating ? try await reader.furnitureReference("upgrades", language: question.language) : nil
         let pieces = table.pieces
         let sets = Dictionary(grouping: pieces.filter { $0.theme != nil }, by: { $0.theme ?? "" })
         let available = Set(pieces.map(\.kind).filter { !$0.isEmpty })
@@ -102,7 +104,8 @@ public struct DecoratingGuide: Sendable {
         if question.homeRating, rating == nil { lines.append("Couldn’t read the Home Rating table.") }
         let owned = resolve(question.have, in: pieces, warnings: &lines)
         let guide = Self(question: question, pieces: pieces, sets: sets, reading: .init(question, pieces: pieces),
-                         kinds: kinds, rating: rating, pricesAvailable: table.pricesAvailable, owned: owned)
+                         kinds: kinds, rating: rating,
+                         houses: upgrades.map { BiggerProject.houseLines($0, language: question.language) } ?? [], pricesAvailable: table.pricesAvailable, owned: owned)
         if question.setName != nil || !question.pieces.isEmpty {
             lines += guide.look()
         } else {
@@ -143,7 +146,7 @@ public struct DecoratingGuide: Sendable {
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
         guard needsMatch || question.place != nil || !kinds.isEmpty || question.budget != nil else {
             return ["How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."]
-                + (rating.map(HomeRating.rules) ?? [])
+                + (rating.map(HomeRating.rules) ?? []) + houses
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
         for (theme, members) in sets {
@@ -220,7 +223,7 @@ public struct DecoratingGuide: Sendable {
             lines.append("Why I suggest it · " + reasons.joined(separator: " · "))
             lines += details(idea.piece)
         }
-        let rules = rating.map(HomeRating.rules) ?? []
+        let rules = (rating.map(HomeRating.rules) ?? []) + houses
         if lines.isEmpty { return ["No match. Try another colour, material or kind, or open a set by name."] + rules }
         lines += rules
         lines.append("Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing.")
