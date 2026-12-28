@@ -2332,6 +2332,7 @@ class ReturningBrief(TypedDict):
     market_refresh_available: bool
     planet_card_refresh_available: bool
     coverage: str
+    saved_bag: NotRequired[dict | None]
     game: NotRequired[dict | None]
 
 
@@ -2353,6 +2354,9 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
     else:
         progress = card
         roster = card
+    # A player can count their bag without ever connecting a Planet Card.
+    planets = [r for r in book.planning_roles() if uid in (None, r["uid"]) and server in (None, r["server"])]
+    bag = saved_bag(book.ingredient_counts(**planets[0])) if len(planets) == 1 else {}
     with book.open() as db:
         bids = price_history.saved(db, 2)
         if since is not None:
@@ -2374,7 +2378,7 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
             "market_refresh_available": refresh_available,
             "planet_card_refresh_available": refresh_available,
             "collection_reports": reports,
-            "home_crop_bids": home_bids, "home_shelves": shelves,
+            "home_crop_bids": home_bids, "home_shelves": shelves, **bag,
             "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "
                         "collector and has no planet identifier. Events between readings are unknown."}
 
