@@ -24,6 +24,11 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await event_status(page, TimeoutError))["status"], "sign_in_required")
         get.return_value = SimpleNamespace(status=302)
         self.assertEqual((await event_status(page, TimeoutError))["status"], "personal_read_unavailable")
+        # A page that has not opened yet still leaves the same signed-in status read.
+        page.url = "about:blank"
+        get.return_value = SimpleNamespace(status=200, json=AsyncMock(return_value={
+            "retcode": 0, "data": {"is_sign": True, "total_sign_day": 5}}))
+        self.assertEqual((await event_status(page, TimeoutError))["today"], {"checked_in": True, "days_claimed": 5})
         page.url = "https://example.org/"
         get.reset_mock()
         with self.assertRaises(TimeoutError):
