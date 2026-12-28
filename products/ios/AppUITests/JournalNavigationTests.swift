@@ -2925,7 +2925,7 @@ final class JournalNavigationTests: XCTestCase {
             add(attachment)
         }
 
-        let position = app.staticTexts["place-picture-position"]
+        let position = app.buttons["place-picture-position"]
         XCTAssertTrue(position.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(position.label, "Picture 2 of 4")
         capture("River bench — actual pictures")
