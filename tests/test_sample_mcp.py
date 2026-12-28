@@ -82,7 +82,8 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                      "find_dishes_from_my_bag", "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset",
                      "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                      "suggest_journal_outing", "plan_crafting_session", "browse_shops", "plan_starsea_voyage",
-                     "plan_friend_visit", "find_what_is_special", "plan_bigger_project"):
+                     "plan_friend_visit", "find_what_is_special", "plan_bigger_project",
+                     "identify_what_i_found"):
             with self.subTest(tool=tool):
                 self.assertIn(tool, opening)
                 self.assertIn(tool, offered)

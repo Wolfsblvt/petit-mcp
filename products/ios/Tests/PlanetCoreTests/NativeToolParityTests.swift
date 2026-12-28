@@ -84,12 +84,13 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             [{"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Eel","deu":"Aal"},"habitat":"Sea",
               "sellPrice":{"value":90},"spawn":[{"seasons":["winter"],"hours":[[20,24]]}]},
              {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Summer bug"},"habitat":"Trees",
+              "description":{"eng":"A glowing bug with striped wings."},
               "sellPrice":{"value":120},"spawn":[{"seasons":["summer"]}]}]
             """#
         case "/v1/forage?langs=deu,eng":
             body = #"""
             [{"id":"forage.5","name":{"eng":"Ore","deu":"Erz"},"sellPrice":{"value":40},"extra":[{"label":{"eng":"Dropped by"},"value":{"eng":"Rock"}}]},
-             {"id":"forage.9","name":{"eng":"Violet","deu":"Veilchen"},"extra":[{"label":{"eng":"Type"},"value":{"eng":"Flower"}}]},
+             {"id":"forage.9","name":{"eng":"Violet","deu":"Veilchen"},"description":{"eng":"A small purple bloom."},"extra":[{"label":{"eng":"Type"},"value":{"eng":"Flower"}}]},
              {"id":"forage.50000","name":{"eng":"Wildgrass","deu":"Unkraut"}}]
             """#
         case "/v1/item?langs=deu,eng":
@@ -411,6 +412,28 @@ final class NativeToolParityTests: XCTestCase {
             #"{"likes":"cooking","starting":"2026-03-03","language":"deu","said":{"recipes":1}}"#)
         XCTAssertTrue(told.contains("1 · Recipe Supplier · Discover more recipes · 1 (Player report for this answer)"), told)
         XCTAssertTrue(told.contains("2026-03-03: 2 · 2026-03-04: 1 · 2026-03-05: 1"), told)
+        await session.close()
+    }
+
+    func testLooksNameWhatThePlayerFound() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let name = "identify_what_i_found"
+        XCTAssertTrue(tools.selectionIndex.contains(name + " · What is this thing I found?"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("ask for one detail"))
+
+        let flower = try await tools.perform(name, argumentsJSON: #"{"looks":["purple","flowers"],"kind":"flower","language":"deu"}"#)
+        XCTAssertTrue(flower.contains("1 · Veilchen · matches purple, flowers · plant\nA small purple bloom."), flower)
+        XCTAssertFalse(flower.contains("2 · "), flower)
+
+        // Stripes and striped agree. A place rules out creatures living elsewhere.
+        let bug = try await tools.perform(name, argumentsJSON: #"{"looks":["stripes","glow"],"habitat":"trees","language":"deu"}"#)
+        XCTAssertTrue(bug.contains("1 · Summer bug · matches stripes, glow · bug · Trees"), bug)
+        XCTAssertTrue(bug.contains("you: unknown · sells for 120 Teig"), bug)
+
+        let nothing = try await tools.perform(name, argumentsJSON: #"{"looks":["turquoise"],"language":"deu"}"#)
+        XCTAssertTrue(nothing.contains("Nothing matches these words."), nothing)
         await session.close()
     }
 

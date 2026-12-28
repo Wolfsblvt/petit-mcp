@@ -311,6 +311,8 @@ Ask “My friend is coming over tomorrow, can you help me get my planet ready?�
 
 Ask “I have three days off, what’s a nice bigger thing to work towards?” with `plan_bigger_project`. It uses the goals, recipes, donations and Omnidex counts in your own workspace. Home Rating stays with your private server or phone, so say the number for this answer. Counts you say are not saved.
 
+Ask “I found something dark red on the beach, what is it?” with `identify_what_i_found`. Only the whole public tables are requested, and your words are compared inside the service. Name a planet to see your saved discovery and donation marks beside each possibility.
+
 For “Which missing fish can I catch together tonight?” use `find_what_to_catch` with `same_spot: true`, `kind: "fish"` and `planet_hour: "tonight"`. Give the planet for wanted and undonated creatures. Only the public tables go to Miracle Parade.
 
 Ask “What can I sell from my bag if I keep two wheat?” The `plan_recorded_harvest_sale` tool uses the recorded bag for a selected planet, your chosen shop label and the quantities to keep by catalogue ID. The shop label is optional there and in `plan_harvest_sale`. Without a shared shop or a current reading, `normal_prices` ranks the stacks at normal public prices and says that today's shop may pay differently. It prices identified grades at home and compares selling the surplus on one visit when a matching board is available. A newer standalone home reading can price your bag while the older board awaits a refresh. The calculation leaves your counts in place.

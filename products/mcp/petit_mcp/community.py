@@ -28,7 +28,7 @@ from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
-from . import catch_log, catch_up, crafting, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, shopping, spare, voyage
+from . import catch_log, catch_up, crafting, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2549,6 +2549,18 @@ def application(settings: CommunitySettings, keys=None):
         trip = await hunting.outing(page, biome, season, planet_hour, language, weather,
                                     include_vignettes=include_vignettes, home=home)
         return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
+
+    @app.tool(title=finds.TITLE, description=finds.DESCRIPTION, annotations=READ_SOURCE)
+    async def identify_what_i_found(looks: finds.Looks, kind: finds.FoundKind | None = None,
+                                    habitat: catching.HabitatWord | None = None, planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+        player, collection, donations = player_subject(), None, None
+        if not planet:
+            planet, _ = week.resolve_planet(None, await journal.planning_roles(player))
+        if planet:
+            collection = (await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
+                                                           creatures_only=True))["entries"]
+            donations = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"]
+        return await finds.identify(looks, kind, habitat, language, collection, donations)
 
     @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
     async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
