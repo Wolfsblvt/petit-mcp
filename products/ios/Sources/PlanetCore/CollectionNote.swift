@@ -71,7 +71,13 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
 
     public var wantedAdvice: String { wantedAdvice(names: .init()) }
 
-    public func wantedAdvice(names: GameNames) -> String {
+    public func wantedAdvice(names: GameNames, copy: AdviceLanguage = .tool) -> String {
+        if copy == .player {
+            let title = linkedID.map { names.playerName($0, fallback: name) } ?? name
+            let hint = note.isEmpty ? "" : "\n" + copy.core("Your note: %@", note)
+            return copy.core("Look for %@ · %@. From your wanted list. Time needed is unknown.",
+                             title, CollectionVisit.playerCategory(category.rawValue)) + hint
+        }
         let hint = note.isEmpty ? "" : "\nYour note: " + note
         return "Look for \(names.note(self)) · \(category.rawValue.capitalized). From your wanted list. Time needed is unknown." + hint
     }

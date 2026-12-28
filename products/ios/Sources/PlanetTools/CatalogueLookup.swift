@@ -439,7 +439,8 @@ enum CatalogueLookup {
     }
 
     static func guideReport(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
-                            shop: HomeShopReading?, role: PlanetReading.Role?, sampleDate: Date?) async throws -> String {
+                            shop: HomeShopReading?, role: PlanetReading.Role?, sampleDate: Date?,
+                            showTranslation: Bool) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
               case .string(let query) = arguments["query"],
               (1...200).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
@@ -448,31 +449,40 @@ enum CatalogueLookup {
         }
         let language = GameLanguage.selected.rawValue
         if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: language) {
-            return upgrade
+            return (upgrade, nil)
         }
         let currency = ShoppingLookup.spendingCurrency(in: query)
-        var clues: [String] = []
-        if let currency {
-            clues.append(try await ShoppingLookup.spendingReport(currency, reader: reader, language: language))
+        var clues: [(text: String, display: String?)] = []
+        let player = AdviceLanguage.player
+        func report(_ ending: String? = nil, display: String? = nil, excerpts: [String] = []) -> (text: String, display: String?) {
+            let text = (clues.map { $0.text } + [ending].compactMap { $0 } + excerpts).joined(separator: "\n\n")
+            guard showTranslation else { return (text, nil) }
+            let shown = (clues.map { $0.display ?? player.tools("Original wording:\n%@", $0.text) }
+                + [display].compactMap { $0 } + excerpts).joined(separator: "\n\n")
+            return (text, shown)
         }
-        if let memo = try await applianceMemo(query, language: language, reader: reader) { clues.append(memo) }
-        if let server = ServerQuestion.answer(query) { clues.append(server) }
-        if let dyeing = try await reader.dyeingAnswer(query, language: language) { clues.append(dyeing) }
-        if let beacon = try await reader.popularityAnswer(query, language: language) { clues.append(beacon) }
+        if let currency {
+            clues.append(try await ShoppingLookup.spendingReport(currency, reader: reader, language: language,
+                                                                 showTranslation: showTranslation))
+        }
+        if let memo = try await applianceMemo(query, language: language, reader: reader) { clues.append((memo, nil)) }
+        if let server = ServerQuestion.answer(query) { clues.append((server, nil)) }
+        if let dyeing = try await reader.dyeingAnswer(query, language: language) { clues.append((dyeing, nil)) }
+        if let beacon = try await reader.popularityAnswer(query, language: language) { clues.append((beacon, nil)) }
         guard let topic = currency.map({ "\($0) shop redemption prices" }) ?? publicQuery(query) else {
-            return clues.isEmpty ? "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
-                                 : clues.joined(separator: "\n\n")
+            let message = "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
+            return clues.isEmpty ? report(message, display: player.tools(message)) : report()
         }
         if currency == nil, isEarningQuestion(arguments), let plan {
             let named = await reader.naming(plan, language: language)
             let sale = try await reader.marketSalePlan(named.plan)
             let bag = sale.earningReport(shop: shop, at: sampleDate ?? .now)
             if !bag.isEmpty {
-                clues.insert((sampleDate == nil ? "" : "Sample prices.\n") + bag, at: 0)
+                clues.insert(((sampleDate == nil ? "" : "Sample prices.\n") + bag, nil), at: 0)
                 if sampleDate == nil {
                     let crops = sale.cropBag.filter { $0.quantity > 0 }.map(\.label)
                     let weeks = try await ShoppingLookup.saleWeeks(crops, reader: reader, role: role)
-                    if !weeks.isEmpty { clues.append(weeks) }
+                    if !weeks.isEmpty { clues.append((weeks, nil)) }
                 }
             }
         }
@@ -482,14 +492,20 @@ enum CatalogueLookup {
         } catch {
             try Task.checkCancellation()
             guard !clues.isEmpty else { throw error }
-            if isEarningQuestion(arguments) { clues.append("Community guides unavailable. " + error.localizedDescription) }
-            return clues.joined(separator: "\n\n")
+            if isEarningQuestion(arguments) {
+                return report("Community guides unavailable. " + error.localizedDescription,
+                              display: player.tools("The community guides didn’t load. Check the game or ask again later."))
+            }
+            return report()
         }
         guard !passages.isEmpty else {
-            return (clues + ["Miracle Parade returned no matching guide passages."]).joined(separator: "\n\n")
+            let message = "Miracle Parade returned no matching guide passages."
+            return report(message, display: player.tools(message))
         }
         let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }
-        return (clues + ["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
+        return report("Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown.",
+                      display: player.tools("Miracle Parade · Community guide excerpts (original wording). Check the linked pages for details."),
+                      excerpts: lines)
     }
 
     /// The Memo that brings an appliance the question names. The answer keeps its other results: an oven also bakes.

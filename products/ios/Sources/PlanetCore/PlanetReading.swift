@@ -84,6 +84,33 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
             .replacingOccurrences(of: ".", with: " · ").replacingOccurrences(of: "_", with: " ").capitalized
     }
 
+    /// Display an observation field without exposing the provider's internal key.
+    public static func playerCounterLabel(_ key: String) -> String {
+        let copy = AdviceLanguage.player
+        let fields = key.split(separator: ".").map(String.init)
+        if fields.count >= 4, fields.starts(with: ["omnidex", "categories"]),
+           let last = fields.last {
+            let category = CollectionVisit.playerCategory(fields.dropFirst(2).dropLast().joined(separator: "."))
+            return copy.core(last == "collected" ? "Omnidex · %@ · Discovered" : "Omnidex · %@ · Total", category)
+        }
+        let labels: [String: String] = [
+            "profile.level": "Profile · Planet level",
+            "profile.tree_level": "Profile · Luca Arbor level",
+            "profile.active_days": "Profile · Days played",
+            "record_card.level": "Record card · Planet level",
+            "record_card.active_days": "Record card · Days played",
+            "record_card.residents": "Record card · Residents",
+            "record_card.acquaintances": "Record card · Acquaintances",
+            "record_card.home_rating": "Record card · Home Rating",
+            "omnidex.collected": "Omnidex · Discovered",
+            "omnidex.total": "Omnidex · Total",
+            "omnidex.score": "Omnidex · Score",
+            "omnidex.recent_score": "Omnidex · Recent score",
+            "omnidex.recent_achievement_score": "Omnidex · Recent achievement score",
+        ]
+        return labels[key].map { copy.core($0) } ?? copy.core("Other reported count")
+    }
+
     init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil,
          activity: Activity = .init(), emptyCategoryList: Bool = false,
          planetName: String? = nil, galaxyName: String? = nil, recordCardOmnidexProgress: String? = nil) {

@@ -42548,6 +42548,26 @@
           }
         }
       }
+    },
+    "The journal changed during this answer. Ask again to use the current journal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Tagebuch wurde während der Antwort geändert. Frag erneut, damit Sprout den aktuellen Stand verwendet."
+          }
+        }
+      }
+    },
+    "The journal changed during this answer. You can read the results below.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Tagebuch wurde während der Antwort geändert. Die Ergebnisse stehen unten."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

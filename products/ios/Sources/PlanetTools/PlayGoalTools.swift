@@ -102,8 +102,10 @@ enum PlayGoalTools {
         let receipt = try await journal.deleteForUndo(goal, in: scope, memories: memories)
         func confirmation(copy: AdviceLanguage) -> String {
             let title = copy == .player ? names.playerGoal(goal) : names.goal(goal)
+            let undo = copy == .player ? copy.tools("While the app is open, ask Sprout to undo this deletion.")
+                : "To bring it back while the app is running, use undo_goal_deletion with undo_id \(receipt.uuidString)."
             return [copy.tools("Deleted “%@” from this play plan.", title),
-                copy.tools("To bring it back while the app is running, use undo_goal_deletion with undo_id %@.", receipt.uuidString),
+                undo,
                 copy.tools("It held:"), describe(goal, names: names, copy: copy),
                 copy.tools("Journal pages, bag counts and other goals are unchanged.")]
                 .joined(separator: "\n")
