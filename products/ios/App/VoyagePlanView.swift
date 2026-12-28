@@ -45,8 +45,8 @@ struct VoyagePlanView: View {
                     Text("Yes").tag(Optional(true))
                     Text("No").tag(Optional(false))
                 }
-                number("Star Anchors on hand", value: $anchors)
-                number("Planned dockings", value: $landings)
+                number(String(localized: "Star Anchors on hand"), value: $anchors)
+                number(String(localized: "Planned dockings"), value: $landings)
             }
             GuideSection("In your game tonight") {
                 Picker("In-game hour", selection: $hour) {
@@ -65,11 +65,11 @@ struct VoyagePlanView: View {
             Section {
                 Picker("Current chart zone", selection: $zone) {
                     Text("Unsure").tag("")
-                    ForEach(guide.zones) { Text($0.title).tag($0.id) }
+                    ForEach(guide.zones) { Text($0.displayTitle(gameLanguage: gameNames.language)).tag($0.id) }
                 }
                 TextField("Islet, resource, creature or Neighbor", text: $destination)
                 TextField("Islets you can dock at", text: $dockable)
-                if !zone.isEmpty { number("Different islets already visited", value: $distinctLandings) }
+                if !zone.isEmpty { number(String(localized: "Different islets already visited"), value: $distinctLandings) }
             } header: {
                 GuideHeading("Chart")
             } footer: {
@@ -78,7 +78,7 @@ struct VoyagePlanView: View {
             Section {
                 Picker("Gathering skill", selection: $skill) {
                     Text("Use the islet type").tag(VoyageGuide.Skill?.none)
-                    ForEach(VoyageGuide.Skill.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
+                    ForEach(VoyageGuide.Skill.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
                 }
                 TextField("Selectable Neighbor names", text: $companions)
                 if companions.isEmpty { Toggle("I checked and have no crew", isOn: $crewChecked) }
@@ -89,10 +89,12 @@ struct VoyagePlanView: View {
             }
             if let plan = answer?.plan {
                 if let skill = plan.skill {
-                    GuideSection(plan.crewIsReported ? String(localized: "\(skill.label) crew", locale: PlayerLanguage.locale) : String(localized: "\(skill.label) talents to check", locale: PlayerLanguage.locale)) {
+                    GuideSection(plan.crewIsReported ? String(localized: "\(skill.displayTitle) crew", locale: PlayerLanguage.locale) : String(localized: "\(skill.displayTitle) talents to check", locale: PlayerLanguage.locale)) {
                         if let place = plan.crewFor { Text(place).font(.subheadline) }
                         if !plan.crew.isEmpty { Text("Suggested crew · \(plan.crew.map(\.name).formatted(.list(type: .and).locale(PlayerLanguage.locale)))") }
-                        ForEach(plan.companions) { person in Text("\(person.name) · \(person.rating ?? "Skill not listed")") }
+                        ForEach(plan.companions) { person in
+                            Text("\(person.name) · \(person.displayRating ?? String(localized: "Skill not listed"))")
+                        }
                         if !plan.unmatchedCompanions.isEmpty {
                             Text("Check the crew picker for \(plan.unmatchedCompanions.formatted(.list(type: .and).locale(PlayerLanguage.locale))).")
                         } else if plan.companions.isEmpty {
@@ -156,7 +158,7 @@ struct VoyagePlanView: View {
 
     @ViewBuilder private func choices(_ answer: VoyageGuide.Tonight) -> some View {
         GuideSection("Your next move") {
-            GuideAnswer(answer.plan.anchorSummary)
+            GuideAnswer(answer.plan.anchorSummary(language: .player))
             ForEach(answer.plan.actions.indices, id: \.self) { Text(answer.plan.actions[$0]) }
             ForEach(guide.notices, id: \.self) { Text($0.withPlainDates).font(.footnote) }
         }
@@ -165,7 +167,7 @@ struct VoyagePlanView: View {
             let stop = choice.destination
             GuideSection(index == 0 ? String(localized: "First choice") : String(localized: "Alternative")) {
                 Text(stop.islet.displayName).font(.headline)
-                Text(stop.islet.zone.title + " · " + stop.access.label)
+                Text("\(stop.islet.zone.displayTitle(gameLanguage: gameNames.language)) · \(stop.access.title(language: .player))")
                 if let end = stop.seasonEnd { Text("Season ends \(end.formatted()).") }
                 ForEach(choice.reasons.indices, id: \.self) { Text(choice.reasons[$0].withPlainDates) }
                 Text("Bring one Star Anchor, \(choice.bring) and free bag space.").font(.subheadline.bold())
@@ -184,7 +186,7 @@ struct VoyagePlanView: View {
     private func isletRow(_ stop: VoyageGuide.Destination) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(stop.islet.displayName).font(.headline)
-            Text(stop.islet.zone.title + " · " + stop.access.label)
+            Text("\(stop.islet.zone.displayTitle(gameLanguage: gameNames.language)) · \(stop.access.title(language: .player))")
             if let unlock = stop.islet.unlock { Text(unlock) }
             if let end = stop.seasonEnd { Text("Season ends \(end.formatted()).") }
             if let tiers = stop.islet.tiers { Text("Published tiers · \(tiers)") }
@@ -243,7 +245,7 @@ struct VoyagePlanView: View {
             try await Task.sleep(for: .milliseconds(300))
             let result = try await guide.tonight(report, saved: visit.plan, reader: visit.reader,
                                                 language: gameNames.code, at: .now,
-                                                home: HomeGalaxy(plan: visit.plan, readings: context.readings))
+                                                home: HomeGalaxy(plan: visit.plan, readings: context.readings), prose: .player)
             try Task.checkCancellation()
             if report == self.report { answer = result }
         } catch {

@@ -15,6 +15,38 @@ spec.loader.exec_module(localizations)
 
 
 class IOSLocalizations(unittest.TestCase):
+    def test_plain_string_arguments_that_bypass_catalogue_lookup(self):
+        source = r'''
+freshness(
+    label: reading.source == "HoYoLAB Planet Card" ? "Card" : "Reading",
+    source: reading.source
+)
+.searchable(text: $query,
+            prompt: "Crop name or ID")
+LabeledContent(name, value: "\(quantity) units")
+Text(modelID + (enabled ? " · Journal included" : " · Public guides only"))
+// freshness(label: "Commented out", source: source)
+let debug = #"freshness(label: "Example log", source: "Test")"#
+'''
+        errors = localizations.check_plain_screen_copy(Path("App/Example.swift"), source)
+        self.assertEqual(len(errors), 6)
+        for error, label in zip(errors, (
+            "Card", "Reading", "Crop name or ID", "{argument} units",
+            " · Journal included", " · Public guides only",
+        ), strict=True):
+            self.assertIn(repr(label), error)
+            self.assertIn("App/Example.swift:", error)
+
+    def test_localized_copy_and_reasoned_verbatim_label_at_display_boundary(self):
+        source = r'''
+freshness(label: String(localized: "Card"), source: reading.source)
+.searchable(text: $query, prompt: Text("Crop name or ID"))
+LabeledContent(name, value: String(localized: "\(quantity) units", locale: PlayerLanguage.locale))
+Text("Picture \(index + 1)")
+Text(verbatim: "Swift MCP SDK") // localization-verbatim: Upstream project name.
+'''
+        self.assertEqual(localizations.check_plain_screen_copy(Path("App/Example.swift"), source), [])
+
     def test_composed_labels_and_parameterized_summary(self):
         source = r'''
 Text("Review \(items.filter { $0.title != "" }.count) pictures")

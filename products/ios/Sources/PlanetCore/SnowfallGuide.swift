@@ -40,16 +40,22 @@ public enum Snowfall {
         }
     }
 
-    public static func period(at now: Date) -> String {
-        if now < start { return "Starts \(start.formatted())." }
-        if now >= end { return "Ended \(end.formatted()). Keepsake redemption has closed." }
-        return "Redeem before \(end.formatted()). Earn Archiboos through Daily Footprints."
+    public static func period(at now: Date, language: AdviceLanguage = .tool) -> String {
+        if now < start { return language.core("Starts %@.", shownDate(start, language: language)) }
+        let date = shownDate(end, language: language)
+        if now >= end { return language.core("Ended %@. Keepsake redemption has closed.", date) }
+        return language.core("Redeem before %@. Earn Archiboos through Daily Footprints.", date)
     }
 
-    public static func passSales(at now: Date) -> String {
-        if now < start { return "Travel Pass sales open \(start.formatted())." }
-        if now >= passSalesEnd { return "Travel Pass sales closed \(passSalesEnd.formatted())." }
-        return "Travel Pass sales close \(passSalesEnd.formatted())."
+    public static func passSales(at now: Date, language: AdviceLanguage = .tool) -> String {
+        if now < start { return language.core("Travel Pass sales open %@.", shownDate(start, language: language)) }
+        let date = shownDate(passSalesEnd, language: language)
+        if now >= passSalesEnd { return language.core("Travel Pass sales closed %@.", date) }
+        return language.core("Travel Pass sales close %@.", date)
+    }
+
+    private static func shownDate(_ date: Date, language: AdviceLanguage) -> String {
+        language.usesLocalizedProse ? date.formatted(Date.FormatStyle().locale(PlayerLanguage.locale)) : date.formatted()
     }
 
     /// A report can establish when the requirements were met. Claim status remains in the game.

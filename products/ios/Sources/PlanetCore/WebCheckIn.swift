@@ -141,9 +141,12 @@ public struct WebCheckIn: Sendable {
     public let month: Int
     private let rewards: [Reward]
     public let observedAt: Date
-    public var monthName: String {
+    public var monthName: String { monthName(language: .tool) }
+
+    public func monthName(language: AdviceLanguage) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
+        if language.usesLocalizedProse { formatter.locale = PlayerLanguage.locale }
         return formatter.monthSymbols[month - 1]
     }
 
@@ -166,32 +169,37 @@ public struct WebCheckIn: Sendable {
         return Self(month: calendar.month, rewards: calendar.awards, observedAt: date)
     }
 
-    public var rewardLines: [String] { rewards.indices.map { line(at: $0) } }
+    public var rewardLines: [String] { rewardLines(language: .tool) }
     public var rewardNames: [String] { Set(rewards.map(\.name)).sorted() }
 
-    private func line(at index: Int) -> String {
+    public func rewardLines(language: AdviceLanguage) -> [String] {
+        rewards.indices.map { line(at: $0, language: language) }
+    }
+
+    private func line(at index: Int, language: AdviceLanguage) -> String {
         let reward = rewards[index]
-        return "Claim \(index + 1) · \(reward.amount) × \(reward.name)"
+        return language.core("Claim %@ · %@ × %@", index + 1, reward.amount, reward.name)
     }
 
     /// A count alone cannot show whether another reward can be claimed today.
-    public func next(after daysClaimed: Int?, reward: String? = nil) -> String {
+    public func next(after daysClaimed: Int?, reward: String? = nil, language: AdviceLanguage = .tool) -> String {
         let count = daysClaimed ?? 0
         guard (0...rewards.count).contains(count) else {
-            return "Check the month and enter a count from 0 to \(rewards.count)."
+            return language.core("Check the month and enter a count from 0 to %@.", rewards.count)
         }
         if let reward {
             let matches = rewards.indices.filter { rewards[$0].name.caseInsensitiveCompare(reward) == .orderedSame }
-            guard !matches.isEmpty else { return "No match for \(reward) in this sequence." }
+            guard !matches.isEmpty else { return language.core("No match for %@ in this sequence.", reward) }
             guard let index = matches.first(where: { $0 >= count }) else {
-                return "No more \(reward) in this sequence."
+                return language.core("No more %@ in this sequence.", reward)
             }
-            if daysClaimed == nil { return "First appearance · " + line(at: index) }
-            if index > count { return "\(index + 1 - count) more check-ins · " + line(at: index) }
+            let claim = line(at: index, language: language)
+            if daysClaimed == nil { return language.core("First appearance · %@", claim) }
+            if index > count { return language.core("%@ more check-ins · %@", index + 1 - count, claim) }
         }
-        guard daysClaimed != nil else { return "Enter the number already claimed this month." }
-        if count == rewards.count { return "That covers all \(count) rewards in this sequence." }
-        return "Next in sequence · " + line(at: count)
+        guard daysClaimed != nil else { return language.core("Enter the number already claimed this month.") }
+        if count == rewards.count { return language.core("That covers all %@ rewards in this sequence.", count) }
+        return language.core("Next in sequence · %@", line(at: count, language: language))
     }
 
     /// Near a month boundary the event's reset zone can change which sequence a count belongs to.

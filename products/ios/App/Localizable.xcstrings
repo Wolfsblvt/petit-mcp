@@ -40083,6 +40083,2525 @@
           }
         }
       }
+    },
+    "Resident name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Bewohners"
+          }
+        }
+      }
+    },
+    "Name, category or clue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, Kategorie oder Hinweis"
+          }
+        }
+      }
+    },
+    "Crop name or grade ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Feldfrucht oder Stufen-ID"
+          }
+        }
+      }
+    },
+    "Task, objective or set": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe, Ziel oder Set"
+          }
+        }
+      }
+    },
+    "Ask about a game mechanic": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frag nach einer Spielfunktion"
+          }
+        }
+      }
+    },
+    "Find a table": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle finden"
+          }
+        }
+      }
+    },
+    "Search this table": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Tabelle durchsuchen"
+          }
+        }
+      }
+    },
+    "Creature name or ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name oder ID des Lebewesens"
+          }
+        }
+      }
+    },
+    "Search page words and places": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Wörtern und Orten suchen"
+          }
+        }
+      }
+    },
+    "Gift name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Geschenks"
+          }
+        }
+      }
+    },
+    "Ingredient name or ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name oder ID der Zutat"
+          }
+        }
+      }
+    },
+    "Goal, ingredient, bookmark or clue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel, Zutat, Lesezeichen oder Hinweis"
+          }
+        }
+      }
+    },
+    "Crop name or market ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Feldfrucht oder Markt-ID"
+          }
+        }
+      }
+    },
+    "Back": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück"
+          }
+        }
+      }
+    },
+    "Couldn’t open this image. Choose a screenshot available on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bild ließ sich nicht öffnen. Wähle einen Screenshot, der auf diesem Gerät verfügbar ist."
+          }
+        }
+      }
+    },
+    "Couldn’t recognize the text. You can still enter what you see manually.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text ließ sich nicht erkennen. Du kannst die Angaben von Hand eintragen."
+          }
+        }
+      }
+    },
+    "Pack once for each selected goal before pricing. This won’t change your schedule or counts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack für jedes ausgewählte Ziel einmal ein, bevor du die Preise prüfst. Dein Zeitplan und deine Bestände bleiben gleich."
+          }
+        }
+      }
+    },
+    "Loved by": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieben es"
+          }
+        }
+      }
+    },
+    "Liked by": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mögen es"
+          }
+        }
+      }
+    },
+    "Crafting and other uses": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herstellung und andere Verwendungen"
+          }
+        }
+      }
+    },
+    "Cooking ideas": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kochideen"
+          }
+        }
+      }
+    },
+    "Still needed on this planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt noch auf diesem Planeten"
+          }
+        }
+      }
+    },
+    "No mark yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Markierung"
+          }
+        }
+      }
+    },
+    "Already on this planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon auf diesem Planeten"
+          }
+        }
+      }
+    },
+    "Watered this stage?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In dieser Phase gegossen?"
+          }
+        }
+      }
+    },
+    "Pests present?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sind Schädlinge da?"
+          }
+        }
+      }
+    },
+    "Care now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt pflegen"
+          }
+        }
+      }
+    },
+    "Next skill level": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Fähigkeitsstufe"
+          }
+        }
+      }
+    },
+    "Fertilizers at your level": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dünger für deine Stufe"
+          }
+        }
+      }
+    },
+    "Yield thresholds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schwellen für den Ertrag"
+          }
+        }
+      }
+    },
+    "Pest risk thresholds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schwellen für das Schädlingsrisiko"
+          }
+        }
+      }
+    },
+    "Enter a whole Dough budget of zero or more.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib ein Budget in ganzen Moneten ein. Null ist auch möglich."
+          }
+        }
+      }
+    },
+    "Enter seed quantities below. Leave other crops blank.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trag ein, wie viele Samen du brauchst. Lass die anderen Feldfrüchte leer."
+          }
+        }
+      }
+    },
+    "Seeds left": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übrige Samen"
+          }
+        }
+      }
+    },
+    "Plump whole plants already dug up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üppige Pflanzen, schon ausgegraben"
+          }
+        }
+      }
+    },
+    "Strange whole plants already dug up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seltsame Pflanzen, schon ausgegraben"
+          }
+        }
+      }
+    },
+    "Plump harvested produce": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üppige Ernte"
+          }
+        }
+      }
+    },
+    "Strange harvested produce": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seltsame Ernte"
+          }
+        }
+      }
+    },
+    "Farming Skill": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anbaufähigkeit"
+          }
+        }
+      }
+    },
+    "Enter the base crop you want to grow.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die Feldfrucht ein, die du anbauen willst."
+          }
+        }
+      }
+    },
+    "Protect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schützen"
+          }
+        }
+      }
+    },
+    "Sow if you have seeds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Säen, wenn du Samen hast"
+          }
+        }
+      }
+    },
+    "Possible sowing plot": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier könntest du säen"
+          }
+        }
+      }
+    },
+    "Harvest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ernten"
+          }
+        }
+      }
+    },
+    "Keep Crown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Königsfrucht stehen lassen"
+          }
+        }
+      }
+    },
+    "Move whole plant": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganze Pflanze umsetzen"
+          }
+        }
+      }
+    },
+    "Move parent here": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elternpflanze hierher setzen"
+          }
+        }
+      }
+    },
+    "Possible parent position": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Möglicher Platz für eine Elternpflanze"
+          }
+        }
+      }
+    },
+    "Sow after moving parents": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach dem Umsetzen der Elternpflanzen säen"
+          }
+        }
+      }
+    },
+    "Empty tilled soil": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leeres, bearbeitetes Feld"
+          }
+        }
+      }
+    },
+    "Untilled": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbearbeitet"
+          }
+        }
+      }
+    },
+    "Growing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wächst"
+          }
+        }
+      }
+    },
+    "Ripe": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reif"
+          }
+        }
+      }
+    },
+    "Earlier checkmarks kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine bisherigen Häkchen bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Snow on the ground": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnee am Boden"
+          }
+        }
+      }
+    },
+    "Building unlocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebäude freigeschaltet"
+          }
+        }
+      }
+    },
+    "Your journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Tagebuch"
+          }
+        }
+      }
+    },
+    "Add screenshots to this visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshots zu diesem Besuch hinzufügen"
+          }
+        }
+      }
+    },
+    "Shop": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markt"
+          }
+        }
+      }
+    },
+    "Bag": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rucksack"
+          }
+        }
+      }
+    },
+    "Just now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade eben"
+          }
+        }
+      }
+    },
+    "Earlier today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute, etwas früher"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern"
+          }
+        }
+      }
+    },
+    "A day or more ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor mindestens einem Tag"
+          }
+        }
+      }
+    },
+    "Buyer board closes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Käuferliste schließt"
+          }
+        }
+      }
+    },
+    "From the saved Starmigo comparison.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus dem gespeicherten Starmigo-Vergleich."
+          }
+        }
+      }
+    },
+    "Home bids refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angebote zu Hause wechseln"
+          }
+        }
+      }
+    },
+    "Prices read before this time may no longer apply after it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danach gelten die zuvor erfassten Preise möglicherweise nicht mehr."
+          }
+        }
+      }
+    },
+    "Add a backpack screenshot": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot vom Rucksack hinzufügen"
+          }
+        }
+      }
+    },
+    "Checking backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung wird geprüft"
+          }
+        }
+      }
+    },
+    "Preparing backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung wird vorbereitet"
+          }
+        }
+      }
+    },
+    "Restoring pages": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten werden wiederhergestellt"
+          }
+        }
+      }
+    },
+    "Earlier picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früheres Bild"
+          }
+        }
+      }
+    },
+    "Later picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Späteres Bild"
+          }
+        }
+      }
+    },
+    "Existing same or newer mark retained.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die vorhandene Markierung ist gleich alt oder neuer und bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Sets and pieces for a feel, a colour or a budget.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sets und Einzelstücke passend zu einer Stimmung, einer Farbe oder deinem Budget."
+          }
+        }
+      }
+    },
+    "Shop prices, recipes and materials for one piece.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ladenpreise, Rezepte und Materialien für ein Stück."
+          }
+        }
+      }
+    },
+    "A look for a style or season, with what is still missing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Outfit für deinen Stil oder die Jahreszeit. Du siehst, was noch fehlt."
+          }
+        }
+      }
+    },
+    "Furniture designs your counted materials cover.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Möbel, für die deine gezählten Materialien reichen."
+          }
+        }
+      }
+    },
+    "Budget": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Budget"
+          }
+        }
+      }
+    },
+    "Date of chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum des Gesprächs"
+          }
+        }
+      }
+    },
+    "Time of chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uhrzeit des Gesprächs"
+          }
+        }
+      }
+    },
+    "Counts to check": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahlen zum Prüfen"
+          }
+        }
+      }
+    },
+    "Registered": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registriert"
+          }
+        }
+      }
+    },
+    "Last login": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt angemeldet"
+          }
+        }
+      }
+    },
+    "When checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Abruf"
+          }
+        }
+      }
+    },
+    "Online": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online"
+          }
+        }
+      }
+    },
+    "Offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "Planet Card checked. See the saved reading date for its age.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Planetenkarte wurde geprüft. Am gespeicherten Datum siehst du, wie alt der Stand ist."
+          }
+        }
+      }
+    },
+    "HoYoLAB showed a different planet or region. Open the Planet Card to select yours.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HoYoLAB hat einen anderen Planeten oder eine andere Region angezeigt. Öffne die Planetenkarte und wähle deinen Planeten."
+          }
+        }
+      }
+    },
+    "No complete Planet Card came back. Open the Planet Card to check the connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Planetenkarte war unvollständig. Öffne sie, um die Verbindung zu prüfen."
+          }
+        }
+      }
+    },
+    "Live Card refresh is unavailable in this journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Tagebuch lässt sich die Planetenkarte nicht live aktualisieren."
+          }
+        }
+      }
+    },
+    "Card checks while using Dear Planet are off. Use the saved reading or tap Refresh Planet Card to check it yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der automatische Abruf der Planetenkarte ist aus. Nutze den gespeicherten Stand oder tippe auf „Planetenkarte aktualisieren“."
+          }
+        }
+      }
+    },
+    "This Card is no longer connected to the selected journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Planetenkarte ist nicht mehr mit dem ausgewählten Tagebuch verbunden."
+          }
+        }
+      }
+    },
+    "Crop buyer board": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Käuferliste für Feldfrüchte"
+          }
+        }
+      }
+    },
+    "Reward status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belohnungsstand"
+          }
+        }
+      }
+    },
+    "Check the clock": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüf die Uhr"
+          }
+        }
+      }
+    },
+    "Older reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Älterer Stand"
+          }
+        }
+      }
+    },
+    "No saved reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein gespeicherter Stand"
+          }
+        }
+      }
+    },
+    "Only in the earlier reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur im früheren Stand"
+          }
+        }
+      }
+    },
+    "Only in the latest reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur im neuesten Stand"
+          }
+        }
+      }
+    },
+    "Couldn’t read this answer. Close it and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort ließ sich nicht lesen. Schließ sie und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Couldn’t check the original visit. Return to First move and reopen it with your current goals.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der ursprüngliche Besuch ließ sich nicht prüfen. Geh zurück zu „Erster Schritt“ und öffne ihn mit deinen aktuellen Zielen erneut."
+          }
+        }
+      }
+    },
+    "Seeds counted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gezählte Samen"
+          }
+        }
+      }
+    },
+    "Next up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes"
+          }
+        }
+      }
+    },
+    "Needs an estimate": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitaufwand noch offen"
+          }
+        }
+      }
+    },
+    "Outside this budget": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passt nicht in dieses Zeitbudget"
+          }
+        }
+      }
+    },
+    "Other open goals": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere offene Ziele"
+          }
+        }
+      }
+    },
+    "This planet’s journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuch dieses Planeten"
+          }
+        }
+      }
+    },
+    "Import a plan from Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan aus „Dateien“ importieren"
+          }
+        }
+      }
+    },
+    "Import player records from Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielerdaten aus „Dateien“ importieren"
+          }
+        }
+      }
+    },
+    "These are required materials. They won’t change what’s in your bag.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Materialien brauchst du. Dein Rucksackbestand bleibt gleich."
+          }
+        }
+      }
+    },
+    "This shows a possible location. Placement is still unconfirmed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bild zeigt einen möglichen Ort. Die Platzierung ist noch unbestätigt."
+          }
+        }
+      }
+    },
+    "Keep the objective as a clue. Check completion in the game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre die Aufgabe als Hinweis auf. Schau im Spiel nach, ob sie erledigt ist."
+          }
+        }
+      }
+    },
+    "Save the picture, then review which tasks are still open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichere das Bild und schau nach, welche Aufgaben noch offen sind."
+          }
+        }
+      }
+    },
+    "Save the picture, then review learned recipes and cooking progress.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichere das Bild und prüfe deine gelernten Rezepte und deinen Kochfortschritt."
+          }
+        }
+      }
+    },
+    "Check current stock at the rack before traveling.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schau vor der Reise nach, was gerade im Tauschregal liegt."
+          }
+        }
+      }
+    },
+    "Repeat XP cap": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EP-Limit für Wiederholungen"
+          }
+        }
+      }
+    },
+    "Dish limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerichtslimit"
+          }
+        }
+      }
+    },
+    "Amount to spend": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie viel willst du ausgeben?"
+          }
+        }
+      }
+    },
+    "Reminder canceled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerung gelöscht."
+          }
+        }
+      }
+    },
+    "Still scheduled. Try canceling again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Erinnerung ist noch geplant. Versuch noch einmal, sie zu löschen."
+          }
+        }
+      }
+    },
+    "Add the observation time or check your current counts. The saved observation time is unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trag die Uhrzeit der Beobachtung ein oder prüf deine aktuellen Zahlen. Die gespeicherte Beobachtung hat keine bekannte Uhrzeit."
+          }
+        }
+      }
+    },
+    "Couldn’t open this planet’s plan. Check your saved counts and goals before acting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan für diesen Planeten ließ sich nicht öffnen. Prüfe deine gespeicherten Bestände und Ziele, bevor du loslegst."
+          }
+        }
+      }
+    },
+    "Conditions and counts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bedingungen und Bestände"
+          }
+        }
+      }
+    },
+    "Check Bond Levels or a Neighbor": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bindungsstufen oder einen Nachbarn prüfen"
+          }
+        }
+      }
+    },
+    "Check an achievement or count": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfolg oder Anzahl prüfen"
+          }
+        }
+      }
+    },
+    "Bond Level in Starcove": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bindungsstufe in Starcove"
+          }
+        }
+      }
+    },
+    "Count in game": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzahl im Spiel"
+          }
+        }
+      }
+    },
+    "Keep for your plans": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für deine Pläne behalten"
+          }
+        }
+      }
+    },
+    "Check before selling": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Verkauf prüfen"
+          }
+        }
+      }
+    },
+    "Sell spare stock": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überschüsse verkaufen"
+          }
+        }
+      }
+    },
+    "Dough from codes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moneten aus Codes"
+          }
+        }
+      }
+    },
+    "Catch": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fangen"
+          }
+        }
+      }
+    },
+    "Catch prices unavailable. Check creatures in game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fangpreise sind gerade nicht verfügbar. Schau bei den Lebewesen im Spiel nach."
+          }
+        }
+      }
+    },
+    "Gather": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sammeln"
+          }
+        }
+      }
+    },
+    "Gathering prices unavailable. Check the game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preise fürs Sammeln sind gerade nicht verfügbar. Schau im Spiel nach."
+          }
+        }
+      }
+    },
+    "Check these names": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Namen prüfen"
+          }
+        }
+      }
+    },
+    "Open an invitation from Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einladung aus „Dateien“ öffnen"
+          }
+        }
+      }
+    },
+    "Open a postcard from Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postkarte aus „Dateien“ öffnen"
+          }
+        }
+      }
+    },
+    "First picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstes Bild"
+          }
+        }
+      }
+    },
+    "Picture reply": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildantwort"
+          }
+        }
+      }
+    },
+    "Choose a reply picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwortbild auswählen"
+          }
+        }
+      }
+    },
+    "Star Anchors on hand": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorhandene Sternanker"
+          }
+        }
+      }
+    },
+    "Planned dockings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geplante Anlegemanöver"
+          }
+        }
+      }
+    },
+    "Different islets already visited": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschiedene Inselchen, die du schon besucht hast"
+          }
+        }
+      }
+    },
+    "Import web check-in": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web-Check-in importieren"
+          }
+        }
+      }
+    },
+    "%@ was unavailable during this read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ war bei diesem Abruf nicht verfügbar."
+          }
+        }
+      }
+    },
+    "%@ since the preceding display": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ seit der vorherigen Anzeige"
+          }
+        }
+      }
+    },
+    "%@ didn’t return a reading.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat keinen Stand geliefert."
+          }
+        }
+      }
+    },
+    "Try a time for “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überleg dir, wie lange „%@“ dauern könnte"
+          }
+        }
+      }
+    },
+    "Resume “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ fortsetzen"
+          }
+        }
+      }
+    },
+    "Card": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karte"
+          }
+        }
+      }
+    },
+    "%@ shelf": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regal %@"
+          }
+        }
+      }
+    },
+    "Expired %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgelaufen am %@"
+          }
+        }
+      }
+    },
+    "Recorded until %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfasst bis %@"
+          }
+        }
+      }
+    },
+    "%@ · Not in this list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Fehlt in dieser Liste"
+          }
+        }
+      }
+    },
+    "%@ · Put away": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Weggelegt"
+          }
+        }
+      }
+    },
+    "Upcoming · Starts %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommt bald · Beginnt %@"
+          }
+        }
+      }
+    },
+    "Started %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begonnen am %@"
+          }
+        }
+      }
+    },
+    "Raise Neighbor Bond": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bindung zu Nachbarn stärken"
+          }
+        }
+      }
+    },
+    "Unlock Vignettes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vignetten freischalten"
+          }
+        }
+      }
+    },
+    "How does the Luca Arbor work?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie funktioniert der Luca-Baum?"
+          }
+        }
+      }
+    },
+    "%@ · %@ %@ each": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ %3$@ pro Stück"
+          }
+        }
+      }
+    },
+    "%@ · %@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ %3$@"
+          }
+        }
+      }
+    },
+    "Craft from %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herstellen aus %@"
+          }
+        }
+      }
+    },
+    "Craftable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herstellbar"
+          }
+        }
+      }
+    },
+    "%@ × %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ × %2$@"
+          }
+        }
+      }
+    },
+    "Check the quantity of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Menge für %@"
+          }
+        }
+      }
+    },
+    "One of · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Möglichkeit aus · %@"
+          }
+        }
+      }
+    },
+    "%@ · published set": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Veröffentlichtes Set"
+          }
+        }
+      }
+    },
+    "Bond Level · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bindungsstufe · %@"
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ von %2$@"
+          }
+        }
+      }
+    },
+    "This reading returned an empty category list. Check the Omnidex in game before choosing a collection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Stand enthält keine Kategorien. Schau im Omnidex im Spiel nach, bevor du eine Sammlung auswählst."
+          }
+        }
+      }
+    },
+    "Check %@ for your closest known reward.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schau bei %@ nach. Dort bist du der nächsten bekannten Belohnung am nächsten."
+          }
+        }
+      }
+    },
+    "Enter a subgroup count to find a reward.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib den Stand einer Unterkategorie ein, um eine Belohnung zu finden."
+          }
+        }
+      }
+    },
+    "No higher milestone is listed for the known counts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die bekannten Zahlen ist keine höhere Stufe aufgeführt."
+          }
+        }
+      }
+    },
+    "%@ · %lld of %lld · %lld to go": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld von %3$lld · noch %4$lld"
+          }
+        }
+      }
+    },
+    "%@ · %lld · Last listed milestone reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld · Letzte bekannte Stufe erreicht"
+          }
+        }
+      }
+    },
+    "Planet UID": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planeten-UID"
+          }
+        }
+      }
+    },
+    "Open a traveling recipe from Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wanderrezept aus „Dateien“ öffnen"
+          }
+        }
+      }
+    },
+    "Choose screenshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshots auswählen"
+          }
+        }
+      }
+    },
+    "%@ · Journal included": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Mit Tagebuch"
+          }
+        }
+      }
+    },
+    "%@ · Saved %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Gespeichert am %2$@"
+          }
+        }
+      }
+    },
+    "Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlend heißt: Du hast kein Exemplar oder der Bestand ist unbestätigt. Prüfe Bestand und Freischaltungen im Spiel. Es zählen nur gültige Preise für deinen Planeten."
+          }
+        }
+      }
+    },
+    "Turn on a piece you already have to take it off the cost. Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markiere Stücke, die du schon hast, damit sie nichts zum Preis beitragen. Fehlend heißt: Du hast kein Exemplar oder der Bestand ist unbestätigt. Prüfe Bestand und Freischaltungen im Spiel. Es zählen nur gültige Preise für deinen Planeten."
+          }
+        }
+      }
+    },
+    "%@ · owned": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Vorhanden"
+          }
+        }
+      }
+    },
+    "%@ · missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Fehlt"
+          }
+        }
+      }
+    },
+    "Row %lld, column %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeile %1$lld, Spalte %2$lld"
+          }
+        }
+      }
+    },
+    "Plump whole plants": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganze üppige Pflanzen"
+          }
+        }
+      }
+    },
+    "Plump produce": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üppige Ernte"
+          }
+        }
+      }
+    },
+    "Strange whole plants": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganze seltsame Pflanzen"
+          }
+        }
+      }
+    },
+    "Strange produce": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seltsame Ernte"
+          }
+        }
+      }
+    },
+    "Seed and grade details unavailable. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angaben zu Samen und Stufen sind gerade nicht verfügbar. %@"
+          }
+        }
+      }
+    },
+    "You": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du"
+          }
+        }
+      }
+    },
+    "Planet companion": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planetenbegleiter"
+          }
+        }
+      }
+    },
+    "Earlier messages stay here for reference.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die bisherigen Nachrichten bleiben zum Nachlesen hier."
+          }
+        }
+      }
+    },
+    "Saved a fresh Starmigo display at %@. %@. Read current saved bids or seed listings for the updated results.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Starmigo-Stand um %1$@ gespeichert. %2$@. Die aktuellen Ergebnisse findest du in den gespeicherten Geboten oder Samenangeboten."
+          }
+        }
+      }
+    },
+    "Saved a fresh Starmigo display at %@. %@. Unavailable: %@. Read current saved bids or seed listings for the updated results.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Starmigo-Stand um %1$@ gespeichert. %2$@. Nicht verfügbar: %3$@. Die aktuellen Ergebnisse findest du in den gespeicherten Geboten oder Samenangeboten."
+          }
+        }
+      }
+    },
+    "Live checks are unavailable for the sample display.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Beispielanzeige gibt es keine Live-Abfragen."
+          }
+        }
+      }
+    },
+    "Starmigo is being reviewed or disconnected. Try again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starmigo wird gerade geprüft oder getrennt. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
+    "Live price checks are off. Open Market, review Starmigo and enable live price checks. The saved display remains available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live-Preisabfragen sind aus. Öffne den Markt, prüfe Starmigo und schalte Live-Preisabfragen ein. Der gespeicherte Stand bleibt verfügbar."
+          }
+        }
+      }
+    },
+    "The price-check permission changed. Try again after the current check finishes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Erlaubnis für Preisabfragen hat sich geändert. Versuch es erneut, sobald die laufende Abfrage fertig ist."
+          }
+        }
+      }
+    },
+    "No saved Starmigo display. Open Market to review one first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt noch keinen gespeicherten Starmigo-Stand. Öffne zuerst den Markt, um einen Stand zu prüfen."
+          }
+        }
+      }
+    },
+    "Starmigo is open for review. Finish or close it before checking prices.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starmigo ist zum Prüfen geöffnet. Schließ die Prüfung ab oder schließ die Ansicht, bevor du Preise abrufst."
+          }
+        }
+      }
+    },
+    "Live price-check permission changed. Open Market to check it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Erlaubnis für Live-Preisabfragen hat sich geändert. Schau im Markt nach."
+          }
+        }
+      }
+    },
+    "Couldn’t open the saved display. Open Market to check it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der gespeicherte Stand ließ sich nicht öffnen. Schau im Markt nach."
+          }
+        }
+      }
+    },
+    "Couldn’t open the saved display.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der gespeicherte Stand ließ sich nicht öffnen."
+          }
+        }
+      }
+    },
+    "A Card check may already be running, or live checks may be off. Try again shortly or tap Refresh Planet Card to check it yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vielleicht läuft schon eine Abfrage oder Live-Abfragen sind aus. Versuch es gleich noch einmal oder tippe auf „Planetenkarte aktualisieren“."
+          }
+        }
+      }
+    },
+    "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung hat sich während der Abfrage geändert. Nutze den letzten Stand oder tippe auf „Planetenkarte aktualisieren“, um die Verbindung zu prüfen."
+          }
+        }
+      }
+    },
+    "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HoYoLAB zeigt einen anderen Planeten oder eine andere Region. Tippe auf „Planetenkarte aktualisieren“ und wähle auf der Spielseite den Planeten für dieses Tagebuch."
+          }
+        }
+      }
+    },
+    "Couldn’t read this Card right now. Tap Refresh Planet Card to check your sign-in. You can still use the saved readings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Planetenkarte ließ sich gerade nicht lesen. Tippe auf „Planetenkarte aktualisieren“, um deine Anmeldung zu prüfen. Du kannst weiterhin die gespeicherten Stände nutzen."
+          }
+        }
+      }
+    },
+    "%@ (game name unconfirmed)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (Name im Spiel unbestätigt)"
+          }
+        }
+      }
+    },
+    "Omnidex · %@ · Collected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omnidex · %@ · Gesammelt"
+          }
+        }
+      }
+    },
+    "Omnidex · %@ · Total": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omnidex · %@ · Gesamt"
+          }
+        }
+      }
+    },
+    "Swift Log notices": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinweise zu Swift Log"
+          }
+        }
+      }
+    },
+    "Open your planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne deinen Planeten"
+          }
+        }
+      }
+    },
+    "Check the reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe den erfassten Stand"
+          }
+        }
+      }
+    },
+    "Crafts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herstellvorgänge"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überspringen"
+          }
+        }
+      }
+    },
+    "Here is what I read. Nothing is kept yet. A newly connected Card stays current during use. Change this in Reading refresh settings; background checks are separate.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier siehst du den erfassten Stand. Es ist noch nichts gespeichert. Eine neu verbundene Planetenkarte wird während der Nutzung aktuell gehalten. Das kannst du in den Aktualisierungseinstellungen ändern. Abfragen im Hintergrund sind separat."
+          }
+        }
+      }
+    },
+    "Keep on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät behalten"
+          }
+        }
+      }
+    },
+    "This is the game’s own page. Sign in there if asked, then open the planet you want to read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist die Seite des Spiels. Melde dich dort an, falls die Seite danach fragt, und öffne dann den Planeten, dessen Karte du lesen willst."
+          }
+        }
+      }
+    },
+    "No journal page saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde keine Tagebuchseite gespeichert."
+          }
+        }
+      }
+    },
+    "Sprout wrote a page · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprout hat eine Seite geschrieben · %@"
+          }
+        }
+      }
+    },
+    "I saved your words in this journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe deine Worte in diesem Tagebuch gespeichert."
+          }
+        }
+      }
+    },
+    "I saved the original picture and your words in this journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe das Originalbild und deine Worte in diesem Tagebuch gespeichert."
+          }
+        }
+      }
+    },
+    "Journal Page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuchseite"
+          }
+        }
+      }
+    },
+    "Skill not listed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fähigkeit nicht aufgeführt"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

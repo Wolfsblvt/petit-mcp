@@ -211,7 +211,7 @@ struct DailyGuideView: View {
             } else { ProgressView("Opening task boards…") }
         }
         .scrollDismissesKeyboard(.immediately)
-        .searchable(text: $query, prompt: "Task, objective or set")
+        .searchable(text: $query, prompt: Text("Task, objective or set"))
         .task(id: [String(attempt), gameNames.code]) {
             do { checklist = try await journal.read(scope).checklist }
             catch { saveError = String(localized: "Couldn’t open the saved checklist.") }
@@ -287,7 +287,7 @@ struct DailyGuideView: View {
                         var messages: [String] = []
                         if added > 0 { messages.append(String(localized: "Added \(added) new tasks.", locale: PlayerLanguage.locale)) }
                         if rechecked > 0 { messages.append("Confirmed open: \(rechecked).") }
-                        if rechecked == 0 { messages.append("Earlier checkmarks kept.") }
+                        if rechecked == 0 { messages.append(String(localized: "Earlier checkmarks kept.")) }
                         let summary = messages.joined(separator: " ")
                         save(next, summary: summary)
                     }
@@ -805,8 +805,8 @@ struct BeforeResetView: View {
         GuideSection("Snowman rewards") {
             Toggle("Check snowman rewards", isOn: $includeSnow)
             if includeSnow {
-                reportedCondition("Snow on the ground", value: $snowOnGround)
-                reportedCondition("Building unlocked", value: $snowUnlocked)
+                reportedCondition(String(localized: "Snow on the ground"), value: $snowOnGround)
+                reportedCondition(String(localized: "Building unlocked"), value: $snowUnlocked)
                 TextField("Snowmen built this game day", text: $snowBuilt).keyboardType(.numberPad)
                 TextField("Snowmen already placed", text: $snowPlaced).keyboardType(.numberPad)
                 TextField("Free placement spaces (if known)", text: $snowFree).keyboardType(.numberPad)

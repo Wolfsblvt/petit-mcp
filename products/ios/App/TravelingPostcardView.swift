@@ -31,19 +31,19 @@ struct TravelingPostcardView: View {
 
     var body: some View {
         GuideRoom {
-            JournalImportButton(title: "Open a postcard from Files", select: open, fileKind: .postcard)
+            JournalImportButton(title: String(localized: "Open a postcard from Files"), select: open, fileKind: .postcard)
             if let received {
                 GuideSection("The postcard that reached you") {
                     if let image = UIImage(data: received.front.picture) {
-                        postcardSide(image, caption: received.front.caption, heading: "First picture")
+                        postcardSide(image, caption: received.front.caption, heading: String(localized: "First picture"))
                     }
                     if let reply = received.reply, let image = UIImage(data: reply.picture) {
-                        postcardSide(image, caption: reply.caption, heading: "Picture reply")
+                        postcardSide(image, caption: reply.caption, heading: String(localized: "Picture reply"))
                     }
                 }
             }
             GuideSection(received == nil ? String(localized: "Your picture") : String(localized: "Your picture reply")) {
-                PhotosPicker(received == nil ? "Choose a picture" : "Choose a reply picture", selection: $selectedPhoto, matching: .images)
+                PhotosPicker(received == nil ? String(localized: "Choose a picture") : String(localized: "Choose a reply picture"), selection: $selectedPhoto, matching: .images)
                 if selectedPhoto != nil {
                     Button("Clear picture choice") {
                         selectedPhoto = nil
@@ -193,9 +193,9 @@ private struct TravelingPostcardShare: View {
         let selection = selectedCard
         guard let front = UIImage(data: selection.front.picture) else { return }
         let picture = HStack(alignment: .top, spacing: 18) {
-            postcardSide(front, caption: selection.front.caption, heading: "First picture")
+            postcardSide(front, caption: selection.front.caption, heading: String(localized: "First picture"))
             if let reply = selection.reply, let second = UIImage(data: reply.picture) {
-                postcardSide(second, caption: reply.caption, heading: "Picture reply")
+                postcardSide(second, caption: reply.caption, heading: String(localized: "Picture reply"))
             }
         }
         .padding(22)

@@ -245,7 +245,7 @@ struct PublicBirthdaysView: View {
                 ProgressView("Reading birthdays…")
             }
         }
-        .searchable(text: $query, prompt: "Resident name")
+        .searchable(text: $query, prompt: Text("Resident name"))
         .task(id: [gameNames.code, String(attempt)]) {
             failure = nil
             do {

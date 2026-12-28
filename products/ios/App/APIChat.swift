@@ -266,7 +266,9 @@ private struct APIConversation: View {
             if let catalogue {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(modelID + (includeJournal ? " · Journal included" : " · Public guides only"))
+                    Text(includeJournal
+                         ? String(localized: "\(modelID) · Journal included")
+                         : String(localized: "\(modelID) · Public guides only"))
                         .font(.caption).foregroundStyle(.secondary)
                     if let response {
                         ProgressView("Waiting for \(provider.rawValue)…")
@@ -282,7 +284,7 @@ private struct APIConversation: View {
                         } else {
                             Button("Start a new question") {
                                 self.pending = nil
-                                messages.append(JournalMessage(speaker: "Journal", text: "Earlier messages stay here for reference."))
+                                messages.append(JournalMessage(speaker: "Journal", text: String(localized: "Earlier messages stay here for reference.")))
                             }
                         }
                     } else {

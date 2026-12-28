@@ -1,5 +1,15 @@
 import PlanetCore
 import SwiftUI
+
+extension HomeShopReading.BoardKind {
+    /// Board labels for the native interface. The source's board titles also travel through tool results.
+    var displayTitle: String {
+        switch self {
+        case .crops: String(localized: "Crop board")
+        case .seeds: String(localized: "Seed board")
+        }
+    }
+}
 import UniformTypeIdentifiers
 import UIKit
 
@@ -165,7 +175,7 @@ private struct ShopShelvesView: View {
                         LabeledContent("Latest display", value: date.formatted())
                         if let end = shelf.endsAt { LabeledContent("Shelf refresh", value: end.formatted()) }
                         TimelineView(.explicit([Date.now, date, shelf.endsAt].compactMap { $0 }.sorted())) { context in
-                            Text(shelf.period(at: context.date))
+                            Text(shelf.period(at: context.date, language: .player))
                         }
                     }
                     if let date = shelf.previousDate {
@@ -291,7 +301,7 @@ struct HomeShopView: View {
                         TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
                             Text(reading.period(at: context.date, language: .player))
                             ForEach(reading.unavailableBoards ?? [], id: \.self) { board in
-                                Text(board.title + " was unavailable during this read.")
+                                Text("\(board.displayTitle) was unavailable during this read.")
                             }
                         }
                         Toggle("Allow live price checks", isOn: Binding(get: { automaticGrant != nil }, set: { enabled in
@@ -314,7 +324,7 @@ struct HomeShopView: View {
                     }
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
                     if let board = reading.board {
-                        LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
+                        LabeledContent("Crop board", value: String(localized: "\(board.rowsSeen) listings", locale: PlayerLanguage.locale))
                         if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                         LabeledContent("Board observed", value: board.observedAt.formatted())
                         if let end = board.endsAt { LabeledContent("Board ends", value: end.formatted()) }
@@ -571,9 +581,9 @@ private struct HomeBidAssessmentView: View {
                     ProgressView(value: Double(bid - range.lowerBound), total: Double(range.upperBound - range.lowerBound))
                         .accessibilityHidden(true)
                 }
-                LabeledContent("Published range", value: "\(range.lowerBound)–\(range.upperBound) Dough")
+                LabeledContent("Published range", value: String(localized: "\(range.lowerBound)–\(range.upperBound) Dough", locale: PlayerLanguage.locale))
             }
-            if let base = reference.base { LabeledContent("Base price", value: "\(base) Dough") }
+            if let base = reference.base { LabeledContent("Base price", value: String(localized: "\(base) Dough", locale: PlayerLanguage.locale)) }
             if let detail = reference.comparison { Text(detail).font(.footnote).foregroundStyle(.secondary) }
             if let grade = reference.itemID, reading.watchableCrops.contains(where: { $0.itemID == grade }) {
                 NavigationLink("Watch this grade") {
@@ -595,7 +605,7 @@ private struct HomePriceHistoryView: View {
     var body: some View {
         let crops = reading.historicalCrops
         let grade = selected.isEmpty ? crops.first?.itemID ?? "" : selected
-        let points = reading.priceHistory(itemID: grade)
+        let points = reading.priceHistory(itemID: grade, language: .player)
         GuideRoom {
             if crops.isEmpty {
                 Text("No home bids with a grade ID were saved.")
@@ -611,7 +621,7 @@ private struct HomePriceHistoryView: View {
                     Text(sample ? String(localized: "Synthetic home bids.") : String(localized: "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown."))
                 }
                 GuideSection("Across saved displays") {
-                    Text(CropPricePoint.summary(points))
+                    Text(CropPricePoint.summary(points, language: .player))
                     if points.last?.id != reading.observedAt {
                         Text("Your selected display is older. Price watches still check that display.").font(.footnote)
                     }
@@ -625,7 +635,7 @@ private struct HomePriceHistoryView: View {
                     ForEach(points.reversed()) { point in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(point.price).font(.headline)
-                            if let delta = point.comparison { Text(delta + " since the preceding display") }
+                            if let delta = point.comparison(language: .player) { Text("\(delta) since the preceding display") }
                             Text(point.id.formatted()).foregroundStyle(.secondary)
                             if point.id == reading.observedAt { Text("Selected display").font(.caption) }
                             if let end = point.endsAt { Text("Period end \(end.formatted())").font(.caption) }
@@ -680,7 +690,7 @@ struct PriceWatchesView: View {
                     }
                     .disabled(preview == nil)
                     if let draft {
-                        Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected), minimum: draft.minimum))
+                        Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected), minimum: draft.minimum, language: .player))
                             .font(.subheadline)
                     } else if !minimum.isEmpty { Text("Enter a positive whole number.") }
                 } else if reading == nil {

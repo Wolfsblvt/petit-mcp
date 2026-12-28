@@ -108,8 +108,8 @@ struct PlantingView: View {
                     ForEach(row.savedFields.indices, id: \.self) { i in Text(row.savedFields[i].withPlainDates) }
                 }
             }
-            NumberField(title: "Seeds counted", text: Binding(get: { counts[key] ?? "" }, set: { counts[key] = $0 }),
-                        typing: $typing, spoken: "Seeds counted for \(row.name)")
+            NumberField(title: String(localized: "Seeds counted"), text: Binding(get: { counts[key] ?? "" }, set: { counts[key] = $0 }),
+                        typing: $typing, spoken: String(localized: "Seeds counted for \(row.name)"))
                 .accessibilityIdentifier("plant-seeds-\(key)")
             if !count.isEmpty && (Int(count) ?? -1) < 0 {
                 Text("Enter a whole number of zero or more, or clear the count.")

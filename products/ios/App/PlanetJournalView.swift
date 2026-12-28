@@ -2,6 +2,22 @@ import AppIntents
 import Combine
 import CoreSpotlight
 import SwiftUI
+
+extension PlanetReading {
+    static func displayCounterLabel(_ key: String) -> String {
+        let prefix = "omnidex.categories."
+        guard AdviceLanguage.player.usesLocalizedProse, key.hasPrefix(prefix),
+              let separator = key.lastIndex(of: ".") else { return counterLabel(key) }
+        let start = key.index(key.startIndex, offsetBy: prefix.count)
+        guard start < separator else { return counterLabel(key) }
+        let category = CollectionVisit.displayCategory(String(key[start..<separator]))
+        switch key[key.index(after: separator)...] {
+        case "collected": return String(localized: "Omnidex · \(category) · Collected")
+        case "total": return String(localized: "Omnidex · \(category) · Total")
+        default: return counterLabel(key)
+        }
+    }
+}
 import UIKit
 import UniformTypeIdentifiers
 import PlanetCore
@@ -2368,12 +2384,12 @@ private struct SavedGoalSearch: View {
                             NavigationLink("Try first in a new visit") {
                                 destination(for: match, action: .visit)
                             }
-                            .accessibilityHint(gameNames.goal(match.goal) + " · " + (planet?.title ?? "My device plan"))
+                            .accessibilityHint("\(gameNames.goal(match.goal)) · \(planet?.title ?? String(localized: "My device plan"))")
                         }
                         NavigationLink("Ask about this goal") {
                             destination(for: match, action: .ask)
                         }
-                        .accessibilityHint(gameNames.goal(match.goal) + " · " + (planet?.title ?? "My device plan"))
+                        .accessibilityHint("\(gameNames.goal(match.goal)) · \(planet?.title ?? String(localized: "My device plan"))")
                     }
                 }
             } else {
@@ -2382,7 +2398,7 @@ private struct SavedGoalSearch: View {
         }
         .navigationTitle("Goals and clues")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Goal, ingredient, bookmark or clue")
+                    prompt: Text("Goal, ingredient, bookmark or clue"))
         .task(id: [query, gameNames.code, String(gameNames.isEmpty)]) {
             do {
                 var plans: [PlayGoalScope: FirstMoveView.Planet] = [:]
@@ -2521,7 +2537,7 @@ private struct ReadingStatusView: View {
                         SavedPlanetView(role: card.id, journal: cards)
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            dateRow(card.latest.planetName ?? "Planet \(card.id.uid)", card.latest.observedAt)
+                            dateRow(card.latest.planetName ?? String(localized: "Planet \(card.id.uid)"), card.latest.observedAt)
                             ForEach(PlanetReading.Section.allCases, id: \.self) { section in
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(section.displayTitle)
@@ -2546,11 +2562,11 @@ private struct ReadingStatusView: View {
                 if loading && shop == nil { ProgressView() }
                 else if shopError { Text("Couldn’t open the saved market display.") }
                 else if let shop {
-                    marketRow("Home crop bids", seen: shop.observedAt, end: shop.endsAt)
-                    marketRow("Crop buyer board", seen: shop.board?.observedAt, end: shop.board?.endsAt)
-                    marketRow("Seed board", seen: shop.seedBoard?.observedAt, end: shop.seedBoard?.endsAt)
+                    marketRow(String(localized: "Home crop bids"), seen: shop.observedAt, end: shop.endsAt)
+                    marketRow(String(localized: "Crop buyer board"), seen: shop.board?.observedAt, end: shop.board?.endsAt)
+                    marketRow(String(localized: "Seed board"), seen: shop.seedBoard?.observedAt, end: shop.seedBoard?.endsAt)
                     ForEach(shop.shopShelves) { shelf in
-                        marketRow(shelf.id + " shelf", seen: shelf.observedAt, end: shelf.endsAt)
+                        marketRow(String(localized: "\(shelf.id) shelf"), seen: shelf.observedAt, end: shelf.endsAt)
                     }
                 } else { Text("No saved market display") }
                 if marketRefresh.checking || refreshingMarket {
@@ -2575,7 +2591,7 @@ private struct ReadingStatusView: View {
             Section {
                 if loading && checkIn == nil { ProgressView() }
                 else if checkInError { Text("Couldn’t open the saved web check-in.") }
-                else { dateRow("Reward status", checkIn?.observedAt) }
+                else { dateRow(String(localized: "Reward status"), checkIn?.observedAt) }
                 NavigationLink("Open web check-in rewards") { WebCheckInView() }
             } header: { GuideHeading("HoYoLAB web check-in") }
             Section {
@@ -2612,7 +2628,8 @@ private struct ReadingStatusView: View {
                 TimelineView(.explicit([now] + transitions)) { context in
                     if seen <= context.date {
                         if let end {
-                            Text((end <= context.date ? "Expired " : "Recorded until ") + end.formatted())
+                            let time = end.formatted()
+                            Text(end <= context.date ? String(localized: "Expired \(time)") : String(localized: "Recorded until \(time)"))
                         } else { Text("Period unknown") }
                     }
                 }
@@ -2660,19 +2677,19 @@ private struct ReadingTime: View {
                 let transitions = [seen, recentUntil, dayEnd].compactMap { $0 }.filter { $0 > now }.sorted()
                 TimelineView(.explicit([now] + transitions)) { context in
                     if seen > context.date {
-                        status("Check the clock", symbol: "clock.badge.exclamationmark")
+                        status(String(localized: "Check the clock"), symbol: "clock.badge.exclamationmark")
                     } else if context.date < recentUntil {
-                        status("Just now", symbol: "circle.fill")
+                        status(String(localized: "Just now"), symbol: "circle.fill")
                     } else if calendar.isDate(context.date, inSameDayAs: seen) {
-                        status("Earlier today", symbol: "circle.lefthalf.filled")
+                        status(String(localized: "Earlier today"), symbol: "circle.lefthalf.filled")
                     } else {
-                        status("Older reading", symbol: "circle")
+                        status(String(localized: "Older reading"), symbol: "circle")
                     }
                 }
                 Text(seen.formatted(date: .abbreviated, time: .standard))
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                status("No saved reading", symbol: "circle.dashed")
+                status(String(localized: "No saved reading"), symbol: "circle.dashed")
             }
         }
     }
@@ -2854,7 +2871,7 @@ private struct PlanetTimeline: View {
                 Section {
                     if let visit = category {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Open \(visit.category.capitalized) in your Omnidex").font(.headline)
+                            Text("Open \(CollectionVisit.displayCategory(visit.category)) in your Omnidex").font(.headline)
                             Text("\(visit.collected) of \(visit.total) recorded · \(focus.title)")
                             Text("\(visit.source) · \(visit.observedAt.formatted())")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -3027,7 +3044,7 @@ private struct CounterChanges: View {
         }
         if let note = progress.comparisonNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
         ForEach(progress.changes, id: \.field) { change in
-            LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
+            LabeledContent(PlanetReading.displayCounterLabel(change.field), value: "\(change.before) → \(change.after)")
         }
         if let labels = progress.recordCardProgressComparison {
             LabeledContent("Record card · Omnidex progress", value: labels)
@@ -3036,7 +3053,8 @@ private struct CounterChanges: View {
         if !unfinished.isEmpty {
             DisclosureGroup("Unfinished collections with the same count") {
                 ForEach(unfinished, id: \.category) { visit in
-                    LabeledContent(visit.category.capitalized, value: "\(visit.collected) of \(visit.total)")
+                    LabeledContent(CollectionVisit.displayCategory(visit.category),
+                                           value: String(localized: "\(visit.collected) of \(visit.total)", locale: PlayerLanguage.locale))
                 }
                 Text("Both readings show these counts. They can’t tell what you played in between.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -3159,7 +3177,7 @@ private struct SavedReadingView: View {
                 }
             }
             ForEach(card.counters.keys.sorted(), id: \.self) { key in
-                LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
+                LabeledContent(PlanetReading.displayCounterLabel(key), value: String(card.counters[key, default: 0]))
             }
         }.navigationTitle(card.source)
     }
@@ -3187,8 +3205,8 @@ private struct ReadingComparisonView: View {
             }
             if !progress.onlyInEarlier.isEmpty || !progress.onlyInLatest.isEmpty {
                 Section {
-                    counterList("Only in the earlier reading", fields: progress.onlyInEarlier)
-                    counterList("Only in the latest reading", fields: progress.onlyInLatest)
+                    counterList(String(localized: "Only in the earlier reading"), fields: progress.onlyInEarlier)
+                    counterList(String(localized: "Only in the latest reading"), fields: progress.onlyInLatest)
                 } footer: { Text("Each source can report different counters. A missing count is unknown.") }
             }
         }
@@ -3198,7 +3216,7 @@ private struct ReadingComparisonView: View {
     @ViewBuilder private func counterList(_ title: String, fields: [String]) -> some View {
         if !fields.isEmpty {
             DisclosureGroup(title) {
-                ForEach(fields, id: \.self) { Text(PlanetReading.counterLabel($0)) }
+                ForEach(fields, id: \.self) { Text(PlanetReading.displayCounterLabel($0)) }
             }
         }
     }
@@ -3541,7 +3559,7 @@ struct PlanetQuestions: View {
         }
         .navigationTitle("Planet questions")
         .searchable(text: $questionSearch, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Find a journal question")
+                    prompt: Text("Find a journal question"))
         .sheet(item: $selected) { choice in
             if let session {
                 JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
@@ -3881,8 +3899,8 @@ private struct JournalAnswer: View {
                     }
                 } catch {
                     if !Task.isCancelled {
-                        answer = visit == nil ? "Couldn’t read this answer. Close it and try again."
-                            : "Couldn’t check the original visit. Return to First move and reopen it with your current goals."
+                        answer = visit == nil ? String(localized: "Couldn’t read this answer. Close it and try again.")
+                            : String(localized: "Couldn’t check the original visit. Return to First move and reopen it with your current goals.")
                     }
                 }
             }
@@ -3893,7 +3911,7 @@ private struct JournalAnswer: View {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if usesMarket {
-                        ReadStarmigoButton(title: "Market", beforeOpening: { editingAnswer = false },
+                        ReadStarmigoButton(title: String(localized: "Market"), beforeOpening: { editingAnswer = false },
                                            saved: { options.savedMarketUpdates += 1 })
                             .accessibilityLabel("Read current Starmigo prices")
                             .accessibilityIdentifier("journal-answer-market")

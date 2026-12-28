@@ -30,7 +30,7 @@ private struct JournalRoomSearch: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if active {
-            content.searchable(text: $query, placement: placement, prompt: "Search page words and places")
+            content.searchable(text: $query, placement: placement, prompt: Text("Search page words and places"))
         } else {
             content
         }
@@ -913,7 +913,7 @@ private struct PictureGallery: View {
 
     private func checkBackup(_ result: Result<URL, Error>) {
         preview = nil
-        begin("Checking backup") { progress in
+        begin(String(localized: "Checking backup")) { progress in
             do {
                 let checked = try await MemoryBook.device.preview(from: result.get(), in: scope, progress: progress)
                 try Task.checkCancellation()
@@ -942,7 +942,7 @@ private struct PictureGallery: View {
     }
 
     private func export(_ pages: [MemoryPage]) {
-        begin("Preparing backup") { progress in
+        begin(String(localized: "Preparing backup")) { progress in
             do {
                 let file = try StagedJournalExport(filename: "Dear Little Planet backup.petitjournal")
                 try await MemoryBook.device.writeBackup(to: file.url, in: scope, matching: pages, progress: progress)
@@ -959,7 +959,7 @@ private struct PictureGallery: View {
 
     private func restore(_ chosen: MemoryBook.RestorePreview) {
         preview = nil
-        begin("Restoring pages") { progress in
+        begin(String(localized: "Restoring pages")) { progress in
             do {
                 try await MemoryBook.device.restore(chosen, in: scope, progress: progress)
                 message = String(localized: "Added \(chosen.additions.count) pages.")
@@ -3450,7 +3450,7 @@ private struct PictureReunion: View {
     /// One row of a fixed height above the picture, so the arrows stay under the finger while pictures change shape.
     private func storyStep(_ story: JournalPlaceStory) -> some View {
         HStack {
-            step("Earlier picture", icon: "chevron.backward", to: position - 1, in: story)
+            step(String(localized: "Earlier picture"), icon: "chevron.backward", to: position - 1, in: story)
             Spacer(minLength: 0)
             Menu { storyChoices(story) } label: { storyPosition(story) }
                 .accessibilityLabel("Picture \(position + 1) of \(story.pictures.count)")
@@ -3458,7 +3458,7 @@ private struct PictureReunion: View {
                 .accessibilityHint("Jump to a picture")
                 .accessibilityIdentifier("place-picture-position")
             Spacer(minLength: 0)
-            step("Later picture", icon: "chevron.forward", to: position + 1, in: story)
+            step(String(localized: "Later picture"), icon: "chevron.forward", to: position + 1, in: story)
         }
         .buttonStyle(.borderless)
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))

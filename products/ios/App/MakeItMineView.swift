@@ -12,26 +12,26 @@ struct MakeItMineView: View {
                 NavigationLink {
                     DecorateView(journal: journal, scope: scope)
                 } label: {
-                    entry("Decorate a room or garden", "Sets and pieces for a feel, a colour or a budget.")
+                    entry(String(localized: "Decorate a room or garden"), String(localized: "Sets and pieces for a feel, a colour or a budget."))
                 }
                 NavigationLink {
                     FurnitureFinderView(journal: journal, scope: scope)
                 } label: {
-                    entry("How do I get this piece?", "Shop prices, recipes and materials for one piece.")
+                    entry(String(localized: "How do I get this piece?"), String(localized: "Shop prices, recipes and materials for one piece."))
                 }
             }
             GuideSection("Wardrobe") {
                 NavigationLink {
                     OutfitPlanView(journal: journal, scope: scope)
                 } label: {
-                    entry("Plan an outfit", "A look for a style or season, with what is still missing.")
+                    entry(String(localized: "Plan an outfit"), String(localized: "A look for a style or season, with what is still missing."))
                 }
             }
             GuideSection("Workbench") {
                 NavigationLink {
                     BagCraftsView(journal: journal, scope: scope)
                 } label: {
-                    entry("What can my bag craft?", "Furniture designs your counted materials cover.")
+                    entry(String(localized: "What can my bag craft?"), String(localized: "Furniture designs your counted materials cover."))
                 }
             }
         }
@@ -62,7 +62,10 @@ struct ListedPriceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(price.shop) · \(price.amount.formatted()) \(price.unit)" + (quantity > 1 ? " each" : ""))
+            let amount = price.amount.formatted()
+            Text(quantity > 1
+                 ? String(localized: "\(price.shop) · \(amount) \(price.unit) each")
+                 : String(localized: "\(price.shop) · \(amount) \(price.unit)"))
             if let total = price.total(for: quantity) {
                 Text("\(total.formatted()) \(price.unit) for \(quantity)").font(.subheadline)
             }
@@ -146,7 +149,7 @@ struct DecorateView: View {
                 }
                 TextField("Kind of piece, such as bed or lighting", text: $draft.kind).focused($typing)
                 TextField("Largest footprint, such as 2x3", text: $draft.size).focused($typing)
-                NumberField(title: "Budget", text: $amountDraft, typing: $typing)
+                NumberField(title: String(localized: "Budget"), text: $amountDraft, typing: $typing)
                     .accessibilityIdentifier("decorate-budget")
                 Picker("Budget currency", selection: $draft.currency) {
                     ForEach(DecoratingGuide.budgetCurrencies, id: \.self) {
@@ -283,7 +286,7 @@ struct DecorPieceLabel: View {
                 .compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
             let traits = (piece.colors + piece.materials).map { $0.replacingOccurrences(of: "-", with: " ") }
             if !traits.isEmpty { Text(traits.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
-            let craft = piece.craftingMaterials.map { "Craft from " + $0 } ?? (piece.craftable ? "Craftable" : nil)
+            let craft = piece.craftingMaterials.map { String(localized: "Craft from \($0)") } ?? (piece.craftable ? String(localized: "Craftable") : nil)
             let sources = [craft].compactMap { $0 } + piece.sources
             if !sources.isEmpty { Text(sources.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
             ForEach(piece.prices.indices, id: \.self) { ListedPriceRow(price: piece.prices[$0]) }
@@ -533,9 +536,11 @@ struct FurniturePriceView: View {
                         if materials.slots.isEmpty { Text("The recipe lists no materials. Check it in game.") }
                         ForEach(materials.slots) { slot in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text((slot.amount.map { "\($0.formatted()) × " } ?? "Check the quantity of ") + slot.label)
+                                Text(slot.amount.map { String(localized: "\($0.formatted()) × \(slot.label)") }
+                     ?? String(localized: "Check the quantity of \(slot.label)"))
                                 if !slot.choices.isEmpty {
-                                    Text((slot.choices.count == 1 ? "" : "One of · ") + slot.choices.joined(separator: ", "))
+                                    let choices = slot.choices.joined(separator: ", ")
+                Text(slot.choices.count == 1 ? choices : String(localized: "One of · \(choices)"))
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                                 if slot.partial {

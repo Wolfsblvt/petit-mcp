@@ -168,9 +168,9 @@ struct CatchGuideView: View {
 
         var heading: String {
             switch self {
-            case .needed: return "Still needed on this planet"
-            case .unmarked: return "No mark yet"
-            case .yours: return "Already on this planet"
+            case .needed: return String(localized: "Still needed on this planet")
+            case .unmarked: return String(localized: "No mark yet")
+            case .yours: return String(localized: "Already on this planet")
             }
         }
 

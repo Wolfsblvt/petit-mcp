@@ -193,7 +193,7 @@ enum FarmingLookup {
     }
 
     /// Keep the grade check available to field planning without interpreting rendered advice.
-    static func assessment(_ args: [String: Value], reader: CatalogueReader) async throws
+    static func assessment(_ args: [String: Value], reader: CatalogueReader, prose: AdviceLanguage = .tool) async throws
         -> (skillStatus: FarmingGuide.SkillStatus, lines: [String]) {
         let keys = ["crop", "target_grade", "farming_skill", "watered_this_stage", "pests_present", "language"]
         guard args.keys.allSatisfy(keys.contains),
@@ -225,23 +225,23 @@ enum FarmingLookup {
         let language = try CatalogueLanguage.read(args["language"])
         let currency = GameMoney.name("Dough", language: language)
         let guide = try await FarmingGuide.load(using: reader, language: language)
-        let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests, crop: crop)
+        let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests, crop: crop, prose: prose)
         var lines = plan.care + plan.target
         if let crop {
             do {
                 let table = try await CropTable.load(using: reader, language: language)
-                lines += table.details(for: crop, grade: grade, currency: currency)
+                lines += table.details(for: crop, grade: grade, currency: currency, prose: prose)
                 lines.append(CropTable.source.absoluteString)
             } catch {
                 try Task.checkCancellation()
-                lines.append("Seed and variant details unavailable. " + error.localizedDescription)
+                lines.append(prose.tools("Seed and variant details unavailable. %@", error.localizedDescription))
             }
         }
-        if !plan.nextLevel.isEmpty { lines.append("Next unlock · " + plan.nextLevel.joined(separator: " · ")) }
+        if !plan.nextLevel.isEmpty { lines.append(prose.tools("Next unlock · %@", plan.nextLevel.joined(separator: " · "))) }
         lines += plan.fertilizers
         lines += plan.yieldSteps + plan.pestRiskSteps
-        if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { lines.append(FarmingGuide.thresholdCoverage) }
-        lines += [FarmingGuide.coverage, FarmingGuide.source.absoluteString]
+        if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { lines.append(FarmingGuide.thresholdCoverage(prose)) }
+        lines += [FarmingGuide.coverage(prose), FarmingGuide.source.absoluteString]
         return (plan.skillStatus, lines)
     }
 }

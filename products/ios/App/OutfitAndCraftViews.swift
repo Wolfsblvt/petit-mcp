@@ -43,7 +43,7 @@ struct OutfitPlanView: View {
                 if scope.role != nil {
                     Toggle("Use this planet’s saved wardrobe", isOn: $draft.saved)
                 }
-                NumberField(title: "Budget", text: $amountDraft, typing: $typing)
+                NumberField(title: String(localized: "Budget"), text: $amountDraft, typing: $typing)
                     .accessibilityIdentifier("outfit-budget")
                 if !amountDraft.isEmpty {
                     TextField("Budget currency", text: $draft.currency).focused($typing)
@@ -80,13 +80,17 @@ struct OutfitPlanView: View {
                         }
                         ForEach(look.summary(copy: .player), id: \.self) { Text($0) }
                     } header: {
-                        GuideHeading(look.published ? look.name + " · published set" : look.name)
+                        GuideHeading(look.published ? String(localized: "\(look.name) · published set") : look.name)
                     }
                 }
                 Section {
                     Link("Miracle Parade · Shops", destination: ReferenceTable.source("shops"))
                 } footer: {
-                    Text((answer.looks.isEmpty ? "" : "Turn on a piece you already have to take it off the cost. ") + OutfitGuide.Answer.caution)
+                    if answer.looks.isEmpty {
+                        Text("Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count.")
+                    } else {
+                        Text("Turn on a piece you already have to take it off the cost. Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count.")
+                    }
                 }
             }
         }
@@ -123,7 +127,8 @@ struct OutfitPlanView: View {
     private func pieceLabel(_ piece: OutfitGuide.PieceRow) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(piece.name).font(.headline)
-            Text(piece.slot.replacingOccurrences(of: "-", with: " ").capitalized + " · " + (piece.owned ? "owned" : "missing"))
+            let slot = piece.slot.replacingOccurrences(of: "-", with: " ").capitalized
+            Text(piece.owned ? String(localized: "\(slot) · owned") : String(localized: "\(slot) · missing"))
                 .font(.subheadline)
             if !piece.evidence.isEmpty { Text(piece.evidence.withPlainDates).font(.footnote).foregroundStyle(.secondary) }
             if let pairing = piece.pairing { Text("Why · \(pairing)").font(.subheadline) }

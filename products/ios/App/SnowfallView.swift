@@ -17,9 +17,9 @@ struct SnowfallView: View {
     var body: some View {
         GuidePage(.season, title: "Season of Snowfall") {
             Section {
-                Text(Snowfall.period(at: Date()))
+                Text(Snowfall.period(at: Date(), language: .player))
                 DisclosureGroup("Travel Pass timing") {
-                    Text(Snowfall.passSales(at: Date()))
+                    Text(Snowfall.passSales(at: Date(), language: .player))
                     Text(Snowfall.passRequirement)
                 }
                 if let footprints {
@@ -181,7 +181,7 @@ private struct SnowfallPlan: View {
                     }
                     Text(access)
                     if reward.track == "Travel Pass" {
-                        Text(Snowfall.passSales(at: now)).font(.footnote)
+                        Text(Snowfall.passSales(at: now, language: .player)).font(.footnote)
                         if pass == false, (Snowfall.start..<Snowfall.end).contains(now) {
                             let free = guide.freeAlternatives(for: reward).map(\.title)
                             if !free.isEmpty { Text("Free rewards at this stage · \(free.formatted(.list(type: .and).locale(PlayerLanguage.locale)))") }
@@ -213,15 +213,15 @@ private struct SnowfallPlan: View {
                 }
             } else {
                 Section {
-                    progress("Starsea encounters", value: $encounters)
-                    progress("Bond level", value: $bond)
+                    progress(String(localized: "Starsea encounters"), value: $encounters)
+                    progress(String(localized: "Bond level"), value: $bond)
                     observationTime(at: now)
                 } footer: { Text(Snowfall.requirements) }
                 let reading = usingDatedReport ? observedAt : nil
                 let context = [Snowfall.requirements, reading.map { "\(source.title) · \($0.ISO8601Format())" }]
                     .compactMap { $0 }.joined(separator: "\n")
                 let result = if selectedReport != nil && reading == nil {
-                    "Add the observation time or check your current counts. The saved observation time is unknown."
+                    String(localized: "Add the observation time or check your current counts. The saved observation time is unknown.")
                 } else {
                     Snowfall.invitation(neighbor, encounters: encounters, bond: bond, observedAt: reading, at: now)
                 }
@@ -398,7 +398,7 @@ private struct SnowfallPlan: View {
     private func resultSection(_ result: String, title: String, context: String, at now: Date) -> some View {
         Section {
             Text(result).font(.headline)
-            Text(Snowfall.period(at: now))
+            Text(Snowfall.period(at: now, language: .player))
             if let selectedReport {
                 Text("Report opened · \(reportLabel(selectedReport)). Check whether these facts still apply.")
                     .font(.footnote)

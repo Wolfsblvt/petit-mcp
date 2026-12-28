@@ -291,3 +291,7 @@
 "\nPlayer's guess (saved %@): %@" = "\nDeine Vermutung (gespeichert am %1$@): %2$@";
 "Saved in this play plan." = "In diesem Spielplan gespeichert.";
 "%@ (slug: %@)" = "%1$@ (Katalogpfad: %2$@)";
+"Seed and variant details unavailable. %@" = "Angaben zu Samen und Varianten sind gerade nicht verfügbar. %@";
+"Next unlock · %@" = "Nächste Freischaltung · %@";
+"%@ · %@" = "%1$@ · %2$@";
+"Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote." = "Die Angaben zu Feldfrucht und Anbaufähigkeit sind gerade nicht verfügbar. Prüfe die Freischaltung und die Pflege in GreenNote.";

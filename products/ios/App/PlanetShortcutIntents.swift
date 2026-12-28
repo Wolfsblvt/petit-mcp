@@ -166,7 +166,9 @@ struct SavedCropPriceIntent: AppIntent {
             let period = reading.period(at: .now)
             text = price + " Saved Starmigo reading\(PlanetShortcut.dated(reading.observedAt)). \(period)."
             let date = PlanetShortcut.shownDate(reading.observedAt)
-            presentation = String(localized: "\(price) Saved Starmigo reading · \(date). \(period).")
+            let displayedPeriod = reading.period(at: .now, language: .player)
+            let displayedPrice = reading.savedPrice(crop: crop, names: names, language: .player)
+            presentation = String(localized: "\(displayedPrice) Saved Starmigo reading · \(date). \(displayedPeriod).")
         } else {
             text = "No saved home prices are available. Open Market to check Starmigo."
             presentation = String(localized: "No saved home prices are available. Open Market to check Starmigo.")

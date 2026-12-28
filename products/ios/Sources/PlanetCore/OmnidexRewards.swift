@@ -51,6 +51,7 @@ public struct OmnidexRewards: Decodable, Sendable {
         public let id: String
         public let current: Int
         public let source: String
+        public let displaySource: String
         public let next: Int?
         public let prizes: String
         public var gap: Int? { next.map { $0 - current } }
@@ -137,30 +138,38 @@ public struct OmnidexRewards: Decodable, Sendable {
 
     /// The latest score may come from a different observation than the category breakdown.
     public func plan(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int],
-                     saved: PlayGoals? = nil) -> Plan {
+                     saved: PlayGoals? = nil, prose: AdviceLanguage = .tool) -> Plan {
         let progress = role.flatMap { OmnidexProgress(for: $0, in: readings) }
         var known: [Track] = []
         var unknown: [String] = []
         for (key, rows) in milestones {
             let current: Int
             let source: String
+            let displaySource: String
             if Self.tracks.contains(key), let progress,
                       let category = progress.categories.first(where: { $0.id == key }),
                       let count = category.collected, count >= 0, count <= (category.total ?? .max) {
                 current = count
                 source = "\(progress.source) · \(progress.observedAt.ISO8601Format())"
+                displaySource = prose.core("%@ · %@", progress.source, prose.stamp(progress.observedAt))
             } else if Self.subgroups.contains(key), let count = counts[key], count >= 0 {
                 current = count
                 source = "Your count for this visit"
+                displaySource = prose.core("Your count for this visit")
             } else if let report = saved?.omnidexCounts.first(where: { $0.track == key }) {
                 current = report.collected
                 source = report.line
+                displaySource = prose.usesLocalizedProse
+                    ? prose.core("%@ · %@ of %@ · Your report · %@", CollectionVisit.playerCategory(report.track),
+                                 report.collected, report.total, prose.stamp(report.observedAt))
+                    : source
             } else {
                 unknown.append(key)
                 continue
             }
             let next = rows.filter { ($0.count ?? 0) > current }.min { ($0.count ?? 0) < ($1.count ?? 0) }
-            known.append(Track(id: key, current: current, source: source, next: next?.count, prizes: next?.prizes(language: language) ?? ""))
+            known.append(Track(id: key, current: current, source: source, displaySource: displaySource,
+                               next: next?.count, prizes: next?.prizes(language: language) ?? ""))
         }
         known.sort { lhs, rhs in
             if lhs.gap != rhs.gap { return (lhs.gap ?? .max) < (rhs.gap ?? .max) }
@@ -168,7 +177,7 @@ public struct OmnidexRewards: Decodable, Sendable {
         }
         let scoreCard = readings.filter { $0.role == role && $0.counters["omnidex.score"] != nil }
             .sorted { $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt }.first
-        return Plan(tracks: known, rank: nextRank(scoreCard), unknown: unknown.sorted(),
+        return Plan(tracks: known, rank: nextRank(scoreCard, prose: prose), unknown: unknown.sorted(),
                     withoutCount: unknown.sorted().map(allMilestones))
     }
 
@@ -178,13 +187,16 @@ public struct OmnidexRewards: Decodable, Sendable {
         return ([track.capitalized] + steps).joined(separator: " · ")
     }
 
-    private func nextRank(_ reading: PlanetReading?) -> String? {
+    private func nextRank(_ reading: PlanetReading?, prose: AdviceLanguage) -> String? {
         guard let reading, let score = reading.counters["omnidex.score"], score >= 0, !ranks.isEmpty else { return nil }
-        let source = "\(reading.source) · \(reading.observedAt.ISO8601Format())"
+        let source = prose.core("%@ · %@", reading.source, prose.stamp(reading.observedAt))
         let next = ranks.filter { ($0.score ?? 0) > score }.min { ($0.score ?? 0) < ($1.score ?? 0) }
-        guard let next, let threshold = next.score else { return "Archivist · \(score) points · Last listed rank reached\n" + source }
-        let label = next.title?.gameName(language) ?? next.rank.map { "Rank \($0)" } ?? "Next rank"
-        return ["\(label) · \(threshold - score) points to go", "\(score) of \(threshold) points", next.prizes(language: language), source]
+        guard let next, let threshold = next.score else {
+            return prose.core("Archivist · %@ points · Last listed rank reached\n%@", score, source)
+        }
+        let label = next.title?.gameName(language) ?? next.rank.map { prose.core("Rank %@", $0) } ?? prose.core("Next rank")
+        return [prose.core("%@ · %@ points to go", label, threshold - score), prose.core("%@ of %@ points", score, threshold),
+                next.prizes(language: language), source]
             .filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }

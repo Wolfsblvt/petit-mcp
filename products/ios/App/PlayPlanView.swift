@@ -44,7 +44,7 @@ struct PlayPlanView: View {
                     }
                 }
                 let open = matches.filter { $0.isOpen }
-                goalSection("Open", open)
+                goalSection(String(localized: "Open"), open)
                 if open.count == 1, let goal = open.first { visitLink(for: goal) }
                 if matches.count == 1, let goal = matches.first { questionLink(for: goal) }
                 if open.count == 1, let goal = open.first, scope.role != nil,
@@ -56,8 +56,8 @@ struct PlayPlanView: View {
                             .accessibilityIdentifier("search-goal-bag")
                     }
                 }
-                goalSection("Put away", matches.filter(\.isPutAway))
-                goalSection("Completed", matches.filter(\.completed))
+                goalSection(String(localized: "Put away"), matches.filter(\.isPutAway))
+                goalSection(String(localized: "Completed"), matches.filter(\.completed))
             } else if let plan {
                 let agenda = plan.agenda()
                 if let recent = plan.latestOpenBookmark, let bookmark = recent.bookmark {
@@ -94,7 +94,7 @@ struct PlayPlanView: View {
                 }
                 Section {
                     Button { editingBudget = true } label: {
-                        LabeledContent("Time available", value: plan.minutes.map { "\($0) min" } ?? String(localized: "No budget"))
+                        LabeledContent("Time available", value: plan.minutes.map { String(localized: "\($0) min", locale: PlayerLanguage.locale) } ?? String(localized: "No budget"))
                     }.accessibilityIdentifier("play-budget")
                     if scope.role != nil {
                         DoughBalanceRow(journal: journal, scope: scope, count: plan.dough) { self.plan = $0 }
@@ -112,20 +112,20 @@ struct PlayPlanView: View {
                             self.plan = $0
                         }
                     } label: {
-                        LabeledContent("Saved checklist", value: checklist.statusSummary())
+                        LabeledContent("Saved checklist", value: checklist.statusSummary(language: .player))
                     }
                 } else if plan.goals.isEmpty {
                     Text("Add something you want to do next time you play.").foregroundStyle(.secondary)
                 }
-                goalSection("Next up", agenda.selected)
-                goalSection("Needs an estimate", agenda.needsEstimate)
-                goalSection("Outside this budget", agenda.outsideBudget)
+                goalSection(String(localized: "Next up"), agenda.selected)
+                goalSection(String(localized: "Needs an estimate"), agenda.needsEstimate)
+                goalSection(String(localized: "Outside this budget"), agenda.outsideBudget)
                 if plan.minutes == nil {
                     let chosen = Set(agenda.selected.map(\.id))
-                    goalSection("Other open goals", plan.goals.filter { $0.isOpen && !chosen.contains($0.id) })
+                    goalSection(String(localized: "Other open goals"), plan.goals.filter { $0.isOpen && !chosen.contains($0.id) })
                 }
-                goalSection("Put away", plan.goals.filter(\.isPutAway))
-                goalSection("Completed", plan.goals.filter(\.completed))
+                goalSection(String(localized: "Put away"), plan.goals.filter(\.isPutAway))
+                goalSection(String(localized: "Completed"), plan.goals.filter(\.completed))
                 if scope.role == nil && !openedFromAnswer {
                     NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
                 }
@@ -138,7 +138,7 @@ struct PlayPlanView: View {
             } else if error == nil { ProgressView("Opening play plan…") }
         }
         .navigationTitle("Play plan")
-        .searchable(text: $search, prompt: "Goal, ingredient, note or bookmark")
+        .searchable(text: $search, prompt: Text("Goal, ingredient, note or bookmark"))
         .toolbar {
             if !sample {
                 ScreenshotButton(scope: scope, changed: {
@@ -281,7 +281,7 @@ private struct GoalMomentOffer: ViewModifier {
             .onChange(of: phase) { if $0 == .background { offer = nil } }
             .onDisappear { offer = nil }
             .sheet(item: $writing) { moment in
-                WriteMemoryPage(scope: moment.scope, name: moment.scope == .personal ? "Personal journal" : "This planet’s journal",
+                WriteMemoryPage(scope: moment.scope, name: moment.scope == .personal ? String(localized: "Personal journal") : String(localized: "This planet’s journal"),
                                 recordingOutcome: true, goalMoment: moment, didLinkGoal: linked, onSave: { _ in })
             }
     }
@@ -539,7 +539,7 @@ struct PlayPlanFiles: View {
                             } catch { message = String(localized: "Couldn’t open this plan for export.") }
                         }
                     }
-                    JournalImportButton(title: "Import a plan from Files", select: readPlan, fileKind: .plan)
+                    JournalImportButton(title: String(localized: "Import a plan from Files"), select: readPlan, fileKind: .plan)
                 } footer: {
                     Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.")
                 }
@@ -562,7 +562,7 @@ struct PlayPlanFiles: View {
                                 catch { message = error.localizedDescription }
                             }
                         }
-                        JournalImportButton(title: "Import player records from Files", select: readPortablePlayer)
+                        JournalImportButton(title: String(localized: "Import player records from Files"), select: readPortablePlayer)
                     } header: {
                         GuideHeading("Desktop companion transfer")
                     } footer: {
@@ -1089,7 +1089,7 @@ struct PlayGoalEditor: View {
                     Text("Visit packing, sale reservations and bag checks plan this many crafts.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else if goal.batchSize > 1 {
-                    LabeledContent("Batch", value: "\(goal.batchSize) crafts")
+                    LabeledContent("Batch", value: String(localized: "\(goal.batchSize) crafts", locale: PlayerLanguage.locale))
                 }
                 if originalRecipe == recipe, scope.role != nil, !goal.isPutAway, !originallyPutAway {
                     GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
@@ -1257,7 +1257,7 @@ struct DoughBalanceRow: View {
         } label: {
             VStack(alignment: .leading) {
                 if let screenshotAmount { Text("Review screenshot balance · \(screenshotAmount)").font(.headline) }
-                LabeledContent("Dough balance", value: count.map { String($0.quantity) } ?? "Unknown")
+                LabeledContent("Dough balance", value: count.map { String($0.quantity) } ?? String(localized: "Unknown"))
                 if let count {
                     Text("Counted \(count.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
                 }

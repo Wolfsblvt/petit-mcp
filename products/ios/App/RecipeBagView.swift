@@ -144,7 +144,7 @@ struct RecipeBagView: View {
                         let item = gameNames.name(gift.giftID, fallback: gift.giftName)
                         Text("Bring \(item) to \(gameNames.neighbor(gift)). Catalogue reaction: \(gift.reaction.reviewTitle).")
                     }
-                    if recipe != nil { craftCount("Crafts", text: $crafts, prompt: "Quantity") }
+                    if recipe != nil { craftCount(String(localized: "Crafts"), text: $crafts, prompt: String(localized: "Quantity")) }
                     if !gifts.isEmpty {
                         DisclosureGroup(bringing.isEmpty ? String(localized: "Pack gifts too") : String(localized: "Also bringing · \(bringing.count)", locale: PlayerLanguage.locale)) {
                             ForEach(gifts) { goal in
@@ -161,7 +161,7 @@ struct RecipeBagView: View {
                         DisclosureGroup(selected.isEmpty ? String(localized: "Make other recipes too") : String(localized: "Also making · \(selected.count)", locale: PlayerLanguage.locale)) {
                             ForEach(others) { goal in
                                 craftCount(gameNames.playerGoal(goal), text: Binding(get: { extras[goal.id] ?? "" },
-                                                                     set: { extras[goal.id] = $0 }), prompt: "Skip")
+                                                                     set: { extras[goal.id] = $0 }), prompt: String(localized: "Skip"))
                             }
                             Text("Enter how many crafts to make for each open goal. Clear a field to leave it out. These choices last for this visit.")
                                 .font(.footnote).foregroundStyle(.secondary)

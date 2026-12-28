@@ -425,7 +425,7 @@ struct CreatureSightingView: View {
                     Picker("Habitat", selection: $sighting.habitat) {
                         Text("Choose a place").tag("")
                         if !sighting.habitat.isEmpty && !habitats.contains(sighting.habitat) {
-                            Text(CreatureGuide.habitatTitle(sighting.habitat) + " · Not in this list").tag(sighting.habitat)
+                            Text("\(CreatureGuide.habitatTitle(sighting.habitat)) · Not in this list").tag(sighting.habitat)
                         }
                         ForEach(habitats.sorted(), id: \.self) { Text(CreatureGuide.habitatTitle($0)).tag($0) }
                     }

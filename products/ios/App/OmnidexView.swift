@@ -1,6 +1,14 @@
 import PlanetCore
 import SwiftUI
 
+extension CollectionVisit {
+    /// The screen follows the app language. Keep the existing English spellings of source IDs.
+    static func displayCategory(_ id: String) -> String {
+        guard AdviceLanguage.player.usesLocalizedProse else { return id.capitalized }
+        return playerCategory(id)
+    }
+}
+
 /// The reading selects a category. The journal and guides supply actual names.
 struct CollectionVisitLink: View {
     let categoryName: String
@@ -56,12 +64,13 @@ struct OmnidexView: View {
             }
             NavigationLink("My collection notes") { CollectionNotesView(journal: journal, scope: scope, sample: sample) }
             let unfinished = progress.unfinished(focus)
-            if progress.categories.isEmpty { Text(OmnidexProgress.emptyListNotice) }
+            if progress.categories.isEmpty { Text(String(localized: "This reading returned an empty category list. Check the Omnidex in game before choosing a collection.")) }
             if !unfinished.isEmpty {
                 GuideSection("Unfinished") {
                     ForEach(unfinished, id: \.category) { visit in
                         VStack(alignment: .leading) {
-                            LabeledContent(visit.category.capitalized, value: "\(visit.collected) of \(visit.total)")
+                            LabeledContent(CollectionVisit.displayCategory(visit.category),
+                                           value: String(localized: "\(visit.collected) of \(visit.total)", locale: PlayerLanguage.locale))
                             ProgressView(value: Double(visit.collected), total: Double(visit.total))
                                 .accessibilityHidden(true)
                         }
@@ -69,8 +78,8 @@ struct OmnidexView: View {
                     }
                 }
             }
-            categorySection("Complete", progress.categories.filter { $0.remaining == 0 })
-            categorySection("Counts to check", progress.categories.filter { $0.remaining == nil })
+            categorySection(String(localized: "Complete"), progress.categories.filter { $0.remaining == 0 })
+            categorySection(String(localized: "Counts to check"), progress.categories.filter { $0.remaining == nil })
             GuideSection("Reading") {
                 Text(progress.source)
                 Text(progress.observedAt.formatted(date: .abbreviated, time: .shortened))
@@ -81,7 +90,8 @@ struct OmnidexView: View {
     @ViewBuilder private func categorySection(_ title: String, _ rows: [OmnidexProgress.Category]) -> some View {
         if !rows.isEmpty {
             GuideSection(title) {
-                ForEach(rows) { row in LabeledContent(row.id.capitalized, value: row.counts) }
+                ForEach(rows) { row in LabeledContent(CollectionVisit.displayCategory(row.id), value: String(localized:
+                        "\(row.collected.map(String.init) ?? String(localized: "Unknown")) of \(row.total.map(String.init) ?? String(localized: "unknown"))")) }
             }
         }
     }
@@ -119,16 +129,16 @@ struct RewardVisit: View {
         GuidePage(.collecting, title: "Omnidex rewards") {
             if let guide {
                 let counts = entered.compactMapValues { Int($0) }.filter { $0.value >= 0 }
-                let plan = guide.plan(role: scope.role, readings: readings, counts: counts, saved: playerPlan)
+                let plan = guide.plan(role: scope.role, readings: readings, counts: counts, saved: playerPlan, prose: .player)
                 Section {
                     if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
-                    Text(plan.advice).font(.headline)
+                    Text(advice(plan)).font(.headline)
                     ForEach(plan.nearest) { track in
                         trackRow(track)
                         if saved.contains(track.id) {
                             Text("Added to your play plan").foregroundStyle(.secondary)
                         } else {
-                            Button("Plan a visit · \(track.id.capitalized)") { draft = track }
+                            Button("Plan a visit · \(CollectionVisit.displayCategory(track.id))") { draft = track }
                         }
                     }
                 } header: {
@@ -138,7 +148,7 @@ struct RewardVisit: View {
                 }
                 Section {
                     ForEach(OmnidexRewards.subgroups, id: \.self) { key in
-                        LabeledContent(key.capitalized) {
+                        LabeledContent(CollectionVisit.displayCategory(key)) {
                             TextField("", text: Binding(get: { entered[key] ?? "" }, set: { entered[key] = $0 }),
                                       prompt: Text("Unknown"))
                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
@@ -160,7 +170,7 @@ struct RewardVisit: View {
                 }
                 if let rank = plan.rank { GuideSection("Archivist") { Text(rank) } }
                 if !plan.unknown.isEmpty {
-                    Text("Missing counts · \(plan.unknown.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").foregroundStyle(.secondary)
+                    Text("Missing counts · \(plan.unknown.map(CollectionVisit.displayCategory).formatted(.list(type: .and).locale(PlayerLanguage.locale)))").foregroundStyle(.secondary)
                 }
                 if !sample { Link("Miracle Parade · Omnidex", destination: OmnidexRewards.source) }
             } else if let failure {
@@ -199,11 +209,28 @@ struct RewardVisit: View {
         }
     }
 
+    private func advice(_ plan: OmnidexRewards.Plan) -> String {
+        let categories = plan.nearest.map { CollectionVisit.displayCategory($0.id) }
+        if !categories.isEmpty {
+            let names = AdviceLanguage.player.usesLocalizedProse
+                ? categories.formatted(.list(type: .or).locale(PlayerLanguage.locale))
+                : categories.joined(separator: " or ")
+            return String(localized: "Check \(names) for your closest known reward.")
+        }
+        if plan.tracks.isEmpty { return String(localized: "Enter a subgroup count to find a reward.") }
+        return String(localized: "No higher milestone is listed for the known counts.")
+    }
+
     private func trackRow(_ track: OmnidexRewards.Track) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(track.summary).font(.headline)
+            let category = CollectionVisit.displayCategory(track.id)
+            if let next = track.next, let gap = track.gap {
+                Text("\(category) · \(track.current) of \(next) · \(gap) to go").font(.headline)
+            } else {
+                Text("\(category) · \(track.current) · Last listed milestone reached").font(.headline)
+            }
             if !track.prizes.isEmpty { Text(track.prizes) }
-            Text(track.source).font(.footnote).foregroundStyle(.secondary)
+            Text(track.displaySource).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

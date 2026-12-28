@@ -282,7 +282,7 @@ private struct SharedReadingsPreview: View {
         List {
             Section("In this file") {
                 ForEach(groups.keys.sorted { ($0.server, $0.uid) < ($1.server, $1.uid) }, id: \.self) { role in
-                    LabeledContent("Planet \(role.uid) · \(role.server)", value: "\(groups[role]?.count ?? 0) readings")
+                    LabeledContent("Planet \(role.uid) · \(role.server)", value: String(localized: "\(groups[role]?.count ?? 0) readings", locale: PlayerLanguage.locale))
                 }
             }
             if saved {

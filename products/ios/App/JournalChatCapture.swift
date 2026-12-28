@@ -289,9 +289,12 @@ struct JournalChatCapture: View {
                 photo = nil
                 busy = false
                 if fromChat {
+                    let answer = picture == nil ? "I saved your words in this journal."
+                        : "I saved the original picture and your words in this journal."
+                    let display = picture == nil ? String(localized: "I saved your words in this journal.")
+                        : String(localized: "I saved the original picture and your words in this journal.")
                     appendExchange(JournalMessage(speaker: "You", text: text, savedPageID: page.id),
-                        JournalMessage(speaker: "Sprout", text: picture == nil ? "I saved your words in this journal." :
-                            "I saved the original picture and your words in this journal."), nil)
+                                   JournalMessage(speaker: "Sprout", text: answer, playerText: display), nil)
                 }
                 #if canImport(FoundationModels) && compiler(>=6.4)
                 if #available(iOS 27, *), let picture, !Task.isCancelled {
@@ -382,13 +385,16 @@ struct JournalChatCapture: View {
                 }
                 let pictureToKeep = receipt == nil && permitsSaving ? photo : nil
                 let preview = pictureToKeep.flatMap { try? MemoryBook.preview($0, pixels: 480) }
-                let question = JournalMessage(speaker: "You", text: text.isEmpty && !permitsSaving ? "Picture" : text,
+                let pictureOnly = text.isEmpty && !permitsSaving
+                let question = JournalMessage(speaker: "You", text: pictureOnly ? "Picture" : text,
                                               originalPicture: pictureToKeep, picturePreview: preview, savedPageID: receipt?.id,
-                                              permitsJournalSave: permitsSaving)
+                                              permitsJournalSave: permitsSaving,
+                                              playerText: pictureOnly ? String(localized: "Picture") : nil)
                 let answer = JournalMessage(speaker: "Sprout", text: reply.answer, readings: readings,
                                             permitsJournalSave: permitsSaving)
                 appendExchange(question, answer, revision)
-                message = receipt == nil ? "No journal page saved." : "Sprout wrote a page · " + reply.observation
+                message = receipt == nil ? String(localized: "No journal page saved.")
+                    : String(localized: "Sprout wrote a page · \(reply.observation)")
                 entryID = UUID()
                 words = ""
                 selected = nil

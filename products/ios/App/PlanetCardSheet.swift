@@ -23,13 +23,13 @@ struct ProfileActivitySection: View {
         if !activity.isEmpty {
             Section {
                 if let date = activity.registeredAt {
-                    PlanetCardFact("Registered", value: date.formatted(), color: valueColor)
+                    PlanetCardFact(String(localized: "Registered"), value: date.formatted(), color: valueColor)
                 }
                 if let date = activity.lastLoginAt {
-                    PlanetCardFact("Last login", value: date.formatted(), color: valueColor)
+                    PlanetCardFact(String(localized: "Last login"), value: date.formatted(), color: valueColor)
                 }
                 if let online = activity.onlineAtObservation {
-                    PlanetCardFact("When checked", value: online ? "Online" : "Offline", color: valueColor)
+                    PlanetCardFact(String(localized: "When checked"), value: online ? String(localized: "Online") : String(localized: "Offline"), color: valueColor)
                 }
             } header: {
                 Text("Profile activity")
@@ -739,9 +739,9 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
         var message: String {
             switch self {
-            case .checked: "Planet Card checked. See the saved reading date for its age."
-            case .differentPlanet: "HoYoLAB showed a different planet or region. Open the Planet Card to select yours."
-            case .incomplete: "No complete Planet Card came back. Open the Planet Card to check the connection."
+            case .checked: String(localized: "Planet Card checked. See the saved reading date for its age.")
+            case .differentPlanet: String(localized: "HoYoLAB showed a different planet or region. Open the Planet Card to select yours.")
+            case .incomplete: String(localized: "No complete Planet Card came back. Open the Planet Card to check the connection.")
             }
         }
     }
@@ -774,30 +774,30 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     private static func refreshNow(in scope: PlayGoalScope, includeNames: Bool) async -> LocalPlanetSession.CardRefreshResult {
         let journal = DeviceJournal.connectedCards
         guard let role = scope.role, canCheckAutomatically else {
-            return .init(receipt: "Live Card refresh is unavailable in this journal.")
+            return .init(receipt: String(localized: "Live Card refresh is unavailable in this journal."))
         }
         // Capture the player's choice for this request. Turning checks off mid-read also refuses the save.
         let allowed = BackgroundReadings.currentVisitPermission()
-        let switchedOff = "Card checks while using Dear Planet are off. Use the saved reading or tap Refresh Planet Card to check it yourself."
+        let switchedOff = String(localized: "Card checks while using Dear Planet are off. Use the saved reading or tap Refresh Planet Card to check it yourself.")
         guard allowed() else { return .init(receipt: switchedOff) }
         do {
             guard let saved = try await journal.connectedReadings(in: scope, limit: 1), !saved.isEmpty else {
-                return .init(receipt: "This Card is no longer connected to the selected journal.")
+                return .init(receipt: String(localized: "This Card is no longer connected to the selected journal."))
             }
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60, force: true) else {
-                return .init(receipt: "A Card check may already be running, or live checks may be off. Try again shortly or tap Refresh Planet Card to check it yourself.")
+                return .init(receipt: String(localized: "A Card check may already be running, or live checks may be off. Try again shortly or tap Refresh Planet Card to check it yourself."))
             }
             guard let updated = try await checkAndSave(for: role, journal: journal, generation: generation, allowed: allowed),
                   let latest = updated.first else {
-                return .init(receipt: "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection.")
+                return .init(receipt: String(localized: "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection."))
             }
             return .init(receipt: String(localized: "Card checked. Latest saved reading: \(latest.observedAt.ISO8601Format()). The planet operations now use these readings.", locale: PlayerLanguage.locale),
                          readings: includeNames ? updated : updated.map(\.withoutProfileNames))
         } catch CardError.differentPlanet {
-            return .init(receipt: "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page.")
+            return .init(receipt: String(localized: "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page."))
         } catch {
             guard allowed() else { return .init(receipt: switchedOff) }
-            return .init(receipt: "Couldn’t read this Card right now. Tap Refresh Planet Card to check your sign-in. You can still use the saved readings.")
+            return .init(receipt: String(localized: "Couldn’t read this Card right now. Tap Refresh Planet Card to check your sign-in. You can still use the saved readings."))
         }
     }
 
@@ -972,10 +972,10 @@ struct PlanetCardSheet: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                     .padding(.vertical, 6)
-                    if let galaxy = reading.galaxyName { PlanetCardFact("Galaxy", value: galaxy, color: valueColor) }
-                    PlanetCardFact("Planet UID", value: reading.role.uid, color: valueColor)
-                    PlanetCardFact("Region", value: reading.role.server, color: valueColor)
-                    PlanetCardFact("Observed", value: reading.observedAt.formatted(), color: valueColor)
+                    if let galaxy = reading.galaxyName { PlanetCardFact(String(localized: "Galaxy"), value: galaxy, color: valueColor) }
+                    PlanetCardFact(String(localized: "Planet UID"), value: reading.role.uid, color: valueColor)
+                    PlanetCardFact(String(localized: "Region"), value: reading.role.server, color: valueColor)
+                    PlanetCardFact(String(localized: "Observed"), value: reading.observedAt.formatted(), color: valueColor)
                 } footer: {
                     Text("This reading is for the planet that was open on the game’s page.")
                 }
@@ -990,9 +990,9 @@ struct PlanetCardSheet: View {
                 }
                 if !reading.counters.isEmpty || reading.emptyCategoryList {
                     Section("Progress on this card") {
-                        if reading.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
+                        if reading.emptyCategoryList { Text(String(localized: "This reading returned an empty category list. Check the Omnidex in game before choosing a collection.")) }
                         ForEach(reading.counters.keys.sorted(), id: \.self) { key in
-                            PlanetCardFact(PlanetReading.counterLabel(key),
+                            PlanetCardFact(PlanetReading.displayCounterLabel(key),
                                            value: String(reading.counters[key, default: 0]), color: valueColor)
                         }
                     }
@@ -1000,10 +1000,10 @@ struct PlanetCardSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            footer("Here is what I read. Nothing is kept yet. A newly connected Card stays current during use. Change this in Reading refresh settings; background checks are separate.") {
+            footer(String(localized: "Here is what I read. Nothing is kept yet. A newly connected Card stays current during use. Change this in Reading refresh settings; background checks are separate.")) {
                 Button("Back to card") { reviewed = nil }
                     .buttonStyle(.bordered).tint(.white)
-                let keepTitle = inBook ? "Keep on this device" : "Keep on this iPhone"
+                let keepTitle = inBook ? String(localized: "Keep on this device") : String(localized: "Keep on this iPhone")
                 Button(busy ? String(localized: "Keeping…") : keepTitle) {
                     busy = true
                     Task { @MainActor in
@@ -1037,7 +1037,7 @@ struct PlanetCardSheet: View {
     }
 
     private var readControls: some View {
-        footer(browser.notice ?? "This is the game’s own page. Sign in there if asked, then open the planet you want to read.") {
+        footer(browser.notice ?? String(localized: "This is the game’s own page. Sign in there if asked, then open the planet you want to read.")) {
             Button("Reopen card") { if let permission { browser.reopenReviewCard(allowed: permission) } }
             Button(busy ? String(localized: "Reading…") : String(localized: "Read this card")) {
                 busy = true
@@ -1047,7 +1047,7 @@ struct PlanetCardSheet: View {
                         guard let permission else { throw CancellationError() }
                         reviewed = try await browser.read(expecting: expectedRole, allowed: { permission() })
                     }
-                    catch is CancellationError { message = "This connection changed. Close the card and reopen it to read again." }
+                    catch is CancellationError { message = String(localized: "This connection changed. Close the card and reopen it to read again.") }
                     catch CardError.differentPlanet { message = String(localized: "This card shows another planet or region. Open the saved planet shown above to refresh it.") }
                     catch CardError.noCard { message = String(localized: "Open the planet you want to save and wait for its card to finish loading.") }
                     catch CardError.cardChanged { message = String(localized: "The open card changed while reading. Review the planet again.") }
@@ -1085,8 +1085,8 @@ struct PlanetCardSheet: View {
 
     private var stages: some View {
         HStack(alignment: .top, spacing: 8) {
-            stage("Open your planet", current: reviewed == nil, complete: reviewed != nil)
-            stage("Check the reading", current: reviewed != nil, complete: false)
+            stage(String(localized: "Open your planet"), current: reviewed == nil, complete: reviewed != nil)
+            stage(String(localized: "Check the reading"), current: reviewed != nil, complete: false)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(reviewed == nil ? String(localized: "Step 1 of 2. Open your planet") : String(localized: "Step 2 of 2. Check the reading"))

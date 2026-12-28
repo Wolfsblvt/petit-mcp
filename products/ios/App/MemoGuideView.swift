@@ -130,6 +130,15 @@ struct GameGuidesView: View {
 
     private let suggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
 
+    private func suggestionTitle(_ suggestion: String) -> String {
+        switch suggestion {
+        case "Raise Neighbor Bond": String(localized: "Raise Neighbor Bond")
+        case "Unlock Vignettes": String(localized: "Unlock Vignettes")
+        case "How does the Luca Arbor work?": String(localized: "How does the Luca Arbor work?")
+        default: suggestion
+        }
+    }
+
     var body: some View {
         GuideReadingPage(.reference, title: "Game guides") {
             VStack(alignment: .leading, spacing: 22) {
@@ -142,7 +151,7 @@ struct GameGuidesView: View {
                             query = suggestion
                             search(suggestion)
                         } label: {
-                            Label(suggestion, systemImage: "magnifyingglass")
+                            Label(suggestionTitle(suggestion), systemImage: "magnifyingglass")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.bordered)
@@ -202,7 +211,7 @@ struct GameGuidesView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .searchable(text: $query, prompt: "Ask about a game mechanic")
+        .searchable(text: $query, prompt: Text("Ask about a game mechanic"))
         .onSubmit(of: .search) { search(query) }
         .task(id: request) {
             guard let request else { return }
@@ -660,7 +669,7 @@ struct ReferenceTablesView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening public reference tables…") }
         }
-        .searchable(text: $query, prompt: "Find a table")
+        .searchable(text: $query, prompt: Text("Find a table"))
         .task(id: attempt) {
             failure = nil
             do { listings = try await CatalogueReader.shared.referenceTables() }
@@ -758,7 +767,7 @@ private struct ReferenceRowsView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .searchable(text: $query, prompt: "Search this table")
+        .searchable(text: $query, prompt: Text("Search this table"))
         .onChange(of: query) { _ in visible = 12 }
         .onChange(of: section) { _ in visible = 12 }
         .task(id: [String(attempt), gameNames.code]) {
