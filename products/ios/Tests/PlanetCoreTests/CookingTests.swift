@@ -779,6 +779,12 @@ private final class NamedStacksFixture: CookingCatalogueFixture, @unchecked Send
             """#)
         case "/v1/item":
             reply(#"[{"id":"item.101","name":{"eng":"Oats"},"sellPrice":12}]"#)
+        case "/v1/recipe":
+            reply(#"""
+            [{"id":"recipe.101","slug":"oat-broth","name":{"eng":"Oat Broth"},"dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},"slots":[
+               {"label":{"eng":"Grain"},"qty":2,"options":[{"fits":[{"id":"item.101","name":{"eng":"Oats"}}]}]}]}},
+             {"id":"recipe.102","slug":"pear-soup","name":{"eng":"Pear Soup"}}]
+            """#)
         case "/v1/crop":
             reply(#"[{"id":"crop.7","name":{"eng":"Potato"},"sellPrice":{"value":20}},{"id":"crop.8","name":{"eng":"Wheat"},"sellPrice":6}]"#)
         case "/v1/recipe/oat-broth":
@@ -807,7 +813,8 @@ final class SproutPersonalEvidenceTests: XCTestCase {
         -> (tools: LocalPlanetSession.Catalogue, journal: PlayGoalJournal, scope: PlayGoalScope, session: LocalPlanetSession) {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [NamedStacksFixture.self]
-        let guide = RecipeGuide(session: URLSession(configuration: config))
+        let transport = URLSession(configuration: config)
+        let guide = RecipeGuide(session: transport)
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()
         if let bag {
@@ -822,7 +829,8 @@ final class SproutPersonalEvidenceTests: XCTestCase {
             _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.101",
                                                          name: "Oat Broth", mark: .learned, observedAt: counted)], in: scope)
         }
-        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide,
+                                                       gradeReader: CatalogueReader(session: transport))
         let tools = try await local.catalogue()
         if let chefLevel {
             let recorded = try await tools.perform("record_cooking_report", argumentsJSON: #"""
@@ -939,13 +947,19 @@ final class SproutPersonalEvidenceTests: XCTestCase {
     }
 
     func testRecordedSurplusKeepsOneCookOfEachLearnedDishAndSaysWhy() async throws {
-        let (tools, _, _, local) = try await session(bag: 5, learned: true)
+        let (tools, journal, scope, local) = try await session(bag: 5, learned: true)
         let answer = try await tools.perform("get_normal_sell_prices", argumentsJSON: #"{"keep":{"item.101":3}}"#)
         XCTAssertTrue(answer.contains("Oats [item.101] · 5 counted · 12 each · keep 3 · 2 to sell · 24 Dough"), answer)
         XCTAssertTrue(answer.contains("Oat Broth (learned dish)"), answer)
         XCTAssertTrue(answer.contains("your minimum"), answer)
         let plain = try await tools.perform("get_normal_sell_prices", argumentsJSON: "{}")
         XCTAssertTrue(plain.contains("Oats [item.101] · 5 counted · 12 each · keep 2 · 3 to sell · 36 Dough"), plain)
+        let bag = try await tools.perform("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(bag.contains("keep 2 for Oat Broth") && bag.contains("3 spare"), bag)
+        try await journal.recordGift(ReportedGift(name: "Vale", gift: "item.101", timing: .instant(.now)), in: scope)
+        let gifted = try await tools.perform("get_normal_sell_prices", argumentsJSON: "{}")
+        XCTAssertTrue(gifted.contains("Oats [item.101] · 5 counted · 12 each · Recount after"), gifted)
+        XCTAssertTrue(gifted.contains("Normal total if the rest is sold · 0 Dough"), gifted)
         await local.close()
     }
 }
