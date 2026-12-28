@@ -497,6 +497,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var cookingReports: [CookingReport] { savedCookingReports ?? [] }
     fileprivate var savedSnowfallReports: [SnowfallReport]?
     public var snowfallReports: [SnowfallReport] { savedSnowfallReports ?? [] }
+    var savedBondReports: [NeighborBondReport]?
+    public var bondReports: [NeighborBondReport] { savedBondReports ?? [] }
     fileprivate var savedCropFields: [CropFieldReport.Saved]?
     public var cropFields: [CropFieldReport.Saved] { savedCropFields ?? [] }
     // Change receipts are local to this journal. They never travel with a backup.
@@ -615,7 +617,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
                                      ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
                                      gifts: [ReportedGift], cooking: [CookingReport], chats: [NeighborChatReport],
-                                     snowfall: [SnowfallReport], cropFields: [CropFieldReport.Saved], goals: [PlayGoal]) {
+                                     snowfall: [SnowfallReport], bonds: [NeighborBondReport],
+                                     cropFields: [CropFieldReport.Saved], goals: [PlayGoal]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
@@ -624,6 +627,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         savedCookingReports = cooking.isEmpty ? nil : cooking
         reportedNeighborChats = chats.isEmpty ? nil : chats
         savedSnowfallReports = snowfall.isEmpty ? nil : snowfall
+        savedBondReports = bonds.isEmpty ? nil : bonds
         savedCropFields = cropFields.isEmpty ? nil : cropFields
         self.goals = goals
         museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
@@ -1336,6 +1340,31 @@ public actor PlayGoalJournal {
         reports.remove(at: index)
         _ = try update(scope) { $0.savedSnowfallReports = reports.isEmpty ? nil : reports }
         return true
+    }
+
+    /// Save a new observation or correct the exact version the player reviewed.
+    public func saveBond(_ report: NeighborBondReport, replacing previous: NeighborBondReport? = nil,
+                         in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, report.valid, let at = report.instant, at <= now.addingTimeInterval(120),
+              previous.map({ $0.id == report.id }) != false else { throw NeighborBondError.invalidReport }
+        var reports = try read(scope).bondReports
+        let index = reports.firstIndex { $0.id == report.id }
+        let current = index.map { reports[$0] }
+        if current == report { return }
+        guard current == previous else { throw NeighborBondError.changedReport }
+        if let index { reports[index] = report }
+        else { reports.append(report) }
+        _ = try update(scope) { $0.savedBondReports = reports }
+    }
+
+    /// Forget the reviewed observation. An older independent reading can become the newest remaining one.
+    public func forgetBond(_ report: NeighborBondReport, in scope: PlayGoalScope) throws {
+        guard scope.role != nil else { throw NeighborBondError.invalidReport }
+        var reports = try read(scope).bondReports
+        guard let index = reports.firstIndex(where: { $0.id == report.id }) else { return }
+        guard reports[index] == report else { throw NeighborBondError.changedReport }
+        reports.remove(at: index)
+        _ = try update(scope) { $0.savedBondReports = reports.isEmpty ? nil : reports }
     }
 
     /// Keep a confirmed layout in the selected planet and apply corrections to its exact reviewed reading.

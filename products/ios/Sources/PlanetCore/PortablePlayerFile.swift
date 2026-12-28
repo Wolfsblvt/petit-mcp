@@ -51,6 +51,7 @@ extension PlayGoalJournal {
         var cooking = current.cookingReports
         var chats = current.neighborChats
         var snowfall = current.snowfallReports
+        var bonds = current.bondReports
         var cropFields = current.cropFields
         var goals = current.goals
         var added: [String] = []
@@ -216,6 +217,24 @@ extension PlayGoalJournal {
                 } else {
                     goals.append(PlayGoal(request: report, id: entry.id))
                     added.append("Neighbor request · \(report.goalTitle)")
+                }
+            case "bond":
+                guard var evidence = payload as? [String: Any],
+                      PortablePlayerPacket.keys(evidence, required: ["type", "neighbor", "source", "observed_at", "bond_level"],
+                                                optional: []) else {
+                    skipped.append("Bond report row \(index + 1): invalid fields.")
+                    continue
+                }
+                evidence["report_id"] = entry.id.uuidString
+                guard let report = try? PortablePlayerPacket.decode(NeighborBondReport.self, evidence), report.valid else {
+                    skipped.append("Bond report row \(index + 1): invalid level, source or observation time.")
+                    continue
+                }
+                if let old = bonds.first(where: { $0.id == entry.id }) {
+                    if old != report { skipped.append("Bond · \(report.neighbor): a different report is already saved.") }
+                } else {
+                    bonds.append(report)
+                    added.append("Bond \(report.bondLevel) · \(report.neighbor) · \(report.observedAt)")
                 }
             case "snowfall":
                 let required: Set<String> = ["type", "neighbor", "source"]
@@ -387,7 +406,7 @@ extension PlayGoalJournal {
             }
         }
         merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits,
-                                  donations: donations, gifts: gifts, cooking: cooking, chats: chats, snowfall: snowfall,
+                                  donations: donations, gifts: gifts, cooking: cooking, chats: chats, snowfall: snowfall, bonds: bonds,
                                   cropFields: cropFields, goals: goals)
         let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt,
                                    journalPages: pagePreview, memories: memories)
@@ -552,7 +571,15 @@ extension PlayGoalJournal {
             report["type"] = "snowfall"
             return neighborRow(entry.id, report)
         }
-        let neighborRows = chatRows + requestRows + snowfallRows
+        let bondRows = try plan.bondReports.map { entry -> [String: Any] in
+            guard var report = try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any] else {
+                throw PortablePlayerError.invalidFile
+            }
+            report.removeValue(forKey: "report_id")
+            report["type"] = "bond"
+            return neighborRow(entry.id, report)
+        }
+        let neighborRows = chatRows + requestRows + snowfallRows + bondRows
         let cropFieldRows = try plan.cropFields.sorted { $0.id.uuidString < $1.id.uuidString }.compactMap { entry -> [String: Any]? in
             guard PortablePlayerPacket.cropField(entry) else {
                 omitted.append("Crown bed · \(entry.name): use Export this plan to Files to keep its original report.")
@@ -673,6 +700,13 @@ extension PlayGoalJournal {
             packet["told_planets"] = [["uid": role.uid, "server": role.server, "galaxy": galaxy.name,
                                         "told_at": PlanetReading.exportTimestamp(galaxy.observedAt)]]
             included.append("Galaxy · " + galaxy.name)
+        }
+        if !bondRows.isEmpty {
+            packet["format"] = "petit-player-v33"
+            for key in ["crop_field_reports", "told_planets", "omnidex_counts"] {
+                if packet[key] == nil { packet[key] = [Any]() }
+            }
+            included.append("\(bondRows.count) Bond reports")
         }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
@@ -839,7 +873,7 @@ private struct PortablePlayerPacket {
     init(_ data: Data, existingGoals: [PlayGoal], scope: String) throws {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...32).first(where: { format == "petit-player-v\($0)" }),
+              let version = (1...33).first(where: { format == "petit-player-v\($0)" }),
               version >= 25 || object["neighbor_reports"] == nil,
               version >= 27 || object["crop_field_reports"] == nil,
               version >= 28 || object["told_planets"] == nil,
@@ -860,8 +894,10 @@ private struct PortablePlayerPacket {
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
-        if version == 25, let reports = object["neighbor_reports"] as? [Any],
-           reports.contains(where: { (($0 as? [String: Any])?["report"] as? [String: Any])?["type"] as? String == "snowfall" }) {
+        let reportTypes = (object["neighbor_reports"] as? [Any] ?? []).compactMap {
+            (($0 as? [String: Any])?["report"] as? [String: Any])?["type"] as? String
+        }
+        if (version < 26 && reportTypes.contains("snowfall")) || (version < 33 && reportTypes.contains("bond")) {
             throw PortablePlayerError.invalidFile
         }
         let mapped = ["omnidex_counts", "recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits",

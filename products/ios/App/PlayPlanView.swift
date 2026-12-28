@@ -523,6 +523,7 @@ struct PlayPlanFiles: View {
         "\(plan.goals.count) goals · \(plan.personalSteps.count) personal steps · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
             + (plan.dough.map { " · \($0.quantity) Dough counted \($0.observedAt.formatted())" } ?? "")
             + (plan.snowfallReports.isEmpty ? "" : " · \(plan.snowfallReports.count) Snowfall reports")
+            + (plan.bondReports.isEmpty ? "" : " · \(plan.bondReports.count) Bond readings")
             + (plan.neighborChats.isEmpty ? "" : " · \(plan.neighborChats.count) Neighbor chat reports")
             + (plan.cropFields.isEmpty ? "" : " · \(plan.cropFields.count) Crown beds")
             + (plan.goals.contains { $0.neighborRequest != nil } ? " · includes Neighbor request reports" : "")

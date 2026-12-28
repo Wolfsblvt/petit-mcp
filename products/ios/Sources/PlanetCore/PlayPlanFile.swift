@@ -71,7 +71,8 @@ extension PlayGoalJournal {
         plan.notifyingGrades = nil
         plan.notifiedPeriods = nil
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if plan.hasMoveInRecords || plan.usesDatedReports { "petit-play-plan-v9" }
+        let format = if !plan.bondReports.isEmpty { "petit-play-plan-v10" }
+            else if plan.hasMoveInRecords || plan.usesDatedReports { "petit-play-plan-v9" }
             else if plan.usesEverydayAnswers { "petit-play-plan-v8" }
             else if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
             else if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
@@ -92,8 +93,8 @@ extension PlayGoalJournal {
 
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
-              let version = file.format.last?.wholeNumberValue,
-              (1...9).contains(version), file.format == "petit-play-plan-v\(version)",
+              let version = (1...10).first(where: { file.format == "petit-play-plan-v\($0)" }),
+              file.plan.bondReports.isEmpty || version >= 10,
               !file.plan.hasMoveInRecords || version >= 9,
               file.plan.bagChanges == nil,
               file.plan.notifyingGrades == nil, file.plan.notifiedPeriods == nil,
@@ -118,7 +119,8 @@ extension PlayGoalJournal {
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
             !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty || !file.plan.omnidexCounts.isEmpty || !file.plan.giftReports.isEmpty ||
-            !file.plan.cookingReports.isEmpty || !file.plan.snowfallReports.isEmpty || !file.plan.neighborChats.isEmpty ||
+            !file.plan.cookingReports.isEmpty || !file.plan.snowfallReports.isEmpty || !file.plan.bondReports.isEmpty ||
+            !file.plan.neighborChats.isEmpty ||
             !file.plan.cropFields.isEmpty || file.plan.prioritizeReward != nil {
             throw PlayPlanFileError.unreadable
         }
@@ -155,6 +157,8 @@ private extension PlayGoals {
               cookingReports.allSatisfy(\.valid) else { return false }
         guard Set(snowfallReports.map(\.id)).count == snowfallReports.count,
               snowfallReports.allSatisfy(\.valid) else { return false }
+        guard Set(bondReports.map(\.id)).count == bondReports.count,
+              bondReports.allSatisfy(\.valid) else { return false }
         guard Set(neighborChats.map(\.id)).count == neighborChats.count,
               neighborChats.allSatisfy(\.valid) else { return false }
         guard Set(cropFields.map(\.id)).count == cropFields.count,

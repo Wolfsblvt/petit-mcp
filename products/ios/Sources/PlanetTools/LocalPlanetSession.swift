@@ -797,7 +797,7 @@ public struct LocalPlanetSession: Sendable {
         } else {
             memoryTools = pageWriter == nil ? [] : [JournalPageTools.remember]
         }
-        let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
+        let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools + NeighborBondJournal.tools
         let moveInTools = deviceMoveIn ? MoveInLookup.tools : []
         let sharedTools = guides + accountTools + memoryTools + reportTools + moveInTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
@@ -1067,6 +1067,10 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await NeighborBondLookup.run(request.arguments ?? [:], readings: selected, plan: saved, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
+            if NeighborBondJournal.tools.contains(where: { $0.name == request.name }) {
+                let report = try await NeighborBondJournal.run(request.name, request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             if request.name == AchievementLookup.tool.name {
                 let arguments = request.arguments ?? [:]
                 let saved = scope.role == nil || arguments["count"] != nil ? nil : try await goals.read(scope)
@@ -1216,7 +1220,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: PlayGoalTools.describe(goal), annotations: nil, _meta: Self.replyMetadata(links: [goal]))])
             }
             if request.name == NeighborLookup.tool.name {
-                let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
+                let plan = scope.role == nil ? nil : try await goals.read(scope)
+                let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors, plan: plan)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborGiftHistory.record.name {
@@ -1901,7 +1906,9 @@ public struct LocalPlanetSession: Sendable {
                         let last = stop.lastVisit?.dateLabel ?? "no recorded visit"
                         let label = round.card.roster?.label(for: stop.name, names: names) ?? names.neighbor(named: stop.name)
                         let requests = stop.requestGoals.compactMap { $0.neighborRequest?.summary }
-                        let heading = (["\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"] + requests).joined(separator: "\n")
+                        let bond = plan.bondReading(for: [stop.name])?.report
+                        let heading = (["\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)", bond]
+                            .compactMap { $0 } + requests).joined(separator: "\n")
                         if let note = stop.giftNote(names: names) { return heading + "\n" + note }
                         if let hints = stop.giftClues {
                             return heading + "\n" + hints.report

@@ -12,6 +12,7 @@ public struct NeighborGuide: Sendable {
         public let id, slug: String
         let name: [String: String]?
         public var title: String { name?["eng"] ?? slug }
+        public var bondNames: Set<String> { Set(name?.values.map { $0 } ?? []).union([id, slug, title]) }
         public func title(in language: String) -> String { name?.gameName(language) ?? slug }
     }
 

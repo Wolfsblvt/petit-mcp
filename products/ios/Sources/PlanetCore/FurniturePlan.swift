@@ -133,7 +133,7 @@ public struct FurniturePlan: Sendable {
 
 extension RecipeGuide {
     /// Typographic apostrophes and letter case do not distinguish catalogue names.
-    static func catalogueNameKey(_ text: String) -> String {
+    public static func catalogueNameKey(_ text: String) -> String {
         text.precomposedStringWithCompatibilityMapping
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: .caseInsensitive, locale: nil)
