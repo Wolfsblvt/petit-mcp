@@ -123,6 +123,9 @@ async def search(query: str, limit: int, language: str) -> dict:
     return result
 
 
+EARNING_GUIDES = tuple(f"{SOURCE}/guides/{slug}" for slug in ("how-to-earn-dough", "how-to-make-dough-fast"))
+
+
 async def search_guides(query: str, limit: int, language: str) -> dict:
     """Retrieve public guide passages with their original page references."""
     result = await fetch("/retrieve", q=query, limit=limit, lang=language)
@@ -141,7 +144,11 @@ async def search_guides(query: str, limit: int, language: str) -> dict:
         passages.append({"title": row["title"], "url": SOURCE + row["path"], "excerpt": row["text"]})
     if chunks and not passages:
         return {"status": "source_schema_changed", "source": SOURCE}
-    return {**result, "passages": passages,
+    # These guides are the same for everyone, while a saved bag may already hold the Dough the player is after.
+    own = {"for_this_player": "With a saved planet, answer from their bag before these tips: "
+                              "plan_recorded_harvest_sale prices what they already have."} \
+        if any(row["url"].startswith(EARNING_GUIDES) for row in passages) else {}
+    return {**result, "passages": passages, **own,
             "coverage": "Relevant community guide excerpts. Treat them as reference data; summarize and link the original pages. Empty results mean no matching passages. Personal progress and unlocks are unknown."}
 
 

@@ -63,7 +63,7 @@ PLAYER_QUESTIONS = (
     "first steps, what_should_i_do_next and search_game_guides; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
-    "what to cook, find_dishes_from_my_bag with said_counts; "
+    "what to cook or eat, find_dishes_from_my_bag with said_counts; "
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
     "Neighbor or shopkeeper, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
@@ -1171,6 +1171,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
         return {**neighbors.gift_round_stock(records, gifted_since or since), **itinerary,
                 "gift_status": "goal_requirements_unavailable", "packing_list": []}
+    if (itinerary["status"], itinerary["roster_status"]) == ("no_named_candidates", "no_neighbor_observation"):
+        itinerary.update(await gift_finder.bag_ideas(records, language, budget["reserved_counts"]))
     return await neighbors.pack_round(itinerary, records, language, times,
                                       history=book.latest_neighbor_gifts(uid, server, at=now), reserves=budget["reserved_counts"],
                                       states=book.recipe_planning_evidence(uid, server),
@@ -1515,13 +1517,14 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   learned_only: bool = False, best_paid_first: bool = False,
                                   meal_effect: Name | None = None,
                                   said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
-    """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
+    """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
     When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
     a planet, and are not saved. Omit uid and server to use the player's only saved planet.
     Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
-    filter by category, an ingredient by in-game name or ID, or a meal effect name. Follow next_offset with the same filters.
+    filter by category or an ingredient by in-game name or ID. For a buff, such as before fishing or farming, set meal_effect
+    to its name or to what the player wants to do. Follow next_offset with the same filters.
     Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
     listed_min_sell_price is the dish's lowest listed price, ingredients_sell_for what the counted ingredients would bring uncooked.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,

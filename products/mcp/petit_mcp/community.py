@@ -2219,6 +2219,8 @@ def application(settings: CommunitySettings, keys=None):
         if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
             return {**neighbors.gift_round_stock(records, gifted_since or since), **itinerary,
                     "gift_status": "goal_requirements_unavailable", "packing_list": []}
+        if (itinerary["status"], itinerary["roster_status"]) == ("no_named_candidates", "no_neighbor_observation"):
+            itinerary.update(await gift_finder.bag_ideas(records, language, budget["reserved_counts"]))
         return await neighbors.pack_round(itinerary, records, language, reports,
                                           history=await journal.latest_neighbor_gifts(player, uid, server, at=now),
                                           reserves=budget["reserved_counts"],
@@ -2444,13 +2446,14 @@ def application(settings: CommunitySettings, keys=None):
                                       learned_only: bool = False, best_paid_first: bool = False,
                                       meal_effect: Name | None = None,
                                       said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
-        """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
+        """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
         When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
         a planet, and are not saved. Omit uid and server to use the player's only saved planet.
         Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
-        filter by category, an ingredient by in-game name or ID, or a meal effect name. Follow next_offset with the same filters.
+        filter by category or an ingredient by in-game name or ID. For a buff, such as before fishing or farming, set meal_effect
+        to its name or to what the player wants to do. Follow next_offset with the same filters.
         Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
         listed_min_sell_price is the dish's lowest listed price, ingredients_sell_for what the counted ingredients would bring uncooked.
         A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,

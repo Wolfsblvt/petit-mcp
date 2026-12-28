@@ -281,6 +281,16 @@ class WhoWouldLikeThis(FixtureJournal):
         self.assertNotIn("on_your_planet", answer)
         self.assertEqual({tag["tag"] for tag in answer["item"]["traits"]}, {"color:red", "plant:berry", "plant:red-fruit", "plant:fruit"})
 
+    async def test_a_gift_round_without_residents_starts_from_the_counted_bag(self):
+        def count(item_id, quantity):
+            return {"item_id": item_id, "quantity": quantity, "observed_at": "2026-12-01T10:00:00+00:00"}
+        found = await gift_finder.bag_ideas([count("crop.10", 5), count("crop.11", 2)], "deu", {"crop.10": 2})
+        self.assertEqual(found["ideas_from_bag"], [{"item_id": "crop.10", "name": "Probebeere", "spare": 3,
+                                                    "counted_at": "2026-12-01T10:00:00+00:00", "loved_by": ["Astra"]}])
+        self.assertIn("ask which", found["action"])
+        self.assertEqual(await gift_finder.bag_ideas([count("crop.10", 5)], "eng", {"crop.10": 5}), {})
+        self.assertFalse([call for call in self.catalogue.calls if "crop.10" in str(call)])
+
     async def test_the_planets_neighbors_come_first_with_favor_and_todays_reported_gifts(self):
         self.roster(("Elm", 2), ("Cove", 7), ("Aster", 4), ("Visitor", 1))
         now = datetime.now(UTC)

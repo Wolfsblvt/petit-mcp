@@ -90,6 +90,26 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         })
         self.assertEqual(result["menu"]["meal_effect"], "Spreading Joy")
 
+    async def test_an_activity_instead_of_an_effect_name_lists_what_each_effect_is_for(self):
+        angler = {"eng": "Sample Angler II", "deu": "Probeangler II"}
+        sections = [
+            {"id": "dishes", "rows": []},
+            {"id": "dish-effects", "rows": [
+                {"dish": [{"ref": "recipe.1"}], "effect": angler},
+                {"dish": [{"ref": "recipe.2"}], "effect": {"eng": "Sample Angler I", "deu": "Probeangler I"},
+                 "gift": {"eng": "Sample Joy I"}},
+            ]},
+            {"id": "meal-effects", "rows": [{"effect": angler, "what": {"eng": "Fish bite more easily.", "deu": "Fische beißen leichter."}}]},
+        ]
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": {"sections": sections}}):
+            _, result = await server.mcp.call_tool("plan_dish_discoveries", {
+                "uid": "1", "server": "sample", "language": "deu", "meal_effect": "angeln"})
+        self.assertEqual(result["status"], "choose_meal_effect")
+        self.assertEqual(result["meal_effects"], [
+            {"name": "Probeangler", "when": "eaten", "description": "Fische beißen leichter."},
+            {"name": "Sample Joy", "when": "gifted", "description": None}])
+
     async def test_locked_recipe_book_lists_the_neighbor_teacher_for_an_exact_translated_title(self):
         tea = {"id": "recipe.1", "kind": "recipe", "slug": "sample-tea", "name": "Beispieltee"}
         table = {"sections": [{"id": "dishes", "rows": [{
