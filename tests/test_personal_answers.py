@@ -1,5 +1,6 @@
 """Answers that use what the player already saved: named stacks, dated Chef Levels, liked dishes and Footprint dishes."""
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
 import unittest
@@ -45,7 +46,7 @@ def public(tables=TABLES):
             data = {"sections": [{"id": "dishes", "rows": [
                 {"chef": 5 if item["id"] == "recipe.1" else 1, "category": "Simple", "cookware": "Cooking Pot",
                  "dish": [{"ref": item["id"], "name": item["name"]}]} for item in ENTRIES]}]}
-        elif path == "/entities":
+        elif path in ("/entities", "/recipe"):
             data = ENTRIES
         elif path.startswith("/recipe/"):
             slug = path.split("/")[-1]
@@ -145,6 +146,28 @@ class LikedDish(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dish["stock_status"], "check_recent_gifts")
         self.assertEqual(dish["recount_before_cooking"][0]["name"], "Sample Berry")
         self.assertIsNone(await self.suggest({BERRY: {"quantity": 1, "usable_quantity": 1}, GRAIN: {"quantity": 2, "usable_quantity": 2}}))
+
+
+    async def test_a_round_offers_a_second_dish_before_repeating_one_the_bag_covers_once(self):
+        second = {**ENTRIES[0], "slug": "another-tart", "name": {"eng": "Another Tart"}}
+        cards = {"recipe.1": self.card,
+                 "recipe.2": {**self.card, "recipe_id": "recipe.2", "name": "Another Tart", "requirements": [
+                     {"label": "Grain", "quantity": 1, "alternatives": [{"id": GRAIN}], "options_partial": False}]}}
+        remaining = {BERRY: {"quantity": 3, "usable_quantity": 3}, GRAIN: {"quantity": 2, "usable_quantity": 2}}
+
+        async def suggest(earlier, corpus):
+            with patch("petit_mcp.recipes.plan_dish_card", AsyncMock(side_effect=lambda key, *_, **__: cards[key])):
+                return await neighbors.varied_dish_suggestion(self.stop, earlier, corpus, dict.fromkeys(corpus, "discovered"),
+                                                              self.bag, remaining, {}, "eng")
+
+        tart = {"Rose": Counter({BERRY: 2, GRAIN: 1})}
+        both = {"recipe.1": ENTRIES[0], "recipe.2": second}
+        varied = await suggest(tart, both)
+        self.assertEqual(varied["recipe_id"], "recipe.2")
+        self.assertNotIn("competes_for_ingredients_with", varied)
+        repeated = await suggest(tart, {"recipe.1": ENTRIES[0]})
+        self.assertEqual((repeated["recipe_id"], repeated["competes_for_ingredients_with"]), ("recipe.1", ["Rose"]))
+        self.assertEqual(remaining[BERRY], {"quantity": 3, "usable_quantity": 3})
 
 
 class FootprintDish(unittest.IsolatedAsyncioTestCase):

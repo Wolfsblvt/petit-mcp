@@ -1,0 +1,257 @@
+"""Compare furniture designs independently with one bag, using only whole public tables."""
+
+import asyncio
+from collections import Counter
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import catalogue, decorating, gathering, ingredient_groups, recipes, starting
+from .collection import Name
+from .ingredients import ItemCount
+from .visits import GiftReports
+
+DESCRIPTION = (
+    "What can I craft with 30 wood and some stone for my garden? What can I still make with these leftovers? "
+    "Do I have enough for two benches? Check furniture designs against the player's materials. "
+    "Pass said_counts by material name or catalogue ID, with quantity null for 'some' and zero only for none. "
+    "Use the player's language. No planet needed for spoken counts. With uid and server, use that planet's dated "
+    "bag too. Spoken counts replace the same stacks for this check only. For leftovers alone omit the planet. "
+    "Use item for a name or kind like bench, place for garden or room, crafts for the requested number of batches. "
+    "Show covered choices and what is nearly there, including where to find missing materials. Each choice uses "
+    "the same bag independently. Treat if_confirmed as conditional on the exact stack. Explain open counts, "
+    "check the design unlock in game and follow next_offset "
+    "with the same inputs. For cooking use find_dishes_from_my_bag."
+)
+
+
+class Material(BaseModel):
+    """A stack as the player described it. An open amount overrides an older count too."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Name
+    quantity: ItemCount | None = None
+
+
+SaidCounts = Annotated[list[Material], Field(min_length=1, max_length=500)]
+Crafts = Annotated[int, Field(ge=1, le=10**9, strict=True)]
+Limit = Annotated[int, Field(ge=1, le=12)]
+Offset = Annotated[int, Field(ge=0)]
+
+
+def check_inputs(uid: str | None, server: str | None, said_counts: SaidCounts | None, item: str | None) -> None:
+    if (uid is None) != (server is None):
+        raise ValueError("Give both uid and server for a planet, or neither.")
+    if not uid and not said_counts and not item:
+        raise ValueError("Tell me what materials you have, choose a planet with list_planets or name a design to check.")
+
+
+def _names(row: dict, language: str) -> set[str]:
+    return {catalogue.name_key(name) for lang in (language, "eng")
+            if (name := catalogue.localized(row.get("name"), lang))}
+
+
+def _requirements(recipe: dict) -> dict[str, int] | None:
+    """Add repeated lines before checking a stack. An empty or partial card can't prove a fit."""
+    lines = recipe.get("materials")
+    if not isinstance(lines, list) or not lines:
+        return None
+    totals = Counter()
+    for line in lines:
+        item = line.get("item") if isinstance(line, dict) else None
+        key = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(key, str) or not catalogue.PUBLIC_ITEM.fullmatch(key):
+            return None
+        amount = recipes.quantity(line.get("qty"), 1)
+        if amount is None:
+            return None
+        totals[key] += amount
+    return dict(totals)
+
+
+def _said(readings: list[Material], materials: dict, language: str) -> tuple[dict, list, dict]:
+    """Only exact labels identify stacks. A broad word like wood can name several different materials."""
+    aliases = {key: _names(row, language) | {key} for key, row in materials.items()}
+    readings_by_id, unresolved, withheld = {}, [], {}
+    for reading in readings:
+        word = catalogue.name_key(reading.name)
+        matches = [key for key, names in aliases.items() if word in names]
+        if not matches and language == "eng":
+            forms = catalogue.singular_forms(word)
+            matches = [key for key, names in aliases.items() if names.intersection(forms)]
+        if len(matches) == 1:
+            readings_by_id.setdefault(matches[0], []).append(reading)
+            continue
+        if not matches:
+            matches = [key for key, names in aliases.items() if any(word in name for name in names)]
+        for key in matches:
+            withheld.setdefault(key, []).append(reading)
+        unresolved.append({**reading.model_dump(), "reason": "ambiguous" if len(matches) > 1 else "check_name",
+                           "candidates": [{"item_id": key, "name": catalogue.localized(materials[key].get("name"), language)}
+                                          for key in matches]})
+    counts = {}
+    for key, group in readings_by_id.items():
+        amounts = {reading.quantity for reading in group}
+        if len(amounts) == 1:
+            counts[key] = amounts.pop()
+        else:
+            withheld[key] = group
+            unresolved.append({"item_id": key, "reason": "conflicting_quantities",
+                               "readings": [r.model_dump() for r in group]})
+    return counts, unresolved, withheld
+
+
+def _stock(materials: dict, targets: dict, readings: list[Material], records: list[dict], reports: GiftReports | None,
+           language: str) -> tuple[dict, list]:
+    said, unresolved, withheld = _said(readings, materials, language)
+    saved = {row["item_id"]: row for row in records if row["item_id"] not in said and row["item_id"] not in withheld}
+    aliases = {key: _names(row, language) for key, row in materials.items()}
+    checked = gathering.compare_counts(targets, saved, reports=reports, aliases=aliases)
+    bag = {}
+    for key in materials:
+        name = catalogue.localized(materials[key].get("name"), language) or key
+        if key in said:
+            bag[key] = {"name": name, "quantity": said[key], "source": starting.SAID}
+        elif key in saved:
+            check = checked[key]
+            bag[key] = {"name": name, "quantity": check["recorded"] if check["needed"] is not None else None,
+                        "observed_at": check["observed_at"], "source": saved[key].get("source")}
+            for flag in ("recount", "future_count"):
+                if flag in check:
+                    bag[key][flag] = check[flag]
+        elif key in withheld:
+            bag[key] = {"name": name, "quantity": None, "check": "confirm_material"}
+            group = withheld[key]
+            if len(group) == 1 and group[0].quantity is not None:
+                bag[key]["if_confirmed"] = group[0].model_dump()
+        else:
+            bag[key] = {"name": name, "quantity": None}
+    return bag, unresolved
+
+
+def _clues(row: dict, language: str, labels: tuple[str, ...]) -> dict:
+    return {label: value for label in labels if (value := ingredient_groups.recipe_fact(row, label, language))}
+
+
+def _where(row: dict, language: str) -> dict:
+    clues = _clues(row, language, ("Obtained from", "How to get", "Found as", "Dropped when chopping", "Dropped by",
+                                   "Picked from", "Grown from", "Grows on", "Distribution", "Habitat", "Islets"))
+    if locations := row.get("locations"):
+        clues["locations"] = [catalogue.localized(loc.get("name"), language) or loc.get("id")
+                              for loc in locations if isinstance(loc, dict)]
+    return clues
+
+
+def _match(piece: dict, recipe: dict, item: str | None, language: str) -> int:
+    """Prefer a whole name over a kind or a fragment, including names in the player's language."""
+    if not item:
+        return 1
+    word = catalogue.name_key(item)
+    names = _names(piece, language)
+    if word in names or word in _names(recipe, language) or word in (piece.get("id"), recipe.get("id"), recipe.get("slug")):
+        return 3
+    terms = [word, *catalogue.singular_forms(word)] if language == "eng" else [word]
+    if any(term in name for term in terms for name in names):
+        return 2
+    kind = ingredient_groups.recipe_fact(piece, "Type", language)
+    categories = (kind, piece.get("subCategory"))
+    return int(any(term in catalogue.name_key(value) for term in terms for value in categories if value))
+
+
+def _compare(recipe: dict, piece: dict, needs: dict, bag: dict, materials: dict, crafts: int, language: str) -> dict:
+    name = catalogue.localized(piece.get("name"), language) or catalogue.localized(recipe.get("name"), language)
+    design = {"name": name or recipe["id"], "recipe_id": recipe["id"], "slug": recipe.get("slug"),
+              "item_id": recipe["output"]["id"], "output_per_craft": recipes.quantity(recipe.get("outputQty"), 1),
+              "design_sources": _clues(recipe, language, ("Obtained from", "Found in box"))}
+    if not needs:
+        return {**design, "status": "incomplete_recipe", "max_crafts": None, "materials": []}
+    lines, capacities = [], []
+    for key, amount in needs.items():
+        stack = bag[key]
+        quantity = stack["quantity"]
+        required = amount * crafts
+        missing = None if quantity is None else max(0, required - quantity)
+        if quantity is not None:
+            capacities.append(quantity // amount)
+        line = {"item_id": key, **stack, "per_craft": amount, "required": required, "missing": missing}
+        if possible := line.get("if_confirmed"):
+            line["if_confirmed"] = {**possible, "crafts_from_this_stack": possible["quantity"] // amount}
+        if missing != 0:
+            line["where_to_find"] = _where(materials[key], language)
+        lines.append(line)
+    maximum = min(capacities) if len(capacities) == len(lines) else None
+    status = "short" if any(line["missing"] for line in lines) else "check_counts" if maximum is None else "covered"
+    return {**design, "status": status, "max_crafts": maximum, "materials": lines}
+
+
+def _rank(design: dict) -> tuple:
+    """Put a single small gap before several missing stacks, and a known gap before a guess."""
+    gaps = [line["missing"] for line in design["materials"] if line["missing"] != 0]
+    unchecked = sum(line["quantity"] is None and "source" not in line and "check" not in line
+                    for line in design["materials"])
+    conditional = any("if_confirmed" in line for line in design["materials"])
+    return (design["status"] == "incomplete_recipe", len(gaps), unchecked, gaps.count(None),
+            design.get("suggested_for") == "either", not conditional, sum(amount for amount in gaps if amount),
+            design["name"], design["recipe_id"])
+
+
+async def find(*, records: list[dict], reports: GiftReports | None, said_counts: SaidCounts | None,
+               item: str | None, place: str | None, crafts: int, language: str, limit: int, offset: int) -> dict:
+    """Read the same four lists for every question. Only a public language code goes upstream."""
+    langs = "eng" if language == "eng" else f"{language},eng"
+    paths = ("/recipe", "/furniture", "/forage", "/critter")
+    tables = await asyncio.gather(*(catalogue.fetch(path, langs=langs) for path in paths))
+    for path, table in zip(paths, tables, strict=True):
+        if table["status"] != "ok":
+            return {**table, "table": path}
+        if not isinstance(table.get("data"), list) or not table["data"]:
+            return {"status": "source_schema_changed", "table": path, "source": catalogue.SOURCE}
+    cards, furniture, forage, creatures = (table["data"] for table in tables)
+    pieces = {row["id"]: row for row in furniture if isinstance(row, dict) and isinstance(row.get("id"), str)}
+    items = {row["id"]: row for row in forage + creatures if isinstance(row, dict) and isinstance(row.get("id"), str)}
+    designs, materials, targets = [], {}, {}
+    listed = 0
+    for card in cards:
+        output = card.get("output") if isinstance(card, dict) else None
+        if not isinstance(output, dict) or output.get("kind") != "furniture":
+            continue
+        if not isinstance(card.get("id"), str) or not isinstance(output.get("id"), str):
+            continue
+        listed += 1
+        needs = _requirements(card)
+        for key, amount in (needs or {}).items():
+            materials[key] = items.get(key, {})
+            targets[key] = max(targets.get(key, 0), amount * crafts)
+        piece = pieces.get(output["id"], {})
+        if place and decorating.suits(piece) not in (place, "either"):
+            continue
+        if match := _match(piece, card, item, language):
+            designs.append((match, card, piece, needs))
+
+    bag, unresolved = _stock(materials, targets, said_counts or [], records, reports, language)
+    covered, to_check = [], []
+    best = max((match for match, *_ in designs), default=0)
+    for match, card, piece, needs in designs:
+        if match != best:
+            continue
+        if not item and not any(bag[key]["quantity"] or "check" in bag[key] or "recount" in bag[key]
+                                or "future_count" in bag[key] or bag[key].get("source") == starting.SAID
+                                for key in needs or {}):
+            continue
+        design = _compare(card, piece, needs, bag, materials, crafts, language)
+        if place:
+            design["suggested_for"] = decorating.suits(piece)
+        (covered if design["status"] == "covered" else to_check).append(design)
+    covered.sort(key=lambda row: (row.get("suggested_for") == "either", -row["max_crafts"], row["name"]))
+    to_check.sort(key=_rank)
+    end = offset + limit
+    return {"status": "ok", "source": catalogue.SOURCE, "observed_at": tables[0].get("observed_at"),
+            "designs_listed": listed,
+            "said_counts": [reading.model_dump() for reading in said_counts or []],
+            "item": item, "place": place, "crafts": crafts, "unresolved": unresolved,
+            "covered": covered[offset:end], "to_check": to_check[offset:end],
+            "total_covered": len(covered), "total_to_check": len(to_check),
+            "next_offset": end if end < max(len(covered), len(to_check)) else None,
+            "coverage": "Each design uses the same bag separately. Check whether you have its Inspo Card in game. "
+                        "An unknown quantity leaves the shortfall and batch limit open. Nothing was saved or used. "
+                        "Room and garden suggestions use furniture kinds, not placement rules."}
