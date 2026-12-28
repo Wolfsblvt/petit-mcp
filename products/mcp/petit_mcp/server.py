@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
-from . import catch_up, spare
+from . import catch_log, catch_up, move_in, spare
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -56,6 +56,8 @@ PLAYER_QUESTIONS = (
     "Find a planet with list_planets. Without one, answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
     "Use their language. "
+    "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
+    "I caught it, record_catch by name on request. Undo with take_back_catch. "
     "Shops and prices, browse_shops with currency and budget or affordable=true for saved funds; "
     "what to wear, plan_outfit with feel, wearing and have; "
     "first steps, what_should_i_do_next and search_game_guides; "
@@ -990,6 +992,18 @@ async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | No
     return await plan_neighbor_visit(slug, candidates, language, bond_level)
 
 
+@mcp.tool(title="Who should move in next?", description=move_in.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_neighbor_invitation(planet: PlanetRole | None = None, galaxy: move_in.Galaxy | None = None,
+                                   favorite: Name | None = None, perk: Name | None = None,
+                                   progress: move_in.Reports | None = None, language: Language = "eng") -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return {"warning": move_in.WARNING, **ask}
+    roster = _planning_roster(book, **planet.model_dump()) if planet else {}
+    return await move_in.plan(roster, language, galaxy, favorite, perk, progress)
+
+
 @mcp.tool(annotations=READ_LOCAL)
 def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
     """Read dated residents and their Planet Card favor levels when matched. Missing levels and daily gift state are unknown."""
@@ -1279,6 +1293,24 @@ async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
         plan["stock_comparison"] = {"source": "caller-supplied counts",
                                     **compare_stock(plan["requirements"], counts, batch_size=crafts)}
     return plan
+
+
+@mcp.tool(title="I caught it!", description=catch_log.DESCRIPTION,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
+async def record_catch(names: catch_log.Names, planet: PlanetRole | None = None, language: Language = "eng",
+                       keep_as_said: catch_log.Names | None = None) -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if not planet:
+        return ask or {"status": "needs_planet", "action": "Which planet should keep these catches? Give its UID and server."}
+    reference = await catch_log.match(names, language, keep_as_said)
+    return book.record_catch(planet, reference) if reference["status"] == "ok" else reference
+
+
+@mcp.tool(title="Take back a catch", description=catch_log.UNDO_DESCRIPTION,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def take_back_catch(undo: catch_log.Undo) -> dict[str, Any]:
+    return journal().take_back_catch(undo)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))

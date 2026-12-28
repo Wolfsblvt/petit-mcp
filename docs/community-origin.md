@@ -94,6 +94,8 @@ petit-share --server https://companion.example.org/mcp --state-dir /path/to/priv
 
 Ask “Who on my roster should I visit first?” The assistant can use `list_shared_neighbor_rosters` to find the planet and `plan_neighbor_round` to compare its displayed names with your own visit reports. You can also read the dated names with `get_observed_neighbors`. An empty shared roster stays empty. Giving the planner your own list lets you visit someone else. The collector shares the UID, region, reading time, names and the count of rows without a name. Residency, Bond and Starsea encounter counts remain unknown.
 
+Ask “Who should move in next?” with `plan_neighbor_invitation`. It works with `planet.read` even before your first share. The comparison uses the latest shared roster when available. Give your galaxy, a favorite or a perk and any Bond levels you checked in Starcove. A missing name leaves residency unknown. **Treat moving in as permanent.** Check your free slots before choosing in game.
+
 To answer “What favor level did the Card show for each Neighbor?”, add `--include-favor-levels` to the roster preview above. Remove `--preview` to authorize that selection separately. Keep the flag on future runs if you want to send levels. A names-only approval never authorizes levels. A service that lacks support will refuse this selection before upload.
 
 The assistant can read matched levels alongside names in the roster and visit plan. Zero is a reported level. An absent value is unknown. A newer roster replaces the previous one, so it never gives old levels a new date. Sharing levels for the same reading can fill gaps without changing existing values.
@@ -253,6 +255,8 @@ Want to try a less explored part of the game? Ask which category has the lowest 
 Ask “Which Omnidex reward am I closest to?” to compare your shared card with the public reward table. The answer includes the next threshold for each measured category and your archivist score. Give a narrower count, such as the number of fish species recorded, when you want to check a subgroup. The service sends only the table name and language to the catalogue.
 
 When you know the names on an Omnidex page, ask to add them together as discovered or wanted. Use `add_collection_names` with one category and up to 500 names. The first spelling of a new name wins. Existing names in that category keep their state, date and clue. The result lists new local IDs and which names it left alone. Account totals stay the same.
+
+For “I caught these, tick them off,” use `record_catch` with `names` and `language`. The server matches up to 50 names against the whole public index. Your list stays in the workspace. A wanted creature becomes discovered with its clue intact. If a name is missing, choose a suggested spelling or explicitly include it in `keep_as_said` to keep your words. Both `record_catch` and `take_back_catch` require `planet.write`. Keep the returned `undo` for a correction. A second report leaves the original date alone.
 
 Forgot which planet? Ask “Where did I write about the bridge?” With a search phrase and neither `uid` nor `server`, `list_collection_entries` searches your collection journal across planets. Each result carries its own planet ID and region under `role`. Follow `next_offset` for more matches. Pick the right planet before asking for an outing or correcting a note.
 

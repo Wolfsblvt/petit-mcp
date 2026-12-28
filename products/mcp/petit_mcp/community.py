@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import catch_up, crafting, shopping, spare
+from . import catch_log, catch_up, crafting, move_in, shopping, spare
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -433,6 +433,44 @@ class CommunityJournal:
         await conn.execute("""DELETE FROM petit_deleted_collection_entries
             WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id=ANY(%s)""",
                            (*scope, list(ids)))
+
+    async def record_catch(self, player: str, planet: PlanetRole, reference: dict) -> dict:
+        """Match and write inside this player's journal transaction, after the public read finishes."""
+        scope = (self.settings.issuer, player, planet.uid, planet.server)
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, scope[:2])
+            rows = await conn.execute("""SELECT entry_id,name,state,category,note,observed_at FROM petit_collection_entries
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s FOR UPDATE""", scope)
+            answer = catch_log.prepare(planet, reference, await rows.fetchall())
+            if undo := answer.get("undo"):
+                await self.supersede_entries(conn, scope, [row["entry_id"] for row in undo["changes"]])
+                for row in answer["catches"]:
+                    if row["status"] != "discovered":
+                        continue
+                    await conn.execute("""INSERT INTO petit_collection_entries VALUES (%s,%s,%s,%s,%s,%s,'discovered','creatures','',%s)
+                        ON CONFLICT(issuer,player,uid,server,entry_id) DO UPDATE SET
+                        state=excluded.state,observed_at=excluded.observed_at""",
+                                       (*scope, row["entry_id"], row["name"], undo["recorded_at"]))
+        return answer
+
+    async def take_back_catch(self, player: str, undo: catch_log.Undo) -> dict:
+        scope = (self.settings.issuer, player, undo.planet.uid, undo.planet.server)
+        changed = set()
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, scope[:2])
+            for row in undo.changes:
+                key = (*scope, row.entry_id, undo.recorded_at)
+                if row.previous == "new":
+                    result = await conn.execute("""DELETE FROM petit_collection_entries
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id=%s
+                        AND state='discovered' AND note='' AND category='creatures' AND observed_at=%s""", key)
+                else:
+                    result = await conn.execute("""UPDATE petit_collection_entries SET state='wanted',observed_at=%s
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id=%s
+                        AND state='discovered' AND observed_at=%s""", (datetime.now(UTC), *key))
+                if result.rowcount:
+                    changed.add(row.entry_id)
+        return catch_log.undo_result(undo, changed)
 
     async def record_collection(self, player: str, entry: CollectionEntry):
         check_observation_time(entry.observed_at)
@@ -2272,6 +2310,23 @@ def application(settings: CommunitySettings, keys=None):
         """Remove a particular Omni-Gallery observation on request. Saved collection entries remain independent."""
         return await journal.forget_museum_donation(player_subject(write=True), uid, server, creature_id)
 
+    @app.tool(title="I caught it!", description=catch_log.DESCRIPTION + " Requires planet.write.",
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
+    async def record_catch(names: catch_log.Names, planet: PlanetRole | None = None, language: Language = "eng",
+                           keep_as_said: catch_log.Names | None = None) -> dict[str, Any]:
+        player = player_subject(write=True)
+        if planet is None:
+            planet, ask = week.resolve_planet(None, await journal.planning_roles(player))
+            if not planet:
+                return ask or {"status": "needs_planet", "action": "Which planet should keep these catches? Give its UID and server."}
+        reference = await catch_log.match(names, language, keep_as_said)
+        return await journal.record_catch(player, planet, reference) if reference["status"] == "ok" else reference
+
+    @app.tool(title="Take back a catch", description=catch_log.UNDO_DESCRIPTION + " Requires planet.write.",
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def take_back_catch(undo: catch_log.Undo) -> dict[str, Any]:
+        return await journal.take_back_catch(player_subject(write=True), undo)
+
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
                                       category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict[str, Any]:
@@ -2941,6 +2996,18 @@ def application(settings: CommunitySettings, keys=None):
     async def list_shared_neighbor_rosters() -> dict:
         """List the planets for which you separately shared a dated Neighbor roster."""
         return {"roles": await journal.roster_roles(player_subject())}
+
+    @app.tool(title="Who should move in next?", description=move_in.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_neighbor_invitation(planet: PlanetRole | None = None, galaxy: move_in.Galaxy | None = None,
+                                       favorite: Name | None = None, perk: Name | None = None,
+                                       progress: move_in.Reports | None = None, language: Language = "eng") -> dict[str, Any]:
+        player = player_subject()
+        if planet is None:
+            planet, ask = week.resolve_planet(None, await journal.planning_roles(player))
+            if ask:
+                return {"warning": move_in.WARNING, **ask}
+        roster = await journal.roster(player, **planet.model_dump()) if planet else {}
+        return await move_in.plan(roster, language, galaxy, favorite, perk, progress)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
