@@ -170,7 +170,7 @@ enum PantryLookup {
             let report = oneAwayReport(result)
             guard let saidCounts else { return report }
             var notes = ["Counts from this chat apply to this answer only. Nothing was saved."]
-            if !saidCounts.assumed.isEmpty { notes.append("For a named item without a count, (SaidCounts.enoughForOneDish) was assumed.") }
+            if !saidCounts.assumed.isEmpty { notes.append("For a named item without a count, \(SaidCounts.enoughForOneDish) was assumed.") }
             if !saidCounts.unresolved.isEmpty { notes.append("Some items didn’t match. Ask for their exact game names before relying on the result.") }
             return ([report] + notes).joined(separator: "\n")
         }

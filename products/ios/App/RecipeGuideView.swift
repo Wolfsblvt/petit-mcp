@@ -1044,6 +1044,9 @@ struct PantryView: View {
     @State private var offset = 0
     @State private var requested: Int?
     @State private var failure: String?
+    @State private var oneAway: OneIngredientAway?
+    @State private var oneAwayFailure: String?
+    @State private var oneAwayAttempt = 0
     @FocusState private var editing: CookingField?
 
     var body: some View {
@@ -1067,7 +1070,9 @@ struct PantryView: View {
                 }
                 if !sample {
                     publicMenu(plan)
-                    OneIngredientAwaySection(journal: journal, scope: scope)
+                    OneIngredientAwaySection(answer: oneAway, failure: oneAwayFailure, journal: journal, scope: scope) {
+                        oneAwayAttempt += 1
+                    }
                 }
             } else if failed {
                 Text("Couldn’t open this planet’s bag. Return to the guide and try again.")
@@ -1087,6 +1092,19 @@ struct PantryView: View {
         }
         .onChange(of: gameNames.code) { _ in
             if page != nil && requested == nil { requested = offset }
+        }
+        // On the list, not its section: a list hands a section's task to every row, and each new row would start it again.
+        .task(id: [gameNames.code, String(oneAwayAttempt)]) {
+            guard !sample else { return }
+            oneAwayFailure = nil
+            do {
+                let saved = try await journal.read(scope)
+                let result = try await RecipeGuide.shared.oneIngredientAway(in: saved, language: gameNames.code)
+                try Task.checkCancellation()
+                oneAway = result
+            } catch {
+                if !Task.isCancelled { oneAway = nil; oneAwayFailure = error.localizedDescription }
+            }
         }
         .task(id: [String(requested ?? -1), gameNames.code]) {
             guard let start = requested else { return }
@@ -1172,12 +1190,11 @@ struct PantryView: View {
 
 /// A quick look at what one more ingredient would make possible, below the regular menu.
 private struct OneIngredientAwaySection: View {
-    @Environment(\.gameNames) private var gameNames
+    let answer: OneIngredientAway?
+    let failure: String?
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
-    @State private var answer: OneIngredientAway?
-    @State private var failure: String?
-    @State private var attempt = 0
+    let retry: () -> Void
 
     var body: some View {
         Section {
@@ -1202,7 +1219,7 @@ private struct OneIngredientAwaySection: View {
             case nil:
                 if let failure {
                     Text(failure)
-                    Button("Try again") { attempt += 1 }
+                    Button("Try again", action: retry)
                 } else { ProgressView("Checking the menu against your bag…") }
             }
         } header: {
@@ -1211,18 +1228,6 @@ private struct OneIngredientAwaySection: View {
             if case .matches(_, let evidence) = answer {
                 Text("Compares the whole public menu with your saved Bag. " + OneIngredientAway.coverage)
                 if let evidence { Text(evidence.line) }
-            }
-        }
-        .task(id: [gameNames.code, String(attempt)]) {
-            answer = nil
-            failure = nil
-            do {
-                let plan = try await journal.read(scope)
-                let result = try await RecipeGuide.shared.oneIngredientAway(in: plan, language: gameNames.code)
-                try Task.checkCancellation()
-                answer = result
-            } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
     }
