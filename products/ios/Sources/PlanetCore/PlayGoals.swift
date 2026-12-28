@@ -2145,8 +2145,13 @@ public actor PlayGoalJournal {
 
 extension PlayGoals {
     /// A copy that uses counts the player just said, replacing saved counts for the same items. Answers use it
-    /// once and drop it. It is never saved.
-    public func saying(_ said: SaidCounts, at now: Date) -> Self {
-        forThisCheck(said.counts, at: now).naming(said.names)
+    /// once and drop it. It is never saved. `only` leaves the saved bag out of the answer.
+    public func saying(_ said: SaidCounts, only: Bool = false, at now: Date) -> Self {
+        var plan = self
+        if only {
+            plan.reportedIngredients = nil
+            plan.reportedCrops = nil
+        }
+        return plan.forThisCheck(said.counts, at: now).naming(said.names)
     }
 }

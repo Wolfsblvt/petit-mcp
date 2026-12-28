@@ -2500,11 +2500,13 @@ def application(settings: CommunitySettings, keys=None):
                                       dish_type: recipes.DishType | None = None,
                                       learned_only: bool = False, best_paid_first: bool = False,
                                       meal_effect: Name | None = None,
-                                      said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
+                                      said_counts: bag_names.Readings | None = None,
+                                      only_said_counts: bool = False) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
         When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
-        a planet, and are not saved. Omit uid and server to use the player's only saved planet.
-        Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
+        a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
+        Without an amount, pass 4, enough for any one dish, and say so.
+        Omit uid and server to use the player's only saved planet. Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
         filter by category or an ingredient by in-game name or ID. For a buff, such as before fishing or farming, set meal_effect
@@ -2520,8 +2522,9 @@ def application(settings: CommunitySettings, keys=None):
             if used:
                 return {"status": "choose_planet", **used}
             raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
+        starting.check_only(only_said_counts, said_counts)
         states = await journal.recipe_planning_evidence(player, uid, server) if uid else {}
-        records = await journal.ingredient_counts(player, uid, server) if uid else None
+        records = await journal.ingredient_counts(player, uid, server) if uid and not only_said_counts else None
         reports = await journal.gift_reports(player, uid, server) if uid else None
         chef_evidence = cooking_progress.chef_level_evidence(chef_level, await journal.cooking_reports(player, uid, server) if uid else [])
 
