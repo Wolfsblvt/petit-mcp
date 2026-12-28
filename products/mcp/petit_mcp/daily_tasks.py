@@ -16,6 +16,7 @@ Board = Literal["footprints", "footprints-starter", "mingle", "bazaar-first-task
 BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
                "mingle": "Mingle", "bazaar-first-tasks": "First Bazaar"}
 FOOTPRINT_BOARDS = ("footprints", "footprints-starter")
+COOK_A_DISH = "cook a dish"
 NEIGHBOR_TASK_FOLLOW_UP = {
     "give gifts to neighbors": {
         "tool": "plan_neighbor_gift_round",
@@ -251,6 +252,8 @@ async def plan(report: Checklist, language, *, now: datetime | None = None, game
             group["tasks"].append(entry)
             if follow_up := NEIGHBOR_TASK_FOLLOW_UP.get(objective):
                 group["follow_up"] = follow_up
+            if objective == COOK_A_DISH:
+                group["any_dish_counts"] = True
     activities = sorted(groups.values(), key=lambda group: -len(group["tasks"]))
     result = {**reference, "activities": activities, "reported_done": completed, **evidence,
               "unresolved": unresolved, "coverage": "Current session only. Tasks and completion come from the player. "
