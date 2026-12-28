@@ -133,6 +133,9 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(second["entries"][0]["fields"]["memo"], "Next Memo")
             self.assertIsNone(second["next_offset"])
             self.assertEqual(lookup.await_args_list[2].kwargs, {"langs": "eng"})
+            self.assertIn("columns", second["sections"][0])
+            nothing = await lookup_game_reference("bond-levels", "Sample Voucher")
+            self.assertEqual(nothing["sections"], [{"id": "bond-memos", "title": None}])
 
     async def test_news_preserves_official_links_and_marks_community_summaries(self):
         from petit_mcp.server import get_game_news
