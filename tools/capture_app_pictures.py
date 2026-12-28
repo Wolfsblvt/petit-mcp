@@ -95,7 +95,7 @@ def capture(run: Path, folder: str, simulator: tuple[str, str], dimensions: tupl
         command("xcrun", "simctl", "bootstatus", simulator_id, "-b")
         command("xcrun", "simctl", "status_bar", simulator_id, "override",
                 "--time", "9:41", "--dataNetwork", "wifi", "--wifiMode", "active", "--wifiBars", "3",
-                "--cellularMode", "active", "--cellularBars", "4", "--batteryState", "unplugged", "--batteryLevel", "100")
+                "--cellularMode", "active", "--cellularBars", "4", "--batteryState", "discharging", "--batteryLevel", "100")
         result = run / f"{folder}.xcresult"
         with (run / f"{folder}.log").open("w", encoding="utf-8") as log:
             subprocess.run(
