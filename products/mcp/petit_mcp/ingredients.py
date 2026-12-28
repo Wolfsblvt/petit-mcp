@@ -128,7 +128,8 @@ def saved_bag(records: list[dict]) -> dict:
         return {}
     newest = max((row["observed_at"] for row in records), key=datetime.fromisoformat)
     return {"saved_bag": {"stacks": len(records), "last_counted_at": newest,
-                          "use": "Cook with find_dishes_from_my_bag, craft with find_crafts_from_my_bag or choose gifts "
+                          "use": "Cook with find_dishes_from_my_bag, craft with find_crafts_from_my_bag (for_dough to compare "
+                                 "listed furniture and material prices) or choose gifts "
                                  "with plan_neighbor_gift_round."}}
 
 
