@@ -37,7 +37,7 @@ struct RecipeBagPreview: View {
     @State private var extraIDs: Set<UUID> = []
 
     var body: some View {
-        List {
+        GuidePage(.cooking, title: "Check before saving") {
             if let plan {
                 let preview = plan.previewRecipe(recipe, crafts: crafts, replacing: replacing,
                                                  includeVisit: includeVisit, extraIDs: extraIDs, names: gameNames)
@@ -55,11 +55,11 @@ struct RecipeBagPreview: View {
                         Text("One each · " + preview.included.map(gameNames.goal).joined(separator: ", ")).font(.footnote)
                     }
                 } header: {
-                    Text(gameNames.recipe(recipe))
+                    GuideHeading(gameNames.recipe(recipe))
                 } footer: {
                     Text("This preview uses your recorded counts. It leaves your goals, visit and bag unchanged.")
                 }
-                Section("Your bag") {
+                GuideSection("Your bag") {
                     Text(packing.report).textSelection(.enabled)
                     if let batch = packing.smallerPreview {
                         Button("Try \(batch) and keep the other goals") { crafts = batch }
@@ -81,8 +81,6 @@ struct RecipeBagPreview: View {
                 ProgressView("Checking your bag…")
             }
         }
-        .navigationTitle("Check before saving")
-        .navigationBarTitleDisplayMode(.inline)
         .task {
             do { plan = try await journal.read(scope) }
             catch { if !Task.isCancelled { failed = true } }
@@ -129,7 +127,8 @@ struct RecipeBagView: View {
     }
 
     private var packingList: some View {
-        List {
+        GuidePage(.cooking, title: primary?.recipe.map(gameNames.recipe)
+                  ?? primary?.giftVisit.map { gameNames.name($0.giftID, fallback: $0.giftName) } ?? "Packing") {
             if let plan, let primary {
                 let recipe = primary.recipe
                 let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && $0.isOpen }
@@ -140,7 +139,7 @@ struct RecipeBagView: View {
                     + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)
                 let packing = plan.packRecipes(orders, giftGoals: visits, names: gameNames)
-                Section(recipe.map { $0.isMaterialCraft ? "Crafting plan" : "Cooking plan" } ?? "Gift plan") {
+                GuideSection(recipe.map { $0.isMaterialCraft ? "Crafting plan" : "Cooking plan" } ?? "Gift plan") {
                     if let gift = primary.giftVisit {
                         let item = gameNames.name(gift.giftID, fallback: gift.giftName)
                         Text("Bring \(item) to \(gameNames.neighbor(gift)). Catalogue reaction: \(gift.reaction.rawValue).")
@@ -213,7 +212,7 @@ struct RecipeBagView: View {
                     }
                 }
                 let items = ingredients(in: plan, including: [primary] + selected + bringing)
-                Section("Count ingredients for this planet") {
+                GuideSection("Count ingredients for this planet") {
                     if !items.isEmpty { reviewScreenshot(items) }
                     ForEach(items) { item in
                         let record = item.record
@@ -246,7 +245,6 @@ struct RecipeBagView: View {
 
     var body: some View {
         packingList
-        .navigationTitle(primary?.recipe.map(gameNames.recipe) ?? primary?.giftVisit.map { gameNames.name($0.giftID, fallback: $0.giftName) } ?? "Packing")
         .toolbar {
             if !sample {
                 ScreenshotButton(scope: scope, changed: {
@@ -395,27 +393,27 @@ private struct GatheringStopsView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.cooking, title: "Gathering stops") {
             if let guide {
-                Section(guide.source) {
+                GuideSection(guide.source) {
                     Text(guide.reminder).font(.footnote)
                 }
                 if let shopping = guide.shopping {
                     Section {
                         ForEach(shopping.lines.indices, id: \.self) { Text(shopping.lines[$0]) }
                     } header: {
-                        Text(shopping.title)
+                        GuideHeading(shopping.title)
                     } footer: {
                         Text(shopping.reminder)
                     }
                 }
                 ForEach(guide.stops) { stop in
-                    Section(stop.name) {
+                    GuideSection(stop.name) {
                         ForEach(stop.options.indices, id: \.self) { Text(stop.options[$0]) }
                     }
                 }
                 if !guide.otherClues.isEmpty {
-                    Section("Other sources and items to check") {
+                    GuideSection("Other sources and items to check") {
                         ForEach(guide.otherClues.indices, id: \.self) { Text(guide.otherClues[$0]) }
                     }
                 }
@@ -426,7 +424,6 @@ private struct GatheringStopsView: View {
                 ProgressView("Looking up ingredients…")
             }
         }
-        .navigationTitle("Gathering stops")
         .task(id: attempt) {
             error = nil
             do { guide = try await RecipeGuide.shared.gathering(for: packing, sample: sample) }

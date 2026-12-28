@@ -124,7 +124,7 @@ struct CalendarRemindersView: View {
     @State private var editing: CalendarReminder?
 
     var body: some View {
-        List {
+        GuidePage(.season, title: "Reminders") {
             if reminders.notificationsOff {
                 Section {
                     Text("Notifications are off on this phone.")
@@ -151,11 +151,10 @@ struct CalendarRemindersView: View {
                     }
                     NavigationLink("Open calendar page") { CalendarReminderDestination(receipt: saved) }
                     Button("Change or cancel reminder") { editing = saved }
-                } header: { Text(saved.occasion.subject) }
+                } header: { GuideHeading(saved.occasion.subject) }
             }
             if checking { ProgressView("Checking published dates…") }
         }
-        .navigationTitle("Reminders")
         .sheet(item: $editing, onDismiss: { Task { await refresh() } }) { saved in
             CalendarReminderEditor(occasion: dates[saved.id] ?? saved.occasion, saved: saved)
         }
@@ -217,7 +216,7 @@ struct PublicBirthdaysView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.season, title: "Resident birthdays") {
             if let focusedReminder {
                 Section { SavedOccasionSummary(occasion: focusedReminder) }
             }
@@ -230,7 +229,7 @@ struct PublicBirthdaysView: View {
                     Section {
                         Text(birthday.sourceTimingLabel)
                         CalendarReminderButton(occasion: birthday)
-                    } header: { Text(birthday.title) }
+                    } header: { GuideHeading(birthday.title) }
                 }
             }
             if let failure {
@@ -240,7 +239,6 @@ struct PublicBirthdaysView: View {
                 ProgressView("Reading birthdays…")
             }
         }
-        .navigationTitle("Resident birthdays")
         .searchable(text: $query, prompt: "Resident name")
         .task(id: [gameNames.code, String(attempt)]) {
             failure = nil

@@ -6,7 +6,7 @@ struct TonightLinks: View {
     let context: TonightContext
 
     var body: some View {
-        Section("Tonight") {
+        GuideSection("Tonight") {
             NavigationLink("Plan a Starsea voyage") { VoyagePlanView(context: context) }
             NavigationLink("Earn Dough tonight") { TonightView(context: context, topic: .dough) }
             NavigationLink("Whose friendship first?") { TonightView(context: context, topic: .bonds) }
@@ -101,7 +101,7 @@ struct TonightView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        List {
+        GuidePage(.tonight, title: topic.rawValue) {
             if context.sample { Text("Sample planet · fictional tables for practice").font(.footnote) }
             if let notice { Text(notice).font(.footnote) }
             Section {
@@ -138,8 +138,6 @@ struct TonightView: View {
                 ProgressView("Checking the public tables…")
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle(topic.rawValue)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
@@ -218,20 +216,30 @@ struct TonightView: View {
         switch answer {
         case .dough(let plan, let shopNotice):
             Section {
-                Text("Prices per item · Keep needed catches and check unknown marks.").font(.headline)
-                Text("Catch rates and the evening’s total are unknown.").font(.footnote)
-                if let shopNotice { Text(shopNotice).font(.footnote) }
-                lines(plan.notices)
-                lines(plan.conditions)
+                GuideAnswer("Prices per item · Keep needed catches and check unknown marks.") {
+                    Text("Catch rates and the evening’s total are unknown.").font(.footnote)
+                    if let shopNotice { Text(shopNotice).font(.footnote) }
+                    lines(plan.notices)
+                    lines(plan.conditions)
+                }
             }
-            section("Keep for your plans", plan.holds)
-            section("Check before selling", plan.recounts + plan.checks)
-            section("Sell spare stock", plan.sales + plan.market)
+            // A row that names an item sets its name, its price and its place apart. A notice stays a sentence.
+            section("Keep for your plans", items: plan.holds)
+            section("Check before selling", items: plan.recounts, plan.checks)
+            section("Sell spare stock", items: plan.sales, plan.market)
             section("Dough from codes", [plan.codes].compactMap { $0 })
-            section("Catch", plan.unavailable.contains("critter") ? ["Catch prices unavailable. Check creatures in game."] : plan.catches)
-            section("Gather", plan.unavailable.contains("forage") ? ["Gathering prices unavailable. Check the game."] : plan.gathering)
+            if plan.unavailable.contains("critter") {
+                section("Catch", ["Catch prices unavailable. Check creatures in game."])
+            } else {
+                section("Catch", items: plan.catches)
+            }
+            if plan.unavailable.contains("forage") {
+                section("Gather", ["Gathering prices unavailable. Check the game."])
+            } else {
+                section("Gather", items: plan.gathering)
+            }
             if !plan.cooking.isEmpty {
-                Section("Cook instead") {
+                GuideSection("Cook instead") {
                     Text("Each dish uses the same spare stock. Choose between cooking and selling those ingredients.")
                     if plan.unavailable.contains("recipe") {
                         Text("Recipes unavailable. Check the recipe card before selling.")
@@ -243,9 +251,10 @@ struct TonightView: View {
             }
         case .bonds(let comparison):
             Section {
-                Text(comparison.recommendation).font(.headline)
-                lines(Array(comparison.context.dropFirst()))
-                lines(comparison.sources)
+                GuideAnswer(comparison.recommendation) {
+                    lines(Array(comparison.context.dropFirst()))
+                    lines(comparison.sources)
+                }
             }
             let residents = comparison.visitOrder
             ForEach(residents.indices, id: \.self) { index in
@@ -285,8 +294,14 @@ struct TonightView: View {
         }
     }
 
-    @ViewBuilder private func section(_ title: String, _ rows: [String]) -> some View {
-        if !rows.isEmpty { Section(title) { lines(rows) } }
+    @ViewBuilder private func section(_ title: String, items: [String] = [], _ rows: [String] = []) -> some View {
+        if !items.isEmpty || !rows.isEmpty {
+            GuideSection(title) {
+                let money = GameMoney.name("Dough", language: gameNames.code)
+                ForEach(items.indices, id: \.self) { index in GuideFactLine(items[index].withPlainDates, money: money) }
+                lines(rows)
+            }
+        }
     }
 
     private func lines(_ rows: [String]) -> some View {

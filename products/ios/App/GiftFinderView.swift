@@ -20,7 +20,7 @@ struct GiftFinderView: View {
     private var name: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        List {
+        GuidePage(.neighbors, title: "Who would like this?") {
             Section {
                 TextField("Item name", text: $draft)
                     .focused($typing)
@@ -35,7 +35,7 @@ struct GiftFinderView: View {
             if let bagNotice { Text(bagNotice).font(.footnote) }
             if let planet, request == nil {
                 let items = planet.bag
-                Section("From your bag") {
+                GuideSection("From your bag") {
                     if items.isEmpty { Text("No counted items to choose from. Try a name above.") }
                     ForEach(items.indices, id: \.self) { index in
                         let item = items[index]
@@ -68,8 +68,6 @@ struct GiftFinderView: View {
                 Button("Choose from your bag") { clear() }
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("Who would like this?")
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: draft) { _ in
             request = nil
@@ -126,7 +124,7 @@ struct GiftFinderView: View {
     @ViewBuilder private func result(_ outcome: GiftFinder.Answer.Outcome) -> some View {
         switch outcome {
         case .choose(let choices):
-            Section("Which item do you mean?") {
+            GuideSection("Which item do you mean?") {
                 ForEach(choices.indices, id: \.self) { index in
                     let choice = choices[index]
                     Button { search(choice.id) } label: {
@@ -149,7 +147,7 @@ struct GiftFinderView: View {
                 if !sample { Text(matches.traits).font(.footnote) }
             }
             if let heading = matches.rosterHeading {
-                Section("On your planet") {
+                GuideSection("On your planet") {
                     Text(heading.withPlainDates).font(.footnote)
                     reactions(matches.local)
                     ForEach(matches.rosterNotes, id: \.self) { Text($0.withPlainDates) }
@@ -168,7 +166,7 @@ struct GiftFinderView: View {
                     Text("No gift preferences published · " + matches.noPreferences.joined(separator: ", "))
                 }
             } header: {
-                Text(matches.rosterHeading == nil ? "Neighbors" : "Other Neighbors")
+                GuideHeading(matches.rosterHeading == nil ? "Neighbors" : "Other Neighbors")
             } footer: {
                 Text("A missing reaction is unknown. A trait is a clue. Check before giving a gift.")
             }

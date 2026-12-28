@@ -4,6 +4,7 @@ import UIKit
 /// What a guide page helps with. The stamp on its sky card tells the pages apart at a glance.
 enum GuidePageKind {
     case cooking, catching, shopping, tonight, gallery
+    case voyage, neighbors, growing, season, daily, collecting, making, reference
 
     var symbol: String {
         switch self {
@@ -12,11 +13,19 @@ enum GuidePageKind {
         case .shopping: "bag"
         case .tonight: "moon.stars"
         case .gallery: "building.columns"
+        case .voyage: "sailboat"
+        case .neighbors: "gift"
+        case .growing: "leaf"
+        case .season: "calendar"
+        case .daily: "checklist"
+        case .collecting: "rosette"
+        case .making: "hammer"
+        case .reference: "book"
         }
     }
 
     /// The pages about this evening sit under the late sky.
-    var lateSky: Bool { self == .tonight }
+    var lateSky: Bool { self == .tonight || self == .voyage }
 }
 
 /// Paper and ink by day. In the dark appearance the page is the night sky and the ink is paper.
@@ -44,6 +53,9 @@ enum GuidePagePalette {
     /// The honey note keeps its colour in both appearances, like the paper slip of an answer card.
     static let note = Color(red: 1, green: 230.0 / 255, blue: 168.0 / 255)
     static let skyEdge = adaptive(.clear, UIColor.white.withAlphaComponent(0.25))
+    /// The red ink of a row's “still needed” stamp. Readable on the slip in both appearances.
+    static let stampRed = adaptive(UIColor(red: 0.69, green: 0.20, blue: 0.16, alpha: 1),
+                                   UIColor(red: 1, green: 0.66, blue: 0.58, alpha: 1))
 }
 
 private struct OnGuidePageKey: EnvironmentKey {
@@ -58,6 +70,10 @@ extension EnvironmentValues {
     }
 }
 
+// Each block takes its words either as a key to translate or as text that is already in the player's language,
+// such as a catalogue name. The second form is marked disfavoured, as SwiftUI marks its own, so that a plain
+// literal like `GuideHeading("Bond")` is a key and reaches the string catalogue.
+
 extension Font {
     /// The journal's handwriting, for headings. Amounts, prices and times stay in the system typeface.
     static var guideHand: Font { .custom("ShantellSansNormal-Regular", size: 19, relativeTo: .headline) }
@@ -71,20 +87,26 @@ extension Font {
 struct GuidePage<Content: View>: View {
     private let kind: GuidePageKind
     private let title: Text
+    private let besideIndex: Bool
     private let content: Content
     /// The bar repeats the title only once the sky card has scrolled away.
     @State private var skyVisible = true
 
-    init(_ kind: GuidePageKind, title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+    /// `besideIndex` is for a page shown next to the list it was chosen from, as on iPad. That list keeps the title bar.
+    init(_ kind: GuidePageKind, title: LocalizedStringKey, besideIndex: Bool = false, @ViewBuilder content: () -> Content) {
         self.kind = kind
         self.title = Text(title)
+        self.besideIndex = besideIndex
         self.content = content()
     }
 
     /// A title that is already in the player's language, such as a recipe's name.
-    init<Title: StringProtocol>(_ kind: GuidePageKind, title: Title, @ViewBuilder content: () -> Content) {
+    @_disfavoredOverload
+    init<Title: StringProtocol>(_ kind: GuidePageKind, title: Title, besideIndex: Bool = false,
+                                @ViewBuilder content: () -> Content) {
         self.kind = kind
         self.title = Text(title)
+        self.besideIndex = besideIndex
         self.content = content()
     }
 
@@ -106,20 +128,77 @@ struct GuidePage<Content: View>: View {
         .scrollContentBackground(.hidden)
         // The paper reaches the edges of an iPad page while the rows keep their reading column.
         .tabletReadingWidth(onSky: true)
-        .background { GuidePageGround().ignoresSafeArea() }
-        // Text marked secondary anywhere on the page takes the quiet ink, which stays readable on paper.
-        .foregroundStyle(GuidePagePalette.ink, GuidePagePalette.quiet)
-        .tint(GuidePagePalette.action)
-        .environment(\.onGuidePage, true)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                title.font(.headline)
-                    .foregroundStyle(GuidePagePalette.ink)
-                    .opacity(skyVisible ? 0 : 1)
-                    .accessibilityHidden(true)
+        .modifier(GuidePageChrome(title: title, skyVisible: skyVisible, ownsBar: !besideIndex))
+    }
+}
+
+/// A guide page that reads as a column of text and cards rather than as rows, such as the game calendar.
+///
+/// It takes the page's `ScrollView` place. The column inside keeps its own width and padding.
+struct GuideReadingPage<Content: View>: View {
+    private let kind: GuidePageKind
+    private let title: Text
+    private let content: Content
+    @State private var skyVisible = true
+
+    init(_ kind: GuidePageKind, title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.kind = kind
+        self.title = Text(title)
+        self.content = content()
+    }
+
+    /// A title that is already in the player's language, such as a table's name.
+    @_disfavoredOverload
+    init<Title: StringProtocol>(_ kind: GuidePageKind, title: Title, @ViewBuilder content: () -> Content) {
+        self.kind = kind
+        self.title = Text(title)
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            // A lazy stack reports when the sky card has scrolled away. The column below it is one child.
+            LazyVStack(spacing: 0) {
+                GuideSkyCard(kind: kind, title: title)
+                    .frame(maxWidth: 720)
+                    .padding([.horizontal, .top])
+                    .onAppear { skyVisible = true }
+                    .onDisappear { skyVisible = false }
+                content
             }
+        }
+        .modifier(GuidePageChrome(title: title, skyVisible: skyVisible, ownsBar: true))
+    }
+}
+
+/// The paper, the ink, the tint and the title bar that every guide page shares.
+private struct GuidePageChrome: ViewModifier {
+    let title: Text
+    let skyVisible: Bool
+    /// False for a page beside the list it was chosen from. That list names the screen.
+    let ownsBar: Bool
+
+    func body(content: Content) -> some View {
+        let page = content
+            .background { GuidePageGround().ignoresSafeArea() }
+            // Text marked secondary anywhere on the page takes the quiet ink, which stays readable on paper.
+            .foregroundStyle(GuidePagePalette.ink, GuidePagePalette.quiet)
+            .tint(GuidePagePalette.action)
+            .environment(\.onGuidePage, true)
+        if ownsBar {
+            page
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        title.font(.headline)
+                            .foregroundStyle(GuidePagePalette.ink)
+                            .opacity(skyVisible ? 0 : 1)
+                            .accessibilityHidden(true)
+                    }
+                }
+        } else {
+            page
         }
     }
 }
@@ -271,6 +350,7 @@ struct GuideHeading: View {
     }
 
     /// A heading that is already in the player's language, such as a group the catalogue names.
+    @_disfavoredOverload
     init<Words: StringProtocol>(_ words: Words, figures: Bool = false) {
         text = Text(words)
         self.figures = figures
@@ -312,7 +392,7 @@ struct GuideLinkLabel: View {
         if textSize.isAccessibilitySize {
             title
         } else {
-            Label { title } icon: { Image(systemName: symbol) }
+            Label { title } icon: { Image(systemName: symbol).accessibilityHidden(true) }
         }
     }
 }
@@ -355,6 +435,7 @@ struct GuideAnswer<Details: View>: View {
     }
 
     /// An answer that is already in the player's language, such as a count the planner wrote.
+    @_disfavoredOverload
     init<Words: StringProtocol>(_ lead: Words, @ViewBuilder details: () -> Details) {
         self.lead = Text(lead)
         self.details = details()
@@ -385,7 +466,283 @@ extension GuideAnswer where Details == EmptyView {
         self.init(lead) { EmptyView() }
     }
 
+    @_disfavoredOverload
     init<Words: StringProtocol>(_ lead: Words) {
         self.init(lead) { EmptyView() }
+    }
+}
+
+/// A section under a handwritten heading: the short form of `Section { … } header: { GuideHeading(…) }`.
+struct GuideSection<Content: View, Footer: View>: View {
+    private let heading: GuideHeading
+    private let content: Content
+    private let footer: Footer
+
+    init(_ key: LocalizedStringKey, figures: Bool = false,
+         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        heading = GuideHeading(key, figures: figures)
+        self.content = content()
+        self.footer = footer()
+    }
+
+    /// A heading that is already in the player's language.
+    @_disfavoredOverload
+    init<Words: StringProtocol>(_ words: Words, figures: Bool = false,
+                                @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        heading = GuideHeading(words, figures: figures)
+        self.content = content()
+        self.footer = footer()
+    }
+
+    var body: some View {
+        Section { content } header: { heading } footer: { footer }
+    }
+}
+
+extension GuideSection where Footer == EmptyView {
+    init(_ key: LocalizedStringKey, figures: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(key, figures: figures, content: content) { EmptyView() }
+    }
+
+    @_disfavoredOverload
+    init<Words: StringProtocol>(_ words: Words, figures: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(words, figures: figures, content: content) { EmptyView() }
+    }
+}
+
+/// The two parts of the look that can each be taken out here, without touching a page.
+enum GuideLook {
+    /// `false` gives every condition its own picker row again, as at the largest text sizes.
+    static let conditionsTwoByTwo = true
+    /// `false` removes the small stamp in front of a row. The headings above the rows keep saying the same.
+    static let rowStamps = true
+}
+
+private struct GuideConditionsInGridKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var guideConditionsInGrid: Bool {
+        get { self[GuideConditionsInGridKey.self] }
+        set { self[GuideConditionsInGridKey.self] = newValue }
+    }
+}
+
+/// The choices that set a page's question, two by two, so the answer starts higher on the screen.
+///
+/// At accessibility text sizes, and on a page that is still a plain list, each choice is an ordinary picker row.
+struct GuideConditions<Content: View>: View {
+    private let content: Content
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.onGuidePage) private var onGuidePage
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        if GuideLook.conditionsTwoByTwo && onGuidePage && !textSize.isAccessibilitySize {
+            let column = GridItem(.flexible(), spacing: 12, alignment: .topLeading)
+            LazyVGrid(columns: [column, column], alignment: .leading, spacing: 2) { content }
+                .environment(\.guideConditionsInGrid, true)
+                .padding(.vertical, 2)
+        } else {
+            content
+        }
+    }
+}
+
+/// One choice among a page's conditions, where leaving it open is a choice too, such as **Any** season.
+struct GuideCondition<Choice: Hashable>: View {
+    private let title: LocalizedStringKey
+    @Binding private var selection: Choice?
+    private let unset: LocalizedStringKey
+    private let choices: [Choice]
+    private let name: (Choice) -> Text
+    @Environment(\.guideConditionsInGrid) private var inGrid
+
+    init(_ title: LocalizedStringKey, selection: Binding<Choice?>, unset: LocalizedStringKey,
+         choices: [Choice], name: @escaping (Choice) -> Text) {
+        self.title = title
+        _selection = selection
+        self.unset = unset
+        self.choices = choices
+        self.name = name
+    }
+
+    var body: some View {
+        if inGrid {
+            // The cell is one control. Its name is read first and its value second, like a picker row.
+            Menu {
+                picker.pickerStyle(.inline).labelsHidden()
+            } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.caption).foregroundStyle(GuidePagePalette.quiet)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        chosen.font(.body.weight(.semibold))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(GuidePagePalette.action)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(chosen)
+        } else {
+            picker
+        }
+    }
+
+    private var chosen: Text {
+        selection.map(name) ?? Text(unset)
+    }
+
+    private var picker: some View {
+        Picker(title, selection: $selection) {
+            Text(unset).tag(Choice?.none)
+            ForEach(choices, id: \.self) { choice in name(choice).tag(Optional(choice)) }
+        }
+    }
+}
+
+/// What a planet's notes say about a row.
+enum GuideMark {
+    case needed, unmarked, yours
+
+    var symbol: String {
+        switch self {
+        case .needed: "exclamationmark"
+        case .unmarked: "questionmark"
+        case .yours: "checkmark"
+        }
+    }
+
+    fileprivate var ink: Color {
+        switch self {
+        case .needed: GuidePagePalette.stampRed
+        case .unmarked: GuidePagePalette.quiet
+        case .yours: GuidePagePalette.action
+        }
+    }
+}
+
+/// A row with a small ink stamp in front that says where it stands: still needed, no mark yet or already there.
+///
+/// The stamps differ in sign and outline as well as in colour, and each is read aloud with the words it is given.
+/// At accessibility text sizes the stamp steps aside like the other glyphs, and the row keeps the full width.
+struct GuideStampedRow<Content: View>: View {
+    private let mark: GuideMark?
+    private let spoken: String
+    private let content: Content
+    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 26
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.onGuidePage) private var onGuidePage
+
+    /// `spoken` is what VoiceOver says for the stamp, such as the heading of the row's group.
+    init(_ mark: GuideMark?, spoken: String, @ViewBuilder content: () -> Content) {
+        self.mark = mark
+        self.spoken = spoken
+        self.content = content()
+    }
+
+    var body: some View {
+        if let mark, GuideLook.rowStamps, onGuidePage, !textSize.isAccessibilitySize {
+            HStack(alignment: .top, spacing: 10) {
+                stamp(mark)
+                    .padding(.top, 1)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken)
+                    .accessibilityAddTraits(.isImage)
+                content
+            }
+        } else {
+            content
+        }
+    }
+
+    private func stamp(_ mark: GuideMark) -> some View {
+        let ink = mark.ink
+        return Image(systemName: mark.symbol)
+            .font(.system(size: size * 0.46, weight: .bold))
+            .foregroundStyle(mark == .yours ? GuidePagePalette.slip : ink)
+            .frame(width: size, height: size)
+            .background {
+                switch mark {
+                case .needed: Circle().strokeBorder(ink, lineWidth: 1.6)
+                case .unmarked: Circle().strokeBorder(ink, style: StrokeStyle(lineWidth: 1.4, dash: [3, 3]))
+                case .yours: Circle().fill(ink)
+                }
+            }
+            .rotationEffect(.degrees(-7))
+    }
+}
+
+/// A planner's line whose facts are joined by “ · ”, set so that the name, the price and the rest are easy to tell apart.
+///
+/// The words and their order stay as the planner wrote them, and VoiceOver reads the line as one sentence.
+/// The second fact stands apart as the price when it names the game's currency. A line with one fact is plain text.
+struct GuideFactLine: View {
+    private let line: String
+    private let name: String
+    private let price: String?
+    private let rest: String
+
+    /// `money` is the currency's name in the player's game language, such as Dough.
+    init(_ line: String, money: String) {
+        self.line = line
+        var facts = line.components(separatedBy: " · ")
+        name = facts.removeFirst()
+        if let second = facts.first, second.contains(money) {
+            price = second
+            facts.removeFirst()
+        } else {
+            price = nil
+        }
+        rest = facts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        if price == nil && rest.isEmpty {
+            Text(line)
+        } else {
+            VStack(alignment: .leading, spacing: 3) {
+                if let price {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            nameText.lineLimit(1)
+                            Spacer(minLength: 0)
+                            priceText(price).lineLimit(1)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            nameText
+                            priceText(price)
+                        }
+                    }
+                } else {
+                    nameText
+                }
+                if !rest.isEmpty {
+                    Text(rest).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(line)
+            .accessibilityAddTraits(.isStaticText)
+        }
+    }
+
+    private var nameText: some View {
+        Text(name).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func priceText(_ price: String) -> some View {
+        Text(price).font(.subheadline.weight(.semibold)).monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

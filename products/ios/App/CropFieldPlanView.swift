@@ -43,8 +43,8 @@ struct CropFieldPlanView: View {
     }
 
     var body: some View {
-        List {
-            Section("Crop and target") {
+        GuidePage(.growing, title: "Plan a Crown bed") {
+            GuideSection("Crop and target") {
                 TextField("Base crop name in English", text: $draft.crop).focused($typing)
                 Picker("Crown grade", selection: $draft.target) {
                     ForEach(Target.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -52,7 +52,7 @@ struct CropFieldPlanView: View {
                 if sample { Button("Try the sample bed", action: loadSample) }
             }
             if canSave { savedBeds }
-            Section("Field layout") {
+            GuideSection("Field layout") {
                 Text("Add rows and columns to match your field. Tap a tile to enter what you can confirm.")
                     .font(.footnote)
                 grid
@@ -103,7 +103,7 @@ struct CropFieldPlanView: View {
                 if let failure { Text(failure) }
             }
             if let result {
-                Section("What to do in the field") {
+                GuideSection("What to do in the field") {
                     ForEach(result.lines.indices, id: \.self) { index in
                         let line = result.lines[index]
                         if let url = URL(string: line), url.scheme == "https" {
@@ -116,7 +116,6 @@ struct CropFieldPlanView: View {
             }
             if canSave { saveBed }
         }
-        .navigationTitle("Plan a Crown bed")
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: draft) { _ in resetResult() }
         .onChange(of: recordedTime) { _ in resetResult() }
@@ -149,7 +148,7 @@ struct CropFieldPlanView: View {
     private var openingPicture: Bool { selection != nil && selection != reference?.item }
 
     private var savedBeds: some View {
-        Section("Saved Crown beds") {
+        GuideSection("Saved Crown beds") {
             if let opened {
                 Text("\(opened.name) · \(opened.provenance)").font(.subheadline)
                 Text("This is an earlier observation. Check which plants, seeds and conditions still apply before acting.")
@@ -175,7 +174,7 @@ struct CropFieldPlanView: View {
     }
 
     private var saveBed: some View {
-        Section("Save field observation") {
+        GuideSection("Save field observation") {
             TextField("Bed name", text: $bedName).focused($typing)
             Toggle("Enter a known observation time", isOn: Binding(
                 get: { recordedTime != nil }, set: { recordedTime = $0 ? .now : nil }

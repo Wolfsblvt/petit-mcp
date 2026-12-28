@@ -39,10 +39,10 @@ struct OmnidexView: View {
     @State private var failed = false
 
     var body: some View {
-        List {
-            NavigationLink("Omni-Gallery donations") {
+        GuidePage(.collecting, title: "Omnidex progress") {
+            NavigationLink {
                 MuseumGuideView(journal: journal, scope: scope, sample: sample)
-            }
+            } label: { GuideLinkLabel("Omni-Gallery donations", symbol: "building.columns") }
             Section {
                 Picker("Collection focus", selection: Binding(get: { focus }, set: selectFocus)) {
                     ForEach(CollectionFocus.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -58,7 +58,7 @@ struct OmnidexView: View {
             let unfinished = progress.unfinished(focus)
             if progress.categories.isEmpty { Text(OmnidexProgress.emptyListNotice) }
             if !unfinished.isEmpty {
-                Section("Unfinished") {
+                GuideSection("Unfinished") {
                     ForEach(unfinished, id: \.category) { visit in
                         VStack(alignment: .leading) {
                             LabeledContent(visit.category.capitalized, value: "\(visit.collected) of \(visit.total)")
@@ -71,16 +71,16 @@ struct OmnidexView: View {
             }
             categorySection("Complete", progress.categories.filter { $0.remaining == 0 })
             categorySection("Counts to check", progress.categories.filter { $0.remaining == nil })
-            Section("Reading") {
+            GuideSection("Reading") {
                 Text(progress.source)
                 Text(progress.observedAt.formatted(date: .abbreviated, time: .shortened))
             }
-        }.navigationTitle("Omnidex progress")
+        }
     }
 
     @ViewBuilder private func categorySection(_ title: String, _ rows: [OmnidexProgress.Category]) -> some View {
         if !rows.isEmpty {
-            Section(title) {
+            GuideSection(title) {
                 ForEach(rows) { row in LabeledContent(row.id.capitalized, value: row.counts) }
             }
         }
@@ -116,7 +116,7 @@ struct RewardVisit: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.collecting, title: "Omnidex rewards") {
             if let guide {
                 let counts = entered.compactMapValues { Int($0) }.filter { $0.value >= 0 }
                 let plan = guide.plan(role: scope.role, readings: readings, counts: counts, saved: playerPlan)
@@ -132,7 +132,7 @@ struct RewardVisit: View {
                         }
                     }
                 } header: {
-                    Text(sample ? "Sample rewards" : "Closest known milestones")
+                    GuideHeading(sample ? "Sample rewards" : "Closest known milestones")
                 } footer: {
                     Text("Choose one track. Your counts can’t confirm a specific discovery or a claimed reward.")
                 }
@@ -148,17 +148,17 @@ struct RewardVisit: View {
                         }
                     }
                 } header: {
-                    Text("Subgroup counts")
+                    GuideHeading("Subgroup counts")
                 } footer: {
                     Text("The Planet Card groups plants and creatures. Enter only the counts you know. These entries clear when you leave.")
                 }
                 let others = plan.tracks.dropFirst(plan.nearest.count)
                 if !others.isEmpty {
-                    Section("Other known counts") {
+                    GuideSection("Other known counts") {
                         ForEach(others) { track in trackRow(track) }
                     }
                 }
-                if let rank = plan.rank { Section("Archivist") { Text(rank) } }
+                if let rank = plan.rank { GuideSection("Archivist") { Text(rank) } }
                 if !plan.unknown.isEmpty {
                     Text("Missing counts · " + plan.unknown.joined(separator: ", ")).foregroundStyle(.secondary)
                 }
@@ -168,7 +168,6 @@ struct RewardVisit: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening reward table…") }
         }
-        .navigationTitle("Omnidex rewards")
         .scrollDismissesKeyboard(.immediately)
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil

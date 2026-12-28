@@ -39,48 +39,31 @@ struct CatchGuideView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.catching, title: "What can I catch?") {
             Section {
-                // The practice creatures name no kind.
-                if !sample {
-                    Picker("Kind", selection: $question.kind) {
-                        Text("Any").tag(CatchGuide.Kind?.none)
-                        ForEach(CatchGuide.Kind.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                GuideConditions {
+                    // The practice creatures name no kind.
+                    if !sample {
+                        GuideCondition("Kind", selection: $question.kind, unset: "Any",
+                                       choices: CatchGuide.Kind.allCases) { Text($0.title) }
+                            .accessibilityIdentifier("catch-kind")
                     }
-                    .accessibilityIdentifier("catch-kind")
-                }
-                Picker("Place", selection: $question.habitat) {
-                    Text("Anywhere").tag(String?.none)
-                    ForEach(CreatureGuide.knownHabitats, id: \.self) { Text(CreatureGuide.habitatTitle($0)).tag(Optional($0)) }
-                }
-                Picker("Region", selection: $question.region) {
-                    Text("Any").tag(CatchGuide.Region?.none)
-                    ForEach(CatchGuide.Region.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
-                }
-                Picker("Season", selection: $question.season) {
-                    Text("Any").tag(CreatureGuide.Season?.none)
-                    ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
-                }
-                .accessibilityIdentifier("catch-season")
-                Picker("Weather", selection: $question.weather) {
-                    Text("Any").tag(CreatureGuide.Weather?.none)
-                    ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
-                }
-                Picker("In-game hour", selection: $question.hour) {
-                    Text("Any").tag(Int?.none)
-                    ForEach(0..<24, id: \.self) { hour in Text("\(hour):00").tag(Optional(hour)) }
+                    GuideCondition("Place", selection: $question.habitat, unset: "Anywhere",
+                                   choices: CreatureGuide.knownHabitats) { Text(CreatureGuide.habitatTitle($0)) }
+                    GuideCondition("Region", selection: $question.region, unset: "Any",
+                                   choices: CatchGuide.Region.allCases) { Text($0.title) }
+                    GuideCondition("Season", selection: $question.season, unset: "Any",
+                                   choices: CreatureGuide.Season.allCases) { Text($0.rawValue.capitalized) }
+                        .accessibilityIdentifier("catch-season")
+                    GuideCondition("Weather", selection: $question.weather, unset: "Any",
+                                   choices: CreatureGuide.Weather.allCases) { Text($0.rawValue.capitalized) }
+                    GuideCondition("In-game hour", selection: $question.hour, unset: "Any",
+                                   choices: Array(0..<24)) { hour in Text("\(hour):00") }
                 }
             } header: {
-                Text(sample ? "Sample conditions" : "In your game right now")
+                GuideHeading(sample ? "Sample conditions" : "In your game right now")
             } footer: {
                 Text("Leave a choice on Any when you are not sure. Your choices are compared on this device.")
-            }
-            Section {
-                Toggle("Highest sell price first", isOn: $question.bestPaidFirst)
-                if scope.role != nil {
-                    Toggle("Hide what this planet already has", isOn: $hideMine)
-                        .accessibilityIdentifier("catch-hide-mine")
-                }
             }
             if let failure {
                 Section {
@@ -91,8 +74,9 @@ struct CatchGuideView: View {
             if let head {
                 if !sample, let notice = head.notice { Text(notice.withPlainDates).font(.footnote) }
                 Section {
-                    Text(summary(head)).font(.headline)
-                    if let planet = planetCounts(head) { Text(planet) }
+                    GuideAnswer(summary(head)) {
+                        if let planet = planetCounts(head) { Text(planet) }
+                    }
                     if head.unmatchedNotes > 0 {
                         Text("\(head.unmatchedNotes) creature notes on this planet have a name the catalogue cannot place.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -103,16 +87,26 @@ struct CatchGuideView: View {
                         Text("Open a planet to tell what it still needs apart from what it has.")
                     }
                 }
+                // How the list is sorted and cut follows the answer, so the answer stays on the first screen.
+                Section {
+                    Toggle("Highest sell price first", isOn: $question.bestPaidFirst)
+                    if scope.role != nil {
+                        Toggle("Hide what this planet already has", isOn: $hideMine)
+                            .accessibilityIdentifier("catch-hide-mine")
+                    }
+                }
                 if head.youHave == nil {
-                    if !rows.isEmpty { Section("Listed catches") { ForEach(rows) { creature($0) } } }
+                    if !rows.isEmpty { GuideSection("Listed catches") { ForEach(rows) { creature($0) } } }
                 } else {
                     ForEach(Standing.allCases, id: \.self) { standing in
                         let group = rows.filter { Standing($0.status) == standing }
                         if !group.isEmpty {
                             Section {
-                                ForEach(group) { creature($0) }
+                                ForEach(group) { row in
+                                    GuideStampedRow(standing.mark, spoken: standing.heading) { creature(row) }
+                                }
                             } header: {
-                                Text(standing.heading)
+                                GuideHeading(standing.heading)
                             } footer: {
                                 if standing == .unmarked {
                                     Text("No collection note or gallery mark names these yet. An Omnidex total cannot tell which ones you have.")
@@ -127,13 +121,13 @@ struct CatchGuideView: View {
                         .accessibilityIdentifier("catch-more")
                 }
                 Section {
-                    NavigationLink("What did I see?") {
+                    NavigationLink {
                         CreatureSightingView(journal: journal, scope: scope, sample: sample)
-                    }
+                    } label: { GuideLinkLabel("What did I see?", symbol: "eye") }
                     if scope.role != nil {
-                        NavigationLink("Plan a creature outing") {
+                        NavigationLink {
                             CreatureOutingView(journal: journal, scope: scope, sample: sample)
-                        }
+                        } label: { GuideLinkLabel("Plan a creature outing", symbol: "map") }
                     }
                 } footer: {
                     Text("Listings say where and when each creature can appear. A condition a listing leaves out has no listed limit, and the hour a window changes stays uncertain. Check conditions and access in game.")
@@ -145,8 +139,6 @@ struct CatchGuideView: View {
                 ProgressView("Reading the creature list…")
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("What can I catch?")
         .task(id: asked) {
             failure = nil
             do {
@@ -179,6 +171,14 @@ struct CatchGuideView: View {
             case .needed: return "Still needed on this planet"
             case .unmarked: return "No mark yet"
             case .yours: return "Already on this planet"
+            }
+        }
+
+        var mark: GuideMark {
+            switch self {
+            case .needed: return .needed
+            case .unmarked: return .unmarked
+            case .yours: return .yours
             }
         }
     }

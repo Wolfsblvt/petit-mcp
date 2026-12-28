@@ -34,7 +34,7 @@ struct MemoGuideView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.reference, title: "Memos and unlocks") {
             if scope.role != nil {
                 NavigationLink("Neighbor requests") { NeighborRequestsView(journal: journal, scope: scope, sample: sample) }
             }
@@ -49,7 +49,7 @@ struct MemoGuideView: View {
                 let matches = guide.search(query, neighbor: neighbor)
                 if matches.isEmpty { Text("No match. Try part of the title or the full Neighbor name.") }
                 ForEach(matches) { item in
-                    Section(item.category) {
+                    GuideSection(item.category) {
                         Text(item.title).font(.headline)
                         Text(item.details).textSelection(.enabled)
                         if saved.contains(item.id) {
@@ -68,8 +68,6 @@ struct MemoGuideView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening Memo guide…") }
         }
-        .tabletReadingWidth()
-        .navigationTitle("Memos and unlocks")
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
@@ -133,10 +131,10 @@ struct GameGuidesView: View {
     private let suggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
 
     var body: some View {
-        ScrollView {
+        GuideReadingPage(.reference, title: "Game guides") {
             VStack(alignment: .leading, spacing: 22) {
                 if request == nil {
-                    Text("What would you like to know?").font(.title2.bold())
+                    GuideHeading("What would you like to know?")
                     Text("Explore community explanations of the little things that make your planet tick.")
                         .foregroundStyle(.secondary)
                     ForEach(suggestions, id: \.self) { suggestion in
@@ -204,7 +202,6 @@ struct GameGuidesView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Game guides")
         .searchable(text: $query, prompt: "Ask about a game mechanic")
         .onSubmit(of: .search) { search(query) }
         .task(id: request) {
@@ -256,7 +253,7 @@ struct GameCalendarView: View {
     private var gameDate: String { calendarGameDate(day) }
 
     var body: some View {
-        ScrollView {
+        GuideReadingPage(.season, title: "Game calendar") {
             VStack(alignment: .leading, spacing: 24) {
                 DatePicker("In-game date", selection: $day, displayedComponents: .date)
                 Text("Use the date shown in your game. Rotation times are on the game server clock.")
@@ -265,7 +262,7 @@ struct GameCalendarView: View {
                 if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
                 if let schedule {
                     Text("From \(loadedDay ?? gameDate)").font(.subheadline).foregroundStyle(.secondary)
-                    Text("Featured Greenmarket crops").font(.title2.bold())
+                    GuideHeading("Featured Greenmarket crops")
                     if schedule.market.isEmpty { Text("No published crop windows from this date.") }
                     ForEach(Array(schedule.market.enumerated()), id: \.offset) { entry in
                         VStack(alignment: .leading, spacing: 8) {
@@ -274,7 +271,7 @@ struct GameCalendarView: View {
                         }
                         Divider()
                     }
-                    Text("Seasons").font(.title2.bold())
+                    GuideHeading("Seasons")
                     if schedule.seasons.isEmpty { Text("No published season windows from this date.") }
                     let running = CatalogueReader.GameCalendar.seasonsCoveringDay(in: schedule.seasons.compactMap(\.seasonReminder))
                     if running.count > 1 { Text("Two seasons touch this date. Choose the one shown in your game.").font(.footnote) }
@@ -315,7 +312,6 @@ struct GameCalendarView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Game calendar")
         .task(id: gameDate + "-\(attempt)") {
             let requestedDay = gameDate
             failure = nil
@@ -359,7 +355,7 @@ struct GameEventCalendarView: View {
     private var gameDate: String { calendarGameDate(day) }
 
     var body: some View {
-        ScrollView {
+        GuideReadingPage(.season, title: "Event deadlines") {
             VStack(alignment: .leading, spacing: 20) {
                 DatePicker("In-game date", selection: $day, displayedComponents: .date)
                 if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
@@ -409,7 +405,6 @@ struct GameEventCalendarView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Event deadlines")
         .task(id: gameDate + "-\(attempt)") {
             let requestedDay = gameDate
             failure = nil
@@ -432,7 +427,7 @@ struct GameNewsView: View {
     @State private var failure: String?
 
     var body: some View {
-        ScrollView {
+        GuideReadingPage(.reference, title: "Game news") {
             VStack(alignment: .leading, spacing: 22) {
                 Text("From the Starsea").font(.largeTitle.bold())
                 Text("Recent official notices, indexed by Miracle Parade.")
@@ -473,7 +468,6 @@ struct GameNewsView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Game news")
         .task { await refresh() }
         .refreshable { await refresh() }
     }
@@ -500,7 +494,7 @@ struct RedeemCodesView: View {
     @State private var issue: String?
 
     var body: some View {
-        List {
+        GuidePage(.season, title: "Redeem codes") {
             Section {
                 TextField("Find a code", text: $query)
                     .textInputAutocapitalization(.characters)
@@ -518,7 +512,7 @@ struct RedeemCodesView: View {
                 ForEach(RedeemCodes.Status.allCases, id: \.self) { status in
                     let group = entries.filter { $0.status == status }
                     if !group.isEmpty {
-                        Section(status.title) {
+                        GuideSection(status.title) {
                             ForEach(group) { entry in codeRow(entry) }
                         }
                     }
@@ -537,7 +531,6 @@ struct RedeemCodesView: View {
                 Link("Official redemption page", destination: RedeemCodes.official)
             }
         }
-        .navigationTitle("Redeem codes")
         .scrollDismissesKeyboard(.immediately)
         .task { if table == nil { await load() } }
         .refreshable { await load() }
@@ -586,7 +579,7 @@ struct ReferenceTablesView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.reference, title: "Reference tables") {
             if scope.role != nil {
                 NavigationLink("Omni-Gallery donation progress") {
                     MuseumGuideView(journal: journal, scope: scope, sample: sample)
@@ -611,7 +604,6 @@ struct ReferenceTablesView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening public reference tables…") }
         }
-        .navigationTitle("Reference tables")
         .searchable(text: $query, prompt: "Find a table")
         .task(id: attempt) {
             failure = nil
@@ -646,7 +638,7 @@ private struct ReferenceRowsView: View {
     @State private var compareBag = true
 
     var body: some View {
-        ScrollView {
+        GuideReadingPage(.reference, title: listing.name) {
             LazyVStack(alignment: .leading, spacing: 18) {
                 if let table {
                     if !table.detail.isEmpty { Text(table.detail).foregroundStyle(.secondary) }
@@ -710,7 +702,6 @@ private struct ReferenceRowsView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle(listing.name)
         .searchable(text: $query, prompt: "Search this table")
         .onChange(of: query) { _ in visible = 12 }
         .onChange(of: section) { _ in visible = 12 }
@@ -748,13 +739,13 @@ private struct VignetteAcquisitionView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
-            Section("Gather or buy") {
+        GuidePage(.reference, title: setup.referenceName ?? "Acquisition") {
+            GuideSection("Gather or buy") {
                 if let comparison { Text(comparison).textSelection(.enabled) }
                 else if let comparisonError { Text(comparisonError) }
                 else { ProgressView("Checking the recorded bag…") }
             }
-            Section("Published crafting recipes") {
+            GuideSection("Published crafting recipes") {
                 if let crafts {
                     if crafts.isEmpty { Text("No matching recipe outputs listed.") }
                     ForEach(crafts) { recipe in
@@ -769,7 +760,6 @@ private struct VignetteAcquisitionView: View {
             if comparisonError != nil || craftError != nil { Button("Try again") { attempt += 1 } }
             Text("Flexible categories need a player-confirmed choice. No counts or progress changed.").font(.footnote)
         }
-        .navigationTitle(setup.referenceName ?? "Acquisition")
         .task(id: attempt) {
             comparisonError = nil
             craftError = nil
