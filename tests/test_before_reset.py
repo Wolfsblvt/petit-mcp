@@ -3,7 +3,7 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from petit_mcp import before_reset, daily_tasks, saved_tasks, server
 from petit_mcp.before_reset import ClockReport, VisitClock
@@ -130,8 +130,8 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Recount Rice before relying on the 6 set aside", short["actions"][0]["action"])
         self.assertEqual(short_bag["gift_reserve_checks"], {
             "crop.9": {"requested": 6, "counted": 5, "minimum_shortfall": 1},
-            "crop.10": {"requested": 2},
-            "forage.3": {"requested": 1},
+            "crop.10": {"requested": 2, "action": ANY},
+            "forage.3": {"requested": 1, "action": ANY},
         })
         self.assertEqual(short["harvest_bid"]["home"]["total_proceeds"], 20)
         self.assertIn("1 short", short["actions"][0]["action"])
@@ -179,6 +179,24 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(after["snowfall_footprints"]["status"], "season_inactive")
         self.assertEqual(len(after["daily_footprints"]["activities"]), 2)
         self.assertFalse(any(action["deadline_within_visit"] for action in after["actions"]))
+
+    async def test_an_open_cooking_footprint_names_a_dish_in_any_display_language(self):
+        table = {"sections": [{"id": "footprints", "rows": [
+            {"task": {"eng": "Culinary Delights", "deu": "Kulinarisches"}, "goal": {"eng": "Cook a Dish", "deu": "Koche ein Gericht."}},
+            {"task": {"eng": "Fish Dish", "deu": "Fischgericht"}, "goal": {"eng": "Cook with fish", "deu": "Koch mit Fisch."}}]}]}
+        kitchen = dict.fromkeys(("role", "states", "cooking_reports", "records", "gift_reports"))
+        named = {"status": "dish_named", "action": "Cook Sample Tart."}
+
+        def reference(path, **params):
+            return {"status": "ok", "data": table} if path == "/datasets/daily-tasks" else public_reference(path, **params)
+
+        for title, dish in (("Kulinarisches", named), ("Fischgericht", None)):
+            checklist = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": title, "done": False}])
+            with self.subTest(title), patch("petit_mcp.catalogue.fetch", side_effect=reference), \
+                    patch("petit_mcp.cooking_progress.footprint_dish", return_value=named):
+                answer = await before_reset.plan(ClockReport(game_server="europe", local_timezone="Europe/Berlin"),
+                                                 10, None, checklist, None, "deu", now=NOW, kitchen=kitchen)
+                self.assertEqual(answer["snowfall_footprints"]["activities"][0].get("dish_to_cook"), dish)
 
     async def test_open_daily_footprints_remain_useful_after_snowfall(self):
         now = datetime(2027, 2, 22, 4, 50, tzinfo=UTC)

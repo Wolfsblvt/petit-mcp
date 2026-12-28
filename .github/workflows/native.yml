@@ -48,6 +48,12 @@ permissions:
 
 jobs:
   native:
+    name: ${{ matrix.part == 'all' && 'native' || format('native ({0})', matrix.part) }}
+    # A complete run shares the iPhone journeys between simulators. Drafts and requested checks stay in one job.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON((github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) && '["core","phone-1","phone-2","phone-3"]' || '["all"]') }}
     runs-on: xcode-27
     defaults:
       run:
@@ -55,9 +61,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test the Planet Card reader with synthetic provider data
+        if: ${{ !startsWith(matrix.part, 'phone-') }}
         run: node --test Tests/Browser/planet-card.test.mjs
       - name: Test native game operations on macOS
-        if: github.event_name != 'workflow_dispatch' || inputs.swift_only
+        if: ${{ !startsWith(matrix.part, 'phone-') && (github.event_name != 'workflow_dispatch' || inputs.swift_only) }}
         id: core
         shell: bash
         run: |
@@ -79,8 +86,9 @@ jobs:
           path: ${{ runner.temp }}/planet-swift.log
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
-        if: ${{ !cancelled() && !inputs.swift_only && !inputs.ipad_only && !github.event.pull_request.draft }}
+        if: ${{ !cancelled() && !inputs.swift_only && !inputs.ipad_only && !github.event.pull_request.draft && matrix.part != 'core' }}
         env:
+          PART: ${{ matrix.part }}
           PHONE_TEST: ${{ inputs.phone_test }}
           USE_DUO: ${{ inputs.duo }}
           RECORD_PHONE_VIDEO: ${{ inputs.record_phone_video }}
@@ -160,6 +168,15 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
             )
           fi
+          others=()
+          if [[ "$PART" == phone-* ]]; then
+            # Skip what the other parts run, so a journey this list misses runs in every part instead of in none.
+            while read -r method; do
+              others+=("-skip-testing:JournalUITests/JournalNavigationTests/$method")
+            done < <(sed -nE 's/^ *func (test[A-Za-z0-9_]+)\(\).*/\1/p' AppUITests/JournalNavigationTests.swift \
+              | awk -v part="${PART#phone-}" '(NR - 1) % 3 + 1 != part')
+            echo "$PART leaves ${#others[@]} journeys to the other parts"
+          fi
           if [[ "$RECORD_PHONE_VIDEO" == "true" ]]; then
             xcrun simctl io "$phone" recordVideo --codec=h264 "$RUNNER_TEMP/phone-journey.mp4" &
             recording=$!
@@ -168,7 +185,7 @@ jobs:
           fi
           # Avoid shared SwiftPM repository-cache entries disappearing during another job.
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache \
-            "${selection[@]}" \
+            "${selection[@]}" "${others[@]}" \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 420 \
@@ -182,7 +199,7 @@ jobs:
         if: ${{ failure() && steps.simulator.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
         with:
-          name: iphone-test-failure
+          name: iphone-test-failure-${{ matrix.part }}
           path: ${{ runner.temp }}/journal-test.log
       - name: Export simulator screenshots
         id: phone_results
@@ -196,7 +213,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
         with:
-          name: sample-planet-screen
+          name: sample-planet-screen-${{ matrix.part }}
           path: ${{ runner.temp }}/journal-screens/*.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && inputs.record_phone_video && steps.simulator.outcome != 'skipped' }}
@@ -206,7 +223,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Exercise the journal on iPad
-        if: ${{ !cancelled() && !inputs.swift_only && (inputs.ipad_only || ((github.event_name == 'pull_request' || inputs.include_ipad) && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true'))) }}
+        if: ${{ !cancelled() && !inputs.swift_only && (inputs.ipad_only || (matrix.part == 'core' && github.event_name == 'pull_request') || (inputs.include_ipad && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true'))) }}
         id: tablet
         env:
           IPAD_TEST: ${{ inputs.ipad_test }}

@@ -35,6 +35,19 @@ def reference(path, **_):
 
 
 class CropBreeding(unittest.IsolatedAsyncioTestCase):
+    async def test_a_player_without_a_field_map_learns_the_route_and_what_to_keep(self):
+        with patch("petit_mcp.catalogue.fetch", side_effect=reference):
+            _, open_question = await server.mcp.call_tool("plan_crop_breeding", {})
+            _, wheat = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "target_grade": "radiant_crown"})
+            with self.assertRaisesRegex(ValueError, "Name the base crop"):
+                await crop_breeding.plan_current(None, crop_breeding.FieldReport(tiles=[tile(0, 0, "empty")]), None, "eng")
+        self.assertEqual((open_question["crop"], open_question["target_grade"]), (None, "dreamcrown"))
+        self.assertEqual([row["grade"] for row in open_question["grow_both_parents_first"]], ["plump", "strange"])
+        self.assertIn("Leave one ripe Plump and one ripe Strange", open_question["what_to_harvest"])
+        self.assertNotIn("candidate_tiles", open_question)
+        self.assertEqual(wheat["care_reference"]["crop"]["name"], "Wheat")
+        self.assertEqual(wheat["care_reference"]["target"]["required_skill"], 12)
+
     async def test_future_field_waits_before_advising_a_parent_move(self):
         role = {"uid": "42", "server": "garden"}
         now = datetime.now(UTC)
