@@ -401,7 +401,7 @@ final class NativeToolParityTests: XCTestCase {
     }
 
     func testDaysOffWithoutEvidenceAskForOneNumberAndThenUseIt() async throws {
-        let session = try await LocalPlanetSession.open(in: .init(journalID: UUID(), role: nil), readings: [], goals: PlayGoalJournal(),
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
                                                         gradeReader: reader())
         let tools = try await session.catalogue()
 
