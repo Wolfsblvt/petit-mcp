@@ -61,6 +61,25 @@ public struct MemoGuide: Decodable, Sendable {
         }
     }
 
+    // These Memos name an appliance explicitly. Recipe discovery levels are separate.
+    private static let appliances = [
+        "oven": "Try Out New Kitchen Appliances",
+        "blender": "More New Kitchen Appliances"
+    ]
+
+    static func applianceMemo(for station: String?) -> String? {
+        station.flatMap { appliances[key($0)] }
+    }
+
+    /// Recognize the appliance locally, including a question phrased in full.
+    public static func applianceClues(in query: String) -> [String] {
+        let words = Set(key(query).split { !$0.isLetter }.map(String.init))
+        return appliances.keys.sorted().compactMap { name in
+            guard words.contains(name) || words.contains(name + "s"), let memo = appliances[name] else { return nil }
+            return "\(name.capitalized) · Talk to Mobai. Check the Memo “\(memo)” for your current stage.\nhttps://miracleparade.com/data/quests"
+        }
+    }
+
     private let sections: [Section]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/quests?langs=eng")!
 
@@ -79,7 +98,8 @@ public struct MemoGuide: Decodable, Sendable {
 
     /// Show features by default. Keep every possible Memo when titles coincide.
     public func search(_ query: String = "", neighbor: String = "") -> [Entry] {
-        let wanted = Self.key(query)
+        let key = Self.key(query)
+        let wanted = Self.applianceMemo(for: key).map(Self.key) ?? key
         let person = Self.key(neighbor)
         let features = sections.filter { $0.id == "feature-unlocks" }.flatMap(\.rows)
         let memos = sections.filter { ["neighbor-memos", "planet-memos"].contains($0.id) }

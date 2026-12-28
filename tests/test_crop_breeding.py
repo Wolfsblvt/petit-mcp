@@ -13,7 +13,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import ValidationError
 
-from petit_mcp import crop_breeding, server
+from petit_mcp import crop_breeding, pages, server
 from petit_mcp.journal import Journal
 from petit_mcp.transfer import crop_field_packet, export_player, import_crop_field_reports, restore_player
 
@@ -35,6 +35,19 @@ def reference(path, **_):
 
 
 class CropBreeding(unittest.IsolatedAsyncioTestCase):
+    async def test_a_player_without_a_field_map_learns_the_route_and_what_to_keep(self):
+        with patch("petit_mcp.catalogue.fetch", side_effect=reference):
+            _, open_question = await server.mcp.call_tool("plan_crop_breeding", {})
+            _, wheat = await server.mcp.call_tool("plan_crop_breeding", {"crop": "Wheat", "target_grade": "radiant_crown"})
+            with self.assertRaisesRegex(ValueError, "Name the base crop"):
+                await crop_breeding.plan_current(None, crop_breeding.FieldReport(tiles=[tile(0, 0, "empty")]), None, "eng")
+        self.assertEqual((open_question["crop"], open_question["target_grade"]), (None, "dreamcrown"))
+        self.assertEqual([row["grade"] for row in open_question["grow_both_parents_first"]], ["plump", "strange"])
+        self.assertIn("Leave one ripe Plump and one ripe Strange", open_question["what_to_harvest"])
+        self.assertNotIn("candidate_tiles", open_question)
+        self.assertEqual(wheat["care_reference"]["crop"]["name"], "Wheat")
+        self.assertEqual(wheat["care_reference"]["target"]["required_skill"], 12)
+
     async def test_future_field_waits_before_advising_a_parent_move(self):
         role = {"uid": "42", "server": "garden"}
         now = datetime.now(UTC)
@@ -111,6 +124,28 @@ class CropBreeding(unittest.IsolatedAsyncioTestCase):
             older.write_text(json.dumps({**packet, "format": "petit-player-v26"}), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "version 27"):
                 restore_player(older, Path(temp) / "reject-old")
+
+    async def test_a_page_with_two_pictures_does_not_block_adding_a_saved_bed(self):
+        from test_journal_pages import GREEN_PNG, PNG
+        planet = ("42", "garden")
+        bed = {"report_id": str(uuid4()), "name": "Orchard edge", "crop": "Wheat", "target_grade": "dreamcrown",
+               "field": {"source": "screenshot", "observed_at": "2026-03-08T06:00:05-04:00", "seeds_on_hand": 0,
+                         "tiles": [{"row": 0, "column": 0, "state": "empty"}]}}
+        already = {**bed, "report_id": str(uuid4()), "name": "River bed"}
+        with TemporaryDirectory() as temp:
+            sender, receiver, first, full = (Path(temp) / name for name in ("sender", "receiver", "first.json", "full.json"))
+            first.write_text(json.dumps(crop_field_packet([{"uid": "42", "server": "garden", **bed}])), encoding="utf-8")
+            import_crop_field_reports(first, sender, planet)
+            first.write_text(json.dumps(crop_field_packet([{"uid": "42", "server": "garden", **already}])), encoding="utf-8")
+            import_crop_field_reports(first, receiver, planet)
+            pages.save(Journal(sender / "companion.sqlite3"), None, uuid4(), "Two views", "", "", None, None,
+                       pictures_base64=[PNG, GREEN_PNG])
+            export_player(sender, full)
+            self.assertEqual(json.loads(full.read_text(encoding="utf-8"))["format"], "petit-player-v30")
+            self.assertEqual(import_crop_field_reports(full, receiver, planet),
+                             {"added": 1, "already_present": 0, "conflicts": [], "other_planet_reports": 0})
+            saved = Journal(receiver / "companion.sqlite3").crop_fields(uid="42", server="garden")
+            self.assertEqual({entry["name"] for entry in saved}, {"Orchard edge", "River bed"})
 
     async def test_diagonal_pair_uses_two_candidate_tiles_and_keeps_harvests_separate(self):
         field = {

@@ -60,6 +60,17 @@ public struct BeforeResetGuide: Sendable {
 
     public var gameDayStart: Date? { reset?.addingTimeInterval(-Self.day) }
 
+    /// Say where this moment falls in the game day, so an answer never guesses whether today's reset has passed.
+    /// The servers word it the same way. Without a known reset there is nothing to say.
+    public var inWords: String? {
+        guard let reset, let start = gameDayStart else { return nil }
+        let stamp = Self.formatter("EEE dd MMM HH:mm", zone: localZone)
+        let minutesLeft = max(0, Int(reset.timeIntervalSince(now)) / 60)
+        return "It is \(stamp.string(from: now)) (\(localZone.identifier)). This game day began \(stamp.string(from: start)) "
+            + "and the next reset is \(stamp.string(from: reset)), in \(minutesLeft / 60) h \(minutesLeft % 60) min. "
+            + "Gifts, cooks and daily caps reported since it began still count for today."
+    }
+
     public func isCurrentReport(_ stamp: Date) -> Bool {
         gameDayStart.map { $0 <= stamp && stamp <= now } ?? false
     }
