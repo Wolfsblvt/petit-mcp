@@ -447,9 +447,8 @@ extension PlayGoalJournal {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
         let plan = try read(scope)
         var included: [String] = []
-        var omitted = ["Goals without a portable look, finish date or linked page, preferences, price watches, task boards, market and planet readings and other journal pages remain in their native stores. Use their existing backups to keep them.",
-                       "Journal take-back decisions stay in their original backups.",
-                       "Some desktop readings use microsecond precision."]
+        var omitted = ["Goals without a decorating look, finish date or linked journal page stay in the app. So do your preferences, price watches, task boards, market and planet readings, and every other journal page with its original pictures. Use the app’s own backups to keep them.",
+                       "Journal changes you took back aren’t listed in this file."]
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
             guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {
