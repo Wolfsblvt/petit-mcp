@@ -475,6 +475,11 @@ public actor CatalogueReader {
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem],
                                       language: String = "eng", publicGuide: Bool = false) async throws -> T {
         guard Self.languageCodes.contains(language) else { throw Failure.invalidQuery }
+        #if targetEnvironment(simulator)
+        if let table = Self.fixtureTables?[path] {
+            return try JSONDecoder().decode(type, from: JSONEncoder().encode(table))
+        }
+        #endif
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
         url.queryItems = params + [URLQueryItem(name: "langs", value: language == "eng" ? "eng" : language + ",eng")]
@@ -495,6 +500,45 @@ public actor CatalogueReader {
         let data = try await fetch(Self.request(address), route: route)
         return try JSONDecoder().decode(type, from: data)
     }
+
+    #if targetEnvironment(simulator)
+    /// Synthetic whole tables by path for an isolated simulator journey, so the screens can be exercised
+    /// and photographed without the public source. The value is decoded once per process.
+    private static let fixtureTables: [String: FixtureValue]? = {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["JOURNAL_TEST_PLAY_PLAN"] != nil, let fixture = environment["JOURNAL_TEST_GUIDE_TABLES"] else { return nil }
+        return try? JSONDecoder().decode([String: FixtureValue].self, from: Data(fixture.utf8))
+    }()
+
+    /// Any JSON value, kept only to hand a fixture table back to the decoder that would have read the source.
+    private enum FixtureValue: Codable, Sendable {
+        case null, flag(Bool), integer(Int), number(Double), text(String), list([FixtureValue]), fields([String: FixtureValue])
+
+        init(from decoder: Decoder) throws {
+            let single = try decoder.singleValueContainer()
+            if single.decodeNil() { self = .null }
+            else if let value = try? single.decode(Bool.self) { self = .flag(value) }
+            else if let value = try? single.decode(Int.self) { self = .integer(value) }
+            else if let value = try? single.decode(Double.self) { self = .number(value) }
+            else if let value = try? single.decode(String.self) { self = .text(value) }
+            else if let value = try? single.decode([FixtureValue].self) { self = .list(value) }
+            else { self = .fields(try single.decode([String: FixtureValue].self)) }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var single = encoder.singleValueContainer()
+            switch self {
+            case .null: try single.encodeNil()
+            case .flag(let value): try single.encode(value)
+            case .integer(let value): try single.encode(value)
+            case .number(let value): try single.encode(value)
+            case .text(let value): try single.encode(value)
+            case .list(let value): try single.encode(value)
+            case .fields(let value): try single.encode(value)
+            }
+        }
+    }
+    #endif
 
     /// A table that flattens localized reward names while decoding needs the language
     /// alongside its original English fields for matching and saved task identities.

@@ -26,13 +26,12 @@ struct ReminderDateChange: View {
 
 struct CalendarReminderButton: View {
     let occasion: ReminderOccasion
-    var showDateChange = true
     @ObservedObject private var reminders = CalendarReminders.device
     @State private var editing = false
 
     var body: some View {
         if let saved = reminders.reminder(for: occasion.key) {
-            if showDateChange { ReminderDateChange(previous: saved.occasion, current: occasion) }
+            ReminderDateChange(previous: saved.occasion, current: occasion)
             if reminders.pendingIDs.contains(saved.id) { Text("Scheduled for " + saved.timeLabel).font(.footnote) }
         }
         let action = reminders.reminder(for: occasion.key) == nil ? "Remind me" : "Change reminder"
@@ -49,14 +48,14 @@ private struct CalendarReminderEditor: View {
     let saved: CalendarReminder?
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var reminders = CalendarReminders.device
-    @State private var daysText: String
+    @State private var days: Int
     @State private var clock: Date
     @State private var error: String?
 
     init(occasion: ReminderOccasion, saved: CalendarReminder?) {
         self.occasion = occasion
         self.saved = saved
-        _daysText = State(initialValue: String(saved?.daysBefore ?? 1))
+        _days = State(initialValue: saved?.daysBefore ?? 1)
         let calendar = Calendar.current
         _clock = State(initialValue: calendar.date(bySettingHour: saved?.hour ?? 9, minute: saved?.minute ?? 0,
                                                     second: 0, of: .now) ?? .now)
@@ -68,10 +67,7 @@ private struct CalendarReminderEditor: View {
                 let time = Calendar.current.dateComponents([.hour, .minute], from: clock)
                 let hour = time.hour ?? 9
                 let minute = time.minute ?? 0
-                let days = Int(daysText)
-                let preview = days.flatMap {
-                    occasion.notificationTime(daysBefore: $0, hour: hour, minute: minute, now: context.date)
-                }
+                let preview = occasion.notificationTime(daysBefore: days, hour: hour, minute: minute, now: context.date)
                 Form {
                     Section {
                         Text(occasion.subject).font(.headline)
@@ -79,10 +75,9 @@ private struct CalendarReminderEditor: View {
                         if let saved { ReminderDateChange(previous: saved.occasion, current: occasion) }
                     }
                     Section("When to remind you") {
-                        LabeledContent("Days before") {
-                            TextField("Days before", text: $daysText)
-                                .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                        }
+                        Stepper(days == 0 ? "On the day" : days == 1 ? "1 day before" : "\(days) days before",
+                                value: $days, in: 0...max(365, saved?.daysBefore ?? 0))
+                            .accessibilityIdentifier("reminder-days")
                         DatePicker("Time on this phone", selection: $clock, displayedComponents: .hourAndMinute)
                         if let preview { LabeledContent("Remind me on", value: preview.formatted()) }
                         else { Text("That time has passed or doesn’t fit this date. Choose another time.") }
@@ -102,7 +97,6 @@ private struct CalendarReminderEditor: View {
                         }
                     }
                     Button(saved == nil ? "Set reminder" : "Save changes") {
-                        guard let days else { return }
                         Task {
                             do {
                                 _ = try await reminders.schedule(occasion, daysBefore: days, hour: hour, minute: minute)
@@ -203,10 +197,7 @@ struct SavedOccasionSummary: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(occasion.subject).font(.headline)
             Text(occasion.sourceTimingLabel)
-            if let current {
-                ReminderDateChange(previous: occasion, current: current)
-            }
-            CalendarReminderButton(occasion: current ?? occasion, showDateChange: false)
+            CalendarReminderButton(occasion: current ?? occasion)
         }
         .task {
             if let saved = CalendarReminders.device.reminder(for: occasion.key) {

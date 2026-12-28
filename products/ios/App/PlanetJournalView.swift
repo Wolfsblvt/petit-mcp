@@ -450,6 +450,10 @@ struct PlanetJournalView: View {
             let notice = try JSONDecoder().decode(PriceNotice.self, from: Data(alert.utf8))
             requests.pending = .priceNotice(notice, crop: crop)
         }
+        if let title = environment["JOURNAL_TEST_CALENDAR_REMINDER"], environment["JOURNAL_TEST_PLAY_PLAN"] != nil,
+           let receipt = CalendarReminders.device.saved.first(where: { $0.occasion.title == title }) {
+            requests.pending = .calendarReminder(receipt)
+        }
     }
     #endif
 
