@@ -229,6 +229,7 @@ public struct LocalPlanetSession: Sendable {
             tools.map { tool in
                 let cue: String
                 switch tool.name {
+                case "plan_achievements": cue = "Close or easy achievements tonight, named goals, next tier and points"
                 case "search_game_guides": cue = "Earn more Dough from my bag, then guide tips. Also Bond, progression and events."
                 case "find_dishes_from_my_bag": cue = "What to eat before fishing or another activity, ingredients, Chef Level"
                 case "plan_neighbor_gift_round": cue = "Who can I give something to today, even without a roster?"
@@ -784,7 +785,7 @@ public struct LocalPlanetSession: Sendable {
                 "days_claimed": ["type": "integer", "minimum": 0]]],
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
-                      SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
+                      SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, AchievementLookup.tool, NeighborGiftRoundLookup.wardrobe,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FlowerBreedingLookup.tool,
                       FarmingLookup.compareCrops,
                       FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
@@ -1062,6 +1063,12 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == ShoppingLookup.weeks.name {
                 let report = try await ShoppingLookup.weekReport(request.arguments ?? [:], reader: gradeReader, role: scope.role)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == AchievementLookup.tool.name {
+                let arguments = request.arguments ?? [:]
+                let saved = scope.role == nil || arguments["count"] != nil ? nil : try await goals.read(scope)
+                let report = try await AchievementLookup.run(arguments, readings: selected, plan: saved, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == MemoLookup.tool.name {

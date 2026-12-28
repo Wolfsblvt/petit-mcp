@@ -1,0 +1,173 @@
+import Foundation
+
+/// Public tiers, joined to the open planet only after the table arrives.
+public struct AchievementGuide: Decodable, Sendable {
+    public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/achievements?langs=eng")!
+    private struct Section: Decodable, Sendable { let rows: [Row] }
+    private struct Goal: Hashable {
+        let name, text: String
+    }
+    private struct Row: Decodable, Sendable {
+        let name, goal: [String: String]
+        let tier, count, points: Int
+
+        var identity: Goal? {
+            guard let title = name["eng"], let text = goal["eng"], !title.isEmpty, !text.isEmpty,
+                  tier > 0, count > 0, points > 0 else { return nil }
+            return Goal(name: title, text: text)
+        }
+
+        func labels(_ language: String) -> [String] {
+            [name["eng"], goal["eng"], name[language], goal[language]].compactMap { $0 }.map(AchievementGuide.key)
+        }
+
+        var threshold: String { "tier \(tier) · \(count) · \(points) points" }
+    }
+
+    private struct Evidence {
+        let count: Int
+        let source: String
+        let minimum: Bool
+    }
+
+    private struct Result {
+        enum Rank: Int { case measured, bounded, unknown, finished }
+        let line: String
+        let rank: Rank
+        var order = (0, 0)
+
+        static func earlier(_ a: Self, _ b: Self) -> Bool {
+            (a.rank.rawValue, a.order.0, a.order.1) < (b.rank.rawValue, b.order.0, b.order.1)
+        }
+    }
+
+    private let sections: [Section]
+    private static let counters = ["Reach a Home Rating of": "record_card.home_rating",
+                                   "Omnidex collection reaches": "omnidex.collected"]
+    private static let donations: [CatchGuide.Kind: String] = [.fish: "Donate Fish", .bug: "Donate Insects",
+                                                                 .shore: "Donate Shore-Dwellers"]
+
+    private static func key(_ value: String) -> String {
+        value.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: .caseInsensitive, locale: nil).replacingOccurrences(of: "’", with: "'")
+    }
+
+    private static func savedCounts(_ readings: [PlanetReading], plan: PlayGoals?, now: Date) -> [String: Evidence] {
+        var counts: [String: Evidence] = [:]
+        for (goal, field) in counters {
+            let cards = readings.filter { $0.observedAt <= now && $0.counters[field] != nil }
+            if let card = cards.max(by: { $0.observedAt < $1.observedAt }), let value = card.counters[field] {
+                counts[goal] = Evidence(count: value, source: card.source + " · " + card.observedAt.ISO8601Format(), minimum: false)
+            }
+        }
+        guard let plan else { return counts }
+        let ids = Set(plan.recipeBookEntries.map(\.recipeID) + plan.collectionNotes.compactMap {
+            $0.catalogueID?.hasPrefix("recipe.") == true ? $0.catalogueID : nil
+        })
+        let dates = ids.compactMap { id -> Date? in
+            let mark = plan.recipeBookEntries.first { $0.recipeID == id }
+            let note = plan.recipeCollectionEntry(named: "", recipeID: id)
+            guard PlayGoals.recipeKnowledge(mark, legacy: note, at: now) == .learned else { return nil }
+            let learned = mark?.mark == .learned ? mark?.instant : nil
+            let discovered = note?.state == .discovered ? note.map { $0.screenshotCapturedAt ?? $0.reportedAt } : nil
+            return [learned, discovered].compactMap { $0 }.filter { $0 <= now }.max()
+        }
+        if let latest = dates.max() {
+            counts["Discover more recipes"] = Evidence(count: dates.count, source: "Saved learned recipes · " + latest.ISO8601Format(), minimum: true)
+        }
+        return counts
+    }
+
+    private static func donated(_ plan: PlayGoals, reader: CatalogueReader, now: Date) async throws -> [String: Evidence] {
+        let marks = plan.museumDonations.filter { $0.mark == .donated && ($0.instant ?? .distantFuture) <= now }
+        guard !marks.isEmpty else { return [:] }
+        let rows = try await CatchGuide.loadTable(using: reader).rows
+        var dates: [String: [Date]] = [:]
+        for mark in marks {
+            guard let row = rows.first(where: { $0["id"]?.string == mark.creatureID }),
+                  let category = row["category"]?.string, let kind = CatchGuide.categoryKind[category],
+                  let goal = donations[kind], let date = mark.instant else { continue }
+            dates[goal, default: []].append(date)
+        }
+        return dates.compactMapValues { stamps in
+            guard let latest = stamps.max() else { return nil }
+            return Evidence(count: stamps.count, source: "Saved Gallery donations · " + latest.ISO8601Format(), minimum: true)
+        }
+    }
+
+    private static func compare(_ rows: [Row], language: String, evidence: Evidence?, listTiers: Bool) -> Result {
+        let first = rows[0]
+        let title = "\(first.name.gameName(language) ?? "") · \(first.goal.gameName(language) ?? "")"
+        guard let evidence else {
+            // Points follow difficulty. One legendary catch pays 1,000, two gifts to Neighbors pay 100.
+            // A named goal lists every tier, so the player can compare the count shown in game.
+            let later = listTiers ? rows.dropFirst().map { " · Then \($0.threshold)" }.joined() : ""
+            return Result(line: "\(title) · First \(first.threshold)\(later) · Gap unknown",
+                          rank: .unknown, order: (first.points, first.count))
+        }
+        let count = evidence.count
+        let prefix = evidence.minimum ? "At least " : ""
+        var line = "\(title) · \(prefix)\(count) (\(evidence.source))"
+        if let reached = rows.last(where: { $0.count <= count }) {
+            line += " · Check \(reached.threshold) in game"
+        }
+        guard let next = rows.first(where: { $0.count > count }) else {
+            return Result(line: line + " · No higher tier listed", rank: .finished)
+        }
+        let gap = next.count - count
+        let limit = evidence.minimum ? "at most " : ""
+        return Result(line: "\(line) · Next \(next.threshold) · \(limit)\(gap) left",
+                      rank: evidence.minimum ? .bounded : .measured, order: (gap, -next.points))
+    }
+
+    public static func answer(query: String, count: Int?, language: String, readings: [PlanetReading],
+                              plan: PlayGoals?, reader: CatalogueReader) async throws -> String {
+        let guide = try await reader.read(Self.self, path: "datasets/achievements", route: "datasets", params: [],
+                                          language: language, publicGuide: true)
+        let rows = guide.sections.flatMap(\.rows)
+        guard !rows.isEmpty else { throw CatalogueReader.Failure.unavailable }
+        var all: [Goal: [Row]] = [:]
+        for row in rows {
+            guard let goal = row.identity else { throw CatalogueReader.Failure.unavailable }
+            all[goal, default: []].append(row)
+        }
+        let search = key(query)
+        let exact = all.filter { $0.value.contains { $0.labels(language).contains(search) } }
+        let groups = !exact.isEmpty ? exact : all.filter { group in
+            search.isEmpty || group.value.contains { row in row.labels(language).contains { $0.contains(search) } }
+        }
+        let goals = Set(groups.keys.map(\.text))
+        let footer = "Miracle Parade · \(source.absoluteString)\nHoYoLAB and the companion cannot see completed achievements. Check the game for earned tiers."
+        if groups.isEmpty { return "No matching achievement. Try a name or goal.\n" + footer }
+        if count != nil && search.isEmpty { return "Which goal does this count describe?\n" + footer }
+        if count != nil && goals.count > 1 {
+            let choices = Set(groups.values.compactMap { $0.first?.goal.gameName(language) })
+            return "Which goal does this count describe?\n" + choices.sorted().joined(separator: "\n") + "\n" + footer
+        }
+
+        let now = Date.now
+        var evidence = count == nil ? savedCounts(readings, plan: plan, now: now) : [:]
+        if count == nil, let plan, !goals.isDisjoint(with: donations.values) {
+            do {
+                evidence.merge(try await donated(plan, reader: reader, now: now)) { _, new in new }
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        let results = groups.map { goal, entries in
+            let tiers = entries.sorted { $0.count < $1.count }
+            let current = count.map { Evidence(count: $0, source: "Player report for this answer", minimum: false) }
+            return compare(tiers, language: language, evidence: current ?? evidence[goal.text],
+                           listTiers: !search.isEmpty && goals.count == 1)
+        }.sorted(by: Result.earlier)
+        let shown = search.isEmpty || goals.count > 1 ? Array(results.prefix(5)) : results
+        var lines = shown.map(\.line)
+        if !search.isEmpty && shown.count < results.count {
+            lines.append("Showing \(shown.count) of \(results.count) matches. Give a more specific name or goal.")
+        }
+        if shown.contains(where: { $0.rank == .unknown }) {
+            lines.append("First tiers are ideas to check. Give a count for a named goal to calculate its gap.")
+        }
+        return (lines + [footer]).joined(separator: "\n")
+    }
+}

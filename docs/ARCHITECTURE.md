@@ -12,6 +12,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `market.py` and `connect.py` | Recognize the official Starmigo shop and board responses, retain selected display fields, save observations while the player uses a dedicated profile |
 | `catalogue.py` | Read Miracle Parade reference data, share simultaneous identical public lookups within the server, honor source cache lifetimes and report request failures |
 | `flower_breeding.py` | Join flower colors and parent pairs by catalogue ID, match seed offers by English name and trace a route against dated bag counts after goal reservations. The phone uses `FlowerBreeding.swift` and its saved plan |
+| `achievements.py` | Match names and goals locally, group tiers and compare the next threshold with dated counters, minimums from saved marks or a count given for this answer. `AchievementGuide.swift` does the comparison on the phone |
 | `alerts.py` | Send qualifying crop watches from an opted-in collector to its configured ntfy topic and retain local receipts |
 | `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
 | `crafting.py` | Compare furniture designs with spoken or saved stacks on both MCP servers. Join the whole recipe, furniture, forage and creature lists locally and rank each design against the same bag before paging |

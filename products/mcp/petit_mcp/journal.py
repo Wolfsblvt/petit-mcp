@@ -1220,6 +1220,15 @@ class Journal:
                               ORDER BY utc_instant(at) DESC LIMIT 1""", (uid, server)).fetchone()
         return row["at"] if row else None
 
+    def achievement_readings(self, uid: str, server: str) -> list:
+        """Read the dated observations that contain a counter used by an achievement."""
+        with self.open() as db:
+            rows = db.execute("""SELECT payload FROM observations WHERE uid=? AND server=?
+                AND (json_extract(payload,'$.facts.record_card.home_rating') IS NOT NULL
+                     OR json_extract(payload,'$.facts.omnidex.collected') IS NOT NULL)
+                ORDER BY utc_instant(at) DESC""", (uid, server))
+            return [json.loads(row[0]) for row in rows]
+
     def tree_level(self, uid: str, server: str) -> dict:
         """Find the most recent valid tree level, including older observations with string counters."""
         with self.open() as db:

@@ -19,6 +19,16 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         let route = url.path + "?" + query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
         let body: String
         switch route {
+        case "/v1/datasets/achievements?langs=deu,eng":
+            body = #"""
+            {"sections":[{"rows":[
+                {"name":{"eng":"Bug Wrangler"},"goal":{"eng":"Catch insects"},"tier":1,"count":25,"points":200},
+                {"name":{"eng":"Furniture Color"},"goal":{"eng":"Dye furniture","deu":"Möbel färben"},"tier":2,"count":20,"points":200},
+                {"name":{"eng":"Furniture Color"},"goal":{"eng":"Dye furniture","deu":"Möbel färben"},"tier":1,"count":10,"points":100},
+                {"name":{"eng":"Home Decor Star"},"goal":{"eng":"Reach a Home Rating of"},"tier":1,"count":380,"points":100},
+                {"name":{"eng":"Recipe Supplier"},"goal":{"eng":"Discover more recipes"},"tier":1,"count":5,"points":100}
+            ]}]}
+            """#
         case "/v1/news?langs=deu,eng&limit=20":
             body = #"""
             [{"officialId":"10","date":"2026-03-08","title":{"eng":"Garden","deu":"Garten"}},
@@ -193,6 +203,39 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testAchievementsUseDatedCountsAndOneCallReports() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let journal = PlayGoalJournal()
+        let mark = RecipeBookEntry(uid: "42", server: "one", recipeID: "recipe.1", name: "Pie",
+                                   mark: .learned, observedAt: "2026-01-01T00:00:00Z")
+        try await journal.recordRecipeBook([mark], in: scope)
+        let card = PlanetReading(role: try XCTUnwrap(scope.role), source: "Card", observedAt: .now,
+                                 counters: ["record_card.home_rating": 379, "omnidex.recent_achievement_score": 25])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.selectionIndex.contains("plan_achievements · Close or easy achievements tonight"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools).contains("For easy achievements tonight"))
+        let shortlist = try await tools.perform("plan_achievements", argumentsJSON: #"{"language":"deu"}"#)
+        XCTAssertTrue(shortlist.hasPrefix("Home Decor Star"), shortlist)
+        XCTAssertTrue(shortlist.contains("1 left"))
+        XCTAssertTrue(shortlist.contains("At least 1"))
+        XCTAssertTrue(shortlist.contains("at most 4 left"))
+        let ideas = shortlist.components(separatedBy: "\n").filter { $0.contains("Gap unknown") }
+        XCTAssertEqual(ideas.map { String($0.prefix(while: { $0 != " " })) }, ["Furniture", "Bug"])
+        let dyed = try await tools.perform("plan_achievements", argumentsJSON: #"{"query":"Möbel färben","count":12,"language":"deu"}"#)
+        XCTAssertTrue(dyed.contains("Next tier 2 · 20 · 200 points · 8 left"), dyed)
+        let repeatQuery = try await tools.perform("plan_achievements", argumentsJSON: #"{"query":"Dye furniture","language":"deu"}"#)
+        XCTAssertTrue(repeatQuery.contains("First tier 1 · 10 · 100 points · Then tier 2 · 20 · 200 points · Gap unknown"), repeatQuery)
+        await session.close()
+
+        let guides = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let publicTools = try await guides.catalogue()
+        let bugs = try await publicTools.perform("plan_achievements", argumentsJSON: #"{"query":"Bug Wrangler","language":"deu"}"#)
+        XCTAssertTrue(bugs.contains("First tier 1 · 25 · 200 points · Gap unknown"), bugs)
+        XCTAssertTrue(bugs.contains("Miracle Parade"))
+        await guides.close()
     }
 
     func testReturningWithoutReadingsFiltersPublicPagesLocally() async throws {
