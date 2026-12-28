@@ -71,7 +71,7 @@ PLAYER_QUESTIONS = (
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
-    "what to cook, find_dishes_from_my_bag with said_counts; "
+    "cook or sell raw, find_dishes_from_my_bag with said_counts; "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
     "a Neighbor's likes or day, plan_neighbor_visit; "
     "what to plant, compare_crops_to_plant; "
