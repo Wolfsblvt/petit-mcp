@@ -243,6 +243,59 @@ public enum GiftFinder {
         return rows.map { Neighbor(row: $0, language: language) }
     }
 
+    /// Read fixed lists even for one stack. The public source receives no bag IDs or names.
+    private static func publicRows(for ids: Set<String>, using reader: CatalogueReader,
+                                   language: String) async throws -> (items: [String: CatalogueValue], incomplete: Bool) {
+        var items: [String: CatalogueValue] = [:]
+        var incomplete = false
+        for kind in ["crop", "forage", "critter", "recipe", "item", "material", "furniture", "clothing"] {
+            do {
+                let rows = try await reader.read([CatalogueValue].self, path: kind, route: kind + "-list",
+                                                 params: [], language: language, publicGuide: true)
+                for row in rows {
+                    if let id = row["id"]?.string, ids.contains(id) { items[id] = row }
+                }
+            } catch {
+                try Task.checkCancellation()
+                incomplete = true
+            }
+        }
+        return (items, incomplete)
+    }
+
+    /// Spare stacks one Neighbor may like for a published trait, when no listed favorite is free. The reaction stays unknown.
+    static func bagClues(for neighborID: String, in plan: PlayGoals, reserving reserves: [String: Int], using reader: CatalogueReader,
+                         language: String, limit: Int = 5) async throws -> [String] {
+        let spare = plan.latestCatalogueStacks.filter { id, stack in stack.quantity > (reserves[id] ?? 0) }
+        guard !spare.isEmpty else { return [] }
+        let table: [Neighbor]
+        do {
+            table = try await neighbors(using: reader, language: language)
+        } catch {
+            try Task.checkCancellation()
+            return ["Couldn’t compare the rest of your bag with their likes. Check the likes in game."]
+        }
+        guard let neighbor = table.first(where: { $0.id == neighborID }), neighbor.publishesPreferences else { return [] }
+        let (items, incomplete) = try await publicRows(for: Set(spare.keys), using: reader, language: language)
+        let matches = spare.compactMap { id, stack -> (quantity: Int, line: String)? in
+            guard let item = items[id] else { return nil }
+            let (reaction, reasons) = neighbor.reaction(to: id, tags: itemTags(item))
+            // A listed favorite already has its own line above, with its holds and recounts.
+            guard reaction == .liked, !reasons.contains(where: \.exact) else { return nil }
+            let name = item["name"]?.localized(language) ?? stack.label
+            let quantity = stack.quantity - (reserves[id] ?? 0)
+            let why = reasons.compactMap { reason in reason.tag.map { "\(label($0)) (\(reason.itemIs ?? "listed"))" } }
+            var line = "\(name) [\(id)] · may like \(why.joined(separator: ", ")) · \(quantity) spare of \(stack.quantity)"
+                + " counted \(stack.observedAt.ISO8601Format())"
+            if plan.needsRecount(stack, ingredientID: id, ingredientName: name) { line += " · recount before gifting" }
+            return (quantity, line)
+        }.sorted { ($1.quantity, $0.line) < ($0.quantity, $1.line) }
+        var lines = matches.isEmpty ? [] : ["Spare in your bag with a trait they like · reaction unknown"]
+        lines += matches.prefix(limit).map(\.line)
+        if incomplete { lines.append("Some item tables were unavailable, so other matches in your bag are unknown.") }
+        return lines
+    }
+
     /// Without a roster, show alternatives from the uncommitted bag. A liking says nothing about residence.
     static func bagIdeas(in plan: PlayGoals, reserving reserves: [String: Int], using reader: CatalogueReader,
                          language: String, limit: Int) async throws
@@ -263,21 +316,7 @@ public enum GiftFinder {
             return (["Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game."]
                     + Array(saved.prefix(min(6, limit))), nil)
         }
-        // Read fixed lists even for one stack. The public source receives no bag IDs or names.
-        var items: [String: CatalogueValue] = [:]
-        var incomplete = false
-        for kind in ["crop", "forage", "critter", "recipe", "item", "material", "furniture", "clothing"] {
-            do {
-                let rows = try await reader.read([CatalogueValue].self, path: kind, route: kind + "-list",
-                                                 params: [], language: language, publicGuide: true)
-                for row in rows {
-                    if let id = row["id"]?.string, spare[id] != nil { items[id] = row }
-                }
-            } catch {
-                try Task.checkCancellation()
-                incomplete = true
-            }
-        }
+        let (items, incomplete) = try await publicRows(for: Set(spare.keys), using: reader, language: language)
         var ideas: [(loved: Int, liked: Int, line: String, first: NeighborGuide.GiftRoundPlan.BagIdea?)] = []
         var recounts: [String] = []
         for (id, stack) in spare {
