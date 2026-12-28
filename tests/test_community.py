@@ -1,9 +1,11 @@
 """Use authenticated HTTP to exercise distinct player workspaces and optional write grants."""
 
 import asyncio
-from contextlib import asynccontextmanager
+from base64 import urlsafe_b64encode
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from importlib.util import find_spec
 import json
 import os
@@ -12,6 +14,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import ANY, AsyncMock, patch
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -19,9 +22,11 @@ import httpx
 import jwt
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from starlette.applications import Starlette
 
 from petit_mcp import neighbor_reports, snowfall
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
+from petit_mcp.owner_journal import OwnerJournal, OwnerOAuth
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
@@ -68,6 +73,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
+
+    def enable_owner_recovery(self):
+        self.settings = replace(self.settings, private_journal_client_id="owner-client",
+            owner_oauth=OwnerOAuth("https://id.example.test/authorize", "https://id.example.test/token",
+                                   "https://id.example.test/introspect", "fixture-secret"))
+        # These tests exercise JWT authorization and PostgreSQL. The browser journey exercises live introspection.
+        active = patch("petit_mcp.owner_journal.OwnerJournal.active", return_value=True)
+        active.start()
+        self.addCleanup(active.stop)
 
     @asynccontextmanager
     async def running(self):
@@ -229,6 +243,121 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         private = json.dumps(catalogue.calls)
         for text in ("player-one", "player-two", "Hearthside Chair", "cozy", "bedroom"):
             self.assertNotIn(text, private)
+
+    async def test_unfinished_owner_sign_ins_stay_in_their_own_browser(self):
+        self.enable_owner_recovery()
+        owner = OwnerJournal(self.settings, None, None, [READ, PRIVATE_JOURNAL])
+        app = Starlette(routes=owner.routes())
+
+        def browser():
+            return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://community.example.test",
+                                     headers={"Origin": "https://community.example.test"})
+
+        async def start(client):
+            query = parse_qs(urlsplit((await client.post("/journal/sign-in")).headers["location"]).query)
+            self.assertEqual(query["prompt"], ["login"])
+            return query["state"][0], query["code_challenge"][0]
+
+        grant = {"access_token": "fixture-access", "token_type": "Bearer"}
+        token = SimpleNamespace(expires_at=int(datetime.now(UTC).timestamp()) + 300)
+        with patch.object(owner, "provider_post", return_value=grant) as exchange, \
+                patch.object(owner, "owner_token", return_value=token):
+            async with browser() as alice, browser() as bob, browser() as late:
+                state, challenge = await start(alice)
+                sealed = alice.cookies["__Host-petit-owner-flow"]
+                self.assertNotIn(state, sealed)
+                others = [await start(bob) for _ in range(20)]
+                self.assertEqual(owner.visits, {})
+                # Another browser's state, a changed cookie and an old one all have to start again.
+                for cookie, given in ((sealed, others[-1][0]), (sealed[:-8] + "AAAAAAA=", state), ("", state)):
+                    async with browser() as stranger:
+                        wrong = await stranger.get("/journal/callback", params={"state": given, "code": "one"},
+                                                   headers={"Cookie": "__Host-petit-owner-flow=" + cookie})
+                    self.assertEqual(wrong.headers["location"], "/journal?status=reconnect")
+                old = json.dumps(["old-state", "old-verifier"]).encode()
+                stale = owner.flow_seal.encrypt_at_time(old, int(datetime.now(UTC).timestamp()) - 601).decode()
+                expired = await late.get("/journal/callback", params={"state": "old-state", "code": "one"},
+                                         headers={"Cookie": "__Host-petit-owner-flow=" + stale})
+                self.assertEqual(expired.headers["location"], "/journal?status=reconnect")
+                exchange.assert_not_awaited()
+                done = await alice.get("/journal/callback", params={"state": state, "code": "one"})
+                self.assertEqual(done.headers["location"], "/journal")
+                verifier = exchange.await_args.args[1]["code_verifier"]
+                self.assertEqual(urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("="), challenge)
+                self.assertIn("__Host-petit-owner-session", alice.cookies)
+                self.assertNotIn("__Host-petit-owner-flow", alice.cookies)
+
+    async def test_owner_bearer_recovery_configuration_does_not_downgrade_revocation(self):
+        """The actual startup settings must not turn a broken web grant into legacy access."""
+        base = {"PETIT_OAUTH_ISSUER": self.settings.issuer, "PETIT_OAUTH_JWKS": self.settings.jwks_url,
+                "PETIT_PUBLIC_URL": self.settings.resource, "PETIT_DATABASE_URL": "unused",
+                "PETIT_PRIVATE_JOURNAL_CLIENT_ID": "owner-client"}
+        web = {"PETIT_OWNER_AUTHORIZATION_URL": "https://id.example.test/authorize",
+               "PETIT_OWNER_TOKEN_URL": "https://id.example.test/token",
+               "PETIT_OWNER_INTROSPECTION_URL": "https://id.example.test/introspect",
+               "PETIT_OWNER_CLIENT_SECRET": "fixture-secret"}
+        legacy = {"PETIT_OWNER_LEGACY_BEARER_RECOVERY": "1"}
+        missing = {key: value for key, value in web.items() if key != "PETIT_OWNER_INTROSPECTION_URL"}
+        cases = [
+            ("web revoked", web, False, 403, 1, 0),
+            ("web disabled", {}, False, 503, 0, 0),
+            ("explicit legacy", legacy, False, 200, 0, 1),
+            ("missing introspection", missing, True, 503, 0, 0),
+            ("legacy flag cannot rescue partial web", {**missing, **legacy}, True, 503, 0, 0),
+            ("empty web field with legacy", {**legacy, "PETIT_OWNER_INTROSPECTION_URL": ""}, True, 503, 0, 0),
+            ("invalid introspection", {**web, "PETIT_OWNER_INTROSPECTION_URL": "http://id.example.test/introspect"}, True, 503, 0, 0),
+            ("out-of-range introspection port", {**web, "PETIT_OWNER_INTROSPECTION_URL": "https://id.example.test:65536/introspect"}, True, 503, 0, 0),
+            ("conflicting web and legacy modes", {**web, **legacy}, True, 503, 0, 0),
+        ]
+        cases.extend((f"malformed {setting}", {**web, setting: "https://id.example.test:invalid/endpoint"}, True, 503, 0, 0)
+                     for setting in web if setting.endswith("_URL"))
+
+        @asynccontextmanager
+        async def connect(_journal):
+            yield object()
+
+        for name, config, warning, status, introspections, queries in cases:
+            with self.subTest(name=name):
+                with patch.dict(os.environ, {**base, **config}, clear=True), \
+                        self.assertWarns(UserWarning) if warning else nullcontext():
+                    self.settings = CommunitySettings.from_environment()
+                keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+                self.app = application(self.settings, keys)
+                owner = self.token("alice", f"{READ} {PRIVATE_JOURNAL}", client_id="owner-client")
+                reader = self.token("alice", f"{READ} {PRIVATE_JOURNAL}", client_id="ordinary-client")
+                with patch("petit_mcp.owner_journal.OwnerJournal.provider_post", return_value={"active": False}) as introspect, \
+                        patch.object(CommunityJournal, "connect", connect), \
+                        patch("petit_mcp.community_pages.private_records", return_value={"pages": [], "next_offset": None}) as records:
+                    async with self.running():
+                        route = "/mcp/v1/private-journal-pages"
+                        response = await self.http.get(route, headers={"Authorization": "Bearer " + owner})
+                        self.assertEqual(response.status_code, status)
+                        self.assertEqual(response.headers["cache-control"], "private, no-store")
+                        self.assertEqual(introspect.await_count, introspections)
+                        self.assertEqual(records.await_count, queries)
+                        if queries:
+                            self.assertEqual(records.call_args.args[1], (self.settings.issuer, "alice"))
+                        self.assertEqual((await self.http.get(route, headers={"Authorization": "Bearer " + reader})).status_code, 403)
+                        self.assertEqual(records.await_count, queries)
+                        home = await self.http.get("/")
+                        self.assertIn("Open your private journal", home.text)
+                        self.assertEqual("separate owner sign-in" in home.text, bool(self.settings.owner_oauth))
+                        self.assertEqual("existing separately authorized owner recovery client" in home.text, bool(queries))
+                        journal = await self.http.get("/journal")
+                        if self.settings.owner_oauth:
+                            self.assertEqual(journal.status_code, 200)
+                            self.assertIn("Sign in to your private pages", journal.text)
+                        else:
+                            self.assertEqual(journal.status_code, 503)
+                            self.assertNotIn("Sign in to your private pages", journal.text)
+                            self.assertEqual("existing separately authorized owner recovery client" in journal.text, bool(queries))
+                            original = await self.http.get("/journal/original", follow_redirects=True)
+                            self.assertEqual(original.status_code, 503)
+                            writer = self.token("alice", f"{READ} {WRITE}")
+                            withdrawal = await self.call(writer, "keep_journal_page_private", {
+                                "entry_id": str(uuid4()), "expected_saved_at": datetime.now(UTC).isoformat(),
+                                "expected_storage": "hosted_workspace"})
+                            self.assertEqual(withdrawal["structuredContent"]["status"], "owner_recovery_unavailable")
 
     async def test_denials_record_safe_correlated_operational_events(self):
         player = "private-fixture-subject"
@@ -860,7 +989,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         from petit_mcp import community_pages
         from test_journal_pages import PNG
 
-        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        self.enable_owner_recovery()
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
         journal = CommunityJournal(self.settings)
@@ -1065,7 +1194,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_outings_use_only_this_players_recallable_pages_and_clues(self):
         fixtures = Path(__file__).resolve().parents[1] / "products/ios/Tests/PlanetCoreTests/Fixtures"
-        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        self.enable_owner_recovery()
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
         await CommunityJournal(self.settings).prepare()
@@ -1139,7 +1268,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     async def test_private_page_recovery_requires_distinct_owner_grant(self):
         from test_journal_pages import PNG
 
-        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        self.enable_owner_recovery()
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
         await CommunityJournal(self.settings).prepare()
@@ -1164,7 +1293,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
         async with self.running():
             saved = await answer(writer, "remember_journal_page", page)
-            await answer(other, "remember_journal_page", {**page, "player_text": "My orchard"})
+            other_saved = await answer(other, "remember_journal_page", {**page, "player_text": "My orchard"})
             exact = {**key, "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]}
             self.assertTrue((await self.call(reader, "keep_journal_page_private", exact))["isError"])
             self.assertEqual((await answer(other, "keep_journal_page_private", exact))["status"], "not_current")
@@ -1215,6 +1344,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                              ("First snow", "Footprints", PNG))
             self.assertEqual(recovered["pictures"], [saved["pictures"][0],
                                                      {**saved["pictures"][1], "image_base64": GREEN_PAGE_PNG}])
+            # An explicitly selected earlier bearer client can still retrieve the same previously withheld original.
+            legacy = application(replace(self.settings, owner_oauth=None, legacy_owner_recovery=True), keys)
+            async with legacy.router.lifespan_context(legacy), httpx.AsyncClient(transport=httpx.ASGITransport(app=legacy),
+                    base_url="https://community.example.test") as old_client:
+                legacy_response = await old_client.get(route, params=query, headers={"Authorization": "Bearer " + owner})
+                self.assertEqual(legacy_response.status_code, 200)
+                self.assertEqual(legacy_response.json()["pages"], [recovered])
+                self.assertEqual((await old_client.get(route, params=query, headers={"Authorization": "Bearer " + other_owner})).status_code, 404)
+                self.assertEqual((await old_client.get(route, params=query, headers={"Authorization": "Bearer " + wrong_client})).status_code, 403)
+                # Recovery-only mode must not create another withheld page.
+                receipt = await old_client.post("/mcp", headers={"Authorization": "Bearer " + other,
+                    "Accept": "application/json, text/event-stream"}, json={"jsonrpc": "2.0", "id": 1,
+                    "method": "tools/call", "params": {"name": "keep_journal_page_private", "arguments": {
+                        **key, "expected_saved_at": other_saved["recorded_at"], "expected_storage": "hosted_workspace"}}})
+                self.assertEqual(receipt.json()["result"]["structuredContent"]["status"], "owner_recovery_unavailable")
             self.assertEqual((await answer(other, "search_journal_pages", key))["pages"][0]["player_text"], "My orchard")
             cleared = await answer(writer, "clear_workspace_data", {"expected_workspace": exported["workspace_id"],
                 "reviewed_revision": exported["revision"]})
@@ -1225,7 +1369,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     async def test_owner_discovery_pages_across_scopes_without_exposing_other_players(self):
         from test_journal_pages import PNG
 
-        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        self.enable_owner_recovery()
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
         journal = CommunityJournal(self.settings)
@@ -1822,6 +1966,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_same_page_id_and_planet_are_independent_for_two_players(self):
+        # A registered-client ID alone cannot make newly withheld pages recoverable in the browser.
+        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
         await CommunityJournal(self.settings).prepare()
         alice, bob = str(uuid4()), str(uuid4())
         writer = self.token(alice, f"{READ} {WRITE}")
@@ -1840,6 +1988,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             return data
 
         async with self.running():
+            self.assertEqual((await self.http.get("/")).status_code, 200)
+            self.assertEqual((await self.http.get("/journal")).status_code, 503)
             saved = await answer(writer, "remember_journal_page", page)
             self.assertTrue(saved["image_saved"])
             self.assertEqual([item["number"] for item in saved["pictures"]], [1, 2])

@@ -546,10 +546,13 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
 class HostedBook(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_owner_collects_a_hosted_book_and_private_pages_stay_out(self):
         from petit_mcp.community import READ, WRITE, CommunityJournal, CommunitySettings, application
+        from petit_mcp.owner_journal import OwnerOAuth
 
         settings = CommunitySettings("https://id.example.test/", "https://id.example.test/keys",
                                      "https://community.example.test/mcp", os.environ["PETIT_TEST_DATABASE_URL"],
-                                     private_journal_client_id="owner-client")
+                                     private_journal_client_id="owner-client",
+                                     owner_oauth=OwnerOAuth("https://id.example.test/authorize", "https://id.example.test/token",
+                                                            "https://id.example.test/introspect", "fixture-secret"))
         signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=signing.public_key()))
         app = application(settings, keys)
