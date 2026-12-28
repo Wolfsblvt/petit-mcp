@@ -177,36 +177,6 @@ public struct LocalPlanetSession: Sendable {
         public var collections: Set<CollectionNote.Category> {
             Set([collection, wantedCategory].compactMap { $0 })
         }
-
-        /// Keep the complete evidence in the journal. Send the small model whole lines and a guide link
-        /// even when the saved bag, recipe list or gift round fills the available space.
-        public var onDeviceText: String {
-            guard ["plan_earn_dough", "plan_friend_visit", "plan_bigger_project", "plan_my_week", "identify_what_i_found", "search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
-                   "plan_neighbor_gift_round"].contains(operation), text.utf8.count > 1800 else { return text }
-            let lines = text.components(separatedBy: "\n")
-            var excerpt: [String] = []
-            var remaining = 1650
-            let guide = operation == "search_game_guides" ? lines.firstIndex { $0.hasPrefix("https://miracleparade.com/guides/") } : nil
-            let end = guide.map { max(0, $0 - 1) } ?? lines.count
-            if let guide {
-                let source = lines[max(0, guide - 1)...guide].joined(separator: "\n")
-                let tip = lines.dropFirst(guide + 1).first ?? ""
-                let passage = source + "\n" + String(tip.prefix(200))
-                if passage.utf8.count < 800 {
-                    remaining -= passage.utf8.count
-                    excerpt.append(passage)
-                }
-            }
-            var evidence: [String] = []
-            for line in lines.prefix(end) {
-                let size = line.utf8.count + 1
-                guard size <= remaining else { break }
-                evidence.append(line)
-                remaining -= size
-            }
-            return (evidence + excerpt + ["Excerpt · see Journal evidence for the full reading. Check omitted counts and holds before acting."])
-                .joined(separator: "\n")
-        }
     }
 
     public struct Question: Identifiable, Sendable {
@@ -287,6 +257,11 @@ public struct LocalPlanetSession: Sendable {
 
         public func contains(_ id: String) -> Bool { tools.contains { $0.name == id } }
 
+        /// A failed response can be replayed by the player only when no change may have started.
+        public func isReadOnly(_ id: String) -> Bool {
+            tools.first(where: { $0.name == id })?.annotations.readOnlyHint == true
+        }
+
         /// Re-evaluate the open display and current plan without another model call.
         public func recheck(_ check: PriceCheck) async throws -> Reply {
             guard session.scope == check.scope,
@@ -297,12 +272,13 @@ public struct LocalPlanetSession: Sendable {
         }
 
         /// Omit operations already described by native tools for this request. Discovery still sees every schema.
-        public func schemas(for ids: [String], excluding native: Set<String> = []) throws -> String {
+        public func schemas(for ids: [String], excluding native: Set<String> = [], brief: Bool = false) throws -> String {
             let selected = Set(ids).subtracting(native)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return try tools.filter { selected.contains($0.name) }.map { tool in
-                let schema = String(decoding: try encoder.encode(tool.inputSchema), as: UTF8.self)
+                let schema = brief ? "Arguments, * is required: " + ArgumentOutline.text(tool.inputSchema)
+                    : String(decoding: try encoder.encode(tool.inputSchema), as: UTF8.self)
                 return "\(tool.name): \(tool.description ?? "")\n\(schema)"
             }.joined(separator: "\n")
         }

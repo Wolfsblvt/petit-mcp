@@ -25,7 +25,8 @@ public enum SproutVoice {
         """
 
     /// Ask every supported provider to use the same local gameplay operations when available.
-    public static func gameplayInstructions(in catalogue: LocalPlanetSession.Catalogue, selected: Set<String>? = nil) -> String {
+    public static func gameplayInstructions(in catalogue: LocalPlanetSession.Catalogue, selected: Set<String>? = nil,
+                                            compact: Bool = false) -> String {
         let guidance = [
             ("plan_earn_dough", "For earning the most Dough tonight or what sells best right now, use plan_earn_dough. Use galaxy only for a choice in this question and give its source. Pass minutes, language, known conditions, said_counts and extra holds. Start with dated spare stock, then catches and gathering. Keep needed specimens. Compare dishes instead of selling those units. Never predict a session total."),
             ("plan_friend_visit", "For a friend coming over or a visit to theirs, use plan_friend_visit right away. Pass part, language and counts said in chat. When visiting, pass galaxy only for the friend’s planet. Lead with what to show, the gift and a few spare things, then the steps that matter. Say which limits are unknown. Never guess what the friend needs."),
@@ -102,9 +103,15 @@ public enum SproutVoice {
             ("plan_neighbor_chats", "For who to chat with today, use plan_neighbor_chats with their game server or a confirmed next reset. Visits, gifts and Bond levels alone do not establish today's chat. Use list_neighbor_chats to recall specific reports and record_neighbor_chat only when the player asks to save a confirmed chat. Preserve the known time or date precision."),
             ("list_neighbor_requests", "Use list_neighbor_requests for the player's actual requests or Bond Memos. Use plan_memo for published clues and record_neighbor_request only when the player asks to save confirmed game evidence. Finishing a local goal and reporting that the game shows completion are separate actions."),
         ]
-        let names = "The phone’s game language is \(GameLanguage.selected.label) (\(GameLanguage.selected.rawValue)). Use this code for catalogue names unless the player asks for another language. Reply in the player’s conversation language. Pass names as given. English names work too. Use the returned names and ask which item they mean when several match."
-        let money = "Use the game's currency names in every answer, even for English price fields and saved bids. For “Wie viele Moneten bringt das?” use deu and say Moneten. Follow the player's game language and keep each currency distinct. Use the tool schema's currency values for inputs.\n" + GameMoney.guide
+        let language = GameLanguage.selected
         let relevant = guidance.filter { catalogue.contains($0.0) && (selected?.contains($0.0) ?? true) }
+        if compact {
+            let currencies = ["Dough", "Footprint", "Omni-Voucher"].map { GameMoney.name($0, language: language.rawValue) }
+            let defaults = "Catalogue language: \(language.rawValue) unless asked otherwise. Use the player’s language and exact names. Game currencies: \(currencies.joined(separator: " / "))."
+            return ([defaults] + relevant.map(\.1)).joined(separator: "\n")
+        }
+        let names = "The phone’s game language is \(language.label) (\(language.rawValue)). Use this code for catalogue names unless the player asks for another language. Reply in the player’s conversation language. Pass names as given. English names work too. Use the returned names and ask which item they mean when several match."
+        let money = "Use the game's currency names in every answer, even for English price fields and saved bids. For “Wie viele Moneten bringt das?” use deu and say Moneten. Follow the player's game language and keep each currency distinct. Use the tool schema's currency values for inputs.\n" + GameMoney.guide
         return ([names, money] + relevant.map(\.1)).joined(separator: "\n")
     }
 }
