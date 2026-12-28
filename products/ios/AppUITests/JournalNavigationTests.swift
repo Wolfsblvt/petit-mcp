@@ -1757,26 +1757,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Export listed player records", in: app)
         let save = app.buttons["Save"]
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-        // Files may start at On My iPhone rather than the journal folder. Choose
-        // the journal folder explicitly so the exported file can be reopened there.
-        let currentFolder = app.buttons.matching(NSPredicate(format: "label IN %@",
-            ["Dear Planet, Actions Menu", "Planet Journal, Actions Menu"])).firstMatch
-        if !currentFolder.exists {
-            let folder = journalFilesFolder(in: app)
-            XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
-            // Files can ignore a tap while its first page settles. The folder is still listed when it does.
-            for _ in 0..<3 where !currentFolder.exists && folder.isHittable {
-                folder.tap()
-                _ = currentFolder.waitForExistence(timeout: 6)
-            }
-        }
-        XCTAssertTrue(currentFolder.waitForExistence(timeout: 10), app.debugDescription)
+        // Files can open at On My iPhone rather than the journal folder. Save there and find it again below.
+        let exportPicker = app.debugDescription
         save.tap()
         let exported = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Exported Petit Planet player records ")).firstMatch
         XCTAssertTrue(exported.waitForExistence(timeout: 20), app.debugDescription)
         let filename = String(exported.label.dropFirst("Exported ".count))
         openJournalRow("Import player records from Files", in: app)
-        openJournalSheetRow(filename, in: app)
+        openExportedCard(filename, in: app, exportPicker: exportPicker)
         XCTAssertTrue(app.staticTexts["No new supported records to import."].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertFalse(app.buttons["Import listed records"].isEnabled, app.debugDescription)
         openJournalRow("Cancel import", in: app)
