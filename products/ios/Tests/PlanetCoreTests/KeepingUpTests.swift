@@ -25,7 +25,7 @@ private final class KeepingUpCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"item.5","kind":"item","name":"Pear"}]
             """#
         case "/v1/search-index?langs=eng", "/v1/search-index?lang=deu&langs=deu,eng":
-            body = #"[{"id":"recipe.1","kind":"recipe","name":"Breakfast","slug":"breakfast"}]"#
+            body = #"[{"id":"recipe.1","kind":"recipe","name":"Breakfast","slug":"breakfast"},{"id":"recipe.3","kind":"recipe","name":"Country Breakfast","slug":"country-breakfast"}]"#
         case "/v1/crop?langs=eng", "/v1/crop?langs=deu,eng":
             body = #"""
             [{"id":"crop.10","name":{"eng":"Tomato","deu":"Tomate"},"countsAs":[{"name":{"eng":"Vegetable","deu":"Gemüse"}}]},
@@ -40,7 +40,7 @@ private final class KeepingUpCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"critter.3","name":{"eng":"Red Minnow"},"extra":[{"label":{"eng":"Exhibit"},"value":{"eng":"Aquarium · Sea"}}]}]
             """#
         case "/v1/datasets/cooking?langs=eng":
-            body = #"{"sections":[{"id":"dishes","rows":[{"chef":2,"dish":[{"ref":"recipe.1","name":{"eng":"Breakfast"}}]}]}]}"#
+            body = #"{"sections":[{"id":"dishes","rows":[{"chef":2,"dish":[{"ref":"recipe.1","name":{"eng":"Breakfast"}},{"ref":"recipe.3","name":{"eng":"Country Breakfast"}}]}]}]}"#
         case "/v1/recipe?langs=eng", "/v1/recipe?langs=deu,eng":
             body = #"""
             [{"id":"recipe.1","slug":"breakfast","name":{"eng":"Breakfast","deu":"Frühstück"},
@@ -180,9 +180,9 @@ final class KeepingUpTests: XCTestCase {
         XCTAssertTrue(none.contains("No listed dish"), none)
         // A title the player almost has stays an answer when its other words are ingredients.
         let titled = try await tools.perform("resolve_quest_dish", argumentsJSON:
-            #"{"dish_clue":"breakfast with tomato and carrot"}"#)
+            #"{"dish_clue":"country breakfast with tomato and carrot"}"#)
         XCTAssertTrue(titled.contains("No listed dish"), titled)
-        XCTAssertTrue(titled.contains("Breakfast [recipe.1] · possible name match"), titled)
+        XCTAssertTrue(titled.contains("Country Breakfast [recipe.3] · possible name match"), titled)
         let gallery = try await tools.perform("plan_saved_museum_donations", argumentsJSON:
             #"{"reports":[{"reports":{"critter.1":"donated","critter.2":"not_donated"}},{"reports":{"critter.2":"donated"}}]}"#)
         XCTAssertTrue(gallery.contains("Aquarium · 3 published · 1 donated · 0 not donated · 1 unmarked (unknown) · 1 conflicting"), gallery)

@@ -60,6 +60,20 @@ public actor RecipeGuide {
                 return RecipeRequirement(label: name, quantity: row.qty, choices: [.init(id: id, name: name)], partial: false)
             }
         }
+        /// Value only the particular stacks allocated to this cook, including repeated uses of one stack.
+        func rawValue(for packing: RecipePacking) -> Double? {
+            guard packing.covered, !packing.ingredientUses.isEmpty else { return nil }
+            let slots = dish?.slots ?? []
+            let prices = Dictionary(grouping: slots.flatMap(\.listedPrices), by: \.id)
+            var total = 0.0
+            for (id, amount) in packing.ingredientUses {
+                guard let options = prices[id], let first = options.first?.price,
+                      options.allSatisfy({ $0.price == first }) else { return nil }
+                total += first * Double(amount)
+            }
+            return total.isFinite ? total : nil
+        }
+
         public var source: URL { URL(string: "https://miracleparade.com/recipes/")!.appendingPathComponent(slug) }
 
         private func fact(_ label: String) -> String? { extra?.first { $0.label.eng == label }?.value.eng }
@@ -105,6 +119,7 @@ public actor RecipeGuide {
                     let choices: [RecipeIngredient]
                     let examples: Int
                     let partial: Bool
+                    let prices: [(id: String, price: Double)]
                 }
                 var gradeName: String? { grade?.name }
                 public var title: String {
@@ -126,10 +141,11 @@ public actor RecipeGuide {
                     return (options ?? []).flatMap { $0.fits ?? [] }.compactMap { $0.name.eng }.filter { seen.insert($0).inserted }
                 }
                 var listedPrices: [(id: String, price: Double)] {
-                    (options ?? []).flatMap { $0.fits ?? [] }.compactMap { item in
+                    let examples = (options ?? []).flatMap { $0.fits ?? [] }.compactMap { item -> (id: String, price: Double)? in
                         guard let id = item.id, let price = item.sellPrice, price.isFinite, price >= 0 else { return nil }
                         return (id, price)
                     }
+                    return examples + (completion?.prices ?? [])
                 }
                 var requirement: RecipeRequirement {
                     let items = (options ?? []).flatMap { $0.fits ?? [] }
@@ -164,6 +180,7 @@ public actor RecipeGuide {
                     let usable = (grade == nil || wanted != nil) ? tables : nil
                     var examples: [RecipeIngredient] = []
                     var others: [RecipeIngredient] = []
+                    var prices: [(id: String, price: Double)] = []
                     var seen = Set<String>()
                     var agrees = true
                     for option in options ?? [] {
@@ -177,14 +194,17 @@ public actor RecipeGuide {
                             for key in usable.keys(classKey: option.classKey, exampleIDs: fits.map(\.id)) {
                                 for member in usable.members[key] ?? [] where wanted.map({ $0 == member.grade }) ?? true {
                                     mine.insert(member.id)
-                                    if seen.insert(member.id).inserted { others.append(.init(id: member.id, name: member.name)) }
+                                    if seen.insert(member.id).inserted {
+                                        others.append(.init(id: member.id, name: member.name))
+                                        if let price = member.price { prices.append((member.id, price)) }
+                                    }
                                 }
                             }
                         }
                         // A card with no total makes no claim beyond its own partial flag.
                         agrees = agrees && option.partial != true && (option.count.map { $0 == mine.count } ?? true)
                     }
-                    completion = Completion(choices: examples + others, examples: examples.count, partial: !agrees)
+                    completion = Completion(choices: examples + others, examples: examples.count, partial: !agrees, prices: prices)
                 }
                 private struct Option: Decodable, Sendable {
                     let partial: Bool?
@@ -208,7 +228,7 @@ public actor RecipeGuide {
                             kind = try? fields.decode(String.self, forKey: .kind)
                             name = try fields.decode(LocalText.self, forKey: .name)
                             // A missing numeric price still leaves an exact usable ingredient option.
-                            sellPrice = try? fields.decode(Double.self, forKey: .sellPrice)
+                            sellPrice = (try? fields.decode(CatalogueValue.self, forKey: .sellPrice))?.listedPrice
                         }
                     }
                 }

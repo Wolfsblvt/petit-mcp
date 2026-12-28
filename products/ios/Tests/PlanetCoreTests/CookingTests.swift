@@ -20,8 +20,8 @@ private class CookingCatalogueFixture: URLProtocol, @unchecked Sendable {
               ]},
               {"id":"proficiency","rows":[{"level":1,"from":0},{"level":3,"from":50}]},
               {"id":"dishes","rows":[
-                {"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}}],"cookware":{"eng":"Cooking Pot"}},
-                {"chef":2,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.102","name":{"eng":"Pear Soup"}}],"cookware":{"eng":"Cooking Pot"}}
+                {"chef":1,"type":{"eng":"Soup"},"priceLow":30,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}}],"cookware":{"eng":"Cooking Pot"}},
+                {"chef":2,"type":{"eng":"Dessert"},"priceLow":60,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.102","name":{"eng":"Pear Soup"}}],"cookware":{"eng":"Cooking Pot"}}
               ]}
             ]}
             """#
@@ -124,7 +124,8 @@ private final class PagedCookingCatalogueFixture: CookingCatalogueFixture, @unch
             reply(#"[{"id":"crop.1","name":{"eng":"Sample Fruit"},"cooksInto":[{"id":"recipe.210"}]}]"#)
         case "/v1/datasets/cooking":
             let rows = dishes.map { dish in
-                #"{"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"\#(dish.id)","name":{"eng":"\#(dish.name)"}}]}"#
+                let price = dish.id == "recipe.210" ? 100 : 20
+                return #"{"chef":1,"priceLow":\#(price),"category":{"eng":"Simple"},"dish":[{"ref":"\#(dish.id)","name":{"eng":"\#(dish.name)"}}]}"#
             }
             reply(#"{"sections":[{"id":"dishes","rows":[\#(rows.joined(separator: ","))]}]}"#)
         case "/v1/recipe":
@@ -622,6 +623,11 @@ final class CookingTests: XCTestCase {
         let report = try CookingReport.decodeReport(["report_id": "chef", "observed_at": date, "chef_level": 6])
         _ = try await journal.recordCooking(report, in: scope)
         let plan = try await journal.read(scope)
+        let menu = try await guide.menu(chefLevel: nil, cookware: nil, offset: 0, bestPaidFirst: true, plan: plan)
+        XCTAssertEqual(menu.dishes.map(\.id), ["recipe.210"])
+        let choice = try XCTUnwrap(menu.choices(in: plan, bestPaidFirst: true).first)
+        XCTAssertTrue(choice.saleComparison.contains("Dish minimum · 100 Dough"))
+        XCTAssertTrue(choice.saleComparison.contains("Raw value unknown"))
         let one = try await guide.cookingProgress(in: plan, gameDay: nil, target: 8, reserving: ["crop.1": 1])
         let none = try await guide.cookingProgress(in: plan, gameDay: nil, target: 8, reserving: ["crop.1": 2])
         XCTAssertTrue(one.contains("Discovery first\n1 × Sample dish 10"), one)
@@ -836,6 +842,28 @@ final class SproutPersonalEvidenceTests: XCTestCase {
         XCTAssertTrue(quest.contains("Set aside in each comparison: 2 × Oats [item.101]"), quest)
         let after = try await journal.read(scope)
         XCTAssertNil(after.ingredientBag.first?.name, "Names are for the answer. Nothing is saved back.")
+        await local.close()
+    }
+
+    func testDishTypesAndSaleComparisonUseTheSameBagForEachDish() async throws {
+        let (tools, _, _, local) = try await session(bag: 2)
+        let sweet = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"dish_type":"something sweet"}"#)
+        XCTAssertTrue(sweet.contains("slug: pear-soup"), sweet)
+        XCTAssertFalse(sweet.contains("slug: oat-broth"), sweet)
+        let soups = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"dish_type":"Soup"}"#)
+        XCTAssertTrue(soups.contains("slug: oat-broth"), soups)
+        XCTAssertFalse(soups.contains("slug: pear-soup"), soups)
+        let answer = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"best_paid_first":true}"#)
+        let first = try XCTUnwrap(answer.range(of: "slug: pear-soup"))
+        let second = try XCTUnwrap(answer.range(of: "slug: oat-broth"))
+        XCTAssertLessThan(first.lowerBound, second.lowerBound)
+        XCTAssertTrue(answer.contains("Raw · 6 Dough (2 × Oats)"), answer)
+        XCTAssertTrue(answer.contains("Raw · 24 Dough (2 × Oats)"), answer)
+        XCTAssertTrue(answer.contains("Difference at minimum · +6 Dough"), answer)
+        let short = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"best_paid_first":true,"said_counts":[{"name":"Oats","quantity":1}]}"#)
+        XCTAssertTrue(short.contains("Raw value unknown"), short)
+        XCTAssertFalse(short.contains("Difference at minimum"), short)
         await local.close()
     }
 

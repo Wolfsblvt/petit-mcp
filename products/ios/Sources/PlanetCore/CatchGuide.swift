@@ -45,6 +45,7 @@ public enum CatchGuide {
         public var season: CreatureGuide.Season?
         public var hour: Int?
         public var weather: CreatureGuide.Weather?
+        public var bestPaidFirst = false
 
         public init(kind: Kind? = nil, habitat: String? = nil, region: Region? = nil,
                     season: CreatureGuide.Season? = nil, hour: Int? = nil, weather: CreatureGuide.Weather? = nil) {
@@ -77,6 +78,8 @@ public enum CatchGuide {
         public let name: String
         public let kind: Kind?
         public let habitat: String?
+        public let sellPrice: Double?
+        public let sellPriceByStars: String?
         public let windows: [String]
         public let clues: [(label: String, value: String)]
         public let fit: Fit?
@@ -101,6 +104,8 @@ public enum CatchGuide {
             if onlyInAskedWeather { head.append("only in the asked weather") }
             if let status { head.append("you: " + status.rawValue) }
             var lines = [head.joined(separator: " · ")]
+            if let sellPrice { lines.append("One star · \(sellPrice.formatted()) Dough") }
+            if let sellPriceByStars { lines.append("Sell price by stars · " + sellPriceByStars) }
             lines += windows.map { "Listed window · " + $0 }
             if !clues.isEmpty { lines.append(clues.map { "\($0.label) · \($0.value)" }.joined(separator: " · ")) }
             if !marks.isEmpty {
@@ -132,6 +137,9 @@ public enum CatchGuide {
             var counts = ["Matching \(matching)"]
             counts += Kind.allCases.compactMap { kind in byKind[kind].map { "\(kind.rawValue) \($0)" } }
             counts += [Fit.listed, .open, .unconfirmed].compactMap { fit in byFit[fit].map { "\(fit.rawValue) \($0)" } }
+            if question.bestPaidFirst {
+                lines.append("Highest listed one-star prices first. Unconfirmed windows follow. " + RecipeGuide.normalPriceCaveat)
+            }
             if let onlyInAskedSeason { counts.append("only in the asked season \(onlyInAskedSeason)") }
             if let onlyAtAskedTime { counts.append("only at the asked time \(onlyAtAskedTime)") }
             if let onlyInAskedWeather { counts.append("only in the asked weather \(onlyInAskedWeather)") }
@@ -216,7 +224,10 @@ public enum CatchGuide {
             if question.hasConditions && fit == nil { continue }
             let id = creature["id"]?.string ?? ""
             let evidence = joined?.evidence[id] ?? []
+            let price = creature["sellPrice"]?.listedPrice
+            let stars = creature["extra"]?.array?.first { $0["label"]?.english == "Sell price by stars" }?["value"]?.english
             found.append(Row(id: id, name: creature["name"]?.english ?? id, kind: kind, habitat: creature["habitat"]?.string,
+                             sellPrice: price, sellPriceByStars: price == nil ? nil : stars,
                              windows: listedWindows(rules), clues: clues(creature), fit: fit?.fit, unconfirmed: fit?.unclear ?? [],
                              onlyInAskedSeason: onlyIn(question.season, rules: rules),
                              onlyAtAskedTime: question.hour.map { hour in
@@ -244,9 +255,13 @@ public enum CatchGuide {
             shownWithout = found.count
         }
         found.sort { left, right in
+            if question.bestPaidFirst {
+                if (left.fit == .unconfirmed) != (right.fit == .unconfirmed) { return left.fit != .unconfirmed }
+                if left.sellPrice != right.sellPrice { return (left.sellPrice ?? -1) > (right.sellPrice ?? -1) }
+            }
             let a = (left.fit.flatMap { fitOrder[$0] } ?? 0, left.status.flatMap { statusOrder[$0] } ?? 0, -left.specialCount)
             let b = (right.fit.flatMap { fitOrder[$0] } ?? 0, right.status.flatMap { statusOrder[$0] } ?? 0, -right.specialCount)
-            return a != b ? a < b : left.name < right.name
+            return a != b ? a < b : (left.name, left.id) < (right.name, right.id)
         }
         let page = Array(found.dropFirst(offset).prefix(limit))
         let end = offset + page.count

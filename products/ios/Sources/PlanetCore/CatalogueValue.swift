@@ -42,6 +42,15 @@ enum CatalogueValue: Decodable, Sendable, Equatable {
         return nil
     }
 
+    /// A public sell price can be a number or a value alongside the game's internal field.
+    var listedPrice: Double? {
+        switch self["value"] ?? self {
+        case .integer(let value) where value >= 0: return Double(value)
+        case .number(let value) where value.isFinite && value >= 0: return value
+        default: return nil
+        }
+    }
+
     /// The English text of a localized name such as `{"eng": "Frost Trout"}`.
     var english: String? { self["eng"]?.string }
 }

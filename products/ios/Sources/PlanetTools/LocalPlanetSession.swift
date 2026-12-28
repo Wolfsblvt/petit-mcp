@@ -1430,14 +1430,16 @@ public struct LocalPlanetSession: Sendable {
                     }
                     let target = try Self.doughTarget(arguments["target_dough"])
                     let stacks = try CropBagTools.harvestStacks(harvest)
-                    answer = prefix + homeShop.harvestReport(stacks, at: priceTime, targetDough: target,
-                                                            travel: try CropBagTools.travel(arguments))
+                    let sale = homeShop.harvestReport(stacks, at: priceTime, targetDough: target,
+                                                      travel: try CropBagTools.travel(arguments))
+                    var weeks = ""
                     if includeWeeks && !samplePrices {
                         let crops = stacks.map { stack in
                             homeShop.bids.first { $0.itemID == stack.crop }?.name ?? stack.crop
                         }
-                        answer += try await ShoppingLookup.saleWeeks(crops, reader: gradeReader, role: scope.role)
+                        weeks = try await ShoppingLookup.saleWeeks(crops, reader: gradeReader, role: scope.role)
                     }
+                    answer = prefix + sale + weeks
                 }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {

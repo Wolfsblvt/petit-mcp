@@ -33,7 +33,7 @@ private struct PricedItem: Decodable, Sendable {
 
 extension CatalogueReader {
     /// English plural labels such as "potatoes" or "berries". Other languages keep exact matching.
-    private static func singular(_ name: String) -> String? {
+    static func singular(_ name: String) -> String? {
         let lowered = name.lowercased()
         for (suffix, replacement) in [("ies", "y"), ("oes", "o"), ("ches", "ch"), ("shes", "sh"), ("s", "")]
         where lowered.hasSuffix(suffix) && lowered.count > suffix.count + 1 {

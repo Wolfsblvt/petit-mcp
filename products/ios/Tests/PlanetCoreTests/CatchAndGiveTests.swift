@@ -21,9 +21,11 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
     private static func creature(_ number: Int, _ name: String, _ category: String, _ habitat: String, _ window: String?) -> String {
         let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")
         let spawn = window.map { "[\($0)]" } ?? "[]"
-        return #"{"id":"critter.\#(number)","slug":"\#(slug)","kind":"critter","name":{"eng":"\#(name)"},"category":"\#(category)","#
+        let price = [1: "20", 2: #"{"value":40}"#, 3: "60", 7: "100"][number] ?? "null"
+        return #"{"sellPrice":\#(price),"id":"critter.\#(number)","slug":"\#(slug)","kind":"critter","name":{"eng":"\#(name)"},"category":"\#(category)","#
             + #""habitat":"\#(habitat)","description":{"eng":"\#(secret)"},"spawn":\#(spawn),"extra":["#
             + #"{"label":{"eng":"Shadow size"},"value":{"eng":"Medium"}},{"label":{"eng":"Islets"},"value":{"eng":"Fixture Islet"}},"#
+            + #"{"label":{"eng":"Sell price by stars"},"value":{"eng":"1 star 20, 2 stars 30"}},"#
             + #"{"label":{"eng":"Exhibit"},"value":{"eng":"Fixture Gallery"}}]}"#
     }
 
@@ -154,6 +156,21 @@ final class CatchAndGiveTests: XCTestCase {
         XCTAssertEqual(trout.exhibit("eng"), "Fixture Gallery")
     }
 
+    func testBestPaidFishKeepUnconfirmedWindowsLastAndSortBeforePaging() async throws {
+        let (session, tools) = try await personal()
+        let answer = try await tools.perform("find_what_to_catch", argumentsJSON:
+            #"{"kind":"fish","planet_hour":"tonight","season":"winter","best_paid_first":true,"limit":2}"#)
+        XCTAssertEqual(names(answer, among: fish), ["River Minnow", "Winter Eel"], answer)
+        XCTAssertTrue(answer.contains("One star · 40 Dough"), answer)
+        XCTAssertTrue(answer.contains("Sell price by stars"), answer)
+        let next = try await tools.perform("find_what_to_catch", argumentsJSON:
+            #"{"kind":"fish","planet_hour":"tonight","season":"winter","best_paid_first":true,"offset":2}"#)
+        XCTAssertEqual(names(next, among: fish), ["Frost Trout", "Odd Carp"], next)
+        XCTAssertTrue(next.contains("unconfirmed"), next)
+        XCTAssertFalse(next.contains(CatchCatalogue.secret), next)
+        await session.close()
+    }
+
     func testWinterFishShowWhereAndWhatOnlyComesInWinter() async throws {
         let (session, tools) = try await personal()
         let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
@@ -172,7 +189,7 @@ final class CatchAndGiveTests: XCTestCase {
     func testHourWeatherRegionAndKindNarrowTheList() async throws {
         let (session, tools) = try await personal()
         let night = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":22,"region":"hexia"}"#)
-        XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "River Minnow", "Winter Eel", "Odd Carp"], night)
+        XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "Winter Eel", "River Minnow", "Odd Carp"], night)
         let tonight = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":"tonight","region":"hexia"}"#)
         XCTAssertEqual(tonight, night)
         XCTAssertTrue(tonight.contains("Winter Eel · fish · Sea · listed · only at the asked time"), tonight)
