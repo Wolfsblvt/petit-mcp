@@ -57,7 +57,7 @@ def export_pictures(run: Path, folder: str, dimensions: tuple[int, int], names: 
         entry for test in manifest for entry in test["attachments"]
         if not entry.get("isAssociatedWithFailure", False)
     ]
-    sources = {}
+    sources, turned = {}, {}
     for name in names:
         # XCTest appends an occurrence number and UUID to the suggested attachment name.
         matches = [
@@ -70,7 +70,9 @@ def export_pictures(run: Path, folder: str, dimensions: tuple[int, int], names: 
             raise ValueError(f"Expected one attachment named {name} in {attachments}; found {len(matches)}.")
         source = attachments / matches[0]["exportedFileName"]
         actual = png_dimensions(source)
-        if actual != dimensions:
+        # A landscape iPad hands over its portrait pixels, with the top of the screen on the right.
+        turned[name] = actual == dimensions[::-1] and dimensions[0] > dimensions[1]
+        if actual != dimensions and not turned[name]:
             raise ValueError(f"{name} is {actual[0]} × {actual[1]}; expected {dimensions[0]} × {dimensions[1]}.")
         sources[name] = source
 
@@ -83,7 +85,7 @@ def export_pictures(run: Path, folder: str, dimensions: tuple[int, int], names: 
             shutil.copyfile(source, guides / f"{name}.png")
         else:
             # App Store Connect accepts JPEG. Encoding as JPEG removes alpha without resizing the capture.
-            command("sips", "-s", "format", "jpeg", "-s", "formatOptions", "100",
+            command("sips", *(("--rotate", "270") if turned[name] else ()), "-s", "format", "jpeg", "-s", "formatOptions", "100",
                     str(source), "--out", str(output / f"{name}.jpg"))
 
 
