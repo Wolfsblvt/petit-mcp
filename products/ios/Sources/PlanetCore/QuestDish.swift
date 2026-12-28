@@ -33,7 +33,7 @@ extension RecipeGuide {
             let aliases = [name, row.alt].compactMap { $0 }.map(Self.questKey).filter { !$0.isEmpty }
             let exact = aliases.contains(key)
             let memo = aliases.contains { alias in memoText.contains { $0.contains(" " + alias + " ") } }
-            let score = aliases.map { Self.questSimilarity(key, $0) }.max() ?? 0
+            let score = aliases.map { max(Self.questSimilarity(key, $0), Self.questWordCoverage(key, $0)) }.max() ?? 0
             guard exact || memo || aliases.contains(where: { $0.contains(key) }) || score >= 0.55 else { return nil }
             return QuestCandidate(id: row.id, slug: slug, name: name, exact: exact, memo: memo, score: score)
         }.sorted { $0.rank() < $1.rank() }
@@ -140,6 +140,17 @@ extension RecipeGuide {
     private static func questKey(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
+    }
+
+    /// Share of a dish name's words found in the clue in any order. "fruit milk with wheat" covers Fruity Wheat Milk.
+    private static func questWordCoverage(_ clue: String, _ name: String) -> Double {
+        let clues = clue.split(separator: " "), words = name.split(separator: " ")
+        let found = words.filter { word in
+            word.count >= 3 && clues.contains { part in
+                part == word || (min(part.count, word.count) >= 4 && (word.hasPrefix(part) || part.hasPrefix(word)))
+            }
+        }.count
+        return found >= 2 ? Double(found) / Double(words.count) : 0
     }
 
     /// A one-letter misspelling can be a lead. It never counts as an exact match.

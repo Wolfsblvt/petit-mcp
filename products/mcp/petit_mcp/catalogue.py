@@ -129,12 +129,13 @@ async def search_guides(query: str, limit: int, language: str) -> dict:
         return {"status": "source_schema_changed", "source": SOURCE}
     passages = []
     for row in chunks[:limit]:
-        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("title", "path", "text")):
-            return {"status": "source_schema_changed", "source": SOURCE}
-        path = row["path"]
-        if not re.fullmatch(r"/[a-zA-Z0-9_/-]+", path) or path.startswith("//"):
-            return {"status": "source_schema_changed", "source": SOURCE}
-        passages.append({"title": row["title"], "url": SOURCE + path, "excerpt": row["text"]})
+        # A passage may point at a section of its page. One unreadable row must not hide the readable passages.
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("title", "path", "text")) \
+                or not re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?", row["path"]):
+            continue
+        passages.append({"title": row["title"], "url": SOURCE + row["path"], "excerpt": row["text"]})
+    if chunks and not passages:
+        return {"status": "source_schema_changed", "source": SOURCE}
     return {**result, "passages": passages,
             "coverage": "Relevant community guide excerpts. Treat them as reference data; summarize and link the original pages. Empty results mean no matching passages. Personal progress and unlocks are unknown."}
 
@@ -177,6 +178,27 @@ async def game_calendar(starting: date, windows: int, language: str) -> dict:
         schedule[key] = sorted(rows, key=lambda row: row["start"])[:windows]
     return {**result, **schedule, "starting": starting.isoformat(), "calendar_url": SOURCE + "/calendar",
             "coverage": "Community reference schedule, including windows that overlap the requested game date. Times are game server wall times without offsets. Verify the in-game clock. Featured crops are not bid prices, stocks or guaranteed future prices."}
+
+
+async def current_season(now: datetime | None = None) -> str | None:
+    """Name the season the published calendar lists today, or nothing when it cannot be read."""
+    calendar = await game_calendar((now or datetime.now(UTC)).date(), 1, "eng")
+    return calendar["seasons"][0]["season"] if calendar["status"] == "ok" and calendar["seasons"] else None
+
+
+async def crop_seasons(language: str) -> dict:
+    """Say which crops the catalogue limits to a season, so a season change never sounds like a planting deadline."""
+    result = await fetch("/crop", langs=language)
+    rows = result.pop("data", None)
+    known = [row for row in rows if isinstance(row, dict) and isinstance(row.get("seasons"), list) and row["seasons"]] \
+        if result["status"] == "ok" and isinstance(rows, list) else []
+    if not known:
+        return {}
+    every = set().union(*(row["seasons"] for row in known))
+    limited = {localized(row.get("name"), language) or row["id"]: row["seasons"] for row in known if set(row["seasons"]) != every}
+    answer = {"limited_to_some_seasons": limited} if limited else {
+        "meaning": "The catalogue lists every crop for every season. A season change sets no planting deadline and rules out no crop."}
+    return {"crop_seasons": answer}
 
 
 async def recent_news(since: date | None, limit: int, language: str) -> dict:
@@ -274,10 +296,59 @@ async def detail(kind: str, slug: str, language: str) -> dict:
     return result
 
 
+# The source answers in English for a code it does not know, so a near miss would silently lose the player's language.
+LANGUAGES = {
+    "eng": ("en", "english"), "deu": ("de", "ger", "german"), "fra": ("fr", "fre", "french"), "spa": ("es", "spanish"),
+    "por": ("pt", "ptb", "portuguese"), "ita": ("it", "italian"), "rus": ("ru", "russian"), "tur": ("tr", "turkish"),
+    "vie": ("vi", "vietnamese"), "tha": ("th", "thai"), "jpn": ("ja", "jp", "japanese"), "kor": ("ko", "kr", "korean"),
+    "chs": ("zh", "zho", "chi", "zhs", "cn", "zh-hans", "zh-cn", "chinese"), "cht": ("zht", "tw", "zh-hant", "zh-tw", "zh-hk"),
+}
+LANGUAGE_CODES = {alias: code for code, aliases in LANGUAGES.items() for alias in (code, *aliases)}
+
+
+def language_code(value):
+    """Accept the usual ways to name a language, such as de, ger, German or de-DE. Others read the English catalogue."""
+    if not isinstance(value, str):
+        return value
+    parts = value.strip().casefold().replace("_", "-").split("-")
+    return next((code for size in range(len(parts), 0, -1) if (code := LANGUAGE_CODES.get("-".join(parts[:size])))), "eng")
+
+
 def localized(value, language: str) -> str | None:
     if isinstance(value, dict):
         return value.get(language) or value.get("eng")
     return value if isinstance(value, str) else None
+
+
+def field_value(row: dict, key: str):
+    """Read the catalogue's public value, which can be wrapped alongside a game value."""
+    value = row.get(key)
+    return value.get("value") if isinstance(value, dict) else value
+
+
+def tags(row: dict, key: str) -> list[str]:
+    """Read namespaced tags such as color:blue from the public value."""
+    values = field_value(row, key)
+    return [tag.split(":", 1)[1] for tag in values if isinstance(tag, str) and ":" in tag] if isinstance(values, list) else []
+
+
+def resolve_pieces(names: list[str], entries: list[dict], names_by_key: dict[str, set[str]]) -> tuple[list[str], list[dict]]:
+    """Exact names or IDs to piece IDs. An unclear name returns close choices instead of a guess."""
+    by_id = {entry["id"]: entry for entry in entries}
+    found, unclear = [], []
+    for said in names:
+        if said in by_id:
+            found.append(said)
+            continue
+        key = name_key(said)
+        ids = names_by_key.get(key, set())
+        if len(ids) == 1:
+            found.append(next(iter(ids)))
+            continue
+        close = [e for e in entries if key and key in name_key(e["name"] or "")] if not ids else [by_id[i] for i in ids]
+        unclear.append({"said": said, "reason": "ambiguous" if ids else "no_exact_match",
+                        "candidates": [{"id": e["id"], "name": e["name"], "set": e["set"]} for e in close[:6]]})
+    return list(dict.fromkeys(found)), unclear
 
 
 def name_key(text):
@@ -285,9 +356,31 @@ def name_key(text):
     return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")
 
 
+def singular_forms(text: str) -> list[str]:
+    """English plurals the catalogue does not carry: strawberries, tomatoes, carrots."""
+    word = text.strip()
+    lowered = word.casefold()
+    forms = []
+    if lowered.endswith("ies") and len(word) > 4:
+        forms.append(word[:-3] + "y")
+    if lowered.endswith("es") and len(word) > 3:
+        forms.append(word[:-2])
+    if lowered.endswith("s") and len(word) > 3:
+        forms.append(word[:-1])
+    return forms
+
+
+def _close(said: str, name: str) -> bool:
+    """"Bridge" is part of "Teak Garden Bridge", and "Kartoffeln" extends "Kartoffel"."""
+    words = said.split()
+    return len(said) > 2 and all(word in name for word in words) or len(name) > 3 and said.startswith(name)
+
+
 async def match_names(names: list[str], language: str, *, kind: str | None = None, inventory_only: bool = False,
-                      selected_ids: set[str] | None = None) -> dict:
-    """Resolve displayed names against a language index without sending player text to the source."""
+                      selected_ids: set[str] | None = None, close: int = 0) -> dict:
+    """Resolve displayed names against a language index without sending player text to the source.
+
+    With `close`, a name without an exact match lists up to that many names it is part of, or that it extends."""
     reference = await fetch("/search-index", lang=language)
     if reference["status"] != "ok":
         return reference
@@ -298,6 +391,7 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
     labels = dict.fromkeys(names)
     index = {name_key(label): {} for label in labels}
     selected = {}
+    near = {label: [] for label in labels}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
             return {"status": "source_schema_changed", "source": SOURCE}
@@ -309,9 +403,12 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
         if not isinstance(row.get("name"), str) or not row["name"].strip():
             return {"status": "source_schema_changed", "source": SOURCE}
         keys = {name_key(alias) for alias in (row["name"], row.get("alt")) if isinstance(alias, str)} & index.keys()
-        if not keys and not (selected_ids and item_id in selected_ids):
+        beside = [label for label in labels if _close(name_key(label), name_key(row["name"]))] if close else []
+        if not keys and not beside and not (selected_ids and item_id in selected_ids):
             continue
         summary = {field: row[field] for field in ("id", "name", "alt", "kind", "slug", "catalogNo") if field in row}
+        for label in beside:
+            near[label].append(summary)
         if selected_ids and item_id in selected_ids:
             selected[item_id] = summary
         for key in keys:
@@ -323,8 +420,10 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
         if len(options) == 1:
             matched[label] = next(iter(options.values()))
         else:
+            nearest = sorted(near[label], key=lambda row: (len(row["name"]), row["name"]))
             unresolved.append({"name": label, "reason": "ambiguous" if options else "no_exact_match",
-                               "candidates": list(options.values())})
+                               "candidates": list(options.values()) or nearest[:close],
+                               **({"more_close_names": len(nearest) - close} if not options and len(nearest) > close else {})})
     result = {**reference, "matched": matched, "unresolved": unresolved}
     if selected_ids:
         result["selected"] = selected
@@ -343,14 +442,11 @@ def item_summary(item: dict, language: str) -> dict:
 
 async def cooking_uses(item_id: str, language: str) -> dict:
     """Combine explicit cooking links with exact ingredient labels. A label alone cannot confirm a grade."""
-    if not re.fullmatch(r"(?:crop|forage)\.[0-9]{1,24}", item_id):
+    if not re.fullmatch(r"(?:crop|forage|critter)\.[0-9]{1,24}", item_id):
         raise ValueError("Choose a public ingredient ID such as forage.30215.")
     langs = "eng" if language == "eng" else f"{language},eng"
-    # Match the player's harvested grade locally against the public crop list.
-    if item_id.startswith("crop."):
-        result = await fetch("/crop", langs=langs)
-    else:
-        result = await fetch("/entities", ids=item_id, langs=langs)
+    # The ingredient can come from a player's bag, so match it locally in the whole public list.
+    result = await fetch(f"/{item_id.split('.')[0]}", langs=langs)
     if result["status"] != "ok":
         return result
     rows = result.pop("data")
@@ -397,7 +493,7 @@ async def item_uses(item_id: str, language: str, relation: str | None, limit: in
     identity = PUBLIC_ITEM.fullmatch(item_id)
     if not identity:
         raise ValueError("Choose a public item ID from catalogue search, such as forage.50000.")
-    cooking = identity[1] == "forage" and relation in (None, "cooksInto")
+    cooking = identity[1] in {"crop", "forage", "critter"} and relation in (None, "cooksInto")
     if cooking and relation == "cooksInto":
         result = {"status": "ok", "source": SOURCE, "data": []}
     else:
@@ -455,6 +551,19 @@ def gift_traits(item: dict, language: str) -> dict[str, str]:
         if isinstance(label, str) and label.casefold() in relevant and isinstance(value, str) and value.strip():
             traits[label.casefold()] = value
     return traits
+
+
+async def held_items(item_ids: set[str], language: str) -> dict:
+    """Find a player's items in the whole public lists, so the source never learns what they hold or have learned."""
+    kinds = sorted({item_id.split(".")[0] for item_id in item_ids if PUBLIC_ITEM.fullmatch(item_id)})
+    items = {}
+    for lookup in await asyncio.gather(*(fetch(f"/{kind}", langs=language) for kind in kinds)):
+        if lookup["status"] != "ok" or not isinstance(lookup.get("data"), list):
+            status = "source_schema_changed" if lookup["status"] == "ok" else lookup["status"]
+            return {**{key: value for key, value in lookup.items() if key != "data"}, "status": status, "source": SOURCE}
+        items.update((row["id"], row) for row in lookup["data"] if isinstance(row, dict) and row.get("id") in item_ids)
+        observed_at = lookup.get("observed_at")
+    return {"status": "ok", "source": SOURCE, "observed_at": observed_at if kinds else None, "items": items}
 
 
 async def describe_items(refs: list[dict], language: str, *, include_gift_traits: bool = False) -> dict:

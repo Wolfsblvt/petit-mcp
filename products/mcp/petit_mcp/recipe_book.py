@@ -34,7 +34,14 @@ class RecipeBookEntry(PlanetRole):
                 self.observed_at.astimezone(UTC).isoformat(timespec="microseconds"))
 
 
-Entries = Annotated[list[RecipeBookEntry], Field(min_length=1, max_length=200)]
+class ReportedMark(RecipeBookEntry):
+    """A mark the player tells an assistant about. Stored marks and backups always carry their own time."""
+
+    observed_at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC),
+                                       description="Omit for a mark the player reports now. A screenshot needs its capture time.")
+
+
+Entries = Annotated[list[ReportedMark], Field(min_length=1, max_length=200)]
 
 
 def validate_batch(entries: Entries) -> None:
