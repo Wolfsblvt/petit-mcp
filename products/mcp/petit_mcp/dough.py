@@ -13,6 +13,7 @@ DESCRIPTION = (
     "gathering and cooking. Pass minutes, known game conditions, language and said_counts by name for this "
     "answer only. Season defaults to the current calendar. Use year for all seasons. Keep collection needs. "
     "Use galaxy for a one-question choice or region for an islet. Explain galaxy_basis. "
+    "planet_hour=now is the current hour on the planet's game server, or on game_server when no planet is known. "
     "Use keep_in_bag for extra holds by ID, including gifts. "
     "codes lists redeem codes that pay Dough, the quickest start with none. "
     "Give dated prices per item, not an hourly rate or evening total. Use missing_dough to estimate a date from saved balance changes. "

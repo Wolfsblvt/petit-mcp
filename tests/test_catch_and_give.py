@@ -330,6 +330,49 @@ class WhatCanICatch(FixtureJournal):
         self.assertNotIn("creatures", hinted)
         self.assertNotIn("candidates", hinted)
 
+    async def test_now_uses_the_named_server_and_keeps_changeovers_uncertain(self):
+        rows = [{**CREATURES[0], "spawn": [{**CREATURES[0]["spawn"][0], "hours": [[6, 18]]}]}, *CREATURES[1:]]
+        table_patch = patch.dict(self.catalogue.tables, {"/critter": rows})
+        table_patch.start()
+        self.addCleanup(table_patch.stop)
+        def at(hour, server="europe"):
+            return catching.server_clock(server, datetime.fromisoformat(f"2026-12-28T{hour}+01:00"))
+
+        noon, night, change = at("12:15"), at("22:15", "os_euro"), at("18:20")
+        self.assertEqual((noon["planet_hour"], noon["server_time"]), (12, "2026-12-28T12:15+01:00"))
+        # Day creatures stay until 18:00 and night ones until the next 06:00. The changeover hour settles nothing itself.
+        self.assertEqual([clock["holds_until"] for clock in (noon, night, change, at("02:00"), at("06:10"))],
+                         ["2026-12-28T18:00+01:00", "2026-12-29T06:00+01:00", "2026-12-28T19:00+01:00",
+                          "2026-12-28T06:00+01:00", "2026-12-28T07:00+01:00"])
+        self.assertEqual(at("22:15", "america")["planet_hour"], 16)
+        self.assertIsNone(at("12:15", None))
+
+        async def ask(clock, tool="find_what_to_catch", **asked):
+            with patch("petit_mcp.catching.server_clock", return_value=clock):
+                return await self.call(tool, asked)
+
+        fish = {"kind": "fish", "season": "winter", "game_server": "europe"}
+        answers = {name: await ask(clock, planet_hour="now", **fish)
+                   for name, clock in (("noon", noon), ("night", night), ("change", change))}
+        names = {name: {row["name"] for row in answer["creatures"]} for name, answer in answers.items()}
+        self.assertEqual((answers["noon"]["server_clock"], answers["noon"]["asked"]["planet_hour"]), (noon, 12))
+        self.assertTrue("Frost Trout" in names["noon"] and "Winter Eel" not in names["noon"], names)
+        self.assertTrue("Winter Eel" in names["night"] and "Frost Trout" not in names["night"], names)
+        self.assertIn("unconfirmed", {row["fit"] for row in answers["change"]["creatures"]})
+
+        whole = await ask(night, **fish)
+        out_now = {row["name"]: row.get("out_now") for row in whole["creatures"]}
+        self.assertEqual((whole["server_clock"], whole["asked"]["planet_hour"]), (night, None))
+        self.assertTrue(out_now["Frost Trout"] is False and out_now["Winter Eel"] is None, out_now)
+        self.assertNotIn("out_now", str(await self.call("find_what_to_catch", {"kind": "fish", "season": "winter"})))
+
+        unknown = await self.call("find_what_to_catch", {"kind": "fish", "planet_hour": "now"})
+        self.assertEqual(unknown["status"], "needs_game_server")
+        self.assertNotIn("creatures", unknown)
+
+        outing = await ask(noon, "plan_creature_outing", uid="77", server="europe", planet_hour="now")
+        self.assertEqual(outing["server_clock"], noon)
+
     async def test_marks_are_unknown_when_the_catalogue_cannot_name_a_creature(self):
         answer = await catching.catchable(None, None, None, None, None, None, "eng", collection=[
             {"entry_id": "local.a", "name": "Winter Eel", "category": "creatures", "state": "discovered"},

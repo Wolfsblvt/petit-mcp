@@ -53,6 +53,13 @@ class VoyageChoice(unittest.IsolatedAsyncioTestCase):
         _, answer = await server.mcp.call_tool("plan_starsea_voyage", {"report": report})
         return answer
 
+    async def test_now_uses_the_reported_game_server(self):
+        current = {"game_server": "europe", "planet_hour": 22, "server_time": "2026-12-28T22:15+01:00", "holds_until": "2026-12-29T06:00+01:00"}
+        with patch("petit_mcp.catching.server_clock", return_value=current):
+            answer = await self.ask(**CHART, planet_hour="now", game_server="europe")
+        self.assertEqual(answer["server_clock"], current)
+        self.assertEqual(answer["player_report"]["planet_hour"], 22)
+
     async def test_the_published_season_is_assumed_and_said(self):
         def winter(path, **params):
             if path == "/datasets/calendar":

@@ -55,6 +55,12 @@ class JournalFixture(unittest.IsolatedAsyncioTestCase):
         await call("remember_journal_page", {"entry_id": entry, "player_text": words, "planet": planet, **fields})
         return entry
 
+    async def test_friend_visit_now_uses_the_named_server_clock(self):
+        current = {"game_server": "europe", "planet_hour": 12, "server_time": "2026-12-28T12:15+01:00", "holds_until": "2026-12-28T18:00+01:00"}
+        with patch("petit_mcp.catching.server_clock", return_value=current):
+            answer = await call(VISIT, {"part": "visiting", "planet_hour": "now", "game_server": "europe"})
+        self.assertEqual(answer["server_clock"], current)
+
 
 class SpecialThings(JournalFixture):
     async def test_the_players_own_places_come_before_a_profile_number(self):

@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
-from . import catalogue, catching, galaxy, gathering, hunting, ingredient_groups, ingredients, recipes, reference_tables, snowfall
+from . import before_reset, catalogue, catching, galaxy, gathering, hunting, ingredient_groups, ingredients, recipes, reference_tables, snowfall
 from .visits import GiftReports
 
 PREPARATION = "https://tooltip.gg/petit-planet/guides/starsea-travel/"
@@ -51,12 +51,13 @@ class Report(BaseModel):
     season: hunting.Season | None = None
     weather: hunting.Weather | None = None
     planet_hour: catching.HourWord | None = None
+    game_server: before_reset.GameServer | None = None
 
 
 DESCRIPTION = (
     "Which islet is worth visiting tonight and what should I bring? Pick a Starsea trip from this planet's "
     "wanted creatures, not-donated marks and open goals, or just what the player says. Use report.want for "
-    "creatures or materials, craft for a dish or craft name, and planet_hour (tonight = 22), season and weather "
+    "creatures or materials, craft for a dish or craft name, and planet_hour (tonight = 22, now uses the selected planet's server or report.game_server), season and weather "
     "when known. Give the reported voyage unlock, anchors, chart, selectable crew and capture time. "
     "Use galaxy for a one-question choice when checking wood and trees. "
     "For a specific islet, resource, creature or Neighbor use destination. Check access before spending. "
@@ -72,6 +73,12 @@ class Journal:
     goals: list[dict]
     counts: list[dict]
     gifts: GiftReports | None = None
+
+
+def at_server_hour(report: Report, planet_server: str | None) -> tuple[Report, dict, dict | None]:
+    """Put the server's hour in place of a reported “now”. A game server named in the report comes first."""
+    hour, clock, ask = catching.resolve_now(report.planet_hour, report.game_server or planet_server)
+    return report.model_copy(update={"planet_hour": hour}), clock, ask
 
 
 def _islets(data: dict, report: Report, now: datetime) -> list[dict]:
