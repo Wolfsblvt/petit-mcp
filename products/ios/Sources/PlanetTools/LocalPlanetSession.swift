@@ -205,7 +205,7 @@ public struct LocalPlanetSession: Sendable {
                 case "identify_what_i_found": cue = "What is this thing I found? Name it from color, shape or a picture, worth keeping or not"
                 case "plan_earn_dough": cue = "Earn the most Dough tonight, what sells best now, spare bag, catches, gathering and cooking"
                 case "plan_friend_visit": cue = "A friend is coming over, get my planet ready, or what to bring when I visit a friend"
-                case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days"
+                case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days. What do I unlock next on my planet?"
                 case "plan_my_week": cue = "A checklist for this week to tick off, what not to miss, events ending and birthdays"
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
