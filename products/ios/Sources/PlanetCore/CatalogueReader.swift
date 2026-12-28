@@ -1,8 +1,12 @@
 import Foundation
 
+extension CodingUserInfoKey {
+    static let gameLanguage = CodingUserInfoKey(rawValue: "gameLanguage")!
+}
+
 /// Public Miracle Parade catalogue requests, with a separate retry window per API route.
 public actor CatalogueReader {
-    public static let languageCodes = ["eng", "deu", "fra", "spa", "por", "ita", "rus", "tur", "vie", "tha", "jpn", "kor", "chs", "cht"]
+    public static let languageCodes = GameLanguage.allCases.map(\.rawValue)
     public static let shared = CatalogueReader(session: .shared)
     /// The source refuses a larger page, which would look like an outage to the player.
     public static let searchLimit = 20
@@ -33,7 +37,15 @@ public actor CatalogueReader {
         public let kind: String
         public let slug: String
         public let name: String
-        private let icon: String?
+        fileprivate let icon: String?
+
+        fileprivate init(id: String, kind: String, slug: String, name: String, icon: String?) {
+            self.id = id
+            self.kind = kind
+            self.slug = slug
+            self.name = name
+            self.icon = icon
+        }
 
         public var canLinkBackpack: Bool { RecipeGuide.isGatheringItemID(id) && !name.isEmpty }
 
@@ -274,12 +286,44 @@ public actor CatalogueReader {
     }
 
     /// Look up a public name without including a planet or its saved data in the request.
-    public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
+    public func searchEntries(_ query: String, limit: Int = 8, language: String = "eng") async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...100).contains(name.count), (1...Self.searchLimit).contains(limit) else { throw Failure.invalidQuery }
+        if language != "eng" {
+            let rows = try await nameIndex(language: language, publicGuide: true)
+            let key = RecipeGuide.catalogueNameKey(name)
+            var seen = Set<String>()
+            var exact: [SearchMatch] = []
+            var related: [SearchMatch] = []
+            for (row, english) in rows {
+                guard let title = row.displayName ?? english?.displayName,
+                      let kind = row.kind ?? english?.kind, let slug = row.slug ?? english?.slug else { continue }
+                let keys = [title, row.alt, english?.displayName, english?.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
+                guard keys.contains(where: { $0.contains(key) }), seen.insert(row.id).inserted else { continue }
+                let match = SearchMatch(id: row.id, kind: kind, slug: slug, name: title, icon: row.icon ?? english?.icon)
+                if keys.contains(key) { exact.append(match) }
+                else { related.append(match) }
+            }
+            let matches = exact + Array(related.prefix(max(0, limit - exact.count)))
+            // Some index editions omit thumbnails. The submitted public search supplies those by ID.
+            if matches.isEmpty || matches.contains(where: { $0.iconURL == nil }) {
+                let pictures = try? await publicSearch(name, limit: limit, language: language)
+                try Task.checkCancellation()
+                if matches.isEmpty { return pictures ?? [] }
+                return matches.map { match in
+                    guard match.iconURL == nil, let picture = pictures?.first(where: { $0.id == match.id }) else { return match }
+                    return SearchMatch(id: match.id, kind: match.kind, slug: match.slug, name: match.name, icon: picture.icon)
+                }
+            }
+            return matches
+        }
+        return try await publicSearch(name, limit: limit, language: language)
+    }
+
+    private func publicSearch(_ name: String, limit: Int, language: String) async throws -> [SearchMatch] {
         let reply = try await read(SearchResponse.self, path: "search", route: "search", params: [
-            .init(name: "q", value: name), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
-        ])
+            .init(name: "q", value: name), .init(name: "limit", value: String(limit)), .init(name: "lang", value: language)
+        ], language: language)
         var seen = Set<String>()
         var exact: [SearchMatch] = []
         var related: [SearchMatch] = []
@@ -378,23 +422,54 @@ public actor CatalogueReader {
         return ItemUses(groups: groups, cookingLabels: cookingLabels, unavailable: unavailable)
     }
 
-    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem], language: String = "eng") async throws -> T {
+    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem],
+                                      language: String = "eng", publicGuide: Bool = false) async throws -> T {
         guard Self.languageCodes.contains(language) else { throw Failure.invalidQuery }
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
         url.queryItems = params + [URLQueryItem(name: "langs", value: language == "eng" ? "eng" : language + ",eng")]
         guard let address = url.url else { throw Failure.invalidQuery }
+        if publicGuide {
+            do {
+                return try await guide(type, from: address, route: route).0
+            } catch {
+                try Task.checkCancellation()
+                // An older English reading may be the only public table on this device.
+                guard language != "eng", path != "search-index" else { throw error }
+                url.queryItems = params + [URLQueryItem(name: "langs", value: "eng")]
+                guard let english = url.url else { throw error }
+                return try await guide(type, from: english, route: route).0
+            }
+        }
         let data = try await fetch(Self.request(address), route: route)
         return try JSONDecoder().decode(type, from: data)
     }
 
+    /// A table that flattens localized reward names while decoding needs the language
+    /// alongside its original English fields for matching and saved task identities.
+    func rewardGuide<T: Decodable & Sendable>(_ type: T.Type, from source: URL, language: String) async throws -> (T, Date?) {
+        guard Self.languageCodes.contains(language) else { throw Failure.invalidQuery }
+        if language == "eng" { return try await guide(type, from: source) }
+        var address = URLComponents(url: source, resolvingAgainstBaseURL: false)!
+        address.queryItems = [.init(name: "langs", value: language + ",eng")]
+        guard let url = address.url else { throw Failure.invalidQuery }
+        do {
+            return try await guide(type, from: url, language: language)
+        } catch {
+            try Task.checkCancellation()
+            return try await guide(type, from: source)
+        }
+    }
+
     /// Only fixed public guides can fall back to an older response. Never replay a search or a player reading.
-    func guide<T: Decodable & Sendable>(_ type: T.Type, from address: URL, route: String = "datasets") async throws -> (T, Date?) {
+    func guide<T: Decodable & Sendable>(_ type: T.Type, from address: URL, route: String = "datasets", language: String = "eng") async throws -> (T, Date?) {
         let request = Self.request(address)
+        let decoder = JSONDecoder()
+        decoder.userInfo[.gameLanguage] = language
         do {
             let data = try await guideData(request, address: address, route: route)
             try Task.checkCancellation()
-            return (try JSONDecoder().decode(type, from: data), nil)
+            return (try decoder.decode(type, from: data), nil)
         } catch {
             try Task.checkCancellation()
             switch error {
@@ -413,7 +488,7 @@ public actor CatalogueReader {
                   !header.contains("must-revalidate"),
                   let stamp = http.value(forHTTPHeaderField: "Date").flatMap(Self.httpDate),
                   stamp <= Date(),
-                  let table = try? JSONDecoder().decode(type, from: cached.data) else { throw error }
+                  let table = try? decoder.decode(type, from: cached.data) else { throw error }
             return (table, stamp)
         }
     }

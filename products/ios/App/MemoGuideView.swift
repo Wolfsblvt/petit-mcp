@@ -2,6 +2,7 @@ import PlanetCore
 import SwiftUI
 
 struct MemoGuideView: View {
+    @Environment(\.gameNames) private var gameNames
     private enum Draft: Identifiable {
         case goal(MemoGuide.Entry), request(MemoGuide.Entry)
 
@@ -75,7 +76,7 @@ struct MemoGuideView: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(MemoGuide.self, from: Data(contentsOf: file))
-                } else { guide = try await MemoGuide.load() }
+                } else { guide = try await MemoGuide.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -578,6 +579,7 @@ struct ReferenceTablesView: View {
 }
 
 private struct ReferenceRowsView: View {
+    @Environment(\.gameNames) private var gameNames
     private struct SetupDraft: Identifiable {
         let goal: PlayGoal
         let matchID: String
@@ -672,7 +674,7 @@ private struct ReferenceRowsView: View {
             failure = nil
             if listing.key == "vignettes" { playerPlan = try? await journal.read(scope) }
             do {
-                let result = try await CatalogueReader.shared.referenceTable(listing.key)
+                let result = try await CatalogueReader.shared.referenceTable(listing.key, language: gameNames.code)
                 try Task.checkCancellation()
                 table = result
                 readAt = .now

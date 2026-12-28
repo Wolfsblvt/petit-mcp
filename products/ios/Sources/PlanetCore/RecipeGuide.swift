@@ -28,7 +28,7 @@ public actor RecipeGuide {
     public struct Recipe: Decodable, Identifiable, Sendable {
         public let id: String
         public let slug: String
-        private let name: LocalText
+        fileprivate let name: LocalText
         private let extra: [Fact]?
         public fileprivate(set) var dish: Dish?
         private let output: Output?
@@ -43,7 +43,7 @@ public actor RecipeGuide {
         public var title: String { name.localized(language) ?? slug }
         public var ingredients: String? { fact("Ingredients") }
         public var station: String? { dish?.cookware?.localized(language) ?? fact("Cooked in") }
-        public var neighborTeacher: String? { dish?.neighborTeacher }
+        public var neighborTeacher: String? { dish?.neighborTeacher(in: language) }
         var sourceType: String? { dish?.sourceType }
         var chefLevel: Int? { dish?.sourceChefLevel }
         var sourceText: String? { dish?.sourceText }
@@ -92,9 +92,9 @@ public actor RecipeGuide {
             fileprivate var sourceText: String? { source?.text?.eng }
             /// The Chef Level a recipe taught by the Chef track asks for. Any other source lists none.
             fileprivate var sourceChefLevel: Int? { source?.type == "chef" ? source?.chefLevel?.value : nil }
-            fileprivate var neighborTeacher: String? {
+            fileprivate func neighborTeacher(in language: String) -> String? {
                 guard source?.type == "neighbor" else { return nil }
-                return source?.neighbor?.name?.eng
+                return source?.neighbor?.name?.localized(language)
             }
 
             private struct Source: Decodable, Sendable {
@@ -251,7 +251,7 @@ public actor RecipeGuide {
         private enum CodingKeys: String, CodingKey { case id, slug, name, output, outputQty, materials }
         public var outputID: String? { output?.id }
         public var title: String { displayTitle("eng") }
-        func displayTitle(_ language: String) -> String { name?[language] ?? name?["eng"] ?? slug }
+        func displayTitle(_ language: String) -> String { name?.gameName(language) ?? slug }
 
         public init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
@@ -272,9 +272,23 @@ public actor RecipeGuide {
         return index.filter { $0.outputID.map(ids.contains) == true }
     }
 
-    public func search(_ query: String) async throws -> [Recipe] {
+    public func search(_ query: String, language: String = "eng") async throws -> [Recipe] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { throw Failure.invalidQuery }
+        if language != "eng" {
+            let rows = try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: [],
+                                             language: language, publicGuide: true)
+            let key = Self.catalogueNameKey(query)
+            var exact: [Recipe] = []
+            var partial: [Recipe] = []
+            for var row in rows {
+                row.language = language
+                let keys = [row.title, row.name.eng].compactMap { $0 }.map(Self.catalogueNameKey)
+                if keys.contains(key) { exact.append(row) }
+                else if keys.contains(where: { $0.contains(key) }) { partial.append(row) }
+            }
+            return exact + Array(partial.prefix(max(0, 12 - exact.count)))
+        }
         let params = [URLQueryItem(name: "q", value: query), .init(name: "locale", value: "eng"), .init(name: "limit", value: "12")]
         return try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: params)
     }
@@ -311,7 +325,7 @@ public actor RecipeGuide {
 
     public func recipe(_ slug: String, language: String = "eng") async throws -> Recipe {
         guard slug.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil else { throw Failure.invalidSlug }
-        var recipe = try await reader.read(Recipe.self, path: "recipe/" + slug, route: "recipe-detail", params: [], language: language)
+        var recipe = try await reader.read(Recipe.self, path: "recipe/" + slug, route: "recipe-detail", params: [], language: language, publicGuide: true)
         recipe.language = language
         let materialIDs = Set((recipe.materials ?? []).compactMap { $0.item?.id }.filter { !$0.isEmpty })
         if !materialIDs.isEmpty {

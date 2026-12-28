@@ -989,6 +989,7 @@ private final class ScreenshotItem: ObservableObject {
 }
 
 private struct ScreenshotCard: View {
+    @Environment(\.gameNames) private var gameNames
     @ObservedObject var item: ScreenshotItem
     let name: String
     let inBook: Bool
@@ -1124,7 +1125,7 @@ private struct ScreenshotCard: View {
         VStack(alignment: .leading, spacing: 16) {
             if let applied = item.applied {
                 ForEach(applied.applied) { row in
-                    Text("\(row.label) × \(row.quantity) · Added to bag automatically")
+                    Text("\(gameNames.stack(row)) × \(row.quantity) · Added to bag automatically")
                 }
                 Button("Undo automatic counts") { undo(applied) }
             }
@@ -1426,6 +1427,7 @@ struct RecipeBookReviewButton: View {
 }
 
 private struct RecipeBookReview: View {
+    @Environment(\.gameNames) private var gameNames
     enum Mark: String, CaseIterable {
         case unknown = "Unclear"
         case learned = "Learned"
@@ -1470,7 +1472,7 @@ private struct RecipeBookReview: View {
                     Section {
                         ForEach(dishes) { dish in
                             VStack(alignment: .leading) {
-                                Text(dish.name ?? "")
+                                Text(gameNames.name(dish.id, fallback: dish.name ?? ""))
                                 Picker("Mark for " + (dish.name ?? "recipe"), selection: mark(for: dish)) {
                                     ForEach(Mark.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                                 }
@@ -1569,6 +1571,7 @@ private struct RecipeBookReview: View {
 
 /// Confirm the dated figures separately from the learned recipe marks on the same screenshot.
 private struct CookingBookProgressReview: View {
+    @Environment(\.gameNames) private var gameNames
     private enum Counter: String, CaseIterable {
         case level = "Chef level", xp = "Chef XP", xpTarget = "XP target"
         case learned = "Recipes learned", cooked = "Recipes cooked", proficient = "Proficient recipes"
@@ -1640,7 +1643,7 @@ private struct CookingBookProgressReview: View {
                     .textInputAutocapitalization(.never)
                 capPicker("Repeat XP cap", selection: $repeatCap)
                 ForEach(dishes) { dish in
-                    DisclosureGroup(dish.name ?? dish.id) {
+                    DisclosureGroup(gameNames.name(dish.id, fallback: dish.name ?? dish.id)) {
                         ForEach(DishCounter.allCases, id: \.self) { counter in
                             TextField(counter.rawValue, text: Binding(
                                 get: { dishCounters[dish.id]?[counter] ?? "" },
@@ -1793,6 +1796,7 @@ private struct CookingBookProgressReview: View {
 
 /// Read a filed setup screenshot and compare its visible requirements with this planet's dated reports.
 struct SetupBagReviewButton: View {
+    @Environment(\.gameNames) private var gameNames
     let scope: PlayGoalScope
     let page: MemoryPage
     @State private var showing = false
@@ -1822,7 +1826,7 @@ struct SetupBagReviewButton: View {
                                 if page.allowsRecall, !savedGoals.isEmpty {
                                     Section("Saved goals from this page") {
                                         ForEach(savedGoals) { goal in
-                                            Button(goal.title) { setupDraft = goal }
+                                            Button(gameNames.goal(goal)) { setupDraft = goal }
                                         }
                                     }
                                 }
@@ -1972,6 +1976,7 @@ struct SetupGatheringReport: View {
 }
 
 private struct BatchBackpackPicture: View {
+    @Environment(\.gameNames) private var gameNames
     @ObservedObject var item: ScreenshotItem
     let number: Int
     let catalogueShelf: BackpackCatalogueShelf
@@ -1991,7 +1996,7 @@ private struct BatchBackpackPicture: View {
                     .font(.footnote)
             }
             if let applied = item.applied {
-                ForEach(applied.applied) { row in Text("\(row.label) × \(row.quantity) · Updated automatically") }
+                ForEach(applied.applied) { row in Text("\(gameNames.stack(row)) × \(row.quantity) · Updated automatically") }
                 Button("Undo automatic counts") {
                     undoing = true
                     Task {
@@ -2090,6 +2095,7 @@ private struct BackpackStrip: View {
 }
 
 private struct SlotEditor: View {
+    @Environment(\.gameNames) private var gameNames
     let icon: CGImage
     let initialReading: BackpackSlot?
     let scope: PlayGoalScope
@@ -2122,13 +2128,13 @@ private struct SlotEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             if let slot {
                 if let previous, !previous.isPersonalItem {
-                    Text(previous.label).bold()
+                    Text(gameNames.stack(previous)).bold()
                 } else if let chosenTaught {
                     Button("Change \(chosenTaught.label)") { self.chosenTaught = nil }
                 } else if let grade {
                     Button("Change \(grade.name)") { self.grade = nil }
                 } else if let ingredient {
-                    Button("Change \(ingredient.name)") { self.ingredient = nil }
+                    Button("Change \(gameNames.name(ingredient.id, fallback: ingredient.name))") { self.ingredient = nil }
                 } else if let catalogueItem {
                     Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
@@ -2154,7 +2160,7 @@ private struct SlotEditor: View {
                     if !ingredients.isEmpty {
                         Menu("Choose an item from a saved goal") {
                             ForEach(ingredients) { item in
-                                Button(item.name == item.id ? item.name : "\(item.name) · \(item.id)") { ingredient = item }
+                                Button(gameNames.name(item.id, fallback: item.name) + " · " + item.id) { ingredient = item }
                             }
                         }
                     }
@@ -2255,6 +2261,7 @@ private final class BackpackCatalogueShelf: ObservableObject {
 }
 
 struct BackpackItemPicker: View {
+    @Environment(\.gameNames) private var gameNames
     let choose: (CatalogueReader.BackpackItem) -> Void
     private let reference: CGImage?
     private let referenceCount: Int?
@@ -2385,7 +2392,8 @@ struct BackpackItemPicker: View {
             closest = nil
             error = nil
             do {
-                let results = try await CatalogueReader.shared.searchEntries(request, limit: reference == nil ? CatalogueReader.searchLimit : 8)
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: reference == nil ? CatalogueReader.searchLimit : 8,
+                                                                             language: gameNames.code)
                 try Task.checkCancellation()
                 let items = results.filter(\.canLinkBackpack)
                 matches = items

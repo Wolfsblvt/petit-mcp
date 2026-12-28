@@ -1243,7 +1243,7 @@ public struct LocalPlanetSession: Sendable {
                 guard let homeShop else {
                     return .init(content: [.text(text: "Save a Starmigo home shop reading first.", annotations: nil, _meta: nil)])
                 }
-                let table = try await CropTable.load(using: gradeReader)
+                let table = try await CropTable.load(using: gradeReader, language: GameLanguage.selected.rawValue)
                 let report = table.homeBidAssessment(homeShop, at: priceTime)
                 return .init(content: [.text(text: marketContext + report, annotations: nil, _meta: Self.replyMetadata(priceChange: nextChange()))])
             }
@@ -1521,7 +1521,10 @@ public struct LocalPlanetSession: Sendable {
                 let seeds = homeShop.seedBoard
                 let time = sampleDate.map { max($0, seeds?.observedAt ?? $0) } ?? priceTime
                 let allStock = request.name == "find_shop_stock"
-                let report = allStock ? homeShop.stockReport(query: query, at: time) : homeShop.seedReport(query: query, at: time)
+                let language = GameLanguage.selected
+                let names = language == .eng ? GameNames() : (try? await gradeReader.gameNames(language)) ?? GameNames()
+                let report = allStock ? homeShop.stockReport(query: query, at: time, names: names)
+                    : homeShop.seedReport(query: query, at: time, names: names)
                 let sampleLabel = allStock ? "Sample shop stock.\n" : "Sample seeds.\n"
                 answer = (sampleDate == nil ? "" : sampleLabel) + report
                 if sampleDate == nil {
@@ -1534,7 +1537,9 @@ public struct LocalPlanetSession: Sendable {
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let prefix = sampleDate == nil ? "" : "Sample shelves.\n"
                 let since = try Self.comparisonStart(request.arguments ?? [:])
-                let shelves = homeShop.shelfChanges(since: since?.instant)
+                let language = GameLanguage.selected
+                let names = language == .eng ? GameNames() : (try? await gradeReader.gameNames(language)) ?? GameNames()
+                let shelves = homeShop.shelfChanges(since: since?.instant, names: names)
                 answer = prefix + shelves.map { $0.report(at: priceTime) }.joined(separator: "\n\n") + "\n" + HomeShopReading.stockCoverage
                 if sampleDate == nil {
                     priceChange = shelves.flatMap { [$0.observedAt, $0.endsAt] }.compactMap { $0 }.filter { $0 > priceTime }.min()
@@ -1839,7 +1844,8 @@ public struct LocalPlanetSession: Sendable {
     public static func rewardAdvice(scope: PlayGoalScope, readings: [PlanetReading], plan: PlayGoals,
                                     sample: Bool) async -> String {
         let reply = await OmnidexLookup.priorityMove(role: scope.role, readings: readings, counts: [:],
-                                                     reader: .shared, saved: plan, sample: sample)
+                                                     reader: .shared, saved: plan,
+                                                     language: GameLanguage.selected.rawValue, sample: sample)
         return reply.move ?? reply.reason ?? "Check your Omnidex in game."
     }
 

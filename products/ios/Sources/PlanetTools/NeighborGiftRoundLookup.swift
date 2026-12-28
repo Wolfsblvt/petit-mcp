@@ -70,9 +70,9 @@ enum NeighborGiftRoundLookup {
         if let pending = roster.pending {
             dateEvidence += "Check the roster observation time · \(pending.ISO8601Format()). The later Card is outside this plan.\n"
         }
-        let round = try await guide.giftRound(card: roster.card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
-                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now)
-        return dateEvidence + round
+        let round = try await guide.planGiftRound(card: roster.card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
+                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now, language: GameLanguage.selected.rawValue)
+        return dateEvidence + round.text
     }
 
     static func reserves(_ value: Value?) throws -> [String: Int] {

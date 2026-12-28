@@ -296,9 +296,10 @@ public struct ResidentRoster: Codable, Hashable, Sendable {
         favorLevels?[ReportedVisit.nameKey(name)]
     }
 
-    public func label(for name: String) -> String {
-        guard let level = favorLevel(for: name) else { return name }
-        return "\(name) · Favor \(level)"
+    public func label(for name: String, names: GameNames = .init()) -> String {
+        let title = names.neighbor(named: name)
+        guard let level = favorLevel(for: name) else { return title }
+        return "\(title) · Favor \(level)"
     }
 
     public var coverage: String {

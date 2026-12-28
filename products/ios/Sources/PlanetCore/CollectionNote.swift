@@ -18,6 +18,8 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     /// A local clue can keep its portable identity even when a catalogue match is found later.
     public let matchedID: String?
     public var catalogueID: String? { matchedID ?? portableEntryID }
+    /// A local identity only says the player used their own words. It never contradicts a later match.
+    var linkedID: String? { catalogueID.flatMap { $0.hasPrefix("local.") ? nil : $0 } }
     public var id: String { category.rawValue + "/" + name.lowercased() }
 
     public init(category: Category, name: String, state: State, note: String, reportedAt: Date,
@@ -30,6 +32,13 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
         self.screenshotCapturedAt = screenshotCapturedAt
         self.portableEntryID = portableEntryID
         self.matchedID = matchedID
+    }
+
+    /// Add a catalogue link while an entry that already has a portable identity keeps it.
+    static func link(_ previous: CollectionNote?, to id: String?) -> (portable: String?, matched: String?) {
+        guard let id else { return (previous?.portableEntryID, previous?.matchedID) }
+        let portable = previous?.portableEntryID ?? id
+        return (portable, portable == id ? nil : id)
     }
 
     /// Use the same literal text search for the notes screen and the local assistant.
@@ -66,10 +75,11 @@ public struct CollectionSearch: Hashable, Sendable {
         self.after = after
     }
 
-    public func matches(in notes: [CollectionNote]) -> [CollectionNote] {
+    public func matches(in notes: [CollectionNote], names: GameNames = .init()) -> [CollectionNote] {
         let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return notes.reported(after: after).filter {
-            (state == nil || state == $0.state) && (category == nil || category == $0.category) && $0.matches(phrase)
+            (state == nil || state == $0.state) && (category == nil || category == $0.category)
+                && ($0.matches(phrase) || names.matches($0.catalogueID, query: phrase))
         }
     }
 }
@@ -148,9 +158,9 @@ extension PlayGoals {
     }
 
     /// Keep the player's clue on the phone and apply it before ranking stops and later catch windows.
-    public func wantedCreatures(matching phrase: String) -> [CollectionNote] {
+    public func wantedCreatures(matching phrase: String, names: GameNames = .init()) -> [CollectionNote] {
         let query = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
-        return recentWants.filter { $0.category == .creatures && $0.matches(query) }
+        return recentWants.filter { $0.category == .creatures && ($0.matches(query) || names.matches($0.catalogueID, query: query)) }
     }
 
     private var recentWants: [CollectionNote] {
@@ -169,7 +179,7 @@ extension PlayGoals {
             return exact
         }
         guard uniqueName, let legacy = collectionEntry(named: name, category: .dishes),
-              legacy.portableEntryID?.hasPrefix("recipe.") != true else { return nil }
+              legacy.catalogueID?.hasPrefix("recipe.") != true else { return nil }
         return legacy
     }
 

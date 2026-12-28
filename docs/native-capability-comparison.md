@@ -213,7 +213,7 @@ The phone offers some abilities with no server counterpart: saving a chosen cata
 
 ## Game names
 
-For game names, Sprout can pass the optional `language` field to the tools above. Use `eng`, `deu`, `fra`, `spa`, `por`, `ita`, `rus`, `tur`, `vie`, `tha`, `jpn`, `kor`, `chs` or `cht`. The default is English. Sprout compares the requested names and English aliases by catalogue ID on the phone. A shared name needs a choice. Missing translations fall back to English. Saved notes and offline recipe cards show their original text. The English task board supplies the objective for daily tasks.
+For game names, Sprout can pass the optional `language` field to the tools above. Use `eng`, `deu`, `fra`, `spa`, `por`, `ita`, `rus`, `tur`, `vie`, `tha`, `jpn`, `kor`, `chs` or `cht`. The phone defaults to the **Game language** choice in the **Planet** menu. Sprout compares the requested names and English aliases by catalogue ID on the phone. A shared name needs a choice. Missing translations fall back to English. Saved notes retain the player’s words. A saved recipe can show its original text offline. The English task board supplies the objective for daily tasks.
 
 ## Remaining gaps
 

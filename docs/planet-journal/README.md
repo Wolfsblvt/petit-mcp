@@ -18,6 +18,8 @@ In the newer native source preview, Orbit shows a clock on the ring when your sa
 
 On iPad in the book preview, the book sits alongside Orbit when the window is wide enough and below it in a narrower window. Switch rooms using the book tabs. With a keyboard, use **⌘1** for Today, **⌘2** for Journal, **⌘3** for Market, **⌘4** for Almanac, and **⌘K** for Ask Sprout.
 
+Open the **Planet** menu and choose **Game language** to see catalogue names in the language you play in. The first choice follows the first supported language on your device, with English as the fallback. Try searching for **Mondbeere** or **Moonberry** with Deutsch selected. Sprout starts with the same choice. A missing translation uses the English name when available. Offline, the journal can still show the labels it saved. Your notes, personal item names and custom goal titles keep your wording. The app’s controls and instructions are in English.
+
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
 Use **Connection → Sprout chat provider** to choose what opens from **Ask Sprout**. It starts **On device** unless you change it. Apple cloud, OpenAI and Claude open their setup screens, where you can choose whether to include the journal before starting a conversation.

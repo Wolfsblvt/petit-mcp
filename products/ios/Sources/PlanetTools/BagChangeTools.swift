@@ -6,10 +6,10 @@ import PlanetCore
 enum CatalogueLanguage {
     static let codes = CatalogueReader.languageCodes
     static let schema: Value = ["type": "string", "enum": .array(codes.map(Value.string)),
-                                "description": "Game language for names, e.g. deu for German or fra for French. English names also work. Defaults to eng."]
+                                "description": "Game language for names, e.g. deu for German or fra for French. English names also work. Defaults to the phone’s game language."]
 
     static func read(_ value: Value?) throws -> String {
-        guard case .string(let code) = value ?? .string("eng"), codes.contains(code) else {
+        guard case .string(let code) = value ?? .string(GameLanguage.selected.rawValue), codes.contains(code) else {
             throw MCPError.invalidParams("Use a catalogue language code, such as eng, deu or jpn.")
         }
         return code

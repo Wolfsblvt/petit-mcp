@@ -5,6 +5,7 @@ public struct CropGrade: Identifiable, Hashable, Sendable {
     public let id: String
     public let itemID: String
     public let name: String
+    var english: String? = nil
 
     #if targetEnvironment(simulator)
     public static let screenshotFixture = [
@@ -18,7 +19,7 @@ public struct CropGrade: Identifiable, Hashable, Sendable {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if term.isEmpty { return grades }
         let matches = grades.filter {
-            $0.name.localizedCaseInsensitiveContains(term) || $0.itemID == term || $0.id == term
+            $0.name.localizedCaseInsensitiveContains(term) || $0.english?.localizedCaseInsensitiveContains(term) == true || $0.itemID == term || $0.id == term
         }
         return matches.filter { $0.name.caseInsensitiveCompare(term) == .orderedSame }
             + matches.filter { $0.name.caseInsensitiveCompare(term) != .orderedSame }
@@ -27,13 +28,13 @@ public struct CropGrade: Identifiable, Hashable, Sendable {
 
 extension CatalogueReader {
     /// Read the public harvest table once per browsing session. Search and grade selection stay on the phone.
-    public func cropGrades() async throws -> [CropGrade] {
-        let table = try await CropTable.load(using: self)
+    public func cropGrades(language: String = "eng") async throws -> [CropGrade] {
+        let table = try await CropTable.load(using: self, language: language)
         var candidates: [String: Set<CropGrade>] = [:]
         for section in table.sections {
             for row in section.rows {
                 for item in row.item ?? [] {
-                    guard let grade = item.harvestGrade else { continue }
+                    guard let grade = item.harvestGrade(language: language) else { continue }
                     candidates[grade.itemID, default: []].insert(grade)
                 }
             }
@@ -57,7 +58,9 @@ extension CatalogueReader {
 /// A reference estimate and independent ways to bring a list within budget.
 public struct SeedEstimate: Sendable {
     public struct Change: Sendable {
+        /// The caller's own key. The title follows the chosen game language.
         public let crop: String
+        let title: String
         public let quantity: Int
         public let total: Int
         public let remaining: Int
@@ -65,7 +68,7 @@ public struct SeedEstimate: Sendable {
         public var label: String { label(currency: "Dough") }
 
         func label(currency: String) -> String {
-            let action = quantity == 0 ? "Skip \(crop)" : "Keep \(quantity) × \(crop)"
+            let action = quantity == 0 ? "Skip \(title)" : "Keep \(quantity) × \(title)"
             return "\(action) · \(total) \(currency) total · \(remaining) left"
         }
     }
@@ -73,6 +76,7 @@ public struct SeedEstimate: Sendable {
     /// A replacement draft when editing just one crop cannot satisfy the order constraints.
     public struct Mix: Sendable {
         public let crops: [String: Int]
+        let titles: [String: String]
         public let skipped: [String]
         public let total: Int
         public let remaining: Int
@@ -80,7 +84,7 @@ public struct SeedEstimate: Sendable {
         public var summary: String { summary(currency: "Dough") }
 
         func summary(currency: String) -> String {
-            let items = crops.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }
+            let items = crops.sorted { $0.key < $1.key }.map { "\($0.value) × \(titles[$0.key] ?? $0.key)" }
             let omitted = skipped.isEmpty ? "" : "\nSkip " + skipped.joined(separator: ", ")
             return items.joined(separator: ", ") + omitted + "\n\(total) \(currency) total · \(remaining) left"
         }
@@ -110,6 +114,7 @@ public struct SeedEstimate: Sendable {
 
 private struct SeedOrderLine {
     let crop: String
+    let title: String
     let quantity: Int
     let price: Int
     let limit: Int?
@@ -132,8 +137,9 @@ private struct SeedOrderLine {
             counts[line.crop] = 1 + extra
             remaining -= extra * line.price
         }
-        let skipped = lines.map(\.crop).filter { counts[$0] == nil }
-        return .init(crops: counts, skipped: skipped, total: funds - remaining, remaining: remaining)
+        let skipped = lines.filter { counts[$0.crop] == nil }.map(\.title)
+        let titles = Dictionary(uniqueKeysWithValues: lines.map { ($0.crop, $0.title) })
+        return .init(crops: counts, titles: titles, skipped: skipped, total: funds - remaining, remaining: remaining)
     }
 
     /// The caller has already checked each full line and the complete total for overflow.
@@ -143,7 +149,7 @@ private struct SeedOrderLine {
         let count = price == 0 ? cap : min(cap, (funds - otherCost) / price)
         guard count < quantity, count > 0 || !onlyCrop else { return nil }
         let cost = otherCost + count * price
-        return .init(crop: crop, quantity: count, total: cost, remaining: funds - cost)
+        return .init(crop: crop, title: title, quantity: count, total: cost, remaining: funds - cost)
     }
 }
 
@@ -171,9 +177,14 @@ public struct CropTable: Decodable, Sendable {
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng")!
 
     public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
-        try await reader.read(Self.self, path: "datasets/crop-grades", route: "crop-grades", params: [], language: language)
+        var table = try await reader.read(Self.self, path: "datasets/crop-grades", route: "crop-grades",
+                                          params: [], language: language, publicGuide: true)
+        table.language = language
+        return table
     }
 
+    private enum CodingKeys: CodingKey { case sections }
+    var language = "eng"
     let sections: [Section]
     struct Section: Decodable {
         let id: String?
@@ -193,21 +204,25 @@ public struct CropTable: Decodable, Sendable {
             }
             struct Item: Decodable {
                 let ref: String?
-                let name: Name?
-                struct Name: Decodable { let eng: String? }
+                let name: [String: String]?
 
-                var harvestGrade: CropGrade? {
+                func harvestGrade(language: String) -> CropGrade? {
                     guard let ref, let dot = ref.firstIndex(of: "."),
                           ["crop", "forage"].contains(String(ref[..<dot])) else { return nil }
                     let id = String(ref[ref.index(after: dot)...])
                     guard (1...24).contains(id.count), id.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
-                    return .init(id: ref, itemID: id, name: name?.eng?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+                    let title = name?.gameName(language)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    return .init(id: ref, itemID: id, name: title, english: language == "eng" ? nil : name?["eng"])
                 }
             }
         }
     }
 
     var seeds: [Section.Row] { sections.first { $0.id == "crops" }?.rows ?? [] }
+    public func cropName(_ english: String) -> String {
+        seeds.first(where: { $0.crop?["eng"] == english })?.crop?.gameName(language) ?? english
+    }
+
     public var names: [String] { Array(Set(seeds.compactMap { $0.crop?["eng"] })).sorted() }
 
     /// Compare confirmed bids to the exact grade's catalogue range, independently of period validity.
@@ -221,10 +236,10 @@ public struct CropTable: Decodable, Sendable {
 
     /// Keep range data and the missing-data reason together for the screen and assistant.
     public func homeBidReferences(for shop: HomeShopReading) -> [HomeBidReference] {
-        var index: [String: [Section.Row]] = [:]
+        var index: [String: [(row: Section.Row, name: String)]] = [:]
         for row in sections.flatMap(\.rows) {
             for item in row.item ?? [] {
-                if let grade = item.harvestGrade { index[grade.itemID, default: []].append(row) }
+                if let grade = item.harvestGrade(language: language) { index[grade.itemID, default: []].append((row, grade.name)) }
             }
         }
         let display = HomePrices(shop)
@@ -235,24 +250,25 @@ public struct CropTable: Decodable, Sendable {
                              base: nil, range: nil, comparison: "No grade comparison")
             }
             guard seen.insert(id).inserted else { return nil }
+            let matches = index[id] ?? []
+            let name = matches.count == 1 && matches[0].name != "" ? matches[0].name : bid.label
             let quote = display.quote(for: id)
             guard let value = quote.value, value >= 0 else {
                 let label = quote.value == nil ? quote.label : "Price unknown"
-                return .init(name: bid.label, itemID: id, bid: nil, bidLabel: label, base: nil, range: nil, comparison: nil)
+                return .init(name: name, itemID: id, bid: nil, bidLabel: label, base: nil, range: nil, comparison: nil)
             }
-            let matches = index[id] ?? []
-            guard matches.count == 1, let row = matches.first else {
+            guard matches.count == 1, let row = matches.first?.row else {
                 let reason = matches.isEmpty ? "No catalogue grade for this ID" : "Ambiguous catalogue grade"
-                return .init(name: bid.label, itemID: id, bid: value, bidLabel: quote.label, base: nil, range: nil, comparison: reason)
+                return .init(name: name, itemID: id, bid: value, bidLabel: quote.label, base: nil, range: nil, comparison: reason)
             }
             let base = (row.sell?.value).flatMap { $0 >= 0 ? $0 : nil }
             guard let low = row.market_low?.value, let high = row.market_high?.value, 0 <= low, low <= high else {
-                return .init(name: bid.label, itemID: id, bid: value, bidLabel: quote.label, base: base,
+                return .init(name: name, itemID: id, bid: value, bidLabel: quote.label, base: base,
                              range: nil, comparison: "Published range unavailable")
             }
             let range = low...high
             let comparison = range.contains(value) ? "\(high - value) below the published maximum" : "Outside the published range"
-            return .init(name: bid.label, itemID: id, bid: value, bidLabel: quote.label, base: base,
+            return .init(name: name, itemID: id, bid: value, bidLabel: quote.label, base: base,
                          range: range, comparison: comparison)
         }
     }
@@ -277,7 +293,7 @@ public struct CropTable: Decodable, Sendable {
             let term = request.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !term.isEmpty, count > 0 else { return .init(lines: ["Enter a crop and a positive seed count."]) }
             let matches = seeds.enumerated().filter { _, row in
-                let names = [row.crop?["eng"]] + (row.seed ?? []).map { $0.name?.eng }
+                let names = [row.crop?["eng"], row.crop?[language]] + (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] }
                 return names.contains { $0?.caseInsensitiveCompare(term) == .orderedSame }
             }
             guard matches.count == 1, let (index, row) = matches.first else {
@@ -285,8 +301,8 @@ public struct CropTable: Decodable, Sendable {
                 complete = false
                 continue
             }
-            let name = row.crop?["eng"] ?? term
-            let labels = (row.seed ?? []).compactMap { $0.name?.eng }
+            let name = row.crop?.gameName(language) ?? term
+            let labels = (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] }.compactMap { $0 }
             let ids = (row.seed ?? []).compactMap { seed -> String? in
                 guard let ref = seed.ref, let suffix = ref.split(separator: ".").last else { return nil }
                 return String(suffix)
@@ -297,7 +313,7 @@ public struct CropTable: Decodable, Sendable {
             if let price = row.seed_price?.value, price >= 0 {
                 let (cost, overflow) = price.multipliedReportingOverflow(by: count)
                 guard !overflow, cost <= Int.max - total else { return .init(lines: ["The total is too large. Check the quantities."]) }
-                priced.append(SeedOrderLine(crop: request, quantity: count, price: price,
+                priced.append(SeedOrderLine(crop: request, title: name, quantity: count, price: price,
                                             limit: row.limit?.value.flatMap { $0 >= 0 ? $0 : nil }))
                 total += cost
                 line += " at \(price) each · \(cost) \(currency)"
@@ -340,18 +356,18 @@ public struct CropTable: Decodable, Sendable {
 
     public func details(for crop: String, grade: FarmingGuide.Grade, currency: String = "Dough") -> [String] {
         let term = crop.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matches = seeds.filter { $0.crop?["eng"]?.caseInsensitiveCompare(term) == .orderedSame }
+        let matches = seeds.filter { [$0.crop?["eng"], $0.crop?[language]].contains { $0?.caseInsensitiveCompare(term) == .orderedSame } }
         guard matches.count == 1, let row = matches.first, let name = row.crop?["eng"] else {
             return names.isEmpty ? ["No seed details listed."] : ["Choose one crop: " + names.joined(separator: ", ")]
         }
-        var result = [name]
-        let seedNames = (row.seed ?? []).compactMap { $0.name?.eng }
+        var result = [cropName(name)]
+        let seedNames = (row.seed ?? []).compactMap { $0.name?.gameName(language) }
         if !seedNames.isEmpty { result.append(seedNames.joined(separator: ", ")) }
         if let price = row.seed_price?.value { result.append("Seed price · \(price) \(currency)") }
         if let stages = row.stages?.value { result.append("Growth stages · \(stages)") }
         let variants = sections.filter { $0.id != "crops" && $0.title?["eng"] == name }
             .flatMap(\.rows).filter { $0.grade?["eng"] == grade.label }
-            .flatMap { $0.item ?? [] }.compactMap { $0.name?.eng }
+            .flatMap { $0.item ?? [] }.compactMap { $0.name?.gameName(language) }
         result.append(variants.isEmpty ? "No \(grade.label) variant listed." : variants.joined(separator: ", "))
         return result
     }

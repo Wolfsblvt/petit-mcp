@@ -2,6 +2,7 @@ import PlanetCore
 import SwiftUI
 
 struct SnowfallView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -32,7 +33,7 @@ struct SnowfallView: View {
             }
             Section("Move-in invitations") {
                 ForEach(Snowfall.neighbors, id: \.self) { name in
-                    NavigationLink(name) {
+                    NavigationLink(guide?.neighborName(name) ?? name) {
                         SnowfallPlan(journal: journal, scope: scope, sample: sample, neighbor: name,
                                      hasTravelPass: $hasTravelPass)
                     }
@@ -42,7 +43,7 @@ struct SnowfallView: View {
                 Section("Keepsake progress") {
                     DisclosureGroup("Reports by Neighbor") {
                         ForEach(Snowfall.neighbors, id: \.self) { name in
-                            NavigationLink(name) {
+                            NavigationLink(guide?.neighborName(name) ?? name) {
                                 SnowfallPlan(journal: journal, scope: scope, sample: sample, neighbor: name,
                                              keepsakeReportOnly: true, hasTravelPass: $hasTravelPass)
                             }
@@ -55,7 +56,7 @@ struct SnowfallView: View {
                     if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                     Picker("Neighbor", selection: $neighbor) {
                         Text("All").tag(String?.none)
-                        ForEach(Snowfall.neighbors, id: \.self) { name in Text(name).tag(Optional(name)) }
+                        ForEach(Snowfall.neighbors, id: \.self) { name in Text(guide?.neighborName(name) ?? name).tag(Optional(name)) }
                     }
                     TextField("Find a reward", text: $query)
                     let matches = guide.search(query, neighbor: neighbor)
@@ -91,7 +92,7 @@ struct SnowfallView: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(SnowfallGuide.self, from: Data(contentsOf: file))
-                } else { guide = try await SnowfallGuide.load() }
+                } else { guide = try await SnowfallGuide.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

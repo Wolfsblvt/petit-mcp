@@ -1,0 +1,189 @@
+import Foundation
+
+/// The game's catalogue codes are independent of the language of the app's controls.
+public enum GameLanguage: String, CaseIterable, Sendable {
+    case eng, deu, fra, spa, por, ita, rus, tur, vie, tha, jpn, kor, chs, cht
+
+    public var label: String {
+        switch self {
+        case .eng: "English"
+        case .deu: "Deutsch"
+        case .fra: "Français"
+        case .spa: "Español"
+        case .por: "Português"
+        case .ita: "Italiano"
+        case .rus: "Русский"
+        case .tur: "Türkçe"
+        case .vie: "Tiếng Việt"
+        case .tha: "ไทย"
+        case .jpn: "日本語"
+        case .kor: "한국어"
+        case .chs: "简体中文"
+        case .cht: "繁體中文"
+        }
+    }
+
+    public static let preferenceKey = "gameLanguage"
+    /// Whether the player picked a language, rather than following the device.
+    public static var isChosen: Bool { UserDefaults.standard.string(forKey: preferenceKey) != nil }
+    public static var selected: Self {
+        UserDefaults.standard.string(forKey: preferenceKey).flatMap(Self.init(rawValue:))
+            ?? preferred(Locale.preferredLanguages)
+    }
+
+    /// Use the first supported device preference. An explicit Chinese script wins over the region.
+    public static func preferred(_ identifiers: [String]) -> Self {
+        let codes: [String: Self] = [
+            "en": .eng, "de": .deu, "fr": .fra, "es": .spa, "pt": .por, "it": .ita,
+            "ru": .rus, "tr": .tur, "vi": .vie, "th": .tha, "ja": .jpn, "ko": .kor
+        ]
+        for identifier in identifiers {
+            let parts = identifier.lowercased().split { $0 == "-" || $0 == "_" }
+            guard let base = parts.first else { continue }
+            if base == "zh" {
+                if parts.contains("hant") { return .cht }
+                if parts.contains("hans") { return .chs }
+                return parts.contains(where: { ["tw", "hk", "mo"].contains($0) }) ? .cht : .chs
+            }
+            if let code = codes[String(base)] { return code }
+        }
+        return .eng
+    }
+}
+
+extension Dictionary where Key == String, Value == String {
+    func gameName(_ language: String) -> String? {
+        self[language].flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? self["eng"]
+    }
+}
+
+/// A read-only presentation of public names. The journal always keeps the original observation.
+public struct GameNames: Sendable {
+    public let language: GameLanguage
+    public var code: String { language.rawValue }
+    private struct Names: Sendable {
+        let display: String
+        let english: String?
+    }
+    private var entries: [String: Names] = [:]
+    private var slugs: [String: String] = [:]
+    private var marketIDs: [String: String] = [:]
+    private var neighbors: [String: String] = [:]
+
+    public init(language: GameLanguage = .eng) { self.language = language }
+
+    init(language: GameLanguage, rows: [(row: IndexName, english: IndexName?)]) {
+        self.init(language: language)
+        var ambiguous = Set<String>()
+        for (row, english) in rows {
+            guard let display = row.displayName ?? english?.displayName else { continue }
+            entries[row.id] = Names(display: display, english: english?.displayName)
+            if (row.kind ?? english?.kind) == "neighbor", let name = english?.displayName {
+                neighbors[ReportedVisit.nameKey(name)] = display
+            }
+            if let slug = row.slug ?? english?.slug, let kind = row.kind ?? english?.kind {
+                let key = kind + "/" + slug
+                if let previous = slugs[key], previous != row.id { ambiguous.insert(key) }
+                slugs[key] = row.id
+            }
+            // Starmigo uses the numeric suffix of a crop or forage ID. A collision is unresolved.
+            if row.id.hasPrefix("crop.") || row.id.hasPrefix("forage.") {
+                let suffix = String(row.id.dropFirst(row.id.hasPrefix("crop.") ? 5 : 7))
+                guard !suffix.isEmpty, suffix.utf8.allSatisfy({ (48...57).contains($0) }) else { continue }
+                if let previous = marketIDs[suffix], previous != row.id { ambiguous.insert(suffix) }
+                marketIDs[suffix] = row.id
+            }
+        }
+        for key in ambiguous {
+            slugs[key] = nil
+            marketIDs[key] = nil
+        }
+    }
+
+    public func name(_ id: String?, fallback: String) -> String {
+        id.flatMap { entries[$0]?.display } ?? fallback
+    }
+
+    public func market(_ id: String?, fallback: String) -> String {
+        name(id.flatMap { marketIDs[$0] }, fallback: fallback)
+    }
+
+    public func bid(_ bid: HomeShopReading.Bid) -> String {
+        market(bid.itemID, fallback: bid.label)
+    }
+
+    public func note(_ note: CollectionNote) -> String {
+        name(note.catalogueID, fallback: note.name)
+    }
+
+    public func stack(_ stack: BagCrop) -> String {
+        if stack.isPersonalItem { return stack.label }
+        if let id = stack.catalogueItemID { return name(id, fallback: stack.label) }
+        return name(stack.itemID, fallback: market(stack.itemID, fallback: stack.label))
+    }
+
+    public func watch(_ watch: PriceWatch) -> String {
+        let title = market(watch.itemID, fallback: watch.name)
+        return "\(title) [\(watch.itemID)] · target \(watch.minimum) Dough per unit"
+    }
+
+    public func requirement(_ slot: RecipeRequirement) -> String {
+        guard let item = slot.choices.first, slot.label == item.name || slot.label == item.id else { return slot.label }
+        return name(item.id, fallback: slot.label)
+    }
+
+    public func recipe(_ recipe: SavedRecipe) -> String {
+        name(recipe.recipeID ?? slugs["recipe/" + recipe.slug], fallback: recipe.title)
+    }
+
+    public func ingredients(_ recipe: SavedRecipe) -> [String] {
+        guard let slots = recipe.requirements, slots.count == recipe.ingredients.count else { return recipe.ingredients }
+        return zip(slots, recipe.ingredients).map { slot, original in
+            let title = requirement(slot)
+            let examples = slot.choices.prefix(slot.examples ?? slot.choices.count)
+            let labels = examples.map { name($0.id, fallback: $0.name) }
+            guard title != slot.label || labels != examples.map(\.name) else { return original }
+            let quantity = slot.quantity.map { "\($0) × " } ?? ""
+            let options = original.contains(" — options: ") && !labels.isEmpty ? " — options: " + labels.joined(separator: ", ") : ""
+            return quantity + title + options
+        }
+    }
+
+    public func neighbor(_ visit: SavedGiftVisit) -> String {
+        name(slugs["neighbor/" + visit.neighborSlug], fallback: visit.neighborName)
+    }
+
+    /// Planet Cards list residents by name. Someone the catalogue does not know keeps the Card's spelling.
+    public func neighbor(named name: String) -> String {
+        neighbors[ReportedVisit.nameKey(name)] ?? name
+    }
+
+    /// Only the generated title follows the catalogue. A renamed goal is player prose.
+    public func goal(_ goal: PlayGoal) -> String {
+        if let recipe = goal.recipe {
+            let title = self.recipe(recipe)
+            if goal.title == recipe.title { return title }
+            if goal.title == recipe.defaultGoalTitle { return (recipe.isMaterialCraft ? "Craft " : "Cook ") + title }
+        }
+        if let visit = goal.giftVisit, goal.title == "Visit " + visit.neighborName {
+            return "Visit " + neighbor(visit)
+        }
+        return goal.title
+    }
+
+    public func matches(_ id: String?, query: String) -> Bool {
+        guard let id, let entry = entries[id] else { return false }
+        return entry.display.localizedStandardContains(query) || entry.english?.localizedStandardContains(query) == true
+    }
+
+    public func matchesMarket(_ id: String?, query: String) -> Bool {
+        matches(id.flatMap { marketIDs[$0] }, query: query)
+    }
+
+    func matches(_ goal: PlayGoal, query: String) -> Bool {
+        if let recipe = goal.recipe, matches(recipe.recipeID ?? slugs["recipe/" + recipe.slug], query: query) { return true }
+        if let visit = goal.giftVisit, matches(slugs["neighbor/" + visit.neighborSlug], query: query) { return true }
+        return goal.packingItems.contains { matches($0.id, query: query) }
+            || goal.setup?.items.contains { matches($0.selectedID, query: query) } == true
+    }
+}

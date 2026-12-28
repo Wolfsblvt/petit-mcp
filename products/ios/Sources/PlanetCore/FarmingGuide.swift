@@ -23,8 +23,8 @@ public struct FarmingGuide: Decodable, Sendable {
         let name: [String: String]?
         let qty: Int?
 
-        var label: String? {
-            guard let text = name?["eng"] else { return nil }
+        func label(language: String) -> String? {
+            guard let text = name?.gameName(language) else { return nil }
             return text + (qty.map { " × \($0)" } ?? "")
         }
     }
@@ -42,8 +42,14 @@ public struct FarmingGuide: Decodable, Sendable {
     public static let coverage = "Conditions and skill are your report. Growth stages don’t give a harvest time. A grade is never guaranteed."
     public static let thresholdCoverage = "These thresholds come from the guide. Check your plot for its actual conditions."
 
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        try await reader.read(Self.self, path: "datasets/farming", route: "datasets", params: [])
+    private enum CodingKeys: CodingKey { case sections }
+    private var language = "eng"
+
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        var table = try await reader.read(Self.self, path: "datasets/farming", route: "datasets", params: [],
+                                          language: language, publicGuide: true)
+        table.language = language
+        return table
     }
 
     private func rows(_ id: String) -> [Row] { sections.first { $0.id == id }?.rows ?? [] }
@@ -51,9 +57,11 @@ public struct FarmingGuide: Decodable, Sendable {
     private func rows(_ id: String, forCrop crop: String?) -> [Row] {
         guard let crop = crop?.trimmingCharacters(in: .whitespacesAndNewlines), !crop.isEmpty else { return [] }
         return rows(id).filter { row in
-            row.crops?["eng"]?.split(separator: ",").contains {
-                $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(crop) == .orderedSame
-            } == true
+            [row.crops?["eng"], row.crops?[language]].compactMap { $0 }.contains { names in
+                names.split(separator: ",").contains {
+                    $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(crop) == .orderedSame
+                }
+            }
         }
     }
 
@@ -87,8 +95,8 @@ public struct FarmingGuide: Decodable, Sendable {
             if let how = row.how?["eng"] { target.append(how) }
         } else { target.append("No growing conditions listed for this grade.") }
         if grade == .radiantCrown, let crop = crop?.trimmingCharacters(in: .whitespacesAndNewlines) {
-            for row in rows("radiant-colors") where row.crop?["eng"]?.caseInsensitiveCompare(crop) == .orderedSame {
-                let variants = (row.variant ?? []).compactMap(\.label)
+            for row in rows("radiant-colors") where [row.crop?["eng"], row.crop?[language]].contains(where: { $0?.caseInsensitiveCompare(crop) == .orderedSame }) {
+                let variants = (row.variant ?? []).compactMap { $0.label(language: language) }
                 guard let color = row.color?["eng"], !variants.isEmpty else { continue }
                 target.append("\(color) plants nearby favor \(variants.joined(separator: ", ")).")
             }
@@ -100,13 +108,13 @@ public struct FarmingGuide: Decodable, Sendable {
             let later = rows("levels").filter { ($0.level ?? 0) > skill }
             if let row = later.min(by: { ($0.level ?? 0) < ($1.level ?? 0) }), let level = row.level {
                 next = ["Farming Skill \(level)"] + [row.goal?["eng"], row.perk?["eng"]].compactMap { $0 }
-                next += (row.reward ?? []).compactMap(\.label)
-                let unlocks = (row.unlockedItems ?? []).compactMap(\.label)
+                next += (row.reward ?? []).compactMap { $0.label(language: language) }
+                let unlocks = (row.unlockedItems ?? []).compactMap { $0.label(language: language) }
                 if !unlocks.isEmpty { next.append("Unlocks \(unlocks.joined(separator: ", ")).") }
             }
             for row in rows("fertilizers") {
                 guard let level = row.level, level <= skill else { continue }
-                let names = (row.fertilizer ?? []).compactMap(\.label)
+                let names = (row.fertilizer ?? []).compactMap { $0.label(language: language) }
                 guard !names.isEmpty else { continue }
                 let notes = [row.effect?["eng"], row.limits?["eng"], row.mix?["eng"]].compactMap { $0 }
                 fertilizers.append((["\(names.joined(separator: ", ")) · Level \(level)"] + notes).joined(separator: "\n"))

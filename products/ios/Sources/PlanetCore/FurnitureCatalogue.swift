@@ -33,7 +33,7 @@ struct FurniturePrice: Sendable {
 
 extension CatalogueValue {
     func localized(_ language: String) -> String? {
-        self[language]?.label ?? label
+        self[language]?.label.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? label
     }
 
     func facts(_ labels: Set<String>, language: String) -> [String] {

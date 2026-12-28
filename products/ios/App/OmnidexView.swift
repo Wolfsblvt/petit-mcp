@@ -101,6 +101,7 @@ struct OmnidexView: View {
 }
 
 struct RewardVisit: View {
+    @Environment(\.gameNames) private var gameNames
     let readings: [PlanetReading]
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -177,7 +178,7 @@ struct RewardVisit: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(OmnidexRewards.self, from: Data(contentsOf: file))
-                } else { guide = try await OmnidexRewards.load() }
+                } else { guide = try await OmnidexRewards.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

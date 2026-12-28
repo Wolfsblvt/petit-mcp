@@ -2,6 +2,7 @@ import PlanetCore
 import SwiftUI
 
 struct CropGradePicker: View {
+    @Environment(\.gameNames) private var gameNames
     var excluding: Set<String> = []
     let choose: (CropGrade) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -36,13 +37,13 @@ struct CropGradePicker: View {
             }
         }
         .navigationTitle("Miracle Parade crops")
-        .searchable(text: $query, prompt: "English crop name or grade ID")
+        .searchable(text: $query, prompt: "Crop name or grade ID")
         .task { if grades == nil { await load() } }
     }
 
     private func load() async {
         error = nil
-        do { grades = try await CatalogueReader.shared.cropGrades() }
+        do { grades = try await CatalogueReader.shared.cropGrades(language: gameNames.code) }
         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

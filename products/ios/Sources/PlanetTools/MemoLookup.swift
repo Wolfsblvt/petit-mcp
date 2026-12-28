@@ -4,7 +4,7 @@ import PlanetCore
 
 enum MemoLookup {
     static let tool = Tool(name: "plan_memo", title: "What unlocks this feature or Memo?",
-        description: "For a blender or oven, ask by appliance name. Search the English Miracle Parade guide by feature or Memo title and optionally by Neighbor name or ID. Omit both to list features. Story clues can describe multiple stages.",
+        description: "For a blender or oven, ask by appliance name. Search the Miracle Parade guide in the phone’s game language or English by feature or Memo title and optionally by Neighbor name or ID. Omit both to list features. Story clues can describe multiple stages.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["query": ["type": "string"], "neighbor": ["type": "string"],
                                      "offset": ["type": "integer", "minimum": 0],
@@ -22,7 +22,7 @@ enum MemoLookup {
         let clues = neighbor.isEmpty && offset == 0 ? MemoGuide.applianceClues(in: query) : []
         let guide: MemoGuide
         do {
-            guide = try await MemoGuide.load(using: reader)
+            guide = try await MemoGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         } catch {
             try Task.checkCancellation()
             if clues.isEmpty { throw error }

@@ -2,6 +2,7 @@ import PlanetCore
 import SwiftUI
 
 struct RecipeIngredientLink: View {
+    @Environment(\.gameNames) private var gameNames
     let agenda: PlayAgenda
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -12,7 +13,7 @@ struct RecipeIngredientLink: View {
         let packing = agenda.packingGoals
         if scope.role != nil, let goal = packing.first(where: { !$0.packingItems.isEmpty }) {
             let others = packing.filter { $0.id != goal.id }.map(\.id)
-            let label = goal.recipe.map { "Check ingredients for " + $0.title } ?? "Check this gift in my bag"
+            let label = goal.recipe.map { "Check ingredients for " + gameNames.recipe($0) } ?? "Check this gift in my bag"
             let combined = agenda.giftGoals.isEmpty ? "Check ingredients for this visit" : "Check my bag for this visit"
             NavigationLink(others.isEmpty ? label : combined) {
                 RecipeBagView(goalID: goal.id, journal: journal, scope: scope,
@@ -24,6 +25,7 @@ struct RecipeIngredientLink: View {
 
 /// Read-only check of a catalogue recipe or an unsaved change to a goal.
 struct RecipeBagPreview: View {
+    @Environment(\.gameNames) private var gameNames
     let recipe: SavedRecipe
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -38,7 +40,7 @@ struct RecipeBagPreview: View {
         List {
             if let plan {
                 let preview = plan.previewRecipe(recipe, crafts: crafts, replacing: replacing,
-                                                 includeVisit: includeVisit, extraIDs: extraIDs)
+                                                 includeVisit: includeVisit, extraIDs: extraIDs, names: gameNames)
                 let packing = preview.packing
                 Section {
                     Stepper("Crafts · \(crafts)", value: $crafts, in: 1...Int.max)
@@ -50,10 +52,10 @@ struct RecipeBagPreview: View {
                                           explanation: "Choose goals for this check. Temporary choices on other screens stay there.")
                     }
                     if !preview.included.isEmpty {
-                        Text("One each · " + preview.included.map(\.title).joined(separator: ", ")).font(.footnote)
+                        Text("One each · " + preview.included.map(gameNames.goal).joined(separator: ", ")).font(.footnote)
                     }
                 } header: {
-                    Text(recipe.title)
+                    Text(gameNames.recipe(recipe))
                 } footer: {
                     Text("This preview uses your recorded counts. It leaves your goals, visit and bag unchanged.")
                 }
@@ -89,6 +91,7 @@ struct RecipeBagPreview: View {
 }
 
 struct RecipeBagView: View {
+    @Environment(\.gameNames) private var gameNames
     let goalID: UUID
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -136,15 +139,18 @@ struct RecipeBagView: View {
                 let orders: [(UUID, Int)] = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
                     + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)
-                let packing = plan.packRecipes(orders, giftGoals: visits)
+                let packing = plan.packRecipes(orders, giftGoals: visits, names: gameNames)
                 Section(recipe.map { $0.isMaterialCraft ? "Crafting plan" : "Cooking plan" } ?? "Gift plan") {
-                    if let gift = primary.giftVisit { Text(gift.packingNote) }
+                    if let gift = primary.giftVisit {
+                        let item = gameNames.name(gift.giftID, fallback: gift.giftName)
+                        Text("Bring \(item) to \(gameNames.neighbor(gift)). Catalogue reaction: \(gift.reaction.rawValue).")
+                    }
                     if recipe != nil { craftCount("Crafts", text: $crafts, prompt: "Quantity") }
                     if !gifts.isEmpty {
                         DisclosureGroup(bringing.isEmpty ? "Pack gifts too" : "Also bringing · \(bringing.count)") {
                             ForEach(gifts) { goal in
                                 if let gift = goal.giftVisit {
-                                    Toggle(gift.giftName + " for " + gift.neighborName,
+                                    Toggle(gameNames.name(gift.giftID, fallback: gift.giftName) + " for " + gameNames.neighbor(gift),
                                            isOn: Binding(get: { extras[goal.id] != nil },
                                                          set: { extras[goal.id] = $0 ? "1" : nil }))
                                 }
@@ -155,7 +161,7 @@ struct RecipeBagView: View {
                     if !others.isEmpty {
                         DisclosureGroup(selected.isEmpty ? "Make other recipes too" : "Also making · \(selected.count)") {
                             ForEach(others) { goal in
-                                craftCount(goal.title, text: Binding(get: { extras[goal.id] ?? "" },
+                                craftCount(gameNames.goal(goal), text: Binding(get: { extras[goal.id] ?? "" },
                                                                      set: { extras[goal.id] = $0 }), prompt: "Skip")
                             }
                             Text("Enter how many crafts to make for each open goal. Clear a field to leave it out. These choices last for this visit.")
@@ -216,7 +222,7 @@ struct RecipeBagView: View {
                             edit = item
                         } label: {
                             VStack(alignment: .leading) {
-                                LabeledContent(item.name, value: record.map { String($0.quantity) } ?? "Uncounted")
+                                LabeledContent(gameNames.name(item.id, fallback: item.name), value: record.map { String($0.quantity) } ?? "Uncounted")
                                 Text(item.id).font(.caption).foregroundStyle(.secondary)
                                 if let record {
                                     if plan.needsRecount(record, ingredientID: item.id, ingredientName: item.name) {
@@ -240,7 +246,7 @@ struct RecipeBagView: View {
 
     var body: some View {
         packingList
-        .navigationTitle(primary?.recipe?.title ?? primary?.giftVisit?.giftName ?? "Packing")
+        .navigationTitle(primary?.recipe.map(gameNames.recipe) ?? primary?.giftVisit.map { gameNames.name($0.giftID, fallback: $0.giftName) } ?? "Packing")
         .toolbar {
             if !sample {
                 ScreenshotButton(scope: scope, changed: {
@@ -268,7 +274,7 @@ struct RecipeBagView: View {
             } catch { self.error = "Couldn’t open the bag for this planet." }
         }
         .sheet(item: $edit) { item in
-            IngredientCountSheet(name: item.name, record: item.record, sample: sample) { quantity, takenAt in
+            IngredientCountSheet(name: gameNames.name(item.id, fallback: item.name), record: item.record, sample: sample) { quantity, takenAt in
                 let updated = try await journal.countIngredient(goalID: item.goalID, itemID: item.id, quantity: quantity,
                                                                 in: scope, screenshotTakenAt: takenAt)
                 applyCounts(updated)

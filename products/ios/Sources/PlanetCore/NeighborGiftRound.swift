@@ -34,7 +34,8 @@ extension NeighborGuide {
     /// Provide individual stops to the native guide while keeping the same allocation as the tool.
     public func planGiftRound(card: PlanetReading?, in plan: PlayGoals, recipes: RecipeGuide,
                               since cutoff: Date?, candidates: [String]? = nil, lowestFavorFirst: Bool = false,
-                              limit: Int = 100, keeping requestedReserves: [String: Int] = [:], at now: Date = .now) async throws -> GiftRoundPlan {
+                              limit: Int = 100, keeping requestedReserves: [String: Int] = [:], at now: Date = .now,
+                              language: String = "eng") async throws -> GiftRoundPlan {
         let (plan, warning) = plan.planningBag(at: now)
         let roster = card.flatMap { $0.observedAt <= now ? $0.roster : nil }
         var seen = Set<String>()
@@ -93,13 +94,13 @@ extension NeighborGuide {
             return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [])
         }
 
-        let (matched, hasBondReference) = try await giftStops(named + pending, roster: roster, planned: byName, in: plan)
+        let (matched, hasBondReference) = try await giftStops(named + pending, roster: roster, planned: byName, in: plan, language: language)
         let stops = Array(matched.prefix(named.count))
         let checks = Array(matched.dropFirst(named.count))
         let readings = CookingReadings(plan.cookingReports, at: now)
         if let warning = readings.timeWarning { lines.append(warning) }
         if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
-        var reference = GiftRecipeReference(now: now, cookware: readings.cookware)
+        var reference = GiftRecipeReference(now: now, cookware: readings.cookware, language: language)
         let planned = try await Self.allocateStops(stops, using: recipes, reference: &reference, in: plan, reserving: reserves)
         let protected = reserves.merging(planned.direct, uniquingKeysWith: +).merging(planned.ingredients, uniquingKeysWith: +)
             .merging(planned.recountChoices, uniquingKeysWith: +)
@@ -146,6 +147,7 @@ extension NeighborGuide {
         for (id, used) in prepared.uses { counts[id] = max(0, (counts[id] ?? 0) - used) }
         let visits = stops.indices.map { index in
             stops[index].plan(assigned: packed.assignments[index], prepared: prepared.gifts[index],
+                              language: reference.language,
                               recount: recount[index], remaining: counts, needsGiftCheck: needsGiftCheck)
         }
         return (visits, direct, prepared.uses, giftQuantities(recount), packed.recounts)
@@ -156,8 +158,8 @@ extension NeighborGuide {
     }
 
     private func giftStops(_ names: [String], roster: ResidentRoster?, planned: [String: [SavedGiftVisit]],
-                           in plan: PlayGoals) async throws -> ([GiftRoundStop], Bool) {
-        let visits = try? await rosterVisits(for: names)
+                           in plan: PlayGoals, language: String) async throws -> ([GiftRoundStop], Bool) {
+        let visits = try? await rosterVisits(for: names, language: language)
         try Task.checkCancellation()
         let table = if names.contains(where: { roster?.favorLevel(for: $0) != nil }) {
             try? await bondGuide()
@@ -215,7 +217,7 @@ extension NeighborGuide {
                                      reference: inout GiftRecipeReference, in plan: PlayGoals, reserving reserves: [String: Int]) async throws
         -> (gifts: [Int: PreparedGift], uses: [String: Int]) {
         guard !missing.isEmpty else { return ([:], [:]) }
-        if reference.book == nil { reference.book = try? await recipes.dishGuide() }
+        if reference.book == nil { reference.book = try? await recipes.dishGuide(language: reference.language) }
         try Task.checkCancellation()
         guard let book = reference.book else { return ([:], [:]) }
         var protected = reserves
@@ -232,7 +234,7 @@ extension NeighborGuide {
                     return a == b ? $0.id < $1.id : !a
                 }
                 for dish in ordered {
-                    if reference.cards[dish.id] == nil, let detail = try? await recipes.recipe(dish.slug), detail.id == dish.id {
+                    if reference.cards[dish.id] == nil, let detail = try? await recipes.recipe(dish.slug, language: reference.language), detail.id == dish.id {
                         reference.cards[dish.id] = SavedRecipe(detail)
                     }
                     try Task.checkCancellation()
@@ -310,7 +312,10 @@ private struct GiftRoundStop {
     let reportedMemos: [NeighborRequest]
     let previous: [ReportedGift]
 
-    var heading: String { name + (favor.map { " · Card favor \($0)" } ?? "") }
+    func heading(language: String) -> String {
+        let title = visit?.neighbor.title(in: language) ?? name
+        return title + (favor.map { " · Card favor \($0)" } ?? "")
+    }
 
     func mayRepeat(id: String, name: String) -> Bool { previous.contains { $0.matches(items: [id, name]) } }
 
@@ -342,7 +347,7 @@ private struct GiftRoundStop {
         }
     }
 
-    func plan(assigned id: String?, prepared: PreparedGift?, recount: String?, remaining: [String: Int],
+    func plan(assigned id: String?, prepared: PreparedGift?, language: String, recount: String?, remaining: [String: Int],
               needsGiftCheck: Bool) -> NeighborGuide.GiftRoundPlan.Stop {
         var lines: [String] = []
         if needsGiftCheck { lines.append("A date-only report overlaps the start. Check whether it counts before packing.") }
@@ -403,7 +408,7 @@ private struct GiftRoundStop {
         if !memos.isEmpty { lines.append("Next listed Bond Memo: " + memos.joined(separator: " / ")) }
         else if favor != nil { lines.append("Next Bond Memo unavailable; check the current stage in game.") }
         if let source = visit?.source { lines.append(source.absoluteString) }
-        return .init(name: name, heading: heading, lines: lines, visit: visit, suggestedGiftName: suggestion)
+        return .init(name: name, heading: heading(language: language), lines: lines, visit: visit, suggestedGiftName: suggestion)
     }
 
     private var noPackedGiftLine: String {
@@ -437,6 +442,7 @@ private struct PreparedGift {
 private struct GiftRecipeReference {
     let now: Date
     let cookware: [String: CookingReadings.Fact<CookingReadings.CookwareStatus>]
+    let language: String
     var book: DishGuide?
     var cards: [String: SavedRecipe] = [:]
 }

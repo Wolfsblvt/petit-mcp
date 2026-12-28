@@ -2,6 +2,7 @@ import PlanetCore
 import SwiftUI
 
 struct CropCareView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -38,7 +39,7 @@ struct CropCareView: View {
                     if let table {
                         Picker("Crop", selection: $crop) {
                             Text("Any crop").tag("")
-                            ForEach(table.names, id: \.self) { Text($0).tag($0) }
+                            ForEach(table.names, id: \.self) { Text(table.cropName($0)).tag($0) }
                         }
                     }
                     Picker("Target grade", selection: $grade) {
@@ -104,10 +105,10 @@ struct CropCareView: View {
             do {
                 if guide == nil {
                     if sample { guide = try example("sample-farming") }
-                    else { guide = try await FarmingGuide.load() }
+                    else { guide = try await FarmingGuide.load(language: gameNames.code) }
                 }
                 if sample { table = try example("sample-seeds") }
-                else { table = try await CropTable.load() }
+                else { table = try await CropTable.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled {
                     failure = (guide == nil ? "" : "Seed and grade details unavailable. ") + error.localizedDescription
@@ -222,11 +223,11 @@ private struct SeedShoppingView: View {
             Section("Seeds to buy") {
                 ForEach(table.names, id: \.self) { name in
                     HStack {
-                        Text(name)
+                        Text(table.cropName(name))
                         Spacer()
                         TextField("Quantity", text: Binding(get: { counts[name] ?? "" }, set: { counts[name] = $0 }))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                            .accessibilityLabel("Seeds for \(name)").focused($typing)
+                            .accessibilityLabel("Seeds for \(table.cropName(name))").focused($typing)
                     }
                 }
             }

@@ -3,6 +3,7 @@ import PhotosUI
 import SwiftUI
 
 struct CropBagView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -44,9 +45,9 @@ struct CropBagView: View {
                             editor = CropDraft(existing: crop)
                         } label: {
                             VStack(alignment: .leading) {
-                                LabeledContent(crop.label, value: "\(crop.quantity) units")
+                                LabeledContent(gameNames.stack(crop), value: "\(crop.quantity) units")
                                 if !uses.isEmpty {
-                                    Text("Can use this grade · " + uses.map(\.title).joined(separator: ", "))
+                                    Text("Can use this grade · " + uses.map(gameNames.goal).joined(separator: ", "))
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                                 if plan.needsRecount(crop) {
@@ -58,8 +59,8 @@ struct CropBagView: View {
                         .accessibilityIdentifier("bag-crop-\(crop.itemID)")
                         .swipeActions(allowsFullSwipe: false) { forgetIconAction(crop) }
                         if scope.role != nil, let first = uses.first {
-                            let label = uses.count == 1 ? "Check \(crop.label) for \(first.title)"
-                                : "Check \(crop.label) for \(uses.count) goals"
+                            let label = uses.count == 1 ? "Check \(gameNames.stack(crop)) for \(gameNames.goal(first))"
+                                : "Check \(gameNames.stack(crop)) for \(uses.count) goals"
                             NavigationLink(label) {
                                 RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
                                               countsChanged: { self.plan = $0 }, include: uses.dropFirst().map(\.id),
@@ -91,7 +92,7 @@ struct CropBagView: View {
                     Section("Items you named") {
                         ForEach(plan.namedStacks) { stack in
                             VStack(alignment: .leading) {
-                                LabeledContent(stack.label, value: "\(stack.quantity)")
+                                LabeledContent(gameNames.stack(stack), value: "\(stack.quantity)")
                                 Text("\(stack.sourceLabel) · \(stack.observedAt.formatted())").font(.caption)
                             }.swipeActions {
                                 Button("Forget", role: .destructive) {
@@ -153,7 +154,7 @@ struct CropBagView: View {
 
     private func ingredientRow(_ stack: BagCrop, in plan: PlayGoals) -> some View {
         VStack(alignment: .leading) {
-            LabeledContent(stack.label, value: "\(stack.quantity) units")
+            LabeledContent(gameNames.stack(stack), value: "\(stack.quantity) units")
             if plan.needsRecount(stack, ingredientID: stack.itemID) {
                 Text("Counted before a recipe or gift was finished. Check how much is left.").font(.footnote)
             }
@@ -176,6 +177,7 @@ struct CropBagView: View {
 
 /// Public links for a confirmed bag item. Neither the count nor the selected planet leaves the phone.
 private struct ItemUsesView: View {
+    @Environment(\.gameNames) private var gameNames
     let stack: BagCrop
     let isCrop: Bool
     let journal: PlayGoalJournal
@@ -224,7 +226,7 @@ private struct ItemUsesView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Looking up uses…") }
         }
-        .navigationTitle(stack.label)
+        .navigationTitle(gameNames.stack(stack))
         .task(id: attempt) {
             failure = nil
             do {
@@ -232,7 +234,7 @@ private struct ItemUsesView: View {
                 if !isCrop { id = stack.itemID }
                 else if let linked = stack.catalogueItemID { id = linked }
                 else {
-                    let matches = try await CatalogueReader.shared.cropGrades().filter { $0.itemID == stack.itemID }
+                    let matches = try await CatalogueReader.shared.cropGrades(language: gameNames.code).filter { $0.itemID == stack.itemID }
                     guard matches.count == 1, let grade = matches.first else {
                         if !Task.isCancelled { failure = "This crop grade has no unique catalogue match. Check the grade in game." }
                         return
@@ -250,7 +252,7 @@ private struct ItemUsesView: View {
 
     @ViewBuilder private func destination(_ entry: CatalogueReader.ItemUses.Entry, labelOnly: Bool) -> some View {
         let label = VStack(alignment: .leading, spacing: 4) {
-            Text(entry.title)
+            Text(gameNames.name(entry.id, fallback: entry.title))
             if labelOnly { Text("Ingredient label only · check grade").font(.caption).foregroundStyle(.secondary) }
         }
         if let slug = entry.slug, entry.id.hasPrefix("recipe.") {
@@ -276,6 +278,7 @@ private struct ItemUsesView: View {
 }
 
 private struct ItemUseNeighborView: View {
+    @Environment(\.gameNames) private var gameNames
     let id: String
     let slug: String
     let journal: PlayGoalJournal
@@ -299,7 +302,7 @@ private struct ItemUseNeighborView: View {
             guard visit == nil else { return }
             failure = nil
             do {
-                let result = try await NeighborGuide.shared.visit(slug)
+                let result = try await NeighborGuide.shared.visit(slug, language: gameNames.code)
                 guard result.neighbor.id == id else { throw CatalogueReader.Failure.missing }
                 try Task.checkCancellation()
                 visit = result
@@ -326,6 +329,7 @@ private struct CropDraft: Identifiable {
 }
 
 private struct CropEditor: View {
+    @Environment(\.gameNames) private var gameNames
     @State var draft: CropDraft
     let shop: HomeShopReading?
     let sample: Bool
@@ -375,7 +379,7 @@ private struct CropEditor: View {
             .disabled(saving)
             .navigationDestination(isPresented: $choosingShopGrade) {
                 List(Array(shopGrades.enumerated()), id: \.offset) { _, bid in
-                    Button("\(bid.label) [\(bid.itemID ?? "")]") {
+                    Button("\(gameNames.bid(bid)) [\(bid.itemID ?? "")]") {
                         draft.itemID = bid.itemID ?? ""
                         draft.name = bid.name ?? ""
                         choosingShopGrade = false
@@ -698,6 +702,7 @@ struct ScreenshotReview: View {
 
 /// The grade comes from the player, never from a number or a name in the image.
 private struct ScreenshotGradePicker: View {
+    @Environment(\.gameNames) private var gameNames
     let bag: [BagCrop]
     let shop: HomeShopReading?
     let selected: Set<String>
@@ -716,7 +721,7 @@ private struct ScreenshotGradePicker: View {
             }
         }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return known.filter { term.isEmpty || $0.name.localizedStandardContains(term) || $0.id == term }
+        return known.filter { term.isEmpty || $0.name.localizedStandardContains(term) || $0.id == term || gameNames.matchesMarket($0.id, query: term) }
     }
 
     var body: some View {
@@ -738,7 +743,7 @@ private struct ScreenshotGradePicker: View {
                 }
                 Section("Your bag and shop") {
                     ForEach(rows) { row in
-                        Button("\(row.name) [\(row.id)]") { choose(row) }
+                        Button("\(gameNames.market(row.id, fallback: row.name)) [\(row.id)]") { choose(row) }
                             .accessibilityIdentifier("review-grade-\(row.id)")
                             .disabled(selected.contains(row.id))
                     }
@@ -753,6 +758,7 @@ private struct ScreenshotGradePicker: View {
 
 /// Pick individual goals outside the group already included in a bag comparison.
 struct ExtraPackingGoals: View {
+    @Environment(\.gameNames) private var gameNames
     let goals: [PlayGoal]
     @Binding var selection: Set<UUID>
     let explanation: String
@@ -760,7 +766,7 @@ struct ExtraPackingGoals: View {
     var body: some View {
         DisclosureGroup("Keep ingredients or gifts for later") {
             ForEach(goals) { goal in
-                Toggle(goal.title, isOn: Binding(
+                Toggle(gameNames.goal(goal), isOn: Binding(
                     get: { selection.contains(goal.id) },
                     set: { keep in
                         if keep { selection.insert(goal.id) }
@@ -773,6 +779,7 @@ struct ExtraPackingGoals: View {
 }
 
 struct BagSaleView: View {
+    @Environment(\.gameNames) private var gameNames
     @Binding var savedPlan: PlayGoals
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -805,7 +812,7 @@ struct BagSaleView: View {
                 LabeledContent("Visit budget", value: "\(minutes) min")
             }
             ForEach(visit.skipped.filter { !$0.packingItems.isEmpty }) { goal in
-                Text("Skipped this visit · \(goal.title)").font(.footnote)
+                Text("Skipped this visit · \(gameNames.goal(goal))").font(.footnote)
             }
             if !visit.recipeOrders.isEmpty || !visit.giftGoals.isEmpty {
                 Section {
@@ -824,7 +831,7 @@ struct BagSaleView: View {
                 ForEach(plan.cropBag) { crop in
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(crop.label)
+                            Text(gameNames.stack(crop))
                             Text("\(crop.itemID) · \(crop.quantity) counted").font(.caption)
                             if plan.needsRecount(crop) {
                                 Text("Counted before a recipe or gift was finished.").font(.footnote)
@@ -835,13 +842,13 @@ struct BagSaleView: View {
                                 recount = crop
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("Recount \(crop.label) [\(crop.itemID)]")
+                            .accessibilityLabel("Recount \(gameNames.stack(crop)) [\(crop.itemID)]")
                             .disabled(saving)
                         }
                         TextField("0", text: Binding(get: { reserves[crop.itemID] ?? "" }, set: { reserves[crop.itemID] = $0 }))
                             .multilineTextAlignment(.trailing).keyboardType(.numberPad)
                             .focused($editing, equals: .crop(crop.itemID))
-                            .accessibilityLabel("Keep \(crop.label)")
+                            .accessibilityLabel("Keep \(gameNames.stack(crop))")
                     }
                 }
             } header: { Text("Units to keep") } footer: {
@@ -875,7 +882,7 @@ struct BagSaleView: View {
         .navigationTitle("Bag surplus")
         .task {
             guard !savedPlan.harvestCountsWithoutMarketGrade.isEmpty,
-                  let grades = try? await CatalogueReader.shared.cropGrades(), !Task.isCancelled else { return }
+                  let grades = try? await CatalogueReader.shared.cropGrades(language: gameNames.code), !Task.isCancelled else { return }
             marketGrades = grades
         }
         .sheet(isPresented: $readingShop) {
@@ -900,7 +907,7 @@ struct BagSaleView: View {
             .disabled((Int(quantity) ?? -1) < 0)
             Button("Cancel", role: .cancel) {}
         } message: { crop in
-            Text("\(crop.label) [\(crop.itemID)] · Last count: \(crop.quantity). Enter the total you see now, including any units to keep.")
+            Text("\(gameNames.stack(crop)) [\(crop.itemID)] · Last count: \(crop.quantity). Enter the total you see now, including any units to keep.")
         }
         .alert("Couldn’t save the count", isPresented: $failed) {
             Button("OK") {}

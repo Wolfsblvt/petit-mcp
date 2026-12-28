@@ -67,11 +67,11 @@ enum NeighborLookup {
         }
         let requested = try NeighborGiftRoundLookup.reserves(arguments["keep_in_bag"])
         let effect = rawEffect.trimmingCharacters(in: .whitespacesAndNewlines)
-        let visit = try await guide.visit(slug)
+        let visit = try await guide.visit(slug, language: GameLanguage.selected.rawValue)
         // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
         let (playerPlan, nameNote) = await recipes.naming(try await journal.read(scope))
         let (favorites, reserves, checks) = visit.giftComparison(in: playerPlan, keeping: requested)
-        var lines = [visit.neighbor.title + " · " + (visit.source?.absoluteString ?? "Sample planet")]
+        var lines = [visit.neighbor.title(in: GameLanguage.selected.rawValue) + " · " + (visit.source?.absoluteString ?? "Sample planet")]
         if let nameNote { lines.append(nameNote) }
         if !reserves.isEmpty {
             lines.append("Held outside this visit: " + reserves.sorted { $0.key < $1.key }
@@ -99,7 +99,7 @@ enum NeighborLookup {
         if includeCooking || learnedOnly || !effect.isEmpty || arguments["cooking_offset"] != nil || arguments["category_cooking_offset"] != nil {
             let now = Date.now
             if let warning = playerPlan.recipeTimeWarning(at: now) { lines.append(warning) }
-            let book = try await recipes.dishGuide()
+            let book = try await recipes.dishGuide(language: GameLanguage.selected.rawValue)
             func effects(_ dish: DishGuide.Dish) -> [DishGuide.MealEffect] {
                 dish.mealEffects.filter { $0.whenGifted && (effect.isEmpty || $0.name.localizedCaseInsensitiveContains(effect)) }
             }
@@ -159,7 +159,7 @@ enum NeighborLookup {
 
     private static func cookingStock(_ slug: String, id: String, station: String?, recipes: RecipeGuide,
                                      plan: PlayGoals, reserves: [String: Int]) async throws -> String {
-        if let recipe = try? await recipes.recipe(slug), recipe.id == id {
+        if let recipe = try? await recipes.recipe(slug, language: GameLanguage.selected.rawValue), recipe.id == id {
             let stock = RecipePacking.cooking([(SavedRecipe(recipe), 1)], in: plan, reserving: reserves).nextAction
             if let check = plan.cookwareCheck(for: recipe.station ?? station) {
                 return check + "\n" + stock
@@ -185,7 +185,7 @@ enum NeighborLookup {
               case .int(let quantity) = arguments["quantity"], quantity >= 0 else {
             throw MCPError.invalidParams("Give the Neighbor slug, favorite ID and nonnegative whole count.")
         }
-        let visit = try await guide.visit(slug)
+        let visit = try await guide.visit(slug, language: GameLanguage.selected.rawValue)
         let favorites = visit.favorites(in: try await journal.read(scope))
         guard let choice = favorites.first(where: { $0.id == id }) else {
             throw MCPError.invalidParams("Choose a loved or liked gift from this Neighbor’s guide.")
@@ -209,7 +209,7 @@ enum NeighborLookup {
                      scope: PlayGoalScope) async throws -> PlayGoal {
         guard arguments.count == 2, case .string(let slug) = arguments["slug"], case .string(let id) = arguments["gift_id"],
               !id.isEmpty else { throw MCPError.invalidParams("Supply the Neighbor slug and listed gift ID.") }
-        let visit = try await guide.visit(slug)
+        let visit = try await guide.visit(slug, language: GameLanguage.selected.rawValue)
         do { return try await journal.planGiftVisit(visit, giftID: id, in: scope) }
         catch PlayGoalJournal.InputError.invalidGoal { throw MCPError.invalidParams("Choose a gift listed for this Neighbor.") }
         catch PlayGoalJournal.InputError.ambiguousGoal { throw MCPError.invalidParams("Several visits to this Neighbor are open. Finish the earlier visit first.") }
@@ -239,11 +239,11 @@ enum NeighborLookup {
         }
         do {
             if isQuery {
-                let matches = try await guide.search(name)
+                let matches = try await guide.search(name, language: GameLanguage.selected.rawValue)
                 if matches.isEmpty { return "Miracle Parade returned no Neighbors with that name." }
-                return matches.map { "\($0.title) (slug: \($0.slug))" }.joined(separator: "\n")
+                return matches.map { "\($0.title(in: GameLanguage.selected.rawValue)) (slug: \($0.slug))" }.joined(separator: "\n")
             }
-            return try await guide.visit(name, candidateIDs: candidateIDs).report
+            return try await guide.visit(name, candidateIDs: candidateIDs, language: GameLanguage.selected.rawValue).report
         } catch {
             guard !Task.isCancelled, let hints = NeighborGuide.giftHints(for: name) else { throw error }
             return "Couldn’t read this Neighbor from Miracle Parade. Only the bundled gift clues are available.\n" + hints.report
