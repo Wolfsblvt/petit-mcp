@@ -80,7 +80,7 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let route = url.path + "?" + query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
         Self.lock.withLock { Self.seen.append(route) }
-        let body: String
+        var body: String
         switch route {
         case "/v1/datasets/calendar?langs=eng":
             body = #"{"seasons":[{"start":"2000-01-01T06:00:00","end":"2100-01-01T05:59:59","season":"winter"}],"market":[]}"#
