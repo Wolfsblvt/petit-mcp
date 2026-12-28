@@ -104,7 +104,15 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
     async def test_missing_roster_and_unavailable_reference(self):
         self.assertEqual((await self.ask(neighbor="Nobody"))["status"], "choose_neighbor")
         with patch("petit_mcp.server._planning_roster", return_value={}):
-            self.assertEqual((await self.ask())["status"], "roster_needed")
+            everyone = await self.ask()
+            self.assertEqual(everyone["status"], "no_roster")
+            self.assertEqual(everyone["neighbors"][0], {"name": "Vale", "id": "neighbor.0",
+                                                        "bond_8_gifts": {"outfit": "Coat 0", "recipe": "Secret Recipe: Pie 0"}})
+            self.assertEqual((await self.ask(reward="Kuchen 2"))["suggestion"]["name"], "Cove")
+            told = await self.ask(progress=[{"neighbor": "Vale", "bond_level": 3}, {"neighbor": "Fern", "bond_level": 6},
+                                            {"neighbor": "Misspelled", "bond_level": 1}])
+            self.assertEqual([row["name"] for row in told["neighbors"]], ["Vale", "Fern", "Misspelled"])
+            self.assertEqual((told["status"], told["suggestion"]["name"]), ("ok", "Fern"))
         self.fetch.side_effect = None
         self.fetch.return_value = {"status": "rate_limited"}
         self.assertEqual((await self.ask(neighbor="Glenn"))["status"], "reference_unavailable")

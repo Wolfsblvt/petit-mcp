@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
-from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.fastmcp import Context, FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
@@ -2818,10 +2818,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
                                lowest_favor_first: bool = False, use_saved_checklist: bool = True,
                                gifted_since: AwareDatetime | None = None,
-                               gift_clock: before_reset.ClockReport | None = None) -> PrivatePlayPlan:
+                               gift_clock: before_reset.ClockReport | None = None,
+                               asked_by: Context | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
-    Works with no planet or goals yet. For a new player's first steps, also use search_game_guides for the beginner guide.
+    Works with no planet or goals yet. first_days then holds what a new player should know early.
     For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
     An explicitly supplied checklist overrides saved counters. Otherwise read the saved board for the selected planet,
     or the personal board in an unscoped plan. Set use_saved_checklist=false to skip it for this visit.
@@ -3103,7 +3104,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                    else book.last_planet_card_at(**roles[0]))
     home_crop_period = {"observed_at": shop["observed_at"], **period(shop, "crops")} if shop.get("observed_at") else None
     refresh_available = collector_refresh_available(book.path.parent)
-    return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
+    # The terminal companion calls this plan directly and shows its own first steps.
+    new_player = suggest_tasks and not roles and uid is None and asked_by is not None
+    return {"recommendations": suggestions, **(await starting.first_days() if new_player else {}), **goals,
+            "session_settings": settings, "market_status": shop["status"],
             "market_refresh_available": refresh_available,
             "planet_card_refresh_available": refresh_available,
             **({"home_crop_period": home_crop_period} if home_crop_period else {}),

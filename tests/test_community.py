@@ -237,7 +237,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(answer["suggestion"]["name"], "Fern")
                         self.assertEqual(answer["neighbors"][1]["rewards"]["recipe"]["ownership"], "owned")
                     else:
-                        self.assertEqual(answer["status"], "roster_needed")
+                        # Another player sees only the level they gave, with nothing from the first player's roster.
+                        self.assertEqual([row["name"] for row in answer["neighbors"]], ["Fern"])
+                        self.assertEqual(answer["neighbors"][0]["rewards"]["recipe"]["ownership"], "unknown")
                     named = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Glenn"})
                     self.assertFalse(named["structuredContent"]["neighbors"][0]["listed"])
                     fern = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Fern"})
@@ -934,8 +936,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(writer, "set_saved_task_done", check))["isError"])
             self.assertTrue((await self.call(writer, "save_task_checklist", report("Replaced")))["isError"])
 
-            with patch("petit_mcp.catalogue.fetch", side_effect=reset_reference):
+            def reference(path, **params):
+                if path == "/retrieve":
+                    return {"status": "ok", "data": {"chunks": [{"title": "Sample choices", "text": "Sample tip.",
+                                                                 "path": "/guides/things-you-cannot-undo"}]}}
+                return reset_reference(path, **params)
+
+            with patch("petit_mcp.catalogue.fetch", side_effect=reference):
                 visit = await answer(reader, "what_should_i_do_next")
+                self.assertIsNone(visit.get("first_days"))
+                started = await answer(reader, "what_should_i_do_next", {"use_saved_checklist": False})
+                self.assertEqual([row["excerpt"] for row in started["first_days"]["passages"]], ["Sample tip."])
+                self.assertIsNone((await answer(reader, "what_should_i_do_next", planet)).get("first_days"))
                 for skipped in (planet, {"use_saved_checklist": False}):
                     self.assertIsNone((await answer(reader, "what_should_i_do_next", skipped)).get("daily_plan"))
                 self.assertEqual(visit["daily_plan"]["saved_board"]["revision"], updated["revision"])

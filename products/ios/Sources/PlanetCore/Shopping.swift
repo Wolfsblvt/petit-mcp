@@ -101,6 +101,30 @@ struct ShopListing: Sendable {
         }
     }
 
+    /// What a better Glenn’s Goods adds, counted from the shop level each offer needs.
+    static func levels(_ listings: [Self]) -> [String] {
+        let glenn = listings.compactMap { row -> (level: Int, row: Self)? in
+            guard row.shelf.hasPrefix("glenn-"), let level = row.price.level else { return nil }
+            return (level, row)
+        }
+        let higher = Set(glenn.map { $0.level }.filter { $0 > 1 }).sorted()
+        guard !higher.isEmpty else { return [] }
+        let opensAt = Dictionary(glenn.map { ($0.row.shelf, $0.level) }, uniquingKeysWith: min)
+        var lines = ["What a higher shop level adds"]
+        for level in higher {
+            let added = glenn.filter { $0.level == level }.map { $0.row }
+            let shelves = Dictionary(grouping: added, by: \.price.shop).map { (count: $0.value.count, shop: $0.key) }
+                .sorted { (-$0.count, $0.shop) < (-$1.count, $1.shop) }
+            lines.append("Shop level \(level) · \(added.count) more \(added.count == 1 ? "item" : "items") · "
+                + shelves.map { "\($0.shop) \($0.count)" }.joined(separator: ", "))
+            let fresh = Set(added.filter { opensAt[$0.shelf] == level }.map(\.price.shop)).sorted()
+            if !fresh.isEmpty { lines.append("  New shelves · " + fresh.joined(separator: ", ")) }
+        }
+        lines.append("Several shelves also show more items a day at a higher level. No table gives the cost of a level or how to reach it. "
+            + "Ask what the upgrade screen in game says. https://miracleparade.com/guides/glenns-goods")
+        return lines
+    }
+
     /// One line per currency, leaving out free starter offers.
     static func cheapest(_ listings: [Self]) -> [String] {
         Set(listings.map { $0.price.currency }).sorted().compactMap { currency in
@@ -233,6 +257,7 @@ extension CatalogueReader {
             if rows.isEmpty { lines.append("No matching offers within that amount.") }
         } else if item == nil, kind == nil, Set(rows.map(\.shelf)).count > 1 {
             lines += ShopListing.shelves(rows)
+            if shop != nil { lines += ShopListing.levels(rows) }
             lines.append("Use a shelf ID as shop to see its prices.")
             return lines.joined(separator: "\n")
         }
