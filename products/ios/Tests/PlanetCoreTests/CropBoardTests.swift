@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -70,6 +70,15 @@ final class CropBoardTests: XCTestCase {
         XCTAssertEqual(display.savedPrice(crop: " wheat "), "Wheat. 17 Dough per unit.")
         XCTAssertEqual(display.savedPrice(crop: "41"), "Wheat. 17 Dough per unit.")
         XCTAssertEqual(display.savedPrice(crop: "042"), "No matching crop in the saved home bids.")
+
+        func row(_ name: String) throws -> IndexName {
+            try JSONDecoder().decode(IndexName.self, from: Data(#"{"id":"crop.41","name":"\#(name)"}"#.utf8))
+        }
+        let german = GameNames(language: .deu, rows: [(row: try row("Weizen"), english: try row("Wheat"))])
+        let history = display.priceHistoryReport(crop: "weizen", limit: 1, before: nil, names: german)
+        XCTAssertTrue(history.contains("[41]"), history)
+        XCTAssertEqual(display.priceHistoryReport(crop: "Wheat", limit: 1, before: nil, names: german), history)
+        XCTAssertTrue(display.priceHistoryReport(crop: "weizen", limit: 1, before: nil).hasPrefix("No saved home bid"))
     }
 
     func testEarlierBoardDeadlineEndsTripsWhileHomeTargetsAndSalesRemainAvailable() async throws {

@@ -1715,7 +1715,9 @@ public struct LocalPlanetSession: Sendable {
                     }
                     minimum = amount
                 }
-                let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum)
+                // Saved displays carry the market's English names. The player may ask in the game language they chose.
+                let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum,
+                                                         names: await gradeReader.displayNames())
                 let changes = "\nLook up the crop’s grade for its normal price and usual range, even without a saved bid.\n"
                     + BeforeResetGuide.priceChanges(server: nil, at: priceTime)
                 return .init(content: [.text(text: marketContext + prefix + report + changes, annotations: nil, _meta: nil)])

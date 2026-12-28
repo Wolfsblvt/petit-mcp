@@ -176,8 +176,9 @@ extension HomeShopReading {
         }
     }
 
-    public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil) -> String {
-        let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids))
+    public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil,
+                                   names: GameNames = .init()) -> String {
+        let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids), names: names)
         guard let id = matches.first else { return "No saved home bid matches that crop name or grade ID." }
         guard matches.count == 1 else { return "Choose one grade ID: " + matches.sorted().joined(separator: ", ") }
         let points = priceHistory(itemID: id).filter { point in before.map { point.id < $0 } ?? true }
