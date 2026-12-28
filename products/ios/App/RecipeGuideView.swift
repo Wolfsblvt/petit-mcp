@@ -132,6 +132,9 @@ struct CookingPlanView: View {
 
         func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int,
                  previousGameDayStart: Date?) async throws -> (text: String, nextOffset: Int?, gameDayStart: Date?) {
+            // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
+            let (plan, nameNote) = await guide.naming(plan)
+            let noted = { (text: String) in [nameNote, text].compactMap { $0 }.joined(separator: "\n") }
             switch self {
             case .progress(let target, let day, let reserve):
                 let label: String?
@@ -152,12 +155,12 @@ struct CookingPlanView: View {
                 let page = try await guide.cookingProgressPage(in: plan, gameDay: label, target: target,
                                                                reserving: reserve, offset: offset, clock: clock,
                                                                previousGameDayStart: previousGameDayStart)
-                return (page.text, page.nextOffset, page.gameDayStart)
+                return (noted(page.text), page.nextOffset, page.gameDayStart)
             case .quest(let clue, let memo, let ingredient, let grade, let reward, let reserve):
                 let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient,
                                                      ingredientGrade: grade, reward: reward,
                                                      in: plan, reserving: reserve)
-                return (text, nil, nil)
+                return (noted(text), nil, nil)
             }
         }
     }
@@ -1032,7 +1035,8 @@ struct PantryView: View {
         .scrollDismissesKeyboard(.immediately)
         .task {
             do {
-                plan = try await journal.read(scope)
+                let saved = try await journal.read(scope)
+                plan = await RecipeGuide.shared.naming(saved).plan
                 failed = false
             } catch {
                 if !Task.isCancelled { plan = nil; failed = true }
@@ -1054,16 +1058,22 @@ struct PantryView: View {
         }
     }
 
-    private func row(_ choice: PantryMenu.Choice) -> some View {
+    private func row(_ choice: PantryMenu.Choice, evidence: ChefLevelEvidence? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(choice.dish.recipe.title).font(.headline)
             if !choice.dish.conditions.isEmpty { Text(choice.dish.conditions).font(.subheadline) }
+            if let mark = evidence?.mark(required: choice.dish.level) { Text(mark).font(.footnote) }
             if let evidence = choice.dish.ingredientEvidence { Text(evidence).font(.footnote) }
             ForEach(choice.dish.mealEffects.indices, id: \.self) { index in
                 Text(choice.dish.mealEffects[index].report).font(.footnote)
             }
             Text(choice.packing.nextAction).font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    /// The level the menu compares with: the one typed here, else the latest saved cooking report's.
+    private var levelEvidence: ChefLevelEvidence? {
+        plan?.chefLevelEvidence(stated: Int(level).flatMap { $0 > 0 ? $0 : nil })
     }
 
     @ViewBuilder private func publicMenu(_ plan: PlayGoals) -> some View {
@@ -1090,7 +1100,7 @@ struct PantryView: View {
                     if let detail = choice.dish.detail {
                         NavigationLink {
                             RecipeDetailView(summary: detail, journal: journal, scope: scope, sample: false, loaded: true)
-                        } label: { row(choice) }
+                        } label: { row(choice, evidence: levelEvidence) }
                     }
                 }
                 if !page.unavailable.isEmpty {
@@ -1100,6 +1110,8 @@ struct PantryView: View {
                 if let next = page.nextOffset { Button("Next dishes") { requested = next } }
             } header: {
                 if page.total > 0 { Text("Dishes \(offset + 1)–\(page.nextOffset ?? page.total) of \(page.total)") }
+            } footer: {
+                if let levelEvidence { Text(levelEvidence.line) }
             }
             .disabled(requested != nil)
         }
