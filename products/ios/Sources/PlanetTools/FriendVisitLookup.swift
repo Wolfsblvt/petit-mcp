@@ -11,7 +11,7 @@ enum FriendVisitLookup {
     private static let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "galaxy"]
 
     static let tool = Tool(name: "plan_friend_visit", title: "Get ready for a friend’s visit",
-        description: "My friend is coming over to my planet, can you help me get it ready? I’m visiting a friend, what should I bring? Use part hosting when they come here and visiting when the player goes there. Call it right away without asking who the friend is. Galaxy is where the visit happens, so name the friend’s when visiting. It checks materials for a gift, spare things and flowers after saved plans, the player’s own places to show, and one catching stop to share. Give a short plan. Counts said here are not saved, and nothing about the friend is saved or sent.",
+        description: "My friend is coming over to my planet, can you help me get it ready? I’m visiting a friend, what should I bring? Can we visit each other from different servers? Use part hosting when they come here and visiting when the player goes there. Call it right away without asking who the friend is. Galaxy is where the visit happens, so name the friend’s when visiting. It checks materials for a gift, spare things and flowers after saved plans, the player’s own places to show, and one catching stop to share. Give a short plan. Counts said here are not saved, and nothing about the friend is saved or sent.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "part": ["type": "string", "enum": ["hosting", "visiting"]],
             "language": CatalogueLanguage.schema, "said_counts": PantryLookup.saidCountsSchema,

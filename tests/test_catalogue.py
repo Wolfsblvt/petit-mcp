@@ -151,6 +151,9 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         with patch.object(catalogue, "fetch", side_effect=lambda *_, **__: {"status": "ok", "data": {"chunks": []}}):
             found = await search_game_guides("How do I unlock the Blender?")
             self.assertNotIn("cookware_unlock", await search_game_guides("ovenbird"))
+            visit = await search_game_guides("visit friend different server Europe America")
+            self.assertIn("same server", visit["same_server"]["answer"])
+            self.assertNotIn("same_server", await search_game_guides("server reset time"))
         self.assertEqual(found["passages"], [])
         self.assertEqual({key: (row["memo_query"], row["talk_to"]) for key, row in found["cookware_unlock"].items()},
                          {"blender": ("More New Kitchen Appliances", "Mobai")})

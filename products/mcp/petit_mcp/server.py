@@ -853,7 +853,8 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
     """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
-    return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language)}
+    return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language),
+            **friend_visit.server_asked_about(query)}
 
 
 @mcp.tool(annotations=READ_SOURCE)

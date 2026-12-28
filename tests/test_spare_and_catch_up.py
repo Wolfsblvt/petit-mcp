@@ -40,6 +40,10 @@ TABLES = {
         {"id": "neighbor.2", "kind": "neighbor", "name": "Other", "likedGifts": [{"id": "crop.1"}]},
     ],
     "/search-index": [{"id": "crop.1", "name": "Beere", "kind": "crop"}],
+    "/datasets/upgrades": {"sections": [{"id": "my-house", "rows": [
+        {"house": "Small Cottage", "storage": 100, "cost": [{"name": "Dough", "qty": 1200}], "days": 1},
+        {"house": {"eng": "Cozy Villa", "deu": "Villa"}, "storage": 300, "unlock": "Reach a Home Rating of 1,000",
+         "cost": [{"name": "Dough", "qty": 150000}], "days": 1}]}]},
     "/news": [{"date": "2025-01-02", "officialId": "123", "title": {"eng": "News", "deu": "Neu"}},
               {"date": "2024-12-31", "officialId": "456", "title": "Old"}],
     "/datasets/events": {"sections": [{"rows": [
@@ -93,11 +97,16 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("dish_options", stacks["local.5"])
         self.assertNotIn("dough_for_spare", stacks["local.5"])
         self.assertEqual({row["item_id"]: row["quantity"] for row in book.ingredient_counts(**ROLE)}, COUNTS)
-        self.assertTrue(all(set(params) <= {"langs"} and path.count("/") == 1 for path, params in self.requests))
+        self.assertTrue(all(set(params) <= {"langs"} and (path.count("/") == 1 or path == "/datasets/upgrades") for path, params in self.requests))
         requests = self.requests.copy()
         self.requests.clear()
-        await call(BAG, {"planet": {"uid": "77", "server": "island"}, "language": "de"})
-        self.assertEqual(self.requests, [])
+        self.assertEqual([(row["house"], row["storage"], row["home_rating"]) for row in result["more_room"]["houses"]],
+                         [("Small Cottage", 100, 0), ("Villa", 300, 1000)])
+        # Without any count the answer still says how to get more room, and names nothing private.
+        empty = await call(BAG, {"planet": {"uid": "77", "server": "island"}, "language": "de"})
+        self.assertEqual((empty["status"], len(empty["more_room"]["houses"])), ("needs_bag_counts", 2))
+        self.assertEqual(self.requests, [("/datasets/upgrades", {"langs": "deu,eng"})])
+        self.requests.clear()
         await call(BAG, {"language": "de"})
         self.assertEqual(requests, self.requests)
 
@@ -118,7 +127,8 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(result["stacks"]), 90)
         self.assertEqual(datetime.fromisoformat(result["counted_at"]), datetime.fromisoformat(STAMP))
         self.assertTrue(all(row["dish_options"] and row["more_dishes"] for row in result["stacks"]))
-        self.assertLess(len(json.dumps(result)), 45_000)
+        # Replies travel without padding between fields.
+        self.assertLess(len(json.dumps(result, separators=(",", ":"))), 45_000)
 
     async def test_both_questions_are_visible_in_a_short_introduction(self):
         tools = {tool.name: tool for tool in await server.mcp.list_tools()}

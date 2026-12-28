@@ -560,6 +560,9 @@ async def include_museum_outing(plan: dict, conditions: MuseumOuting, language: 
     outing = {**stops, "conditions": conditions.model_dump(), "targets_checked": len(targets),
               "coverage": "Only creatures reported as not donated are included. Confirm bag contents, islet access "
                           "and catch conditions in game."}
+    if not any(row["donation_status"] == "not_donated" for group in plan["exhibits"] for row in group["creatures"]):
+        outing["ask_instead"] = ("Nothing here is marked not donated, so this trip has no targets yet. Call find_what_to_catch with the same "
+                                 "conditions to name what is out now, and ask which of those the gallery still lacks.")
     if "bag" in plan:
         outing["bring_first_from_saved_bag"] = bring
         outing["check_bag_before_hunting"] = [

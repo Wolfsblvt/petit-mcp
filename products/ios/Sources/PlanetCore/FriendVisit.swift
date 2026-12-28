@@ -11,17 +11,20 @@ struct FriendVisit {
     static let box: [(id: String, name: String, amount: Int)] = [("forage.50000", "Wildgrass", 5), ("forage.30050", "Broken Seashell", 2)]
     static let listed = 5
 
+    /// Player reports in the guide on permanent choices. Yoohoo also adds players on the same server.
+    static let sameServer = "Same server · Both players need the same one, such as America or Europe. Player reports say it decides who you can play with, and it can’t be changed later · https://miracleparade.com/guides/things-you-cannot-undo"
+
     var steps: [String] {
         let shared = "Limits are community reports. Check them in game · https://miracleparade.com/guides/trading-and-gifting"
         guard hosting else {
-            return ["Star Code · Enter theirs in Multiplayer Settings. These visits don’t count toward the visiting limit.",
+            return [Self.sameServer, "Star Code · Enter theirs in Multiplayer Settings. These visits don’t count toward the visiting limit.",
                     "Gift Table · Put a Friendship Surprise Box on it at their Planet Station, or give it in person. A daily limit exists. Its number is unknown.",
                     "Their Trading Rack · 3 purchases a day. Several of one item count as one, so buy them together.",
                     "Their Glenn’s Goods · Their picks differ from yours. 5 limited items a day on friends’ planets.",
                     "Their Greenmarket · Sell crops there if they have one. A daily limit exists. Its number is unknown.",
                     "Tools · Ask before gathering.", shared]
         }
-        return ["First · Finish building. Opening Planetmaker ends a multiplayer session.",
+        return [Self.sameServer, "First · Finish building. Opening Planetmaker ends a multiplayer session.",
                 "Star Code · Share yours, or open your planet for a set time in Multiplayer Settings. These visits don’t count toward the visiting limit.",
                 "Trading Rack · Set your own price. Each visitor gets 3 purchases a day. A slot takes one kind of item a day.",
                 "Welcome Gift Stand · Leave a gift and check who may claim it in Station Management. One claim a day per planet.",
@@ -43,6 +46,18 @@ struct FriendVisit {
         if let notice = question.seasonNotice { stop.append(notice) }
         stop.append("Game clock hours, not odds. Your friend’s own needs are unknown.")
         return stop
+    }
+}
+
+/// The passage search misses the page that answers this, so a question about two servers also gets the fact.
+public enum ServerQuestion {
+    private static let servers = #"\bcross[- ]?(server|region)|\bservers?\b|\bservidor|\bserveur|\bсервер|サーバー|서버|伺服器|服务器"#
+    private static let together = #"cross|friend|visit|together|multiplayer|co-?op|different|other|transfer|change|switch|freund|besuch|zusammen|wechsel|amig|visita|ami\b|друз|フレンド|친구|好友"#
+
+    public static func answer(_ query: String) -> String? {
+        let said = query.lowercased()
+        guard [servers, together].allSatisfy({ said.range(of: $0, options: .regularExpression) != nil }) else { return nil }
+        return FriendVisit.sameServer
     }
 }
 

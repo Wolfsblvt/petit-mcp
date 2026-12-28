@@ -388,6 +388,7 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
         var clues = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader).map { [$0] } ?? []
+        if let server = ServerQuestion.answer(query) { clues.append(server) }
         guard let topic = publicQuery(query) else {
             return clues.isEmpty ? "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
                                  : clues.joined(separator: "\n\n")
