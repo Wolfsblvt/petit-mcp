@@ -1535,6 +1535,48 @@ private struct JournalPicture: View {
     }
 }
 
+private struct JournalPicturePicker: View {
+    @Binding var selection: [PhotosPickerItem]
+    @Binding var reading: Bool
+    @Binding var problem: String?
+    let onLoad: ([Data]) -> Void
+
+    var body: some View {
+        PhotosPicker("Add pictures", selection: $selection, selectionBehavior: .ordered,
+                     matching: .images, preferredItemEncoding: .current)
+            .task(id: selection) {
+                guard !selection.isEmpty else { reading = false; return }
+                let picked = selection
+                reading = true
+                problem = nil
+                do {
+                    var loaded: [Data] = []
+                    for item in picked {
+                        guard let data = try await item.loadTransferable(type: Data.self) else {
+                            throw MemoryBook.Problem.unreadableImage
+                        }
+                        try Task.checkCancellation()
+                        if !loaded.contains(data) { loaded.append(data) }
+                    }
+                    guard !Task.isCancelled, selection == picked else { return }
+                    onLoad(loaded)
+                    selection = []
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    problem = "A new picture couldn’t be opened. Choose it again or discard the new selection."
+                }
+                reading = false
+            }
+        if reading { ProgressView("Opening pictures…") }
+        if !reading && !selection.isEmpty && problem != nil {
+            Button("Discard new selection") {
+                selection = []
+                problem = nil
+            }
+        }
+    }
+}
+
 struct WriteMemoryPage: View {
     let scope: PlayGoalScope
     let name: String
@@ -1595,14 +1637,9 @@ struct WriteMemoryPage: View {
                         if backdate { DatePicker("When", selection: $date) }
                     }
                     Section {
-                        PhotosPicker("Add pictures", selection: $selection, selectionBehavior: .ordered,
-                                     matching: .images, preferredItemEncoding: .current)
-                        if reading { ProgressView("Opening pictures…") }
-                        if !reading && !selection.isEmpty && problem != nil {
-                            Button("Discard new selection") {
-                                selection = []
-                                problem = nil
-                            }
+                        JournalPicturePicker(selection: $selection, reading: $reading, problem: $problem) { loaded in
+                            for data in loaded where !pictures.contains(data) { pictures.append(data) }
+                            photoChange += 1
                         }
                         ForEach(pictures.indices, id: \.self) { index in
                             VStack(alignment: .leading) {
@@ -1650,7 +1687,6 @@ struct WriteMemoryPage: View {
                 .disabled(saving || !ready)
                 .interactiveDismissDisabled(saving || (ready && (hasContent || checkpoint != nil)))
                 .task { await prepare() }
-                .task(id: selection) { if !selection.isEmpty { await loadPhotos() } else { reading = false } }
                 .task(id: changes) {
                     guard ready, !saving else { return }
                     do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
@@ -1661,28 +1697,6 @@ struct WriteMemoryPage: View {
                 }
             }
         }
-    }
-
-    private func loadPhotos() async {
-        let picked = selection
-        reading = true
-        problem = nil
-        do {
-            var loaded: [Data] = []
-            for item in picked {
-                guard let data = try await item.loadTransferable(type: Data.self) else { throw MemoryBook.Problem.unreadableImage }
-                try Task.checkCancellation()
-                loaded.append(data)
-            }
-            if !Task.isCancelled && selection == picked {
-                for data in loaded where !pictures.contains(data) { pictures.append(data) }
-                photoChange += 1
-                selection = []
-            }
-        } catch {
-            if !Task.isCancelled { problem = "A new picture couldn’t be opened. Choose it again or discard the new selection." }
-        }
-        if !Task.isCancelled { reading = false }
     }
 
     private struct Edits: Equatable {
@@ -1789,8 +1803,10 @@ struct WriteMemoryPage: View {
 struct RecalledPages: View {
     let scope: PlayGoalScope
     let ids: [UUID]
+    var savedAt: [UUID: Date] = [:]
     @State private var pages: [MemoryPage] = []
     @State private var selected: MemoryPage?
+    @State private var addingTo: MemoryPage?
     @State private var failure = false
 
     var body: some View {
@@ -1803,11 +1819,23 @@ struct RecalledPages: View {
                         Text("Open journal page · " + page.date.formatted(date: .abbreviated, time: .shortened))
                         Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty }
                              ?? "\(page.pictures.count) pictures").lineLimit(1).font(.footnote)
+                        if !page.allowsRecall { Text("Just for you").font(.footnote) }
+                        if !page.pictures.isEmpty { Text("Pictures · \(page.pictures.count)").font(.footnote) }
                     }
+                }
+                if savedAt[page.id] == page.recordedAt {
+                    Button("Add pictures to this page") { addingTo = page }
+                        .disabled(page.pictures.count >= MemoryBook.portablePictureLimit)
                 }
             }
         }
         .task(id: ids) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.journalDidChange).receive(on: RunLoop.main)) { change in
+            if change.object as? PlayGoalScope == scope { Task { await load() } }
+        }
+        .sheet(item: $addingTo, onDismiss: { Task { await load() } }) { page in
+            AddPagePictures(scope: scope, page: page)
+        }
         .sheet(item: $selected, onDismiss: { Task { await load() } }) { page in
             NavigationStack { ReviewMemoryPage(scope: scope, page: page) }
         }
@@ -1818,14 +1846,87 @@ struct RecalledPages: View {
 
     private func load(open id: UUID? = nil) async {
         do {
-            let current = try await MemoryBook.device.recall("", in: scope)
+            let current = try await MemoryBook.device.pages(in: scope)
             let matches = Set(ids)
-            pages = current.filter { matches.contains($0.id) }
-            selected = pages.first { $0.id == id }
+            pages = current.filter { page in
+                guard matches.contains(page.id) else { return false }
+                if let date = savedAt[page.id] { return page.recordedAt == date }
+                return page.allowsRecall
+            }
+            if let id { selected = pages.first { $0.id == id } }
             failure = id != nil && selected == nil
         } catch {
             pages = []
             failure = true
+        }
+    }
+}
+
+/// A player action on a local save receipt. The picker never enters the conversation or its model history.
+private struct AddPagePictures: View {
+    let scope: PlayGoalScope
+    let page: MemoryPage
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: [PhotosPickerItem] = []
+    @State private var pictures: [Data] = []
+    @State private var reading = false
+    @State private var saving = false
+    @State private var problem: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty } ?? "Journal page")
+                    Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+                    if !page.allowsRecall { Text("Just for you") }
+                    if !page.pictures.isEmpty { Text("Already on this page · \(page.pictures.count)") }
+                }
+                Section {
+                    JournalPicturePicker(selection: $selection, reading: $reading, problem: $problem) { loaded in
+                        pictures = loaded
+                    }
+                    ForEach(pictures.indices, id: \.self) { index in
+                        if let preview = try? MemoryBook.preview(pictures[index], pixels: 480) {
+                            Image(uiImage: UIImage(cgImage: preview)).resizable().scaledToFit()
+                                .accessibilityLabel("Selected picture \(index + 1)")
+                        }
+                        Button("Remove picture \(index + 1)", role: .destructive) {
+                            pictures.remove(at: index)
+                            problem = nil
+                        }
+                    }
+                } footer: {
+                    Text("The journal keeps originals on this device. Adding them sends nothing to a model. Up to 32 pictures per page, with 20 MiB in total when adding more than one.")
+                }
+                if let problem { Text(problem) }
+                Button(saving ? "Saving…" : "Save pictures") { save() }
+                    .disabled(pictures.isEmpty || reading || !selection.isEmpty)
+            }
+            .disabled(saving)
+            .navigationTitle("Add pictures")
+            .toolbar { Button("Cancel") { dismiss() }.disabled(saving) }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private func save() {
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let updated = try await MemoryBook.device.addPictures(pictures, to: page, in: scope)
+                if updated == page { problem = "These pictures are already on this page." }
+                else { dismiss() }
+            } catch MemoryBook.Problem.changed {
+                problem = "This page changed or was removed. Close and reopen it before adding pictures."
+            } catch MemoryBook.Problem.pictureLimit {
+                problem = "These pictures exceed the page limit. Remove some and try again."
+            } catch MemoryBook.Problem.unreadableImage {
+                problem = "A picture couldn’t be opened. Choose different pictures."
+            } catch {
+                problem = "Couldn’t save the pictures. Check available space and try again."
+            }
         }
     }
 }

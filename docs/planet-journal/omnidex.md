@@ -110,7 +110,9 @@ Choose **Find my next reward** to compare known counts with the English Miracle 
 
 Before connecting a planet, open **Omnidex rewards** from the journal home screen or give the counts to chat in **My play plan**. This uses only the counts you enter and saves goals to the device plan. Open a particular planet to include its dated readings.
 
-To put the closest reward first in a visit plan, ask Sprout “What should I do first? I want to finish my closest Omnidex reward.” The answer starts with the category to open and how many new discoveries the reward needs. Give a known count such as “I have 5 flowers” for a better match. Say “Always put my closest reward first” to keep that choice for this planet, and “Not this time” to skip it for one visit. Dishes points you to **Discover a dish**.
+To put the closest reward first in a visit plan, ask Sprout “What should I do first? I want to finish my closest Omnidex reward.” The answer starts with the category to open and how many new discoveries the reward needs. Give a known count such as “I have 5 flowers” for a better match. Say “Always put my closest reward first” to keep that choice for this planet, and “Not this time” to skip it for one visit.
+
+When Dishes alone is closest, **First move** and Sprout check one dish against your counted bag. Scheduled recipe batches, gifts and supplies held for later come first. Look for missing quantities and recount reminders after a gift or a finished recipe. Confirm the discovery mark and cooking conditions in game. Open **Discover a dish** for more choices.
 
 On the sample planet, enter 0 for Fish to see two equally close sample rewards. In local chat, ask which reward is closest and give any known subgroup counts. The local tool is `plan_omnidex_rewards`. It requests the public table and keeps the selected planet and counts on the phone.
 

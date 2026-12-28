@@ -50,7 +50,17 @@ private final class RemainingCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"critter.3","kind":"critter","name":"Sample Moth","slug":"sample-moth","catalogNo":42}]
             """#
         case "/v1/recipe?langs=eng":
-            body = #"[]"#
+            body = #"[{"id":"recipe.10","slug":"berry-pie","name":{"eng":"Berry Pie"}},{"id":"recipe.11","slug":"tea","name":{"eng":"Tea"}}]"#
+        case "/v1/recipe/berry-pie?langs=eng":
+            body = #"""
+            {"id":"recipe.10","slug":"berry-pie","name":{"eng":"Berry Pie"},"dish":{"slots":[
+              {"label":{"eng":"Berries"},"qty":2,"options":[{"fits":[{"id":"item.10","name":{"eng":"Glow Moss"}}]}]}]}}
+            """#
+        case "/v1/recipe/tea?langs=eng":
+            body = #"""
+            {"id":"recipe.11","slug":"tea","name":{"eng":"Tea"},"dish":{"slots":[
+              {"label":{"eng":"Bark"},"qty":1,"options":[{"fits":[{"id":"item.11","name":{"eng":"Fixture Bark"}}]}]}]}}
+            """#
         case "/v1/datasets/cooking?langs=eng":
             body = #"""
             {"sections":[{"id":"chef-levels","rows":[
@@ -58,7 +68,8 @@ private final class RemainingCatalogue: URLProtocol, @unchecked Sendable {
               {"level":5,"requirement":"Next requirement","unlocks":"Next unlock"},
               {"level":7,"unlocks":"Later unlock"}]},
              {"id":"dishes","rows":[{"chef":1,"cookware":{"eng":"Oven"},"dish":[
-              {"ref":"recipe.9","name":{"eng":"Moss Tart"}},{"ref":"recipe.10","name":{"eng":"Berry Pie"}}]}]}]}
+              {"ref":"recipe.9","name":{"eng":"Moss Tart"}},{"ref":"recipe.10","name":{"eng":"Berry Pie"}},
+              {"ref":"recipe.11","name":{"eng":"Tea"}}]}]}]}
             """#
         case "/v1/critter/sample-moth?langs=eng":
             body = #"{"id":"critter.3","kind":"critter","slug":"sample-moth","name":{"eng":"Sample Moth"},"sellPrice":{"value":12}}"#
@@ -98,7 +109,46 @@ final class RemainingQuestionsTests: XCTestCase {
         let tools = try await session.catalogue()
         let move = try await tools.perform("plan_play_session", argumentsJSON: #"{"prioritize_reward":true}"#)
         XCTAssertTrue(move.contains("Berry Pie") && move.contains("Oven"), move)
+        XCTAssertTrue(move.contains("Check your bag for 2 more"), move)
         XCTAssertFalse(move.contains("Moss Tart"), move)
+        await session.close()
+    }
+
+    func testRewardUsesOnlyFreeStacksAndChecksGiftsAgain() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RemainingCatalogue.self]
+        let recipes = RecipeGuide(session: URLSession(configuration: config))
+        let card = PlanetReading(role: try XCTUnwrap(planet.role), source: "Fixture", observedAt: .now, counters: [
+            "omnidex.categories.dishes.collected": 4, "omnidex.categories.dishes.total": 20])
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: planet, readings: [card], goals: journal, recipes: recipes, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let request = #"{"prioritize_reward":true}"#
+        _ = try await tools.perform("record_named_bag_counts", argumentsJSON:
+            #"{"readings":[{"name":"Glow Moss","quantity":4},{"name":"Bark","quantity":1}]}"#)
+        let free = try await tools.perform("plan_play_session", argumentsJSON: request)
+        XCTAssertTrue(free.contains("Recorded counts cover 1 × Berry Pie"), free)
+        let pie = SavedRecipe(try await recipes.recipe("berry-pie"))
+        let batch = try await journal.change(.save, title: "Picnic", minutes: 5, recipe: pie, crafts: 2, in: planet)
+        let spare = try await tools.perform("plan_play_session", argumentsJSON: request)
+        XCTAssertTrue(spare.contains("Recorded counts cover 1 × Tea"), spare)
+        var visit = PlayGoal(title: "Visit Rue", minutes: 5)
+        visit.giftVisit = SavedGiftVisit(neighborSlug: "rue", neighborName: "Rue", giftID: "item.11",
+                                        giftName: "Fixture Bark", reaction: .loved, savedAt: .now, marketIDs: [:])
+        _ = try await journal.save(visit, in: planet)
+        let held = try await tools.perform("plan_play_session", argumentsJSON:
+            #"{"prioritize_reward":true,"skip_goal_ids":["\#(batch.id)"],"reserve_goal_ids":["\#(batch.id)"]}"#)
+        XCTAssertTrue(held.contains("reserved ingredients") && held.contains("Still need 2"), held)
+        let released = try await tools.perform("plan_play_session", argumentsJSON:
+            #"{"prioritize_reward":true,"skip_goal_ids":["\#(batch.id)"]}"#)
+        XCTAssertTrue(released.contains("Recorded counts cover 1 × Berry Pie"), released)
+        try await journal.recordGift(.init(name: "Rue", gift: "Glow Moss", timing: .instant(.now)), in: planet)
+        let recount = try await tools.perform("plan_play_session", argumentsJSON:
+            #"{"prioritize_reward":true,"skip_goal_ids":["\#(batch.id)"]}"#)
+        XCTAssertTrue(recount.contains("Recheck Glow Moss") && recount.contains("Rue"), recount)
+        XCTAssertFalse(recount.contains("Recorded counts cover 1 × Berry Pie"), recount)
+        let plan = try await journal.read(planet)
+        XCTAssertEqual(plan.ingredientBag.first { $0.itemID == "item.10" }?.quantity, 4)
         await session.close()
     }
 
@@ -410,6 +460,47 @@ final class RemainingQuestionsTests: XCTestCase {
         XCTAssertNil(refused)
         let current = try await journal.read(planet)
         XCTAssertEqual(current.collectionNotes.first, newer)
+        await session.close()
+    }
+
+    func testPicturesStayOnTheReviewedPageAndPreventUndo() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let id = UUID()
+        let receipt = try await tools.reply("remember_journal_page", argumentsJSON:
+            #"{"entry_id":"\#(id)","title":"Pond","agent_note":"A quiet evening."}"#)
+        let pages = try await book.pages(in: planet)
+        let page = try XCTUnwrap(pages.first)
+        XCTAssertEqual(receipt.pageIDs, [page.id])
+        XCTAssertEqual(receipt.pageSavedAt, page.recordedAt)
+        let search = try await tools.reply("search_journal_pages", argumentsJSON: "{}")
+        XCTAssertNil(search.pageSavedAt)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        do {
+            _ = try await book.addPictures([png, Data()], to: page, in: planet)
+            XCTFail("An unreadable selection must leave the page intact")
+        } catch MemoryBook.Problem.unreadableImage {}
+        let withPicture = try await book.addPictures([png, png], to: page, in: planet)
+        XCTAssertEqual(withPicture.pictures.count, 1)
+        XCTAssertEqual(withPicture.agentNote, page.agentNote)
+        let stamp = String(try XCTUnwrap(receipt.text.components(separatedBy: "expected_saved_at ").last).dropLast())
+        let refused = try await tools.perform("undo_journal_save", argumentsJSON:
+            #"{"entry_id":"\#(id)","expected_saved_at":"\#(stamp)"}"#)
+        XCTAssertTrue(refused.contains("can’t be taken back"), refused)
+        let privatePage = try await book.revise(withPicture, in: planet, correction: "", allowsRecall: false)
+        do {
+            _ = try await book.addPictures([png], to: withPicture, in: planet)
+            XCTFail("The picker must respect a later privacy change")
+        } catch MemoryBook.Problem.changed {}
+        let again = try await book.addPictures([png], to: privatePage, in: planet)
+        XCTAssertFalse(again.allowsRecall)
+        let recalled = try await book.recall("", in: planet)
+        XCTAssertTrue(recalled.isEmpty)
+        let original = try await book.picture(try XCTUnwrap(again.pictures.first), on: again, in: planet, forAssistant: false)
+        XCTAssertEqual(original, png)
         await session.close()
     }
 

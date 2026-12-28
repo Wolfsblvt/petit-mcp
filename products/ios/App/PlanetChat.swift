@@ -397,7 +397,13 @@ struct JournalMessageRow: View {
                     }
                     let ids = message.readings.flatMap(\.pageIDs)
                     if !sample && !ids.isEmpty {
-                        RecalledPages(scope: scope, ids: ids).disabled(busy)
+                        let saves = message.readings.compactMap { reply -> (UUID, Date)? in
+                            guard let id = reply.pageIDs.first, let date = reply.pageSavedAt else { return nil }
+                            return (id, date)
+                        }
+                        RecalledPages(scope: scope, ids: ids,
+                                      savedAt: Dictionary(saves, uniquingKeysWith: { _, latest in latest }))
+                            .disabled(busy)
                     }
                     JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
                                        cards: cards, goals: goals, sample: sample,

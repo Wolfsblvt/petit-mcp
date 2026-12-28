@@ -10,6 +10,7 @@ private struct RewardFirstMove: View {
     let readings: [PlanetReading]
     let plan: PlayGoals
     let sample: Bool
+    let packing: [PlayGoal]
     @State private var advice: String?
 
     var body: some View {
@@ -22,9 +23,11 @@ private struct RewardFirstMove: View {
         }
         .task(id: plan) {
             advice = nil
-            let result = await LocalPlanetSession.rewardAdvice(scope: scope, readings: readings, plan: plan, sample: sample)
+            let result = await LocalPlanetSession.rewardAdvice(scope: scope, readings: readings, plan: plan,
+                                                               sample: sample, packing: packing)
             if !Task.isCancelled { advice = result }
         }
+        .id(packing.map(\.id))
         .id(readings)
     }
 }
@@ -939,7 +942,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                 .accessibilityHint("Changes this visit only. Your scheduled goals stay in order.")
                         }
                         if rewardFirst {
-                            RewardFirstMove(scope: saved.scope, readings: saved.readings, plan: saved.plan, sample: sample)
+                            RewardFirstMove(scope: saved.scope, readings: saved.readings, plan: saved.plan,
+                                            sample: sample, packing: agenda.packingGoals)
                         }
                     }
                     if agenda.selected.isEmpty {
