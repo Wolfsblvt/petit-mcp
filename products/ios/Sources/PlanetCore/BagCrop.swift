@@ -6,7 +6,8 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     public let name: String?
     public let quantity: Int
     public let observedAt: Date
-    public enum Origin: String, Codable, Sendable { case screenshot, automaticScreenshot }
+    /// `thisCheck` exists only in a projected plan for one answer. The journal never stores it.
+    public enum Origin: String, Codable, Sendable { case screenshot, automaticScreenshot, thisCheck = "this_check" }
     public internal(set) var origin: Origin? = nil
     /// Only a player-labelled backpack slot has a local visual reference. The source picture stays separate.
     public internal(set) var iconSample: Data? = nil
@@ -17,6 +18,7 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
         switch origin {
         case .screenshot: "confirmed screenshot"
         case .automaticScreenshot: "automatically read from screenshot"
+        case .thisCheck: "your count for this check, not saved"
         case nil: "player count"
         }
     }
@@ -47,7 +49,8 @@ extension PlayGoals {
 
     /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
     public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil, ingredientName: String? = nil) -> Bool {
-        guard stack.quantity > 0 else { return false }
+        // A count given for this answer is already the player's current figure.
+        guard stack.quantity > 0, stack.origin != .thisCheck else { return false }
         if possibleGiftUse(of: stack, ingredientID: ingredientID, ingredientName: ingredientName) != nil { return true }
         return goals.contains { goal in
             guard goal.completed, let finished = goal.packingFinishedAt, finished > stack.observedAt else { return false }
@@ -58,10 +61,11 @@ extension PlayGoals {
         }
     }
 
-    private func possibleGiftUse(of stack: BagCrop, ingredientID: String?, ingredientName: String? = nil) -> ReportedGift? {
-        guard stack.quantity > 0 else { return nil }
+    func possibleGiftUse(of stack: BagCrop, ingredientID: String?, ingredientName: String? = nil,
+                         at now: Date = .now) -> ReportedGift? {
+        guard stack.origin != .thisCheck else { return nil }
         let labels = [stack.itemID, stack.label] + [ingredientID, ingredientName, stack.catalogueItemID].compactMap { $0 }
-        return giftReports.first { $0.timing.hasBegun(by: .now) && $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
+        return giftReports.first { $0.timing.hasBegun(by: now) && $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
     }
 
     /// Keep observations visible while excluding uncertain stacks from a current comparison.
@@ -88,7 +92,7 @@ extension PlayGoals {
         let reference = stack.catalogueItemID.map { " · catalogue \($0)" } ?? ""
         let item = ingredientID ?? stack.catalogueItemID
         let check: String
-        if let gift = possibleGiftUse(of: stack, ingredientID: item) {
+        if stack.quantity > 0, let gift = possibleGiftUse(of: stack, ingredientID: item) {
             check = " · Recount after the reported gift for \(gift.timing.description). The remaining quantity is unknown."
         } else {
             check = needsRecount(stack, ingredientID: item)
@@ -115,7 +119,7 @@ extension PlayGoals {
             return MarketAdvice("Choose open recipe or gift goals from this planet before pricing.")
         }
         let extra = reserveVisit ? visit.keptForLater : open.filter { reserveGoalIDs.contains($0.id) }
-        let orders = reserveVisit ? visit.recipeOrders : extra.filter { $0.recipe != nil }.map { ($0.id, 1) }
+        let orders = reserveVisit ? visit.recipeOrders : extra.filter { $0.recipe != nil }.map { ($0.id, $0.batchSize) }
         let gifts = reserveVisit ? visit.giftGoals : extra.filter { $0.giftVisit != nil }.map(\.id)
         let advice: MarketAdvice
         if !orders.isEmpty || !gifts.isEmpty {

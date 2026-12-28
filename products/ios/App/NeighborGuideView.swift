@@ -271,6 +271,7 @@ struct NeighborGiftRoundView: View {
     @State private var reserves: [PantryReserve] = []
     @State private var check: Check?
     @State private var result: (options: Options, plan: NeighborGuide.GiftRoundPlan)?
+    @State private var nameNote: String?
     @State private var failure: String?
     @State private var reportSelection: GiftToReport?
     @State private var reported = false
@@ -330,6 +331,7 @@ struct NeighborGiftRoundView: View {
                         if let start = gameClock.gameDayStart {
                             Text("Game day started \(start.formatted()) · published server schedule.")
                                 .font(.footnote).foregroundStyle(.secondary)
+                            if let words = gameClock.inWords { Text(words).font(.footnote).foregroundStyle(.secondary) }
                         } else {
                             Text("Choose the server or enter a round start to use earlier gift reports.")
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -409,6 +411,7 @@ struct NeighborGiftRoundView: View {
             }
         }
         ForEach(Array(plan.notes.enumerated()), id: \.offset) { _, line in Text(line).font(.footnote).textSelection(.enabled) }
+        if let nameNote { Text(nameNote).font(.footnote) }
         NavigationLink("Clothing gifts, outfits and dyeing") { NeighborWardrobeView() }
     }
 
@@ -439,7 +442,9 @@ struct NeighborGiftRoundView: View {
         do {
             await loadCard()
             try Task.checkCancellation()
-            let plan = try await journal.read(scope)
+            // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
+            let (plan, names) = await RecipeGuide.shared.naming(try await journal.read(scope))
+            nameNote = names
             let options = current.options
             let report = try await NeighborGuide.shared.planGiftRound(card: savedCard, in: plan, recipes: .shared,
                 since: options.cutoff, candidates: options.names, lowestFavorFirst: options.lowestFavorFirst, keeping: options.reserves)
@@ -641,7 +646,7 @@ struct NeighborGiftView: View {
                         }
                     } header: { Text("Plan a visit") } footer: {
                         if !favorites.isEmpty {
-                            Text("Suggestions allow for other open gifts and one craft per open recipe with known ingredients. Check grades and larger batches in game.")
+                            Text("Suggestions allow for other open gifts and each open recipe’s saved batch with known ingredients. Check grades in game.")
                         }
                         Text(sample ? "The sample keeps visits while this planet is open." :
                              "Saving another gift changes what you’ll bring on the open visit.")
@@ -909,7 +914,7 @@ private struct NeighborGiftComparisonView: View {
             defer { if !Task.isCancelled && searchRequest == request { searchRequest = nil } }
             searchError = nil
             do {
-                let results = try await CatalogueReader.shared.searchEntries(request, limit: 25)
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: CatalogueReader.searchLimit)
                 try Task.checkCancellation()
                 matches = results.filter(\.canLinkBackpack).map { .init(id: $0.id, name: $0.name, icon: $0.iconURL) }
             } catch {

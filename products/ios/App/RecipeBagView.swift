@@ -255,9 +255,17 @@ struct RecipeBagView: View {
         .onChange(of: extras) { _ in showSale = false }
         .scrollDismissesKeyboard(.immediately)
         .task {
-            if plan == nil { extras = Dictionary(uniqueKeysWithValues: include.map { ($0, "1") }) }
-            do { plan = try await journal.read(scope) }
-            catch { self.error = "Couldn’t open the bag for this planet." }
+            let firstOpen = plan == nil
+            do {
+                let loaded = try await journal.read(scope)
+                if firstOpen {
+                    // Start from each goal's saved batch. Edits here last for this visit only.
+                    func batch(_ id: UUID) -> String { String(loaded.goals.first { $0.id == id }?.batchSize ?? 1) }
+                    crafts = batch(goalID)
+                    extras = Dictionary(uniqueKeysWithValues: include.map { ($0, batch($0)) })
+                }
+                plan = loaded
+            } catch { self.error = "Couldn’t open the bag for this planet." }
         }
         .sheet(item: $edit) { item in
             IngredientCountSheet(name: item.name, record: item.record, sample: sample) { quantity, takenAt in

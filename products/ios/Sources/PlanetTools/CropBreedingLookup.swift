@@ -66,7 +66,7 @@ enum CropBreedingLookup {
         ]]
 
     static let tool = Tool(name: "plan_crop_breeding", title: "Plan where to grow Crown crops",
-        description: "Give a crop and confirmed field, or use one saved_report_id on the selected planet. Mark uncertain tiles unknown. Saved layouts describe an earlier observation. The plan distinguishes whole plants from harvested produce, protects ripe Plump and Strange parents, and checks where to sow or harvest.",
+        description: "Without a field, explains how to breed a Crown crop and what to harvest meanwhile. For exact tiles, give a crop and confirmed field, or use one saved_report_id on the selected planet. Mark uncertain tiles unknown. Saved layouts describe an earlier observation. The plan distinguishes whole plants from harvested produce, protects ripe Plump and Strange parents, and checks where to sow or harvest.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "crop": ["type": "string", "minLength": 1, "description": "Choose one English base crop name."],
             "field": fieldSchema, "target_grade": grade, "saved_report_id": reportID,
@@ -123,12 +123,33 @@ enum CropBreedingLookup {
             let answer = try await CropBreedingAdvice.preview(crop: saved.crop, target: target ?? saved.target, field: saved.field, reader: reader)
             return "Saved bed · \(saved.name) · \(saved.id.uuidString)\nCheck the current field, stock and crop care in game before acting.\n" + answer.text
         }
+        if args["field"] == nil, args.keys.allSatisfy({ ["crop", "target_grade"].contains($0) }) {
+            return try await firstSteps(args, target: target ?? .dreamcrown, reader: reader)
+        }
         guard args.keys.allSatisfy({ ["crop", "field", "target_grade"].contains($0) }), case .string(let crop) = args["crop"],
               case .object(let values) = args["field"], validField(values),
               let report = try? JSONDecoder().decode(CropFieldReport.self, from: JSONEncoder().encode(values)) else {
             throw MCPError.invalidParams("Give one base crop and a field report with confirmed positions, crop grades and any known counts.")
         }
         return try await CropBreedingAdvice.preview(crop: crop, target: target ?? .dreamcrown, field: report, reader: reader).text
+    }
+
+    /// The whole route to a Crown crop, for a player who has not described any plots.
+    private static func firstSteps(_ args: [String: Value], target: CropFieldReport.Target,
+                                   reader: CatalogueReader) async throws -> String {
+        var care: [String: Value] = ["target_grade": .string(target.rawValue)]
+        if let crop = args["crop"] { care["crop"] = crop }
+        let reference = try await FarmingLookup.assessment(care, reader: reader).lines
+        let guide = try await FarmingGuide.load(using: reader)
+        let parents = [FarmingGuide.Grade.plump, .strange].map {
+            guide.plan(grade: $0, skill: nil, watered: nil, pests: nil).target.joined(separator: " · ")
+        }
+        return (["First grow both parents from the same crop."] + parents + [
+            "Then sow that crop’s seeds beside them. One 2×2 bed: ripe Plump, seed / seed, ripe Strange.",
+            "Harvest Regular and Stunted crops when ripe. Leave one ripe Plump and one ripe Strange plant standing. "
+                + "Picked produce cannot be a parent, but a whole plant can be dug up and moved.",
+            "This is general advice. For exact tiles, describe the plots around your ripe plants or share a field picture.",
+        ] + reference).joined(separator: "\n")
     }
 
     private static func useJournal(_ toolName: String, _ args: [String: Value], journal: PlayGoalJournal,

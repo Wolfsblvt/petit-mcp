@@ -99,6 +99,7 @@ class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
         role = {"uid": "42", "server": "test"}
         stamp = "2026-03-01T10:00:00Z"
         data = {
+            "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}],
             "/datasets/omnidex": {"sections": [
                 {"id": "collection-milestones", "rows": [{"category": {"eng": "Dishes"}, "count": 10}]},
                 {"id": "archivist-ranks", "rows": [{"score": 30}]}]},

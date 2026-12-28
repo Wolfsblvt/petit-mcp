@@ -32,10 +32,52 @@ enum MuseumLookup {
             "properties": ["creature_id": ["type": "string"], "observed_at": ["type": "string"]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
+    private static let reportsSchema: Value = ["type": "array", "minItems": 1, "maxItems": 12, "items": [
+        "type": "object", "additionalProperties": false, "required": ["reports"], "properties": [
+            "reports": ["type": "object", "minProperties": 1, "maxProperties": 500,
+                        "additionalProperties": ["type": "string", "enum": ["donated", "not_donated"]]],
+            "observed_at": ["type": "string", "format": "date-time"], "source": reportFields["source"]!]]]
+
     static let plan = Tool(name: "plan_saved_museum_donations", title: "Plan an Omni-Gallery donation trip",
-        description: "Compare saved donation marks with the public creature directory, dated backpack counts and reported catch conditions. Only explicit not_donated marks become targets. Unknown rows stay unknown.",
-        inputSchema: CreatureOutingTool.tool.inputSchema,
+        description: "Which fish am I still missing? Compare saved marks and optional reports with the public directory. Show progress by hall and exhibit. Only explicit not_donated marks become targets. Unmarked creatures stay unknown. Set name_unmarked only when the player asks for names, as these may include unseen creatures.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "properties": .object(CreatureOutingTool.conditionFields.merging([
+                        "query": ["type": "string", "minLength": 1], "include_vignettes": ["type": "boolean"],
+                        "name_unmarked": ["type": "boolean"], "language": CatalogueLanguage.schema,
+                        "reports": reportsSchema
+                      ]) { _, new in new })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    private static func observations(_ value: Value?) throws -> [GalleryProgress.Observation] {
+        guard let value else { return [] }
+        guard case .array(let rows) = value, (1...12).contains(rows.count) else {
+            throw MCPError.invalidParams("Give 1 to 12 reports.")
+        }
+        var result: [GalleryProgress.Observation] = []
+        for row in rows {
+            guard case .object(let fields) = row, fields.keys.allSatisfy(["reports", "observed_at", "source"].contains),
+                  case .object(let marks) = fields["reports"], (1...500).contains(marks.count),
+                  case .string(let source) = fields["source"] ?? .string("player_report"),
+                  MuseumDonation.Source(rawValue: source) != nil else {
+                throw MCPError.invalidParams("Give marks by creature name or ID, with a source and time when known.")
+            }
+            var date: Date?
+            if let value = fields["observed_at"] {
+                guard case .string(let stamp) = value, let observed = PlanetReading.instant(stamp) else {
+                    throw MCPError.invalidParams("Give the observation time with a UTC offset.")
+                }
+                date = observed
+            }
+            for (label, value) in marks {
+                guard !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      case .string(let raw) = value, let mark = MuseumDonation.Mark(rawValue: raw) else {
+                    throw MCPError.invalidParams("Use donated or not_donated for each named creature.")
+                }
+                result.append(.init(label: label, mark: mark, date: date))
+            }
+        }
+        return result
+    }
 
     static func report(_ plan: PlayGoals) -> String {
         let marks = plan.museumDonations
@@ -86,11 +128,22 @@ enum MuseumLookup {
             let count = try await journal.recordMuseumDonations(matches, in: scope, confirmConflict: confirm)
             return "Saved \(count) of \(matches.count) marks. Same or newer saved marks retained."
         }
-        let filters = try CreatureOutingTool.selection(arguments)
-        let guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(using: reader)
-        let notes = saved.museumOutingNotes(in: guide.directory).filter { $0.matches(filters.query) }
-        let outing = guide.outing(for: notes, conditions: filters.conditions)
-        var lines = [report(saved), "Public creature directory · \(guide.creatures.count) rows. Unmarked creatures remain unknown."]
+        var options = arguments
+        let reports = try observations(options.removeValue(forKey: "reports"))
+        let language = try CatalogueLanguage.read(options.removeValue(forKey: "language"))
+        guard case .bool(let names) = options.removeValue(forKey: "name_unmarked") ?? .bool(false) else {
+            throw MCPError.invalidParams("Use true or false for name_unmarked.")
+        }
+        let filters = try CreatureOutingTool.selection(options)
+        let guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(using: reader, language: language)
+        let gallery = GalleryProgress(directory: guide.directory, saved: saved.museumDonations,
+                                      reports: reports, language: language, nameUnmarked: names)
+        let targets = gallery.targets.filter {
+            filters.query.isEmpty || $0.title.localizedStandardContains(filters.query) || $0.id == filters.query
+        }
+        let outing = guide.outing(targets: targets, conditions: filters.conditions)
+        var lines = [report(saved)] + gallery.lines
+        if !reports.isEmpty { lines.insert("Saved marks before this comparison", at: 0) }
         if let notice = guide.directory.offlineNotice { lines.append(notice) }
         if let notice = guide.isletNotice { lines.append(notice) }
         for creature in outing.targets {

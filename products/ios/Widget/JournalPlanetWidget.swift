@@ -2,6 +2,69 @@ import SwiftUI
 import WidgetKit
 
 @main
+struct JournalWidgets: WidgetBundle {
+    var body: some Widget {
+        NextStepWidget()
+        JournalPlanetWidget()
+    }
+}
+
+struct NextStepWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: JournalWidgetRoute.planKind, provider: NextStepProvider()) { entry in
+            NextStepView(entry: entry)
+        }
+        .configurationDisplayName("Your next step")
+        .description("The first steps of your play plan, as you last left it.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct NextStepView: View {
+    let entry: NextStepProvider.Entry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        let wide = family != .systemSmall
+        let card = HomeScreenPlanCard(plan: entry.plan, date: entry.date, wide: wide)
+            .widgetURL(JournalWidgetRoute.today)
+        if #available(iOS 17, *) {
+            card.containerBackground(for: .widget) { HomeScreenPlanSky(wide: wide) }
+        } else {
+            card.padding(16).background(HomeScreenPlanSky(wide: wide))
+        }
+    }
+}
+
+private struct NextStepProvider: TimelineProvider {
+    struct Entry: TimelineEntry {
+        let date: Date
+        let plan: HomeScreenPlan?
+    }
+
+    private static let example = HomeScreenPlan(planetName: "Your planet", steps: [
+        .init(title: "Water the pear trees", minutes: 5),
+        .init(title: "Pick the ripe pears", minutes: 10),
+        .init(title: "Visit a Neighbor", minutes: nil)
+    ], hasOpenGoals: true, savedAt: .now, reset: nil)
+
+    func placeholder(in context: Context) -> Entry { Entry(date: .now, plan: Self.example) }
+
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
+        completion(context.isPreview ? placeholder(in: context) : Entry(date: .now, plan: saved))
+    }
+
+    /// The app reloads this after a visit. In between, only the day and the reset change what is shown.
+    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+        let plan = saved
+        let now = Date.now
+        let entries = ([now] + (plan?.changes(after: now) ?? [])).map { Entry(date: $0, plan: plan) }
+        completion(Timeline(entries: entries, policy: plan == nil ? .never : .atEnd))
+    }
+
+    private var saved: HomeScreenPlan? { try? HomeScreenPlanFile.device?.read() }
+}
+
 struct JournalPlanetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "MyLittlePlanet", provider: PlanetViewProvider()) { _ in

@@ -44,7 +44,7 @@ enum CatalogueLookup {
         description: "Find public items, materials, crops, recipes and other entries by name. Use it when the player names an item and you need its exact catalogue ID for a gathering trip. This sends the search term to Miracle Parade. Use only a public game name and clarify if multiple entries match.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 100],
-                                     "limit": ["type": "integer", "minimum": 1, "maximum": 25]]],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": .int(CatalogueReader.searchLimit)]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let uses = Tool(name: "find_item_uses", title: "What can I use this item for?",
@@ -363,23 +363,112 @@ enum CatalogueLookup {
               case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
-        let passages = try await reader.searchGuides(query, limit: limit)
-        guard !passages.isEmpty else { return "Miracle Parade returned no matching guide passages." }
+        let clues = MemoGuide.applianceClues(in: query)
+        let passages: [CatalogueReader.GuidePassage]
+        do {
+            passages = try await reader.searchGuides(query, limit: limit)
+        } catch {
+            try Task.checkCancellation()
+            // The appliance Memo is known here, so an unavailable search still answers how to unlock one.
+            guard !clues.isEmpty else { throw error }
+            return clues.joined(separator: "\n\n")
+        }
+        guard !passages.isEmpty else {
+            return clues.isEmpty ? "Miracle Parade returned no matching guide passages." : clues.joined(separator: "\n\n")
+        }
         let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }
-        return (["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
+        return (clues + ["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
     }
 
     static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
               case .string(let query) = arguments["query"],
               (1...100).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
-              case .int(let limit) = arguments["limit"] ?? .int(8), (1...25).contains(limit) else {
-            throw MCPError.invalidParams("Enter a public game name of up to 100 characters and an optional result limit from 1 to 25.")
+              case .int(let limit) = arguments["limit"] ?? .int(8), (1...CatalogueReader.searchLimit).contains(limit) else {
+            throw MCPError.invalidParams("Enter a public game name of up to 100 characters and an optional result limit from 1 to \(CatalogueReader.searchLimit).")
         }
         let matches = try await reader.searchEntries(query, limit: limit)
         guard !matches.isEmpty else { return "Miracle Parade returned no entries for this search." }
         let rows = matches.map { "\($0.name) · \($0.kind) · catalogue ID \($0.id) · slug \($0.slug)" }
         return (["Miracle Parade · public catalogue results"] + rows).joined(separator: "\n")
+    }
+
+    static let entry = Tool(name: "get_catalogue_entry", title: "Show one catalogue entry in full",
+        description: "Read the public catalogue details for one entry, using the kind and slug that search_catalogue returned. Use it for an entry's published facts, such as prices, sources and links. Only the kind and slug are sent. For furniture prices use plan_furniture. Sell prices are static vendor references and say nothing about the player's bag.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["kind", "slug"],
+                      "properties": ["kind": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"],
+                                     "slug": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func entryReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy({ ["kind", "slug"].contains($0) }),
+              case .string(let kind) = arguments["kind"], case .string(let slug) = arguments["slug"] else {
+            throw MCPError.invalidParams("Use the kind and slug returned by search_catalogue.")
+        }
+        let address = "\(kind)/\(slug)"
+        let detail: String?
+        do { detail = try await reader.entryDetail(kind: kind, slug: slug) }
+        catch CatalogueReader.Failure.invalidSlug { throw MCPError.invalidParams("Use the kind and slug returned by search_catalogue.") }
+        guard let detail else { return "Miracle Parade lists no entry \(address). Search the catalogue again for its current kind and slug." }
+        return ["Miracle Parade · catalogue entry \(address)", detail,
+                "Community reference entry. Sell prices are static vendor references."].joined(separator: "\n")
+    }
+
+    static let matchNames = Tool(name: "match_catalogue_names", title: "Which catalogue entries do these names match?",
+        description: "Match names read from an Omnidex page or another screen with the public catalogue. Matching runs on this device against the public index, so the names are not sent. Give a catalogue kind from search_catalogue to narrow similar names. Only one exact entry resolves a name; the rest stay unresolved with their candidates, never guessed. Matching saves nothing.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["names"],
+                      "properties": ["names": ["type": "array", "minItems": 1, "maxItems": 500,
+                                               "items": ["type": "string", "minLength": 1, "maxLength": 300]],
+                                     "kind": ["type": "string", "pattern": "^[a-z][a-z0-9-]{0,119}$"]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func matchReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard arguments.keys.allSatisfy({ ["names", "kind"].contains($0) }),
+              case .array(let values) = arguments["names"], (1...500).contains(values.count) else {
+            throw MCPError.invalidParams("Give 1 to 500 names read from the screen.")
+        }
+        let names = try values.map { value -> String in
+            guard case .string(let text) = value else { throw MCPError.invalidParams("Give each name as text.") }
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (1...300).contains(name.count) else { throw MCPError.invalidParams("Each name needs 1 to 300 characters.") }
+            return name
+        }
+        var kind: String?
+        if let value = arguments["kind"] {
+            guard case .string(let text) = value, text.range(of: #"^[a-z][a-z0-9-]{0,119}\z"#, options: .regularExpression) != nil else {
+                throw MCPError.invalidParams("Use a catalogue kind such as the ones search_catalogue returns.")
+            }
+            kind = text
+        }
+        let result = try await reader.matchNames(names, kind: kind)
+        var lines = ["Matched on this device · \(result.matched.count) of \(result.matched.count + result.unresolved.count) names"]
+        var shown = Set<String>()
+        for name in names where shown.insert(name).inserted {
+            if let entry = result.matched[name] { lines.append("\(name) → \(entry.line)") }
+        }
+        for open in result.unresolved {
+            var line = "\(open.name) · \(open.reason.rawValue)"
+            if !open.candidates.isEmpty {
+                line += " · candidates: " + open.candidates.prefix(8).map(\.line).joined(separator: "; ")
+                if open.candidates.count > 8 { line += "; and \(open.candidates.count - 8) more" }
+            }
+            lines.append(line)
+        }
+        lines.append("Matching saves nothing. Confirm an unresolved name with the player before using any candidate.")
+        return lines.joined(separator: "\n")
+    }
+
+    static let chefProgress = Tool(name: "get_chef_level_requirements", title: "What do the next Chef Levels need?",
+        description: "Find the published Chef Level milestones around a level the player reports, with the proficiency tiers. This needs no planet. For a plan that uses the planet's saved Chef XP, learned marks and bag, use plan_cooking_progress.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["chef_level"],
+                      "properties": ["chef_level": ["type": "integer", "minimum": 1]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func chefReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard Set(arguments.keys) == ["chef_level"], case .int(let level) = arguments["chef_level"], level >= 1 else {
+            throw MCPError.invalidParams("Give the Chef Level the player reports, starting at 1.")
+        }
+        return try await reader.chefProgress(level: level).report
     }
 
     static func usesReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {

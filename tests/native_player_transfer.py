@@ -8,11 +8,12 @@ from uuid import UUID
 
 from petit_mcp import crop_breeding, pages
 from petit_mcp.cooking_progress import CookingReport
+from petit_mcp.decorating import DecoratingLook
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.transfer import export_player, restore_player
 from petit_mcp.journal import Journal
 from petit_mcp.neighbor_reports import Chat, Entry, Request, Snowfall
-from petit_mcp.visits import DayGift, GiftReports
+from petit_mcp.visits import DayGift
 
 
 ROLE = {"uid": "123", "server": "fixture"}
@@ -110,6 +111,15 @@ def prepare(directory: Path) -> None:
     source_book.save_crop_fields([bed.for_planet(PlanetRole(**ROLE)), unknown_bed.for_planet(PlanetRole(**ROLE)),
                                   bed.for_planet(PlanetRole(uid="124", server="fixture"))])
     export_player(directory / "python-state", directory / "python-v27.json")
+    look = DecoratingLook(feel="quiet after rain", place="garden", set="River lights",
+                          pieces=["furniture.1", "furniture.2"], have=["furniture.1"],
+                          budget={"amount": 200, "currency": "Dough"}, reference_read_at=STAMP)
+    source_book.save_goal("river-seat", "Move the seat", 4, 20, True, look=look, note="Leave room for the lamp")
+    source_book.save_goal("orchard", "Plant the orchard", 3, None, True)
+    source_book.save_goal("porch", "Light the porch", 2, None, False, look=DecoratingLook(pieces=["furniture.3"]))
+    with source_book.open() as db:
+        db.execute("UPDATE goal_finished SET finished_at=? WHERE id='river-seat'", (STAMP,))
+    export_player(directory / "python-state", directory / "python-v29.json")
 
 
 def verify(directory: Path) -> None:
@@ -141,7 +151,7 @@ def verify(directory: Path) -> None:
     expected_counts = prior["ingredient_counts"] + [row for row in source["ingredient_counts"] if row["item_id"] != "material.99"]
     assert restored["ingredient_counts"] == expected_counts, restored["ingredient_counts"]
     source_book = Journal(directory / "python-state" / "companion.sqlite3")
-    reports = GiftReports(source_book.gift_times(**ROLE))
+    reports = source_book.gift_reports(**ROLE)
     assert reports.after_count("material.99", None, STAMP)
     assert not reports.after_count("forage.11", None, STAMP)
     evidence = Journal(directory / "native-restored" / "companion.sqlite3").recipe_planning_evidence(**ROLE)
@@ -156,6 +166,7 @@ def verify(directory: Path) -> None:
     verify_neighbor_reports(directory)
     verify_snowfall_reports(directory)
     verify_crop_fields(directory)
+    verify_goals(directory)
 
 
 def verify_gift_days(directory: Path) -> None:
@@ -203,6 +214,18 @@ def verify_snowfall_reports(directory: Path) -> None:
     expected = [row for row in source["neighbor_reports"] if (row["uid"], row["server"]) == (ROLE["uid"], ROLE["server"])]
     assert restored["neighbor_reports"] == native["neighbor_reports"] == expected
     print("Python restored and re-exported the selected planet’s dated and undated Snowfall reports from native v26.")
+
+
+def verify_goals(directory: Path) -> None:
+    source = json.loads((directory / "python-v29.json").read_text(encoding="utf-8"))
+    native = json.loads((directory / "native-v29.json").read_text(encoding="utf-8"))
+    assert source["format"] == native["format"] == "petit-player-v29"
+    restore_player(directory / "native-v29.json", directory / "native-v29-restored")
+    export_player(directory / "native-v29-restored", directory / "roundtrip-v29.json")
+    restored = json.loads((directory / "roundtrip-v29.json").read_text(encoding="utf-8"))
+    expected = [goal for goal in source["goals"] if "look" in goal or "finished_at" in goal]
+    assert restored["goals"] == native["goals"] == expected
+    print("Python restored the same goals, decorating looks and finish dates after the native v29 transfer.")
 
 
 def verify_crop_fields(directory: Path) -> None:
