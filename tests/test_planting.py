@@ -61,6 +61,7 @@ class WhatToPlant(unittest.IsolatedAsyncioTestCase):
             content = await server.mcp.call_tool("compare_crops_to_plant", {"language": "deu", "game_server": "asia"})
         self.assertEqual(featured.call_args.args[1], "os_asia")
         answer = json.loads((content[0] if isinstance(content, tuple) else content)[0].text)
+        self.assertIn("stays in the field until it is harvested", answer["coverage"])
         self.assertEqual(answer["money_names"], {"Dough": "Moneten"})
 
 
