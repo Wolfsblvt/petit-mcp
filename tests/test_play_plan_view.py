@@ -1714,7 +1714,10 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests[0]")
                         assert request["params"]["arguments"] == {**batches, "find_stops": True}
-                        def locations(path, ids, langs):
+                        def locations(path, ids=None, langs=None, lang=None):
+                            if path == "/search-index":
+                                assert ids is None and lang == "eng"
+                                return {"status": "ok", "data": [{"id": "crop.1", "name": "Wheat", "category": "crop"}]}
                             assert path == "/entities" and langs == "eng"
                             if ids == "crop.1":
                                 return {"status": "ok", "data": [{"id": ids, "name": "Wheat", "locations": [{"id": "planetoid.farm"}]}]}
