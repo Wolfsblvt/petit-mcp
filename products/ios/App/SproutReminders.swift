@@ -21,10 +21,10 @@ enum SproutReminders {
                     let status = reminders.pendingIDs.contains(saved.id) ? String(localized: "scheduled") :
                         (saved.time <= .now ? String(localized: "previous reminder") : String(localized: "no pending notification"))
                     let time = saved.time.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))
-                    let subject = playerSubject(saved.occasion)
+                    let subject = saved.occasion.playerSubject
                     var line = String(localized: "\(subject) · \(time) (\(status))")
                     if let current = dates[saved.id], current.dateChanged(from: saved.occasion) {
-                        line += "\n" + String(localized: "Published date moved from \(saved.occasion.publishedLabel) to \(current.publishedLabel). The saved time hasn’t moved.")
+                        line += "\n" + String(localized: "Published date moved from \(saved.occasion.playerPublishedLabel) to \(current.playerPublishedLabel). The saved time hasn’t moved.")
                     } else if dates[saved.id] == nil {
                         line += "\n" + String(localized: "I couldn’t check the current published date.")
                     }
@@ -78,14 +78,6 @@ enum SproutReminders {
             }
         } catch {
             return error.localizedDescription
-        }
-    }
-
-    private static func playerSubject(_ occasion: ReminderOccasion) -> String {
-        switch occasion.key.kind {
-        case .birthday: String(localized: "\(occasion.title)’s birthday")
-        case .season: String(localized: "\(occasion.title) season")
-        case .event, .launchReward: occasion.title
         }
     }
 

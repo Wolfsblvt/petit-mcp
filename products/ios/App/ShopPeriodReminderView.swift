@@ -42,7 +42,7 @@ struct ShopPeriodReminderView: View {
                             .accessibilityValue(pending.time.formatted())
                             .accessibilityIdentifier("shop-reminder-time")
                         if pending.periodEnd != reading.endsAt {
-                            Text("For the previously saved period ending " + pending.periodEnd.formatted() + ".")
+                            Text("For the previously saved period ending \(pending.periodEnd, format: .dateTime).")
                         }
                         Button("Cancel reminder", action: cancel)
                     }
@@ -67,7 +67,7 @@ struct ShopPeriodReminderView: View {
                                 #if targetEnvironment(simulator)
                                 .accessibilityIdentifier(failureDetails)
                                 #endif
-                            Button("Retry for " + retry.time.formatted()) { schedule(retry) }
+                            Button("Retry for \(retry.time, format: .dateTime)") { schedule(retry) }
                                 .accessibilityIdentifier("retry-shop-reminder")
                         }
                     } else if let feedback {
@@ -125,7 +125,7 @@ struct ShopPeriodReminderView: View {
     private func choose(minutesBeforeEnd minutes: Int) {
         guard let end = reading.endsAt, let time = reading.reminderDate(minutesBeforeEnd: minutes, at: .now) else {
             clearFeedback()
-            feedback = "That reminder time has passed."
+            feedback = String(localized: "That reminder time has passed.")
             return
         }
         schedule(Scheduled(time: time, periodEnd: end))

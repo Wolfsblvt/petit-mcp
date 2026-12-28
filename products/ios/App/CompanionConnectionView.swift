@@ -73,9 +73,9 @@ struct CompanionConnectionView: View {
 
     @available(iOS 17.4, *)
     private func connect(callback: URL) {
-        guard let window else { message = "Reopen the connection settings in this window."; return }
+        guard let window else { message = String(localized: "Reopen the connection settings in this window."); return }
         guard let connection = try? CompanionConnection(address: address) else {
-            message = "Enter the companion’s HTTPS MCP address."
+            message = String(localized: "Enter the companion’s HTTPS MCP address.")
             return
         }
         let browser = CompanionBrowser(window: window, callback: callback)
@@ -93,17 +93,17 @@ struct CompanionConnectionView: View {
                 if !existing { try? connection.forgetAuthorization() }
                 guard !Task.isCancelled else { return }
                 if (error as? CompanionConnection.Problem) == .missingJournal {
-                    message = "This MCP doesn’t offer journal pages. Check the address and workspace."
+                    message = String(localized: "This MCP doesn’t offer journal pages. Check the address and workspace.")
                 } else if (error as? CompanionConnection.Problem) == .authorizationRequired {
-                    message = "This companion did not provide an authenticated workspace. Choose a connection that asks you to sign in."
+                    message = String(localized: "This companion did not provide an authenticated workspace. Choose a connection that asks you to sign in.")
                 } else if (error as? CompanionConnection.Problem) == .secureStorage {
-                    message = "Couldn’t save the connection in this device’s Keychain."
+                    message = String(localized: "Couldn’t save the connection in this device’s Keychain.")
                 } else if (error as? CompanionConnection.Problem) == .issuerChanged {
-                    message = "This companion reports a different sign-in provider. Disconnect and reconnect if you expect that change."
+                    message = String(localized: "This companion reports a different sign-in provider. Disconnect and reconnect if you expect that change.")
                 } else if (error as? CompanionConnection.Problem) == .unidentifiedWorkspace {
-                    message = "This companion couldn’t say which workspace your sign-in opens. Try again later."
+                    message = String(localized: "This companion couldn’t say which workspace your sign-in opens. Try again later.")
                 } else {
-                    message = "Couldn’t connect. Check the address and complete the sign-in before trying again."
+                    message = String(localized: "Couldn’t connect. Check the address and complete the sign-in before trying again.")
                 }
             }
         }
@@ -115,9 +115,9 @@ struct CompanionConnectionView: View {
             savedAddress = ""
             address = ""
             workspace = nil
-            message = "Disconnected on this device."
+            message = String(localized: "Disconnected on this device.")
         } catch {
-            message = "Couldn’t remove the saved sign-in. Try again."
+            message = String(localized: "Couldn’t remove the saved sign-in. Try again.")
         }
     }
 }

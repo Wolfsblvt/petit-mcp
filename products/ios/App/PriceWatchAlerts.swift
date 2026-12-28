@@ -3,6 +3,16 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
+extension GameNames {
+    /// Keep the watch's tool prose separate from the label displayed in the app.
+    func playerWatch(_ watch: PriceWatch) -> String {
+        guard PlayerLanguage.locale.language.languageCode?.identifier != "en" else { return self.watch(watch) }
+        let name = playerMarket(watch.itemID, fallback: watch.name)
+        let amount = watch.minimum.formatted(.number.locale(PlayerLanguage.locale))
+        return String(localized: "\(name) [\(watch.itemID)] · target \(amount) Dough per unit")
+    }
+}
+
 /// Only a successful shop check calls this. Opening a saved display never replays old prices.
 @MainActor
 enum PriceWatchAlerts {
@@ -103,16 +113,20 @@ struct PriceNoticeView: View {
             Section("Price found") {
                 Text(crop + " [\(notice.itemID)]").font(.headline)
                 Text("\(notice.price) Dough per unit").font(.title3.weight(.semibold))
-                Text("Observed " + notice.observedAt.formatted())
+                Text("Observed \(notice.observedAt, format: .dateTime)")
                 TimelineView(.explicit([Date.now, notice.endsAt].sorted())) { context in
-                    Text((context.date < notice.endsAt ? "Bid ends " : "Bid ended ") + notice.endsAt.formatted())
+                    if context.date < notice.endsAt {
+                        Text("Bid ends \(notice.endsAt, format: .dateTime)")
+                    } else {
+                        Text("Bid ended \(notice.endsAt, format: .dateTime)")
+                    }
                 }
             }
             if let watch {
                 Section("Your target") {
                     Text("\(watch.minimum) Dough per unit")
                     if let reading {
-                        Text("Latest shop display " + reading.observedAt.formatted())
+                        Text("Latest shop display \(reading.observedAt, format: .dateTime)")
                         TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
                             MarketAdviceView(advice: watch.evaluate(reading, at: context.date).advice)
                         }
@@ -130,8 +144,8 @@ struct PriceNoticeView: View {
             do {
                 watch = try await PlayGoalJournal.device.read(.personal).watches.first { $0.itemID == notice.itemID }
                 reading = try await HomeShopJournal.appDisplay.read()
-                if watch == nil { failure = "This watch is no longer saved." }
-            } catch { failure = "Couldn’t open the latest target or shop display." }
+                if watch == nil { failure = String(localized: "This watch is no longer saved.") }
+            } catch { failure = String(localized: "Couldn’t open the latest target or shop display.") }
         }
     }
 }

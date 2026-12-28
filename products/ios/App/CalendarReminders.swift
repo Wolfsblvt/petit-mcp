@@ -14,7 +14,9 @@ struct CalendarReminder: Codable, Equatable, Identifiable, Sendable {
     nonisolated static let prefix = "calendar-reminder/"
     nonisolated static let receiptKey = "calendarReminder"
 
-    var timeLabel: String { time.formatted(date: .abbreviated, time: .shortened) }
+    var timeLabel: String {
+        time.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))
+    }
 
     nonisolated static func receipt(from request: UNNotificationRequest) -> Self? {
         guard request.identifier.hasPrefix(prefix),
@@ -22,6 +24,39 @@ struct CalendarReminder: Codable, Equatable, Identifiable, Sendable {
               let receipt = try? JSONDecoder().decode(Self.self, from: data),
               receipt.notificationID == request.identifier else { return nil }
         return receipt
+    }
+}
+
+extension ReminderOccasion {
+    /// The original title and timestamp still identify the published occasion and match reminder requests.
+    var playerSubject: String {
+        switch key.kind {
+        case .birthday: String(localized: "\(title)’s birthday")
+        case .season: String(localized: "\(title) season")
+        case .event, .launchReward: title
+        }
+    }
+
+    var playerPublishedLabel: String {
+        guard PlayerLanguage.locale.language.languageCode?.identifier != "en" else { return publishedLabel }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        guard let day = formatter.date(from: publishedDay) else { return publishedLabel }
+        var format = Date.FormatStyle(date: .long, time: .omitted).locale(PlayerLanguage.locale)
+        format.timeZone = .gmt
+        let date = day.formatted(format)
+        let clock = String(published.dropFirst(11))
+        if key.kind == .season {
+            let time = clock.isEmpty ? date : date + " · " + clock
+            return String(localized: "\(time) (game server)")
+        }
+        return clock.isEmpty ? date : date + " · " + clock
+    }
+
+    var playerTimingLabel: String {
+        let date = playerPublishedLabel
+        return key.kind == .birthday ? String(localized: "Published birthday · \(date)")
+                                     : String(localized: "Published end · \(date)")
     }
 }
 
@@ -40,10 +75,10 @@ final class CalendarReminders: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .chooseAnotherTime: "Choose a future reminder time that fits this date."
-            case .permission: "Allow notifications in Settings to schedule a reminder."
-            case .unconfirmed: "Couldn’t confirm the change. Check Reminders and try again."
-            case .busy: "A reminder is still changing. Try again in a moment."
+            case .chooseAnotherTime: String(localized: "Choose a future reminder time that fits this date.")
+            case .permission: String(localized: "Allow notifications in Settings to schedule a reminder.")
+            case .unconfirmed: String(localized: "Couldn’t confirm the change. Check Reminders and try again.")
+            case .busy: String(localized: "A reminder is still changing. Try again in a moment.")
             }
         }
     }

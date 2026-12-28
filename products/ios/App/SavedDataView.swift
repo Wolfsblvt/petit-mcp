@@ -24,14 +24,15 @@ struct SavedDataView: View {
 
         var details: String {
             let stacks = plan.cropBag.count + plan.ingredientBag.count
-            let counts = "\(plan.goals.count) goals, \(plan.checklist?.entries.count ?? 0) tasks, \(stacks) counted stacks, \(plan.visits.count) visit reports and \(plan.collectionNotes.count) collection notes"
+            let counts = String(localized: "\(plan.goals.count) goals, \(plan.checklist?.entries.count ?? 0) tasks, \(stacks) counted stacks, \(plan.visits.count) visit reports and \(plan.collectionNotes.count) collection notes")
             if scope.role != nil {
                 let pictures = Set((pages + drafts).flatMap(\.pictures)).count
-                let diary = pages.isEmpty && drafts.isEmpty ? "" : " This also deletes \(pages.count) journal pages, \(drafts.count) drafts and \(pictures) pictures, including private pages. Plan and readings exports don’t include them."
-                let keepsake = hasKeepsake ? " This also deletes this journal’s keepsake draft." : ""
-                return "Delete \(readings.count) readings including rosters and this planet’s plan with \(counts) and preferences?" + diary + keepsake + " Other planets, the device plan and exports stay."
+                let diary = pages.isEmpty && drafts.isEmpty ? "" : String(localized: " This also deletes \(pages.count) journal pages, \(drafts.count) drafts and \(pictures) pictures, including private pages. Plan and readings exports don’t include them.")
+                let keepsake = hasKeepsake ? String(localized: " This also deletes this journal’s keepsake draft.") : ""
+                return String(localized: "Delete \(readings.count) readings including rosters and this planet’s plan with \(counts) and preferences?") + diary + keepsake
+                    + String(localized: " Other planets, the device plan and exports stay.")
             }
-            return "Clear \(counts), \(plan.watches.count) price watches, device preferences and event, season and birthday reminders? Personal journal pages, saved planets, shop displays, the shop reminder and exports stay."
+            return String(localized: "Clear \(counts), \(plan.watches.count) price watches, device preferences and event, season and birthday reminders? Personal journal pages, saved planets, shop displays, the shop reminder and exports stay.")
         }
     }
 
@@ -43,10 +44,10 @@ struct SavedDataView: View {
                     Text("Choose a journal to review before deleting. To keep a copy, open Transfer play plan first. Export the plan and the planet’s readings as separate files.")
                     Text("This leaves your game account, website sign-ins and files you exported alone.")
                 }
-                planets(viewed, in: cards, title: "Planet Cards")
-                planets(imported, in: files, title: "Imported planets")
+                planets(viewed, in: cards, title: String(localized: "Planet Cards"))
+                planets(imported, in: files, title: String(localized: "Imported planets"))
                 Section {
-                    Button("My device plan") { prepare(title: "My device plan") }
+                    Button("My device plan") { prepare(title: String(localized: "My device plan")) }
                 } footer: {
                     Text("Manage shop history separately in Home crop bids.")
                 }
@@ -59,15 +60,16 @@ struct SavedDataView: View {
             }
             .disabled(busy)
             .interactiveDismissDisabled(busy)
-            .alert(review?.title ?? "Saved data", isPresented: Binding(
+            .alert(review?.title ?? String(localized: "Saved data"), isPresented: Binding(
                 get: { review != nil }, set: { if !$0 { review = nil } }
             ), presenting: review) { item in
-                Button(item.scope.role == nil ? "Clear device plan" : "Delete this planet", role: .destructive) {
+                let action = item.scope.role == nil ? String(localized: "Clear device plan") : String(localized: "Delete this planet")
+                Button(action, role: .destructive) {
                     remove(item)
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(item.details + " This can’t be undone.")
+                Text(item.details + String(localized: " This can’t be undone."))
             }
         }
     }
@@ -76,7 +78,7 @@ struct SavedDataView: View {
         if !roles.isEmpty {
             Section(title) {
                 ForEach(roles, id: \.self) { role in
-                    let name = "Planet \(role.uid) · \(role.server)"
+                    let name = String(localized: "Planet \(role.uid) · \(role.server)")
                     Button(name) { prepare(title: "\(title) · \(name)", planet: (journal, role)) }
                 }
             }
@@ -101,7 +103,7 @@ struct SavedDataView: View {
                 let hasKeepsake = if scope.role != nil { try await MemoryBook.device.keepsake(in: scope) != nil } else { false }
                 review = Review(journal: planet?.0, scope: scope, readings: readings, plan: plan, pages: pages, drafts: drafts,
                                 hasKeepsake: hasKeepsake, title: title)
-            } catch { message = "Couldn’t open the saved data for review. Try again." }
+            } catch { message = String(localized: "Couldn’t open the saved data for review. Try again.") }
         }
     }
 
@@ -111,16 +113,16 @@ struct SavedDataView: View {
             defer { busy = false }
             // Clear the plan first. If its file cannot be saved, keep the planet row that opens it.
             do { try await PlayGoalJournal.device.clear(item.scope, matching: item.plan) }
-            catch { message = "Couldn’t clear this plan. Review the current data and try again."; return }
+            catch { message = String(localized: "Couldn’t clear this plan. Review the current data and try again."); return }
             if let journal = item.journal, let role = item.scope.role {
                 do { try await MemoryBook.device.clear(item.scope, matching: item.pages, drafts: item.drafts) }
                 catch {
-                    message = "Plan cleared. Journal pages and readings remain. Review the current pages and try again."
+                    message = String(localized: "Plan cleared. Journal pages and readings remain. Review the current pages and try again.")
                     return
                 }
                 do { try await journal.removeReadings(for: role, matching: item.readings) }
                 catch {
-                    message = "Plan and journal pages cleared. The readings remain. Review this planet again before deleting it."
+                    message = String(localized: "Plan and journal pages cleared. The readings remain. Review this planet again before deleting it.")
                     return
                 }
                 if journal === files { imported.removeAll { $0 == role } }
@@ -129,11 +131,11 @@ struct SavedDataView: View {
             if item.scope.role == nil {
                 do { try await CalendarReminders.device.clear() }
                 catch {
-                    message = "Device plan cleared. Couldn’t confirm that calendar reminders cleared. Try again."
+                    message = String(localized: "Device plan cleared. Couldn’t confirm that calendar reminders cleared. Try again.")
                     return
                 }
             }
-            message = "Removed from this device · " + item.title
+            message = String(localized: "Removed from this device · \(item.title)")
         }
     }
 }

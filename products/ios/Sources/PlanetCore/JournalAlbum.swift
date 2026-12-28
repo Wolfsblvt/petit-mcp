@@ -85,11 +85,9 @@ enum JournalAlbum {
         var language: String { locale?.language.languageCode?.identifier ?? "en" }
 
         func text(_ key: String.LocalizationValue) -> String {
-            guard let locale else {
-                let english = Bundle.module.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:))
-                return String(localized: key, bundle: english ?? .module, locale: Locale(identifier: "en"))
-            }
-            return String(localized: key, bundle: .module, locale: locale)
+            let resource = LocalizedStringResource(key, locale: locale ?? Locale(identifier: "en"),
+                                                   bundle: .atURL(Bundle.module.bundleURL))
+            return String(localized: resource)
         }
 
         func date(_ date: Date) -> String {

@@ -388,7 +388,7 @@ struct HomeShopView: View {
                     Button("Explore a sample shop") {
                         do {
                             sample = try HomeShopReading.bundledSample()
-                        } catch { failure = "Couldn’t open the sample shop." }
+                        } catch { failure = String(localized: "Couldn’t open the sample shop.") }
                     }
                 }
                 if opening { ProgressView("Opening reading…") }
@@ -446,7 +446,7 @@ struct HomeShopView: View {
             }
             catch {
                 guard !Task.isCancelled, sample == nil, !connecting, !opening, reading == previous else { return }
-                failure = "Couldn’t open the saved display. Choose its source file to recover it."
+                failure = String(localized: "Couldn’t open the saved display. Choose its source file to recover it.")
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
@@ -462,11 +462,11 @@ struct HomeShopView: View {
                         sample = nil
                         quantity = ""
                     }
-                    catch HomeShopJournal.ImportError.conflictingReadings { failure = "Shop displays disagree at the same time. Check your saved dates and the selected file." }
-                    catch { failure = "Choose a Petit Planet readings export with a dated home crop display." }
+                    catch HomeShopJournal.ImportError.conflictingReadings { failure = String(localized: "Shop displays disagree at the same time. Check your saved dates and the selected file.") }
+                    catch { failure = String(localized: "Choose a Petit Planet readings export with a dated home crop display.") }
                 }
             case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { failure = "Couldn’t open the selected file." }
+                if (error as NSError).code != NSUserCancelledError { failure = String(localized: "Couldn’t open the selected file.") }
             }
         }
     }
@@ -484,7 +484,7 @@ struct HomeShopView: View {
                 }
                 failure = nil
             } catch {
-                failure = "Couldn’t clear history. Reopen home bids and check the selected display."
+                failure = String(localized: "Couldn’t clear history. Reopen home bids and check the selected display.")
             }
         }
     }
@@ -706,7 +706,7 @@ struct PriceWatchesView: View {
                         if let preview {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Preview · not saved").font(.headline)
-                                Text(gameNames.watch(preview))
+                                Text(gameNames.playerWatch(preview))
                                 MarketAdviceView(advice: preview.evaluate(reading, at: time).advice)
                             }
                         }
@@ -751,12 +751,12 @@ struct PriceWatchesView: View {
         do {
             let current = try await journal.read(.personal)
             if !Task.isCancelled { plan = current }
-        } catch { failure = "Couldn’t open the device plan." }
+        } catch { failure = String(localized: "Couldn’t open the device plan.") }
     }
 
     private func targetRow(_ watch: PriceWatch, advice: MarketAdvice?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(gameNames.watch(watch)).font(.headline)
+            Text(gameNames.playerWatch(watch)).font(.headline)
             if let advice { MarketAdviceView(advice: advice) }
             if !sample, let settings, let plan {
                 let enabled = plan.notifies(watch)
@@ -789,7 +789,7 @@ struct PriceWatchesView: View {
                 if enabled { settings = try await PriceWatchAlerts.allowNotifications() }
                 plan = try await journal.setWatchNotifications(enabled, for: watch)
             } catch {
-                failure = "Couldn’t change notifications. Check this watch and try again."
+                failure = String(localized: "Couldn’t change notifications. Check this watch and try again.")
             }
         }
     }
@@ -803,7 +803,7 @@ struct PriceWatchesView: View {
             do {
                 plan = try await journal.setWatch(itemID: id, minimum: amount, display: reading)
                 if selected == id { minimum = amount.map(String.init) ?? "" }
-            } catch { failure = "Couldn’t change this target. Check the grade and try again." }
+            } catch { failure = String(localized: "Couldn’t change this target. Check the grade and try again.") }
         }
     }
 }

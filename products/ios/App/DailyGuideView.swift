@@ -595,7 +595,9 @@ struct SavedChecklistView: View {
             if !entry.note.isEmpty { Text(entry.note).font(.footnote).foregroundStyle(.secondary) }
             if !entry.prizes.isEmpty { Text(entry.prizes).font(.footnote).foregroundStyle(.secondary) }
             if recheck {
-                Text("Previously \(done ? "checked off" : "open") · \(checklist.lastReported(entry).formatted())")
+                let reported = checklist.lastReported(entry).formatted(
+                    Date.FormatStyle(date: .numeric, time: .shortened).locale(PlayerLanguage.locale))
+                Text(done ? "Previously checked off · \(reported)" : "Previously open · \(reported)")
                     .font(.footnote).foregroundStyle(.secondary)
                 Text(entry.action).foregroundStyle(.secondary)
                 HStack {

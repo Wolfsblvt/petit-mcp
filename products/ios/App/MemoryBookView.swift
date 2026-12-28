@@ -2409,7 +2409,7 @@ private struct AddPagePictures: View {
                 guard ProcessInfo.processInfo.environment["JOURNAL_TEST_CHAT_PAGE"] == page.id.uuidString,
                       let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") else { return }
                 do { pictures = [try Data(contentsOf: url)] }
-                catch { problem = "Couldn’t open the sample picture." }
+                catch { problem = String(localized: "Couldn’t open the sample picture.") }
             }
             #endif
         }
@@ -2421,16 +2421,16 @@ private struct AddPagePictures: View {
             defer { saving = false }
             do {
                 let updated = try await MemoryBook.device.addPictures(pictures, to: page, in: scope)
-                if updated == page { problem = "These pictures are already on this page." }
+                if updated == page { problem = String(localized: "These pictures are already on this page.") }
                 else { dismiss() }
             } catch MemoryBook.Problem.changed {
-                problem = "This page changed or was removed. Close and reopen it before adding pictures."
+                problem = String(localized: "This page changed or was removed. Close and reopen it before adding pictures.")
             } catch MemoryBook.Problem.pictureLimit {
-                problem = "These pictures exceed the page limit. Remove some and try again."
+                problem = String(localized: "These pictures exceed the page limit. Remove some and try again.")
             } catch MemoryBook.Problem.unreadableImage {
-                problem = "A picture couldn’t be opened. Choose different pictures."
+                problem = String(localized: "A picture couldn’t be opened. Choose different pictures.")
             } catch {
-                problem = "Couldn’t save the pictures. Check available space and try again."
+                problem = String(localized: "Couldn’t save the pictures. Check available space and try again.")
             }
         }
     }
@@ -2884,7 +2884,7 @@ struct ReviewMemoryPage: View {
                 exportDocument = JournalExportDocument(data: data)
                 exporting = true
             } catch {
-                exportMessage = "Couldn’t export this page. Reopen it to check for newer changes."
+                exportMessage = String(localized: "Couldn’t export this page. Reopen it to check for newer changes.")
             }
         }
     }
@@ -2992,9 +2992,9 @@ private struct SendJournalPage: View {
             }
             Section {
                 if let receipt {
-                    Label(receipt.pictureCount == 0 ? "Page saved" : "Page saved with \(receipt.pictureCount) original\(receipt.pictureCount == 1 ? "" : "s")",
+                    Label(receipt.pictureCount == 0 ? "Page saved" : "Page saved with \(receipt.pictureCount) originals",
                           systemImage: "checkmark.circle")
-                    LabeledContent("Saved in", value: authorization?.workspace.workspaceID ?? connection.endpoint.host ?? "Companion")
+                    LabeledContent("Saved in", value: authorization?.workspace.workspaceID ?? connection.endpoint.host ?? String(localized: "Companion"))
                     LabeledContent("Companion page ID") { Text(receipt.entryID.uuidString).textSelection(.enabled) }
                 } else if busy {
                     ProgressView(authorization == nil ? "Checking the companion…" : "Sending this copy…")
@@ -3058,21 +3058,21 @@ private struct SendJournalPage: View {
         do {
             authorization = try await connection.preparePageSend(callback: callback)
         } catch CompanionConnection.Problem.readOnlyWorkspace {
-            problem = "This workspace can read journal pages. Choose a companion with permission to save."
+            problem = String(localized: "This workspace can read journal pages. Choose a companion with permission to save.")
         } catch CompanionConnection.Problem.unidentifiedWorkspace {
-            problem = "The companion couldn’t say which workspace your sign-in opens. Nothing was sent."
+            problem = String(localized: "The companion couldn’t say which workspace your sign-in opens. Nothing was sent.")
         } catch CompanionConnection.Problem.issuerChanged {
-            problem = "The companion’s sign-in provider changed. Reconnect in Settings if you expected the change."
+            problem = String(localized: "The companion’s sign-in provider changed. Reconnect in Settings if you expected the change.")
         } catch {
             if !Task.isCancelled {
-                problem = "Check your companion sign-in in Settings, then reopen this page."
+                problem = String(localized: "Check your companion sign-in in Settings, then reopen this page.")
             }
         }
     }
 
     private func send() {
         guard let authorization, savedAddress == connection.endpoint.absoluteString else {
-            problem = "The companion connection changed. Reopen this page to check the destination."
+            problem = String(localized: "The companion connection changed. Reopen this page to check the destination.")
             return
         }
         let selection = originals
@@ -3084,21 +3084,21 @@ private struct SendJournalPage: View {
                 receipt = try await connection.send(page: page, in: scope, pictures: selection,
                                                      from: .device, authorized: authorization)
             } catch CompanionConnection.Problem.unsupportedPage {
-                problem = "This page changed. Go back and reopen it before sending."
+                problem = String(localized: "This page changed. Go back and reopen it before sending.")
             } catch CompanionConnection.Problem.unsupportedIdea {
                 self.authorization = nil
-                problem = "This companion can’t keep idea pages. Go back to export the idea to Files."
+                problem = String(localized: "This companion can’t keep idea pages. Go back to export the idea to Files.")
             } catch CompanionConnection.Problem.unsupportedPicture {
-                problem = "Choose PNG or JPEG originals totaling up to 20 MB."
+                problem = String(localized: "Choose PNG or JPEG originals totaling up to 20 MB.")
             } catch CompanionConnection.Problem.keptPrivate {
                 alreadyDecided = true
-                problem = "You already sent this copy and kept it just for you on the companion. It’s still there and stays private."
+                problem = String(localized: "You already sent this copy and kept it just for you on the companion. It’s still there and stays private.")
             } catch CompanionConnection.Problem.takenBack {
                 alreadyDecided = true
-                problem = "You already took this copy back on the companion. It wasn’t saved again."
+                problem = String(localized: "You already took this copy back on the companion. It wasn’t saved again.")
             } catch CompanionConnection.Problem.workspaceChanged {
                 self.authorization = nil
-                problem = "This sign-in now opens a different workspace. Nothing was sent. Check the connection again to see it."
+                problem = String(localized: "This sign-in now opens a different workspace. Nothing was sent. Check the connection again to see it.")
             } catch CompanionConnection.Problem.unidentifiedWorkspace {
                 self.authorization = nil
                 problem = "The companion couldn’t say which workspace your sign-in opens. Nothing was sent."
@@ -3106,7 +3106,7 @@ private struct SendJournalPage: View {
                 self.authorization = nil
                 problem = "Check your companion sign-in in Settings, then reopen this page."
             } catch {
-                problem = "The companion’s save could not be confirmed. Retry with the same selection to avoid an extra copy."
+                problem = String(localized: "The companion’s save could not be confirmed. Retry with the same selection to avoid an extra copy.")
             }
         }
     }
@@ -3383,7 +3383,7 @@ private struct PictureReunion: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
             if isTablet { comparisonWidth = $0 }
         }
-        .navigationTitle(story?.name ?? "Look again")
+        .navigationTitle(story?.name ?? String(localized: "Look again"))
         .disabled(asking)
         .sheet(isPresented: $makingPostcard) {
             let selected = [Choice(page: page, index: first), second].compactMap { $0 }
@@ -3429,9 +3429,9 @@ private struct PictureReunion: View {
                     return lhs.date > rhs.date
                 }
                 if choices.count == 1 && page.pictures.count == 1 {
-                    warning = "Save a second picture in this journal to compare views."
+                    warning = String(localized: "Save a second picture in this journal to compare views.")
                 }
-            } catch { warning = "Couldn’t open the other pictures." }
+            } catch { warning = String(localized: "Couldn’t open the other pictures.") }
         }
     }
 
@@ -3636,7 +3636,7 @@ private struct PictureReunion: View {
     @available(iOS 27, *)
     private func ask() {
         guard case .available = SystemLanguageModel.default.availability else {
-            warning = "On-device Apple Intelligence isn’t available. You can still compare the views here."
+            warning = String(localized: "On-device Apple Intelligence isn’t available. You can still compare the views here.")
             return
         }
         asking = true
@@ -3678,7 +3678,7 @@ private struct PictureReunion: View {
                 guard await MemoryBook.device.revision(in: scope) == revision else { throw MemoryBook.Problem.changed }
                 answer = result
             } catch {
-                warning = "Couldn’t finish reading these pictures. Reopen the current pages and try again."
+                warning = String(localized: "Couldn’t finish reading these pictures. Reopen the current pages and try again.")
             }
         }
     }

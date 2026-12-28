@@ -19,6 +19,19 @@ PLACEHOLDER = re.compile(
     r'(?P<kind>(?:hh|ll|[hljztL])?[diouxXfFeEgGaAcCsSpn]|@))'
 )
 STRING_ROW = re.compile(r'("(?:[^"\\]|\\.)*")\s*=\s*("(?:[^"\\]|\\.)*")\s*;')
+SWIFT_STATIC_COPY = re.compile(
+    r'(?<![\w.])(?:Text|Label|Toggle|Picker|Button|Menu|GroupBox|Section|TextField|SecureField|Link|NavigationLink'
+    r'|ProgressView|ShareLink|LabeledContent|ContentUnavailableView|Summary|IntentDescription'
+    r'|GuideHeading|GuideLinkLabel|GuideCondition|GuideSection|GuideAnswer'
+    r'|DatePicker|Stepper|SharePreview|DisplayRepresentation)\s*\(\s*(?:title:\s*)?'
+    r'|\bGuide(?:Reading)?Page\(\.\w+,\s*title:\s*'
+    r'|@Parameter\(\s*title:\s*'
+    r'|\.(?:alert|confirmationDialog|navigationTitle|accessibilityLabel|accessibilityHint|help'
+    r'|configurationDisplayName|description|needsValueError)\s*\(\s*'
+    r'|\bString\(localized:\s*|\bLocalizedStringResource\s*=\s*'
+    r'|\b(?:requestValueDialog|shortTitle|dialog):\s*'
+)
+SWIFT_STATIC_LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"(?!\s*[+?])(?=\s*[,)}{;]|\s*$)')
 
 
 def signature(text: str) -> Counter[tuple[int, str]]:
@@ -110,6 +123,43 @@ def check_package(path: Path, language: str) -> tuple[int, list[str]]:
     return len(source), errors
 
 
+def check_static_copy() -> tuple[int, list[str]]:
+    """Find simple source literals before Xcode runs. The Xcode export owns compiler extraction."""
+    catalogues = {
+        IOS / name: json.loads((IOS / name).read_text(encoding='utf-8'))['strings']
+        for name in CATALOGUES
+    }
+    app = IOS / 'App/Localizable.xcstrings'
+    widget = IOS / 'Widget/Localizable.xcstrings'
+    sources = [
+        (path, [IOS / target / 'Localizable.xcstrings'])
+        for target in ('App', 'Share', 'Widget') for path in sorted((IOS / target).glob('*.swift'))
+    ]
+    sources.extend([
+        (IOS / 'SharedViews/JournalQuickAction.swift', [app, widget]),
+        (IOS / 'SharedViews/HomeScreenPlanCard.swift', [IOS / 'SharedViews/WidgetPlan.xcstrings']),
+    ])
+    errors = []
+    count = 0
+    for path, tables in sources:
+        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+            if line.lstrip().startswith('//'):
+                continue
+            for entrypoint in SWIFT_STATIC_COPY.finditer(line):
+                literal = SWIFT_STATIC_LITERAL.match(line, entrypoint.end())
+                if literal is None or '\\(' in literal[1] or not re.search(r'[a-zA-Z]', literal[1]):
+                    continue
+                key = json.loads('"' + literal[1] + '"')
+                count += 1
+                for table in tables:
+                    if key not in catalogues[table]:
+                        errors.append(
+                            f'{path.relative_to(IOS)}:{number}: {key!r}: add the English key and translation '
+                            f'to {table.relative_to(IOS)}, or use a verbatim initializer for an identifier.'
+                        )
+    return count, errors
+
+
 def check_xliff(path: Path, language: str) -> tuple[int, list[str]]:
     """Use Xcode's extraction to find player-facing keys missing from the checked-in tables."""
     namespace = {'x': 'urn:oasis:names:tc:xliff:document:1.2'}
@@ -161,6 +211,14 @@ def main() -> int:
                 print(f'{label}: {error}')
         else:
             print(f'{label}: {count} keys checked for {args.language}.')
+    if not failed:
+        count, errors = check_static_copy()
+        if errors:
+            failed = True
+            for error in errors:
+                print(error)
+        else:
+            print(f'{count} simple Swift source literals checked against their catalogues.')
     if args.xliff:
         try:
             count, errors = check_xliff(args.xliff, args.language)
