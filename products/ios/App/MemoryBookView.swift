@@ -2863,7 +2863,7 @@ private struct PictureReunion: View {
     var body: some View {
         List {
             if let story {
-                storyNavigation(story)
+                if story.pictures.count > 1 { storyStep(story) }
             } else if page.pictures.count > 1 {
                 Picker("Picture", selection: $pagePicture) {
                     ForEach(page.pictures.indices, id: \.self) { Text("Picture \($0 + 1)").tag($0) }
@@ -2894,6 +2894,12 @@ private struct PictureReunion: View {
                 }
             } else if let second {
                 comparison(second)
+            } else if story != nil {
+                picture(page, first)
+                    .frame(maxWidth: .infinity, maxHeight: 480)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                storyWords(page)
             } else {
                 viewOf(page, first)
             }
@@ -2988,40 +2994,61 @@ private struct PictureReunion: View {
         }
     }
 
-    private func storyNavigation(_ story: JournalPlaceStory) -> some View {
-        Section {
-            Text("Picture \(position + 1) of \(story.pictures.count)")
-                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+    /// One row of a fixed height above the picture, so the arrows stay under the finger while pictures change shape.
+    private func storyStep(_ story: JournalPlaceStory) -> some View {
+        HStack {
+            step("Earlier picture", icon: "chevron.backward", to: position - 1, in: story)
+            Spacer(minLength: 0)
+            Menu { storyChoices(story) } label: { storyPosition(story) }
+                .accessibilityLabel("Picture \(position + 1) of \(story.pictures.count)")
+                .accessibilityValue(position == story.pinnedIndex ? "Pinned view" : "")
+                .accessibilityHint("Jump to a picture")
                 .accessibilityIdentifier("place-picture-position")
-            if position == story.pinnedIndex { Text("Pinned view").font(.caption.weight(.semibold)) }
-            if story.pictures.count > 1 {
-                ViewThatFits(in: .horizontal) {
-                    HStack { earlierPicture; Spacer(); laterPicture(story) }
-                        .fixedSize(horizontal: true, vertical: false)
-                    VStack(alignment: .leading, spacing: 8) { earlierPicture; laterPicture(story) }
-                }
-                .buttonStyle(.borderless)
-                Picker("Jump to a picture", selection: Binding(get: { position }, set: move)) {
-                    ForEach(Array(story.pictures.enumerated()), id: \.element.id) { index, item in
-                        let date = item.page.date.formatted(date: .abbreviated, time: .omitted)
-                        let label = (item.page.happenedAt == nil ? "Saved " : "") + date
-                        Text("\(index + 1) · \(label)\(index == story.pinnedIndex ? " · Pinned view" : "")").tag(index)
-                    }
-                }
-                .pickerStyle(.navigationLink)
-                if let pinned = story.pinnedIndex, pinned != position {
-                    Button("Back to pinned view") { move(to: pinned) }
-                }
+            Spacer(minLength: 0)
+            step("Later picture", icon: "chevron.forward", to: position + 1, in: story)
+        }
+        .buttonStyle(.borderless)
+        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        .listRowSeparator(.hidden)
+    }
+
+    private func step(_ title: String, icon: String, to index: Int, in story: JournalPlaceStory) -> some View {
+        Button { move(to: index) } label: {
+            Image(systemName: icon).fontWeight(.semibold).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .disabled(!story.pictures.indices.contains(index))
+    }
+
+    private func storyWords(_ item: MemoryPage) -> some View {
+        VStack(alignment: .leading, spacing: 6) { pictureCaption(item) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+    }
+
+    private func storyPosition(_ story: JournalPlaceStory) -> some View {
+        HStack(spacing: 6) {
+            if position == story.pinnedIndex { Image(systemName: "pin.fill") }
+            Text("Picture \(position + 1) of \(story.pictures.count)").monospacedDigit()
+            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+        }
+        .font(.subheadline)
+        .multilineTextAlignment(.center)
+        .frame(minHeight: 44)
+    }
+
+    @ViewBuilder private func storyChoices(_ story: JournalPlaceStory) -> some View {
+        if let pinned = story.pinnedIndex, pinned != position {
+            Button { move(to: pinned) } label: { Label("Back to pinned view", systemImage: "pin") }
+        }
+        Picker("Jump to a picture", selection: Binding(get: { position }, set: move)) {
+            ForEach(Array(story.pictures.enumerated()), id: \.element.id) { index, item in
+                let date = item.page.date.formatted(date: .abbreviated, time: .omitted)
+                let label = (item.page.happenedAt == nil ? "Saved " : "") + date
+                Text("\(index + 1) · \(label)\(index == story.pinnedIndex ? " · Pinned view" : "")").tag(index)
             }
         }
-    }
-
-    private var earlierPicture: some View {
-        Button("Earlier picture") { move(to: position - 1) }.disabled(position == 0)
-    }
-
-    private func laterPicture(_ story: JournalPlaceStory) -> some View {
-        Button("Later picture") { move(to: position + 1) }.disabled(position == story.pictures.count - 1)
+        .pickerStyle(.inline)
     }
 
     private func move(to index: Int) {
@@ -3128,8 +3155,10 @@ private struct PictureReunion: View {
     @ViewBuilder private func pictureCaption(_ item: MemoryPage) -> some View {
         if story == nil, let place = item.place { Text(place).font(.subheadline) }
         let date = item.date.formatted(date: .long, time: .omitted)
-        Text((item.happenedAt == nil ? "Saved " : "Dated ") + date).font(.caption)
-        if !item.title.isEmpty { Text(item.title).font(.headline) }
+        if story != nil && !item.title.isEmpty { Text(item.title).font(.title3.weight(.semibold)) }
+        Text((item.happenedAt == nil ? "Saved " : "Dated ") + date)
+            .font(story == nil ? .caption : .subheadline).foregroundStyle(story == nil ? Color.primary : Color.secondary)
+        if story == nil && !item.title.isEmpty { Text(item.title).font(.headline) }
         if story != nil {
             if !item.playerText.isEmpty { Text(item.playerText) }
             if let correction = item.correction {

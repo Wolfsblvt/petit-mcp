@@ -217,7 +217,7 @@ Tap **Write a page** or **Add screenshots** from a selected place to start there
 
 Open a page with a place name and pictures. Under **Pin a view for this place**, choose a picture and save. On another page from that place, **Look again or compare pictures → Compare with pinned view** opens a pinned picture from the newest matching page. The choice follows the original picture even if you rename the place.
 
-On the place’s pages, tap **See this place over time**. The pinned view opens first when there is one. Use **Earlier picture**, **Later picture**, or **Jump to a picture** to read the place in date order. Your words and corrections stay beside their picture. **Saved** means the page has only a save date. After a few months, the place may suggest taking another picture when you next visit.
+On the place’s pages, tap **See this place over time**. The pinned view opens first when there is one. Use the arrows above the picture to read the place in date order, or tap **Picture 2 of 4** to jump to another date or back to the pinned view. Your words and corrections stay beside their picture. **Saved** means the page has only a save date. After a few months, the place may suggest taking another picture when you next visit.
 
 Try asking Sprout “How has the bench changed?” and tap **Open place through time** when Sprout finds saved pictures from that place. Its view includes pages available to Sprout. From the journal’s place view, **Make a book of this place** opens the printable book review with the pictured pages in order and your words selected. As with other books you make yourself, pages kept just for you require a separate choice before they go into the book.
 

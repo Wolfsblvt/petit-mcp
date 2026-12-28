@@ -2864,7 +2864,7 @@ final class JournalNavigationTests: XCTestCase {
             add(attachment)
         }
 
-        let position = app.staticTexts["place-picture-position"]
+        let position = app.buttons["place-picture-position"]
         XCTAssertTrue(position.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(position.label, "Picture 2 of 4")
         XCTAssertTrue(app.images["Picture 1 of 1 · The long evening"].waitForExistence(timeout: 8), app.debugDescription)
@@ -2872,7 +2872,11 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Earlier picture"].tap()
         XCTAssertEqual(position.label, "Picture 1 of 4")
         XCTAssertFalse(app.buttons["Earlier picture"].isEnabled)
-        openJournalSheetRow("Back to pinned view", in: app)
+        position.tap()
+        let pinned = app.buttons["Back to pinned view"].firstMatch
+        XCTAssertTrue(pinned.waitForExistence(timeout: 5), app.debugDescription)
+        capture("River bench — jump to a picture")
+        pinned.tap()
         XCTAssertEqual(position.label, "Picture 2 of 4")
         app.buttons["Later picture"].tap()
         app.buttons["Later picture"].tap()
