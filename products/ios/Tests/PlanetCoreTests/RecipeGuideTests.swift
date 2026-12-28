@@ -20,7 +20,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         let status: Int
         if url.path == "/v1/recipe", fields == ["q": "Soup & fruit", "limit": "12", "locale": "eng", "langs": "eng"] {
             body = "[" + recipe + "]"; status = 200
-        } else if url.path == "/v1/datasets/cooking", fields == ["langs": "eng"] {
+        } else if url.path == "/v1/datasets/cooking", fields == ["langs": "eng"] || fields == ["langs": "deu,eng"] {
             body = """
             {"sections":[{"id":"dishes","rows":[
                 {"dish":[{"ref":"recipe.1","name":{"eng":"Orchard Soup"}}]},
@@ -29,10 +29,11 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
                 {"chef":1,"cookware":{"eng":"Blender"},"dish":[{"ref":"recipe.12"}]},
                 {"dish":[{"ref":"recipe.20"},{"ref":"recipe.21"},{"ref":"recipe.22"},{"ref":"recipe.23"}]}
             ]},{"id":"meal-effects","rows":[
-                {"effect":{"eng":"Sample Joy"},"what":{"eng":"Recovers Strength."},"length":{"eng":"+30 Strength"}}
+                {"effect":{"eng":"Sample Joy"},"what":{"eng":"Recovers Strength."},"length":{"eng":"+30 Strength"}},
+                {"effect":{"eng":"Sample Cast","deu":"Musterwurf"},"what":{"eng":"Helps with fishing.","deu":"Hilft beim Angeln."}}
             ]},{"id":"dish-effects","rows":[
                 {"dish":[{"ref":"recipe.9"}],"gift":{"eng":"Sample Joy"},"gift_chance":50},
-                {"dish":[{"ref":"recipe.1"}],"effect":{"eng":"Sample Cast"},"chance":40}
+                {"dish":[{"ref":"recipe.1"}],"effect":{"eng":"Sample Cast","deu":"Musterwurf"},"chance":40}
             ]}]}
             """
             status = 200
@@ -78,7 +79,10 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Reeds", "limit": "8"] {
             body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
             status = 200
-        } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "sample bond", "limit": "4"] {
+        } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "how to earn Dough", "limit": "4"] {
+            body = #"{"chunks":[{"title":"Sample sale guide","path":"/guides/how-to-earn-dough","text":"Compare today's offers."}]}"#
+            status = 200
+        } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "bond", "limit": "4"] {
             body = ##"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."},{"title":"Sample Bond levels","path":"/guides/sample-bond#levels","text":"Each level lists its Memo."},{"title":"Elsewhere","path":"//example.test/page","text":"Not a guide page."}]}"##
             status = 200
         } else if url.path == "/v1/datasets/calendar", fields == ["langs": "eng"] {
@@ -629,6 +633,33 @@ final class RecipeGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testEarningsStartWithTheOpenBagAndOnlySearchAPublicTopic() async throws {
+        let guide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let saved = try await journal.recordCrop(itemID: "001", name: "Private Pear", quantity: 7, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide, gradeReader: guide.reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.reply("search_game_guides", argumentsJSON: #"{"query":"How do I get Dough with my 7 Private Pears?"}"#)
+        let bag = try XCTUnwrap(answer.text.range(of: "Private Pear [001] · 7 counted"))
+        let tip = try XCTUnwrap(answer.text.range(of: "Compare today's offers."))
+        XCTAssertLessThan(bag.lowerBound, tip.lowerBound)
+        XCTAssertTrue(answer.text.contains("https://miracleparade.com/guides/how-to-earn-dough"))
+        XCTAssertTrue(tools.selectionIndex.contains("search_game_guides"))
+        XCTAssertTrue(tools.selectionIndex.contains("find_dishes_from_my_bag"))
+        XCTAssertTrue(tools.selectionIndex.contains("plan_neighbor_gift_round"))
+        let many = (1...40).map { ("\($0 + 100)", "Pear \($0)" as String?, 2) }
+        _ = try await journal.recordCrops(many, in: scope)
+        let long = try await tools.reply("search_game_guides", argumentsJSON: #"{"query":"Dough"}"#)
+        XCTAssertGreaterThan(long.text.utf8.count, 1800)
+        XCTAssertLessThanOrEqual(long.onDeviceText.utf8.count, 1800)
+        XCTAssertTrue(long.onDeviceText.contains("counted") && long.onDeviceText.contains("Compare today's offers."))
+        XCTAssertTrue(long.onDeviceText.contains("Excerpt"))
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.cropBag.first(where: { $0.itemID == "001" }), saved.cropBag.first)
+        await session.close()
+    }
+
     func testMealEffectFiltersDiscoveryAndBagWithoutSendingTheQueryToTheCatalogue() async throws {
         let recipeGuide = guide()
         let journal = PlayGoalJournal()
@@ -652,6 +683,19 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(fromBag.contains("Orchard Soup"), fromBag)
         XCTAssertTrue(fromBag.contains("Sample Cast · When eaten · 40% chance"), fromBag)
         XCTAssertFalse(fromBag.contains("Fruit Tart"), fromBag)
+        let activity = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"meal_effect":"fishing","language":"eng"}"#)
+        XCTAssertTrue(activity.contains("Orchard Soup") && activity.contains("Sample Cast · When eaten · 40% chance"), activity)
+        let german = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"meal_effect":"Angeln","language":"deu"}"#)
+        XCTAssertTrue(german.contains("Musterwurf") && german.contains("Hilft beim Angeln."), german)
+        let choices = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"meal_effect":"catching fish","language":"eng"}"#)
+        XCTAssertTrue(choices.contains("Sample Cast") && choices.contains("Helps with fishing."), choices)
+        XCTAssertFalse(choices.contains("Sample Joy"), choices)
+        XCTAssertFalse(choices.contains("No dish ideas"), choices)
+        for code in CatalogueReader.languageCodes {
+            let answer = try await tools.perform("plan_dish_discoveries", argumentsJSON:
+                #"{"meal_effect":"fishing","language":"\#(code)"}"#)
+            XCTAssertTrue(answer.contains("Orchard Soup") && answer.contains("When eaten"), "\(code) · \(answer)")
+        }
         await session.close()
     }
 

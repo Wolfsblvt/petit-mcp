@@ -36,10 +36,21 @@ extension NeighborGuide {
                               since cutoff: Date?, candidates: [String]? = nil, lowestFavorFirst: Bool = false,
                               limit: Int = 100, keeping requestedReserves: [String: Int] = [:], at now: Date = .now,
                               language: String = "eng") async throws -> GiftRoundPlan {
-        let (plan, warning) = plan.planningBag(at: now)
+        let (dated, warning) = plan.planningBag(at: now)
         let roster = card.flatMap { $0.observedAt <= now ? $0.roster : nil }
         var seen = Set<String>()
         let names = (candidates ?? roster?.names ?? []).filter { seen.insert(ReportedVisit.nameKey($0)).inserted }
+        var plan = dated
+        if names.isEmpty && plan.cropBag.contains(where: { $0.catalogueItemID == nil && $0.quantity > 0 }) {
+            let grades = (try? await reader.cropGrades(language: language)) ?? []
+            try Task.checkCancellation()
+            let byID = Dictionary(uniqueKeysWithValues: grades.map { ($0.itemID, $0.id) })
+            plan.reportedCrops = dated.cropBag.map { crop in
+                var linked = crop
+                if linked.catalogueItemID == nil { linked.catalogueItemID = byID[crop.itemID] }
+                return linked
+            }
+        }
         var lines = ["Neighbor gift round"]
         if let card, let roster {
             lines.append("Saved roster · \(card.source) · \(card.observedAt.ISO8601Format()). Current presence and sign-in are unverified.")
@@ -49,10 +60,6 @@ extension NeighborGuide {
             lines.append("Check the roster observation time · \(card.observedAt.ISO8601Format()). Use names confirmed in game.")
         } else {
             lines.append("No dated roster is available for this planet. Check the Planet Card and current presence.")
-        }
-        guard !names.isEmpty else {
-            lines.append("Refresh the Card or supply the Neighbor names for a partial round.")
-            return GiftRoundPlan(summary: lines, alreadyReported: [], stops: [], needsGiftCheck: [], notes: [])
         }
         if candidates != nil { lines.append("Using the supplied names, with favor from the saved Card where available.") }
         lines.append(cutoff.map { "Gift reports checked since \($0.ISO8601Format())." } ??
@@ -91,6 +98,10 @@ extension NeighborGuide {
         lines += stockChecks
         if !reserves.isEmpty { lines.append("Held outside this round: " + Self.countsLine(reserves, in: plan)) }
         guard !named.isEmpty || !pending.isEmpty else {
+            if names.isEmpty {
+                lines += try await GiftFinder.bagIdeas(in: plan, reserving: reserves, using: reader, language: language, limit: limit)
+                lines.append("Who lives here? Refresh the Card or supply names for a partial round. Check gift eligibility in game.")
+            }
             return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [])
         }
 

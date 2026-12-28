@@ -73,7 +73,7 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let sale = Tool(name: "plan_bag_sale", title: "What surplus could I sell at the home shop?",
-        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack each recipe goal’s saved batch and one gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount. Set include_weeks to also check the public Greenmarket calendar for counted crops.",
+        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack each recipe goal’s saved batch and one gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount. Set include_weeks to also check the public Greenmarket calendar for counted crops. For general Dough tips use search_game_guides.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
             "include_weeks": ["type": "boolean"],

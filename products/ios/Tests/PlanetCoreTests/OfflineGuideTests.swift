@@ -12,7 +12,94 @@ private final class OfflineCatalogue: URLProtocol, @unchecked Sendable {
     }
 }
 
+private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    // One session per test, one request at a time. Track attempts by the public topic.
+    private final class Attempts: @unchecked Sendable {
+        private let lock = NSLock()
+        private var counts: [String: Int] = [:]
+
+        func count(_ topic: String) -> Int {
+            lock.withLock { counts[topic, default: 0] }
+        }
+
+        func record(_ topic: String) -> Int {
+            lock.withLock {
+                counts[topic, default: 0] += 1
+                return counts[topic, default: 0]
+            }
+        }
+    }
+    private static let attempts = Attempts()
+
+    static func count(_ topic: String) -> Int { attempts.count(topic) }
+
+    override func startLoading() {
+        guard let url = request.url, let topic = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "q" })?.value else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let attempt = Self.attempts.record(topic)
+        if topic == "slow" && attempt == 1 {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
+        let status: Int
+        switch topic {
+        case "busy" where attempt == 1: status = 429
+        case "pause", "down": status = 503
+        default: status = 200
+        }
+        let headers = topic == "pause" ? ["Retry-After": "30"] : [:]
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"chunks":[]}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 final class OfflineGuideTests: XCTestCase {
+    func testRetryOnceAndRespectTheServerPause() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BriefCatalogueFailure.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        for topic in ["slow", "busy"] {
+            _ = try await reader.searchGuides(topic)
+            XCTAssertEqual(BriefCatalogueFailure.count(topic), 2)
+        }
+        do {
+            _ = try await reader.searchGuides("down")
+            XCTFail("Expected failure after one retry")
+        } catch CatalogueReader.Failure.unavailable {}
+        XCTAssertEqual(BriefCatalogueFailure.count("down"), 2)
+        for topic in ["pause", "next"] {
+            do {
+                _ = try await reader.searchGuides(topic)
+                XCTFail("Expected a pause on this route")
+            } catch CatalogueReader.Failure.rateLimited(let date) {
+                XCTAssertNotNil(date)
+            }
+        }
+        XCTAssertEqual(BriefCatalogueFailure.count("pause"), 1)
+        XCTAssertEqual(BriefCatalogueFailure.count("next"), 0)
+    }
+
+    func testEarningsOfflineKeepTheSavedCounts() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordCrop(itemID: "123", name: "Pear", quantity: 3, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"Dough"}"#)
+        XCTAssertTrue(answer.contains("Pear [123] · 3 counted"), answer)
+        XCTAssertTrue(answer.contains("Community guides unavailable"), answer)
+        await session.close()
+    }
+
     private func reader(policy: String = "public, max-age=60", includeIslets: Bool = true) throws -> CatalogueReader {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OfflineCatalogue.self]

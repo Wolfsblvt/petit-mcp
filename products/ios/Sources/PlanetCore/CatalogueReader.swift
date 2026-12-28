@@ -452,6 +452,7 @@ public actor CatalogueReader {
                 try Task.checkCancellation()
                 // An older English reading may be the only public table on this device.
                 guard language != "eng", path != "search-index" else { throw error }
+                if case Failure.rateLimited = error { throw error }
                 url.queryItems = params + [URLQueryItem(name: "langs", value: "eng")]
                 guard let english = url.url else { throw error }
                 return try await guide(type, from: english, route: route).0
@@ -489,7 +490,7 @@ public actor CatalogueReader {
         } catch {
             try Task.checkCancellation()
             switch error {
-            case Failure.rateLimited:
+            case Failure.rateLimited, Failure.unavailable:
                 break
             case let issue as URLError where [.notConnectedToInternet, .timedOut, .networkConnectionLost,
                                               .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(issue.code):
@@ -533,17 +534,34 @@ public actor CatalogueReader {
     }
 
     private func fetch(_ request: URLRequest, route: String) async throws -> Data {
-        if let date = resumeAt[route], date > Date() { throw Failure.rateLimited(date) }
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
-        if http.statusCode == 429 {
-            let retry = http.value(forHTTPHeaderField: "Retry-After")
-            let date = retry.flatMap { value in Int(value).map { Date().addingTimeInterval(TimeInterval($0)) } ?? Self.httpDate(value) }
-            resumeAt[route] = date
-            throw Failure.rateLimited(date)
+        // All catalogue reads are GETs. Retry a transient failure once, never a missing entry or a requested pause.
+        for attempt in 0...1 {
+            try Task.checkCancellation()
+            if let date = resumeAt[route], date > Date() { throw Failure.rateLimited(date) }
+            let response: (Data, URLResponse)
+            do {
+                response = try await session.data(for: request)
+            } catch let error as URLError where attempt == 0 && [.timedOut, .networkConnectionLost].contains(error.code) {
+                continue
+            }
+            guard let http = response.1 as? HTTPURLResponse else { throw Failure.unavailable }
+            if http.statusCode == 200 { return response.0 }
+            if http.statusCode == 404 { throw Failure.missing }
+            let busy = [408, 429, 500, 502, 503, 504].contains(http.statusCode)
+            if busy, let header = http.value(forHTTPHeaderField: "Retry-After") {
+                let value = header.trimmingCharacters(in: .whitespaces)
+                let date = Int(value).map { Date().addingTimeInterval(TimeInterval($0)) } ?? Self.httpDate(value)
+                if let date, date > Date() {
+                    resumeAt[route] = max(resumeAt[route] ?? date, date)
+                    throw Failure.rateLimited(date)
+                }
+            }
+            guard busy, attempt == 0 else {
+                if http.statusCode == 429 { throw Failure.rateLimited(nil) }
+                throw Failure.unavailable
+            }
+            try await Task.sleep(for: .milliseconds(300))
         }
-        if http.statusCode == 404 { throw Failure.missing }
-        guard http.statusCode == 200 else { throw Failure.unavailable }
-        return data
+        throw Failure.unavailable
     }
 }

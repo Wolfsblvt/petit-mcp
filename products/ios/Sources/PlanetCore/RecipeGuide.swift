@@ -2,9 +2,10 @@ import Foundation
 
 /// Cooking and crafting references from Miracle Parade. Requests use only public catalogue data.
 public actor RecipeGuide {
-    public static let shared = RecipeGuide()
+    public static let shared = RecipeGuide(reader: .shared)
     let reader: CatalogueReader
     public init(session: URLSession = .shared) { reader = CatalogueReader(session: session) }
+    private init(reader: CatalogueReader) { self.reader = reader }
     public typealias Failure = CatalogueReader.Failure
     private var tables: IngredientTables?
     private var tablesIncludeCreatures = false

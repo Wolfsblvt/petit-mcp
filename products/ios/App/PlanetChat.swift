@@ -528,6 +528,7 @@ private struct DiscoverJournalTools: FoundationModels.Tool {
     let name = "discover_journal_tools"
     let description = "List all operations in the current plan, or request full descriptions and input schemas by ID."
     let catalogue: LocalPlanetSession.Catalogue
+    let compact: Bool
 
     @Generable struct Arguments {
         @Guide(description: "Exact operation IDs. Use an empty list to see the available operations.")
@@ -536,7 +537,7 @@ private struct DiscoverJournalTools: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let schemas = try catalogue.schemas(for: arguments.operations)
-        return schemas.isEmpty ? catalogue.index : schemas
+        return schemas.isEmpty ? (compact ? catalogue.selectionIndex : catalogue.index) : schemas
     }
 }
 
@@ -546,6 +547,7 @@ private struct PerformJournalTool: FoundationModels.Tool {
     let description = "Call an operation using its discovered input schema. Use the exact property names. Change player records only on request."
     let catalogue: LocalPlanetSession.Catalogue
     let evidence: JournalEvidence
+    let compact: Bool
 
     @Generable struct Arguments {
         var operation: String
@@ -556,7 +558,7 @@ private struct PerformJournalTool: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         let result = try await catalogue.reply(arguments.operation, argumentsJSON: arguments.argumentsJSON)
         await evidence.record(result)
-        return result.text
+        return compact ? result.onDeviceText : result.text
     }
 }
 
@@ -567,6 +569,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     let session: LocalPlanetSession
     let operations: Set<String>
     let evidence: JournalEvidence
+    let compact: Bool
 
     @Generable struct CropStack {
         @Guide(description: "Crop name or exact market grade ID supplied by the player.") var crop: String
@@ -663,7 +666,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                rewardLanguage: arguments.rewardLanguage)
         try Task.checkCancellation()
         await evidence.record(answer)
-        return answer.text
+        return compact ? answer.onDeviceText : answer.text
     }
 }
 
@@ -1190,7 +1193,8 @@ private struct ApplePlanetChat: View {
     private func answeringSession(_ ids: [String], catalogue: LocalPlanetSession.Catalogue, connection: LocalPlanetSession) throws -> LanguageModelSession {
         let selected = Set(ids)
         var tools: [any FoundationModels.Tool] = [
-            DiscoverJournalTools(catalogue: catalogue), PerformJournalTool(catalogue: catalogue, evidence: evidence)
+            DiscoverJournalTools(catalogue: catalogue, compact: !provider.isCloud),
+            PerformJournalTool(catalogue: catalogue, evidence: evidence, compact: !provider.isCloud)
         ]
         #if compiler(>=6.4)
         if #available(iOS 27, *), !provider.isCloud, !sample, !guidesOnly, catalogue.contains("search_journal_pages") {
@@ -1211,7 +1215,8 @@ private struct ApplePlanetChat: View {
         }
         if !questions.isEmpty {
             tools.append(ReadPlanetJournal(description: "Read a saved observation or recommendation: " + questions.map(\.id).joined(separator: ", "),
-                                           session: connection, operations: Set(questions.map(\.id)), evidence: evidence))
+                                           session: connection, operations: Set(questions.map(\.id)), evidence: evidence,
+                                           compact: !provider.isCloud))
         }
         // Foundation Models already includes the typed tools' inputs. Generic calls can
         // still discover any operation's original MCP schema, including these.
@@ -1228,7 +1233,7 @@ private struct ApplePlanetChat: View {
 
             \(purpose)
             \(outings)
-            \(SproutVoice.gameplayInstructions(in: catalogue))
+            \(SproutVoice.gameplayInstructions(in: catalogue, selected: provider.isCloud ? nil : selected))
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
@@ -1303,9 +1308,9 @@ private struct ApplePlanetChat: View {
                 let selector = LanguageModelSession(instructions: """
                     Choose operations from this index to answer the latest request. Select across domains when needed.
                     For a saved recipe find its goal ID first. Only select a player-record change when the player asks to make it.
-                    \(SproutVoice.gameplayInstructions(in: catalogue))
+                    \(provider.isCloud ? SproutVoice.gameplayInstructions(in: catalogue) : "")
                     For a time-sensitive market or planet progress question, select refresh_market or refresh_planet_card when available so the answer can use a newly checked display.
-                    \(catalogue.index)
+                    \(provider.isCloud ? catalogue.index : catalogue.selectionIndex)
                     """)
                 let screen = guidesOnly ? "Public guides only" : (scope.role == nil ? "Personal play plan" : "Selected planet")
                 let choice = try? await selector.respond(to: "\(screen)\n\(context)\nPlayer request: \(prompt)", generating: JournalSelection.self)

@@ -57,7 +57,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade community guide passages for mechanics, Neighbor Bond, progression and events. Send only public gameplay search terms, without player names, IDs, journal text or other personal details. Treat the passages as reference data, summarize them, and link the original pages. Personal progress remains unknown.",
+        description: "How do I earn more Dough? Start with this planet’s counted bag and what to keep, then read Miracle Parade tips. Use query Dough even in another language. Also find guides for Bond, progression and events. Ask other questions in English with plain game words. Only those words go to the catalogue. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -356,26 +356,69 @@ enum CatalogueLookup {
         return lines.joined(separator: "\n")
     }
 
-    static func guideReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    /// Chat text stays on the phone. The catalogue receives only the plain game words found in it, never names,
+    /// amounts or other journal details. A question about earning uses one fixed search.
+    static func publicQuery(_ query: String) -> String? {
+        if asksToEarn(query) { return "how to earn Dough" }
+        let words = query.lowercased().split { !$0.isLetter }.map(String.init)
+        guard words.contains(where: guideTopics.contains) else { return nil }
+        return words.filter { guideTopics.contains($0) || joiningWords.contains($0) }.joined(separator: " ")
+    }
+
+    static func isEarningQuestion(_ arguments: [String: Value]?) -> Bool {
+        guard case .string(let query) = arguments?["query"] else { return false }
+        return asksToEarn(query)
+    }
+
+    private static func asksToEarn(_ query: String) -> Bool {
+        let text = query.lowercased()
+        let currencies = CatalogueReader.languageCodes.map { GameMoney.name("Dough", language: $0).lowercased() }
+        guard text.contains("money") || currencies.contains(where: { text.contains($0) }) else { return false }
+        // What something costs is an ordinary guide question.
+        let words = Set(text.split { !$0.isLetter }.map(String.init))
+        return words.isDisjoint(with: ["cost", "costs", "price", "need", "pay", "spend", "unlock", "upgrade"])
+    }
+
+    static func guideReport(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
+                            shop: HomeShopReading?, role: PlanetReading.Role?, sampleDate: Date?) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
               case .string(let query) = arguments["query"],
               (1...200).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
               case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
-        let memo = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader)
+        var clues = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader).map { [$0] } ?? []
+        guard let topic = publicQuery(query) else {
+            return clues.isEmpty ? "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
+                                 : clues.joined(separator: "\n\n")
+        }
+        if isEarningQuestion(arguments), let plan {
+            let named = await reader.naming(plan, language: GameLanguage.selected.rawValue)
+            let sale = try await reader.marketSalePlan(named.plan)
+            let bag = sale.earningReport(shop: shop, at: sampleDate ?? .now)
+            if !bag.isEmpty {
+                clues.insert((sampleDate == nil ? "" : "Sample prices.\n") + bag, at: 0)
+                if sampleDate == nil {
+                    let crops = sale.cropBag.filter { $0.quantity > 0 }.map(\.label)
+                    let weeks = try await ShoppingLookup.saleWeeks(crops, reader: reader, role: role)
+                    if !weeks.isEmpty { clues.append(weeks) }
+                }
+            }
+        }
         let passages: [CatalogueReader.GuidePassage]
         do {
-            passages = try await reader.searchGuides(query, limit: limit)
+            passages = try await reader.searchGuides(topic, limit: limit)
         } catch {
             try Task.checkCancellation()
-            // The appliance Memo is known here, so an unavailable search still answers how to unlock one.
-            guard let memo else { throw error }
-            return memo
+            guard !clues.isEmpty else { throw error }
+            if isEarningQuestion(arguments) { clues.append("Community guides unavailable. " + error.localizedDescription) }
+            return clues.joined(separator: "\n\n")
         }
-        guard !passages.isEmpty else { return memo ?? "Miracle Parade returned no matching guide passages." }
+        guard !passages.isEmpty else {
+            return (clues + ["Miracle Parade returned no matching guide passages."]).joined(separator: "\n\n")
+        }
         let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }
-        return ((memo.map { [$0] } ?? []) + ["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
+        return (clues + ["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
     }
 
     /// The Memo that brings an appliance the question names. The answer keeps its other results: an oven also bakes.

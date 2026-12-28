@@ -41,7 +41,7 @@ extension CatalogueReader {
     }
 
     func marketSchedule(server: BeforeResetGuide.Server?, language: String, at now: Date) async throws -> GreenmarketSchedule {
-        let calendar = try await read(MarketCalendar.self, path: "datasets/calendar", route: "datasets", params: [], language: language)
+        let calendar = try await read(MarketCalendar.self, path: "datasets/calendar", route: "datasets", params: [], language: language, publicGuide: true)
         let zone = server?.zone ?? TimeZone(secondsFromGMT: 0)!
         let clock = BeforeResetGuide(now: now, server: server, localZone: zone, reportedReset: nil)
         let wallTime = String(clock.local(now).prefix(19)).replacingOccurrences(of: " ", with: "T")
