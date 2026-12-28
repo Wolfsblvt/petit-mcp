@@ -678,7 +678,7 @@ public actor MemoryBook {
     }
 
     /// The book index contains only words and references. Load original bytes on demand.
-    // The only stored property is a private queue context. Every access runs inside performAndWait,
+    // The only mutable state is a private queue context. Every access runs inside performAndWait,
     // and no managed object escapes that queue. Core Data cannot express that guarantee to Swift.
     private final class Storage: @unchecked Sendable {
         private let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
@@ -801,33 +801,35 @@ public actor MemoryBook {
         func restore(_ pages: [MemoryPage], in scope: PlayGoalScope, from staging: JournalBackupStaging,
                      keys: Set<String>, progress: TransferProgress?) throws {
             let group = UUID()
-            let destination = restoredOriginals.appendingPathComponent(group.uuidString, isDirectory: true)
-            let manager = FileManager.default
-            try manager.createDirectory(at: restoredOriginals, withIntermediateDirectories: true)
-            try Task.checkCancellation()
-            do {
-                try manager.moveItem(at: staging.directory, to: destination)
-                let reference = Self.fileReference + Data(group.uuidString.utf8)
-                var additions: [String: Data] = [:]
-                progress?(0, keys.count)
-                for (offset, key) in keys.sorted().enumerated() {
-                    try Task.checkCancellation()
-                    let file = destination.appendingPathComponent(key)
-                    // Reopen the accepted snapshot after moving it. Each read is released before
-                    // the next, and only small references enter the managed context.
-                    try autoreleasepool {
-                        let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
-                        guard MemoryBook.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
-                        if let existing = try? picture(key, in: scope), MemoryBook.digest(existing) == key {
-                            try manager.removeItem(at: file)
-                        } else {
-                            additions[key] = reference
-                        }
-                    }
-                    progress?(offset + 1, keys.count)
-                }
+            let reference = Self.fileReference + Data(group.uuidString.utf8)
+            var additions: [String: Data] = [:]
+            var alreadyKept: [URL] = []
+            progress?(0, keys.count)
+            for (offset, key) in keys.sorted().enumerated() {
                 try Task.checkCancellation()
-                if additions.isEmpty { try manager.removeItem(at: destination) }
+                let file = staging.directory.appendingPathComponent(key)
+                // Each read is released before the next, and only small references enter the managed context.
+                try autoreleasepool {
+                    let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
+                    guard MemoryBook.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
+                    if let existing = try? picture(key, in: scope), MemoryBook.digest(existing) == key {
+                        alreadyKept.append(file)
+                    } else {
+                        additions[key] = reference
+                    }
+                }
+                progress?(offset + 1, keys.count)
+            }
+            try Task.checkCancellation()
+            guard !additions.isEmpty else { return try write(pages, in: scope) }
+            // The originals join the journal only after the long check. If the app is closed before that,
+            // they are still in the temporary folder, which the system clears.
+            let manager = FileManager.default
+            for file in alreadyKept { try manager.removeItem(at: file) }
+            try manager.createDirectory(at: restoredOriginals, withIntermediateDirectories: true)
+            let destination = restoredOriginals.appendingPathComponent(group.uuidString, isDirectory: true)
+            try manager.moveItem(at: staging.directory, to: destination)
+            do {
                 try write(pages, in: scope, adding: additions)
             } catch {
                 try? manager.removeItem(at: destination)
@@ -980,7 +982,7 @@ extension MemoryBook {
         guard !reviewed.isEmpty, try pages(in: scope) == reviewed else { throw Problem.changed }
         let index = try JSONEncoder().encode(Index(role: scope.role, pages: reviewed))
         let keys = Set(reviewed.flatMap(\.pictures)).sorted()
-        try JournalBackupFile.createProtectedFile(at: destination)
+        try JournalBackupFile.createExport(at: destination)
         do {
             let file = try FileHandle(forWritingTo: destination)
             defer { try? file.close() }
@@ -1118,7 +1120,7 @@ extension MemoryBook {
             try autoreleasepool {
                 try Self.validateImage(bytes)
                 if let staging, required.contains(key) {
-                    try JournalBackupFile.createProtectedFile(at: staging.directory.appendingPathComponent(key), contents: bytes)
+                    try JournalBackupFile.createOriginal(at: staging.directory.appendingPathComponent(key), contents: bytes)
                 }
             }
             progress?(offset + 1, keys.count)

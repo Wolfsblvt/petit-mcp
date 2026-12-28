@@ -26,10 +26,20 @@ enum JournalBackupFile {
         try file.write(contentsOf: bytes)
     }
 
-    static func createProtectedFile(at url: URL, contents: Data = Data()) throws {
+    /// A file on its way to another place stays unreadable while the device is locked.
+    static func createExport(at url: URL) throws {
         var options: Data.WritingOptions = [.withoutOverwriting]
         #if os(iOS)
         options.insert(.completeFileProtection)
+        #endif
+        try Data().write(to: url, options: options)
+    }
+
+    /// A verified original keeps the journal's own protection, so a widget can still show it on a locked device.
+    static func createOriginal(at url: URL, contents: Data = Data()) throws {
+        var options: Data.WritingOptions = [.withoutOverwriting]
+        #if os(iOS)
+        options.insert(.completeFileProtectionUntilFirstUserAuthentication)
         #endif
         try contents.write(to: url, options: options)
     }
@@ -60,7 +70,7 @@ enum JournalBackupFile {
         func readPicture(_ key: String, to destination: URL) throws {
             guard try !isAtEnd() else { throw MemoryBook.ArchiveProblem.missingPicture }
             var remaining = try recordSize()
-            try JournalBackupFile.createProtectedFile(at: destination)
+            try JournalBackupFile.createOriginal(at: destination)
             let output = try FileHandle(forWritingTo: destination)
             defer { try? output.close() }
             var digest = SHA256()

@@ -1182,8 +1182,12 @@ final class MemoryBookTests: XCTestCase {
         } catch is CancellationError {}
         let unchanged = try await target.pages(in: scope)
         XCTAssertTrue(unchanged.isEmpty)
+        // Nothing joins the journal's own folder before every picture has been checked.
         let originals = targetDirectory.appendingPathComponent("PlanetJournal/RestoredOriginals")
-        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: originals.path).isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: originals.path))
+        try await target.restore(preview, in: scope)
+        let restored = try await target.pages(in: scope)
+        XCTAssertEqual(restored, [page])
     }
 
     @MainActor
