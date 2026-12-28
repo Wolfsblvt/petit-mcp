@@ -10,24 +10,8 @@ extension MoveIn {
               progress.allSatisfy({ $0.valid(at: now) }) else { throw CatalogueReader.Failure.invalidQuery }
         let paths = ["neighbor", "datasets/friendship", "datasets/bond-levels", "datasets/shops"]
         let langs = language == "eng" ? "eng" : language + ",eng"
-        var tables: [String: CatalogueValue] = [:]
-        var sources: [String] = []
-        for path in paths {
-            let url = URL(string: "https://api.miracleparade.com/v1/\(path)?langs=\(langs)")!
-            do {
-                let (table, cached) = try await reader.guide(CatalogueValue.self, from: url,
-                                                             route: path == "neighbor" ? "neighbor-list" : "datasets")
-                guard path == "neighbor" ? table.array != nil : table["sections"]?.array != nil else {
-                    throw CatalogueReader.Failure.unavailable
-                }
-                tables[path] = table
-                let stamp = cached.map { "Saved reference · " + $0.ISO8601Format() } ?? "Public reference"
-                sources.append("\(stamp) · \(url.absoluteString)")
-            } catch {
-                try Task.checkCancellation()
-                sources.append("Unavailable · " + url.absoluteString)
-            }
-        }
+        let (tables, references) = try await NeighborTables.load(paths: paths, langs: langs, reader: reader)
+        var sources = references
         let publicRows = tables["neighbor"]?.array ?? []
         let people = publicRows.filter { $0["role"]?.string == "neighbor" }
         let ids = people.compactMap { $0["id"]?.label }
@@ -57,12 +41,8 @@ extension MoveIn {
 
         let saved = plan.goals.filter { $0.isOpen && $0.moveIn != nil }
         let undated = plan.snowfallReports.filter { $0.hasInvitationFacts && $0.instant == nil }
-        let recorded = (plan.moveInReports ?? []).filter { $0.observedAt <= now } + plan.snowfallReports.compactMap { report -> MoveInProgress? in
-            guard report.hasInvitationFacts, let instant = report.instant, instant <= now else { return nil }
-            return MoveInProgress(neighbor: report.neighbor, bond: report.bondLevel,
-                                  encounters: report.starseaEncounters, observedAt: instant)
-        }
-        let facts = MoveInFacts(tables: tables, language: language)
+        let recorded = plan.datedMoveInReports(at: now)
+        let facts = NeighborTables(tables: tables, language: language)
         var candidates: [Candidate] = []
         var unmatched = undated.map { report in
             report.neighbor + " · " + report.evidence.joined(separator: " · ") +
@@ -132,12 +112,45 @@ extension MoveIn {
     }
 }
 
+extension PlayGoals {
+    /// Keep encounter-only readings available for invitations and dated Bond readings for both guides.
+    func datedMoveInReports(at now: Date) -> [MoveInProgress] {
+        return (moveInReports ?? []).filter { $0.observedAt <= now } + snowfallReports.compactMap { report -> MoveInProgress? in
+            guard report.hasInvitationFacts, let instant = report.instant, instant <= now else { return nil }
+            return MoveInProgress(neighbor: report.neighbor, bond: report.bondLevel,
+                                  encounters: report.starseaEncounters, observedAt: instant)
+        }
+    }
+}
+
 /// Join by the catalogue's Neighbor reference, never by a gift, house or player name.
-private struct MoveInFacts {
+struct NeighborTables {
+    static func load(paths: [String], langs: String, reader: CatalogueReader) async throws -> ([String: CatalogueValue], [String]) {
+        var tables: [String: CatalogueValue] = [:]
+        var sources: [String] = []
+        for path in paths {
+            let url = URL(string: "https://api.miracleparade.com/v1/\(path)?langs=\(langs)")!
+            do {
+                let (table, cached) = try await reader.guide(CatalogueValue.self, from: url,
+                                                             route: path == "neighbor" ? "neighbor-list" : "datasets")
+                guard path == "neighbor" ? table.array != nil : table["sections"]?.array != nil else {
+                    throw CatalogueReader.Failure.unavailable
+                }
+                tables[path] = table
+                let stamp = cached.map { "Saved reference · " + $0.ISO8601Format() } ?? "Public reference"
+                sources.append("\(stamp) · \(url.absoluteString)")
+            } catch {
+                try Task.checkCancellation()
+                sources.append("Unavailable · " + url.absoluteString)
+            }
+        }
+        return (tables, sources)
+    }
+
     let tables: [String: CatalogueValue]
     let language: String
 
-    private func rows(_ table: String, _ section: String, id: String) -> [CatalogueValue] {
+    func rows(_ table: String, _ section: String, id: String) -> [CatalogueValue] {
         let sections = tables["datasets/" + table]?["sections"]?.array ?? []
         let entries = sections.first { $0["id"]?.label == section }?["rows"]?.array ?? []
         return entries.filter { row in row["neighbor"]?.array?.contains { $0["ref"]?.label == id } == true }

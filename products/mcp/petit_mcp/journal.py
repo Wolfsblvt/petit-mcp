@@ -836,6 +836,15 @@ class Journal:
                                  (uid, server, creature_id)).rowcount
         return {"creature_id": creature_id, "removed": bool(deleted)}
 
+    def reward_discoveries(self, uid: str, server: str) -> list[dict]:
+        """Read individual outfits and name-only discoveries without a page cutoff or private notes."""
+        with self.open() as db:
+            rows = db.execute("""SELECT entry_id,name,category,observed_at FROM collection_entries
+                WHERE uid=? AND server=? AND state='discovered' AND
+                (entry_id LIKE 'clothing.%' OR (entry_id LIKE 'local.%' AND category IN ('clothing','dishes')))""",
+                              (uid, server))
+            return [dict(row) for row in rows]
+
     def recipe_planning_evidence(self, uid: str, server: str) -> dict:
         with self.open() as db:
             rows = db.execute("""SELECT entry_id AS recipe_id,name,state AS mark,observed_at,'collection' AS source

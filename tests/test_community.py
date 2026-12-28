@@ -211,6 +211,40 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reply["structuredContent"]["achievements"][1]["remaining"], 8)
                 public.assert_called_with("/datasets/achievements", langs="eng")
 
+    async def test_hosted_bonds_use_only_the_callers_roster_and_discoveries(self):
+        from test_neighbor_bonds import ROSTER, references
+
+        async def roster(journal, player, uid, server):
+            return ROSTER if player == "reader" else {"status": "no_neighbor_observation"}
+
+        async def recipes(journal, player, uid, server):
+            return {"recipe.1": {"state": "discovered"}} if player == "reader" else {}
+
+        with (patch.object(CommunityJournal, "roster", roster),
+              patch.object(CommunityJournal, "recipe_planning_evidence", recipes),
+              patch.object(CommunityJournal, "list_neighbor_reports", return_value=[]),
+              patch.object(CommunityJournal, "reward_discoveries", return_value=[]),
+              patch("petit_mcp.catalogue.fetch", side_effect=references)):
+            async with self.running():
+                for player in ("reader", "another"):
+                    access = self.token(player, READ)
+                    result = await self.call(access, "plan_neighbor_bonds",
+                                             {"planet": PLANET, "progress": [{"neighbor": "Fern", "bond_level": 6}]})
+                    self.assertFalse(result["isError"], result)
+                    answer = result["structuredContent"]
+                    if player == "reader":
+                        self.assertEqual(len(answer["neighbors"]), 7)
+                        self.assertEqual(answer["suggestion"]["name"], "Fern")
+                        self.assertEqual(answer["neighbors"][1]["rewards"]["recipe"]["ownership"], "owned")
+                    else:
+                        self.assertEqual(answer["status"], "roster_needed")
+                    named = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Glenn"})
+                    self.assertFalse(named["structuredContent"]["neighbors"][0]["listed"])
+                    fern = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Fern"})
+                    gift = fern["structuredContent"]["neighbors"][0]["rewards"]["recipe"]
+                    self.assertEqual(gift["ownership"], "owned" if player == "reader" else "unknown")
+                    self.assertIsNone(gift["levels_remaining"])
+
     async def test_hosted_omnidex_counts_require_write_and_use_only_the_callers_reports(self):
         player = str(uuid4())
         writer, reader = self.token(player, f"{READ} {WRITE}"), self.token(player, READ)
@@ -762,7 +796,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hosted["stated"][0], {"level": 5, "source": "player_supplied"})
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
-        routes = {"list_planets", "plan_achievements", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+        routes = {"list_planets", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}
@@ -1993,6 +2027,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(tools["plan_resident_birthdays"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_memo", tools)
                 self.assertTrue(tools["plan_achievements"]["annotations"]["readOnlyHint"])
+                self.assertTrue(tools["plan_neighbor_bonds"]["annotations"]["readOnlyHint"])
                 self.assertIn("search_game_guides", tools)
                 self.assertIn("get_game_calendar", tools)
                 self.assertIn("get_game_news", tools)

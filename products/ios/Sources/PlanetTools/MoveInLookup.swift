@@ -3,10 +3,10 @@ import MCP
 import PlanetCore
 
 enum MoveInLookup {
-    private static let name: Value = ["type": "string", "minLength": 1]
+    static let name: Value = ["type": "string", "minLength": 1]
     private static let map: Value = ["type": "string", "enum": ["Hexia", "Taffeh"]]
-    private static let count: Value = ["type": "integer", "minimum": 0]
-    private static let date: Value = ["type": "string", "format": "date-time",
+    static let count: Value = ["type": "integer", "minimum": 0]
+    static let date: Value = ["type": "string", "format": "date-time",
                                      "description": "Known observation time with offset. Omit only for a current report."]
     private static let fields: [String: Value] = ["neighbor": name, "bond_level": count,
                                                   "starsea_encounters": count, "observed_at": date]
@@ -34,7 +34,7 @@ enum MoveInLookup {
 
     static let tools = [plan, remember, save]
 
-    private static func text(_ value: Value?) throws -> String? {
+    static func text(_ value: Value?) throws -> String? {
         guard let value else { return nil }
         guard case .string(let raw) = value else { throw invalid }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -52,7 +52,7 @@ enum MoveInLookup {
         return time
     }
 
-    private static func progress(_ args: [String: Value], now: Date) throws -> MoveInProgress {
+    static func progress(_ args: [String: Value], now: Date) throws -> MoveInProgress {
         func count(_ key: String) throws -> Int? {
             guard let value = args[key] else { return nil }
             guard case .int(let n) = value, n >= 0 else { throw invalid }
