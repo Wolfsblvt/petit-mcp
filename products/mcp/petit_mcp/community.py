@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import catch_log, catch_up, crafting, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, shopping, spare
+from . import catch_log, catch_up, crafting, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -57,7 +57,7 @@ from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT
                      open_traveling_invitation, pass_traveling_recipe,
                      compare_crops_to_plant, compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_furniture, plan_memo,
                      plan_neighbor_visit,
-                     plan_recipe, plan_starsea_voyage, search_catalogue, search_game_guides,
+                     plan_recipe, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
 
 READ = "planet.read"
@@ -1855,7 +1855,7 @@ def application(settings: CommunitySettings, keys=None):
                       "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
                       "For a Snowfall Keepsake budget from saved Footprints, call plan_snowfall_keepsake with the exact planet and use_saved_checklist=true. Omit planet for the personal plan. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
-                      "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. "
+                      "For a Starsea voyage, use plan_starsea_voyage even without a chart. Give the first choice, reasons, alternatives and packing. "
                       "On request record cooking reports and confirmed learned marks separately. "
                       "Use discover_vignettes for choosing a published setup from this planet's dated bag or a desired creature or reward. "
                       "Read petit://guide for help with shared planets, market labels and dated observations. "
@@ -1871,7 +1871,7 @@ def application(settings: CommunitySettings, keys=None):
                  compare_crops_to_plant, compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_memo,
                  search_daily_tasks,
                  search_game_guides, get_game_calendar,
-                 get_game_news, list_redeem_codes, plan_starsea_voyage, lookup_game_reference, narrow_creature_sighting):
+                 get_game_news, list_redeem_codes, lookup_game_reference, narrow_creature_sighting):
         app.add_tool(tool, annotations=READ_SOURCE)
     app.add_tool(show_neighbor_gift_comparison, title="Compare gifts for a Neighbor", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": GIFT_VIEW}})
@@ -1881,6 +1881,22 @@ def application(settings: CommunitySettings, keys=None):
                  meta={"ui": {"resourceUri": CALENDAR_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
     app.add_tool(get_neighbor_wardrobe_guide, title="Clothing gifts, outfit suggestions and dyeing", annotations=READ_LOCAL)
+
+    @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
+    async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,
+                                  language: Language = "eng") -> dict[str, Any]:
+        player = player_subject()
+        role, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
+        records = None
+        if role:
+            uid, region = role.uid, role.server
+            collection = await journal.collection_entries(player, uid, region, "wanted", None, 2000, 0, creatures_only=True)
+            donations = await journal.list_museum_donations(player, uid, region, "not_donated")
+            records = voyage.Journal(collection["entries"], donations["entries"],
+                                     goals_for_planet(await journal.list(player), uid, region, []),
+                                     await journal.ingredient_counts(player, uid, region),
+                                     await journal.gift_reports(player, uid, region))
+        return await voyage.plan(report or voyage.Report(), language=language, journal=records, planet=role, choice=choice)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,

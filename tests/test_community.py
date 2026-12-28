@@ -795,11 +795,38 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Sample Berry", hosted["tart"][2])
         self.assertEqual(hosted["stated"][0], {"level": 5, "source": "player_supplied"})
 
+    async def test_hosted_islet_choice_uses_only_the_readers_planet(self):
+        from test_voyage import CHART, PLANET, tables
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=tables), \
+                patch.object(CommunityJournal, "planning_roles", return_value=[PLANET]) as roles, \
+                patch.object(CommunityJournal, "collection_entries", return_value={"entries": []}), \
+                patch.object(CommunityJournal, "list_museum_donations") as marks, \
+                patch.object(CommunityJournal, "list", return_value=[]), \
+                patch.object(CommunityJournal, "ingredient_counts", return_value=[]), \
+                patch.object(CommunityJournal, "gift_reports", return_value=None):
+            alice, bob = str(uuid4()), str(uuid4())
+            marks.side_effect = lambda player, *_: {"entries": [{"creature_id": "critter.2", "mark": "not_donated"}]
+                                                     if player == alice else []}
+            async with self.running():
+                answers = []
+                for player in (alice, bob):
+                    result = await self.call(self.token(player, READ), "plan_starsea_voyage", {"report": CHART})
+                    answers.append(result["structuredContent"]["recommendation"]["first"])
+                roles.return_value = []
+                result = await self.call(self.token(bob, READ), "plan_starsea_voyage", {"report": {"want": ["Blue fin"]}})
+            self.assertEqual(answers[0]["islet"], "Pebble Pond Islet")
+            self.assertEqual(answers[0]["leads"][0]["reasons"], ["not_donated"])
+            self.assertEqual(answers[1]["islet"], "Moon Ore Islet")
+            self.assertIsNone(result["structuredContent"]["planet"])
+            self.assertEqual(result["structuredContent"]["recommendation"]["first"]["islet"], "Pebble Pond Islet")
+
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
         routes = {"list_planets", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
-                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}
+                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit",
+                  "plan_starsea_voyage"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):

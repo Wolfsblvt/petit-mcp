@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, date, datetime
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -52,14 +53,14 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 "anchors": anchors, "planned_landings": landings, "voyage_unlocked": unlocked}})
             return answer
 
-        with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+        with TemporaryDirectory() as state, patch.dict("os.environ", PETIT_STATE_DIR=state), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
             short = await voyage(1, 5)
             self.assertEqual(short["anchor_budget"]["shortfall"], 4)
             self.assertIn("three per day", short["checks"][0]["action"])
             self.assertIn("more than one day", short["checks"][0]["action"])
             self.assertIn("fewer landings", short["checks"][0]["action"])
-            self.assertIn("100", short["checks"][0]["action"])
-            self.assertIn("200", short["checks"][0]["action"])
+            self.assertIn("300 Footprints each", short["checks"][0]["action"])
             first = await voyage(0, 5, unlocked=False)
             self.assertIn("two free", first["checks"][0]["action"])
             self.assertEqual(first["anchor_budget"]["shortfall"], 5)

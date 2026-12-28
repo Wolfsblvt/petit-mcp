@@ -1,9 +1,244 @@
 import Foundation
 
+extension VoyageGuide {
+    /// A choice keeps the chart verdict, the player's reasons and the packing advice together.
+    public struct Choice: Sendable {
+        public let destination: Destination
+        public let reasons: [String]
+        public let bring: String
+        fileprivate let score: [Int]
+    }
+
+    public struct Tonight: Sendable {
+        public let plan: Plan
+        public let choices: [Choice]
+        public let warnings: [String]
+    }
+
+    /// Wood, sap or fibre from a tree the islet table lists.
+    private struct Chopped {
+        let id, name: String
+        let names, trees: Set<String>
+    }
+
+    private static let homes = ["planetoid.hexia": "Hexia", "planetoid.tafa": "Taffeh"]
+    private static let otherLeads = 8
+
+    /// Keep the materials asked for or needed and say which trees drop them.
+    private func chopped(_ report: Report, needed: Set<String>, crafting: Set<String>, destinations: [Destination],
+                         reader: CatalogueReader, language: String) async -> (rows: [Chopped], notes: [String]) {
+        let wanted = Set((report.want ?? []).map(Self.key))
+        guard !wanted.isEmpty || !needed.isEmpty,
+              let goods = try? await reader.read([CatalogueValue].self, path: "forage", route: "forage-table",
+                                                 params: [], language: language) else { return ([], []) }
+        let listed = Set(destinations.flatMap(\.islet.specialties).map { Self.key($0.english ?? $0.title) })
+        var rows: [Chopped] = []
+        var notes: [String] = []
+        for row in goods {
+            guard let id = row["id"]?.string,
+                  let sources = row.facts(["Dropped when chopping"], language: "eng").first else { continue }
+            let names = Set([row["name"]?.localized(language), row["name"]?.label, id].compactMap { $0 }.map(Self.key))
+            let asked = !names.isDisjoint(with: wanted)
+            guard asked || needed.contains(id) else { continue }
+            let trees = Set(sources.split(separator: ",").map {
+                Self.key($0.replacingOccurrences(of: #"\s*[\d.]+%\s*$"#, with: "", options: .regularExpression))
+            })
+            let name = row["name"]?.localized(language) ?? id
+            rows.append(Chopped(id: id, name: name, names: names, trees: trees))
+            guard asked || crafting.contains(id), listed.isDisjoint(with: trees) else { continue }
+            let places = Set(goods.filter { $0["name"]?.label.map { trees.contains(Self.key($0)) } == true }
+                .flatMap { $0["locations"]?.array ?? [] }.compactMap { $0["id"]?.string.flatMap { Self.homes[$0] } })
+            let first = places.count == 1 ? places.first.map { " The catalogue places these trees in the \($0) galaxy." } ?? "" : ""
+            let from = row.facts(["Dropped when chopping"], language: language).first ?? sources
+            notes.append("\(name) drops when you chop \(from).\(first) No islet here lists them, so look for one before you spend an anchor on it.")
+        }
+        return (rows, notes)
+    }
+
+    private static let equipment: [Skill: String] = [
+        .mining: "mattock", .woodcutting: "mattock", .fishing: "fishing rod",
+        .bugCatching: "bug net", .beachcombing: "room for shore finds", .harvesting: "room for crops",
+    ]
+
+    /// Use the same access checks and departure budget as a named trip. Only this tool asks for a ranking.
+    public func tonight(_ asked: Report, saved: PlayGoals?, reader: CatalogueReader,
+                        language: String, at now: Date) async throws -> Tonight {
+        var report = asked
+        var base = try plan(report, at: now)
+        if base.destinations.isEmpty, let resource = report.destination {
+            // A resource can come from a listed tree without appearing on the map itself.
+            report = report.wanting(resource)
+            base = try plan(report, at: now)
+        }
+        var warnings: [String] = []
+        let goals = saved?.goals.filter(\.isOpen) ?? []
+        let wanted = saved?.wantedCreatures(matching: "") ?? []
+        let donations = saved?.museumDonations.filter { $0.mark == .notDonated } ?? []
+        let question = CatchGuide.Question(region: .starsea, season: report.season,
+                                           hour: report.planetHour, weather: report.weather)
+        var creatures: [CreatureGuide.Creature] = []
+        var routes: CreatureGuide?
+        if !wanted.isEmpty || !donations.isEmpty || report.want?.isEmpty == false || report.craft != nil
+            || !goals.isEmpty || report.planetHour != nil || report.weather != nil || report.season != nil {
+            if base.destinations.contains(where: { $0.islet.creatures.isEmpty && $0.islet.encounters.isEmpty }) {
+                routes = try? await CreatureGuide.load(using: reader, language: language)
+                if let notice = routes?.isletNotice { warnings.append(notice) }
+            }
+            var directory = routes?.directory
+            if directory == nil { directory = try? await CreatureGuide.loadDirectory(using: reader, language: language) }
+            if let directory {
+                creatures = directory.creatures
+                if let notice = directory.offlineNotice { warnings.append(notice) }
+            } else {
+                warnings.append("Creature windows unavailable. Check hours, season and weather in game.")
+            }
+        }
+        var reasons: [String: [String]] = [:]
+        for note in wanted {
+            if let id = note.linkedID {
+                reasons[id, default: []].append("wanted")
+            } else {
+                let matches = creatures.filter { $0.matchesName(note.name) }
+                if matches.count == 1, let match = matches.first {
+                    reasons[match.id, default: []].append("wanted")
+                } else { warnings.append("Check the exact creature name for \(note.name).") }
+            }
+        }
+        for mark in donations {
+            reasons[mark.id, default: []].append("marked not donated · \(mark.observedAt)")
+        }
+        var preview: SavedRecipe?
+        if let craft = report.craft {
+            preview = try? await RecipeGuide(reader: reader).voyageRecipe(craft, language: language)
+            if preview?.requirements == nil { warnings.append("Check the recipe for \(craft) in game.") }
+        }
+        if let saved {
+            let orders = goals.filter { $0.recipe?.requirements?.isEmpty == false }.map { ($0.id, $0.batchSize) }
+            if let recipe = preview, goals.contains(where: { $0.recipe?.slug == recipe.slug }) { preview = nil }
+            let packing = saved.packRecipes(orders, preview: preview.map { ($0, 1) }, at: now)
+            for gap in packing.gaps {
+                let readings = gap.slot.choices.compactMap { item -> String? in
+                    let markets = saved.cropBag.filter { $0.catalogueItemID == item.id }
+                    guard let count = saved.count(for: item, marketID: markets.count == 1 ? markets.first?.itemID : nil),
+                          count.observedAt <= now else { return nil }
+                    return "\(item.name) \(count.quantity) counted \(count.observedAt.ISO8601Format())"
+                }
+                let check = packing.hasUncheckedOptions || readings.count != gap.slot.choices.count || !packing.recheck.isEmpty
+                let action = check ? "check bag for" : "need"
+                let detail = "\(action) \(gap.remaining) for \(gap.goal)"
+                for item in gap.slot.choices {
+                    reasons[item.id, default: []].append(([detail] + readings).joined(separator: " · "))
+                }
+            }
+            for goal in goals {
+                for item in goal.setup?.items ?? [] {
+                    guard let id = item.selectedID else { continue }
+                    let name = item.selectedName ?? item.name
+                    let market = saved.cropBag.filter { $0.catalogueItemID == id }
+                    guard let count = saved.count(for: .init(id: id, name: name), marketID: market.count == 1 ? market.first?.itemID : nil),
+                          saved.countWarning(count, ingredientID: id, ingredientName: name, at: now) == nil,
+                          count.quantity < item.quantity else { continue }
+                    reasons[id, default: []].append("need \(item.quantity - count.quantity) for \(goal.title) · \(count.quantity) counted \(count.observedAt.ISO8601Format())")
+                }
+            }
+        } else if let preview {
+            for slot in preview.requirements ?? [] {
+                for item in slot.choices {
+                    reasons[item.id, default: []].append("check bag for \(preview.title)")
+                }
+            }
+        }
+
+        let crafting = Set((preview?.requirements ?? []).flatMap { $0.choices.map(\.id) })
+        let chopping = await chopped(report, needed: Set(reasons.keys), crafting: crafting,
+                                     destinations: base.destinations, reader: reader, language: language)
+        warnings += chopping.notes
+        let items = base.destinations.flatMap { $0.islet.creatures + $0.islet.specialties }
+        var requested = Set<String>()
+        for name in report.want ?? [] {
+            let key = Self.key(name)
+            var ids = Set(items.filter { item in
+                [item.title, item.english, item.ref].compactMap { $0 }.map(Self.key).contains(key)
+            }.compactMap(\.ref))
+            ids.formUnion(creatures.filter { $0.id == key || $0.matchesName(name) }.map(\.id))
+            ids.formUnion(chopping.rows.filter { $0.names.contains(key) }.map(\.id))
+            if ids.count == 1, let id = ids.first {
+                requested.insert(id)
+                reasons[id, default: []].append("requested")
+            } else { warnings.append("Check the exact name or ID for \(name).") }
+        }
+        let directory = Dictionary(creatures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var outside = Set<String>()
+        var options: [Choice] = []
+        for destination in base.destinations {
+            guard destination.access.rawValue < Access.moreDistinctLandings.rawValue,
+                  report.dockableIslets == nil || destination.access == .reportedDockable else { continue }
+            let islet = destination.islet
+            var seen = Set<String>()
+            var details: [String] = []
+            var others: [(limited: Bool, line: String)] = []
+            var direct = 0, leaving = 0, strong = 0, confirmed = 0
+            let extra = islet.creatures.isEmpty ? routes?.voyageCreatures(named: islet.name) ?? [] : []
+            let listedItems = (islet.creatures + islet.specialties).compactMap { item in
+                item.ref.map { ($0, item.title) }
+            } + extra.map { ($0.id, $0.title) }
+            let wood = chopping.rows.compactMap { row in
+                islet.specialties.first { row.trees.contains(Self.key($0.english ?? $0.title)) }.map { (row, "chop " + $0.title) }
+            }
+            for (row, how) in wood where seen.insert(row.id).inserted {
+                if requested.contains(row.id) { direct += 1 }
+                if reasons[row.id]?.contains(where: { !$0.hasPrefix("check bag") }) == true { strong += 1 }
+                details.append(([row.name, how] + (reasons[row.id] ?? [])).joined(separator: " · "))
+            }
+            for (id, name) in listedItems {
+                guard seen.insert(id).inserted else { continue }
+                var why = reasons[id] ?? []
+                let checkingWindow = directory[id] != nil && (report.planetHour != nil || report.weather != nil || report.season != nil)
+                if why.isEmpty && report.destination == nil && !checkingWindow { continue }
+                if let creature = directory[id] {
+                    let window = creature.voyageWindow(question)
+                    guard let fit = window.fit else { outside.insert(name); continue }
+                    if window.leaving { leaving += 1 }
+                    if fit == .listed { confirmed += 1 }
+                    why += window.notes
+                } else if id.hasPrefix("critter.") { why.append("Check hours, season and weather in game") }
+                if requested.contains(id) { direct += 1 }
+                if reasons[id]?.contains(where: { !$0.hasPrefix("check bag") }) == true { strong += 1 }
+                let line = ([name] + why).joined(separator: " · ")
+                if reasons[id] == nil { others.append((!why.isEmpty, line)) } else { details.append(line) }
+            }
+            let score = [direct, leaving, strong, confirmed, details.count + others.count]
+            // A whole fishing table would bury the answer. Keep every personal lead and the rarer windows.
+            details += (others.filter(\.limited) + others.filter { !$0.limited }).prefix(Self.otherLeads).map(\.line)
+            if others.count > Self.otherLeads { details.append("\(others.count - Self.otherLeads) more listed here") }
+            if details.isEmpty {
+                let listed = (islet.specialties + islet.creatures).prefix(2).map(\.title)
+                details = [listed.isEmpty ? islet.kind ?? "Check this encounter" : "Listed here · " + listed.joined(separator: ", ")]
+            }
+            let skill = report.skill ?? islet.kind.flatMap { Self.kindSkills[$0] }
+            let tool = skill.flatMap { Self.equipment[$0] }
+            let gear = Set([wood.isEmpty ? nil : "mattock", tool].compactMap { $0 }).sorted().joined(separator: ", ")
+            options.append(Choice(destination: destination, reasons: details, bring: gear.isEmpty ? "room for finds" : gear, score: score))
+        }
+        if !outside.isEmpty { warnings.append("Outside the listed Starsea windows · " + outside.sorted().joined(separator: ", ")) }
+        options.sort { $1.score.lexicographicallyPrecedes($0.score) }
+        if !(report.want ?? []).isEmpty && (options.first?.score.first ?? 0) == 0 {
+            options = []
+        } else if report.destination == nil && (report.craft != nil || !outside.isEmpty || !(report.want ?? []).isEmpty) {
+            options.removeAll { $0.score.last == 0 }
+        }
+        let choices = Array(options.prefix(3))
+        if choices.isEmpty { warnings.append("Check the chart or change the target before spending an anchor.") }
+        let selected = try plan(report, at: now, preferred: choices.map(\.destination.id), choosing: true)
+        return Tonight(plan: selected, choices: choices, warnings: warnings)
+    }
+}
+
+
 /// Check a reported departure against public islets and companion talents.
 public struct VoyageGuide: Sendable {
     public static let preparation = URL(string: "https://tooltip.gg/petit-planet/guides/starsea-travel/")!
-    public static let anchorGuide = URL(string: "https://allthings.how/petit-planet-star-anchors/")!
+    public static let anchorGuide = URL(string: "https://miracleparade.com/guides/star-anchors")!
     private static let anchorCapacity = 10
     public static let map = URL(string: "https://miracleparade.com/starsea")!
     public static let skillsSource = URL(string: "https://api.miracleparade.com/v1/datasets/voyage-companions?langs=eng")!
@@ -21,6 +256,11 @@ public struct VoyageGuide: Sendable {
     }
 
     public struct Report: Decodable, Sendable {
+        public let want: [String]?
+        public let craft: String?
+        public let season: CreatureGuide.Season?
+        public let weather: CreatureGuide.Weather?
+        public let planetHour: Int?
         public let voyageUnlocked: Bool?
         public let anchors, plannedLandings, distinctLandings: Int?
         public let zone, destination, observedAt: String?
@@ -30,7 +270,13 @@ public struct VoyageGuide: Sendable {
         public init(voyageUnlocked: Bool? = nil, anchors: Int? = nil, plannedLandings: Int? = nil,
                     zone: String? = nil, destination: String? = nil, dockableIslets: [String]? = nil,
                     distinctLandings: Int? = nil, companions: [String]? = nil, skill: Skill? = nil,
-                    observedAt: String? = nil) {
+                    observedAt: String? = nil, want: [String]? = nil, craft: String? = nil,
+                    season: CreatureGuide.Season? = nil, weather: CreatureGuide.Weather? = nil, planetHour: Int? = nil) {
+            self.want = want
+            self.craft = craft
+            self.season = season
+            self.weather = weather
+            self.planetHour = planetHour
             self.voyageUnlocked = voyageUnlocked
             self.anchors = anchors
             self.plannedLandings = plannedLandings
@@ -47,6 +293,15 @@ public struct VoyageGuide: Sendable {
             case voyageUnlocked = "voyage_unlocked", anchors, plannedLandings = "planned_landings"
             case zone, destination, dockableIslets = "dockable_islets", distinctLandings = "distinct_landings"
             case companions, skill, observedAt = "observed_at"
+            case want, craft, season, weather, planetHour = "planet_hour"
+        }
+
+        /// Look for the named resource among what each islet gives instead of on the map.
+        func wanting(_ resource: String) -> Self {
+            .init(voyageUnlocked: voyageUnlocked, anchors: anchors, plannedLandings: plannedLandings, zone: zone,
+                  dockableIslets: dockableIslets, distinctLandings: distinctLandings, companions: companions, skill: skill,
+                  observedAt: observedAt, want: (want ?? []) + [resource], craft: craft, season: season, weather: weather,
+                  planetHour: planetHour)
         }
 
         public static var fields: Set<String> { Set(CodingKeys.allCases.map(\.rawValue)) }
@@ -54,10 +309,13 @@ public struct VoyageGuide: Sendable {
 
     public struct Zone: Identifiable, Hashable, Sendable {
         public let id, title: String
+        var translated: String? = nil
     }
 
     public struct Islet: Identifiable, Sendable {
         public let id, name: String
+        let translated: String?
+        public var displayName: String { translated ?? name }
         public let zone: Zone
         public let kind, unlock, tiers: String?
         public let specialties, creatures, encounters: [ReferenceTable.ItemReference]
@@ -117,6 +375,7 @@ public struct VoyageGuide: Sendable {
 
     private struct CrewMember: Sendable {
         let id, name: String
+        let english: String?
         let ratings: [Skill: String]
     }
 
@@ -126,9 +385,9 @@ public struct VoyageGuide: Sendable {
     private let people: [CrewMember]
 
     /// Fetch fixed public tables independently so a missing reference leaves other advice usable.
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        async let routes = try? reader.referenceTable("islets")
-        async let companions = try? reader.referenceTable("voyage-companions")
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        async let routes = try? reader.referenceTable("islets", language: language)
+        async let companions = try? reader.referenceTable("voyage-companions", language: language)
         let guide = await Self(islets: routes, skills: companions)
         try Task.checkCancellation()
         return guide
@@ -138,7 +397,9 @@ public struct VoyageGuide: Sendable {
         isletsAvailable = islets != nil
         skillsAvailable = skills != nil
         let rows = islets?.matches() ?? []
-        let zoneNames = rows.filter { $0.section != "encounters" }.map { Zone(id: $0.section, title: $0.sectionTitle) }
+        let zoneNames = rows.filter { $0.section != "encounters" }.map {
+            Zone(id: $0.section, title: $0.sectionTitle, translated: $0.translatedSection)
+        }
         var seen = Set<String>()
         let zones = zoneNames.filter { seen.insert($0.id).inserted }
         self.zones = zones
@@ -147,7 +408,8 @@ public struct VoyageGuide: Sendable {
             let listedZone = Self.text("zone", in: row)
             let zone = zones.first { $0.id == row.section || $0.title == listedZone }
                 ?? Zone(id: listedZone ?? row.section, title: listedZone ?? row.sectionTitle)
-            return Islet(id: row.id, name: name, zone: zone, kind: Self.text("kind", in: row),
+            return Islet(id: row.id, name: name, translated: row.fields.first { $0.id == "islet" }?.translated,
+                         zone: zone, kind: Self.text("kind", in: row),
                          unlock: Self.text("unlock", in: row), tiers: Self.text("tiers", in: row),
                          specialties: Self.items("specialties", in: row), creatures: Self.items("creatures", in: row),
                          encounters: Self.items("neighbor", in: row))
@@ -156,14 +418,20 @@ public struct VoyageGuide: Sendable {
             let neighbors = Self.items("neighbor", in: row)
             guard neighbors.count == 1, let entry = neighbors.first, let id = entry.ref else { return nil }
             let ratings = Skill.allCases.compactMap { skill in Self.text(skill.rawValue, in: row).map { (skill, $0) } }
-            return CrewMember(id: id, name: entry.title, ratings: Dictionary(uniqueKeysWithValues: ratings))
+            return CrewMember(id: id, name: entry.title, english: entry.english, ratings: Dictionary(uniqueKeysWithValues: ratings))
         }
     }
 
     /// The plan is conditional on the supplied chart and counts and does not change player data.
     public func plan(_ report: Report, at now: Date = .now) throws -> Plan {
+        try plan(report, at: now, preferred: [], choosing: false)
+    }
+
+    private func plan(_ report: Report, at now: Date, preferred: [String], choosing: Bool) throws -> Plan {
         let needed = report.plannedLandings ?? 1
-        let names = [report.zone, report.destination].compactMap { $0 } + (report.dockableIslets ?? []) + (report.companions ?? [])
+        let names = [report.zone, report.destination, report.craft].compactMap { $0 }
+            + (report.dockableIslets ?? []) + (report.companions ?? []) + (report.want ?? [])
+        if let hour = report.planetHour, !(0...23).contains(hour) { throw InvalidReport.inputs }
         guard needed > 0, (report.anchors ?? 0) >= 0, (report.distinctLandings ?? 0) >= 0,
               names.allSatisfy({ (1...120).contains(Self.key($0).count) }) else { throw InvalidReport.inputs }
         if let observed = report.observedAt {
@@ -173,12 +441,13 @@ public struct VoyageGuide: Sendable {
         let query = report.destination.map(Self.key)
         let dockable = Set((report.dockableIslets ?? []).map(Self.key))
         let options = islets.compactMap { islet -> Destination? in
-            if let zone, zone != Self.key(islet.zone.id), zone != Self.key(islet.zone.title) { return nil }
+            if let zone, zone != Self.key(islet.zone.id), zone != Self.key(islet.zone.title),
+               zone != islet.zone.translated.map(Self.key) { return nil }
             if islet.seasonal, !(Snowfall.start..<Snowfall.end).contains(now), zone == nil, query == nil { return nil }
             let access: Access
             if islet.seasonal, now >= Snowfall.end { access = .seasonEnded }
             else if islet.seasonal, now < Snowfall.start { access = .seasonUpcoming }
-            else if dockable.contains(Self.key(islet.name)) { access = .reportedDockable }
+            else if dockable.contains(Self.key(islet.name)) || dockable.contains(Self.key(islet.displayName)) { access = .reportedDockable }
             else if !islet.encounters.isEmpty { access = .checkEncounter }
             else if let seen = report.distinctLandings, zone != nil, islet.unlock == Self.later, seen < 8 {
                 access = .moreDistinctLandings
@@ -187,14 +456,18 @@ public struct VoyageGuide: Sendable {
         }
         let filtered: [Destination]
         if let query {
-            let exact = options.filter { Self.key($0.islet.name) == query }
+            let exact = options.filter { Self.key($0.islet.name) == query || Self.key($0.islet.displayName) == query }
             filtered = exact.isEmpty ? options.filter { Self.matches($0.islet, query: query) } : exact
         } else { filtered = options }
         let destinations = filtered.sorted {
-            sortKey($0, skill: report.skill) < sortKey($1, skill: report.skill)
+            let a = preferred.firstIndex(of: $0.id) ?? preferred.count
+            let b = preferred.firstIndex(of: $1.id) ?? preferred.count
+            if a != b { return a < b }
+            return sortKey($0, skill: report.skill) < sortKey($1, skill: report.skill)
         }
         let top = destinations.first
-        let target = query != nil || top?.access == .reportedDockable ? top : nil
+        let canChoose = choosing ? !preferred.isEmpty : top?.access == .reportedDockable
+        let target = canChoose || (query != nil && top?.access != .reportedDockable) ? top : nil
         let skill = report.skill ?? target?.islet.kind.flatMap { Self.kindSkills[$0] }
         let (crew, unmatched) = crew(for: skill, reported: report.companions)
         let validCount = report.anchors.flatMap { $0 <= Self.anchorCapacity ? $0 : nil }
@@ -202,7 +475,7 @@ public struct VoyageGuide: Sendable {
         let remaining = validCount.flatMap { $0 >= needed ? $0 - needed : nil }
         return Plan(checkedAt: now, observedAt: report.observedAt, anchors: report.anchors, shortage: shortage,
                     remaining: remaining, needed: needed, actions: actions(report, shortage: shortage, target: target),
-                    destinations: destinations, skill: skill, crewFor: report.skill == nil ? target?.islet.name : nil,
+                    destinations: destinations, skill: skill, crewFor: report.skill == nil ? target?.islet.displayName : nil,
                     crewIsReported: report.companions != nil, companions: crew, unmatchedCompanions: unmatched)
     }
 
@@ -234,13 +507,13 @@ public struct VoyageGuide: Sendable {
             if shortage > 3 {
                 action += " If you’ve claimed the introductory anchors, this takes more than one day of purchases."
             }
-            action += " The shop sells up to three per day. The first costs 100 Footprints and each of the next two costs 200."
+            action += " The shop sells up to three per day at 300 Footprints each."
             lines.append(action)
         } else if shortage == nil {
             lines.append("Count your Star Anchors before setting out.")
         }
         if let target {
-            let name = target.islet.name
+            let name = target.islet.displayName
             switch target.access {
             case .seasonEnded: lines.append("The published Snowfall voyage window has ended. Choose another zone.")
             case .seasonUpcoming: lines.append("Wait for the published Snowfall window or choose another zone.")
@@ -268,7 +541,7 @@ public struct VoyageGuide: Sendable {
         var unmatched: [String] = []
         for name in reported ?? [] {
             let key = Self.key(name)
-            let matches = people.filter { Self.key($0.name) == key || $0.id == key }
+            let matches = people.filter { Self.key($0.name) == key || $0.id == key || $0.english.map(Self.key) == key }
             if matches.count == 1, let match = matches.first { confirmed.insert(match.id) }
             else { unmatched.append(name) }
         }
@@ -293,7 +566,7 @@ public struct VoyageGuide: Sendable {
 
     private static func matches(_ islet: Islet, query: String) -> Bool {
         let items = islet.specialties + islet.creatures + islet.encounters
-        let haystack = key(([islet.name, islet.kind ?? ""] + items.flatMap { [$0.title, $0.ref ?? ""] }).joined(separator: " "))
+        let haystack = key(([islet.name, islet.displayName, islet.kind ?? ""] + items.flatMap { [$0.title, $0.english ?? "", $0.ref ?? ""] }).joined(separator: " "))
         return query.split(whereSeparator: \.isWhitespace).allSatisfy { haystack.contains($0) }
     }
 

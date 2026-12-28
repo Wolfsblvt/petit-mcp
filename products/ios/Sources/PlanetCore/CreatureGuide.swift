@@ -75,6 +75,9 @@ public struct CreatureGuide: Decodable, Sendable {
             return checks.isEmpty || checks.contains(nil) ? .unknown : .possible
         }
 
+        /// A plain region says nothing about when to go.
+        var isLimited: Bool { hours?.isEmpty == false || seasons?.isEmpty == false || weather?.isEmpty == false }
+
         var label: String {
             var parts = (biomes ?? []).map { $0.replacingOccurrences(of: "planetoid.", with: "").capitalized }
             parts += (seasons ?? []).map { $0.capitalized }
@@ -147,6 +150,22 @@ public struct CreatureGuide: Decodable, Sendable {
             if results.contains(.possible) { return .possible }
             if results.isEmpty || results.contains(.unknown) { return .unknown }
             return .outside
+        }
+
+        /// Explain what could change a Starsea decision, ignoring mainland-only windows.
+        func voyageWindow(_ question: CatchGuide.Question) -> (fit: CatchGuide.Fit?, notes: [String], leaving: Bool) {
+            let rules = (spawn ?? []).filter { $0.biomes?.contains(Biome.starsea.rawValue) != false }
+            let fit = CatchGuide.creatureFit((spawn ?? []).map(\.raw), question)?.fit
+            let leaving = CatchGuide.onlyIn(question.season, rules: rules.map(\.raw))
+            var notes: [String] = []
+            if question.hour == nil && rules.contains(where: { $0.hours?.isEmpty == false }) { notes.append("in-game hour") }
+            if question.season == nil && rules.contains(where: { $0.seasons?.isEmpty == false }) { notes.append("season") }
+            if question.weather == nil && rules.contains(where: { $0.weather?.isEmpty == false }) { notes.append("weather") }
+            if !notes.isEmpty { notes = ["Check " + notes.joined(separator: ", ")] }
+            if fit == .unconfirmed { notes.append("Window uncertain") }
+            if leaving, let season = question.season { notes.append("Leaving after " + season.rawValue) }
+            notes += rules.filter(\.isLimited).map(\.label)
+            return (fit, notes, leaving)
         }
     }
 
@@ -319,6 +338,14 @@ public struct CreatureGuide: Decodable, Sendable {
     private enum CodingKeys: CodingKey { case creatures, islets }
 
     public var directory: Directory { Directory(creatures: creatures, offlineNotice: creatureNotice) }
+
+    /// Only join a map row to the separate directory when its place name is unique.
+    func voyageCreatures(named name: String) -> [Creature] {
+        let matches = islets.filter { $0.name.values.contains { RecipeGuide.catalogueNameKey($0) == RecipeGuide.catalogueNameKey(name) } }
+        guard matches.count == 1, let place = matches.first else { return [] }
+        let ids = Set(place.creatures.map(\.id))
+        return creatures.filter { ids.contains($0.id) }
+    }
 
     private init(directory: Directory, islets: [Islet]) {
         self.creatures = directory.creatures
