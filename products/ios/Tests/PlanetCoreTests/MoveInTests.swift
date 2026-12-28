@@ -114,6 +114,16 @@ final class MoveInTests: XCTestCase {
         let glenn = try await publicTools.perform("plan_neighbor_bonds", argumentsJSON: #"{"neighbor":"Glenn"}"#)
         XCTAssertTrue(glenn.contains("No rows listed"), glenn)
         XCTAssertFalse(glenn.contains("First song"), glenn)
+        let everyone = try await publicTools.perform("plan_neighbor_bonds", argumentsJSON: "{}")
+        XCTAssertTrue(everyone.contains("Vale · Blue Coat · Secret Recipe: Plum Tart"), everyone)
+        XCTAssertTrue(everyone.contains("Fern · Green Coat · Secret Recipe: Apple Tart"), everyone)
+        XCTAssertFalse(everyone.contains("Glenn"), everyone)
+        let told = try await publicTools.perform("plan_neighbor_bonds", argumentsJSON:
+            #"{"progress":[{"neighbor":"Vale","bond_level":2},{"neighbor":"Fern","bond_level":7},{"neighbor":"Misspelled","bond_level":1}]}"#)
+        for expected in ["Fern · Fewest levels", "Vale · Favor unknown · Bond 2", "Misspelled · No matching catalogue name"] {
+            XCTAssertTrue(told.contains(expected), told)
+        }
+        XCTAssertFalse(told.contains("Glenn"), told)
         await publicSession.close()
         await session.close()
     }

@@ -203,6 +203,11 @@ public enum CraftGuide {
     }
 
     public static func report(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?) async throws -> String {
+        try await report(question, using: reader, plan: plan, itemIDs: nil)
+    }
+
+    static func report(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?,
+                       itemIDs: Set<String>?) async throws -> String {
         guard CatalogueReader.languageCodes.contains(question.language),
               (1...1000000000).contains(question.crafts), (1...12).contains(question.limit), question.offset >= 0,
               question.said.allSatisfy({ ($0.quantity ?? 0) >= 0 }) else { throw CatalogueReader.Failure.invalidQuery }
@@ -225,6 +230,7 @@ public enum CraftGuide {
         for card in recipes {
             guard card["output"]?["kind"]?.string == "furniture", let id = card["output"]?["id"]?.string,
                   RecipeGuide.isFurnitureID(id), card["id"]?.string != nil else { continue }
+            if let itemIDs, !itemIDs.contains(id) { continue }
             let needs = Design.requirements(card, crafts: question.crafts)
             for key in needs.keys where materials[key] == nil { materials[key] = index[key] ?? .fields([:]) }
             for line in card["materials"]?.array ?? [] {
@@ -252,7 +258,7 @@ public enum CraftGuide {
         let bag = stock(materials, question: question, plan: plan, notes: &lines)
         let best = designs.map(\.match).max()
         let results = designs.filter { design in
-            design.match == best && (question.item != nil || design.needs.keys.contains { bag[$0]?.relevant == true })
+            design.match == best && (itemIDs != nil || question.item != nil || design.needs.keys.contains { bag[$0]?.relevant == true })
         }.map { Comparison($0, bag: bag, rows: materials, question: question) }.sorted(by: Comparison.first)
         let covered = results.filter(\.covered)
         let check = results.filter { !$0.covered }

@@ -55,7 +55,7 @@ public struct BeforeResetGuide: Sendable {
         let reported = reportedReset.flatMap { now < $0 && $0 <= now.addingTimeInterval(Self.day) ? $0 : nil }
         usedReportedReset = reported != nil
         reset = reported ?? server.map { Self.nextWallTime(after: now, hours: [6], zone: $0.zone) }
-        nextListedPriceUpdate = server.map { Self.nextWallTime(after: now, hours: [6, 12, 20], zone: $0.zone) }
+        nextListedPriceUpdate = server.map { Self.nextWallTime(after: now, hours: [12, 20], zone: $0.zone) }
     }
 
     public var gameDayStart: Date? { reset?.addingTimeInterval(-Self.day) }

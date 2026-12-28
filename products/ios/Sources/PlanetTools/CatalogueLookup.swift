@@ -57,7 +57,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
+        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -302,8 +302,13 @@ enum CatalogueLookup {
             rows = table.matches(query: query, section: section).map { "\($0.section) · \($0.report)" }
         } else {
             guard arguments["section"] == nil else { throw MCPError.invalidParams("Choose a table before a section.") }
-            let tables = ReferenceTable.filter(try await reader.referenceTables(), query: query)
+            let index = try await reader.referenceTables()
+            let tables = ReferenceTable.filter(index, query: query)
             lines = ["Miracle Parade · public reference table index"]
+            if tables.isEmpty {
+                lines.append("No table has these words in its title or description. Their rows were not searched. Choose the likeliest table and search again: "
+                             + index.map(\.key).joined(separator: ", "))
+            }
             rows = tables.map { "\($0.key) · \($0.name) · \($0.detail) · \($0.source.absoluteString)" }
         }
         lines.append("\(rows.count) matching entries")
