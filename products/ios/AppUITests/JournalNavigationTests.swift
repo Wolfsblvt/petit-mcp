@@ -1832,7 +1832,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 8))
         openJournalSheetRow("Send a copy to companion", in: app)
         XCTAssertTrue(app.navigationBars["Send journal copy"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["garden-42"].waitForExistence(timeout: 8), app.debugDescription)
+        // The list reads the caption and the workspace ID together.
+        let workspace = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "garden-42")).firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 8), app.debugDescription)
         let include = app.switches["Include picture 2"]
         revealVisitRow(include, in: app)
         XCTAssertEqual(include.value as? String, "1")
@@ -4281,8 +4283,11 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Almanac", in: app)
         openAlmanacGuide("Neighbor gift guide", in: app)
         openJournalRow("Who moves in next?", in: app)
-        let picker = app.buttons["Neighbor"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.textFields["Perk or skill"].waitForExistence(timeout: 10), app.debugDescription)
+        // The picker follows the guide's notes, below the first screen. Its label can include the current choice.
+        let picker = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
+                                                      "Neighbor", "Neighbor, ")).firstMatch
+        revealVisitRow(picker, in: app)
         picker.tap()
         app.buttons["Vale"].tap()
         let save = app.buttons["Save move-in goal for Vale"]

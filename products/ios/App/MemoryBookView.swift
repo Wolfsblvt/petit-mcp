@@ -1514,7 +1514,8 @@ private struct JournalPicture: View {
     @State private var failed = false
 
     var body: some View {
-        Group {
+        // One container owns the task. A Group in a list hands it to each branch, so a loaded picture would reload.
+        VStack {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
