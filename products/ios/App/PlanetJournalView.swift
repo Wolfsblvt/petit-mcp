@@ -3755,7 +3755,8 @@ struct JournalAnswerLinks: View {
             }
         }
         if !sample, scope == .personal,
-           !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "find_seed_listings", "find_shop_stock", "check_price_watches", "change_price_watch"]) {
+           !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "find_seed_listings", "find_shop_stock", "check_price_watches", "change_price_watch",
+                                   "compare_crop_bids", "assess_home_crop_bids", "refresh_market"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
         }
         if used.contains("lookup_cooking_recipe") {
@@ -3763,14 +3764,25 @@ struct JournalAnswerLinks: View {
                 RecipeGuideView(journal: goals, scope: scope, sample: sample)
             }
         }
-        if !used.isDisjoint(with: ["plan_crop_care", "plan_seed_shopping"]) {
+        if !sample {
+            if !used.isDisjoint(with: ["plan_cooking_progress", "get_chef_level_requirements", "record_cooking_report", "list_cooking_reports",
+                                       "record_recipe_book", "list_recipe_book", "compare_recipe_book"]) {
+                NavigationLink("Plan Chef progress") { CookingPlanView(journal: goals, scope: scope, mode: .progress) }
+            }
+            if used.contains("resolve_quest_dish") {
+                NavigationLink("Identify a quest dish") { CookingPlanView(journal: goals, scope: scope, mode: .quest) }
+            }
+        }
+        if !used.isDisjoint(with: ["plan_crop_care", "plan_seed_shopping", "plan_crop_breeding", "plan_seed_planting",
+                                   "record_crop_field_report", "list_crop_field_reports"]) {
             NavigationLink("Open crop care") {
                 CropCareView(journal: goals, scope: scope, sample: sample)
             }
         }
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
                                    "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
-                                   "find_who_likes_item", "plan_neighbor_invitation", "record_move_in_progress", "save_move_in_goal"]) {
+                                   "find_who_likes_item", "plan_neighbor_invitation", "record_move_in_progress", "save_move_in_goal",
+                                   "list_neighbor_gifts", "get_neighbor_wardrobe_guide"]) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil }, readings: cards)
             }
@@ -3823,7 +3835,8 @@ struct JournalAnswerLinks: View {
             NavigationLink("Open web check-in rewards") { WebCheckInView() }
         }
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",
-                                   "add_saved_task", "save_daily_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift", "save_vignette_goal"]) {
+                                   "add_saved_task", "save_daily_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift", "save_vignette_goal",
+                                   "delete_play_goal", "undo_goal_deletion"]) {
             ForEach(matchingBags.filter { $0.scope == scope }, id: \.self) { bag in
                 if let first = bag.goals.first {
                     NavigationLink {
@@ -3859,7 +3872,7 @@ struct JournalAnswerLinks: View {
         if used.contains("get_launch_reward_rules") {
             NavigationLink("Open in-game launch rewards") { LaunchRewardsView() }
         }
-        if !sample, !used.isDisjoint(with: ["search_daily_tasks", "plan_daily_tasks", "save_daily_tasks", "plan_play_session"]) {
+        if !sample, !used.isDisjoint(with: ["search_daily_tasks", "plan_daily_tasks", "save_daily_tasks", "plan_play_session", "plan_before_reset"]) {
             NavigationLink("Open Daily tasks") {
                 DailyGuideView(journal: goals, scope: scope, sample: sample)
             }
@@ -3875,8 +3888,14 @@ struct JournalAnswerLinks: View {
                     }
                 }
             }
-            if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale"]) {
-                NavigationLink("Check this crop bag") {
+            if !used.isDisjoint(with: ["plan_museum_donations", "plan_saved_museum_donations", "list_museum_donations", "record_museum_donations"]) {
+                NavigationLink("Omni-Gallery donations") {
+                    MuseumGuideView(journal: goals, scope: scope, sample: sample)
+                }
+            }
+            if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale", "record_named_bag_counts", "change_bag_by_name",
+                                       "undo_bag_change", "review_bag_space", "find_item_uses"]) {
+                NavigationLink("Check this bag") {
                     CropBagView(journal: goals, scope: scope, sample: sample)
                 }
             }
@@ -3901,7 +3920,8 @@ struct JournalAnswerLinks: View {
                         ResidentBirthdayView(card: card, journal: goals, scope: scope, sample: sample)
                     }
                 }
-                if !used.isDisjoint(with: ["plan_neighbor_round", "set_neighbor_visited", "get_resident_roster", "compare_neighbor_rosters"]) {
+                if !used.isDisjoint(with: ["plan_neighbor_round", "set_neighbor_visited", "get_resident_roster", "compare_neighbor_rosters",
+                                               "list_neighbor_visits"]) {
                     NavigationLink("Open today’s visits") {
                         NeighborRoundView(card: card, journal: goals, scope: scope, sample: sample)
                     }
