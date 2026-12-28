@@ -149,6 +149,10 @@ class VoyageChoice(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("first", unlisted["recommendation"])
         self.assertIn("Emberwood drops when you chop Ember Tree 27%. The catalogue places these trees in the Taffeh galaxy.", unlisted["warnings"][0])
         self.assertEqual(len(unlisted["warnings"]), 1)
+        for galaxy, hint in (("Taffeh", "at home"), ("Hexia", "friends’ planets")):
+            _, answer = await server.mcp.call_tool("plan_starsea_voyage", {"galaxy": galaxy, "report": {"want": ["Emberwood"]}})
+            self.assertIn(hint, answer["warnings"][0])
+            self.assertIn("this question", answer["galaxy_basis"])
         shelf = await self.ask(craft="ember shelf")
         self.assertIn("Emberwood drops when you chop", shelf["warnings"][0])
         self.assertEqual(len(shelf["warnings"]), 1)

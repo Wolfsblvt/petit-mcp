@@ -79,7 +79,7 @@ public struct CreatureGuide: Decodable, Sendable {
         var isLimited: Bool { hours?.isEmpty == false || seasons?.isEmpty == false || weather?.isEmpty == false }
 
         var label: String {
-            var parts = (biomes ?? []).map { $0.replacingOccurrences(of: "planetoid.", with: "").capitalized }
+            var parts = (biomes ?? []).map { Biome(rawValue: $0)?.title ?? $0 }
             parts += (seasons ?? []).map { $0.capitalized }
             parts += (weather ?? []).map { $0.capitalized }
             for range in hours ?? [] where range.count == 2 { parts.append("\(range[0]):00–\(range[1]):00") }
@@ -150,6 +150,11 @@ public struct CreatureGuide: Decodable, Sendable {
             if results.contains(.possible) { return .possible }
             if results.isEmpty || results.contains(.unknown) { return .unknown }
             return .outside
+        }
+
+        public func onlyIn(_ region: CatchGuide.Region) -> Bool {
+            guard let spawn, !spawn.isEmpty else { return false }
+            return spawn.allSatisfy { $0.biomes == ["planetoid." + region.rawValue] }
         }
 
         /// Explain what could change a Starsea decision, ignoring mainland-only windows.

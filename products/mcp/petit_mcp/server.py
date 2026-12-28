@@ -20,6 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
+from . import galaxy as galaxies
 from . import catch_log, catch_up, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -124,6 +125,7 @@ instructions = (
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, weather and Vignettes. Omit table to discover available tables. "
+    "For a home galaxy the player wants remembered, use remember_my_planet with galaxy. Explain galaxy_basis. "
     "For a Starsea voyage, use plan_starsea_voyage even without a chart. Give the first choice, reasons, alternatives and packing. Avoid inferring voyage access from the home galaxy. "
     "For specific game mechanics, prefer the directly relevant guide or table over unrelated keyword matches. Say when a guide does not establish the requested rule. "
     "Use list_crop_field_reports to find a saved bed and record_crop_field_report if asked to save one. "
@@ -186,6 +188,13 @@ def private_dir() -> Path:
 
 def journal() -> Journal:
     return Journal(private_dir() / "companion.sqlite3")
+
+
+def _home(book: Journal, planet: PlanetRole | None, asked: str | None = None) -> galaxies.Home:
+    if asked or not planet:
+        return galaxies.resolve(asked)
+    saved = book.told_galaxy(planet.uid, planet.server)
+    return galaxies.resolve(None, saved, None if saved else book.latest(planet.uid, planet.server))
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -448,11 +457,12 @@ async def list_planets() -> dict:
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def remember_my_planet(planet: starting.ToldPlanet) -> dict:
     """Only when the player asks you to keep things: remember the planet they name, with the UID and game server shown
-    in game and an optional planet name. It joins the planet list as told by the player, without a reading date.
-    Then save counts, levels or gifts for it with the usual record tools. Telling it again corrects the name.
+    in game and an optional planet name and galaxy (Hexia or Taffeh). It joins the planet list as told by the player, without a reading date.
+    Then save counts, levels or gifts for it with the usual record tools. Give just the galaxy to save it without changing the name.
     A later collector reading for the same UID and server stays the same planet. For a friend's planet, use remember_journal_page."""
     role = {"uid": planet.uid, "server": planet.server}
-    return {**journal().tell_planet(**role, name=planet.name), "planet": starting.told_row(**role, name=planet.name)}
+    saved = journal().tell_planet(**role, name=planet.name, galaxy=planet.galaxy)
+    return {**saved, "planet": starting.told_row(**role, name=planet.name, galaxy=planet.galaxy)}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -879,7 +889,7 @@ async def get_game_news(since: date | None = None, limit: Annotated[int, Field(g
 
 @mcp.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
 async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,
-                              language: Language = "eng") -> dict[str, Any]:
+                              language: Language = "eng", galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
     book = journal()
     role, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
     records = None
@@ -890,7 +900,8 @@ async def plan_starsea_voyage(report: voyage.Report | None = None, planet: Plane
             book.list_museum_donations(uid, region, "not_donated")["entries"],
             goals_for_planet(book.list_goals(), uid, region, []),
             book.ingredient_counts(uid, region), book.gift_reports(uid, region))
-    return await voyage.plan(report or voyage.Report(), language=language, journal=records, planet=role, choice=choice)
+    return await voyage.plan(report or voyage.Report(), language=language, journal=records, planet=role, choice=choice,
+                             home=_home(book, role, galaxy))
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1083,7 +1094,9 @@ async def plan_neighbor_invitation(planet: PlanetRole | None = None, galaxy: mov
     if ask:
         return {"warning": move_in.WARNING, **ask}
     roster = _planning_roster(book, **planet.model_dump()) if planet else {}
-    return await move_in.plan(roster, language, galaxy, favorite, perk, progress)
+    home = _home(book, planet, galaxy)
+    result = await move_in.plan(roster, language, home.name, favorite, perk, progress)
+    return {**result, "galaxy_basis": home.note()}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -1624,12 +1637,14 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
                                weather: hunting.Weather | None = None, query: Name | None = None,
-                               include_vignettes: bool = False) -> dict[str, Any]:
+                               include_vignettes: bool = False, galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
     """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows.
     Set include_vignettes when looking for setups that attract the wanted creatures. Use plan_vignette with a setup's
     returned name to compare requirements with the player's bag. Check actual catch conditions in game."""
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True, query=query)
-    trip = await hunting.outing(page, biome, season, planet_hour, language, weather, include_vignettes=include_vignettes)
+    home = _home(journal(), PlanetRole(uid=uid, server=server), galaxy) if not biome else galaxies.Home()
+    trip = await hunting.outing(page, biome, season, planet_hour, language, weather,
+                                include_vignettes=include_vignettes, home=home)
     return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
 
@@ -1639,15 +1654,20 @@ async def find_what_to_catch(kind: catching.KindWord | None = None, season: catc
                              region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
                              planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False, best_paid_first: StrictBool = False,
                              language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
-                             offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False) -> dict[str, Any]:
+                             offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False,
+                             galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
+    book = journal()
+    selected = planet
+    if not planet and not region and not galaxy and book.path.is_file():
+        selected, _ = week.resolve_planet(None, book.planning_roles())
     collection = donations = None
     if planet is not None:
-        book = journal()
         collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
         donations = book.list_museum_donations(planet.uid, planet.server)["entries"]
     result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
                                       offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first,
-                                      collection=collection, donations=donations, same_spot=same_spot)
+                                      collection=collection, donations=donations, same_spot=same_spot,
+                                      home=_home(book, selected, galaxy) if not region else galaxies.Home())
     return {**result, "role": planet.model_dump()} if planet is not None else result
 
 
@@ -1785,7 +1805,7 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
                           planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                           region: catching.Region | None = None, language: Language = "eng",
                           said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
-                          planet: PlanetRole | None = None) -> dict[str, Any]:
+                          planet: PlanetRole | None = None, galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
     book = journal()
     planet, ask = week.resolve_planet(planet, book.planning_roles())
     if ask:
@@ -1801,7 +1821,8 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
                               book.gift_reports(**role) if planet else visits.GiftReports({}),
                               collection, donations, book.cooking_reports(**role) if planet else [],
                               language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
-                              minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region)
+                              minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region,
+                              home=_home(book, planet, galaxy) if not region else galaxies.Home())
     return with_market_warning(result, shop, board)
 
 
@@ -2848,12 +2869,14 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         if creature_outing is not None:
             page = book.collection_entries(**role, state="wanted", category=None, limit=25,
                                            offset=creature_outing.offset, creatures_only=True, query=creature_outing.query)
-            outing_plan = await hunting.include(suggestions, page, creature_outing, language)
+            selected = PlanetRole(uid=role["uid"], server=role["server"])
+            home = _home(book, selected, creature_outing.galaxy) if not creature_outing.biome else galaxies.Home()
+            outing_plan = await hunting.include(suggestions, page, creature_outing, language, home=home)
             if hunting.wants_nothing(page, creature_outing):
                 outing_plan.update(await catching.open_hunt(
                     suggestions, creature_outing, language,
                     book.collection_entries(**role, state=None, category=None, limit=2000, offset=0, creatures_only=True)["entries"],
-                    book.list_museum_donations(**role)["entries"]))
+                    book.list_museum_donations(**role)["entries"], home=home))
         else:
             preferred = suggestion["category"] if suggestion else None
             wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0,

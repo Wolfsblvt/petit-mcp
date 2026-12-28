@@ -181,6 +181,10 @@ public struct MoveIn: Sendable {
             }
             if options.isEmpty { return ("No matching perk among the other Neighbors. Try a shorter name or skill.", []) }
         }
+        if let map {
+            let nearby = options.filter { $0.galaxy == nil || $0.galaxy == map }
+            if !nearby.isEmpty { options = nearby }
+        }
         guard let best = options.min(by: { $0.priority(in: map) < $1.priority(in: map) }) else {
             return ("Check the current residents in Starcove.", [])
         }
@@ -214,7 +218,9 @@ public struct MoveIn: Sendable {
             let explained = picks.prefix(3)
             lines.append(text)
             lines += explained.map { "\($0.name) [\($0.id)]\n" + $0.details }
-            let others = candidates.filter { other in !explained.contains { $0.id == other.id } }
+            let others = candidates.filter { other in
+                !explained.contains { $0.id == other.id } && (other.seen || map == nil || other.galaxy == nil || other.galaxy == map)
+            }
             if !others.isEmpty {
                 lines.append("Others in short. Use favorite with a name for the full route, perks and house work.")
                 lines += (others.filter(\.seen) + others.filter { !$0.seen }).map(\.brief)

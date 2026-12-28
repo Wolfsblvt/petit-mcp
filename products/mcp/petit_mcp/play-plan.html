@@ -2376,6 +2376,8 @@
         const summary = [report.weather, report.season, hour, {"planetoid.starsea": "Starsea", "planetoid.hexia": "Hexia", "planetoid.tafa": "Taffeh"}[report.biome] || report.biome].filter(Boolean);
         if (report.query) block.append(element("p", "Wanted creatures matching “" + report.query + "”", "source"));
         if (summary.length) block.append(element("p", summary.join(" · "), "source"));
+        if (outing.galaxy_basis) block.append(element("p", outing.galaxy_basis, "source"));
+        if (outing.other_galaxy) block.append(element("p", outing.other_galaxy, "source"));
         appendCatchClues(block, outing, hostCapabilities.serverTools && toolArguments && collectionPlanet(plan));
         if (outing.outside.length) block.append(element("p", "Outside these conditions · " + outing.outside.join(", "), "source"));
         if (hostCapabilities.serverTools && toolArguments !== null && plan.matching_planets?.length === 1 &&

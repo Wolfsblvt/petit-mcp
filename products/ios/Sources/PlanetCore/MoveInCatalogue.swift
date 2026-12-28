@@ -28,16 +28,7 @@ extension MoveIn {
             shown = "Card · \(card.observedAt.ISO8601Format()) · \(names) \(list.coverage)\nNot seen means missing from this display. Check Starcove."
         }
         if let pending = roster.pending { shown += "\nLater Card excluded · " + pending.ISO8601Format() }
-        let mapCard = readings.filter { $0.observedAt <= now && $0.galaxyName != nil }.max { $0.observedAt < $1.observedAt }
-        let cardMap = mapCard.flatMap { card in card.galaxyName.map { MoveInGalaxy(name: $0, observedAt: card.observedAt) } }
-        let savedMap = plan.moveInGalaxy.flatMap { $0.observedAt <= now ? $0 : nil }
-        let latest = [cardMap, savedMap].compactMap { $0 }.max { $0.observedAt < $1.observedAt }
-        let selected = galaxy ?? latest
-        var maps: [String] = []
-        if let cardMap { maps.append("Card galaxy · \(cardMap.name) · \(cardMap.observedAt.ISO8601Format())") }
-        if let savedMap { maps.append("Reported galaxy · \(savedMap.name) · \(savedMap.observedAt.ISO8601Format())") }
-        if let galaxy { maps.append("Using your report · \(galaxy.name) · \(galaxy.observedAt.ISO8601Format())") }
-        if maps.isEmpty { maps.append("Galaxy unknown. Check your map in game.") }
+        let home = HomeGalaxy(asked: galaxy?.name, plan: plan, readings: readings, at: now)
 
         let saved = plan.goals.filter { $0.isOpen && $0.moveIn != nil }
         let undated = plan.snowfallReports.filter { $0.hasInvitationFacts && $0.instant == nil }
@@ -95,8 +86,14 @@ extension MoveIn {
         for visit in plan.visits where visit.reportedAt <= now && !candidates.contains(where: { $0.matches(visit.name) }) {
             unmatched.append("Visit · \(visit.name) · \(visit.reportedAt.ISO8601Format())")
         }
+        var maps = [home.note]
+        if let other = home.other {
+            let away = candidates.filter { !$0.seen && $0.galaxy == other.title }.map(\.name)
+            if let line = home.elsewhere(away) { maps.append(line) }
+            candidates = candidates.filter { $0.galaxy != other.title } + candidates.filter { $0.galaxy == other.title }
+        }
         return MoveIn(candidates: candidates, roster: shown, galaxy: maps.joined(separator: "\n"),
-                      sources: sources.joined(separator: "\n"), unmatched: unmatched, map: selected?.name)
+                      sources: sources.joined(separator: "\n"), unmatched: unmatched, map: home.region?.title)
     }
 
     private static func seasonalCheck(_ name: String, reports: [MoveInProgress], now: Date) -> (text: String, blocked: Bool)? {

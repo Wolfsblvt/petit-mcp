@@ -27,6 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
+from . import galaxy as galaxies
 from . import catch_log, catch_up, crafting, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
@@ -360,6 +361,8 @@ class CommunityJournal:
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_told_planets (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL, name text,
                 told_at timestamptz NOT NULL, PRIMARY KEY (issuer,player,uid,server))""")
+
+            await conn.execute("ALTER TABLE petit_told_planets ADD COLUMN IF NOT EXISTS galaxy text")
 
     def _task_board_key(self, player: str, planet: PlanetRole | None) -> tuple[str, str, str, str]:
         """The personal plan has no planet, and no real UID or server can be empty."""
@@ -1360,18 +1363,33 @@ class CommunityJournal:
                 (self.settings.issuer, player))
             return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
 
+    async def home(self, player: str, planet: PlanetRole | None, asked: str | None = None) -> galaxies.Home:
+        """Read only the selected planet in this workspace. The latest card can have no profile."""
+        if asked or not planet:
+            return galaxies.resolve(asked)
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT galaxy FROM petit_told_planets
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""",
+                (self.settings.issuer, player, planet.uid, planet.server))
+            saved = await result.fetchone()
+        if saved and saved["galaxy"]:
+            return galaxies.resolve(None, saved["galaxy"])
+        return galaxies.resolve(None, reading=await self.latest_card(player, planet.uid, planet.server))
+
     async def told_planets(self, player: str) -> list:
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT uid, server, name FROM petit_told_planets
+            result = await conn.execute("""SELECT uid, server, name, galaxy FROM petit_told_planets
                 WHERE issuer=%s AND player=%s ORDER BY uid, server""", (self.settings.issuer, player))
             return await result.fetchall()
 
-    async def tell_planet(self, player: str, uid: str, server: str, name: str | None) -> dict:
-        """Remember a planet the player named. Telling it again corrects the name."""
+    async def tell_planet(self, player: str, uid: str, server: str, name: str | None, galaxy: str | None = None) -> dict:
+        """Remember a planet the player named. Give just the galaxy to save it without changing the name."""
         async with self.connect() as conn:
-            result = await conn.execute("""INSERT INTO petit_told_planets VALUES (%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (issuer,player,uid,server) DO UPDATE SET name=excluded.name
-                RETURNING (xmax = 0) AS inserted""", (self.settings.issuer, player, uid, server, name, datetime.now(UTC)))
+            result = await conn.execute("""INSERT INTO petit_told_planets (issuer,player,uid,server,name,told_at,galaxy)
+                VALUES (%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (issuer,player,uid,server) DO UPDATE SET name=coalesce(excluded.name,petit_told_planets.name),
+                galaxy=coalesce(excluded.galaxy,petit_told_planets.galaxy), told_at=excluded.told_at
+                RETURNING (xmax = 0) AS inserted""", (self.settings.issuer, player, uid, server, name, datetime.now(UTC), galaxy))
             row = await result.fetchone()
         return {"status": "remembered" if row["inserted"] else "updated"}
 
@@ -1755,7 +1773,7 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             if rows := await task_boards.fetchall():
                 data["saved_task_boards"] = [json.loads(row["payload"]) for row in rows]
-            told = await conn.execute("""SELECT uid,server,name FROM petit_told_planets
+            told = await conn.execute("""SELECT uid,server,name,galaxy FROM petit_told_planets
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             if rows := await told.fetchall():
                 data["told_planets"] = rows
@@ -1855,6 +1873,7 @@ def application(settings: CommunitySettings, keys=None):
                       "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
                       "For a Snowfall Keepsake budget from saved Footprints, call plan_snowfall_keepsake with the exact planet and use_saved_checklist=true. Omit planet for the personal plan. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
+                      "For a home galaxy the player wants remembered, use remember_my_planet with galaxy. Explain galaxy_basis. "
                       "For a Starsea voyage, use plan_starsea_voyage even without a chart. Give the first choice, reasons, alternatives and packing. "
                       "On request record cooking reports and confirmed learned marks separately. "
                       "Use discover_vignettes for choosing a published setup from this planet's dated bag or a desired creature or reward. "
@@ -1884,7 +1903,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
     async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,
-                                  language: Language = "eng") -> dict[str, Any]:
+                                  language: Language = "eng", galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
         player = player_subject()
         role, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
         records = None
@@ -1896,7 +1915,8 @@ def application(settings: CommunitySettings, keys=None):
                                      goals_for_planet(await journal.list(player), uid, region, []),
                                      await journal.ingredient_counts(player, uid, region),
                                      await journal.gift_reports(player, uid, region))
-        return await voyage.plan(report or voyage.Report(), language=language, journal=records, planet=role, choice=choice)
+        return await voyage.plan(report or voyage.Report(), language=language, journal=records, planet=role, choice=choice,
+                                 home=await journal.home(player, role, galaxy))
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,
@@ -2519,13 +2539,15 @@ def application(settings: CommunitySettings, keys=None):
                                   season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
                                    weather: hunting.Weather | None = None, query: Name | None = None,
-                                   include_vignettes: bool = False) -> dict[str, Any]:
+                                   include_vignettes: bool = False, galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
         """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows.
         Set include_vignettes when looking for setups that attract the wanted creatures. Use plan_vignette with a setup's
         returned name to compare requirements with the player's bag. Check actual catch conditions in game."""
         page = await journal.collection_entries(player_subject(), uid, server, "wanted", None, 25, offset,
                                                 creatures_only=True, query=query)
-        trip = await hunting.outing(page, biome, season, planet_hour, language, weather, include_vignettes=include_vignettes)
+        home = await journal.home(player_subject(), PlanetRole(uid=uid, server=server), galaxy) if not biome else galaxies.Home()
+        trip = await hunting.outing(page, biome, season, planet_hour, language, weather,
+                                    include_vignettes=include_vignettes, home=home)
         return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
     @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
@@ -2534,16 +2556,21 @@ def application(settings: CommunitySettings, keys=None):
                                  region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
                                  planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False, best_paid_first: StrictBool = False,
                                  language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
-                                 offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False) -> dict[str, Any]:
+                                 offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False,
+                                 galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
+        player = player_subject()
+        selected = planet
+        if not planet and not region and not galaxy:
+            selected, _ = week.resolve_planet(None, await journal.planning_roles(player))
         collection = donations = None
         if planet is not None:
-            player = player_subject()
             collection = (await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
                                                            creatures_only=True))["entries"]
             donations = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"]
         result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
                                           offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first,
-                                          collection=collection, donations=donations, same_spot=same_spot)
+                                          collection=collection, donations=donations, same_spot=same_spot,
+                                          home=await journal.home(player, selected, galaxy) if not region else galaxies.Home())
         return {**result, "role": planet.model_dump()} if planet is not None else result
 
     @app.tool(title="Browse shops and check prices", annotations=READ_SOURCE,
@@ -2717,7 +2744,8 @@ def application(settings: CommunitySettings, keys=None):
                               planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                               region: catching.Region | None = None, language: Language = "eng",
                               said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
-                              planet: PlanetRole | None = None, label: ShopLabel | None = None) -> dict[str, Any]:
+                              planet: PlanetRole | None = None, label: ShopLabel | None = None,
+                              galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
         player = player_subject()
         planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
         if ask:
@@ -2735,7 +2763,8 @@ def application(settings: CommunitySettings, keys=None):
                                   await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
                                   collection, donations, await journal.cooking_reports(player, **role) if planet else [],
                                   language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
-                                  minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region)
+                                  minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region,
+                                  home=await journal.home(player, planet, galaxy) if not region else galaxies.Home())
         if label:
             result["shop_label"] = label
         if issue:
@@ -3155,7 +3184,9 @@ def application(settings: CommunitySettings, keys=None):
             if ask:
                 return {"warning": move_in.WARNING, **ask}
         roster = await journal.roster(player, **planet.model_dump()) if planet else {}
-        return await move_in.plan(roster, language, galaxy, favorite, perk, progress)
+        home = await journal.home(player, planet, galaxy)
+        result = await move_in.plan(roster, language, home.name, favorite, perk, progress)
+        return {**result, "galaxy_basis": home.note()}
 
     @app.tool(annotations=READ_LOCAL)
     async def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
@@ -3514,13 +3545,13 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def remember_my_planet(planet: starting.ToldPlanet) -> dict:
         """Only when the player asks you to keep things: remember the planet they name in this workspace, with the UID
-        and game server shown in game and an optional planet name. It joins the planet list as told by the player,
+        and game server shown in game and an optional planet name and galaxy (Hexia or Taffeh). It joins the planet list as told by the player,
         without a reading date. Then save counts, levels or gifts for it with the usual record tools.
-        Telling it again corrects the name. A later shared reading for the same UID and server stays the same planet.
+        Give just the galaxy to save it without changing the name. A later shared reading for the same UID and server stays the same planet.
         For a friend's planet, use remember_journal_page."""
         role = {"uid": planet.uid, "server": planet.server}
-        saved = await journal.tell_planet(player_subject(write=True), **role, name=planet.name)
-        return {**saved, "planet": starting.told_row(**role, name=planet.name)}
+        saved = await journal.tell_planet(player_subject(write=True), **role, name=planet.name, galaxy=planet.galaxy)
+        return {**saved, "planet": starting.told_row(**role, name=planet.name, galaxy=planet.galaxy)}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_told_planet(uid: PlanetUid, server: Region) -> dict:
@@ -3817,13 +3848,15 @@ def application(settings: CommunitySettings, keys=None):
             if creature_outing is not None:
                 page = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
                                                         25, creature_outing.offset, creatures_only=True, query=creature_outing.query)
-                outing_plan = await hunting.include(suggestions, page, creature_outing, language)
+                selected = PlanetRole(uid=roles[0]["uid"], server=roles[0]["server"])
+                home = await journal.home(player, selected, creature_outing.galaxy) if not creature_outing.biome else galaxies.Home()
+                outing_plan = await hunting.include(suggestions, page, creature_outing, language, home=home)
                 if hunting.wants_nothing(page, creature_outing):
                     role = roles[0]
                     marks = await journal.collection_entries(player, role["uid"], role["server"], None, None, 2000, 0, creatures_only=True)
                     donations = await journal.list_museum_donations(player, role["uid"], role["server"])
                     outing_plan.update(await catching.open_hunt(suggestions, creature_outing, language, marks["entries"],
-                                                                donations["entries"]))
+                                                                donations["entries"], home=home))
             else:
                 preferred = suggestion["category"] if suggestion else None
                 wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,

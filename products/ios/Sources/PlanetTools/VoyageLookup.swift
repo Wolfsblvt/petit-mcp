@@ -10,7 +10,7 @@ enum VoyageLookup {
     static let tool = Tool(name: "plan_starsea_voyage", title: "Which islet tonight and what should I bring?",
         description: "Pick a Starsea trip from wanted creatures, donation marks and open goals, or just what the player says. Use report.want for creatures or materials, craft for a dish or craft name, and planet_hour (tonight = 22), season and weather when known. Pass the reported unlock, anchors, dockable islets, selectable crew and capture time. Use destination for a specific islet, resource, creature or Neighbor. One Star Anchor per docking. Read only.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-            "language": CatalogueLanguage.schema,
+            "language": CatalogueLanguage.schema, "galaxy": CatchAndGiveLookup.galaxyField,
             "report": ["type": "object", "additionalProperties": false, "properties": [
                 "want": choices, "craft": name,
                 "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
@@ -26,8 +26,8 @@ enum VoyageLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func report(_ arguments: [String: Value], reader: CatalogueReader, saved: PlayGoals? = nil,
-                       at referenceTime: Date? = nil) async throws -> String {
-        guard arguments.keys.allSatisfy({ $0 == "report" || $0 == "language" }),
+                       at referenceTime: Date? = nil, readings: [PlanetReading] = []) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "report" || $0 == "language" || $0 == "galaxy" }),
               case .object(let values) = arguments["report"] ?? .object([:]),
               VoyageGuide.Report.fields.isSuperset(of: values.keys) else {
             throw MCPError.invalidParams("Supply one voyage report with the facts the player can confirm.")
@@ -39,16 +39,18 @@ enum VoyageLookup {
             throw MCPError.invalidParams("Check the chart and crew names, whole counts and reported voyage conditions.")
         }
         let language = try CatalogueLanguage.read(arguments["language"])
+        let home = try CatchAndGiveLookup.home(arguments["galaxy"], plan: saved, readings: readings)
         let guide = try await VoyageGuide.load(using: reader, language: language)
         let tonight: VoyageGuide.Tonight
         do {
-            tonight = try await guide.tonight(report, saved: saved, reader: reader, language: language, at: referenceTime ?? .now)
+            tonight = try await guide.tonight(report, saved: saved, reader: reader, language: language, at: referenceTime ?? .now, home: home)
         } catch {
             throw MCPError.invalidParams(error.localizedDescription)
         }
         let plan = tonight.plan
         var lines = ["Starsea voyage · Miracle Parade · \(plan.observedAt.map { "Player report from \($0)" } ?? "Report time unknown")",
                      "Season and deadlines checked at \(plan.checkedAt.ISO8601Format()).", plan.anchorSummary]
+        lines.append(home.note)
         lines += plan.actions
         if (plan.shortage ?? 0) == 0 {
             lines.append("Loomix Mart sells up to three Star Anchors a day at 300 Footprints each, after the two free ones.")

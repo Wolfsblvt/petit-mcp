@@ -66,6 +66,22 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["source"], "Miracle Parade")
         self.assertIn("No catch or gathering rates", answer["coverage"])
 
+    async def test_home_changes_the_shortlist_but_preserves_the_bag(self):
+        server.journal().tell_planet(**ROLE, name=None, galaxy="Hexia")
+        tree = {"id": "forage.10", "kind": "forage", "name": {"eng": "Ember Tree"},
+                "locations": [{"id": "planetoid.tafa"}]}
+        wood = {"id": "forage.11", "kind": "forage", "name": "Emberwood", "sellPrice": {"value": 500},
+                "extra": extra(Dropped_when_chopping="Ember Tree 27%")}
+        with patch.dict(PUBLIC, {"/forage": [*PUBLIC["/forage"], tree, wood]}):
+            local = await call(TOOL, {"season": "winter"})
+            self.assertEqual(local["conditions"]["region"], "hexia")
+            self.assertNotIn("Frost Trout", str(local["catch"]))
+            self.assertNotIn("Emberwood", str(local["gather"]))
+            self.assertIn("Emberwood", local["other_galaxy_gathering"])
+            away = await call(TOOL, {"season": "winter", "galaxy": "Taffeh"})
+            self.assertEqual(away["gather"][0]["name"], "Emberwood")
+            self.assertIn("Frost Trout", str(away["catch"]))
+
     async def test_calendar_limits_catches_and_forage_unless_the_player_asks_for_the_year(self):
         calendar = {"seasons": [{"season": "winter", "start": "2000-01-01", "end": "2100-01-01"}], "market": []}
         with patch.dict(PUBLIC, {"/datasets/calendar": calendar}):

@@ -170,6 +170,37 @@ final class CatchAndGiveTests: XCTestCase {
 
     // MARK: What can I catch?
 
+    func testHomeUsesOnlyVisibleReadingsAndKeepsAReportedGalaxyAcrossQuestions() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: .now.addingTimeInterval(-3600),
+                                 counters: [:], galaxyName: "禾夏")
+        let ask = #"{"kind":"fish","season":"winter"}"#
+        let (device, tools) = try await planet([card], journal: journal, scope: scope)
+        let answer = try await tools.perform("find_what_to_catch", argumentsJSON: ask)
+        XCTAssertTrue(answer.contains("Hexia · latest reading"), answer)
+        XCTAssertTrue(answer.contains("River Minnow · fish"), answer)
+        XCTAssertFalse(answer.contains("Frost Trout · fish"), answer)
+        XCTAssertTrue(answer.contains("friends’ planets"), answer)
+        let cloud = try await LocalPlanetSession.open(in: scope, readings: [card.withoutProfileNames],
+                                                      goals: journal, gradeReader: reader(), deviceMoveIn: false)
+        let cloudTools = try await cloud.catalogue()
+        let redacted = try await cloudTools.perform("find_what_to_catch", argumentsJSON: ask)
+        XCTAssertTrue(redacted.contains("Tell me your galaxy"), redacted)
+        XCTAssertTrue(redacted.contains("Frost Trout · fish"), redacted)
+        XCTAssertFalse(redacted.contains("latest reading"), redacted)
+        _ = try await tools.perform("record_move_in_progress", argumentsJSON: #"{"galaxy":"Taffeh"}"#)
+        let saved = try await cloudTools.perform("find_what_to_catch", argumentsJSON: ask)
+        XCTAssertTrue(saved.contains("Taffeh · saved from you"), saved)
+        let visit = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"region":"starsea","season":"winter"}"#)
+        XCTAssertTrue(visit.contains("Tide Crab"), visit)
+        XCTAssertFalse(visit.contains("saved from you"), visit)
+        let unknown = PlanetReading(role: role, source: "Fixture", observedAt: .now, counters: [:], galaxyName: "Hexia Garden")
+        XCTAssertNil(HomeGalaxy(readings: [card, unknown]).region)
+        await cloud.close()
+        await device.close()
+    }
+
     func testOddRowAndUnreadableWindowKeepTheCreatureDirectoryUsable() async throws {
         let directory = try await CreatureGuide.loadDirectory(using: reader())
         XCTAssertEqual(directory.creatures.count, 7)

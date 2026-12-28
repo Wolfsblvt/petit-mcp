@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from . import bag_names, catalogue, ingredient_groups, market_weeks, recipe_book, recipes
+from .galaxy import Galaxy
 from .before_reset import REGIONS
 from .collection import Name
 from .ingredients import PlanetRole, PlanetUid, plan_from_records
@@ -37,6 +38,7 @@ class ToldPlanet(BaseModel):
     uid: PlanetUid
     game_server: GameServer
     name: Name | None = None
+    galaxy: Galaxy | None = None
 
     @property
     def server(self) -> str:
@@ -48,28 +50,32 @@ class SavedPlanetName(PlanetRole):
 
     model_config = ConfigDict(extra="forbid")
     name: Name | None = None
+    galaxy: Galaxy | None = None
     told_at: AwareDatetime
 
     def values(self) -> tuple:
-        return self.uid, self.server, self.name, self.told_at.astimezone(UTC).isoformat()
+        return self.uid, self.server, self.name, self.told_at.astimezone(UTC).isoformat(), self.galaxy
 
 
-def told_row(uid: str, server: str, name: str | None) -> dict:
+def told_row(uid: str, server: str, name: str | None, galaxy: str | None = None) -> dict:
     """List a told planet without inventing a reading date or profile."""
-    return {"uid": uid, "server": server, **({"name": name} if name else {}), "source": TOLD, "readings": "none yet"}
+    return {"uid": uid, "server": server, **({"name": name} if name else {}),
+            **({"galaxy": galaxy} if galaxy else {}), "source": TOLD, "readings": "none yet"}
 
 
 def merge_planets(roles: list[dict], told: list[dict]) -> list[dict]:
     """Keep one row per UID and region. A connected or observed planet keeps its readings and gains the told name."""
-    names = {(row["uid"], row["server"]): row.get("name") for row in told}
+    names = {(row["uid"], row["server"]): row for row in told}
     merged = []
     for role in roles:
         key = (role["uid"], role["server"])
         if key in names:
-            told_name = names.pop(key)
-            role = {**role, "told_by_player": True, **({"told_name": told_name} if told_name else {})}
+            saved = names.pop(key)
+            told_name = saved.get("name")
+            role = {**role, "told_by_player": True, **({"told_name": told_name} if told_name else {}),
+                    **({"told_galaxy": saved["galaxy"]} if saved.get("galaxy") else {})}
         merged.append(role)
-    merged.extend(told_row(uid, server, name) for (uid, server), name in names.items())
+    merged.extend(told_row(uid, server, row.get("name"), row.get("galaxy")) for (uid, server), row in names.items())
     return sorted(merged, key=lambda row: (row["uid"], row["server"]))
 
 

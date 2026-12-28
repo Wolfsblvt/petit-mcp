@@ -446,6 +446,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             if "planet_hour" in report:
                 filters.append(f"{report['planet_hour']:02}:00")
             lines.append("   Outing: " + (" | ".join(filters) or "any conditions"))
+            for key in ("galaxy_basis", "other_galaxy"):
+                if trip.get(key):
+                    lines.append("   " + plain(trip[key]))
             if report.get("query"):
                 lines.append("   Wanted creatures matching: " + plain(report["query"]))
             stop = trip.get("stop") or {}

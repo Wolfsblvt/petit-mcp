@@ -139,6 +139,19 @@ final class PortablePlayerTests: XCTestCase {
         } catch PortablePlayerError.invalidFile {}
     }
 
+    func testPlayerReportedGalaxyTravelsWithOnlyItsPlanet() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "os_euro"))
+        let source = PlayGoalJournal()
+        try await source.recordMoveIn(nil, galaxy: MoveInGalaxy(name: "Hexia"), in: scope)
+        let file = try await source.exportPortablePlayer(in: scope)
+        let target = PlayGoalJournal()
+        let preview = try await target.previewPortablePlayer(file.data, in: scope)
+        XCTAssertEqual(preview.plan.incoming.moveInGalaxy?.name, "Hexia")
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "124", server: "os_euro"))
+        let unrelated = try await target.previewPortablePlayer(file.data, in: other)
+        XCTAssertNil(unrelated.plan.incoming.moveInGalaxy)
+    }
+
     func testPlanetsNamedInAConversationStayInTheSourceFile() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "os_euro"))
