@@ -122,6 +122,22 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(card.get_by_text("Choose a planet in chat")).to_be_visible()
                 assert await card.get_by_role("button").count() == 0
 
+                await show("browse_shops", {"status": "no_listed_match", "action": "Answer with its cost.", "houses": [
+                    {"house": "Sample Cottage", "home_rating": 350, "cost": [{"name": "Dough", "quantity": 5000}],
+                     "build_days": 1, "interior": "10 x 10 tiles", "storage": 150}]})
+                await expect(heading).to_have_text("Houses you can order")
+                await expect(card.get_by_text("5,000 Dough")).to_be_visible()
+                await expect(card.get_by_text("Home Rating 350 needed")).to_be_visible()
+                await expect(card.get_by_text("Answer with its cost")).to_have_count(0)
+                await picture("shops-house-light-390")
+                await show("browse_shops", {"status": "no_listed_match", "in_catalogue": [{"name": "Moss Bench"}],
+                    "action": "Ask whether the player means one of these."})
+                await expect(card.get_by_text("Similar names in the catalogue · Moss Bench")).to_be_visible()
+                await expect(card.get_by_text("Ask whether the player")).to_have_count(0)
+                await show("find_what_to_catch", {"status": "ok", "creatures": [],
+                    "islets_only": "3 only on Starsea islets. Use plan_starsea_voyage to choose one."})
+                await expect(card.get_by_text("3 only on Starsea islets. Ask your assistant which islet to visit.")).to_be_visible()
+
                 purse = {"status": "known", "amount": 500, "currency": "Footprint", "observed_at": observed,
                     "source": "Saved balance"}
                 shop = {"status": "ok", "budget": purse, "next_offset": 2, "entries": [

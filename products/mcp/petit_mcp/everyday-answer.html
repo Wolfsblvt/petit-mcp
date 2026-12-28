@@ -12,7 +12,7 @@
       #answer-controls:not(:empty) { margin-block: .85rem 1rem; }
       .answer-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; border: 0; padding: 0; margin: .55rem 0 0; }
       #card button, .answer-fields input, .answer-fields select {
-        min-height: 44px; max-width: 100%; padding: .45rem .7rem; border: 1px solid var(--rule);
+        min-height: 44px; max-width: 100%; margin: 0; padding: .45rem .7rem; border: 1px solid var(--rule);
         border-radius: .55rem; background: var(--paper); color: var(--ink); font: inherit;
       }
       #card button { color: var(--leaf); cursor: pointer; font-weight: 650; text-align: start; }
@@ -280,7 +280,7 @@
           spot.unknown?.length && "No saved mark · " + spot.unknown.join(", "))));
       }
       if (data.check_only?.reason) answerNote(data.check_only.reason);
-      if (data.islets_only) answerNote(data.islets_only);
+      if (data.islets_only) answerNote(data.islets_only.split(". ")[0] + ". Ask your assistant which islet to visit.");
       if (creatures.length || spots.length) answerNote("Listed windows show where a catch can appear. Check access and conditions in game.");
       conditionsControls(data);
       const offsets = spots.map(spot => spot.next_offset).filter(Number.isInteger);
@@ -319,9 +319,10 @@
         choose_currency: "Choose a currency", balance_unknown: "Balance unknown"}[data.status];
       const offers = data.entries ?? [];
       const conditional = data.conditional_offers ?? [];
+      const houses = data.houses ?? [];
       const emptyPage = data.status === "ok" && !offers.length && !conditional.length;
       const context = budget?.status === "known" ? budget.amount.toLocaleString() + " " + budget.currency : budget?.currency;
-      answerHeading("Shop offers", emptyPage ? "No offers on this page" : title ?? "Shop reference unavailable", context);
+      answerHeading("Shop offers", houses.length ? "Houses you can order" : emptyPage ? "No offers on this page" : title ?? "Shop reference unavailable", context);
       if (!title && canCall()) controls(answerButton("Try shop lookup again", () => recheck({})));
       if (budget?.status === "known") {
         byId("answer-context").append(element("p", [budget.source,
@@ -331,7 +332,17 @@
       if (budget?.future_counts?.length) answerNote("Check the saved balance date before using it.");
       answerNote(data.unread_shelf);
       answerNote(data.item_matched);
-      if (!title || data.status === "no_listed_match") answerNote(data.action);
+      // The tool's action text tells the assistant how to answer, so the card says it to the player instead.
+      if (houses.length) answerNote("The Home Rating opens the order. The price is paid on top.");
+      else if (data.status === "no_listed_match") {
+        answerNote(data.in_catalogue?.length ? "Similar names in the catalogue · " + data.in_catalogue.map(row => row.name).join(", ")
+          : "Check the name in game, or try a shop or currency.");
+      } else if (!title) answerNote("The price list couldn’t be read. Try again later.");
+      answerGroup("Ordered from Housing Services", houses.map(house => answerRow(house.house,
+        house.cost.map(part => part.quantity.toLocaleString() + " " + part.name).join(" + ") || "Price unknown",
+        house.home_rating ? "Home Rating " + house.home_rating.toLocaleString() + " needed" : "No Home Rating needed",
+        [house.build_days && "Ready in " + house.build_days + (house.build_days === 1 ? " day" : " days"),
+          house.interior, house.storage && house.storage + " storage"].filter(Boolean).join(" · "))));
       answerGroup("Published shelves", (data.shelves ?? []).map(shelf => {
         const row = answerRow(shelf.shop, shelf.listings + " listed", shelf.currencies.join(", "),
           shelf.temporary && "Conditional shelf · End time unconfirmed");
@@ -465,7 +476,7 @@
       if (reset?.basis === "player_report") answerNote("Reset time from your report.");
       if (reset?.game_server) answerNote("Game server · " + reset.game_server);
       if (data.as_of_local) answerNote("Plan checked " + resetDate(data.as_of_local, zone) + (zone ? " · " + zone : ""));
-      if (data.planet_choice) answerNote(data.planet_choice);
+      if (data.planet_choice) answerNote("Several planets have saved records. Choose one to include its server, tasks and bag.");
       if (data.featured_crop_rotation?.status && !["ok", "needs_game_server_or_date"].includes(data.featured_crop_rotation.status)) {
         answerNote("The featured crop calendar couldn’t be read.");
       }
