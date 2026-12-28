@@ -2488,13 +2488,16 @@ def application(settings: CommunitySettings, keys=None):
                                       said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
                                       place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
                                       language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0,
-                                      for_dough: bool = False) -> dict[str, Any]:
+                                      for_dough: bool = False, keep_in_bag: BagCounts | None = None) -> dict[str, Any]:
         crafting.check_inputs(uid, server, said_counts, item, for_dough)
+        if keep_in_bag is not None and not for_dough:
+            raise ValueError("Set for_dough to compare crafts while keeping extra materials.")
         player = player_subject()
         return await crafting.find(records=await journal.ingredient_counts(player, uid, server) if uid else [],
                                    reports=await journal.gift_reports(player, uid, server) if uid else None,
                                    said_counts=said_counts, item=item, place=place, crafts=crafts,
-                                   language=language, limit=limit, offset=offset, for_dough=for_dough)
+                                   language=language, limit=limit, offset=offset, for_dough=for_dough, keep=keep_in_bag,
+                                   goals=goals_for_planet(await journal.list(player), uid, server, []) if uid and for_dough else None)
 
     @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,

@@ -212,6 +212,7 @@ public struct LocalPlanetSession: Sendable {
                 case "search_game_guides": cue = "Guide tips, a new player’s first days, mistakes to avoid, how to raise Bond, progression and events"
                 case "browse_shops": cue = "What a shop sells, prices, what I can afford, whether to upgrade Glenn’s stall"
                 case "find_dishes_from_my_bag": cue = "What can I cook, recipes one ingredient away, one thing to get for the most dishes, what to eat before fishing, Chef Level"
+                case "find_crafts_from_my_bag": cue = "What can I craft, furniture for the garden, best crafts to sell for Dough, sell materials or craft"
                 case "plan_neighbor_gift_round": cue = "Who can I give something to today, even without a roster?"
                 default: cue = tool.title ?? tool.description?.components(separatedBy: ". ").first ?? ""
                 }
@@ -702,7 +703,7 @@ public struct LocalPlanetSession: Sendable {
         let planSchema: Value = ["type": "object", "additionalProperties": false, "properties": .object(planProperties)]
         let planTool =
             Tool(name: "plan_play_session", title: "What should I do next?",
-                 description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals. Set prioritize_reward when the player wants a nearly finished Omnidex reward first; reported discovery counts in subgroup_counts count for this visit only and imply it.",
+                 description: "Fit the current plan’s open goals into the available minutes. A planet can add collection advice and say what to do with its counted bag. Use available_minutes for a one-time budget. Includes the time to fit each extra goal. Set prioritize_reward for a nearly complete Omnidex reward. One-visit subgroup_counts imply it.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: true))
         let planetTools = NeighborChatLookup.tools + [NeighborRequestLookup.list, NeighborRequestLookup.record,
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
@@ -1811,6 +1812,13 @@ public struct LocalPlanetSession: Sendable {
                 }
                 if shopUnavailable {
                     moves.append("Couldn’t read the saved Starmigo display. Open Home crop bids to check it.")
+                }
+                if scope.role != nil,
+                   let counted = (plan.recordedIngredients.filter { !$0.itemID.hasPrefix("currency.") } + plan.cropBag)
+                       .filter({ $0.observedAt <= priceTime }).map(\.observedAt).max() {
+                    let bag = "Counted bag saved · \(counted.ISO8601Format()). I can check what you can cook, "
+                        + "which furniture is worth crafting for Dough, or what gifts you can bring."
+                    moves.insert(bag, at: min(1, moves.count))
                 }
                 answer = moves.joined(separator: "\n")
             case "set_neighbor_visited":

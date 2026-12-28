@@ -1622,13 +1622,16 @@ async def find_crafts_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
                                   place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
                                   language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0,
-                                  for_dough: bool = False) -> dict[str, Any]:
+                                  for_dough: bool = False, keep_in_bag: BagCounts | None = None) -> dict[str, Any]:
     crafting.check_inputs(uid, server, said_counts, item, for_dough)
+    if keep_in_bag is not None and not for_dough:
+        raise ValueError("Set for_dough to compare crafts while keeping extra materials.")
     book = journal() if uid else None
     return await crafting.find(records=book.ingredient_counts(uid, server) if book else [],
                                reports=book.gift_reports(uid, server) if book else None,
                                said_counts=said_counts, item=item, place=place, crafts=crafts,
-                               language=language, limit=limit, offset=offset, for_dough=for_dough)
+                               language=language, limit=limit, offset=offset, for_dough=for_dough, keep=keep_in_bag,
+                               goals=goals_for_planet(book.list_goals(), uid, server, []) if book and for_dough else None)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
