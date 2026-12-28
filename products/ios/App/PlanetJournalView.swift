@@ -3576,7 +3576,8 @@ struct PlanetQuestions: View {
                 let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
                                                                samplePrices: sample, checkIn: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
-                                                               priceNoticeSettings: { await PriceWatchAlerts.settings() })
+                                                               priceNoticeSettings: { await PriceWatchAlerts.settings() },
+                                                               displayAdviceCards: true)
                 do {
                     let available = try await opened.questions()
                     try Task.checkCancellation()
@@ -3873,7 +3874,7 @@ private struct JournalAnswer: View {
                         observations = result.observations
                         goalLink = result.goal
                         matchingBag = result.matchingBag
-                        answerCards = result.cards
+                        answerCards = result.displayCards
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
                     }

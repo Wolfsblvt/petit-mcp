@@ -878,7 +878,8 @@ struct BeforeResetView: View {
         let readings = sample ? [] : try await DeviceJournal.savedReadings(in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: readings, goals: journal, homeShop: shop,
                                                        samplePrices: sample, shopJournal: sample ? nil : .appDisplay,
-                                                       priceNoticeSettings: { await PriceWatchAlerts.settings() })
+                                                       priceNoticeSettings: { await PriceWatchAlerts.settings() },
+                                                       resetAdviceLanguage: .player)
         do {
             let catalogue = try await session.catalogue()
             let answer = try await catalogue.reply("plan_before_reset", argumentsJSON: arguments)

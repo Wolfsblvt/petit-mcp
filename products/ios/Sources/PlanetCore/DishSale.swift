@@ -19,9 +19,11 @@ struct DishSale: Sendable {
         return (left.lowerBound, left.upperBound) > (right.lowerBound, right.upperBound)
     }
 
-    func line(normalRaw: Double?, sellRaw: Double?, currency: String, stacks: String? = nil) -> String {
+    func line(normalRaw: Double?, sellRaw: Double?, currency: String, stacks: String? = nil,
+              language: AdviceLanguage = .tool) -> String {
         func number(_ value: Double) -> String {
-            value.formatted(.number.precision(.fractionLength(0...2)))
+            let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+            return value.formatted(language == .player ? style.locale(PlayerLanguage.locale) : style)
         }
         func amount(_ bounds: ClosedRange<Double>, signed: Bool = false) -> String {
             func format(_ value: Double) -> String {
@@ -31,23 +33,23 @@ struct DishSale: Sendable {
             return (low == high ? low : low + (signed ? " to " : "–") + high) + " " + currency
         }
 
-        var parts = [sellRaw.map { "Raw · \(number($0)) \(currency)" + (stacks.map { " (\($0))" } ?? "") } ?? "Raw value unknown"]
+        var parts = [sellRaw.map { language.core("Raw · %@ %@", number($0), currency) + (stacks.map { " (\($0))" } ?? "") } ?? language.core("Raw value unknown")]
         if let normalRaw, let sellRaw, normalRaw != sellRaw {
-            parts.append("Normal ingredient value · \(number(normalRaw)) \(currency)")
+            parts.append(language.core("Normal ingredient value · %@ %@", number(normalRaw), currency))
         }
         if let fixed {
-            parts.append("Fixed · \(number(fixed)) \(currency) if a Miracle Feast appears")
+            parts.append(language.core("Fixed · %@ %@ if a Miracle Feast appears", number(fixed), currency))
         } else if let cooked = estimate(raw: normalRaw) {
-            parts.append("Cooked ≈ \(amount(cooked))")
+            parts.append(language.core("Cooked ≈ %@", amount(cooked)))
             if let sellRaw {
-                parts.append("Difference ≈ \(amount((cooked.lowerBound - sellRaw)...(cooked.upperBound - sellRaw), signed: true))")
+                parts.append(language.core("Difference ≈ %@", amount((cooked.lowerBound - sellRaw)...(cooked.upperBound - sellRaw), signed: true)))
             }
         } else {
-            parts.append("Cooked value unknown")
+            parts.append(language.core("Cooked value unknown"))
         }
         if fixed == nil {
-            if let bonus { parts.append("Reported proficiency +\(number(bonus))%") }
-            else { parts.append("Proficiency bonus unknown") }
+            if let bonus { parts.append(language.core("Reported proficiency +%@%%", number(bonus))) }
+            else { parts.append(language.core("Proficiency bonus unknown")) }
         }
         return parts.joined(separator: " · ")
     }

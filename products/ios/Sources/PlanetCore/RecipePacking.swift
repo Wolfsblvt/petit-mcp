@@ -96,20 +96,37 @@ public struct RecipePacking: Sendable {
 
     public var canLookUpStops: Bool { !gaps.isEmpty }
 
+    /// A visit-sized summary of the existing packing result. Detailed recipe rows belong on the bag page.
+    public var playerNextAction: String {
+        let copy = AdviceLanguage.player
+        if !copy.usesLocalizedProse { return nextAction }
+        if !recheck.isEmpty {
+            return copy.core("Recount these supplies before relying on your plan: %@.", copy.names(recheck.sorted()))
+        }
+        if hasUncheckedOptions {
+            return copy.core("Check the ingredient options and grades in game before packing.")
+        }
+        if covered { return copy.core("Your recorded counts cover the planned recipes and gifts.") }
+        return copy.core("Check the recipe and gift supplies that are still missing before setting out.")
+    }
+
     public func sale(in plan: PlayGoals, using shop: HomeShopReading?, at now: Date = .now) -> String {
         saleAdvice(in: plan, using: shop, at: now).text
     }
 
     public func saleAdvice(in plan: PlayGoals, using shop: HomeShopReading?, keep: [String: Int] = [:],
                            at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(),
-                           confirmedBy stockDate: Date? = nil, names: GameNames = .init()) -> MarketAdvice {
-        guard covered else { return MarketAdvice(report) }
+                           confirmedBy stockDate: Date? = nil, names: GameNames = .init(),
+                           language: AdviceLanguage = .tool) -> MarketAdvice {
+        let summary = language.usesLocalizedProse ? playerNextAction : report
+        guard covered else { return MarketAdvice(summary) }
         if !unresolvedMarketItems.isEmpty {
-            return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
+            return MarketAdvice(summary + "\n" + language.core("Confirm the market grade before pricing the surplus: %@",
+                                                                    language.names(unresolvedMarketItems)))
         }
         let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketUses, at: now, targetDough: targetDough, travel: travel,
-                                        confirmedBy: stockDate, names: names)
-        return MarketAdvice(report: report + "\n\n" + surplus.text, including: surplus)
+                                        confirmedBy: stockDate, names: names, language: language)
+        return MarketAdvice(report: summary + "\n\n" + surplus.text, including: surplus)
     }
 }
 

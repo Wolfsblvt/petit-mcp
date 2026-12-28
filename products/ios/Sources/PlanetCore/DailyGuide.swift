@@ -89,6 +89,8 @@ public struct DailyGuide: Decodable, Sendable {
 
     public let entries: [Entry]
     private let milestones: [Int: String]
+    /// Public names for this read only. Checklist titles and action IDs continue to use English.
+    private let displayNames: [Int: (title: String?, action: String?)]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/daily-tasks?langs=eng")!
 
     private var referenceDate: Date?
@@ -113,6 +115,7 @@ public struct DailyGuide: Decodable, Sendable {
         let language = decoder.userInfo[.gameLanguage] as? String ?? "eng"
         var tasks: [Entry] = []
         var rewards: [Int: String] = [:]
+        var names: [Int: (title: String?, action: String?)] = [:]
         for section in sections {
             if section.id == "bazaar-first-rewards" {
                 for row in section.rows {
@@ -131,6 +134,9 @@ public struct DailyGuide: Decodable, Sendable {
                     $0.board == board && $0.sets == sets && $0.title == title && $0.action == action
                         && $0.note == note && $0.prizes == prizes
                 }) else { continue }
+                if language != "eng" {
+                    names[tasks.count] = (row.task?[language], row.goal?[language] ?? (board == .mingle ? row.task?[language] : nil))
+                }
                 tasks.append(Entry(id: tasks.count, board: board, title: title, action: action,
                                    note: note, prizes: prizes,
                                    archiboos: board == .footprints || board == .starter ? row.archiboos : nil,
@@ -140,6 +146,30 @@ public struct DailyGuide: Decodable, Sendable {
         guard !tasks.isEmpty else { throw CatalogueReader.Failure.unavailable }
         entries = tasks
         milestones = rewards
+        displayNames = names
+    }
+
+    /// Resolve a saved task by its catalogue title, board and overlapping sets. Ambiguous names stay unconfirmed.
+    public func playerTitle(_ task: Entry, gameLanguage: GameLanguage) -> String {
+        playerLabel(task, original: task.title, gameLanguage: gameLanguage) { $0.title }
+    }
+
+    /// The action belongs to the same entry as the title used to match the task.
+    public func playerAction(_ task: Entry, gameLanguage: GameLanguage) -> String {
+        playerLabel(task, original: task.action, gameLanguage: gameLanguage) { $0.action }
+    }
+
+    private func playerLabel(_ task: Entry, original: String, gameLanguage: GameLanguage,
+                             value: ((title: String?, action: String?)) -> String?) -> String {
+        guard gameLanguage != .eng else { return original }
+        let matches = entries.filter { $0.overlaps(task.board, title: task.title, sets: task.sets) }
+        let translations = Set(matches.compactMap { displayNames[$0.id].flatMap(value) }.filter { !$0.isEmpty })
+        if translations.count == 1, let translated = translations.first { return translated }
+        return Self.unconfirmedTaskLabel(original, gameLanguage: gameLanguage)
+    }
+
+    public static func unconfirmedTaskLabel(_ original: String, gameLanguage: GameLanguage) -> String {
+        gameLanguage == .eng ? original : AdviceLanguage.player.core("%@ (game name unconfirmed)", original)
     }
 
     /// Search displayed names and objectives locally. A match says nothing about the player's active boards.
@@ -479,9 +509,21 @@ public struct DailyGuide: Decodable, Sendable {
                 && entries.allSatisfy { !$0.title.isEmpty && !$0.action.isEmpty }
         }
 
-        public func advice(at date: Date = .now) -> String? {
+        public func advice(at date: Date = .now, language: AdviceLanguage = .tool,
+                           catalogue: DailyGuide? = nil, gameLanguage: GameLanguage = .eng) -> String? {
             guard let first = currentOpen(at: date).first else {
-                return entries.contains { needsRecheck($0, at: date) } ? "Check which saved tasks are still open in game." : nil
+                return entries.contains { needsRecheck($0, at: date) }
+                    ? language.core("Check which saved tasks are still open in game.") : nil
+            }
+            if language == .player {
+                let labels = first.tasks.map {
+                    catalogue?.playerTitle($0, gameLanguage: gameLanguage)
+                        ?? DailyGuide.unconfirmedTaskLabel($0.title, gameLanguage: gameLanguage)
+                }
+                let action = first.tasks.first.flatMap { catalogue?.playerAction($0, gameLanguage: gameLanguage) }
+                    ?? DailyGuide.unconfirmedTaskLabel(first.action, gameLanguage: gameLanguage)
+                return language.core("%@ · %@. From your saved checklist. Check each counter in game. Time needed is unknown.",
+                                     action, language.names(labels))
             }
             let names = first.tasks.map(\.label).joined(separator: ", ")
             return "\(first.action) · \(names). From your saved checklist. Check each counter in game. Time needed is unknown."

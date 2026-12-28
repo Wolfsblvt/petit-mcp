@@ -128,7 +128,7 @@ struct PriceNoticeView: View {
                     if let reading {
                         Text("Latest shop display \(reading.observedAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                         TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
-                            MarketAdviceView(advice: watch.evaluate(reading, at: context.date).advice)
+                            MarketAdviceView(advice: watch.evaluate(reading, at: context.date, language: .player).advice)
                         }
                     }
                     NavigationLink("Price watches") {

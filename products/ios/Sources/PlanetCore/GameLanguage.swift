@@ -124,6 +124,21 @@ public struct GameNames: Codable, Sendable {
         playerName(id.flatMap { marketIDs[$0] }, fallback: fallback)
     }
 
+    /// Resolve a published crop label only when the catalogue supplies an unambiguous exact match.
+    public func playerCropLabel(_ label: String) -> String {
+        guard language != .eng else { return label }
+        let matches = entries.filter { id, entry in
+            id.hasPrefix("crop.") && (entry.english == label || entry.display == label)
+        }
+        return playerName(matches.count == 1 ? matches.first?.key : nil, fallback: label)
+    }
+
+    /// Preserve player labels and mark catalogue names whose selected spelling is unknown.
+    public func playerStack(_ stack: BagCrop) -> String {
+        if stack.isPersonalItem { return stack.label }
+        return playerName(stack.catalogueItemID ?? marketIDs[stack.itemID], fallback: stack.label)
+    }
+
     public func bid(_ bid: HomeShopReading.Bid) -> String {
         market(bid.itemID, fallback: bid.label)
     }
@@ -215,6 +230,20 @@ public struct GameNames: Codable, Sendable {
     public func packingNote(_ gift: SavedGiftVisit) -> String {
         let item = name(gift.giftID, fallback: gift.giftName)
         return "Bring \(item) to \(neighbor(gift)). Catalogue reaction: \(gift.reaction.rawValue)."
+    }
+
+    public func playerPackingNote(_ gift: SavedGiftVisit) -> String {
+        let copy = AdviceLanguage.player
+        let item = playerName(gift.giftID, fallback: gift.giftName)
+        let neighbor = playerName(slugs["neighbor/" + gift.neighborSlug], fallback: gift.neighborName)
+        let reaction: String
+        switch gift.reaction {
+        case .loved: reaction = copy.core("Loved")
+        case .liked: reaction = copy.core("Liked")
+        case .disliked: reaction = copy.core("Disliked")
+        case .conflicting: reaction = copy.core("Conflicting reports")
+        }
+        return copy.core("Bring %@ to %@. Catalogue reaction: %@.", item, neighbor, reaction)
     }
 
     public func matches(_ id: String?, query: String) -> Bool {

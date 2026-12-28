@@ -74,7 +74,9 @@ struct AnswerCardView: View {
         // The slip is paper in both appearances, like the harvest receipt.
         .environment(\.colorScheme, .light)
         .contextMenu {
-            Button("Copy this card") { UIPasteboard.general.string = card.plainText(date: Self.readable) }
+            let text = card.plainText(date: Self.readable, language: .player)
+            Button("Copy this card") { UIPasteboard.general.string = text }
+            ShareLink(item: text)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("answer-card-" + card.kind.rawValue)
@@ -159,15 +161,16 @@ struct AnswerCardView: View {
             // The figure above and the line below say the same in words.
             .accessibilityHidden(true)
         }
-        if minutes.balance != nil || minutes.untimedNote != nil {
+        let balance = minutes.balance(language: .player)
+        if balance != nil || minutes.untimedNote != nil {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if let balance = minutes.balance { Text(balance) }
-                    if minutes.balance != nil, minutes.untimedNote != nil { Text("·").accessibilityHidden(true) }
+                    if let balance { Text(balance) }
+                    if balance != nil, minutes.untimedNote != nil { Text("·").accessibilityHidden(true) }
                     untimedLegend(minutes)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    if let balance = minutes.balance { Text(balance) }
+                    if let balance { Text(balance) }
                     untimedLegend(minutes).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -176,7 +179,7 @@ struct AnswerCardView: View {
     }
 
     @ViewBuilder private func untimedLegend(_ minutes: AnswerCard.Minutes) -> some View {
-        if let note = minutes.untimedNote {
+        if let note = minutes.untimedNote(language: .player) {
             Label {
                 Text(note)
             } icon: {

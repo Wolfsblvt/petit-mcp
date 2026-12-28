@@ -24,3 +24,101 @@
 "Player: %@" = "Player: %@";
 "Agent note: %@" = "Agent note: %@";
 "Journal pages could not be checked." = "Journal pages could not be checked.";
+
+"Keeping supplies for later: %@" = "Keeping supplies for later: %@";
+"Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Time needed is unknown. Focus: %@." = "Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Time needed is unknown. Focus: %@.";
+"With %@ minutes in total, keep all scheduled goals and add “%@”." = "With %@ minutes in total, keep all scheduled goals and add “%@”.";
+"With %@ more minutes, “%@” would be your first scheduled goal (%@ min total)." = "With %@ more minutes, “%@” would be your first scheduled goal (%@ min total).";
+"With 1 more minute, “%@” would be your first scheduled goal (%@ min total)." = "With 1 more minute, “%@” would be your first scheduled goal (%@ min total).";
+
+" and %@ more" = " and %@ more";
+" · Set %@" = " · Set %@";
+" · observation time unknown" = " · observation time unknown";
+"%@ · %@ · %@ until %@" = "%@ · %@ · %@ until %@";
+"Check open Footprints and their rewards in game." = "Check open Footprints and their rewards in game.";
+"Check the game server or give the next reset time shown in game." = "Check the game server or give the next reset time shown in game.";
+"Check the reported reset again. It falls outside the next game day." = "Check the reported reset again. It falls outside the next game day.";
+"Check the saved counts, required reserves or current bids before choosing a sale." = "Check the saved counts, required reserves or current bids before choosing a sale.";
+"Check unfinished Footprints and unclaimed daily rewards." = "Check unfinished Footprints and unclaimed daily rewards.";
+"Check whether %@ still takes a gift today." = "Check whether %@ still takes a gift today.";
+"Check whether an earlier gift already counts today · " = "Check whether an earlier gift already counts today · ";
+"Confirmed open · %@ · %@" = "Confirmed open · %@ · %@";
+"Current rotation" = "Current rotation";
+"Dish for the cooking Footprint · " = "Dish for the cooking Footprint · ";
+"Do a confirmed open Snowfall Footprint · %@" = "Do a confirmed open Snowfall Footprint · %@";
+"Do this confirmed open Footprint · %@" = "Do this confirmed open Footprint · %@";
+"Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations." = "Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations.";
+"Featured-crop calendar unavailable. Check the game rotation separately from your bid." = "Featured-crop calendar unavailable. Check the game rotation separately from your bid.";
+"Footprints reference unavailable." = "Footprints reference unavailable.";
+"Gifts are reported for every named Neighbor since reset." = "Gifts are reported for every named Neighbor since reset.";
+"Local time · %@" = "Local time · %@";
+"Neighbor roster · %@ · %@. Presence and gift eligibility need a check in game." = "Neighbor roster · %@ · %@. Presence and gift eligibility need a check in game.";
+"Next game reset unconfirmed." = "Next game reset unconfirmed.";
+"Next game reset · %@ · %@" = "Next game reset · %@ · %@";
+"Next published price update · %@. Check the expiry on the actual bid." = "Next published price update · %@. Check the expiry on the actual bid.";
+"Next rotation" = "Next rotation";
+"No Footprint was confirmed open for this game day." = "No Footprint was confirmed open for this game day.";
+"Published rotation · %@ · %@ to %@ in game-server time" = "Published rotation · %@ · %@ to %@ in game-server time";
+"Read a current Starmigo display before pricing those crops." = "Read a current Starmigo display before pricing those crops.";
+"Recheck Footprints from another game day or screenshots with an unknown capture time." = "Recheck Footprints from another game day or screenshots with an unknown capture time.";
+"Recheck older or unclear Footprints before relying on them." = "Recheck older or unclear Footprints before relying on them.";
+"Recheck the displayed bid. " = "Recheck the displayed bid. ";
+"Saved Footprints · checklist first saved %@." = "Saved Footprints · checklist first saved %@.";
+"Saved device Starmigo display · the display has no planet ID." = "Saved device Starmigo display · the display has no planet ID.";
+"The Season of Snowfall is outside its published window." = "The Season of Snowfall is outside its published window.";
+"The calendar returned no featured crops for these windows." = "The calendar returned no featured crops for these windows.";
+"The saved crop board has no current confirmed expiry. Check a fresh board for away bids." = "The saved crop board has no current confirmed expiry. Check a fresh board for away bids.";
+"To see the featured crops, choose the game server or enter the in-game date." = "To see the featured crops, choose the game server or enter the in-game date.";
+"Visit %@. No gift is reported since reset. Plan the gift round to choose what to pack." = "Visit %@. No gift is reported since reset. Plan the gift round to choose what to pack.";
+"player report" = "player report";
+"published server schedule" = "published server schedule";
+
+"Check the %@ saved setup requirements before starting." = "Check the %@ saved setup requirements before starting.";
+"Saved sighting: %@" = "Saved sighting: %@";
+"Where you left it (%@): %@" = "Where you left it (%@): %@";
+"Your note: %@" = "Your note: %@";
+
+"%@ min" = "%@ min";
+"%@ min planned" = "%@ min planned";
+"%@ of %@ discoveries" = "%@ of %@ discoveries";
+"%@ of %@ min" = "%@ of %@ min";
+"Also" = "Also";
+"Collections · " = "Collections · ";
+"Nothing is scheduled for this visit." = "Nothing is scheduled for this visit.";
+"Open %@ in your Omnidex" = "Open %@ in your Omnidex";
+"Prices change" = "Prices change";
+"Sample prices at the time of the reading." = "Sample prices at the time of the reading.";
+"Steps" = "Steps";
+"This visit" = "This visit";
+"Time unknown" = "Time unknown";
+"You added this step" = "You added this step";
+"Your priority %@ of 5" = "Your priority %@ of 5";
+
+"First: %@" = "First: %@";
+
+"Couldn’t read the saved Starmigo display. Open Home crop bids to check it." = "Couldn’t read the saved Starmigo display. Open Home crop bids to check it.";
+"Keep the scheduled goals and add “%@” with %@ minutes in all." = "Keep the scheduled goals and add “%@” with %@ minutes in all.";
+"Needs an estimate: %@" = "Needs an estimate: %@";
+"Outside this budget: %@" = "Outside this budget: %@";
+"Resume “%@”? %@" = "Resume “%@”? %@";
+"Skipped this visit: %@" = "Skipped this visit: %@";
+"Start with “%@”? %@" = "Start with “%@”? %@";
+"“%@” fits if you have %@ minutes in all." = "“%@” fits if you have %@ minutes in all.";
+
+"Open Footprints list %@ Archiboos. Check each reward in game." = "Open Footprints list %@ Archiboos. Check each reward in game.";
+"Unchecked Footprints list %@ Archiboos. Checklist saved %@. Check each reward in game." = "Unchecked Footprints list %@ Archiboos. Checklist saved %@. Check each reward in game.";
+
+"%@ · %@ of %@ discoveries" = "%@ · %@ of %@ discoveries";
+"Check your saved recipes for a dish you haven’t discovered." = "Check your saved recipes for a dish you haven’t discovered.";
+"Choose one track. Discoveries and reward claims need in-game confirmation." = "Choose one track. Discoveries and reward claims need in-game confirmation.";
+"For reward advice, supply a discovery count or open a planet with a saved Planet Card." = "For reward advice, supply a discovery count or open a planet with a saved Planet Card.";
+"For reward advice, supply a discovery count or save a Planet Card for this planet." = "For reward advice, supply a discovery count or save a Planet Card for this planet.";
+"Look for an undiscovered entry in your Omnidex · %@" = "Look for an undiscovered entry in your Omnidex · %@";
+"No higher reward is listed for the counts you have. Check claims in your Omnidex." = "No higher reward is listed for the counts you have. Check claims in your Omnidex.";
+"No matching discovery counts yet. Try supplying a fish or flower count." = "No matching discovery counts yet. Try supplying a fish or flower count.";
+"The Omnidex reward table couldn’t be read. Try again later." = "The Omnidex reward table couldn’t be read. Try again later.";
+"Your closest known reward needs %@ new discoveries." = "Your closest known reward needs %@ new discoveries.";
+"Your closest known reward needs 1 new discovery." = "Your closest known reward needs 1 new discovery.";
+
+"Check your bag before setting out." = "Check your bag before setting out.";
+"You recorded a visit today. The gift is still open." = "You recorded a visit today. The gift is still open.";

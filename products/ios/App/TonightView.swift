@@ -341,7 +341,7 @@ struct TonightView: View {
             }
             let priceTime = context.sample ? shop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
             let plan = try await visit.reader.doughPlan(plan: visit.plan, said: counts, question: conditions,
-                                                        shop: shop, priceTime: priceTime ?? now, at: now)
+                                                        shop: shop, priceTime: priceTime ?? now, at: now, presentation: .player)
             return .dough(plan, shopNotice: shopNotice)
         case .bonds:
             let reports: [MoveInProgress]

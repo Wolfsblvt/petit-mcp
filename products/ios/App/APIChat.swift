@@ -316,7 +316,8 @@ private struct APIConversation: View {
                                                                priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                                marketRefresh: marketRefresh,
                                                                cardRefresh: cardRefresh,
-                                                               checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))
+                                                               checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample),
+                                                               displayAdviceCards: true)
                 } else {
                     opened = try await LocalPlanetSession.openGuides()
                 }

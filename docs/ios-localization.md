@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources include the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts. Planner and assistant prose from the Swift packages has its own localization pass. An Apple build, localization export and device check establish coverage in use.
+This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources include the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts. The advice in Today, the reset guide and Market is German too. Recipes, individual goal details, Neighbor rounds and other answers built in the Swift packages still have English copy to convert. An Apple build, localization export and device check establish coverage in use.
 
 ## Language on the phone
 
@@ -31,7 +31,13 @@ Pass the language's XLIFF file from `Localized Contents` to `python3 products/io
 
 ## Sentences, saved data and Sprout
 
-For planning and answers, keep each fact or observation in its existing typed field until rendering. The first-visit draft is player-facing, editable text and uses whole sentences. The separate tool IDs, parameters, selectors, schemas and tool evidence continue to serve their existing machine consumers. Use the same rule for new reply templates. `LocalPlanetSession.firstMoveAdvice` renders selected follow-ups for Today in the package’s language. The default continues to supply the established English tool prose. The save-note Shortcut gives Siri and the snippet a localized receipt while preserving the previous English return value for Shortcuts workflows.
+For planning and answers, keep each fact or observation in its existing typed field until rendering. The first-visit draft is player-facing, editable text and uses whole sentences. The separate tool IDs, parameters, selectors, schemas and tool evidence continue to serve their existing machine consumers. The save-note Shortcut gives Siri and the snippet a localized receipt while preserving the previous English return value for Shortcuts workflows.
+
+`AdviceLanguage` selects the native rendering where the screen requests it. `PlanetCore` supplies `language.core(…)` for the package's own resources, and `PlanetTools` uses `language.tools(…)` for tool-adapter copy. Add an English template and a translation to the package's existing `Localizable.strings`. Keep arguments as separate values. These templates accept `%@` arguments, allow positional variants such as `%2$@`, and use `%%` for a literal percent in a formatted message. Pick a singular or plural sentence from the count, then render it. Use the phone's formatting locale for numbers, dates and lists where the surrounding display uses it. Pick the unknown, reported, published or estimated message using the evidence before formatting. Keep a missing count optional through that decision. Preserve source quotes, names entered by the player and buyer codes as arguments.
+
+Today hands language into the visit advice and choice preview. Before Reset hands language into its dedicated native read and presents dates in the chosen zone. Market and Tonight hand language into their local calculation and render the resulting comparison, count, reserve, claim or estimate. Catalogue lookups for the selected game language stay independent. The reset guide matches task names using the original board, title and sets, and marks a fallback when a German name is unavailable. The crop rotation matches exact public crop names before presenting a translated label. The [German task table](https://api.miracleparade.com/v1/datasets/daily-tasks?langs=deu,eng), [German event table](https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=deu,eng) and [German public name index](https://api.miracleparade.com/v1/search-index?lang=deu) are the sources for the game terms introduced here.
+
+Native chat and Planet Questions opt into display cards for visit plans and harvest comparisons. For these read-only operations the native reply adapter calls the same handler in-process and receives display cards alongside the ordinary tool result. The paper slip, copy and share read the display card. The model receives the established textual evidence, and journal saves read the canonical card. Display cards have no persistence of their own. Reset and Dough cards use the existing localized headings, evidence captions and deadline presentation. Some detailed recipe, Neighbor and source content can still appear in its original language alongside these cards.
 
 An English instruction asks Sprout to answer in the app language and to address German players as **du**. The on-device route includes it in the measured instructions before allocating room for the question, selected schemas, evidence and answer. Keep tool schemas and the selector instructions in English. Leave player quotes and attached evidence intact. German “Welche Erinnerungen habe ich?” uses the existing local reminder-list path without a model. German reminder scheduling language and broader authored answers still need their own pass. This work adds no translation service or transmission of player text.
 
@@ -42,3 +48,16 @@ The printable journal preview uses the app language for book headings, image lab
 ## Check a translation in use
 
 The focused iPhone journey is `testGermanFirstVisitAndJournalSave` in the native workflow. It launches the app in German, starts and finishes a sample step, then saves a journal page. Also run the Swift package suite and the existing English journeys on the candidate. The workflow’s catalogue check can run on Linux, while native strings, App Intents, on-device tokenization and rendered layouts require Apple’s tools or hardware.
+
+Exercise Today with a time budget, an untimed step and a price target that expires during the visit. Check Before Reset with both an unknown snow count and a reported zero, plus reported and published reset times. In Market, share a comparison with an unpriced stack and an expired or filtered buyer board. On the same app build, compare an English tool reply and a journal save with the German card displayed for the same operation. In Tonight, check the difference between a displayed bid, a published item price and an estimated dish outcome.
+
+## Next copy passes
+
+The current inventory counts distinct literals with at least three English words in the named source files, excluding direct localization calls and URLs. These are inspection counts. They include tool and developer prose alongside genuine player copy. Start with the visible routes in this order.
+
+| Pass | Source candidates | First presentation seam |
+| --- | ---: | --- |
+| Recipes and packing | 141 across 7 files | Dated bag checks, missing ingredients, optional grades and cooking reports in `RecipePacking`, `RecipeGuide`, `QuestDish`, `CookingReport`, `OneIngredientAway`, `RecipeLookup` and `CookingLookup`. |
+| Goals | 79 across 2 files | Goal summaries and receipts in `PlayGoals` and `PlayGoalTools`. Keep the player's titles, notes and bookmarks. |
+| Neighbor rounds | 119 across 6 files | Visit order, gift and chat evidence and unknown availability in `NeighborRound`, `NeighborGiftRound`, `NeighborChatRound`, `SavedGiftVisit`, `NeighborGiftRoundLookup` and `NeighborChatLookup`. |
+| Other Sprout answers and cards | 247 across 5 files | Deterministic reply prose and remaining card renderers in `EverydayAnswerCards`, `AnswerCardSources`, `LocalPlanetSession`, `ModelReply` and `OnDeviceChatContext`. Keep model inputs and tool fields stable. |

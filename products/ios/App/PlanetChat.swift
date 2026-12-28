@@ -284,7 +284,7 @@ private struct JournalPriceAdvice: View {
                         if refreshed[i].cards.isEmpty {
                             Text(refreshed[i].text).textSelection(.enabled)
                         } else {
-                            AnswerCards(cards: refreshed[i].cards, scope: scope, readings: readings, goals: goals, sample: sample)
+                            AnswerCards(cards: refreshed[i].displayCards, scope: scope, readings: readings, goals: goals, sample: sample)
                             DisclosureGroup("Journal evidence") {
                                 Text(refreshed[i].text).textSelection(.enabled)
                             }
@@ -375,6 +375,11 @@ struct JournalMessage: Identifiable {
         return readings.flatMap(\.cards).filter { seen.insert($0).inserted }
     }
 
+    var displayCards: [AnswerCard] {
+        var seen = Set<AnswerCard>()
+        return readings.flatMap(\.displayCards).filter { seen.insert($0).inserted }
+    }
+
     /// A saved page keeps the looked-up answer with the words about it.
     var noteForJournal: String {
         ([text] + answerCards.map { $0.plainText(date: AnswerCardView.readable) })
@@ -408,7 +413,7 @@ struct JournalMessageRow: View {
                     .clipShape(.rect(cornerRadius: 12))
             }
             // The looked-up answer leads. The words about it follow.
-            AnswerCards(cards: message.answerCards, scope: scope, readings: cards, goals: goals, sample: sample,
+            AnswerCards(cards: message.displayCards, scope: scope, readings: cards, goals: goals, sample: sample,
                         showsActions: !guidesOnly)
                 .disabled(busy)
             if !message.text.isEmpty {
@@ -1426,7 +1431,8 @@ private struct ApplePlanetChat: View {
                                                        priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                        marketRefresh: marketRefresh,
                                                        cardRefresh: cardRefresh,
-                                                       checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))
+                                                       checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample),
+                                                       displayAdviceCards: true)
         }
         let discovered: LocalPlanetSession.Catalogue
         do {

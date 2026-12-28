@@ -188,7 +188,7 @@ struct RecipeBagView: View {
                         let dates = [Date.now] + (shop?.priceChanges() ?? [])
                         TimelineView(.explicit(dates.sorted())) { context in
                             let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
-                            MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at))
+                            MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at, language: .player))
                         }
                     } else { Text(packing.report).textSelection(.enabled) }
                     if packing.canLookUpStops {

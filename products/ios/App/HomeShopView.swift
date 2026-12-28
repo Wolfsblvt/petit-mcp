@@ -289,7 +289,7 @@ struct HomeShopView: View {
                         Text("Sample comparison at the time of this reading")
                     } else {
                         TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
-                            Text(reading.period(at: context.date))
+                            Text(reading.period(at: context.date, language: .player))
                             ForEach(reading.unavailableBoards ?? [], id: \.self) { board in
                                 Text(board.title + " was unavailable during this read.")
                             }
@@ -339,7 +339,7 @@ struct HomeShopView: View {
                     ForEach(Array(reading.bids.enumerated()), id: \.offset) { _, bid in
                         VStack(alignment: .leading) {
                             let name = gameNames.bid(bid)
-                            let price = reading.price(for: bid, units: Int(quantity))
+                            let price = reading.price(for: bid, units: Int(quantity), language: .player)
                             if textSize.isAccessibilitySize {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(name)
@@ -494,7 +494,7 @@ struct HomeShopView: View {
         if let board = reading.board {
             TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
                 let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
-                if let advice = reading.boardAdvice(for: bid, units: Int(quantity), at: asOf) {
+                if let advice = reading.boardAdvice(for: bid, units: Int(quantity), at: asOf, language: .player) {
                     MarketAdviceView(advice: advice).font(.subheadline)
                 }
             }
@@ -522,7 +522,7 @@ private struct HomeBidAssessmentView: View {
             Section {
                 LabeledContent("Observed", value: reading.observedAt.formatted())
                 TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { clock in
-                    Text(reading.period(at: clock.date))
+                    Text(reading.period(at: clock.date, language: .player))
                 }
             }
             if let references {
@@ -707,11 +707,11 @@ struct PriceWatchesView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Preview · not saved").font(.headline)
                                 Text(gameNames.playerWatch(preview))
-                                MarketAdviceView(advice: preview.evaluate(reading, at: time).advice)
+                                MarketAdviceView(advice: preview.evaluate(reading, at: time, language: .player).advice)
                             }
                         }
                         if !targets.isEmpty { Text("Your targets").font(.headline) }
-                        ForEach(targets) { watch in targetRow(watch, advice: watch.evaluate(reading, at: time).advice) }
+                        ForEach(targets) { watch in targetRow(watch, advice: watch.evaluate(reading, at: time, language: .player).advice) }
                     }
                     Text("Confirm the bid in game before travelling.").font(.footnote)
                 }
@@ -767,7 +767,7 @@ struct PriceWatchesView: View {
                 .accessibilityIdentifier("Notify me when my price is met")
                 let boundaries = [Date.now, plan.notifiedPeriod(for: watch)].compactMap { $0 }
                 TimelineView(.explicit(boundaries.sorted())) { context in
-                    Text(settings.message(for: watch, in: plan, at: context.date))
+                    Text(settings.message(for: watch, in: plan, at: context.date, language: .player))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if enabled && !settings.allowed, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
@@ -879,7 +879,7 @@ private struct HarvestView: View {
             TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
                 let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
                 let advice = validTarget && !harvest.isEmpty
-                    ? reading.harvestAdvice(harvest, at: at, targetDough: Int(target), travel: travel, names: gameNames) : nil
+                    ? reading.harvestAdvice(harvest, at: at, targetDough: Int(target), travel: travel, names: gameNames, language: .player) : nil
                 if wide {
                     HStack(alignment: .top, spacing: 28) {
                         ScrollView { quantities.padding(.vertical, 18) }

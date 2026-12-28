@@ -75,9 +75,13 @@ enum OmnidexLookup {
     static func priorityMove(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int],
                              reader: CatalogueReader, saved: PlayGoals, packing: [PlayGoal], recipes: RecipeGuide = .shared,
                              language: String = GameLanguage.selected.rawValue,
-                             sample: Bool = false) async -> (move: String?, reason: String?) {
+                             sample: Bool = false, display: Bool = false) async -> (move: String?, reason: String?, display: String?) {
+        let copy = AdviceLanguage.player
+        func unavailable(_ reason: String) -> (String?, String?, String?) {
+            (nil, reason, display ? copy.message(reason, [], in: .module) : nil)
+        }
         if role == nil && counts.isEmpty {
-            return (nil, "For reward advice, supply a discovery count or open a planet with a saved Planet Card.")
+            return unavailable("For reward advice, supply a discovery count or open a planet with a saved Planet Card.")
         }
         let guide: OmnidexRewards
         do {
@@ -90,15 +94,15 @@ enum OmnidexLookup {
                 guide = try await OmnidexRewards.load(using: reader, language: language)
             }
         }
-        catch { return (nil, "The Omnidex reward table couldn’t be read. Try again later.") }
+        catch { return unavailable("The Omnidex reward table couldn’t be read. Try again later.") }
         let plan = guide.plan(role: role, readings: readings, counts: counts, saved: saved)
         let nearest = plan.nearest
         guard let gap = nearest.first?.gap else {
             if plan.tracks.isEmpty {
-                return (nil, counts.isEmpty ? "For reward advice, supply a discovery count or save a Planet Card for this planet."
+                return unavailable(counts.isEmpty ? "For reward advice, supply a discovery count or save a Planet Card for this planet."
                                             : "No matching discovery counts yet. Try supplying a fish or flower count.")
             }
-            return (nil, "No higher reward is listed for the counts you have. Check claims in your Omnidex.")
+            return unavailable("No higher reward is listed for the counts you have. Check claims in your Omnidex.")
         }
         let names = nearest.map { $0.id.capitalized }.joined(separator: " or ")
         let entry = gap == 1 ? "new discovery" : "new discoveries"
@@ -107,18 +111,38 @@ enum OmnidexLookup {
         for track in nearest {
             lines.append([track.summary, track.prizes, track.source].filter { !$0.isEmpty }.joined(separator: " · "))
         }
+        var dish: String?
         if nearest.count == 1, nearest.first?.id == "dishes" {
             do {
                 let menu = sample ? DishGuide.sample : try await recipes.dishGuide(language: language)
-                lines.append(try await recipes.rewardDish(from: menu, in: saved, packing: packing,
-                                                          language: language, sample: sample))
+                dish = try await recipes.rewardDish(from: menu, in: saved, packing: packing,
+                                                    language: language, sample: sample)
             } catch {
                 lines.append("The dish menu couldn’t be read. Check your recipe book or try again later.")
             }
+            if let dish { lines.append(dish) }
         }
         if let notice = guide.offlineNotice { lines.append(notice) }
         lines.append("Choose one track. Discoveries and reward claims need in-game confirmation.")
-        return (lines.joined(separator: "\n"), nil)
+        let move = lines.joined(separator: "\n")
+        guard display else { return (move, nil, nil) }
+        let categories = nearest.map { CollectionVisit.playerCategory($0.id) }
+        let list = categories.formatted(.list(type: .or).locale(PlayerLanguage.locale))
+        var shown = [copy.tools("Look for an undiscovered entry in your Omnidex · %@", list),
+                     gap == 1 ? copy.tools("Your closest known reward needs 1 new discovery.")
+                        : copy.tools("Your closest known reward needs %@ new discoveries.", gap)]
+        for track in nearest {
+            if let next = track.next {
+                shown.append(copy.tools("%@ · %@ of %@ discoveries", CollectionVisit.playerCategory(track.id), track.current, next))
+            }
+            shown += [track.prizes, track.source].filter { !$0.isEmpty }
+        }
+        if let notice = guide.offlineNotice { shown.append(notice) }
+        if nearest.count == 1, nearest.first?.id == "dishes" {
+            shown.append(copy.tools("Check your saved recipes for a dish you haven’t discovered."))
+        }
+        shown.append(copy.tools("Choose one track. Discoveries and reward claims need in-game confirmation."))
+        return (move, nil, shown.joined(separator: "\n"))
     }
 
     static func run(_ args: [String: Value], role: PlanetReading.Role?, readings: [PlanetReading],

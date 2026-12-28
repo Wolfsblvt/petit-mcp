@@ -45,6 +45,7 @@ struct Earnings {
     let shop: HomeShopReading?
     let priceTime: Date
     let hasPlanet: Bool
+    var presentation: AdviceLanguage = .tool
     var named: Set<String> = []
     var menu: DishGuide?
     var grades: [CropGrade] = []
@@ -67,15 +68,18 @@ extension CatalogueReader {
 
     public func doughPlan(plan: PlayGoals?, said: SaidStacks = [], keep: [String: Int] = [:],
                           question: CatchGuide.Question, minutes: Int? = nil, shop: HomeShopReading?,
-                          priceTime: Date, at now: Date = .now) async throws -> DoughPlan {
+                          priceTime: Date, at now: Date = .now,
+                          presentation: AdviceLanguage = .tool) async throws -> DoughPlan {
         var question = await question.resolvingSeason(using: self)
         question.bestPaidFirst = true
-        let earnings = Earnings(question: question, minutes: minutes, shop: shop, priceTime: priceTime, hasPlanet: plan != nil)
+        let earnings = Earnings(question: question, minutes: minutes, shop: shop, priceTime: priceTime,
+                                hasPlanet: plan != nil, presentation: presentation)
         async let codes = RedeemCodes.load(using: self)
         let result = try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language,
                                        offset: 0, now: now, earnings: earnings)
         guard case .earnings(var answer) = result else { throw Failure.unavailable }
-        answer.codes = (try? await codes)?.doughLine(currency: GameMoney.name("Dough", language: question.language), at: now)
+        answer.codes = (try? await codes)?.doughLine(currency: GameMoney.name("Dough", language: question.language),
+                                                       at: now, language: presentation)
         try Task.checkCancellation()
         return answer
     }
@@ -369,12 +373,13 @@ struct BagReview {
     /// One allocation for all commitments, before paging. Planned batches already cover a learned dish.
     fileprivate func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int, earnings: Earnings?,
                             visit: FriendVisit? = nil, minimums: [String: Int]? = nil, hasPlan: Bool = true) -> BagReport {
+        let copy = earnings?.presentation ?? .tool
         var checks = warnings
         var needs: [(slot: RecipeRequirement, amount: Int?, reason: String)] = []
         var planned = Set<String>()
         func reserve(_ slots: [RecipeRequirement], batches: Int, reason: String) {
             if slots.isEmpty || slots.contains(where: { $0.partial || $0.quantity == nil || $0.choices.isEmpty || $0.requiresGradeCheck == true }) {
-                checks.append("Check requirements · \(reason)")
+                checks.append(copy.core("Check requirements · %@", reason))
             }
             for slot in slots {
                 let amount = (slot.quantity ?? 0).multipliedReportingOverflow(by: batches)
@@ -397,7 +402,7 @@ struct BagReview {
                 hold(id, 1, reason)
             }
         }
-        for id in keep.keys.sorted() { hold(id, keep[id] ?? 0, "your reserve") }
+        for id in keep.keys.sorted() { hold(id, keep[id] ?? 0, copy.core("your reserve")) }
         for goal in plan.goals where goal.isOpen {
             if let recipe = goal.recipe {
                 let id = recipe.recipeID ?? recipes.values.first(where: { $0.slug == recipe.slug })?.id
@@ -408,11 +413,11 @@ struct BagReview {
             if let gift = goal.giftVisit { hold(gift.giftID, 1, goal.title) }
             for item in goal.setup?.items ?? [] {
                 if let id = item.selectedID { hold(id, item.quantity, goal.title) }
-                else { checks.append("Check \(item.name) · \(goal.title)") }
+                else { checks.append(copy.core("Check %@ · %@", item.name, goal.title)) }
             }
             for id in goal.decoratingLook?.pieces ?? [] { hold(id, 1, goal.title) }
             if goal.recipe == nil && goal.giftVisit == nil && goal.setup == nil && goal.decoratingLook == nil {
-                checks.append("No item list · \(goal.title)")
+                checks.append(copy.core("No item list · %@", goal.title))
             }
         }
         for id in dishes.keys.sorted() where !planned.contains(id) {
@@ -426,15 +431,15 @@ struct BagReview {
         for (id, rows) in grouped {
             guard let latest = rows.max(by: { $0.observedAt < $1.observedAt }) else { continue }
             if uncertain.contains(id) || rows.filter({ $0.observedAt == latest.observedAt }).count > 1 {
-                recount[id] = "Recount · conflicting stacks"
+                recount[id] = copy.core("Recount · conflicting stacks")
             } else if latest.isPersonalItem || !RecipeGuide.isGatheringItemID(id) {
-                recount[id] = "Check identity and uses"
+                recount[id] = copy.core("Check identity and uses")
             } else if id.hasPrefix("currency.") {
-                recount[id] = "Balance"
+                recount[id] = copy.core("Balance")
             } else if let warning = plan.countWarning(latest, ingredientID: id, ingredientName: name(id), at: now) {
                 recount[id] = warning
             } else if plan.possibleGiftUse(of: latest, ingredientID: id, ingredientName: items[id]?["name"]?.english, at: now) != nil {
-                recount[id] = "Recount after gift"
+                recount[id] = copy.core("Recount after gift")
             } else {
                 counts[id] = latest.quantity
             }
@@ -451,8 +456,9 @@ struct BagReview {
             if need.amount != use.values.reduce(0, +) { short.insert(need.reason) }
         }
         if !short.isEmpty {
-            let names = short.sorted().prefix(3).joined(separator: ", ")
-            checks.append("Check missing counts for " + names + (short.count > 3 ? " and others" : ""))
+            let names = copy.names(Array(short.sorted().prefix(3)))
+            checks.append(short.count > 3 ? copy.core("Check missing counts for %@ and others", names)
+                : copy.core("Check missing counts for %@", names))
         }
 
         if let earnings, let outing {

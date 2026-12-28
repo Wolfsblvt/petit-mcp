@@ -214,14 +214,16 @@ enum PlayGoalTools {
         return setup + packing
     }
 
-    static func playerNotes(_ goal: PlayGoal, interactive: Bool = false) -> String {
+    static func playerNotes(_ goal: PlayGoal, interactive: Bool = false, language: AdviceLanguage = .tool) -> String {
         let bookmark = goal.bookmark.map { mark in
             let date = interactive ? mark.savedAt.formatted(date: .abbreviated, time: .omitted) : mark.savedAt.ISO8601Format()
-            return "\nWhere you left it (\(date)): " + mark.text
+            return "\n" + language.tools("Where you left it (%@): %@", date, mark.text)
         } ?? ""
-        let sighting = goal.sighting.map { $0.clues == goal.bookmark?.text ? "" : "\nSaved sighting: " + $0.clues } ?? ""
+        let sighting = goal.sighting.map {
+            $0.clues == goal.bookmark?.text ? "" : "\n" + language.tools("Saved sighting: %@", $0.clues)
+        } ?? ""
         let request = goal.neighborRequest.map { "\n" + $0.summary } ?? ""
-        return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "") + sighting + request
+        return bookmark + (goal.note.map { "\n" + language.tools("Your note: %@", $0) } ?? "") + sighting + request
     }
 
     static func describe(_ goal: PlayGoal, names: GameNames = .init()) -> String {

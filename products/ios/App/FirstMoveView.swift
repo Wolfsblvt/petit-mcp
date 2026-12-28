@@ -25,7 +25,7 @@ private struct RewardFirstMove: View {
         .task(id: plan) {
             advice = nil
             let result = await LocalPlanetSession.rewardAdvice(scope: scope, readings: readings, plan: plan,
-                                                               sample: sample, packing: packing)
+                                                               sample: sample, packing: packing, playerFacing: true)
             if !Task.isCancelled { advice = result }
         }
         .id(packing.map(\.id))
@@ -516,7 +516,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 } else if saved.scope == .personal, let agenda, let shop,
                    saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
                    let reason = shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                                               agenda: agenda, watches: saved.plan.watches, names: gameNames) {
+                                               agenda: agenda, watches: saved.plan.watches, names: gameNames, language: .player) {
                     Text("A price target is ready").font(.system(.title2, design: .rounded, weight: .bold))
                     Text(reason).font(.subheadline)
                     NavigationLink { HomeShopView() } label: { OrbitHomeAction(title: String(localized: "Check bids"), prominent: true) }
@@ -574,7 +574,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         if saved.scope == .personal, let agenda, let shop,
            saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
            shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                          agenda: agenda, watches: saved.plan.watches, names: gameNames) != nil {
+                          agenda: agenda, watches: saved.plan.watches, names: gameNames, language: .player) != nil {
             return false
         }
         if agenda?.selected.first != nil { return false }
@@ -731,7 +731,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func priceTargets(_ saved: Visit, at now: Date, lead: String?) -> some View {
         if saved.scope == .personal, let shop, let end = shop.endsAt {
             let hits = saved.plan.watches.compactMap { watch -> (PriceWatch, MarketAdvice)? in
-                let result = watch.evaluate(shop, at: now)
+                let result = watch.evaluate(shop, at: now, language: .player)
                 return result.reached ? (watch, result.advice) : nil
             }
             if !hits.isEmpty {
@@ -882,7 +882,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 ForEach(open) { goal in
                     let label = playerTitle(goal) + (goal.minutes.map { String(localized: " · \($0) min", locale: PlayerLanguage.locale) } ?? "")
-                    let preview = visit.firstChoicePreview(goal.id, in: agenda, names: gameNames)
+                    let preview = visit.firstChoicePreview(goal.id, in: agenda, names: gameNames, language: .player)
                     Button {
                         draft.firstGoalID = goal.id
                         unavailableChoice = false
@@ -899,7 +899,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .disabled(draft.allSkipped.contains(goal.id))
                 }
             }
-            if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true, names: gameNames) {
+            if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true, names: gameNames, language: .player) {
                 Text(choice.text).font(.footnote).textSelection(.enabled)
                 if let goal = choice.deferred {
                     savedClue(for: goal, scope: scope)
@@ -918,7 +918,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     @ViewBuilder private func resumeBookmark(in visit: PlayGoals, agenda: PlayAgenda, scope: PlayGoalScope) -> some View {
-        if let offer = visit.bookmarkOffer(in: agenda, preferring: draft.firstGoalID, names: gameNames) {
+        if let offer = visit.bookmarkOffer(in: agenda, preferring: draft.firstGoalID, names: gameNames, language: .player) {
             Button {
                 if offer.needsTime {
                     duration = ""
@@ -1014,7 +1014,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                     if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
                     let lead = shop?.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                                               agenda: agenda, watches: saved.plan.watches, names: gameNames)
+                                               agenda: agenda, watches: saved.plan.watches, names: gameNames, language: .player)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let focus = draft.focus ?? saved.plan.collectionFocus ?? .nearestFinish
                     let suggestion = saved.progress?.unfinished(focus).first
@@ -1796,7 +1796,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Open \(reading.category.capitalized) in your Omnidex")
+                Text("Open \(CollectionVisit.playerCategory(reading.category)) in your Omnidex")
                     .font(leading ? .title3.weight(.semibold) : .headline)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("today-collection-action")
@@ -1811,7 +1811,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 Text("\(reading.source) · Read \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.footnote).foregroundStyle(.secondary)
                     .accessibilityIdentifier("today-collection-source")
-                Text("\(focus.title) · Time needed is unknown")
+                Text("\(focus.playerTitle) · Time needed is unknown")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

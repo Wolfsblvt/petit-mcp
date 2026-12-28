@@ -3,6 +3,31 @@ import Foundation
 import XCTest
 
 final class GameLanguageTests: XCTestCase {
+    func testAdviceSubstitutesPlayerTextOnceAndKeepsEnglishToolCopy() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bundle")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let info = ["CFBundleIdentifier": "test.AdviceLanguage", "CFBundlePackageType": "BNDL",
+                    "CFBundleDevelopmentRegion": "en"]
+        let manifest = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try manifest.write(to: directory.appendingPathComponent("Info.plist"))
+        let key = "%@ costs %@ Dough"
+        let strings = [key: "%2$@ Moneten für %1$@"]
+        let data = try PropertyListSerialization.data(fromPropertyList: strings, format: .xml, options: 0)
+        try data.write(to: directory.appendingPathComponent("Localizable.strings"))
+        let bundle = try XCTUnwrap(Bundle(path: directory.path))
+        let name = "Teich %@ und 100%"
+        XCTAssertEqual(AdviceLanguage.player.message(key, [name, 0], in: bundle), "0 Moneten für " + name)
+        XCTAssertEqual(AdviceLanguage.tool.message(key, [name, 0], in: bundle), name + " costs 0 Dough")
+    }
+
+    func testPlayerCropLabelsComeFromThePublicCatalogueIndex() throws {
+        let catalogue = try names()
+        XCTAssertEqual(catalogue.playerCropLabel("Moonberry"), "Mondbeere")
+        XCTAssertNotEqual(catalogue.playerCropLabel("Pear"), "Pear")
+        XCTAssertTrue(catalogue.playerCropLabel("Pear").hasPrefix("Pear ("))
+    }
+
     func testFirstSupportedDeviceLanguageAndChineseScript() {
         XCTAssertEqual(GameLanguage.preferred(["nl-NL", "de-AT"]), .deu)
         XCTAssertEqual(GameLanguage.preferred(["zh-Hant-CN"]), .cht)

@@ -24,3 +24,101 @@
 "Player: %@" = "Du: %@";
 "Agent note: %@" = "Notiz von Sprout: %@";
 "Journal pages could not be checked." = "Die Tagebuchseiten konnten nicht geprüft werden.";
+
+"Keeping supplies for later: %@" = "Vorräte für später zurücklegen: %@";
+"Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Time needed is unknown. Focus: %@." = "Öffne %1$@ in deinem Omnidex. Du hast %2$@ von %3$@ Entdeckungen. Erfasst: %4$@, %5$@. Der Zeitbedarf ist unbekannt. Fokus: %6$@.";
+"With %@ minutes in total, keep all scheduled goals and add “%@”." = "Mit %1$@ Minuten insgesamt kannst du alle geplanten Ziele behalten und „%2$@“ dazunehmen.";
+"With %@ more minutes, “%@” would be your first scheduled goal (%@ min total)." = "Mit %1$@ Minuten mehr wäre „%2$@“ dein erstes geplantes Ziel (%3$@ Min. insgesamt).";
+"With 1 more minute, “%@” would be your first scheduled goal (%@ min total)." = "Mit 1 Minute mehr wäre „%1$@“ dein erstes geplantes Ziel (%2$@ Min. insgesamt).";
+
+" and %@ more" = " und %@ weitere";
+" · Set %@" = " · Gruppe %@";
+" · observation time unknown" = " · Erfassungszeit unbekannt";
+"%@ · %@ · %@ until %@" = "%1$@ · %2$@ · %3$@ bis %4$@";
+"Check open Footprints and their rewards in game." = "Prüfe im Spiel die offenen Fußspuren und ihre Belohnungen.";
+"Check the game server or give the next reset time shown in game." = "Prüfe den Spielserver oder gib den nächsten Tageswechsel aus dem Spiel an.";
+"Check the reported reset again. It falls outside the next game day." = "Prüfe den gemeldeten Tageswechsel erneut. Er liegt außerhalb des nächsten Spieltags.";
+"Check the saved counts, required reserves or current bids before choosing a sale." = "Prüfe deine gespeicherten Mengen, was du zurücklegen musst und die aktuellen Angebote, bevor du verkaufst.";
+"Check unfinished Footprints and unclaimed daily rewards." = "Schau nach offenen Fußspuren und täglichen Belohnungen, die du noch abholen kannst.";
+"Check whether %@ still takes a gift today." = "Schau, ob %@ heute noch ein Geschenk annimmt.";
+"Check whether an earlier gift already counts today · " = "Prüfe, ob ein früheres Geschenk schon für heute zählt · ";
+"Confirmed open · %@ · %@" = "Bestätigt offen · %1$@ · %2$@";
+"Current rotation" = "Aktuelle Feldfrüchte";
+"Dish for the cooking Footprint · " = "Gericht für die Koch-Fußspur · ";
+"Do a confirmed open Snowfall Footprint · %@" = "Erledige eine bestätigte offene Fußspur der Schneefall-Saison · %@";
+"Do this confirmed open Footprint · %@" = "Erledige diese bestätigt offene Fußspur · %@";
+"Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations." = "Die wechselnden Feldfrüchte stammen aus dem veröffentlichten Kalender. Für deinen Verkauf zählt das gespeicherte Angebot mit seiner eigenen Laufzeit. Prüfe im Spiel Uhrzeit und Aufgabendauer.";
+"Featured-crop calendar unavailable. Check the game rotation separately from your bid." = "Der Fruchtkalender ist gerade nicht verfügbar. Prüfe im Spiel den Wechsel und dein Angebot separat.";
+"Footprints reference unavailable." = "Die Übersicht der Fußspuren ist gerade nicht verfügbar.";
+"Gifts are reported for every named Neighbor since reset." = "Seit dem Tageswechsel ist für alle genannten Nachbarn ein Geschenk gemeldet.";
+"Local time · %@" = "Ortszeit · %@";
+"Neighbor roster · %@ · %@. Presence and gift eligibility need a check in game." = "Nachbarschaftsliste · %1$@ · %2$@. Schau im Spiel, wer da ist und noch ein Geschenk annehmen kann.";
+"Next game reset unconfirmed." = "Der nächste Tageswechsel ist unbestätigt.";
+"Next game reset · %@ · %@" = "Nächster Tageswechsel · %1$@ · %2$@";
+"Next published price update · %@. Check the expiry on the actual bid." = "Nächster angekündigter Preiswechsel · %@. Prüfe, wie lange das konkrete Angebot gilt.";
+"Next rotation" = "Nächste Feldfrüchte";
+"No Footprint was confirmed open for this game day." = "Für diesen Spieltag ist keine offene Fußspur bestätigt.";
+"Published rotation · %@ · %@ to %@ in game-server time" = "Veröffentlichter Wechsel · %1$@ · %2$@ bis %3$@ (Serverzeit)";
+"Read a current Starmigo display before pricing those crops." = "Rufe eine aktuelle Starmigo-Ansicht auf, bevor du den Erlös für diese Ernte berechnest.";
+"Recheck Footprints from another game day or screenshots with an unknown capture time." = "Prüfe Fußspuren aus einem anderen Spieltag oder von Screenshots mit unbekannter Aufnahmezeit erneut.";
+"Recheck older or unclear Footprints before relying on them." = "Prüfe ältere oder unklare Fußspuren erneut, bevor du dich darauf verlässt.";
+"Recheck the displayed bid. " = "Prüfe das angezeigte Angebot erneut. ";
+"Saved Footprints · checklist first saved %@." = "Gespeicherte Fußspuren · Die Liste wurde erstmals am %@ gespeichert.";
+"Saved device Starmigo display · the display has no planet ID." = "Gespeicherte Starmigo-Ansicht auf diesem Gerät · Die Ansicht enthält keine Planeten-ID.";
+"The Season of Snowfall is outside its published window." = "Der veröffentlichte Zeitraum der Schneefall-Saison ist gerade nicht aktiv.";
+"The calendar returned no featured crops for these windows." = "Der Kalender nennt für diese Zeiträume keine Feldfrüchte.";
+"The saved crop board has no current confirmed expiry. Check a fresh board for away bids." = "Für die gespeicherte Tafel ist kein aktueller Ablauf bestätigt. Schau für auswärtige Angebote auf eine frische Tafel.";
+"To see the featured crops, choose the game server or enter the in-game date." = "Wähle den Spielserver oder gib das Datum im Spiel ein, um die wechselnden Feldfrüchte zu sehen.";
+"Visit %@. No gift is reported since reset. Plan the gift round to choose what to pack." = "Besuch %@. Seit dem Tageswechsel ist kein Geschenk gemeldet. Plane die Geschenkerunde und such aus, was du einpackst.";
+"player report" = "deine Meldung";
+"published server schedule" = "veröffentlichter Serverzeitplan";
+
+"Check the %@ saved setup requirements before starting." = "Prüfe vor dem Start die %@ gespeicherten Anforderungen.";
+"Saved sighting: %@" = "Gespeicherte Sichtung: %@";
+"Where you left it (%@): %@" = "Hier hast du aufgehört (%1$@): %2$@";
+"Your note: %@" = "Deine Notiz: %@";
+
+"%@ min" = "%@ Min.";
+"%@ min planned" = "%@ Min. eingeplant";
+"%@ of %@ discoveries" = "%1$@ von %2$@ Entdeckungen";
+"%@ of %@ min" = "%1$@ von %2$@ Min.";
+"Also" = "Passt außerdem";
+"Collections · " = "Sammlung · ";
+"Nothing is scheduled for this visit." = "Für diesen Besuch ist noch nichts eingeplant.";
+"Open %@ in your Omnidex" = "Öffne %@ in deinem Omnidex";
+"Prices change" = "Preiswechsel";
+"Sample prices at the time of the reading." = "Beispielpreise zum Zeitpunkt der Aufnahme.";
+"Steps" = "Schritte";
+"This visit" = "Dieser Besuch";
+"Time unknown" = "Zeitbedarf unbekannt";
+"You added this step" = "Diesen Schritt hast du hinzugefügt";
+"Your priority %@ of 5" = "Deine Priorität: %@ von 5";
+
+"First: %@" = "Zuerst: %@";
+
+"Couldn’t read the saved Starmigo display. Open Home crop bids to check it." = "Die gespeicherte Starmigo-Ansicht ließ sich nicht lesen. Öffne die Ernteangebote zu Hause, um sie zu prüfen.";
+"Keep the scheduled goals and add “%@” with %@ minutes in all." = "Mit insgesamt %2$@ Min. kannst du deine geplanten Ziele behalten und „%1$@“ dazunehmen.";
+"Needs an estimate: %@" = "Hier fehlt eine Zeitschätzung: %@";
+"Outside this budget: %@" = "Dafür reicht die eingeplante Zeit nicht: %@";
+"Resume “%@”? %@" = "Bei „%1$@“ weitermachen? %2$@";
+"Skipped this visit: %@" = "Diesmal ausgesetzt: %@";
+"Start with “%@”? %@" = "Mit „%1$@“ anfangen? %2$@";
+"“%@” fits if you have %@ minutes in all." = "„%1$@“ passt, wenn du insgesamt %2$@ Min. hast.";
+
+"Open Footprints list %@ Archiboos. Check each reward in game." = "Für offene Fußspuren sind %@ Schneequell-Archiboos aufgeführt. Prüfe jede Belohnung im Spiel.";
+"Unchecked Footprints list %@ Archiboos. Checklist saved %@. Check each reward in game." = "Für ungeprüfte Fußspuren sind %1$@ Schneequell-Archiboos aufgeführt. Die Liste wurde am %2$@ gespeichert. Prüfe jede Belohnung im Spiel.";
+
+"%@ · %@ of %@ discoveries" = "%1$@ · %2$@ von %3$@ Entdeckungen";
+"Check your saved recipes for a dish you haven’t discovered." = "Schau in deinen gespeicherten Rezepten nach einem Gericht, das du noch nicht entdeckt hast.";
+"Choose one track. Discoveries and reward claims need in-game confirmation." = "Such dir eine Sammlung aus. Prüfe Entdeckungen und abholbare Belohnungen im Spiel.";
+"For reward advice, supply a discovery count or open a planet with a saved Planet Card." = "Gib die Zahl deiner Entdeckungen ein oder öffne einen Planeten mit gespeicherter Planetenkarte.";
+"For reward advice, supply a discovery count or save a Planet Card for this planet." = "Gib die Zahl deiner Entdeckungen ein oder speichere eine Planetenkarte, um die nächste Belohnung zu sehen.";
+"Look for an undiscovered entry in your Omnidex · %@" = "Such in deinem Omnidex nach einem Eintrag, den du noch nicht entdeckt hast · %@";
+"No higher reward is listed for the counts you have. Check claims in your Omnidex." = "Für deine Entdeckungszahlen ist keine höhere Belohnung aufgeführt. Schau im Omnidex, was du abholen kannst.";
+"No matching discovery counts yet. Try supplying a fish or flower count." = "Es fehlen passende Entdeckungszahlen. Gib beispielsweise ein, wie viele Fische oder Blumen du schon entdeckt hast.";
+"The Omnidex reward table couldn’t be read. Try again later." = "Die Omnidex-Belohnungen ließen sich nicht abrufen. Versuch es später erneut.";
+"Your closest known reward needs %@ new discoveries." = "Bis zur nächsten bekannten Belohnung fehlen dir %@ Entdeckungen.";
+"Your closest known reward needs 1 new discovery." = "Bis zur nächsten bekannten Belohnung fehlt dir eine Entdeckung.";
+
+"Check your bag before setting out." = "Schau vor dem Aufbruch in deine Tasche.";
+"You recorded a visit today. The gift is still open." = "Du hast heute schon einen Besuch eingetragen. Das Geschenk steht noch aus.";

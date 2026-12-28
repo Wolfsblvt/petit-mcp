@@ -61,11 +61,13 @@ public struct BeforeResetGuide: Sendable {
     public let reset: Date?
     public let nextListedPriceUpdate: Date?
     public let usedReportedReset: Bool
+    public let language: AdviceLanguage
 
-    public init(now: Date, server: Server?, localZone: TimeZone, reportedReset: Date?) {
+    public init(now: Date, server: Server?, localZone: TimeZone, reportedReset: Date?, language: AdviceLanguage = .tool) {
         self.now = now
         self.server = server
         self.localZone = localZone
+        self.language = language
         let reported = reportedReset.flatMap { now < $0 && $0 <= now.addingTimeInterval(Self.day) ? $0 : nil }
         usedReportedReset = reported != nil
         reset = reported ?? server.map { Self.nextWallTime(after: now, hours: [6], zone: $0.zone) }
@@ -92,6 +94,11 @@ public struct BeforeResetGuide: Sendable {
     /// The servers word it the same way. Without a known reset there is nothing to say.
     public var inWords: String? {
         guard let reset, let start = gameDayStart else { return nil }
+        if language.usesLocalizedProse {
+            let minutes = max(0, Int(reset.timeIntervalSince(now)) / 60)
+            return language.core("It is %@ (%@). The game day began %@. Reset: %@, in %@ h %@ min. Gifts, cooks and daily caps reported since then still count for today.",
+                local(now), localZone.identifier, local(start), local(reset), String(minutes / 60), String(minutes % 60))
+        }
         let stamp = Self.formatter("EEE dd MMM HH:mm", zone: localZone)
         let minutesLeft = max(0, Int(reset.timeIntervalSince(now)) / 60)
         return "It is \(stamp.string(from: now)) (\(localZone.identifier)). This game day began \(stamp.string(from: start)) "
@@ -115,15 +122,19 @@ public struct BeforeResetGuide: Sendable {
     }
 
     public func local(_ instant: Date) -> String {
-        Self.formatter("yyyy-MM-dd HH:mm:ss XXXXX", zone: localZone).string(from: instant)
+        if language.usesLocalizedProse {
+            return Date.FormatStyle(date: .abbreviated, time: .shortened, locale: PlayerLanguage.locale,
+                                    timeZone: localZone).format(instant)
+        }
+        return Self.formatter("yyyy-MM-dd HH:mm:ss XXXXX", zone: localZone).string(from: instant)
     }
 
     public func ordered(_ actions: [Action], minutes: Int?) -> [String] {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
         return orderedActions(actions).map { action in
             guard let deadline = action.deadline else { return action.text }
-            let within = visitEnd.map { deadline <= $0 } == true ? " · during this visit" : ""
-            return action.text + "\nBefore \(local(deadline))" + within
+            let within = visitEnd.map { deadline <= $0 } == true ? " · " + language.core("during this visit") : ""
+            return action.text + "\n" + language.core("Before %@", local(deadline)) + within
         }
     }
 
@@ -201,8 +212,8 @@ public struct BeforeResetGuide: Sendable {
     public func snow(_ report: SnowReport, observedAt: Date?) -> (detail: String, action: Action?) {
         let current = observedAt.map(isCurrentReport) ?? (report.source != .screenshot)
         if !current {
-            let step = "Check your planet’s snow, builds today and free placement space."
-            return ("Snowman report needs a current game-day check.", .init(step, by: reset, needsCheck: true,
+            let step = language.core("Check your planet’s snow, builds today and free placement space.")
+            return (language.core("Snowman report needs a current game-day check."), .init(step, by: reset, needsCheck: true,
                 cardTitle: String(localized: "Recheck the snowman report for this game day", bundle: .module)))
         }
         let remaining = report.builtThisGameDay.map { max(0, 3 - $0) }
@@ -213,35 +224,42 @@ public struct BeforeResetGuide: Sendable {
         } else {
             free = report.freePlacements
         }
-        let detail = "Snowman builds left today · \(remaining.map(String.init) ?? "unknown"). "
-            + "Free placement space · \(free.map(String.init) ?? "unknown")."
-        if remaining == 0 { return (detail + " Cleaning up a snowman does not restore a used build.", nil) }
-        if report.snowOnGround == false { return (detail + " No snow on the ground was reported.", nil) }
+        let unknown = language.core("unknown")
+        let detail = language.core("Snowman builds left today · %@. Free placement space · %@.",
+                                   remaining.map(String.init) ?? unknown, free.map(String.init) ?? unknown)
+        if remaining == 0 {
+            return (detail + " " + language.core("Cleaning up a snowman does not restore a used build."), nil)
+        }
+        if report.snowOnGround == false {
+            return (detail + " " + language.core("No snow on the ground was reported."), nil)
+        }
         if report.buildingUnlocked == false {
-            return (detail, .init("Talk to Mobai about the snow before trying to build.", by: reset, needsCheck: true,
+            return (detail, .init(language.core("Talk to Mobai about the snow before trying to build."), by: reset, needsCheck: true,
                 cardTitle: String(localized: "Talk to Mobai about the snow", bundle: .module)))
         }
         guard let remaining, report.snowOnGround == true,
               report.buildingUnlocked == true || (report.builtThisGameDay ?? 0) > 0 else {
-            return (detail, .init("Check the snow, Mobai’s unlock and builds already used today.", by: reset, needsCheck: true,
+            return (detail, .init(language.core("Check the snow, Mobai’s unlock and builds already used today."), by: reset, needsCheck: true,
                 cardTitle: String(localized: "Check snow, the building unlock and today’s builds", bundle: .module)))
         }
         guard let free else {
             if let placed = report.snowmenPlaced, placed > 8 {
-                return (detail, .init("Recount the snowmen on your planet. The guide lists a limit of eight at once.", by: reset, needsCheck: true,
+                return (detail, .init(language.core("Recount the snowmen on your planet. The guide lists a limit of eight at once."), by: reset, needsCheck: true,
                     cardTitle: String(localized: "Recount your snowmen", bundle: .module)))
             }
-            return (detail, .init("Check the open snowy space and available placements.", by: reset, needsCheck: true,
+            return (detail, .init(language.core("Check the open snowy space and available placements."), by: reset, needsCheck: true,
                 cardTitle: String(localized: "Check for open snowy space", bundle: .module)))
         }
         if free == 0 {
-            return (detail, .init("There are builds left today. If you want another Pure Snowflake, clear a place only if you’re willing to lose an old snowman.", by: reset, needsCheck: true,
+            return (detail, .init(language.core("There are builds left today. If you want another Pure Snowflake, clear a place only if you’re willing to lose an old snowman."), by: reset, needsCheck: true,
                 cardTitle: String(localized: "No space for another snowman. Clearing a place loses an old one.", bundle: .module)))
         }
         let possible = min(remaining, free)
-        let label = possible == 1 ? "snowman" : "snowmen"
         let count = possible.formatted(.number.locale(PlayerLanguage.locale))
-        return (detail, .init("Try building up to \(possible) small \(label) for Pure Snowflakes if the open ground is snowy.", by: reset,
+        let step = possible == 1
+            ? language.core("Try building up to 1 small snowman for Pure Snowflakes if the open ground is snowy.")
+            : language.core("Try building up to %@ small snowmen for Pure Snowflakes if the open ground is snowy.", String(possible))
+        return (detail, .init(step, by: reset,
             cardTitle: String(localized: "Build on open snowy ground · Up to \(count)", bundle: .module)))
     }
 }

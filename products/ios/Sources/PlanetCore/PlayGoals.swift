@@ -390,55 +390,60 @@ public struct PlayAgenda: Sendable {
     fileprivate var budget: Int?
 
     /// Explain what the first choice changed or why it couldn't lead this visit.
-    public func firstChoiceNotice(_ id: UUID?, names: GameNames = .init()) -> String? {
+    public func firstChoiceNotice(_ id: UUID?, names: GameNames = .init(), language: AdviceLanguage = .tool) -> String? {
         guard let id else { return nil }
+        func title(_ goal: PlayGoal) -> String { language == .player ? names.playerGoal(goal) : names.goal(goal) }
         if let goal = skipped.first(where: { $0.id == id }) {
-            return "“\(names.goal(goal))” is skipped. Bring it back to try it first."
+            return language.core("“%@” is skipped. Bring it back to try it first.", title(goal))
         }
         if let goal = needsEstimate.first(where: { $0.id == id }) {
-            return "“\(names.goal(goal))” needs a time estimate for this visit."
+            return language.core("“%@” needs a time estimate for this visit.", title(goal))
         }
         if let goal = outsideBudget.first(where: { $0.id == id }) {
-            return "“\(names.goal(goal))” needs more time than this visit allows."
+            return language.core("“%@” needs more time than this visit allows.", title(goal))
         }
         guard selected.first?.id == id, let usualOrder else { return nil }
-        return compared(with: usualOrder, remaining: usualRemaining, names: names)
+        return compared(with: usualOrder, remaining: usualRemaining, names: names, language: language)
     }
 
-    fileprivate func compared(with previous: [PlayGoal], remaining: Int?, preview: Bool = false, names: GameNames) -> String {
+    fileprivate func compared(with previous: [PlayGoal], remaining: Int?, preview: Bool = false, names: GameNames,
+                              language: AdviceLanguage) -> String {
         let currentIDs = Set(selected.map(\.id))
         let previousIDs = Set(previous.map(\.id))
         if currentIDs == previousIDs {
             if preview {
-                return selected == previous ? "Already first in this plan." : "Same goals, in a different order."
+                return selected == previous ? language.core("Already first in this plan.") : language.core("Same goals, in a different order.")
             }
             return selected.first?.id == previous.first?.id
-                ? "Already first in your usual order." : "Same goals as usual, in a different order."
+                ? language.core("Already first in your usual order.") : language.core("Same goals as usual, in a different order.")
         }
-        let added = selected.filter { !previousIDs.contains($0.id) }.map { "“\(names.goal($0))”" }
-        let displaced = previous.filter { !currentIDs.contains($0.id) }.map { "“\(names.goal($0))”" }
-        let group = remainingMinutes == nil ? "your first three goals" : "this visit"
-        let newTitles = added.joined(separator: ", ")
-        let oldTitles = displaced.joined(separator: ", ")
+        func title(_ goal: PlayGoal) -> String {
+            "“" + (language == .player ? names.playerGoal(goal) : names.goal(goal)) + "”"
+        }
+        let added = selected.filter { !previousIDs.contains($0.id) }.map(title)
+        let displaced = previous.filter { !currentIDs.contains($0.id) }.map(title)
+        let group = remainingMinutes == nil ? language.core("your first three goals") : language.core("this visit")
+        let newTitles = language.names(added)
+        let oldTitles = language.names(displaced)
         var summary: String
         if added.isEmpty {
-            let verb = preview ? "would leave" : "leaves"
-            summary = "This \(verb) \(oldTitles) out of \(group)."
+            summary = preview ? language.core("This would leave %@ out of %@.", oldTitles, group)
+                : language.core("This leaves %@ out of %@.", oldTitles, group)
         } else if displaced.isEmpty {
-            let verb = preview ? "could" : "can"
-            summary = "You \(verb) also fit \(newTitles) into \(group)."
+            summary = preview ? language.core("You could also fit %@ into %@.", newTitles, group)
+                : language.core("You can also fit %@ into %@.", newTitles, group)
         } else if preview {
-            summary = "For \(group), \(newTitles) would replace \(oldTitles)."
+            summary = language.core("For %@, %@ would replace %@.", group, newTitles, oldTitles)
         } else {
-            let verb = added.count == 1 ? "takes" : "take"
-            summary = "For \(group), \(newTitles) \(verb) the place of \(oldTitles)."
+            summary = added.count == 1 ? language.core("For %@, %@ takes the place of %@.", group, newTitles, oldTitles)
+                : language.core("For %@, %@ take the place of %@.", group, newTitles, oldTitles)
         }
         if let remainingMinutes, let original = remaining, original != remainingMinutes {
-            if preview { return summary + " You’d have \(remainingMinutes) min free instead of \(original)." }
+            if preview { return summary + language.core(" You’d have %@ min free instead of %@.", remainingMinutes, original) }
             let difference = abs(remainingMinutes - original)
-            let direction = remainingMinutes > original ? "more" : "fewer"
-            let unit = difference == 1 ? "minute" : "minutes"
-            summary += " That leaves \(difference) \(direction) \(unit) free."
+            let direction = remainingMinutes > original ? language.core("more") : language.core("fewer")
+            let unit = difference == 1 ? language.core("minute") : language.core("minutes")
+            summary += language.core(" That leaves %@ %@ %@ free.", difference, direction, unit)
         }
         return summary
     }
@@ -677,13 +682,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// Offer a return to the newest open bookmark without overriding the player's visit choices.
-    public func bookmarkOffer(in agenda: PlayAgenda, preferring first: UUID? = nil, names: GameNames = .init())
+    public func bookmarkOffer(in agenda: PlayAgenda, preferring first: UUID? = nil, names: GameNames = .init(),
+                              language: AdviceLanguage = .tool)
         -> (goal: PlayGoal, bookmark: PlayGoal.Bookmark, preview: String, needsTime: Bool)? {
         guard !goals.contains(where: { $0.id == first && $0.isOpen }),
               let goal = latestOpenBookmark, let bookmark = goal.bookmark,
               agenda.selected.first?.id != goal.id,
               !agenda.skipped.contains(where: { $0.id == goal.id }),
-              let preview = firstChoicePreview(goal.id, in: agenda, names: names) else { return nil }
+              let preview = firstChoicePreview(goal.id, in: agenda, names: names, language: language) else { return nil }
         let needsTime = agenda.budget.map { (goal.minutes ?? .max) > $0 } ?? false
         return (goal, bookmark, preview, needsTime)
     }
@@ -722,12 +728,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// Compare a new first choice with the visit on screen, including its temporary estimates and skips.
-    public func firstChoicePreview(_ id: UUID, in current: PlayAgenda, names: GameNames = .init()) -> String? {
+    public func firstChoicePreview(_ id: UUID, in current: PlayAgenda, names: GameNames = .init(),
+                                   language: AdviceLanguage = .tool) -> String? {
         let trial = schedule(budget: current.budget, personalMinutes: current.personalMinutes,
                              skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
                              includeExtensions: false)
-        guard trial.selected.first?.id == id else { return trial.firstChoiceNotice(id, names: names) }
-        return trial.compared(with: current.selected, remaining: current.remainingMinutes, preview: true, names: names)
+        guard trial.selected.first?.id == id else { return trial.firstChoiceNotice(id, names: names, language: language) }
+        return trial.compared(with: current.selected, remaining: current.remainingMinutes, preview: true, names: names, language: language)
     }
 
     private func schedule(budget: Int?, personalMinutes: Int, skipping ids: Set<UUID>, firstGoalID: UUID?,

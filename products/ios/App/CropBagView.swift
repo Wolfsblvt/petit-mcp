@@ -881,7 +881,7 @@ struct BagSaleView: View {
                         MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
                                                                     availableMinutes: availableMinutes, skipping: skipped,
                                                                     firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs,
-                                                                    at: at, targetDough: Int(target), travel: travel, names: gameNames),
+                                                                    at: at, targetDough: Int(target), travel: travel, names: gameNames, language: .player),
                                          travel: $travel)
                     }
                 }

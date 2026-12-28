@@ -160,12 +160,13 @@ extension PlayGoals {
                               skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
                               reserveGoalIDs: Set<UUID> = [],
                               at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(),
-                              confirmedBy stockDate: Date? = nil, names: GameNames = .init()) -> MarketAdvice {
+                              confirmedBy stockDate: Date? = nil, names: GameNames = .init(),
+                              language: AdviceLanguage = .tool) -> MarketAdvice {
         let visit = agenda(availableMinutes: availableMinutes, skipping: ids, firstGoalID: firstGoalID,
                            reserveGoalIDs: reserveGoalIDs)
         let open = openPackingGoals
         guard reserveGoalIDs.isSubset(of: Set(open.map(\.id))) else {
-            return MarketAdvice("Choose open recipe or gift goals from this planet before pricing.")
+            return MarketAdvice(language.core("Choose open recipe or gift goals from this planet before pricing."))
         }
         let extra = reserveVisit ? visit.keptForLater : open.filter { reserveGoalIDs.contains($0.id) }
         let orders = reserveVisit ? visit.recipeOrders : extra.filter { $0.recipe != nil }.map { ($0.id, $0.batchSize) }
@@ -174,30 +175,31 @@ extension PlayGoals {
         if !orders.isEmpty || !gifts.isEmpty {
             let packing = packRecipes(orders, giftGoals: gifts, confirmedBy: stockDate, at: now, names: names)
             advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel,
-                                       confirmedBy: stockDate, names: names)
+                                       confirmedBy: stockDate, names: names, language: language)
         } else {
-            advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel, confirmedBy: stockDate, names: names)
+            advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel,
+                                  confirmedBy: stockDate, names: names, language: language)
         }
         var notes: [String] = []
         var cautions: [String] = []
         let unpriced = harvestCountsWithoutMarketGrade.filter { $0.quantity > 0 }.map(\.itemID)
         if !unpriced.isEmpty {
-            let check = "Check the market grade before pricing these catalogue counts: " + unpriced.joined(separator: ", ") + "."
+            let check = language.core("Check the market grade before pricing these catalogue counts: ") + unpriced.joined(separator: ", ") + "."
             notes.append(check)
             cautions.append(check)
         }
         if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID, names: names) { notes.append(notice) }
-        if !extra.isEmpty { notes.append("Also packing for: " + extra.map(names.goal).joined(separator: ", ")) }
+        if !extra.isEmpty { notes.append(language.core("Also packing for: ") + extra.map(names.goal).joined(separator: ", ")) }
         let packed = Set(orders.map { $0.0 } + gifts)
         let omitted = open.filter { !packed.contains($0.id) }
         if !omitted.isEmpty {
-            let excluded = "Open recipe or gift goals excluded from this estimate: \(omitted.count)."
+            let excluded = language.core("Open recipe or gift goals excluded from this estimate: %@.", omitted.count)
             notes.append(excluded)
             cautions.append(excluded)
             for goal in omitted {
                 let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { "\(names.stack($0)) [\($0.itemID)]" }
-                let options = crops.isEmpty ? "" : " · Can use " + crops.joined(separator: ", ")
-                notes.append("Not packed · " + names.goal(goal) + options)
+                let options = crops.isEmpty ? "" : language.core(" · Can use ") + crops.joined(separator: ", ")
+                notes.append(language.core("Not packed · ") + names.goal(goal) + options)
             }
         }
         guard !notes.isEmpty else { return advice }
@@ -220,15 +222,16 @@ extension PlayGoals {
 
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: [String: Int]] = [:],
                       at now: Date, targetDough: Int? = nil, travel: SaleTravel = .init(),
-                      confirmedBy stockDate: Date? = nil, names: GameNames = .init()) -> MarketAdvice {
+                      confirmedBy stockDate: Date? = nil, names: GameNames = .init(),
+                      language: AdviceLanguage = .tool) -> MarketAdvice {
         let bag = cropBag
         guard !bag.isEmpty else {
             return MarketAdvice(harvestCountsWithoutMarketGrade.isEmpty ? bagReport
-                                : "No recorded crop count has a confirmed market grade for this estimate.")
+                                : language.core("No recorded crop count has a confirmed market grade for this estimate."))
         }
         let ids = Set(bag.map(\.itemID))
         guard keep.allSatisfy({ ids.contains($0.key) && $0.value >= 0 }) else {
-            return MarketAdvice("Use recorded crop IDs and nonnegative whole quantities to keep.")
+            return MarketAdvice(language.core("Use recorded crop IDs and nonnegative whole quantities to keep."))
         }
         var stacks: [HarvestStack] = []
         var recheck: [String] = []
@@ -236,6 +239,7 @@ extension PlayGoals {
         var cautions: [String] = []
         var counts: [String: MarketAdvice.CountedStack] = [:]
         for crop in bag {
+            let label = language == .player ? names.playerStack(crop) : names.stack(crop)
             // A confirmed grade link lets a later desktop import supersede the market count without losing its grade ID.
             let observation = crop.catalogueItemID.flatMap { id in
                 count(for: RecipeIngredient(id: id, name: crop.label), marketID: crop.itemID)
@@ -249,54 +253,55 @@ extension PlayGoals {
             // Practice prices keep their recorded time. A count the player has already made still applies.
             let later = observation.observedAt > (stockDate ?? max(now, .now))
             if later || (stockDate != nil && recount) {
-                let reason = later ? "the count is newer than the comparison" : "a later recipe or gift may have used this stack"
-                lines.append("\(names.stack(crop)) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason)."
-                             + (reserve > 0 ? " You set aside \(reserve) from this count." : ""))
-                cautions.append("\(names.stack(crop)) is left out. Recheck it because \(reason).")
+                let reason = later ? language.core("the count is newer than the comparison") : language.core("a later recipe or gift may have used this stack")
+                lines.append(language.core("%@ [%@] · %@ counted · %@ · recheck because %@.", label, crop.itemID, observation.quantity, observation.observedAt.ISO8601Format(), reason)
+                             + (reserve > 0 ? language.core(" You set aside %@ from this count.", reserve) : ""))
+                cautions.append(language.core("%@ is left out. Recheck it because %@.", label, reason))
                 continue
             }
             if surplus > 0 {
                 stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
                 counts[crop.itemID] = .init(counted: observation.quantity, kept: reserve, observedAt: observation.observedAt,
                                             needsRecount: recount)
-                if recount { recheck.append(names.stack(crop)) }
+                if recount { recheck.append(label) }
             }
-            lines.append("\(names.stack(crop)) [\(crop.itemID)] · \(observation.quantity) counted · keep \(reserve) · \(surplus) available · \(observation.observedAt.ISO8601Format())")
+            lines.append(language.core("%@ [%@] · %@ counted · keep %@ · %@ available · %@", label, crop.itemID, observation.quantity, reserve, surplus, observation.observedAt.ISO8601Format()))
             var reasons = Self.packingReasons(uses)
-            if recount && surplus == 0 { reasons.append("Recount before relying on this reserve") }
+            if recount && surplus == 0 { reasons.append(language.core("Recount before relying on this reserve")) }
             if minimum > observation.quantity {
-                if reserve > allocated && allocated > 0 { reasons.append("\(reserve - allocated) extra kept") }
-                reasons.append("\(minimum - reserve) short of your minimum of \(minimum)")
+                if reserve > allocated && allocated > 0 { reasons.append(language.core("%@ extra kept", reserve - allocated)) }
+                reasons.append(language.core("%@ short of your minimum of %@", minimum - reserve, minimum))
             } else if minimum > 0 {
                 if allocated == 0 {
-                    reasons.append("Your minimum of \(minimum)")
+                    reasons.append(language.core("Your minimum of %@", minimum))
                 } else if allocated < minimum {
-                    reasons.append("\(reserve - allocated) extra to reach your minimum of \(minimum)")
+                    reasons.append(language.core("%@ extra to reach your minimum of %@", reserve - allocated, minimum))
                 } else {
-                    reasons.append("Already covers your minimum of \(minimum)")
+                    reasons.append(language.core("Already covers your minimum of %@", minimum))
                 }
             }
             if !reasons.isEmpty { lines.append("  " + reasons.joined(separator: " · ")) }
         }
         var summary: [String] = []
         if !recheck.isEmpty {
-            summary.append("Recheck before selling: " + recheck.joined(separator: ", ")
-                           + ". You may have used some for a recipe or gift. This estimate assumes the counts still match.")
+            summary.append(language.core("Recheck before selling: ") + recheck.joined(separator: ", ")
+                           + language.core(". You may have used some for a recipe or gift. This estimate assumes the counts still match."))
         }
         let advice: MarketAdvice
-        if stacks.isEmpty { advice = MarketAdvice("No recorded surplus to sell.") }
+        if stacks.isEmpty { advice = MarketAdvice(language.core("No recorded surplus to sell.")) }
         else if var shop {
             var quoteTravel = travel
             let boardIsCurrent = shop.board.map { $0.observedAt <= now && now < (shop.comparisonEnd ?? now) } ?? false
             if !travel.homeOnly, !boardIsCurrent, shop.observedAt <= now, let end = shop.endsAt, now < end {
                 shop.board = nil
                 quoteTravel.homeOnly = true
-                summary.append("Only home bids are included. Refresh the shop and crop board together to compare buyers.")
+                summary.append(language.core("Only home bids are included. Refresh the shop and crop board together to compare buyers."))
             }
-            advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true, targetDough: targetDough, travel: quoteTravel, names: names)
+            advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true, targetDough: targetDough,
+                                        travel: quoteTravel, names: names, language: language)
         }
-        else { advice = MarketAdvice("Open a dated shop in Home crop bids to price your surplus. Include the board to compare buyers.") }
-        let text = (summary + [advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
+        else { advice = MarketAdvice(language.core("Open a dated shop in Home crop bids to price your surplus. Include the board to compare buyers.")) }
+        let text = (summary + [advice.text, language.core("Player-reported counts for the selected planet")] + lines).joined(separator: "\n")
         return MarketAdvice(report: text, including: advice, cautions: summary + cautions, counts: counts)
     }
 }

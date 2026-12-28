@@ -65,6 +65,7 @@ extension BagReview {
     }
 
     func outingOptions(_ earning: Earnings) -> DoughOuting {
+        let copy = earning.presentation
         let question = earning.question
         let currency = GameMoney.name("Dough", language: language)
         let creatures = items.values.filter { $0["kind"]?.string == "critter" }
@@ -81,11 +82,28 @@ extension BagReview {
                 guard let object = rule.object else { return false }
                 return CatchGuide.ruleFit(object, question) != nil
             }
-            let windows = CatchGuide.listedWindows(matchedRules)
-            let habitat = row.place ?? "check habitat"
-            let status = result.holds[row.id].map { "keep first for " + $0 } ?? row.status?.rawValue ?? "unknown"
-            let fit = row.unconfirmed.isEmpty ? row.fit?.rawValue ?? "check conditions" : "check " + row.unconfirmed.joined(separator: ", ")
-            var line = "Catch \(row.name) · \(row.sellPrice?.formatted() ?? "?") \(currency) at one star · \(habitat) · \(fit) · \(status)"
+            let windows = CatchGuide.listedWindows(matchedRules, localized: copy == .player)
+            let habitat = row.place ?? copy.core("check habitat")
+            let status = result.holds[row.id].map { copy.core("keep first for ") + $0 } ?? {
+                switch row.status {
+                case .newToYou: copy.core("new to you")
+                case .discovered: copy.core("discovered")
+                case .donated: copy.core("donated")
+                case .unknown, nil: copy.core("unknown")
+                }
+            }()
+            let fit: String
+            if !row.unconfirmed.isEmpty {
+                fit = copy.core("check ") + copy.names(row.unconfirmed)
+            } else {
+                switch row.fit {
+                case .listed: fit = copy.core("listed")
+                case .open: fit = copy.core("open")
+                case .unconfirmed: fit = copy.core("unconfirmed")
+                case nil: fit = copy.core("check conditions")
+                }
+            }
+            var line = copy.core("Catch %@ · %@ %@ at one star · %@ · %@ · %@", row.name, row.sellPrice?.formatted() ?? "?", currency, habitat, fit, status)
             if let window = windows.first { line += " · " + window }
             result.catches.append(line)
             if result.catchOption == nil, let price = row.sellPrice {
@@ -101,10 +119,11 @@ extension BagReview {
             }
         }
         for row in priced.filter({ result.holds[$0.id] != nil }).prefix(3) where !priced.prefix(3).contains(where: { $0.id == row.id }) {
-            result.catches.append("Keep the first \(row.name) for \(result.holds[row.id] ?? "your collection").")
+            result.catches.append(copy.core("Keep the first %@ for %@.", row.name,
+                                            result.holds[row.id] ?? copy.core("your collection")))
         }
-        if marks.unmatched > 0 { result.catches.append("Check \(marks.unmatched) unmatched creature notes before selling.") }
-        if priced.isEmpty { result.catches.append("No priced catches matched these conditions.") }
+        if marks.unmatched > 0 { result.catches.append(copy.core("Check %@ unmatched creature notes before selling.", marks.unmatched)) }
+        if priced.isEmpty { result.catches.append(copy.core("No priced catches matched these conditions.")) }
 
         // The forage table includes crops, planted flowers and wardrobe rewards. Require a gathering clue.
         let goods = items.values.filter { $0["kind"]?.string == "forage" }
@@ -128,13 +147,13 @@ extension BagReview {
             }
             let season = seasons.map { " · " + $0.joined(separator: ", ") } ?? ""
             let label = name(id) ?? id
-            let line = "Gather \(label) · \(price.formatted()) \(currency) each · \(clue)\(season) · check access"
+            let line = copy.core("Gather %@ · %@ %@ each · %@%@ · check access", label, price.formatted(), currency, clue, season)
             gathering.append((price, id, label, clue, line))
         }
         if let line = question.home.elsewhere(away) { result.gathering.append(line) }
         gathering.sort { (-$0.price, $0.id) < (-$1.price, $1.id) }
         result.gathering += gathering.prefix(3).map(\.line)
-        if gathering.isEmpty { result.gathering.append("No priced gathering clues matched.") }
+        if gathering.isEmpty { result.gathering.append(copy.core("No priced gathering clues matched.")) }
         if let first = gathering.first {
             let amount = first.price.formatted(.number.locale(PlayerLanguage.locale))
             result.gatherOption = .init(String(localized: "Gather · \(first.name)", bundle: .module),
@@ -147,6 +166,7 @@ extension BagReview {
     /// Ask the existing sale planner for a whole route, preserving its expiry and home-only fallback.
     private func market(_ earning: Earnings, spare: [String: Int])
         -> (bids: [String: HarvestBreakdown.Line], note: String?, expiry: Date?) {
+        let copy = earning.presentation
         guard var shop = earning.shop else { return ([:], nil, nil) }
         var byMarket: [String: String] = [:]
         var harvest: [HarvestStack] = []
@@ -158,21 +178,23 @@ extension BagReview {
         let time = earning.priceTime
         let homeOnly = shop.board.map { $0.observedAt > time || time >= (shop.comparisonEnd ?? time) } ?? true
         if homeOnly { shop.board = nil }
-        let advice = shop.harvestAdvice(harvest, at: time, exactItemIDs: true, travel: SaleTravel(homeOnly: homeOnly))
+        let advice = shop.harvestAdvice(harvest, at: time, exactItemIDs: true, travel: SaleTravel(homeOnly: homeOnly),
+                                        language: copy)
         guard let route = advice.harvest else { return ([:], advice.text, nil) }
         var bids: [String: HarvestBreakdown.Line] = [:]
         for line in route.lines {
             guard let marketID = line.marketID, let id = byMarket[marketID], line.unitPrice != nil else { continue }
             bids[id] = line
         }
-        var note = "Starmigo · \(route.homeTime.ISO8601Format()) · expires \(route.endsAt.ISO8601Format()) · check this shop"
-        if let board = route.boardTime { note += " · board \(board.ISO8601Format())" }
+        var note = copy.core("Starmigo · %@ · expires %@ · check this shop", route.homeTime.ISO8601Format(), route.endsAt.ISO8601Format())
+        if let board = route.boardTime { note += copy.core(" · board %@", board.ISO8601Format()) }
         if let warning = route.warning { note += " · " + warning }
         return (bids, note, bids.isEmpty ? nil : route.endsAt)
     }
 
     private func cooking(_ earning: Earnings, prices: [String: Double], spare: [String: Int])
         -> (lines: [String], option: AnswerCard.Choice.Option?) {
+        let copy = earning.presentation
         let currency = GameMoney.name("Dough", language: language)
         let level = plan.chefLevelEvidence(stated: nil, at: now)?.level
         let guide = earning.menu
@@ -205,10 +227,11 @@ extension BagReview {
             let ingredients = used.keys.sorted().map { "\(used[$0] ?? 0) × \(name($0) ?? $0)" }.joined(separator: ", ")
             let check = !dish.exact || dish.slots.contains { $0.partial || $0.requiresGradeCheck == true }
             let rank = (dish.learned ? 0 : 2) + (check ? 1 : 0)
-            let unlock = dish.learned ? "learned" : "check unlock"
-            let detail = check ? " · check card quantities and grades" : ""
-            let action = better ? "Cook instead" : "Compare cooking"
-            let line = "\(action) · \(dish.name) · \(ingredients) · \(sale.line(normalRaw: normal, sellRaw: raw, currency: currency)) · \(unlock)\(detail)"
+            let unlock = dish.learned ? copy.core("learned") : copy.core("check unlock")
+            let detail = check ? copy.core(" · check card quantities and grades") : ""
+            let action = better ? copy.core("Cook instead") : copy.core("Compare cooking")
+            let value = sale.line(normalRaw: normal, sellRaw: raw, currency: currency, language: copy)
+            let line = "\(action) · \(dish.name) · \(ingredients) · \(value) · \(unlock)\(detail)"
             // A dish that uses an item the player named answers their question first.
             let about = earning.named.isEmpty || !earning.named.isDisjoint(with: used.keys)
             let numberStyle = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2)).locale(PlayerLanguage.locale)
@@ -244,10 +267,11 @@ extension BagReview {
 
     func earningsReport(_ earning: Earnings, outing: DoughOuting, spare: [String: Int],
                         reasons: [String: [String: Int]], recount: [String: String], checks: [String]) -> DoughPlan {
+        let copy = earning.presentation
         let currency = GameMoney.name("Dough", language: language)
         let question = earning.question
-        let time = earning.minutes.map { "\($0) min · " } ?? ""
-        let introduction = "\(time)Miracle Parade · prices per item. No rates or session total. Keep needed catches and check unknown marks."
+        let time = earning.minutes.map { copy.core("%@ min", $0) + " · " } ?? ""
+        let introduction = copy.core("%@Miracle Parade · prices per item. No rates or session total. Keep needed catches and check unknown marks.", time)
         var lines: [String] = []
         let route = market(earning, spare: spare)
         var prices: [String: Double] = [:]
@@ -262,10 +286,15 @@ extension BagReview {
         var sellOption: AnswerCard.Choice.Option?
         for id in ordered.prefix(max(3, earning.named.count)) {
             guard let row = latest[id], let price = prices[id] else { continue }
-            let source = route.bids[id]?.destination ?? (id.hasPrefix("critter.") ? "normal, one star · check marks" : "normal")
+            let source: String
+            if let destination = route.bids[id]?.destination {
+                source = destination == "home" ? copy.core("home") : destination
+            } else {
+                source = id.hasPrefix("critter.") ? copy.core("normal, one star · check marks") : copy.core("normal")
+            }
             let label = name(id) ?? row.label
-            let date = row.origin == .thisCheck ? "said now, unsaved" : row.observedAt.ISO8601Format()
-            lines.append("Sell \(spare[id] ?? 0) spare \(label) · \(price.formatted()) \(currency) each · \(source) · \(date)")
+            let date = row.origin == .thisCheck ? copy.core("said now, unsaved") : copy.stamp(row.observedAt)
+            lines.append(copy.core("Sell %@ spare %@ · %@ %@ each · %@ · %@", spare[id] ?? 0, label, price.formatted(), currency, source, date))
             if sellOption == nil {
                 let amount = price.formatted(.number.locale(PlayerLanguage.locale))
                 let count = (spare[id] ?? 0).formatted(.number.locale(PlayerLanguage.locale))
@@ -278,17 +307,17 @@ extension BagReview {
                     amount: String(localized: "\(amount) \(currency) each", bundle: .module), notes: [priceSource, countSource])
             }
         }
-        if ordered.isEmpty { lines.append(stacks.isEmpty ? "No counts yet. Count what you have and note gifts to keep. With an empty bag, start with the codes and with any catch. The best-paid ones may be rare." : "No priced spare stacks.") }
+        if ordered.isEmpty { lines.append(stacks.isEmpty ? copy.core("No counts yet. Count what you have and note gifts to keep. With an empty bag, start with the codes and with any catch. The best-paid ones may be rare.") : copy.core("No priced spare stacks.")) }
         let unpriced = spare.keys.filter { (spare[$0] ?? 0) > 0 && prices[$0] == nil }
-        if !unpriced.isEmpty { lines.append("Check prices for \(unpriced.count) other spare stacks.") }
+        if !unpriced.isEmpty { lines.append(copy.core("Check prices for %@ other spare stacks.", unpriced.count)) }
         let sales = lines
         let market = [route.note].compactMap { $0 }
         lines = []
         for id in reasons.keys.sorted() {
             guard let held = reasons[id] else { continue }
-            let why = held.keys.sorted().map { "\(held[$0] ?? 0) for \($0)" }.joined(separator: ", ")
-            let date = latest[id]?.observedAt.ISO8601Format() ?? "check count"
-            lines.append("Keep \(name(id) ?? id) · \(why) · \(date)")
+            let why = held.keys.sorted().map { copy.core("%@ for %@", held[$0] ?? 0, $0) }.joined(separator: ", ")
+            let date = latest[id].map { copy.stamp($0.observedAt) } ?? copy.core("check count")
+            lines.append(copy.core("Keep %@ · %@ · %@", name(id) ?? id, why, date))
         }
         let holds = lines
         let recounts = recount.keys.sorted().map { id in
@@ -299,15 +328,15 @@ extension BagReview {
         if !question.labels.isEmpty { lines.append(question.labels.joined(separator: " · ")) }
         var unknown: [String] = []
         if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
-        if question.season == nil && !question.wholeYear { unknown.append("season changes species and forage") }
-        if question.hour == nil { unknown.append("game hour changes catch windows") }
-        if question.weather == nil { unknown.append("weather changes appearances") }
-        unknown.append("unlocked places limit where you can go")
-        lines.append("Check " + unknown.joined(separator: " · "))
+        if question.season == nil && !question.wholeYear { unknown.append(copy.core("season changes species and forage")) }
+        if question.hour == nil { unknown.append(copy.core("game hour changes catch windows")) }
+        if question.weather == nil { unknown.append(copy.core("weather changes appearances")) }
+        unknown.append(copy.core("unlocked places limit where you can go"))
+        lines.append(copy.core("Check ") + unknown.joined(separator: " · "))
         let cooked = cooking(earning, prices: prices, spare: spare)
         var dishes = cooked.lines
-        if dishes.isEmpty && !stacks.isEmpty { dishes.append("No dish matched these spare ingredients.") }
-        else if !dishes.isEmpty { dishes.insert("Estimates are for a successful cook. Raw uses a quoted bid where available.", at: 0) }
+        if dishes.isEmpty && !stacks.isEmpty { dishes.append(copy.core("No dish matched these spare ingredients.")) }
+        else if !dishes.isEmpty { dishes.insert(copy.core("Estimates are for a successful cook. Raw uses a quoted bid where available."), at: 0) }
         return DoughPlan(introduction: introduction, sales: sales, market: market, holds: holds, recounts: recounts,
                          checks: checks, conditions: lines, catches: outing.catches, gathering: outing.gathering,
                          cooking: dishes, notices: earning.notices, unavailable: earning.unavailable,
