@@ -441,10 +441,19 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
         if count := choice["output_per_craft"]:
             choice["crafts_for_quantity"] = (units + count - 1) // count
     result = {**reference, "furniture": catalogue.item_summary(entity, language), "quantity": units,
-              "acquisition_clues": details, "listed_buy_value": listed_value, "recipe_catalogue": options,
-              "crafting_options": choices,
-              "coverage": "Acquisition clues and values come from the public catalogue. Check the currency, "
-                          "price, availability and recipe unlock in game. An empty recipe list leaves other sources unknown."}
+              "acquisition_clues": details, "recipe_catalogue": options, "crafting_options": choices,
+              "coverage": "Acquisition clues and prices come from the public catalogue. Check today's shelf, price and "
+                          "recipe unlock in game. An empty recipe list leaves other sources unknown."}
+    if listed_value is not None:
+        # The entry's own value names no currency, and differs from the shop when that shop does not take Dough.
+        shops = await catalogue.fetch("/datasets/shops", langs=langs)
+        table = shops.get("data") if shops["status"] == "ok" else None
+        if prices := reference_tables.shop_offers(table, language).get(key) if isinstance(table, dict) else None:
+            result["shop_prices"] = prices
+            if standing := reference_tables.regular_price(prices):
+                result["shop_total"] = {"amount": units * standing["price"], "currency": standing["currency"]}
+        if "shop_total" not in result:
+            result["value_without_currency"] = listed_value
     if len(choices) == 1 and (crafts := choices[0].get("crafts_for_quantity")):
         result["materials"] = await plan(choices[0]["slug"], crafts, language)
     if at_giftarium and (offer := (await giftarium.offers({key}, language)).get(key)):

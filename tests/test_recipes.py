@@ -181,23 +181,32 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         def fetch(path, **params):
             if params.get("ids") == "forage.10":
                 return {"status": "ok", "data": [{"id": "forage.10", "name": "Fixture wood"}]}
-            data = {"/search-index": index, "/entities": [entity], "/recipe": output}
+            data = {"/search-index": index, "/entities": [entity], "/recipe": output, "/datasets/shops": shops}
             return {"status": "ok", "source": "fixture", "data": data[path]}
 
+        def sold(price, currency, piece="furniture.1"):
+            return {"item": [{"ref": piece}], "price": price, "currency": {"eng": currency}}
+
+        shops = {"sections": [{"id": "trendy", "title": {"eng": "Trendy Picks", "deu": "Trends"},
+                               "rows": [sold(8, "Footprint"), sold(5, "Dough", "furniture.4")]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=fetch) as lookup, \
                 patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": {
                     "kind": "recipe", "outputQty": 2, "materials": [{"qty": 3, "item": {"id": "forage.10"}}]}}) as detail:
             _, answer = await server.mcp.call_tool("plan_furniture", {"item": "Sample Bench", "quantity": 3, "language": "deu"})
             _, ambiguous = await server.mcp.call_tool("plan_furniture", {"item": "Sample Seat"})
         self.assertEqual(answer["furniture"]["id"], "furniture.1")
-        self.assertEqual((answer["acquisition_clues"], answer["listed_buy_value"]), (["Laden"], 21))
+        self.assertEqual(answer["acquisition_clues"], ["Laden"])
+        # The entry says 21 without a currency. The shop asks for 8 Footprints.
+        self.assertEqual(answer["shop_prices"], [{"shop": "Trends", "price": 8, "currency": "Footprint"}])
+        self.assertEqual(answer["shop_total"], {"amount": 24, "currency": "Footprint"})
+        self.assertNotIn("value_without_currency", answer)
         recipe, = answer["crafting_options"]
         self.assertEqual((recipe["slug"], recipe["crafts_for_quantity"]), ("bench", 2))
         self.assertEqual(answer["materials"]["requirements"][0]["quantity"], 6)
         detail.assert_awaited_once_with("recipe", "bench", "deu,eng")
         self.assertEqual(ambiguous["status"], "choose_furniture")
         self.assertEqual([call.args[0] for call in lookup.await_args_list],
-                         ["/search-index", "/entities", "/recipe", "/entities", "/search-index"])
+                         ["/search-index", "/entities", "/recipe", "/datasets/shops", "/entities", "/search-index"])
         self.assertTrue(all("Sample Bench" not in str(call) for call in lookup.await_args_list))
 
     async def test_furniture_offer_uses_the_giftarium_currency_even_with_an_unlabelled_buy_value(self):
@@ -208,10 +217,11 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             {"item": [{"ref": "furniture.1"}], "price": [{"qty": 15, "name": {"eng": "Omni-Voucher"}}]},
         ]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
-                "status": "ok", "data": {"/entities": [arch], "/recipe": [],
+                "status": "ok", "data": {"/entities": [arch], "/recipe": [], "/datasets/shops": {"sections": []},
                                         "/datasets/neighbor-services": offers}[path]}):
             _, answer = await server.mcp.call_tool("plan_furniture", {"item": "furniture.1", "quantity": 3})
-        self.assertEqual(answer["listed_buy_value"], 900)
+        self.assertEqual(answer["value_without_currency"], 900)
+        self.assertNotIn("shop_total", answer)
         offer = answer["giftarium_offer"]
         self.assertEqual((offer["unit_omni_vouchers"], offer["total_omni_vouchers"]), (15, 45))
         self.assertEqual(offer["reference_url"], "https://miracleparade.com/data/neighbor-services")

@@ -38,6 +38,13 @@ Ask “What can I fish in winter, and where?” `find_what_to_catch` lists the c
 
 Ask “Who should I give my strawberries to?” `find_who_likes_item` shows who loves, likes or dislikes the item and why. Your planet's Neighbors come first with their dated Favor, and a game server or reset time adds the gifts already reported today. Your bag, roster and marks stay on this server.
 
+## Help me decorate
+
+Ask “I want to decorate my house in a cozy cottage style, what should I get?” `plan_decorating` reads how the player wants a room, the house or the garden to feel, in their words, and suggests a few furniture sets and pieces. Each suggestion says why it fits, such as “10 of 12 pieces are wood” or a set name that matches. That reason is the companion's reading and is shown apart from what the catalogue lists. “Something with cats” finds pieces with a cat in their name. Add a place, kinds of pieces, a size such as `2x2` or a budget in Dough, Footprints or Bazaar Jelly when the player names one.
+
+Open a set with `set_name`, or name pieces, to see each piece with how the catalogue says to get it, its colours and materials, and its shop prices with their currency. A piece without a shop listing has no price, and a buy value without a currency is not shown. Pass `have` with the pieces the player owns and the list shrinks to what is missing. An unclear name returns choices. Set `home_rating` to see where the look would stand on the public Home Rating criteria; style is never counted because the catalogue lists none for any piece.
+
+To keep the look, pass `look_draft` as `look` to `save_goal`. Later, `plan_decorating` with `goal_id` opens the same pieces again and adds anything else the player now has; save the new draft with `edit_goal`. The tables are read whole, so the player's words and owned pieces never reach the public reference. A journal with a kept look exports as `petit-player-v29`.
 
 ## Keep up with what I just did
 
@@ -52,6 +59,7 @@ A stack with no saved count stays unknown, because there is nothing to add to. T
 Ask “What did I do on my planet last week?” `what_did_i_do` answers for any stretch the player names, from `since` up to but not including `before`: journal pages and the places they name, gifts and Neighbor visits, cooking reports and learned recipes, museum donations, discoveries, goals marked finished, and how the profile moved between the last saved readings at each end of the stretch. It uses the planet's journal and the personal one, and the player's only planet when none is named.
 
 Each entry says whether its date is **when it happened** (the player said so) or **only when it was written down**: a saved mark or reading says the state was seen then, not when the thing took place. What was never saved appears under `nothing_saved` in plain words, and the assistant is told not to fill it in. Private pages are left out and not counted. Goals carry a finish date from the moment this version first saw them finish; earlier finished goals are counted as undated and are never placed in a stretch. A busy stretch shows the first entries of each section with `see_more`. Call again with that `section` and `offset` to read the rest.
+
 ## Share an invitation
 
 `make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.

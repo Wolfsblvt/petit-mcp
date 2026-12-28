@@ -408,7 +408,10 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("shopping_estimate", trial)
         self.assertEqual(priced["availability"], "temporary_offer_unconfirmed")
         quote = answer["glenn_temporary_offer"]
-        self.assertEqual(answer["listed_buy_value"], 20)
+        # A temporary offer is not the standing price, so the entry's own value stays marked as having no currency.
+        self.assertEqual(answer["value_without_currency"], 20)
+        self.assertTrue(answer["shop_prices"][0]["temporary"])
+        self.assertNotIn("shop_total", answer)
         self.assertEqual((quote["unit_dough"], quote["total_dough_if_available"], quote["purchases_if_available"]),
                          (10, 90, 3))
         self.assertEqual(quote["minimum_shop_level"], 2)

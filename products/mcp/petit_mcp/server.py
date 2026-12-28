@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, farming, gathering, gift_finder, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
 from .journal import Journal
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -58,14 +58,15 @@ PLAYER_QUESTIONS = (
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
     "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
-    "a confusing quest dish, order or a Neighbor asking for food, resolve_quest_dish with the dish clue, Memo title or ingredient; "
+    "a confusing quest dish, order or a Neighbor asking for food, resolve_quest_dish with the clue, Memo title or ingredient; "
     "who a Neighbor or shopkeeper is, plan_neighbor_visit with their name; "
     "better crop grades, plan_crop_breeding with the confirmed layout or a saved report; "
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
     "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
+    "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
     "furniture or crafting, plan_furniture for each piece, then plan_crafting_session for the whole list; "
-    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, hint first; "
-    "what to catch by season, hour, weather or place, find_what_to_catch; "
+    "a cozy outing or \"take me somewhere\", suggest_journal_outing with that planet, hint first; "
+    "what to fish or catch and where, find_what_to_catch; "
     "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
     "what they did over any stretch, \"last week\", what_did_i_do. "
@@ -1192,12 +1193,30 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
                          language: Language = "eng") -> dict[str, Any]:
-    """Find a furniture piece by name or public furniture ID. A part of a name such as "bridge" lists matching pieces to
+    """How much a furniture piece costs, where to get it and what crafting it takes, by name or public furniture ID. A part of a name such as "bridge" lists matching pieces to
     choose from. Show where the catalogue says to get it and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
     For a Giftarium redemption use giftarium_offer for the published voucher cost for that quantity.
     Treat glenn_temporary_offer as a published conditional price and check the offer in game.
-    Check currency, availability and recipe unlocks in game. To compare materials with the bag, use plan_recipe_from_journal."""
+    shop_prices names each listed shop's price and currency, and shop_total covers the quantity. value_without_currency is not a
+    price: say that no shop price is listed. Check availability and recipe unlocks in game. To compare materials with the bag,
+    use plan_recipe_from_journal."""
     return await recipes.furniture_acquisition(item, quantity, language)
+
+
+@mcp.tool(title="Help me decorate", description=decorating.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_decorating(feel: Note | None = None, place: decorating.Place | None = None,
+                          colors: decorating.Colours | None = None, materials: decorating.Materials | None = None,
+                          kinds: decorating.Kinds | None = None, budget: decorating.Budget | None = None,
+                          max_size: decorating.Size | None = None, set_name: Name | None = None,
+                          pieces: decorating.Names | None = None, have: decorating.Names | None = None,
+                          goal_id: GoalId | None = None, home_rating: StrictBool = False,
+                          language: Language = "eng") -> dict[str, Any]:
+    saved = None
+    if goal_id is not None and (saved := decorating.saved_look(journal().list_goals(), goal_id)) is None:
+        return decorating.no_saved_look(goal_id)
+    return await decorating.decorate(feel=feel, place=place, colors=colors, materials=materials, kinds=kinds, budget=budget,
+                                     max_size=max_size, set_name=set_name, pieces=pieces, have=have, saved=saved,
+                                     goal_id=goal_id, include_home_rating=home_rating, language=language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1688,14 +1707,15 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
               bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
-              setup: gathering.SavedSetup | None = None) -> dict[str, Any]:
-    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts) or setup to keep them.
+              setup: gathering.SavedSetup | None = None, look: decorating.DecoratingLook | None = None) -> dict[str, Any]:
+    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts), setup or look to keep them.
     A local legend, such as a creature that keeps getting away, is a goal too. Add each attempt with edit_goal story_entry.
     Use setup for a saved screenshot checklist or the setup_draft returned by plan_vignette for one planet.
+    Use look for the look_draft returned by plan_decorating, so the player can come back to a room or garden they chose.
     A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts, setup, look)
 
 
 @mcp.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
@@ -1714,7 +1734,7 @@ async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> 
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes or setup requirements, newest bookmarks first.
+    """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
     Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
@@ -1731,7 +1751,7 @@ async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts or setup. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
+    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts, setup or look. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
     return journal().edit_goal(id, changes)
 
 
