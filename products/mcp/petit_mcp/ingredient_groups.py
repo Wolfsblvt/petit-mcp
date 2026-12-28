@@ -7,6 +7,8 @@ total. Otherwise the answer says that more ingredients may fit.
 """
 
 import asyncio
+import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -40,19 +42,19 @@ def holding(item_ids) -> Listed:
     return lambda item: item["id"] in wanted
 
 
-def _price(value) -> int | float | None:
+def listed_price(value) -> int | float | None:
     value = value.get("value") if isinstance(value, dict) else value
     return value if type(value) in (int, float) and value >= 0 else None
 
 
 def _summary(item: dict, language: str) -> dict:
-    price = _price(item.get("sellPrice"))
+    price = listed_price(item.get("sellPrice"))
     return {**catalogue.item_summary(item, language), **({"sell_price": price} if price is not None else {})}
 
 
 def _grade(row: dict, table: str):
     """Plants record the grade they cook at. Creatures record it as their star rarity."""
-    value = row.get("cookingGrade") if table != "critter" else _price(row.get("rarity"))
+    value = row.get("cookingGrade") if table != "critter" else listed_price(row.get("rarity"))
     return value if type(value) is int else None
 
 
@@ -150,3 +152,151 @@ def complete_slot(slot: dict, groups: Groups | None, language: str, listed: List
     if hidden := len(fits) - len(chosen):
         result["other_fits"] = hidden
     return result
+
+
+# The ingredient lines call any swimmer with a fish class "Fish", and every other sea creature "Seafood".
+FISH = {"Freshwater Fish", "Saltwater Fish"}
+FOOD_TABLES = ("forage", "crop", "critter")
+GRADED_LABEL = re.compile(r"(.+?) \((Rare|Stellar)\)")
+
+
+def _food_labels(item: dict) -> set[str]:
+    labels = {catalogue.localized(group.get("name"), "eng") for group in item.get("countsAs") or [] if isinstance(group, dict)}
+    if creature := item.get("creatureClass"):
+        creature = catalogue.localized(creature, "eng")
+        labels |= {creature, "Fish" if creature in FISH else "Seafood"}
+    return labels - {None}
+
+
+def dishes_to_try(items: dict[str, dict], quantities: dict[str, int], recipes: list[dict]) -> dict[str, int]:
+    """Give each dish that these items can go into the number of its ingredients they leave open.
+
+    The item tables link most foods to their dishes but no dish at all to milk, eggs or meat, so the short
+    ingredient line on each public recipe fills those in. It is a hint for ordering. The recipe card still decides."""
+    linked = {link["id"] for item in items.values() for link in item.get("cooksInto") or []
+              if isinstance(link, dict) and isinstance(link.get("id"), str)}
+    foods = [(_food_labels(item), _grade(item, item_id.split(".")[0]), quantities.get(item_id, 0))
+             for item_id, item in items.items()]
+    missing = {}
+    for recipe in recipes:
+        if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str):
+            continue
+        line = recipe_fact(recipe, "Ingredients")
+        parts = Counter(line.split(" + ")) if line else Counter()
+        open_parts = 0
+        for part, needed in parts.items():
+            graded = GRADED_LABEL.fullmatch(part)
+            names = set((graded[1] if graded else part).split(" / "))
+            wanted = GRADES[graded[2].casefold()] if graded else None
+            held = sum(count for labels, grade, count in foods if labels & names and wanted in (None, grade))
+            open_parts += max(0, needed - held)
+        if recipe["id"] in linked or parts and open_parts < parts.total():
+            missing[recipe["id"]] = open_parts
+    return {**dict.fromkeys(linked, max(missing.values(), default=0)), **missing}
+
+
+LISTED_DISHES = 10
+# A graded slot reads "Rice (Stellar)", in the player's language too.
+SLOT_GRADE = re.compile(r"\s*[(（][^()（）]*[)）]$")
+
+
+def recipe_fact(recipe: dict, label: str, language: str = "eng") -> str | None:
+    """One line of a public recipe's summary, such as its Ingredients or where it is Cooked in."""
+    return next((catalogue.localized(row.get("value"), language) for row in recipe.get("extra") or []
+                 if isinstance(row, dict) and catalogue.localized(row.get("label"), "eng") == label), None)
+
+
+def _slots(line: str) -> list[list[str]]:
+    """"Vegetable / Meat Dish + Rice (Stellar)" as the labels each slot takes, without grades."""
+    return [SLOT_GRADE.sub("", part).split(" / ") for part in line.split(" + ")]
+
+
+class Pantry:
+    """What each food in the public tables counts as, and which dishes have a slot for it."""
+
+    def __init__(self, foods: list[dict], recipes: list[dict], language: str):
+        self.language = language
+        self.members: dict[str, set[str]] = {}
+        self.named: dict[str, set[str]] = {}
+        self.titles: dict[str, str] = {}
+        self.dishes = []
+        for food in foods:
+            for label in _food_labels(food):
+                self.members.setdefault(label, set()).add(food["id"])
+            for key in catalogue.title_keys(food.get("name"), language):
+                self.named.setdefault(key, set()).add(food["id"])
+        for food in foods:
+            for group in [*(food.get("countsAs") or []), {"name": food.get("creatureClass")}]:
+                if isinstance(group, dict) and (label := catalogue.localized(group.get("name"), "eng")):
+                    self._title(label, catalogue.localized(group["name"], language))
+        for recipe in recipes:
+            if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str) or not (line := recipe_fact(recipe, "Ingredients")):
+                continue
+            slots, shown = _slots(line), recipe_fact(recipe, "Ingredients", language) or line
+            here = _slots(shown)
+            if [len(slot) for slot in slots] == [len(slot) for slot in here]:
+                for label, title in zip(sum(slots, []), sum(here, []), strict=True):
+                    self._title(label, title)
+            self.dishes.append((recipe, slots, shown))
+
+    def _title(self, label: str, title: str | None) -> None:
+        for name in (label, title):
+            if name:
+                self.titles.setdefault(catalogue.name_key(name), label)
+
+    def labels(self, said: str) -> set[str]:
+        """Slot labels the named food can fill: its own, every wider group it belongs to, and any kind inside a named group."""
+        for key in map(catalogue.name_key, (said, *catalogue.singular_forms(said))):
+            group = self.titles.get(key)
+            foods = self.members.get(group, set()) if group else self.named.get(key, set())
+            if group or foods:
+                return {label for label, members in self.members.items()
+                        if foods and (foods <= members or members <= foods)} | ({group} if group else set())
+        return set()
+
+    def taking(self, wanted: dict[str, set[str]]) -> list[dict]:
+        """Dishes with a separate slot for every named food. Those that name the foods most closely and need little else come first."""
+        found = []
+        for recipe, slots, shown in self.dishes:
+            if (fit := self._place(list(wanted.values()), slots)) is not None:
+                found.append((fit, len(slots), recipe, shown))
+        return [{"recipe_id": recipe["id"], "slug": recipe.get("slug"), "name": catalogue.localized(recipe.get("name"), self.language),
+                 "ingredients": shown,
+                 **({"cooked_in": cooked} if (cooked := recipe_fact(recipe, "Cooked in", self.language)) else {})}
+                for *_, recipe, shown in sorted(found, key=lambda row: (row[0], row[1], row[2]["id"]))]
+
+    def _place(self, wanted: list[set[str]], slots: list[list[str]]) -> int | None:
+        """The smallest total group size over all ways to give each food its own slot. A wide group is a looser fit."""
+        if not wanted:
+            return 0
+        first, rest = wanted[0], wanted[1:]
+        fits = []
+        for index, slot in enumerate(slots):
+            if hits := first.intersection(slot):
+                after = self._place(rest, slots[:index] + slots[index + 1:])
+                if after is not None:
+                    fits.append(after + min(len(self.members.get(label, ())) for label in hits))
+        return min(fits, default=None)
+
+
+async def read_pantry(language: str) -> Pantry | None:
+    """The whole public food and recipe tables, so no clue leaves this server."""
+    langs = "eng" if language == "eng" else f"{language},eng"
+    answers = await asyncio.gather(*(catalogue.fetch(f"/{name}", langs=langs) for name in (*FOOD_TABLES, "recipe")))
+    if any(answer["status"] != "ok" or not isinstance(answer.get("data"), list) for answer in answers):
+        return None
+    *foods, recipes = (answer["data"] for answer in answers)
+    return Pantry([row for table in foods for row in table if isinstance(row, dict) and isinstance(row.get("id"), str)],
+                  recipes, language)
+
+
+def dishes_with(pantry: Pantry, named: dict[str, set[str]], unread: list[str]) -> dict:
+    """Which listed dishes have a slot for each food the player named."""
+    dishes = pantry.taking(named) if named else []
+    alone = {} if dishes or len(named) < 2 else {said: pantry.taking({said: labels}) for said, labels in named.items()}
+    return {"named": list(named), **({"not_recognised": unread} if unread else {}), "total": len(dishes),
+            "dishes": dishes[:LISTED_DISHES],
+            **({"no_dish_takes_all": {said: {"total": len(rows), "closest": rows[:3]} for said, rows in alone.items()}} if alone else {}),
+            "coverage": "Matched on each dish's public ingredient line, closest first. A food also fits a slot for its wider "
+                        "group, such as a tomato in Vegetables. A named quest dish can still be a different one. "
+                        "Check slot grades and the recipe card in game."}

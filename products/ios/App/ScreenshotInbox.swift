@@ -25,6 +25,8 @@ private struct IconSearchSuggestion {
 
 /// A destination is explicit even when an imported planet and a web card have the same UID.
 struct ScreenshotButton: View {
+    // The sheet follows the page that opened it. A sheet that sets the scheme it reads never settles.
+    @Environment(\.colorScheme) private var colorScheme
     var scope: PlayGoalScope = .personal
     var name: String?
     var planets: [FirstMoveView.Planet] = []
@@ -44,6 +46,7 @@ struct ScreenshotButton: View {
                 .sheet(isPresented: $presenting, onDismiss: changed) {
                     ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
                                     shared: shared, place: place) { presenting = false }
+                        .preferredColorScheme(colorScheme)
                 }
         } else {
             Menu {
@@ -53,11 +56,14 @@ struct ScreenshotButton: View {
                 Button("Personal journal") { open(nil) }
             } label: { label }
             .sheet(isPresented: $presenting, onDismiss: changed) {
-                if let target, let journal = target.origin == .planetCard ? cards : files {
-                    PlanetInbox(planet: target, journal: journal, shared: shared) { presenting = false }
-                } else {
-                    ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
+                Group {
+                    if let target, let journal = target.origin == .planetCard ? cards : files {
+                        PlanetInbox(planet: target, journal: journal, shared: shared) { presenting = false }
+                    } else {
+                        ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
+                    }
                 }
+                .preferredColorScheme(colorScheme)
             }
         }
     }
@@ -156,7 +162,6 @@ private struct DroppedScreenshot: Transferable {
 
 /// Process the selected originals one at a time. Opening Photos never grants access to the rest of the library.
 struct ScreenshotInbox: View {
-    @Environment(\.colorScheme) private var colorScheme
     let scope: PlayGoalScope
     let name: String
     let place: String?
@@ -223,14 +228,12 @@ struct ScreenshotInbox: View {
                 contents
             }
         } else {
-            // Match the native sheet background and toolbar to the journal controls.
             NavigationStack {
                 contents
                     .navigationTitle(title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { closeButton } }
             }
-            .preferredColorScheme(colorScheme)
         }
     }
 
@@ -2385,7 +2388,7 @@ struct BackpackItemPicker: View {
             closest = nil
             error = nil
             do {
-                let results = try await CatalogueReader.shared.searchEntries(request, limit: reference == nil ? 25 : 8)
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: reference == nil ? CatalogueReader.searchLimit : 8)
                 try Task.checkCancellation()
                 let items = results.filter(\.canLinkBackpack)
                 matches = items

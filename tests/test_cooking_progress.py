@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -41,6 +41,8 @@ async def public_fixture(path, *, entries=ENTRIES, **params):
         data = entries
     elif path == "/forage":
         data = [{"id": "forage.1", "kind": "forage", "name": "Sample Grain", "slug": "sample-grain"}]
+    elif path in ("/crop", "/critter"):
+        data = []
     elif path.startswith("/recipe/"):
         item = next(row for row in entries if row["slug"] == path.split("/")[-1])
         grain_per_dish = 2 if item["id"] == "recipe.2" else 1
@@ -419,6 +421,11 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((check["requested"], check["counted"]), (3, 3))
             self.assertNotIn("shortfall", check)
             self.assertIn("A reported gift may have used that stack", check["recount"]["action"])
+        # The dish itself says which stack to count again, rather than calling it missing or something to buy.
+        lines = [line for dish in rotation["candidates"] for line in dish.get("ingredients", []) if "recount_first" in line]
+        self.assertTrue(lines)
+        self.assertIn("×3 before a reported gift", lines[0]["recount_first"][0])
+        self.assertNotIn("Sample Grain", lines[0].get("cheap_options", []))
         self.assertEqual(corrected["stock_comparison"]["reserve_checks"],
                          {"forage.1": {"requested": 3, "counted": 2, "shortfall": 1}})
 
@@ -430,6 +437,78 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(found["matches"][0]["name"], "Sample Congee")
         self.assertFalse(found["matches"][0]["exact_name"])
         self.assertEqual(single["status"], "no_matches")
+
+    async def test_an_ingredient_finds_titles_when_no_dish_is_named(self):
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public_fixture):
+            _, found = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": "he wants something with congee in it", "ingredient_clue": "congee"})
+        self.assertEqual(found["matches"][0]["name"], "Sample Congee")
+        self.assertFalse(found["matches"][0]["exact_name"])
+
+    async def test_a_quest_that_names_only_ingredients_lists_dishes_with_a_slot_for_each(self):
+        def named(eng, deu):
+            return {"eng": eng, "deu": deu}
+
+        def food(item_id, eng, deu, *groups):
+            return {"id": item_id, "name": named(eng, deu), "countsAs": [{"name": named(*group)} for group in groups]}
+
+        def dish(number, eng, deu, line, zeile):
+            return {"id": f"recipe.{number}", "kind": "recipe", "slug": f"dish-{number}", "name": named(eng, deu),
+                    "extra": [{"label": named("Ingredients", "Zutaten"), "value": named(line, zeile)},
+                              {"label": named("Cooked in", "Zubereitet in"), "value": named("Oven", "Ofen")}]}
+
+        vegetables = ("Vegetables", "Gemüse")
+        dishes = [dish(1, "Golden Rice", "Goldreis", "Egg + Vegetables + Rice (Stellar)", "Ei + Gemüse + Reis (Stellar)"),
+                  dish(2, "Red Stew", "Roter Eintopf", "Tomato + Fish", "Tomate + Fisch"),
+                  dish(3, "Veggie Bowl", "Gemüseschale", "Vegetables + Fish", "Gemüse + Fisch"),
+                  dish(4, "Egg Cup", "Eierbecher", "Egg", "Ei")]
+        tables = {"/recipe": dishes, "/crop": [food("crop.1", "Tomato", "Tomate", ("Tomato", "Tomate"), vegetables),
+                                                food("crop.2", "Leek", "Lauch", vegetables)],
+                  "/forage": [food("forage.9", "Egg", "Ei", ("Egg", "Ei"))],
+                  "/critter": [{"id": "critter.1", "name": named("Pond Carp", "Teichkarpfen"),
+                                "creatureClass": named("Freshwater Fish", "Süßwasserfisch")}]}
+
+        async def public(path, **params):
+            if path in tables:
+                return {"status": "ok", "source": catalogue.SOURCE, "data": tables[path]}
+            if path == "/search-index":
+                return {"status": "ok", "source": catalogue.SOURCE, "data": [
+                    {**{key: row[key] for key in ("id", "kind", "slug")}, "name": row["name"][params["lang"]]} for row in dishes]}
+            return await public_fixture(path, entries=[{**row, "name": row["name"]["eng"]} for row in dishes], **params)
+
+        async def ask(clue, foods=None, language="eng"):
+            _, answer = await server.mcp.call_tool("resolve_quest_dish", {
+                **ROLE, "dish_clue": clue, "language": language, **({"ingredient_clue": foods} if foods else {})})
+            return answer
+
+        def titles(answer):
+            return [row["name"] for row in answer["by_ingredients"]["dishes"]]
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=public):
+            in_words = await ask("something with eggs and tomatoes")
+            in_german = await ask("etwas mit beidem", ["Ei", "Tomate"], "deu")
+            with_fish = await ask("a fish dish", ["tomato", "fish"])
+            no_dish = await ask("all of it", ["egg", "fish"])
+            unknown = await ask("sparkly", ["moon dust", "egg"])
+            alone = await ask("egg")
+            titled = await ask("Red Stew", ["egg"])
+
+        # A tomato is one of the vegetables, so the rice has a slot for both foods.
+        self.assertEqual(titles(in_words), ["Golden Rice"])
+        self.assertTrue(in_words["matches"][0]["takes_named_ingredients"])
+        self.assertEqual(titles(in_german), ["Goldreis"])
+        self.assertEqual(in_german["by_ingredients"]["dishes"][0]["ingredients"], "Ei + Gemüse + Reis (Stellar)")
+        self.assertEqual(in_german["by_ingredients"]["dishes"][0]["cooked_in"], "Ofen")
+        # The dish that names the tomato comes before the one that takes any vegetable.
+        self.assertEqual(titles(with_fish), ["Red Stew", "Veggie Bowl"])
+        self.assertEqual(no_dish["by_ingredients"]["total"], 0)
+        self.assertEqual(no_dish["by_ingredients"]["no_dish_takes_all"]["egg"]["closest"][0]["name"], "Egg Cup")
+        self.assertEqual(unknown["by_ingredients"]["not_recognised"], ["moon dust"])
+        self.assertEqual(titles(unknown), ["Egg Cup", "Golden Rice"])
+        self.assertNotIn("Veggie Bowl", [row["name"] for row in alone["matches"]])
+        self.assertNotIn("by_ingredients", titled)
 
     async def test_explicit_reserves_separate_recorded_shortfalls_from_unknown_stock(self):
         reserves = {"forage.1": 4, "material.2": 1, "material.3": 2, "material.4": 0}
@@ -446,7 +525,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(server.dated_ingredient_counts(**ROLE)["counts"][0]["quantity"], 3)
         expected = {"forage.1": {"requested": 4, "counted": 3, "shortfall": 1},
                     "material.2": {"requested": 1, "counted": 0, "shortfall": 1},
-                    "material.3": {"requested": 2}}
+                    "material.3": {"requested": 2, "action": ANY}}
         self.assertEqual(rotation["reserve_checks"], expected)
         self.assertEqual(quest["reserve_checks"], expected)
         self.assertEqual(quest["matches"][0]["recipe"]["stock_comparison"]["reserve_checks"], {"forage.1": expected["forage.1"]})

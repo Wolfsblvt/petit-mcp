@@ -51,6 +51,8 @@ def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None)
             if setup := goal.get("setup"):
                 labels.append(setup.get("name", ""))
                 labels.extend(row["name"] for row in setup["requirements"])
+            if look := goal.get("look"):
+                labels.extend([look.get("feel", ""), look.get("set", ""), look.get("place", "")])
             text = name_key(" ".join(labels))
             return all(word in text for word in words)
 
