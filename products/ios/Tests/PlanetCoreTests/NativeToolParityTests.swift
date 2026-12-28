@@ -83,6 +83,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             {"sections":[{"id":"criteria","rows":[
               {"criterion":{"eng":"Pieces from one set"},"check":{"eng":"2 or more pieces"},"points":20,"cap":80},
               {"criterion":{"eng":"Pieces from one set"},"check":{"eng":"3 or more pieces"},"points":50,"cap":80},
+              {"criterion":{"eng":"Variety of sets"},"check":{"eng":"Use furniture from 2 or more different sets."},"points":25},
               {"criterion":{"eng":"Matching style"},"check":{"eng":"2 or more pieces"},"points":35}]},
               {"id":"star-levels","rows":[{"rank":{"eng":"Decor ★2"},"score":350,"unlocks":{"eng":"Bigger houses"}}]}]}
             """#
@@ -504,6 +505,9 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(ideas.contains("Why I suggest it · 3 of 4 pieces are brown"), ideas)
         XCTAssertTrue(ideas.contains("700 Footprint each"), ideas)
         XCTAssertFalse(ideas.contains("Home Rating"), ideas)
+        let rules = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"How do I get more stars?","home_rating":true}"#)
+        XCTAssertTrue(rules.contains("Pieces from one set · up to 80 points"), rules)
+        XCTAssertTrue(rules.contains("Decor ★2 · 350 points · Bigger houses"), rules)
 
         let cheap = try await tools.perform("plan_decorating", argumentsJSON: #"{"budget":{"amount":800,"currency":"Footprint"}}"#)
         XCTAssertTrue(cheap.contains("700 Footprint each"), cheap)
@@ -522,6 +526,7 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(look.contains("Standing shop total · 700 Footprint"), look)
         XCTAssertTrue(look.contains("Budget covers 0 of 2"), look)
         XCTAssertTrue(look.contains("Pieces from one set · 2 in this look · 20 points"), look)
+        XCTAssertTrue(look.contains("Variety of sets · ") && look.contains("25 points"), look)
         XCTAssertFalse(look.contains("35 points"), look)
         XCTAssertTrue(look.contains("Decor ★2 · 350 points · Bigger houses"), look)
 

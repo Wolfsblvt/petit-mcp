@@ -95,7 +95,7 @@ Ask “How much is a Sample Bench?” or “How do I make three?” Sprout uses 
 
 Ask “I want a cozy cottage room. What should I get?” Sprout uses `plan_decorating` to suggest sets and individual pieces. It explains the colours, materials and names behind each suggestion. Room and garden fit is an estimate from kind and slot. The catalogue gives no style or placement rule.
 
-Open a set by name or choose pieces by name or ID. Tell Sprout which ones you own, the largest footprint that fits and how much you want to spend in Dough, Footprint or Bazaar Jelly. The budget starts with the cheapest missing pieces priced in that currency. Temporary offers stay outside the total. Ask about Home Rating to see the applicable tiers if the fitting pieces stood in one home. The rest of the home can change the result. This question saves nothing.
+Open a set by name or choose pieces by name or ID. Tell Sprout which ones you own, the largest footprint that fits and how much you want to spend in Dough, Footprint or Bazaar Jelly. The budget starts with the cheapest missing pieces priced in that currency. Temporary offers stay outside the total. Ask how to raise your Home Rating to see what it counts and the points for each star level. With an open look, it shows the applicable tiers if the fitting pieces stood in one home. The rest of the home can change the result. This question saves nothing.
 
 ## Find and count ingredients
 

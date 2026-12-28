@@ -138,6 +138,7 @@ public struct DecoratingGuide: Sendable {
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
         guard needsMatch || question.place != nil || !kinds.isEmpty || question.budget != nil else {
             return ["How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."]
+                + (rating.map(HomeRating.rules) ?? [])
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
         for (theme, members) in sets {
@@ -214,8 +215,9 @@ public struct DecoratingGuide: Sendable {
             lines.append("Why I suggest it · " + reasons.joined(separator: " · "))
             lines += details(idea.piece)
         }
-        if lines.isEmpty { return ["No match. Try another colour, material or kind, or open a set by name."] }
-        if let rating { lines += HomeRating.lines(rating, pieces: nil) }
+        let rules = rating.map(HomeRating.rules) ?? []
+        if lines.isEmpty { return ["No match. Try another colour, material or kind, or open a set by name."] + rules }
+        lines += rules
         lines.append("Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing.")
         return lines
     }

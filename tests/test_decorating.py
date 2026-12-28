@@ -223,12 +223,18 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         rating = {row["criterion"]: row for row in result["home_rating"]["criteria"]}
         self.assertEqual(rating["Pieces from one set"], {"criterion": "Pieces from one set", "this_look": 4, "points": 20,
                                                          "most": 80, "next": {"needs": 6, "points": 50}})
-        self.assertEqual(rating["Variety of sets"]["this_look"], 2)
+        self.assertEqual(rating["Variety of sets"], {"criterion": "Variety of sets", "this_look": 2, "points": 0,
+                                                     "most": 85, "next": {"needs": 3, "points": 20}})
         self.assertEqual(rating["Matching material"]["points"], 30)
         self.assertNotIn("Matching style", rating)
         self.assertTrue(any("style" in line for line in result["home_rating"]["not_counted"]))
+        rules = await self.call("plan_decorating", {"feel": "Wie bekomme ich mehr Sterne?", "home_rating": True})
+        self.assertEqual(rules["status"], "rating_rules")
+        criteria = {row["criterion"]: row for row in rules["home_rating"]["criteria"]}
+        self.assertEqual((criteria["Matching style"]["cap"], criteria["Matching style"]["tiers"][0]["points"]), (120, 30))
+        self.assertEqual(rules["home_rating"]["star_levels"], [{"level": "Decor ★2", "needs": 350, "unlocks": "Bigger houses"}])
         ideas = await self.call("plan_decorating", {"feel": "cozy", "home_rating": True})
-        self.assertEqual([row["criterion"] for row in ideas["home_rating"]["from_sets"]], ["Pieces from one set", "Variety of sets"])
+        self.assertEqual(ideas["home_rating"]["criteria"], rules["home_rating"]["criteria"])
 
     async def test_the_players_words_work_in_another_language_and_stay_off_the_source(self):
         result = await self.call("plan_decorating", {"feel": "Mein Zimmer soll wie die Kaminecke aussehen", "language": "deu"})
