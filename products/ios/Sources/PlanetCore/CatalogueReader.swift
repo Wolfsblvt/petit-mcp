@@ -2,7 +2,10 @@ import Foundation
 
 /// Public Miracle Parade catalogue requests, with a separate retry window per API route.
 public actor CatalogueReader {
+    public static let languageCodes = ["eng", "deu", "fra", "spa", "por", "ita", "rus", "tur", "vie", "tha", "jpn", "kor", "chs", "cht"]
     public static let shared = CatalogueReader(session: .shared)
+    /// The source refuses a larger page, which would look like an outage to the player.
+    public static let searchLimit = 20
     private let session: URLSession
     private var resumeAt: [String: Date] = [:]
     private var pendingGuides: [URL: Task<Data, Error>] = [:]
@@ -49,9 +52,9 @@ public actor CatalogueReader {
         public let id: String
         let marketGrade: CropGrade?
 
-        fileprivate init(_ match: SearchMatch, marketGrade: CropGrade?) {
-            name = match.name
-            id = match.id
+        fileprivate init(id: String, name: String, marketGrade: CropGrade?) {
+            self.name = name
+            self.id = id
             self.marketGrade = marketGrade
         }
     }
@@ -59,12 +62,30 @@ public actor CatalogueReader {
     /// Use the same grade table as recipes when a public crop or forage item can also be priced.
     public func backpackItem(_ match: SearchMatch) async throws -> BackpackItem {
         guard match.canLinkBackpack else { throw Failure.missing }
-        guard match.id.hasPrefix("crop.") || match.id.hasPrefix("forage.") else {
-            return BackpackItem(match, marketGrade: nil)
+        let items = try await backpackItems([(match.id, match.name)])
+        guard let first = items.first, let item = first else { throw Failure.missing }
+        return item
+    }
+
+    /// Exact public items, whether chosen from a search or matched by displayed name on this device.
+    /// The harvest table is read once for the whole batch. An item the bag cannot keep resolves to nil.
+    func backpackItems(_ picks: [(id: String, name: String)]) async throws -> [BackpackItem?] {
+        var grades: [CropGrade]?
+        var items: [BackpackItem?] = []
+        for (id, name) in picks {
+            guard RecipeGuide.isGatheringItemID(id), !name.isEmpty else {
+                items.append(nil)
+                continue
+            }
+            guard id.hasPrefix("crop.") || id.hasPrefix("forage.") else {
+                items.append(BackpackItem(id: id, name: name, marketGrade: nil))
+                continue
+            }
+            if grades == nil { grades = try await cropGrades() }
+            guard let table = grades, !table.isEmpty else { throw Failure.unavailable }
+            items.append(BackpackItem(id: id, name: name, marketGrade: table.first { $0.id == id }))
         }
-        let grades = try await cropGrades()
-        guard !grades.isEmpty else { throw Failure.unavailable }
-        return BackpackItem(match, marketGrade: grades.first { $0.id == match.id })
+        return items
     }
 
     private struct SearchResponse: Decodable, Sendable {
@@ -78,7 +99,8 @@ public actor CatalogueReader {
         private let path: String
 
         public var sourceURL: URL? {
-            guard !path.hasPrefix("//"), path.range(of: #"^/[a-zA-Z0-9_/-]+$"#, options: .regularExpression) != nil else { return nil }
+            // A passage may point at a section of its page.
+            guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
             return URL(string: "https://miracleparade.com" + path)
         }
     }
@@ -92,8 +114,9 @@ public actor CatalogueReader {
         let reply = try await read(GuideResponse.self, path: "retrieve", route: "retrieve", params: [
             .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
         ])
-        let passages = Array(reply.chunks.prefix(limit))
-        guard passages.allSatisfy({ $0.sourceURL != nil }) else { throw Failure.unavailable }
+        // One passage without a usable link must not hide the others.
+        let passages = reply.chunks.prefix(limit).filter { $0.sourceURL != nil }
+        guard reply.chunks.isEmpty || !passages.isEmpty else { throw Failure.unavailable }
         return passages
     }
 
@@ -103,11 +126,15 @@ public actor CatalogueReader {
             public let start, end: String
             public let season: String?
             private let groups: [CropGroup]?
-            private struct CropGroup: Decodable, Sendable { let crops: [LocalText] }
+            private struct CropGroup: Decodable, Sendable { let crops: [[String: String]] }
+
+            var cropNames: [String] {
+                (groups ?? []).flatMap(\.crops).flatMap { $0.values }
+            }
 
             public var featuredCrops: [String] {
                 var seen = Set<String>()
-                return (groups ?? []).flatMap(\.crops).compactMap(\.eng).filter { seen.insert($0).inserted }
+                return (groups ?? []).flatMap(\.crops).compactMap { $0["eng"] }.filter { seen.insert($0).inserted }
             }
         }
         public let seasons, market: [Window]
@@ -119,14 +146,18 @@ public actor CatalogueReader {
             throw Failure.invalidQuery
         }
         let response = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
-        func upcoming(_ rows: [GameCalendar.Window]) throws -> [GameCalendar.Window] {
-            guard rows.allSatisfy({ row in
-                row.start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil &&
-                row.end.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil && row.start <= row.end
-            }) else { throw Failure.unavailable }
-            return Array(rows.filter { String($0.end.prefix(10)) >= starting }.sorted { $0.start < $1.start }.prefix(windows))
-        }
-        return GameCalendar(seasons: try upcoming(response.seasons), market: try upcoming(response.market))
+        let seasons = try upcoming(response.seasons, starting: starting)
+        let market = try upcoming(response.market, starting: starting)
+        return GameCalendar(seasons: Array(seasons.prefix(windows)), market: Array(market.prefix(windows)))
+    }
+
+    /// Filter the whole rotation before limiting a crop-specific answer to its next appearance.
+    func upcoming(_ rows: [GameCalendar.Window], starting: String) throws -> [GameCalendar.Window] {
+        guard rows.allSatisfy({ row in
+            row.start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil &&
+            row.end.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil && row.start <= row.end
+        }) else { throw Failure.unavailable }
+        return rows.filter { String($0.end.prefix(10)) >= starting }.sorted { $0.start < $1.start }
     }
 
     public struct EventWindow: Decodable, Identifiable, Sendable {
@@ -236,7 +267,7 @@ public actor CatalogueReader {
     /// Look up a public name without including a planet or its saved data in the request.
     public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...100).contains(name.count), (1...25).contains(limit) else { throw Failure.invalidQuery }
+        guard (1...100).contains(name.count), (1...Self.searchLimit).contains(limit) else { throw Failure.invalidQuery }
         let reply = try await read(SearchResponse.self, path: "search", route: "search", params: [
             .init(name: "q", value: name), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
         ])
@@ -338,10 +369,10 @@ public actor CatalogueReader {
         return ItemUses(groups: groups, cookingLabels: cookingLabels, unavailable: unavailable)
     }
 
-    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem]) async throws -> T {
+    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem], language: String = "eng") async throws -> T {
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
-        url.queryItems = params + [URLQueryItem(name: "langs", value: "eng")]
+        url.queryItems = params + [URLQueryItem(name: "langs", value: language == "eng" ? "eng" : language + ",eng")]
         guard let address = url.url else { throw Failure.invalidQuery }
         let data = try await fetch(Self.request(address), route: route)
         return try JSONDecoder().decode(type, from: data)

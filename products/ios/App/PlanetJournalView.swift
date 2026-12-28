@@ -82,6 +82,9 @@ struct PlanetJournalView: View {
     @State private var bookPageFrame: CGRect?
     @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
+    /// The room a swipe started from. Its bars stay until the swipe settles, because a bar that
+    /// appears under the finger resizes the pages and carries the same swipe one room too far.
+    @State private var swipedFrom: BookRoom?
     @Namespace private var phonePlanetGeometry
     @State private var phoneOrbitFrame: CGRect?
     @State private var phonePlanetFlight: PhonePlanetFlight?
@@ -98,7 +101,7 @@ struct PlanetJournalView: View {
     @GestureState private var todayClosePull: CGFloat = 0
 
     private enum PlanetOverviewPage: Hashable {
-        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, about
+        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, homeScreen, about
     }
 
     private enum BookRoom: String, CaseIterable, Identifiable {
@@ -168,7 +171,7 @@ struct PlanetJournalView: View {
                 let cardInBook = geometry.size.width >= 700 && !dynamicTypeSize.isAccessibilitySize
                 let todayRoot = showsBook
                     ? bookRoom == .today && !showingCard && !showingPlanetOverview
-                    : phoneRoom == .today
+                    : (swipedFrom ?? phoneRoom) == .today && phoneRoom != nil
                 ZStack {
                     if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
@@ -245,6 +248,8 @@ struct PlanetJournalView: View {
                     HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
                 case .widgetLandmark:
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
+                case .widgetPlan:
+                    HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
                 case nil:
                     EmptyView()
                 }
@@ -326,6 +331,7 @@ struct PlanetJournalView: View {
             }
         }
         .onChange(of: phase) { phase in
+            if phase == .inactive { Task { await HomeScreenPlanUpdate.shared.save() } }
             if phase == .background { BackgroundReadings.schedule() }
         }
         .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
@@ -1233,6 +1239,8 @@ struct PlanetJournalView: View {
                     .disabled(clearingSignIn)
             }
             Section("This app") {
+                overviewLink(.homeScreen, inBook: inBook) { Text("Home Screen widget") }
+                    .accessibilityIdentifier("planet-overview-home-screen")
                 overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
@@ -1324,6 +1332,8 @@ struct PlanetJournalView: View {
             .navigationTitle("Who answers")
         case .readingStatus:
             readingStatus(planets: planets)
+        case .homeScreen:
+            HomeScreenPlanView()
         case .about:
             JournalAboutView()
         }
@@ -1432,6 +1442,7 @@ struct PlanetJournalView: View {
 
     private func setPhoneRoom(_ room: BookRoom?) {
         guard orbitDestination == nil, bookScreenshotReview == nil else { return }
+        swipedFrom = nil
         if room == .today && savedCards.isEmpty && roles.isEmpty { preferOfflineTabletVisit = true }
         let duration = reduceMotion ? 0.16 : 0.42
         let animation = Animation.easeInOut(duration: duration)
@@ -1470,13 +1481,18 @@ struct PlanetJournalView: View {
     private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let edge = RoundedRectangle(cornerRadius: 28)
         let fill = reduceTransparency ? OrbitPalette.night : Color.white.opacity(0.10)
+        let bars = swipedFrom ?? room
         return VStack(spacing: 0) {
-            TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
+            TabView(selection: Binding(get: { phoneRoom ?? room }, set: {
+                guard $0 != phoneRoom else { return }
+                if swipedFrom == nil { swipedFrom = phoneRoom }
+                phoneRoom = $0
+            })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
-                              sharedDraft: todayDraft, showRoomChrome: room == .today)
+                              sharedDraft: todayDraft, showRoomChrome: bars == .today)
                     .tag(BookRoom.today)
-                journalRoom(planets: planets, showChrome: room == .journal)
+                journalRoom(planets: planets, showChrome: bars == .journal)
                     .tag(BookRoom.journal)
                 // The phone book already provides an import action in its navigation bar.
                 HomeShopView(screenshots: nil, receivesReminders: false)
@@ -1490,6 +1506,10 @@ struct PlanetJournalView: View {
                 .tag(BookRoom.almanac)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .task(id: room) {
+                guard swipedFrom != nil, (try? await Task.sleep(nanoseconds: 400_000_000)) != nil else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { swipedFrom = nil }
+            }
             .scrollContentBackground(.hidden)
             .accessibilityIdentifier("orbit-room-pages")
             .background(fill, in: edge)
@@ -3029,6 +3049,52 @@ struct NeighborVisitButton: View {
     }
 }
 
+/// Today's visit can keep the player's own words. Undoing the visit removes them with it.
+struct NeighborVisitNoteButton: View {
+    let stop: NeighborRound.Stop
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @Binding var saving: Bool
+    let changed: (PlayGoals) -> Void
+    @State private var editing = false
+    @State private var words = ""
+    @State private var failed = false
+
+    private var todaysNote: String? {
+        guard let visit = stop.lastNote, Calendar.current.isDateInToday(visit.reportedAt) else { return nil }
+        return visit.note
+    }
+
+    var body: some View {
+        Button(todaysNote == nil ? "Add a note to today’s visit" : "Edit today’s note") {
+            words = todaysNote ?? ""
+            editing = true
+        }
+        .buttonStyle(.borderless)
+        .disabled(saving)
+        .accessibilityIdentifier("visit-note-" + stop.name)
+        .alert("Note for \(stop.name)", isPresented: $editing) {
+            TextField("What you want to remember", text: $words)
+            Button("Save") { save() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Kept with today’s visit on this device. Sprout can read it later. Leave it empty to remove the note.")
+        }
+        .alert("Couldn’t save the note. Keep it under \(ReportedVisit.noteLimit) characters and try again.", isPresented: $failed) {
+            Button("OK") {}
+        }
+    }
+
+    private func save() {
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do { changed(try await journal.setVisitNote(words, name: stop.name, in: scope)) }
+            catch { failed = true }
+        }
+    }
+}
+
 struct NeighborRoundView: View {
     @State private var localOrder = false
     let card: PlanetReading
@@ -3100,6 +3166,10 @@ struct NeighborRoundView: View {
                                 Text(card.roster?.label(for: stop.name) ?? stop.name).font(.headline)
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
+                                if let visit = stop.lastNote, let words = visit.note {
+                                    Text("Your note · \(visit.reportedAt.formatted(date: .abbreviated, time: .omitted))\n" + words)
+                                        .font(.footnote)
+                                }
                                 if let note = stop.giftNote { Text(note) }
                                 ForEach(stop.requestGoals) { goal in
                                     NavigationLink {
@@ -3121,6 +3191,9 @@ struct NeighborRoundView: View {
                                     .buttonStyle(.borderless)
                                 }
                                 NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
+                                if stop.visitedToday && !sample {
+                                    NeighborVisitNoteButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
+                                }
                             }
                         }
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
@@ -3651,7 +3724,8 @@ struct JournalAnswerLinks: View {
             }
         }
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
-                                   "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift"]) {
+                                   "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
+                                   "find_who_likes_item"]) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil })
             }

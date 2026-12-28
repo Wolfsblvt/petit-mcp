@@ -10,6 +10,7 @@ public struct CookingIngredient: Identifiable, Sendable {
     public let name: String
     fileprivate let links: Set<String>
     fileprivate let labels: Set<String>
+    fileprivate var grade: Int? = nil
     /// Names and catalogue ingredient labels that may refer to this stack in a later gift report.
     public var possibleGiftNames: Set<String> { labels.union([name]) }
 
@@ -21,8 +22,11 @@ public struct CookingIngredient: Identifiable, Sendable {
     public static func resolve(_ query: String, among items: [Self]) -> Self? {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if let item = items.first(where: { $0.id == term }) { return item }
-        let matches = items.filter { $0.name.caseInsensitiveCompare(term) == .orderedSame }
-        return matches.count == 1 ? matches.first : nil
+        for form in [term, CatalogueReader.singular(term)].compactMap({ $0 }) {
+            let matches = items.filter { RecipeGuide.catalogueNameKey($0.name) == RecipeGuide.catalogueNameKey(form) }
+            if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
+        }
+        return nil
     }
 
     fileprivate func lead(_ dish: DishGuide.Dish) -> String? {
@@ -42,6 +46,8 @@ public struct PantryMenu: Sendable {
         public let level: Int?
         public let cookware: String?
         var ingredient: CookingIngredient?
+        var minimumPrice: Double? = nil
+        var dishType: String? = nil
         public internal(set) var mealEffects: [DishGuide.MealEffect] = []
         /// A page of results or one saved goal cannot establish catalogue-wide uniqueness.
         public internal(set) var legacyNameIsUnique = false
@@ -58,7 +64,7 @@ public struct PantryMenu: Sendable {
 
         public var conditions: String {
             if goalID != nil { return recipe.station ?? "" }
-            return cookingConditions(level: level, cookware: cookware)
+            return [dishType, cookingConditions(level: level, cookware: cookware)].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
@@ -66,6 +72,35 @@ public struct PantryMenu: Sendable {
         public let dish: Dish
         public let packing: RecipePacking
         public var id: String { dish.id }
+
+        /// Compare the listed minimum with the exact allocation, never a partial basket.
+        public var saleComparison: String {
+            let price = dish.minimumPrice
+            let cooked = price.map { "Dish minimum · \($0.formatted()) Dough" } ?? "Dish minimum unknown"
+            guard let raw = dish.detail?.rawValue(for: packing) else {
+                return cooked + " · Raw value unknown until all ingredients are allocated and priced."
+            }
+            let basket = packing.ingredientUses.keys.sorted().map { id in
+                let name = dish.recipe.ingredientChoices.first { $0.id == id }?.name ?? id
+                return "\(packing.ingredientUses[id, default: 0]) × \(name)"
+            }.joined(separator: ", ")
+            var line = cooked + " · Raw · \(raw.formatted()) Dough (\(basket))"
+            if let price {
+                let difference = price - raw
+                let sign = difference > 0 ? "+" : ""
+                line += " · Difference at minimum · \(sign)\(difference.formatted()) Dough before other costs"
+            }
+            return line
+        }
+
+        fileprivate var readiness: Int {
+            if packing.covered {
+                return dish.recipe.requirements?.contains { $0.requiresGradeCheck == true } == true ? 1 : 0
+            }
+            if !packing.recheck.isEmpty { return 2 }
+            if packing.gaps.contains(where: { $0.slot.partial }) { return 2 }
+            return packing.gaps.isEmpty ? 4 : 3
+        }
     }
 
     public let dishes: [Dish]
@@ -82,9 +117,19 @@ public struct PantryMenu: Sendable {
         return Self(dishes: dishes, total: dishes.count, nextOffset: nil, unavailable: [])
     }
 
-    public func choices(in plan: PlayGoals) -> [Choice] {
-        dishes.map { Choice(dish: $0, packing: $0.recipe.packing(in: plan)) }.sorted {
+    public func choices(in plan: PlayGoals, bestPaidFirst: Bool = false) -> [Choice] {
+        dishes.map { dish in
+            let packing = bestPaidFirst
+                ? RecipePacking.cooking([(dish.recipe, 1)], in: plan, reserving: [:])
+                : dish.recipe.packing(in: plan)
+            return Choice(dish: dish, packing: packing)
+        }.sorted {
             if $0.dish.ingredientListed != $1.dish.ingredientListed { return $0.dish.ingredientListed }
+            if bestPaidFirst {
+                if $0.readiness != $1.readiness { return $0.readiness < $1.readiness }
+                // Preserve the public menu's ordering within a readiness group.
+                return false
+            }
             if $0.packing.covered != $1.packing.covered { return $0.packing.covered }
             return $0.dish.recipe.title < $1.dish.recipe.title
         }
@@ -100,14 +145,14 @@ private struct CookingTable: Decodable, Sendable {
     struct Row: Decodable, Sendable {
         let chef: Int?
         let level, from: Int?
-        let title, requirement, unlocks, category: Text?
+        let title, requirement, unlocks, category, type: Text?
         let priceLow: Double?
         let cookware: Text?
         let dish, neighbor: [Reference]?
         let effect, gift, what, length: Text?
         let chance, giftChance: Double?
         enum CodingKeys: String, CodingKey {
-            case chef, level, from, title, requirement, unlocks, category, priceLow, cookware, dish, neighbor, effect, gift, what, length, chance
+            case chef, level, from, title, requirement, unlocks, category, type, priceLow, cookware, dish, neighbor, effect, gift, what, length, chance
             case giftChance = "gift_chance"
         }
     }
@@ -143,9 +188,10 @@ public struct DishGuide: Sendable {
         public let level: Int?
         public let cookware: String?
         var ingredients: Set<String> = []
-        var dishType: String? = nil
+        var ingredientLine: String? = nil
+        public internal(set) var dishType: String? = nil
         var cookingCategory: String? = nil
-        var listedMinSellPrice: Double? = nil
+        public internal(set) var listedMinSellPrice: Double? = nil
         var secretTeachers: [String] = []
         public internal(set) var mealEffects: [MealEffect] = []
 
@@ -196,6 +242,17 @@ public struct DishGuide: Sendable {
         }
     }
 
+    /// Dishes the recipe book or older Dishes notes show as learned at this time.
+    public func learned(in plan: PlayGoals, at now: Date) -> [Dish] {
+        dishes.filter { dish in
+            let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
+            let legacy = dish.name.flatMap {
+                plan.recipeCollectionEntry(named: $0, recipeID: dish.id, uniqueName: uniquelyIdentifies($0, as: dish.id))
+            }
+            return PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now) == .learned
+        }
+    }
+
     public func recipeBookDish(id: String) -> Dish? {
         dishes.first { $0.id == id }
     }
@@ -209,10 +266,11 @@ public struct DishGuide: Sendable {
     }
 
     fileprivate func matching(chefLevel: Int?, cookware: String?, ingredient: CookingIngredient?,
-                              mealEffect: String?) -> [Dish] {
+                              mealEffect: String?, dishType: String? = nil) -> [Dish] {
         var seen = Set<String>()
         let effectQuery = mealEffect?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return dishes.filter { dish in
+            if let dishType, dish.dishType?.caseInsensitiveCompare(dishType) != .orderedSame { return false }
             if let ingredient, ingredient.lead(dish) == nil { return false }
             if !effectQuery.isEmpty && !dish.mealEffects.contains(where: {
                 $0.name.localizedCaseInsensitiveContains(effectQuery)
@@ -226,13 +284,14 @@ public struct DishGuide: Sendable {
 
     /// The journal identifies dishes by name. A shared title cannot prove which recipe was found.
     public func ideas(in plan: PlayGoals, chefLevel: Int?, cookware: String?, ingredient: CookingIngredient? = nil,
-                      mealEffect: String? = nil, at now: Date = .now) -> [Idea] {
+                      mealEffect: String? = nil, dishType: String? = nil, bestPaidFirst: Bool = false,
+                      at now: Date = .now) -> [Idea] {
         var ids: [String: Set<String>] = [:]
         for dish in dishes {
             if let name = dish.name { ids[Self.recipeNameKey(name), default: []].insert(dish.id) }
         }
         var result: [Idea] = []
-        for dish in matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient, mealEffect: mealEffect) {
+        for dish in matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient, mealEffect: mealEffect, dishType: dishType) {
             guard let title = dish.name, !title.isEmpty else { continue }
             let matchingIDs = ids[Self.recipeNameKey(title)] ?? []
             let ambiguous = matchingIDs.count > 1
@@ -243,7 +302,9 @@ public struct DishGuide: Sendable {
             result.append(Idea(dish: dish, title: title, entry: entry, conditionsUnknown: unknown, ambiguous: ambiguous,
                                ingredientLead: ingredient?.lead(dish), observation: observation))
         }
+        let level = bestPaidFirst ? plan.chefLevelEvidence(stated: chefLevel, at: now)?.level : nil
         result.sort { a, b in
+            if bestPaidFirst, let order = Self.payOrder(a.dish, b.dish, level: level) { return order }
             if a.conditionsUnknown != b.conditionsUnknown { return !a.conditionsUnknown }
             if (a.entry == nil) != (b.entry == nil) { return a.entry != nil }
             let left = a.dish.level ?? Int.max, right = b.dish.level ?? Int.max
@@ -252,6 +313,17 @@ public struct DishGuide: Sendable {
             return a.id < b.id
         }
         return result
+    }
+
+    /// A saved level is a reason to put a dish later, never a reason to hide it.
+    fileprivate static func payOrder(_ a: Dish, _ b: Dish, level: Int?) -> Bool? {
+        let aboveA = (a.level ?? 0) > (level ?? Int.max)
+        let aboveB = (b.level ?? 0) > (level ?? Int.max)
+        if aboveA != aboveB { return !aboveA }
+        if a.listedMinSellPrice != b.listedMinSellPrice {
+            return (a.listedMinSellPrice ?? -1) > (b.listedMinSellPrice ?? -1)
+        }
+        return nil
     }
 
     public static let sample = DishGuide(dishes: [
@@ -304,24 +376,42 @@ extension RecipeGuide {
     }
 
     private func cookingIngredients(list: String) async throws -> [CookingIngredient] {
-        struct Entry: Decodable, Sendable {
-            let id: String
-            let name: CookingTable.Text?
-            let countsAs: [CookingTable.Reference]?
-            let cooksInto: [Link]?
-            struct Link: Decodable, Sendable { let id: String? }
-        }
-        let items = try await reader.read([Entry].self, path: list, route: list + "-list", params: [])
+        let items = try await reader.read([CatalogueValue].self, path: list, route: list + "-list", params: [])
         var seen = Set<String>()
         let choices = items.compactMap { item -> CookingIngredient? in
-            guard let name = item.name?.eng?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !name.isEmpty, seen.insert(item.id).inserted else { return nil }
-            let names = [name] + (item.countsAs ?? []).compactMap { $0.name?.eng }
-            return CookingIngredient(id: item.id, name: name, links: Set((item.cooksInto ?? []).compactMap(\.id)),
-                                     labels: Set(names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }))
+            guard let id = item["id"]?.string, id.hasPrefix(list + "."),
+                  let name = item["name"]?.english?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty, seen.insert(id).inserted else { return nil }
+            var names = [name] + (item["countsAs"]?.array ?? []).compactMap { $0["name"]?.english }
+            if let group = item["creatureClass"]?.english {
+                names.append(group)
+                names.append(["Freshwater Fish", "Saltwater Fish"].contains(group) ? "Fish" : "Seafood")
+            }
+            let links = Set((item["cooksInto"]?.array ?? []).compactMap { $0["id"]?.string })
+            let grade = list == "critter" ? item["rarity"] : item["cookingGrade"]
+            let number = grade?["value"] ?? grade
+            var food = CookingIngredient(id: id, name: name, links: links,
+                                         labels: Set(names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }))
+            if case .integer(let value)? = number { food.grade = value }
+            return food
         }
         guard !choices.isEmpty else { throw Failure.unavailable }
         return choices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Sprout reads whole food tables, never a request containing an ingredient or a bag ID.
+    public func menuIngredients() async throws -> [CookingIngredient] {
+        var ingredients: [CookingIngredient] = []
+        for list in ["crop", "forage", "critter"] {
+            do {
+                ingredients += try await cookingIngredients(list: list)
+            } catch {
+                try Task.checkCancellation()
+                // An unavailable table must not hide a different table's usable entries.
+            }
+        }
+        guard !ingredients.isEmpty else { throw Failure.unavailable }
+        return ingredients
     }
 
     /// Use public links to choose cards to check. Only the exact recipe slots can cover a cook.
@@ -364,9 +454,9 @@ extension RecipeGuide {
             let name: CookingTable.Text?
             let extra: [Fact]?
             struct Fact: Decodable, Sendable { let label, value: CookingTable.Text? }
+            var ingredientLine: String? { extra?.first { $0.label?.eng == "Ingredients" }?.value?.eng }
             var ingredients: Set<String> {
-                let text = extra?.first { $0.label?.eng == "Ingredients" }?.value?.eng ?? ""
-                return Set(text.split(separator: "+").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+                Set(QuestPantry.slots(ingredientLine ?? "").flatMap { $0 }.map { $0.lowercased() })
             }
             var dishType: String? { extra?.first { $0.label?.eng == "Dish type" }?.value?.eng }
         }
@@ -384,7 +474,9 @@ extension RecipeGuide {
                 dishes.append(.init(id: id, name: name, slug: link?.slug,
                                     level: row.chef.flatMap { $0 > 0 ? $0 : nil },
                                     cookware: station?.isEmpty == true ? nil : station, ingredients: link?.ingredients ?? [],
-                                    dishType: link?.dishType, cookingCategory: row.category?.eng, listedMinSellPrice: row.priceLow,
+                                    ingredientLine: link?.ingredientLine, dishType: row.type?.eng ?? link?.dishType,
+                                    cookingCategory: row.category?.eng,
+                                    listedMinSellPrice: row.priceLow.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
                                     secretTeachers: teachers[id] ?? [], mealEffects: effects[id] ?? []))
             }
         }
@@ -401,12 +493,71 @@ extension RecipeGuide {
         return DishGuide(dishes: dishes, milestones: milestones, tierThresholds: thresholds)
     }
 
+    /// Count open ingredients on the short public lines before paging. The full card still decides stock coverage.
+    private func menuGaps(_ dishes: [DishGuide.Dish], in plan: PlayGoals) async throws -> [String: Int] {
+        var counts: [String: Int] = [:]
+        var latest: [String: BagCrop] = [:]
+        for stack in plan.recordedIngredients + plan.cropBag {
+            let id = stack.catalogueItemID ?? stack.itemID
+            guard stack.observedAt <= Date.now, latest[id].map({ $0.observedAt <= stack.observedAt }) ?? true else { continue }
+            latest[id] = stack
+        }
+        for (id, stack) in latest where stack.quantity > 0 && !plan.needsRecount(stack, ingredientID: id) {
+            counts[id] = stack.quantity
+        }
+        guard !counts.isEmpty else { return [:] }
+        var foods: [CookingIngredient] = []
+        for list in ["crop", "forage", "critter"] where counts.keys.contains(where: { $0.hasPrefix(list + ".") }) {
+            if let items = try? await cookingIngredients(list: list) {
+                foods += items.filter { counts[$0.id] != nil }
+            }
+            try Task.checkCancellation()
+        }
+        var gaps: [String: Int] = [:]
+        for dish in dishes {
+            let parts = dish.ingredientLine?.components(separatedBy: " + ") ?? []
+            let linked = foods.contains { $0.links.contains(dish.id) }
+            var missing = 0
+            for (part, repeated) in Dictionary(grouping: parts, by: { $0 }) {
+                let labels = Set(QuestPantry.slots(part).flatMap { $0 }.map { $0.lowercased() })
+                let grade = IngredientTables.grades.first { part.lowercased().hasSuffix("(\($0.key))") }?.value
+                var needed = repeated.count
+                for food in foods where (grade == nil || food.grade == grade) && !food.labels.isDisjoint(with: labels) {
+                    needed -= min(needed, counts[food.id, default: 0])
+                }
+                missing += needed
+            }
+            if linked || missing < parts.count { gaps[dish.id] = missing }
+        }
+        // A link without an ingredient line establishes a lead, but cannot establish full coverage.
+        let unknown = gaps.values.max() ?? 0
+        for dish in dishes where dish.ingredientLine == nil && gaps[dish.id] != nil {
+            gaps[dish.id] = unknown
+        }
+        return gaps
+    }
+
     /// The public menu lacks ingredient slots. Request details only for the page the player is comparing.
     public func menu(chefLevel: Int?, cookware: String?, offset: Int, ingredient: CookingIngredient? = nil,
-                     mealEffect: String? = nil) async throws -> PantryMenu {
+                     mealEffect: String? = nil, dishType: String? = nil, bestPaidFirst: Bool = false,
+                     plan: PlayGoals? = nil, learnedOnly: Bool = false) async throws -> PantryMenu {
         guard offset >= 0, chefLevel.map({ $0 > 0 }) ?? true else { throw Failure.invalidQuery }
         let guide = try await dishGuide()
-        let matches = guide.matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient, mealEffect: mealEffect)
+        var matches = guide.matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient,
+                                     mealEffect: mealEffect, dishType: dishType)
+        if let plan, learnedOnly {
+            let known = Set(guide.learned(in: plan, at: .now).map(\.id))
+            matches.removeAll { !known.contains($0.id) }
+        }
+        if let plan, bestPaidFirst {
+            let gaps = try await menuGaps(matches, in: plan)
+            if !gaps.isEmpty && ingredient == nil { matches.removeAll { gaps[$0.id] == nil } }
+            let level = plan.chefLevelEvidence(stated: chefLevel)?.level
+            matches.sort { a, b in
+                if gaps[a.id] != gaps[b.id] { return gaps[a.id, default: Int.max] < gaps[b.id, default: Int.max] }
+                return DishGuide.payOrder(a, b, level: level) ?? false
+            }
+        }
         let page = matches.dropFirst(offset).prefix(5)
         var dishes: [PantryMenu.Dish] = []
         var unavailable: [String] = []
@@ -421,7 +572,8 @@ extension RecipeGuide {
                 let detail = try await recipe(slug)
                 guard detail.id == id, !detail.isMaterialCraft else { throw Failure.missing }
                 dishes.append(.init(id: id, recipe: SavedRecipe(detail), goalID: nil, detail: detail,
-                                    level: row.level, cookware: row.cookware, ingredient: ingredient, mealEffects: row.mealEffects,
+                                    level: row.level, cookware: row.cookware, ingredient: ingredient,
+                                    minimumPrice: row.listedMinSellPrice, dishType: row.dishType, mealEffects: row.mealEffects,
                                     legacyNameIsUnique: guide.uniquelyIdentifies(detail.title, as: id)))
             } catch Failure.missing {
                 unavailable.append(slug)
