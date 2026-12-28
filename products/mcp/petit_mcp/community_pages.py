@@ -184,7 +184,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                                     happened_at: AwareDatetime | None = None, image_base64: str | None = None,
-                                    planet: PlanetRole | None = None, place: pages.Place | None = None) -> dict[str, Any]:
+                                    planet: pages.PagePlanet = None, place: pages.Place | None = None) -> dict[str, Any]:
         """Only on request, save this to the hosted workspace, visible to its authorized readers.
         Tell the player that the page was saved on the workspace server.
         Use a fresh UUID per page, reuse for retries. Separate exact player words from your notes.
@@ -200,7 +200,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
     async def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "",
                                           player_text: str = "", agent_note: str = "",
                                           happened_at: AwareDatetime | None = None,
-                                          planet: PlanetRole | None = None,
+                                          planet: pages.PagePlanet = None,
                                           place: pages.Place | None = None) -> dict[str, Any]:
         """When asked to save an attached picture to this hosted workspace, keep the original and both voices.
         Tell the player that the picture was saved on the workspace server.

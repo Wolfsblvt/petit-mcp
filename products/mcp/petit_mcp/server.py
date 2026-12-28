@@ -203,14 +203,14 @@ def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict
           annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                           happened_at: AwareDatetime | None = None, image_base64: str | None = None,
-                          planet: PlanetRole | None = None, place: pages.Place | None = None) -> dict[str, Any]:
+                          planet: pages.PagePlanet = None, place: pages.Place | None = None) -> dict[str, Any]:
     """Only on explicit request, save a dated memory or screenshot reference to this companion's single-player journal.
     Say where the memory was saved. Generate a UUID and reuse it for retries.
     Put exact player words in player_text and your interpretation in agent_note. Omit unknown event time.
     For a quest or blueprint, label the visible title and objectives or quantities as a screenshot transcription in agent_note.
     Keep any visible time remaining as written at capture. Use happened_at only when the capture time is known.
     Check the current quest screen for a live deadline or completion, and check unlocks and bag counts separately.
-    Omit planet for the personal book. For a requested picture supply actual base64 PNG or JPEG bytes.
+    For a requested picture supply actual base64 PNG or JPEG bytes.
     If unavailable, explain this before offering a text-only save. Never invent or transcribe image bytes.
     A taken_back result honors Undo. A private result honors the player's withdrawn recall choice;
     do not create a replacement to bypass it. Use a fresh UUID only on a new explicit keep request.

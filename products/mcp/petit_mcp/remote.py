@@ -17,7 +17,6 @@ import uvicorn
 
 from . import book, invitations, pages, traveling_recipes
 from .attachments import ChatAttachment, read_attachment, read_card_attachment
-from .ingredients import PlanetRole
 from .server import books, journal, mcp, remember_journal_page
 
 
@@ -25,7 +24,7 @@ from .server import books, journal, mcp, remember_journal_page
           annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
 def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "", player_text: str = "",
                                 agent_note: str = "", happened_at: AwareDatetime | None = None,
-                                planet: PlanetRole | None = None, place: pages.Place | None = None) -> dict[str, Any]:
+                                planet: pages.PagePlanet = None, place: pages.Place | None = None) -> dict[str, Any]:
     """Only on explicit request, save the original PNG or JPEG to the connected private MCP server's journal.
     Tell the player that the picture was saved on this server.
     Pass the actual file input. Use a new UUID per memory. If the reply was interrupted, first search_journal_pages
