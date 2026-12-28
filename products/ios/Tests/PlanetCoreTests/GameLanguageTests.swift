@@ -185,4 +185,16 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertEqual(found.note, "After dark")
         XCTAssertEqual(found.portableEntryID, "critter.4")
     }
+
+    func testPublishedTimesReadNaturallyAndKeepTheServersClock() {
+        let german = Locale(identifier: "de_DE"), english = Locale(identifier: "en_US")
+        let home = PlayerLanguage.publishedTime("2026-12-27T06:00:00", locale: german)
+        XCTAssertTrue(home.hasPrefix("27. Dez. 2026") && home.hasSuffix("06:00"), home)
+        let american = PlayerLanguage.publishedTime("2027-01-03 05:59:59", locale: english)
+        XCTAssertTrue(american.contains("Jan 3, 2027") && american.contains("5:59"), american)
+        XCTAssertEqual(PlayerLanguage.publishedTime("2026-12-28", locale: english), "Dec 28, 2026")
+        for untouched in ["2026-12-27 06:00:00+08:00", "To be announced", "2026-02-30", ""] {
+            XCTAssertEqual(PlayerLanguage.publishedTime(untouched, locale: german), untouched)
+        }
+    }
 }
