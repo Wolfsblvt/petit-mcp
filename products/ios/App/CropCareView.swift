@@ -154,7 +154,8 @@ struct CropCareView: View {
     }
 }
 
-private struct SeedShoppingView: View {
+/// Also opened from the shop page, which reads the seed table itself.
+struct SeedShoppingView: View {
     let table: CropTable
     let sample: Bool
     let journal: PlayGoalJournal

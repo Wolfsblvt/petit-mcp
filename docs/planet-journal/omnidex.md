@@ -96,6 +96,10 @@ Ask “Which fish sell for the most tonight?” to put the highest listed one-st
 
 On a planet, creatures you marked discovered or donated are told apart from ones you want or still need to donate. A creature without a saved mark stays unknown, because Omnidex totals cannot name one. Ask Sprout to skip the ones you have to see only the rest. This question never gives away a sighting mystery: it takes no description of what you saw and shows no catalogue descriptions. For “What was that shadow?”, Sprout uses `narrow_creature_sighting`, which gives a hint before any names. The phone reads Miracle Parade’s whole creature list and, unless you give a season or ask for the whole year, assumes the current season from its calendar. Your marks and the conditions you asked about stay on the phone.
 
+You can ask the same question without chat. Open **Almanac → What can I catch?**, or **What can I catch?** on a planet. Choose a kind, place, region, season, weather or in-game hour and leave the rest on **Any**. On a planet the list comes in three groups. **Still needed on this planet** holds your wanted list, **No mark yet** holds creatures no note or gallery mark names, and **Already on this planet** holds what you marked discovered or donated. **Look for …** adds a creature without a mark to this planet’s wanted list. **Hide what this planet already has** leaves the first two groups. **Highest sell price first** reorders each group.
+
+The page and Sprout use one planner, so both list the same creatures for the same choices. Offline, the page uses a creature list the phone saved earlier and shows its date. **Explore a sample planet → What can I catch?** lists four fictional creatures without a connection.
+
 ## Plan a creature outing
 
 Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.

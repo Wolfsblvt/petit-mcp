@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Choose what to plant, check your seed budget and compare the home shop with a trip to one buyer. A saved price is a dated observation. Check the current bid in the game before you leave.
+Choose what to plant, check your seed budget, find a shop price and compare the home shop with a trip to one buyer. A saved price is a dated observation. Check the current bid in the game before you leave.
 
 ## Compare prices and plan a sale
 
@@ -159,5 +159,13 @@ Ask Sprout “What hair color can I dye with my flowers?” or “How do I get l
 ## Grow a flower
 
 Ask Sprout “Can I breed a Black Velvet Lily with the flowers I have?” or “What new colors can I make from my bag?” The `plan_flower_breeding` tool checks your open planet’s dated counts and keeps supplies for saved goals. It shows the seeds and crosses in order, or asks which flower you mean when several share a color. For a color sold as seed, check the shop and any unlock requirements in game. Count any unchecked flowers before buying. The community guide lists pairs without odds, and breeding can take several tries. [Flower breeding](https://miracleparade.com/data/flower-breeding)
+
+## Where do I buy it?
+
+Open **Almanac → Where do I buy it?**, or the same link on a planet. The page lists every shop shelf with its currencies and its cheapest priced listing. Tap a shelf to see its offers. Standing offers come first. Temporary and introductory offers stay in their own group.
+
+Type an item name to find it across shops, or choose **Kind** for furniture, clothing, outfits or seeds. If several items share the name, choose one. To see what an amount buys, choose **Pay with**, type the amount and tap **Show offers**. An amount is compared with one offer at a time and buys from one currency. On a planet, **Use the count saved on this planet** uses your dated count for that currency. A count that needs a fresh look asks you to count again or type an amount.
+
+**Plan seed shopping** opens the seed list described under [Crop care and seed shopping](#crop-care-and-seed-shopping). The page uses the same planner as Sprout’s `browse_shops`. Only the fixed public shop and currency tables are requested. Offline, it uses the table the phone saved earlier and shows its date. Prices and limits are catalogue references. Check stock in game.
 
 [Dear Little Planet guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

@@ -14,6 +14,93 @@ public enum OutfitGuide {
         public init() {}
     }
 
+    /// One piece of a look: what the catalogue lists, whether it is owned and why it was paired.
+    public struct PieceRow: Sendable, Identifiable {
+        public let id, name, slot: String
+        public let owned: Bool
+        /// Where the ownership comes from: the player named it, or a dated saved count.
+        public let evidence: String
+        /// The catalogue's own styles, colours and materials.
+        public let traits: [String]
+        /// Sprout's reason for the pairing, kept apart from the catalogue's traits.
+        public let pairing: String?
+        public let sources: [String]
+        public let prices: [FurniturePrice]
+        let priceLines: [String]
+
+        var lines: [String] {
+            var lines = ["\(name) [\(id)] · \(slot) · " + (owned ? "owned" : "missing")]
+            if !evidence.isEmpty { lines.append(evidence) }
+            if !traits.isEmpty { lines.append("Catalogue · " + traits.joined(separator: " · ")) }
+            if let pairing { lines.append("Pairing · " + pairing) }
+            if !sources.isEmpty { lines.append(sources.joined(separator: " · ")) }
+            return lines + priceLines
+        }
+    }
+
+    /// A published set, the player's selection or Sprout's mix, priced for the pieces still missing.
+    public struct Look: Sendable, Identifiable {
+        public struct Total: Sendable, Identifiable {
+            public let currency: String
+            public let amount: Decimal
+            public var id: String { currency }
+        }
+
+        public let id: String
+        public let name: String
+        /// A set the catalogue publishes, as opposed to a selection or a mix.
+        public let published: Bool
+        public let pieces: [PieceRow]
+        public let missing: [String]
+        public let totals: [Total]
+        public let unpriced: [String]
+        public let openSlots: [String]
+        /// A suggestion with an open slot or an unpriced piece. Its amounts are subtotals.
+        public let partial: Bool
+        /// How the look compares with the budget, when one was given.
+        public let budgetNote: String?
+
+        /// What is missing, what it costs and what stays open, as sentences shared by the screen and Sprout.
+        public var summary: [String] {
+            var lines = ["Missing · " + (missing.isEmpty ? "none" : missing.joined(separator: ", "))]
+            if !openSlots.isEmpty { lines.append("Open slots · " + openSlots.joined(separator: ", ")) }
+            lines += totals.map { "\(partial ? "Listed pieces subtotal" : "Standing total") · \($0.amount) \($0.currency)" }
+            if !unpriced.isEmpty { lines.append("Unpriced for this check · " + unpriced.joined(separator: ", ")) }
+            if let budgetNote { lines.append(budgetNote) }
+            return lines
+        }
+
+        var lines: [String] { [name] + pieces.flatMap(\.lines) + summary }
+    }
+
+    /// One outfit answer as rows. The outfit screen draws them and Sprout says `text`.
+    public struct Answer: Sendable {
+        public static let source = "Miracle Parade · clothing and shop listings"
+        public static let caution = "Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count."
+
+        /// What could not be read, and the budget as understood.
+        public let notes: [String]
+        /// Set when a saved copy of a table answered instead of the source.
+        public let notice: String?
+        /// A question back to the player. When it stands alone, nothing else is said.
+        public let question: String?
+        let alone: Bool
+        public let looks: [Look]
+
+        static func asking(_ question: String) -> Answer {
+            Answer(notes: [], notice: nil, question: question, alone: true, looks: [])
+        }
+
+        public var text: String {
+            if alone, let question { return question }
+            var lines = [Self.source, Self.caution] + notes
+            if let notice { lines.append(notice) }
+            lines += looks.flatMap(\.lines)
+            if let question { lines.append(question) }
+            return lines.joined(separator: "\n")
+        }
+    }
+
     private static let core = ["top", "bottoms", "footwear"]
     private static let aliases = [
         "grey": "gray", "colourful": "multicolor", "colorful": "multicolor", "blau": "blue", "weiß": "white",
@@ -117,7 +204,7 @@ public enum OutfitGuide {
         }
     }
 
-    private struct Look {
+    private struct Outfit {
         let name, english: String
         let pieces: [Piece]
         var slots: Set<String> { Set(pieces.map(\.slot)) }
@@ -130,8 +217,8 @@ public enum OutfitGuide {
         }
 
         /// A choice of skirt or jeans produces two prices, never one bill for both.
-        static func published(_ table: CatalogueValue?, items: [String: Piece], language: String) -> [Look] {
-            var looks: [Look] = []
+        static func published(_ table: CatalogueValue?, items: [String: Piece], language: String) -> [Outfit] {
+            var looks: [Outfit] = []
             for section in table?["sections"]?.array ?? [] {
                 for row in section["rows"]?.array ?? [] {
                     guard let name = row["set"]?.localized(language), let refs = row["pieces"]?.array, !refs.isEmpty,
@@ -146,7 +233,7 @@ public enum OutfitGuide {
                         variants = variants.flatMap { variant in options.map { variant + [$0] } }
                     }
                     for variant in variants {
-                        let look = Look(name: name, english: row["set"]?.label ?? name, pieces: variant)
+                        let look = Outfit(name: name, english: row["set"]?.label ?? name, pieces: variant)
                         if !look.conflicts { looks.append(look) }
                     }
                 }
@@ -156,7 +243,7 @@ public enum OutfitGuide {
     }
 
     private struct Quote {
-        let look: Look
+        let look: Outfit
         let currency: String?
         let budget: Int?
         let suggestion: Bool
@@ -166,7 +253,7 @@ public enum OutfitGuide {
         var partial: Bool { suggestion && (!look.openSlots.isEmpty || !unpriced.isEmpty) }
         var fits: Bool { budget.map { !partial && unpriced.isEmpty && cost <= Decimal($0) } ?? true }
 
-        init(_ look: Look, currency: String?, budget: Int?, suggestion: Bool = false) {
+        init(_ look: Outfit, currency: String?, budget: Int?, suggestion: Bool = false) {
             self.look = look
             self.currency = currency
             self.budget = budget
@@ -180,38 +267,35 @@ public enum OutfitGuide {
             }
         }
 
-        var lines: [String] {
-            var lines = [look.name]
-            for piece in look.pieces {
+        var row: Look {
+            let pieces = look.pieces.map { piece -> PieceRow in
                 let traits = [("style", piece.styles), ("color", piece.colors), ("material", piece.materials)]
                     .compactMap { label, values in values.isEmpty ? nil : label + " " + values.joined(separator: ", ") }
-                lines.append("\(piece.name) [\(piece.id)] · \(piece.slot) · " + (piece.owned ? "owned" : "missing"))
-                if !piece.evidence.isEmpty { lines.append(piece.evidence) }
-                if !traits.isEmpty { lines.append("Catalogue · " + traits.joined(separator: " · ")) }
+                var pairing: String?
                 if !piece.reasons.isEmpty {
-                    lines.append("Pairing · " + piece.reasons.joined(separator: ", "))
+                    pairing = piece.reasons.joined(separator: ", ")
                 } else if !look.english.isEmpty {
-                    lines.append("Pairing · part of the published set")
+                    pairing = "part of the published set"
                 } else if piece.owned {
-                    lines.append("Pairing · already in your wardrobe")
+                    pairing = "already in your wardrobe"
                 }
-                if !piece.sources.isEmpty { lines.append(piece.sources.joined(separator: " · ")) }
-                lines += piece.offers.map { $0.price.line(displayCurrency: $0.displayCurrency) }
+                return PieceRow(id: piece.id, name: piece.name, slot: piece.slot, owned: piece.owned, evidence: piece.evidence,
+                                traits: traits, pairing: pairing, sources: piece.sources, prices: piece.offers.map(\.price),
+                                priceLines: piece.offers.map { $0.price.line(displayCurrency: $0.displayCurrency) })
             }
-            let missing = look.pieces.filter { !$0.owned }.map(\.name)
-            lines.append("Missing · " + (missing.isEmpty ? "none" : missing.joined(separator: ", ")))
-            if !look.openSlots.isEmpty { lines.append("Open slots · " + look.openSlots.joined(separator: ", ")) }
-            let priceLabel = partial ? "Listed pieces subtotal" : "Standing total"
-            for unit in totals.keys.sorted() { lines.append("\(priceLabel) · \(totals[unit, default: 0]) \(unit)") }
-            if !unpriced.isEmpty { lines.append("Unpriced for this check · " + unpriced.joined(separator: ", ")) }
+            var note: String?
             if let budget {
                 let left = Decimal(budget) - cost
                 let unit = totals.keys.first ?? currency ?? ""
-                if left < 0 { lines.append("At least \(-left) \(unit) short") }
-                else if fits { lines.append("Within budget · \(left) \(unit) left") }
-                else { lines.append("Full cost unknown · check before buying") }
+                if left < 0 { note = "At least \(-left) \(unit) short" }
+                else if fits { note = "Within budget · \(left) \(unit) left" }
+                else { note = "Full cost unknown · check before buying" }
             }
-            return lines
+            return Look(id: ([look.name] + look.pieces.map(\.id)).joined(separator: "·"), name: look.name,
+                        published: !look.english.isEmpty, pieces: pieces,
+                        missing: look.pieces.filter { !$0.owned }.map(\.name),
+                        totals: totals.keys.sorted().map { Look.Total(currency: $0, amount: totals[$0, default: 0]) },
+                        unpriced: unpriced, openSlots: look.openSlots, partial: partial, budgetNote: note)
         }
     }
 
@@ -236,7 +320,7 @@ public enum OutfitGuide {
     }
 
     /// Keep enough for later core slots before choosing the strongest pairing.
-    private static func mix(_ items: [Piece], anchors: [Piece], winter: Bool, budget: Int?, currency: String?) -> Look {
+    private static func mix(_ items: [Piece], anchors: [Piece], winter: Bool, budget: Int?, currency: String?) -> Outfit {
         var slots = anchors.contains(where: { $0.slot == "one-piece" }) ? ["footwear"] : core
         if winter { slots.append("headwear") }
         slots.removeAll { slot in anchors.contains { $0.slot == slot } }
@@ -276,12 +360,12 @@ public enum OutfitGuide {
                 if let left = remaining { remaining = left - (pick.cost ?? 0) }
             }
         }
-        return Look(name: "Sprout’s mix", english: "", pieces: chosen)
+        return Outfit(name: "Sprout’s mix", english: "", pieces: chosen)
     }
 
-    private static func suggestions(_ looks: [Look], words: Set<String>, anchors: [Piece],
+    private static func suggestions(_ looks: [Outfit], words: Set<String>, anchors: [Piece],
                                     budget: Int?, currency: String?) -> [Quote] {
-        var ranked: [(look: Look, matched: Int, average: Double, owned: Int)] = []
+        var ranked: [(look: Outfit, matched: Int, average: Double, owned: Int)] = []
         for look in looks {
             let matched = words.intersection(look.pieces.flatMap(\.traits)).count
             let score = look.pieces.reduce(0) { $0 + $1.score }
@@ -310,24 +394,29 @@ public enum OutfitGuide {
     }
 
     public static func report(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?) async throws -> String {
+        try await answer(question, using: reader, plan: plan).text
+    }
+
+    /// The same look as rows, for the outfit screen. A wardrobe count is read on this device and never sent.
+    public static func answer(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?) async throws -> Answer {
         guard CatalogueReader.languageCodes.contains(question.language),
               question.budget.map({ (0...1000000000).contains($0.amount) }) != false else {
             throw CatalogueReader.Failure.invalidQuery
         }
-        if question.setName != nil && !question.pieces.isEmpty { return "Choose a published set or individual pieces." }
+        if question.setName != nil && !question.pieces.isEmpty { return .asking("Choose a published set or individual pieces.") }
         let language = question.language
-        let clothing = try await reader.read([CatalogueValue].self, path: "clothing", route: "clothing", params: [], language: language)
+        let (clothing, clothingDate) = try await reader.wholeTable([CatalogueValue].self, path: "clothing", route: "clothing", language: language)
         let shops = try await reader.furnitureReference("shops", language: language)
-        let offers = shops.map { ShopListing.read($0, language: language) } ?? []
+        var saved = [clothingDate, shops?.savedAt]
+        let offers = shops.map { ShopListing.read($0.table, language: language) } ?? []
         let player = offers.filter { $0.id?.hasPrefix("clothing.") == true && !$0.shelf.hasPrefix("wardrobe") }
         let listings = Dictionary(grouping: player, by: { $0.id ?? "" })
         var seen = Set<String>()
         var items = clothing.compactMap { Piece($0, language: language, listings: listings) }
             .filter { seen.insert($0.id).inserted }
         guard !items.isEmpty else { throw CatalogueReader.Failure.unavailable }
-        var lines = ["Miracle Parade · clothing and shop listings",
-                     "Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count."]
-        if player.isEmpty { lines.append("Player shop prices unavailable.") }
+        var notes: [String] = []
+        if player.isEmpty { notes.append("Player shop prices unavailable.") }
         var currency: String?
         if let budget = question.budget {
             let key = ShopListing.currencyKey(budget.currency)
@@ -335,32 +424,34 @@ public enum OutfitGuide {
                 [$0.price.currency, $0.displayCurrency].map(ShopListing.currencyKey).contains(key)
             }.map { $0.price.currency })
             if !player.isEmpty && units.count != 1 {
-                return "Which currency? " + Set(player.map(\.displayCurrency)).sorted().joined(separator: ", ")
+                return .asking("Which currency? " + Set(player.map(\.displayCurrency)).sorted().joined(separator: ", "))
             }
             currency = units.first ?? budget.currency
-            lines.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: language))")
+            notes.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: language))")
         }
-        var notes: [String] = []
-        let anchors = resolve(question.wearing, items: items, notes: &notes)
-        let owned = resolve(question.have, items: items, notes: &notes)
-        let selected = resolve(question.pieces, items: items, notes: &notes)
-        if !notes.isEmpty { return notes.joined(separator: "\n") }
+        var confirm: [String] = []
+        let anchors = resolve(question.wearing, items: items, notes: &confirm)
+        let owned = resolve(question.have, items: items, notes: &confirm)
+        let selected = resolve(question.pieces, items: items, notes: &confirm)
+        if !confirm.isEmpty { return .asking(confirm.joined(separator: "\n")) }
         let starting = Set(anchors.map(\.id))
         let named = starting.union(owned.map(\.id))
         let requested = words(([question.feel] + question.traits).joined(separator: " "))
         for index in items.indices { items[index].assess(requested, anchors: anchors, named: named, plan: plan) }
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         let chosen = starting.union(selected.map(\.id))
-        let custom = Look(name: "Your selection", english: "", pieces: items.filter { chosen.contains($0.id) })
-        if custom.conflicts { return "Choose one piece per slot, or a one-piece instead of a top and bottoms." }
+        let custom = Outfit(name: "Your selection", english: "", pieces: items.filter { chosen.contains($0.id) })
+        if custom.conflicts { return .asking("Choose one piece per slot, or a one-piece instead of a top and bottoms.") }
         let budget = question.budget?.amount
-        if !selected.isEmpty {
-            lines += Quote(custom, currency: currency, budget: budget).lines
-            return lines.joined(separator: "\n")
+        func rows(_ quotes: [Quote], asking: String? = nil) -> Answer {
+            Answer(notes: notes, notice: CatalogueReader.savedNotice("Clothing and shops", dates: saved, check: "Check prices and stock in game."),
+                   question: asking, alone: false, looks: quotes.map(\.row))
         }
+        if !selected.isEmpty { return rows([Quote(custom, currency: currency, budget: budget)]) }
         let table = try await reader.furnitureReference("outfit-sets", language: language)
-        let sets = Look.published(table, items: byID, language: language)
-        if sets.isEmpty { lines.append("Published sets unavailable.") }
+        saved.append(table?.savedAt)
+        let sets = Outfit.published(table?.table, items: byID, language: language)
+        if sets.isEmpty { notes.append("Published sets unavailable.") }
         let possible = sets.filter { starting.isSubset(of: $0.pieces.map(\.id)) }
         if let name = question.setName {
             let key = RecipeGuide.catalogueNameKey(name)
@@ -372,22 +463,20 @@ public enum OutfitGuide {
             guard choices.count == 1, Set(matches.map(\.english)).count == 1, let choice = choices.first else {
                 let options = choices.isEmpty ? Set(sets.map(\.name)) : choices
                 let labels = matches.isEmpty ? options : Set(matches.map { "\($0.name) [\($0.english)]" })
-                lines.append("Which set do you mean? " + labels.sorted().joined(separator: ", "))
-                return lines.joined(separator: "\n")
+                return rows([], asking: "Which set do you mean? " + labels.sorted().joined(separator: ", "))
             }
             let variants = possible.filter { $0.name == choice }
-            if variants.isEmpty { return "That set leaves out a starting piece. Choose individual pieces instead." }
-            for look in variants { lines += Quote(look, currency: currency, budget: budget).lines }
-        } else {
-            let picks = suggestions(possible, words: requested, anchors: anchors, budget: budget, currency: currency)
-            for pick in picks { lines += pick.lines }
-            let mixed = mix(items, anchors: custom.pieces, winter: requested.contains("winter"), budget: budget, currency: currency)
-            if mixed.pieces.count > anchors.count {
-                lines += Quote(mixed, currency: currency, budget: budget, suggestion: true).lines
-            } else if picks.isEmpty {
-                lines.append("Try a style, color, material, a starting piece or another budget.")
-            }
+            if variants.isEmpty { return .asking("That set leaves out a starting piece. Choose individual pieces instead.") }
+            return rows(variants.map { Quote($0, currency: currency, budget: budget) })
         }
-        return lines.joined(separator: "\n")
+        var quotes = suggestions(possible, words: requested, anchors: anchors, budget: budget, currency: currency)
+        let suggested = !quotes.isEmpty
+        let mixed = mix(items, anchors: custom.pieces, winter: requested.contains("winter"), budget: budget, currency: currency)
+        if mixed.pieces.count > anchors.count {
+            quotes.append(Quote(mixed, currency: currency, budget: budget, suggestion: true))
+        } else if !suggested {
+            return rows([], asking: "Try a style, color, material, a starting piece or another budget.")
+        }
+        return rows(quotes)
     }
 }

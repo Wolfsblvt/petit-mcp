@@ -64,6 +64,15 @@ Five abilities players meet most were closed or corrected together. The offline 
 - **Varied gift dishes**: the phone's gift round already reserved each suggested dish's ingredients for the stops after it, so it never suggested one dish to everyone. It now also names a dish that only fits if an earlier stop's dish is dropped, as one the player could cook, with the stop it competes for ingredients with and nothing set aside for it.
 - **Cook a Dish Footprint**: this was never a gap. A task on the phone's board always carries its objective from the English public task table, so recognising an open “Cook a Dish” task never depends on a display language. Fish or seafood cooking tasks still get no dish.
 
+## Answers without a chat
+
+A phone without a language model reaches these answers from the Almanac and from a planet: **What can I catch?**, **Where do I buy it?** and **Make it mine**, which holds **Decorate**, **How do I get this piece?**, **Plan an outfit** and **What can my bag craft?**. Each page calls the planner Sprout calls. `CatchGuide.answer`, `shopAnswer`, `DecoratingGuide.answer`, `RecipeGuide.furniture`, `OutfitGuide.answer` and `CraftGuide.answer` return rows, and Sprout’s reply is the text of those rows, so a page and a chat reply cannot name different pieces, prices or creatures for the same evidence. The [native fixtures](../products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift) check the rows beside the text.
+
+- **Offline**. Each page requests fixed whole public tables and falls back to a copy the phone saved earlier. The furniture page also requests a piece’s recipe by its public slug when the recipe list omits the materials. A saved copy shows its date and what to check in game. A game language without a saved copy uses the saved English copy.
+- **Private records**. A bag, wardrobe, wanted list or typed count is compared on the device. No request carries it.
+- **Differences from chat**. The furniture page finds a piece by typing part of its name and then asks by furniture ID. Sprout still needs the exact name or ID. The pages save nothing except **Look for …** on the catch page, which adds a wanted creature to the open planet.
+- **Sample planet**. Only the catch page has practice rows. The shop and Make it mine pages need a public table.
+
 ## Comparison by ability
 
 ### Goals, plans and what to do next
@@ -89,10 +98,10 @@ Five abilities players meet most were closed or corrected together. The offline 
 | --- | --- | --- | --- |
 | Plan one recipe against the bag | `plan_recipe`, `plan_recipe_from_journal` | `lookup_cooking_recipe` | Same for `counts_for_this_check`; a saved goal also uses its saved batch |
 | Plan several crafts from one bag | `plan_crafting_session` | Same name | Same; see above |
-| Plan a furniture piece | `plan_furniture` | Same name | Both offer pieces when only part of a name fits, and say whether they can be dyed and how. Phone prices come from currency-bearing shop rows |
-| Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Read-only look with game names for pieces and sets |
-| Suggest or price a player outfit | `plan_outfit` | Same name | Both use published sets, named pieces and dated clothing counts. The phone uses `use_saved` for the open planet. Incomplete suggestions name the open slots and quote a subtotal for the listed pieces |
-| Find crafts from my materials | `find_crafts_from_my_bag` | Same name | Each design gets the same bag. The phone uses `use_saved` for the open planet and `said_counts` for this check only. An open amount leaves its shortfall and batch limit unknown |
+| Plan a furniture piece | `plan_furniture` | Same name, **How do I get this piece?** page | Both offer pieces when only part of a name fits, and say whether they can be dyed and how. Phone prices come from currency-bearing shop rows |
+| Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating`, **Decorate** page | Read-only look with game names for pieces and sets |
+| Suggest or price a player outfit | `plan_outfit` | Same name, **Plan an outfit** page | Both use published sets, named pieces and dated clothing counts. The phone uses `use_saved` for the open planet. Incomplete suggestions name the open slots and quote a subtotal for the listed pieces |
+| Find crafts from my materials | `find_crafts_from_my_bag` | Same name, **What can my bag craft?** page | Each design gets the same bag. The phone uses `use_saved` for the open planet and `said_counts` for this check only. An open amount leaves its shortfall and batch limit unknown |
 | Find crafts worth selling | `find_crafts_from_my_bag` with `for_dough` | Same tool, or **Recipe guide for this planet → Crafts worth selling** | Both compare listed furniture and material prices, rank gains from free stock, show losses and keep extra `keep_in_bag` quantities. The phone also uses its saved gift plans. Test the buyer with one piece before making a batch |
 | Earn Dough tonight | `plan_earn_dough` | Same name | Both protect goals, gifts and collection needs, then compare per-item prices and dish alternatives. The private server and phone can use a saved Starmigo display. On the hosted server give a shared shop label. |
 | Get ready for a friend’s visit | `plan_friend_visit` | Same name | Both cover hosting and visiting with spare stacks, the gift materials, flowers and one place to catch together. A cloud chat on the phone gets no journal pages, so it asks what to show |
@@ -135,7 +144,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Find a seed or good | `find_shop_stock` | Same name, plus `find_seed_listings` for the saved seed board | Same |
 | Price watches | `watch_crop_price`, `list_crop_watches`, `forget_crop_watch` | `change_price_watch`, `check_price_watches` | The phone can notify once per watch and price period after a qualifying check. Turn it on in Market. Sprout can read the setting. |
 | Price alert delivery history | `get_crop_alert_history` | None | The phone remembers the last alerted period to avoid repeats. Tap the notification for the crop, price and observation time. |
-| Seed shopping | `plan_seed_shopping` | Same name | Same |
+| Browse shops, shelves and what an amount buys | `browse_shops` | Same name, **Where do I buy it?** page | Same shelves, offers and one-currency budget. The open planet’s dated count stands for `affordable` |
+| Seed shopping | `plan_seed_shopping` | Same name, **Plan seed shopping** from Crop care or **Where do I buy it?** | Same |
 | Decide what to plant | `compare_crops_to_plant` | Same name | Both compare seed costs, seedling stages, regular and Dreamcrown prices, Greenmarket ranges and featured weeks. The phone can also show the seeds you counted and crops you already planted alongside the comparison. Neither source gives growing hours |
 | Seed purchases for planting targets | `plan_seed_planting` | Same name | Both price counted shortages. The phone shows the dated saved home shelf and seed board, checks home first and suggests visit codes covering the most remaining names. Expired and unconfirmed periods give no stop. Without a trip budget it uses the planet’s last recorded Dough |
 | Crop grades, care and breeding | `plan_crop_care`, `plan_crop_breeding` | Same names, plus `lookup_crop_grade` | Same |
@@ -176,7 +186,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Omni-Gallery marks and plans | `record_museum_donations`, `list_museum_donations`, `forget_museum_donation`, `plan_museum_donations`, `plan_saved_museum_donations` | Same names | Same |
 | Combine gallery observations and check progress | `compare_museum_reports`, `plan_saved_museum_donations` | `plan_saved_museum_donations` | Both count published creatures by hall and exhibit. Conflicting marks are separate. Unmarked creatures stay unknown and appear by name only on request |
 | Creature outings and sightings | `plan_creature_outing`, `narrow_creature_sighting` | Same names | Same |
-| What can I catch by season, hour, weather, region or habitat | `find_what_to_catch` | Same name | The open planet stands for the `planet` argument |
+| What can I catch by season, hour, weather, region or habitat | `find_what_to_catch` | Same name, **What can I catch?** page | The open planet stands for the `planet` argument |
 
 ### Neighbors
 

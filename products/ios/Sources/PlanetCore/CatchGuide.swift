@@ -5,7 +5,18 @@ import Foundation
 /// This mirrors `find_what_to_catch` on the servers. Catalogue descriptions and trivia can give away a sighting
 /// mystery, so only the catch notes are kept, and the question takes no description of what the player saw.
 public enum CatchGuide {
-    public enum Kind: String, CaseIterable, Sendable { case fish, bug, shore }
+    public enum Kind: String, CaseIterable, Sendable {
+        case fish, bug, shore
+
+        /// The plural a heading or a choice uses.
+        public var title: String {
+            switch self {
+            case .fish: return "Fish"
+            case .bug: return "Bugs"
+            case .shore: return "Shore creatures"
+            }
+        }
+    }
     public enum Region: String, CaseIterable, Sendable {
         case hexia, tafa, starsea
 
@@ -104,7 +115,7 @@ public enum CatchGuide {
         var hasConditions: Bool { region != nil || season != nil || hour != nil || weather != nil }
 
         var labels: [String] {
-            [kind.map { $0 == .shore ? "Shore creatures" : $0.rawValue.capitalized + ($0 == .bug ? "s" : "") },
+            [kind.map(\.title),
              habitat.map(CreatureGuide.habitatTitle), region.map(\.title),
              season.map { $0.rawValue.capitalized }, hour.map { "\($0):00 in game" }, weather.map { $0.rawValue.capitalized }]
                 .compactMap { $0 }
@@ -117,7 +128,7 @@ public enum CatchGuide {
         public let observedAt: String
     }
 
-    public struct Row: Sendable {
+    public struct Row: Sendable, Identifiable {
         public let id: String
         public let name: String
         public let kind: Kind?
@@ -296,12 +307,21 @@ public enum CatchGuide {
     }
 
     /// The practice planet's fictional creatures, from the same bundled file as the sample outing.
+    ///
+    /// The bundled rows name no kind. They are all creatures, so they are marked as such here.
+    /// Without this the practice planet's list stayed empty.
     static func sampleTable() throws -> [CatalogueValue] {
         struct Sample: Decodable { let creatures: [CatalogueValue] }
         guard let file = Bundle.main.url(forResource: "sample-outing", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
-        return try JSONDecoder().decode(Sample.self, from: Data(contentsOf: file)).creatures
+        return try JSONDecoder().decode(Sample.self, from: Data(contentsOf: file)).creatures.map(asCreature)
+    }
+
+    static func asCreature(_ row: CatalogueValue) -> CatalogueValue {
+        guard case .fields(var fields) = row, fields["kind"] == nil else { return row }
+        fields["kind"] = .text("critter")
+        return .fields(fields)
     }
 
     public static func answer(_ question: Question, using reader: CatalogueReader, sample: Bool = false,

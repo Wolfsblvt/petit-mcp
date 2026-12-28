@@ -62,6 +62,166 @@ public struct DecoratingGuide: Sendable {
         }
     }
 
+    /// One furniture piece with the catalogue facts a suggestion or a look shows.
+    public struct Piece: Sendable, Identifiable {
+        public let id, name: String
+        /// The set it belongs to, in the game language where the catalogue has one.
+        public let set: String?
+        public let kind, place: String
+        public let size: String?
+        public let colors, materials, sources: [String]
+        public let craftable: Bool
+        public let craftingMaterials: String?
+        public let prices: [FurniturePrice]
+        let lines: [String]
+    }
+
+    /// Standing shop prices for the pieces still missing, and how far a budget goes when one was given.
+    public struct Costs: Sendable {
+        public struct Total: Sendable, Identifiable {
+            public let currency: String
+            public let amount: Decimal
+            public var id: String { currency }
+        }
+
+        /// The cheapest pieces first, spending only the currency the player named.
+        public struct Coverage: Sendable {
+            public let pieces, spent, left: Int
+            public let unit: String
+            public let covered, beyond, unpriced: [String]
+        }
+
+        public let totals: [Total]
+        public let unpriced: [String]
+        public let coverage: Coverage?
+
+        /// The totals and budget coverage as sentences, shared by the screen and Sprout.
+        public var lines: [String] {
+            var lines = totals.map { "Standing shop total · \($0.amount) \($0.currency)" }
+            if !unpriced.isEmpty { lines.append("Without a standing shop price · " + unpriced.joined(separator: ", ")) }
+            guard let coverage else { return lines }
+            let unit = coverage.unit
+            lines.append("Budget covers \(coverage.covered.count) of \(coverage.pieces) · \(coverage.spent) \(unit) spent · \(coverage.left) \(unit) left")
+            if !coverage.covered.isEmpty { lines.append("Cheapest first · " + coverage.covered.joined(separator: ", ")) }
+            if !coverage.beyond.isEmpty { lines.append("Beyond budget · " + coverage.beyond.joined(separator: ", ")) }
+            if !coverage.unpriced.isEmpty { lines.append("No standing price in \(unit) · " + coverage.unpriced.joined(separator: ", ")) }
+            return lines
+        }
+    }
+
+    /// A published set that suits the question, with Sprout's reasons kept apart from the catalogue's facts.
+    public struct SetIdea: Sendable, Identifiable {
+        /// The catalogue's set name, which opens the set as a look.
+        public let id: String
+        public let name: String
+        public let fitting, pieces: Int
+        public let reasons: [String]
+        public let colors, materials, sources: String
+        /// Fitting pieces the player did not name as owned. Nil when none of them was named.
+        public let missing: Int?
+        public let costs: Costs?
+
+        var lines: [String] {
+            var lines = ["Set · \(name) · \(fitting) of \(pieces) pieces fit",
+                         "Why I suggest it · " + reasons.joined(separator: " · "),
+                         "Catalogue · " + colors + " · " + materials + " · " + sources]
+            if let missing { lines.append("Missing · \(missing) of \(fitting) fitting pieces") }
+            return lines + (costs?.lines ?? [])
+        }
+    }
+
+    public struct PieceIdea: Sendable, Identifiable {
+        public let piece: Piece
+        public let reasons: [String]
+        public var id: String { piece.id }
+
+        var lines: [String] { ["Why I suggest it · " + reasons.joined(separator: " · ")] + piece.lines }
+    }
+
+    /// An opened set or the pieces the player chose, checked against what they said they own.
+    public struct Look: Sendable {
+        public enum Entry: Sendable, Identifiable {
+            case leftOut(id: String, name: String, reason: String)
+            case piece(Piece, have: Bool)
+
+            public var id: String {
+                switch self {
+                case .leftOut(let id, _, _): return id
+                case .piece(let piece, _): return piece.id
+                }
+            }
+
+            var lines: [String] {
+                switch self {
+                case .leftOut(_, let name, let reason): return ["Left out · \(name) · \(reason)"]
+                case .piece(let piece, let have): return [have ? "Have" : "Missing"] + piece.lines
+                }
+            }
+        }
+
+        public let set: String?
+        public let setPieces: Int
+        public let reasons: [String]
+        /// Names that matched no piece or several.
+        public let questions: [String]
+        public let entries: [Entry]
+        public let outside: [String]
+        public let missing, fitting: Int
+        public let costs: Costs?
+        public let craftingMaterials: [String]
+
+        var lines: [String] {
+            var lines: [String] = []
+            if let set {
+                lines.append("Set · \(set) · \(setPieces) pieces")
+                if !reasons.isEmpty { lines.append("Why I suggest it · " + reasons.joined(separator: " · ")) }
+            }
+            lines += questions
+            guard !entries.isEmpty else { return lines }
+            lines += entries.flatMap(\.lines)
+            if !outside.isEmpty { lines.append("Owned outside this look · " + outside.joined(separator: ", ")) }
+            lines.append("Missing · \(missing) of \(fitting) fitting pieces")
+            return lines + (costs?.lines ?? []) + craftingMaterials
+        }
+    }
+
+    /// One decorating answer as rows. The decorating screen draws them and Sprout says `text`.
+    public struct Answer: Sendable {
+        public static let caveat = "My suggestions use names, colours and materials. The catalogue lists no style. Room and garden fit is a guess from kind and slot. Check placement and rotating shelves in game."
+        public static let source = "Miracle Parade · https://api.miracleparade.com/v1/furniture?langs=eng · " + ReferenceTable.source("shops").absoluteString
+
+        /// The words, place, size and budget as understood.
+        public let asked: [String]
+        /// What could not be read or matched.
+        public let warnings: [String]
+        /// Set when a saved copy of a table answered instead of the source.
+        public let notice: String?
+        /// A question back to the player in place of suggestions.
+        public let question: String?
+        public let sets: [SetIdea]
+        public let ideas: [PieceIdea]
+        public let look: Look?
+        public let rating: [String]
+        let hint: String?
+
+        public var text: String {
+            var lines = asked + warnings
+            if let notice { lines.append(notice) }
+            if let look { lines += look.lines } else { lines += sets.flatMap(\.lines) + ideas.flatMap(\.lines) }
+            if let question { lines.append(question) }
+            lines += rating
+            if let hint { lines.append(hint) }
+            return (lines + [Self.caveat, Self.source]).joined(separator: "\n")
+        }
+    }
+
+    /// The feels, colours and materials the planner reads, for a screen that offers them as choices.
+    public static var feelChoices: [String] { DecoratingReading.feelChoices }
+    public static var colorChoices: [String] { DecoratingReading.colorChoices }
+    public static var materialChoices: [String] { DecoratingReading.materialChoices }
+    /// The currencies a decorating budget can be given in.
+    public static let budgetCurrencies = ["Dough", "Footprint", "Bazaar Jelly"]
+
     private let question: Question
     private let pieces: [FurniturePiece]
     private let sets: [String: [FurniturePiece]]
@@ -78,6 +238,11 @@ public struct DecoratingGuide: Sendable {
 
     /// Compare one question with the whole public furniture and shop tables on this device.
     public static func report(_ question: Question, using reader: CatalogueReader) async throws -> String {
+        try await answer(question, using: reader).text
+    }
+
+    /// The same comparison as rows, for the decorating screen.
+    public static func answer(_ question: Question, using reader: CatalogueReader) async throws -> Answer {
         let table = try await reader.furnitureTable(language: question.language)
         let rating = question.homeRating ? try await reader.furnitureReference("home-rating") : nil
         let upgrades = question.homeRating ? try await reader.furnitureReference("upgrades", language: question.language) : nil
@@ -85,24 +250,25 @@ public struct DecoratingGuide: Sendable {
         let sets = Dictionary(grouping: pieces.filter { $0.theme != nil }, by: { $0.theme ?? "" })
         let available = Set(pieces.map(\.kind).filter { !$0.isEmpty })
         var named: [(word: String, pieces: Set<String>)] = []
-        var lines: [String] = []
-        if !question.feel.isEmpty { lines.append("Your words · " + question.feel) }
-        if let place = question.place { lines.append("For the " + place) }
-        if let limit = question.maxSize { lines.append("Up to \(limit.label) either way round") }
+        var asked: [String] = []
+        var warnings: [String] = []
+        if !question.feel.isEmpty { asked.append("Your words · " + question.feel) }
+        if let place = question.place { asked.append("For the " + place) }
+        if let limit = question.maxSize { asked.append("Up to \(limit.label) either way round") }
         if let budget = question.budget {
-            lines.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: question.language))")
+            asked.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: question.language))")
         }
         for kind in question.kinds {
             let matching = ItemKind.pieces(kind, in: pieces)
             if matching.isEmpty {
-                lines.append("No kind named “\(kind)”. Known kinds · " + available.sorted().joined(separator: ", "))
+                warnings.append("No kind named “\(kind)”. Known kinds · " + available.sorted().joined(separator: ", "))
             } else if !named.contains(where: { $0.word == kind }) {
                 named.append((kind, matching))
             }
         }
-        if !table.pricesAvailable { lines.append("Couldn’t read the shop table. Prices and budget coverage are unknown.") }
-        if question.homeRating, rating == nil { lines.append("Couldn’t read the Home Rating table.") }
-        let owned = resolve(question.have, in: pieces, warnings: &lines)
+        if !table.pricesAvailable { warnings.append("Couldn’t read the shop table. Prices and budget coverage are unknown.") }
+        if question.homeRating, rating == nil { warnings.append("Couldn’t read the Home Rating table.") }
+        let owned = resolve(question.have, in: pieces, warnings: &warnings)
         let isLook = question.setName != nil || !question.pieces.isEmpty
         var materials: CraftGuide.Materials?
         if isLook, pieces.contains(where: \.craftable) {
@@ -110,17 +276,19 @@ public struct DecoratingGuide: Sendable {
             try Task.checkCancellation()
         }
         let guide = Self(question: question, pieces: pieces, sets: sets, reading: .init(question, pieces: pieces),
-                         asked: named, askedPieces: named.reduce(into: Set<String>()) { $0.formUnion($1.pieces) }, rating: rating,
-                         houses: upgrades.map { BiggerProject.houseLines($0, language: question.language) } ?? [], pricesAvailable: table.pricesAvailable, owned: owned,
-                         materials: materials)
+                         asked: named, askedPieces: named.reduce(into: Set<String>()) { $0.formUnion($1.pieces) }, rating: rating?.table,
+                         houses: upgrades.map { BiggerProject.houseLines($0.table, language: question.language) } ?? [],
+                         pricesAvailable: table.pricesAvailable, owned: owned, materials: materials)
+        let notice = CatalogueReader.savedNotice("Furniture and shops", dates: [table.savedAt, rating?.savedAt, upgrades?.savedAt],
+                                                 check: "Check prices and shelves in game.")
         if isLook {
-            lines += guide.look()
-        } else {
-            lines += guide.ideas()
+            let result = guide.look()
+            return Answer(asked: asked, warnings: warnings, notice: notice, question: result.question, sets: [], ideas: [],
+                          look: result.look, rating: result.rating, hint: nil)
         }
-        lines.append("My suggestions use names, colours and materials. The catalogue lists no style. Room and garden fit is a guess from kind and slot. Check placement and rotating shelves in game.")
-        lines.append("Miracle Parade · https://api.miracleparade.com/v1/furniture?langs=eng · " + ReferenceTable.source("shops").absoluteString)
-        return lines.joined(separator: "\n")
+        let result = guide.ideas()
+        return Answer(asked: asked, warnings: warnings + result.unmet, notice: notice, question: result.question, sets: result.sets,
+                      ideas: result.ideas, look: nil, rating: result.rating, hint: result.hint)
     }
 
     /// The evaluator only looks inside the home, so a garden fence is no cheap way to a better rating.
@@ -135,7 +303,7 @@ public struct DecoratingGuide: Sendable {
         return nil
     }
 
-    private func details(_ piece: FurniturePiece) -> [String] {
+    private func row(_ piece: FurniturePiece) -> Piece {
         var facts = [piece.name + " [\(piece.id)]"]
         if let theme = piece.theme { facts.append(theme) }
         if !piece.kind.isEmpty { facts.append(piece.kind) }
@@ -143,20 +311,28 @@ public struct DecoratingGuide: Sendable {
         if let size = piece.size { facts.append(size.label) }
         else if question.maxSize != nil { facts.append("size unknown") }
         facts += piece.colors + piece.materials
+        let craftingMaterials: String?
+        if piece.craftable, let materials, let needs = materials.designs[piece.id] {
+            craftingMaterials = materials.line(needs)
+        } else {
+            craftingMaterials = nil
+        }
         if piece.craftable {
-            if let materials, let needs = materials.designs[piece.id] { facts.append("craft from " + materials.line(needs)) }
-            else { facts.append("craftable · ask plan_furniture for materials") }
+            facts.append(craftingMaterials.map { "craft from " + $0 } ?? "craftable · ask plan_furniture for materials")
         }
         if !piece.sources.isEmpty { facts.append(piece.sources.joined(separator: ", ")) }
-        return [facts.joined(separator: " · ")] + piece.prices.map { "  " + $0.line() }
+        return Piece(id: piece.id, name: piece.name, set: piece.displayTheme ?? piece.theme, kind: piece.kind, place: piece.place,
+                     size: piece.size?.label, colors: piece.colors, materials: piece.materials, sources: piece.sources,
+                     craftable: piece.craftable, craftingMaterials: craftingMaterials, prices: piece.prices,
+                     lines: [facts.joined(separator: " · ")] + piece.prices.map { "  " + $0.line() })
     }
 
-    private func ideas() -> [String] {
+    private func ideas() -> (question: String?, sets: [SetIdea], ideas: [PieceIdea], rating: [String], hint: String?, unmet: [String]) {
         let needsMatch = reading.understood || sets.keys.contains(where: reading.names)
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
         guard needsMatch || question.place != nil || !askedPieces.isEmpty || question.budget != nil else {
-            return ["How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."]
-                + (rating.map(HomeRating.rules) ?? []) + houses
+            return ("How should the room or garden feel? Try cozy cottage, or name a colour, material or piece.", [], [],
+                    (rating.map(HomeRating.rules) ?? []) + houses, nil, [])
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
         for (theme, members) in sets {
@@ -187,20 +363,18 @@ public struct DecoratingGuide: Sendable {
             ranked += starts.dropFirst(2)
             ranked += others.dropFirst(1)
         }
-        var lines: [String] = []
         let have = Set(owned.map(\.id))
         let shown = Set(ranked.prefix(3).map(\.theme))
+        var suggested: [SetIdea] = []
         for set in ranked.prefix(3) {
             let members = sets[set.theme] ?? []
-            let display = members.first?.displayTheme ?? set.theme
-            lines.append("Set · \(display) · \(set.fit.count) of \(members.count) pieces fit")
-            lines.append("Why I suggest it · " + set.reasons.joined(separator: " · "))
-            lines.append("Catalogue · " + palette(members.flatMap(\.colors), limit: 3)
-                         + " · " + palette(members.flatMap(\.materials), limit: 3)
-                         + " · " + palette(members.flatMap(\.sources), limit: 4))
             let missing = set.fit.filter { !have.contains($0.id) }
-            if missing.count != set.fit.count { lines.append("Missing · \(missing.count) of \(set.fit.count) fitting pieces") }
-            lines += costs(missing)
+            suggested.append(SetIdea(id: set.theme, name: members.first?.displayTheme ?? set.theme, fitting: set.fit.count,
+                                     pieces: members.count, reasons: set.reasons,
+                                     colors: palette(members.flatMap(\.colors), limit: 3),
+                                     materials: palette(members.flatMap(\.materials), limit: 3),
+                                     sources: palette(members.flatMap(\.sources), limit: 4),
+                                     missing: missing.count != set.fit.count ? missing.count : nil, costs: costs(missing)))
         }
         var suggestions: [(piece: FurniturePiece, match: DecoratingReading.Match, price: Int?)] = []
         for piece in pieces where exclusion(piece) == nil && !have.contains(piece.id) {
@@ -218,6 +392,7 @@ public struct DecoratingGuide: Sendable {
         }
         var perSet: [String: Int] = [:]
         var perKind: [String: Int] = [:]
+        var chosen: [PieceIdea] = []
         var taken = Set<String>()
         var unmet: [String] = []
         // Someone who asks for a chair, a shelf and a lantern sees one of each before a second chair.
@@ -228,14 +403,12 @@ public struct DecoratingGuide: Sendable {
                 if let theme = idea.piece.theme { perSet[theme, default: 0] += 1 }
                 let plain = reading.understood ? "the kind you asked for; nothing in the catalogue ties it to the mood"
                     : "the kind you asked for"
-                lines.append("Why I suggest it · " + (idea.match.reasons.isEmpty ? plain : idea.match.reasons.joined(separator: " · ")))
-                lines += details(idea.piece)
+                chosen.append(PieceIdea(piece: row(idea.piece), reasons: idea.match.reasons.isEmpty ? [plain] : idea.match.reasons))
             } else if fitting.isEmpty, !ranked.prefix(3).contains(where: { set in set.fit.contains { ids.contains($0.id) } }) {
                 unmet.append(word)
             }
         }
-        var count = taken.count
-        for idea in suggestions where count < 5 && !taken.contains(idea.piece.id) && (idea.match.score > 0 || !reading.understood) {
+        for idea in suggestions where chosen.count < 5 && !taken.contains(idea.piece.id) && (idea.match.score > 0 || !reading.understood) {
             // The cheapest pieces are often all fences. A small budget should still show more than one kind.
             if question.budget != nil, askedPieces.isEmpty {
                 perKind[idea.piece.kind, default: 0] += 1
@@ -245,17 +418,16 @@ public struct DecoratingGuide: Sendable {
                 guard perSet[theme, default: 0] < 2 else { continue }
                 perSet[theme, default: 0] += 1
             }
-            count += 1
-            let reasons = idea.match.reasons.isEmpty ? [idea.piece.kind] : idea.match.reasons
-            lines.append("Why I suggest it · " + reasons.joined(separator: " · "))
-            lines += details(idea.piece)
+            chosen.append(PieceIdea(piece: row(idea.piece),
+                                    reasons: idea.match.reasons.isEmpty ? [idea.piece.kind] : idea.match.reasons))
         }
         let rules = (rating.map(HomeRating.rules) ?? []) + houses
-        if !unmet.isEmpty { lines.append("Nothing fits the place, size or budget for " + unmet.joined(separator: ", ") + ".") }
-        if lines.isEmpty { return ["No match. Try another colour, material or kind, or open a set by name."] + rules }
-        lines += rules
-        lines.append("Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing.")
-        return lines
+        if suggested.isEmpty && chosen.isEmpty && unmet.isEmpty {
+            return ("No match. Try another colour, material or kind, or open a set by name.", [], [], rules, nil, [])
+        }
+        return (nil, suggested, chosen, rules,
+                "Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing.",
+                unmet.isEmpty ? [] : ["Nothing fits the place, size or budget for " + unmet.joined(separator: ", ") + "."])
     }
 
     private func palette(_ values: [String], limit: Int) -> String {
@@ -282,9 +454,11 @@ public struct DecoratingGuide: Sendable {
         return found
     }
 
-    private func look() -> [String] {
-        var lines: [String] = []
+    private func look() -> (question: String?, look: Look?, rating: [String]) {
         var chosen: [FurniturePiece] = []
+        var title: String?
+        var setPieces = 0
+        var reasons: [String] = []
         if let name = question.setName {
             let key = RecipeGuide.catalogueNameKey(name)
             let aliases = sets.mapValues { members in
@@ -297,38 +471,36 @@ public struct DecoratingGuide: Sendable {
             let options = exact.isEmpty ? close : exact
             guard options.count == 1, let theme = options.first, let members = sets[theme] else {
                 let choices = options.isEmpty ? Array(sets.keys) : options
-                return ["Which set did you mean by “\(name)”? " + choices.sorted().joined(separator: ", ")]
+                return ("Which set did you mean by “\(name)”? " + choices.sorted().joined(separator: ", "), nil, [])
             }
             chosen = members
-            let display = members.first?.displayTheme ?? theme
-            lines.append("Set · \(display) · \(members.count) pieces")
-            if !question.feel.isEmpty {
-                let why = reading.match(theme, pieces: members).reasons
-                if !why.isEmpty { lines.append("Why I suggest it · " + why.joined(separator: " · ")) }
-            }
+            title = members.first?.displayTheme ?? theme
+            setPieces = members.count
+            if !question.feel.isEmpty { reasons = reading.match(theme, pieces: members).reasons }
         }
-        chosen += Self.resolve(question.pieces, in: pieces, warnings: &lines)
-        guard !chosen.isEmpty else { return lines }
+        var questions: [String] = []
+        chosen += Self.resolve(question.pieces, in: pieces, warnings: &questions)
+        guard !chosen.isEmpty else {
+            return (nil, Look(set: title, setPieces: setPieces, reasons: reasons, questions: questions, entries: [],
+                              outside: [], missing: 0, fitting: 0, costs: nil), [])
+        }
         let have = Set(owned.map(\.id))
         var seen = Set<String>()
         var fitting: [FurniturePiece] = []
+        var entries: [Look.Entry] = []
         for piece in chosen where seen.insert(piece.id).inserted {
             if let reason = exclusion(piece) {
-                lines.append("Left out · \(piece.name) · \(reason)")
+                entries.append(.leftOut(id: piece.id, name: piece.name, reason: reason))
                 continue
             }
             fitting.append(piece)
-            lines.append(have.contains(piece.id) ? "Have" : "Missing")
-            lines += details(piece)
+            entries.append(.piece(row(piece), have: have.contains(piece.id)))
         }
         let outside = owned.filter { !seen.contains($0.id) }
-        if !outside.isEmpty { lines.append("Owned outside this look · " + outside.map(\.name).joined(separator: ", ")) }
         let missing = fitting.filter { !have.contains($0.id) }
-        lines.append("Missing · \(missing.count) of \(fitting.count) fitting pieces")
-        lines += costs(missing)
-        lines += craftingMaterials(missing)
-        if let rating { lines += HomeRating.lines(rating, pieces: fitting) }
-        return lines
+        let look = Look(set: title, setPieces: setPieces, reasons: reasons, questions: questions, entries: entries,
+                        outside: outside.map(\.name), missing: missing.count, fitting: fitting.count, costs: costs(missing), craftingMaterials: craftingMaterials(missing))
+        return (nil, look, rating.map { HomeRating.lines($0, pieces: fitting) } ?? [])
     }
 
     /// One of each missing craftable piece, added up for the whole look.
@@ -352,8 +524,8 @@ public struct DecoratingGuide: Sendable {
     }
 
     /// Count one standing price per piece and spend only the currency the player named.
-    private func costs(_ pieces: [FurniturePiece]) -> [String] {
-        guard pricesAvailable, !pieces.isEmpty else { return [] }
+    private func costs(_ pieces: [FurniturePiece]) -> Costs? {
+        guard pricesAvailable, !pieces.isEmpty else { return nil }
         var totals: [String: Decimal] = [:]
         var unpriced: [String] = []
         for piece in pieces {
@@ -363,9 +535,8 @@ public struct DecoratingGuide: Sendable {
                 unpriced.append(piece.name)
             }
         }
-        var lines = totals.keys.sorted().map { "Standing shop total · \(totals[$0, default: 0]) \($0)" }
-        if !unpriced.isEmpty { lines.append("Without a standing shop price · " + unpriced.joined(separator: ", ")) }
-        guard let budget = question.budget else { return lines }
+        let rows = totals.keys.sorted().map { Costs.Total(currency: $0, amount: totals[$0, default: 0]) }
+        guard let budget = question.budget else { return Costs(totals: rows, unpriced: unpriced, coverage: nil) }
         let priced = pieces.compactMap { piece in
             piece.standingPrice(in: budget.currency).map { (piece.name, $0.amount) }
         }.sorted { $0.1 < $1.1 }
@@ -380,11 +551,9 @@ public struct DecoratingGuide: Sendable {
             }
         }
         let other = pieces.filter { $0.standingPrice(in: budget.currency) == nil }
-        let unit = GameMoney.name(budget.currency, language: question.language)
-        lines.append("Budget covers \(covered.count) of \(pieces.count) · \(budget.amount - left) \(unit) spent · \(left) \(unit) left")
-        if !covered.isEmpty { lines.append("Cheapest first · " + covered.joined(separator: ", ")) }
-        if !beyond.isEmpty { lines.append("Beyond budget · " + beyond.joined(separator: ", ")) }
-        if !other.isEmpty { lines.append("No standing price in \(unit) · " + other.map(\.name).joined(separator: ", ")) }
-        return lines
+        let coverage = Costs.Coverage(pieces: pieces.count, spent: budget.amount - left, left: left,
+                                      unit: GameMoney.name(budget.currency, language: question.language),
+                                      covered: covered, beyond: beyond, unpriced: other.map(\.name))
+        return Costs(totals: rows, unpriced: unpriced, coverage: coverage)
     }
 }

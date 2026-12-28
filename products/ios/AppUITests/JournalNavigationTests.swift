@@ -6463,6 +6463,127 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testCatchPageTellsApartWhatTheSamplePlanetStillNeeds() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        openSamplePlanet(in: app)
+        openJournalRow("What can I catch?", in: app)
+        XCTAssertTrue(app.navigationBars["What can I catch?"].waitForExistence(timeout: 10), app.debugDescription)
+        let list = app.collectionViews.firstMatch
+        let unmarked = app.staticTexts["Still needed 0 · No mark yet 4 · Already yours 0"]
+        for _ in 0..<4 where !unmarked.exists { list.swipeUp() }
+        XCTAssertTrue(unmarked.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["4 creatures match"].exists, app.debugDescription)
+        let look = app.buttons["Look for Blue fin"]
+        for _ in 0..<4 where !look.isHittable { list.swipeUp() }
+        guard look.isHittable else { return XCTFail(app.debugDescription) }
+        look.tap()
+        let needed = app.staticTexts["Still needed 1 · No mark yet 3 · Already yours 0"]
+        for _ in 0..<4 where !needed.exists { list.swipeDown() }
+        XCTAssertTrue(needed.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Look for Blue fin"].exists, app.debugDescription)
+        let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        page.name = "What can I catch on the sample planet"
+        page.lifetime = .keepAlways
+        add(page)
+    }
+
+    /// Synthetic whole tables by path. With these set, no shop or furniture request leaves the simulator.
+    private static let guideTables = #"""
+        {"datasets/shops":{"sections":[
+           {"id":"corner-shop","title":{"eng":"Corner Shop"},"rows":[
+             {"item":[{"ref":"furniture.1","name":{"eng":"Sample Bench"}}],"price":300,"currency":{"eng":"Dough"}},
+             {"item":[{"ref":"furniture.2","name":{"eng":"Sample Lamp"}}],"price":80,"currency":{"eng":"Dough"}}]},
+           {"id":"trail-stand","title":{"eng":"Trail Stand"},"rows":[
+             {"item":[{"ref":"furniture.2","name":{"eng":"Sample Lamp"}}],"price":40,"currency":{"eng":"Footprint"}}]}]},
+         "furniture":[
+           {"id":"furniture.1","name":{"eng":"Sample Bench"},"setTheme":{"value":"Hearthside"},"subCategory":"Seating",
+            "colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}},
+           {"id":"furniture.2","name":{"eng":"Sample Lamp"},"setTheme":{"value":"Hearthside"},"subCategory":"Lighting",
+            "colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}}],
+         "recipe":[]}
+        """#
+
+    func testShopPageListsShelvesAndComparesAnAmount() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.guideTables
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openLowerAlmanacGuide("Where do I buy it?", in: app)
+        XCTAssertTrue(app.navigationBars["Where do I buy it?"].waitForExistence(timeout: 10), app.debugDescription)
+        let shelf = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Corner Shop")).firstMatch
+        XCTAssertTrue(shelf.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Trail Stand")).firstMatch.exists,
+                      app.debugDescription)
+        let shops = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shops.name = "Where do I buy it"
+        shops.lifetime = .keepAlways
+        add(shops)
+        shelf.tap()
+        XCTAssertTrue(app.navigationBars["Corner Shop"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["2 matching offers"].waitForExistence(timeout: 10), app.debugDescription)
+        let bench = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Bench")).firstMatch
+        XCTAssertTrue(bench.exists, app.debugDescription)
+        let amount = app.textFields["shop-amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5), app.debugDescription)
+        amount.tap()
+        amount.typeText("100")
+        let done = app.buttons["Done"].firstMatch
+        if done.exists && done.isHittable { done.tap() }
+        app.buttons["shop-apply"].tap()
+        XCTAssertTrue(app.staticTexts["1 matching offer"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Your amount · 100 Dough"].exists, app.debugDescription)
+        XCTAssertFalse(bench.exists, app.debugDescription)
+        let shelfPage = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shelfPage.name = "What an amount buys on one shelf"
+        shelfPage.lifetime = .keepAlways
+        add(shelfPage)
+    }
+
+    func testMakeItMineFindsAPieceAndItsPrices() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.guideTables
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openLowerAlmanacGuide("Make it mine", in: app)
+        XCTAssertTrue(app.navigationBars["Make it mine"].waitForExistence(timeout: 10), app.debugDescription)
+        let hub = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        hub.name = "Make it mine"
+        hub.lifetime = .keepAlways
+        add(hub)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "How do I get this piece?")).firstMatch.tap()
+        let name = app.textFields["furniture-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+        name.tap()
+        name.typeText("lamp")
+        let lamp = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Lamp")).firstMatch
+        XCTAssertTrue(lamp.waitForExistence(timeout: 5), app.debugDescription)
+        lamp.tap()
+        XCTAssertTrue(app.navigationBars["Sample Lamp"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Corner Shop · 80 Dough"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Trail Stand · 40 Footprint"].exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["No published recipe makes this piece. Other sources remain possible."].exists,
+                      app.debugDescription)
+        let piece = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        piece.name = "How do I get this piece"
+        piece.lifetime = .keepAlways
+        add(piece)
+    }
+
+    /// The Almanac's later sections start below the first screen.
+    private func openLowerAlmanacGuide(_ name: String, in app: XCUIApplication) {
+        let phoneAlmanac = app.collectionViews["phone-almanac"]
+        let list = UIDevice.current.userInterfaceIdiom == .phone && phoneAlmanac.waitForExistence(timeout: 5)
+            ? phoneAlmanac : app.collectionViews.firstMatch
+        guard list.waitForExistence(timeout: 10) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
+        let guide = list.buttons[name]
+        for _ in 0..<6 where !guide.isHittable { list.swipeUp() }
+        guard guide.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
+        guide.tap()
+    }
+
     private func isolatedPlayPlanApp() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
@@ -8407,6 +8528,35 @@ final class JournalNavigationTests: XCTestCase {
         let stop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Stop watching ")).firstMatch
         revealAuditControl(stop, in: app.collectionViews.firstMatch)
         found += try auditFindings("Sample price watches · saved target", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testGuidesAndPlansPassTheAccessibilityAudit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        let app = isolatedPlayPlanApp()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let journal = app.collectionViews.containing(.button, identifier: "Write a page").firstMatch
+        let write = journal.buttons["Write a page"]
+        revealAuditControl(write, in: journal)
+        write.tap()
+        XCTAssertTrue(app.navigationBars["New page"].waitForExistence(timeout: 15), app.debugDescription)
+        var found = try auditFindings("New page", in: app)
+        app.buttons["Close"].tap()
+        app.buttons["Return to Orbit"].tap()
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 15), app.debugDescription)
+        found += try auditFindings("Sample planet", in: app)
+        goBack(in: app)
+        openPersonalPlayPlan(in: app)
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 15), app.debugDescription)
+        found += try auditFindings("My play plan", in: app)
+        goBack(in: app)
+        openAlmanacGuide("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 15), app.debugDescription)
+        found += try auditFindings("Recipe guide", in: app)
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
 
