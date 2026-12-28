@@ -151,12 +151,15 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             {"id":"recipe.52","kind":"recipe","slug":"stool","name":{"eng":"Stool"},"outputQty":1,
              "materials":[{"qty":2,"item":{"id":"material.10"}}]}
             """#
-        case "/v1/datasets/neighbor-services?langs=eng":
+        case "/v1/datasets/neighbor-services?langs=eng", "/v1/datasets/neighbor-services?langs=deu,eng":
             body = #"""
             {"sections":[{"id":"giftarium","columns":[],"rows":[
-              {"item":[{"ref":"furniture.2"}],"price":[{"qty":6,"name":{"eng":"Omni-Voucher"}}]},
+              {"item":[{"ref":"furniture.2"}],"price":[{"qty":6,"name":{"eng":"Omni-Voucher"}}],"stand":{"eng":"Rotates daily"}},
               {"item":[{"ref":"furniture.7"}],"price":[{"qty":15,"name":{"eng":"Omni-Voucher"}}]}]}]}
             """#
+        case "/v1/retrieve?lang=eng&langs=eng&limit=4&q=Omni-Voucher shop redemption prices",
+             "/v1/retrieve?lang=eng&langs=eng&limit=4&q=Footprint shop redemption prices":
+            body = #"{"chunks":[{"title":"Public guide","path":"/guides/fixture","text":"Check the rotating shelves in game."}]}"#
         case "/v1/currency?langs=eng":
             body = #"[{"id":"currency.200003","name":{"eng":"Footprint"}}]"#
         case "/v1/datasets/quests?langs=deu,eng":
@@ -256,6 +259,25 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return NeighborGuide(session: URLSession(configuration: config))
+    }
+
+    func testSpendingGuideAddsPricesOrShelfSummariesWithoutSendingTheQuestion() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let tools = try await session.catalogue()
+        let vouchers = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"What should I spend my 38 Omni-Vouchers on after Fern's private picnic?"}"#)
+        XCTAssertTrue(vouchers.contains("6 Omni-Voucher") && vouchers.contains("15 Omni-Voucher"), vouchers)
+        XCTAssertTrue(vouchers.contains("Rotates daily"), vouchers)
+        XCTAssertTrue(vouchers.contains("Check today’s stock"), vouchers)
+        XCTAssertTrue(vouchers.contains("https://miracleparade.com/guides/fixture"), vouchers)
+        XCTAssertFalse(vouchers.contains("private picnic"), vouchers)
+
+        let footprints = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"What can I buy with Footprints?"}"#)
+        XCTAssertTrue(footprints.contains("loomix-hairstyles") && footprints.contains("loomix-event"), footprints)
+        XCTAssertTrue(footprints.contains("Cheapest"), footprints)
+        XCTAssertFalse(footprints.contains("Cloud Fringe"), footprints)
+        await session.close()
     }
 
     func testAchievementsUseDatedCountsAndOneCallReports() async throws {

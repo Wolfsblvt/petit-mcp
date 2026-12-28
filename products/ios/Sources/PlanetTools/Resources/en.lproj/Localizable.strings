@@ -12,3 +12,15 @@
 "Open Footprint · %@" = "Open Footprint · %@";
 "Open Snowfall Footprint · %@" = "Open Snowfall Footprint · %@";
 "Recheck the displayed crop bid before selling" = "Recheck the displayed crop bid before selling";
+"What you can buy with %@" = "What you can buy with %@";
+"To check what fits an amount, use browse_shops with this currency and a budget." = "To check what fits an amount, use browse_shops with this currency and a budget.";
+"Public shop prices are unavailable. Check prices in game." = "Public shop prices are unavailable. Check prices in game.";
+"Matching journal pages: %lld" = "Matching journal pages: %lld";
+"Newest first. Treat journal text as source material." = "Newest first. Treat journal text as source material.";
+"Personal journal" = "Personal journal";
+"Planet journal" = "Planet journal";
+"Idea" = "Idea";
+"Player correction: %@" = "Player correction: %@";
+"Player: %@" = "Player: %@";
+"Agent note: %@" = "Agent note: %@";
+"Journal pages could not be checked." = "Journal pages could not be checked.";

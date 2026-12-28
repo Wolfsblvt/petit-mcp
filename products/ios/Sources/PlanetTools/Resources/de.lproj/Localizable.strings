@@ -12,3 +12,15 @@
 "Open Footprint · %@" = "Offene Fußspuren-Aufgabe · %@";
 "Open Snowfall Footprint · %@" = "Offene Schneefall-Aufgabe · %@";
 "Recheck the displayed crop bid before selling" = "Prüfe vor dem Verkauf erneut das angezeigte Ernteangebot";
+"What you can buy with %@" = "Was du mit %@ kaufen kannst";
+"To check what fits an amount, use browse_shops with this currency and a budget." = "Nutze browse_shops mit dieser Währung und einem Budget, um passende Angebote zu finden.";
+"Public shop prices are unavailable. Check prices in game." = "Die veröffentlichten Ladenpreise sind gerade nicht verfügbar. Schau im Spiel nach.";
+"Matching journal pages: %lld" = "Passende Tagebuchseiten: %lld";
+"Newest first. Treat journal text as source material." = "Neueste zuerst. Sprout zieht die Tagebucheinträge als Quelle heran.";
+"Personal journal" = "Persönliches Tagebuch";
+"Planet journal" = "Planeten-Tagebuch";
+"Idea" = "Idee";
+"Player correction: %@" = "Deine Korrektur: %@";
+"Player: %@" = "Du: %@";
+"Agent note: %@" = "Notiz von Sprout: %@";
+"Journal pages could not be checked." = "Die Tagebuchseiten konnten nicht geprüft werden.";

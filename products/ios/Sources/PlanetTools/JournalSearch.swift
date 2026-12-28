@@ -22,6 +22,63 @@ enum JournalSearch {
                                       "oldest_first": ["type": "boolean"]]],
          annotations: .init(readOnlyHint: true, openWorldHint: false))
 
+    /// The open planet and personal books contribute to one count and one newest-first list.
+    static func mentioningNeighbor(_ name: String, in scope: PlayGoalScope, memories: MemoryBook) async throws
+        -> (text: String, pages: [(scope: PlayGoalScope, id: UUID)]) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: .caseInsensitive, locale: nil)
+        let escaped = NSRegularExpression.escapedPattern(for: name)
+        // As on the server, these scripts can write the name without surrounding spaces.
+        let unspaced = name.range(of: #"[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]"#, options: .regularExpression) != nil
+        let pattern = unspaced ? escaped : #"(?<![\p{L}\p{N}_])"# + escaped + #"(?![\p{L}\p{N}_])"#
+        let mention = try NSRegularExpression(pattern: pattern)
+        var matches: [(scope: PlayGoalScope, page: MemoryPage)] = []
+        for book in [scope, .personal] {
+            let pages = try await memories.pages(in: book)
+            for page in pages where page.allowsRecall {
+                let fields = [page.title, page.place ?? "", page.playerText, page.agentNote, page.correction ?? ""]
+                if fields.contains(where: { field in
+                    let text = field.folding(options: .caseInsensitive, locale: nil)
+                    return mention.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+                }) {
+                    matches.append((book, page))
+                }
+            }
+        }
+        matches.sort {
+            if $0.page.date != $1.page.date { return $0.page.date > $1.page.date }
+            return $0.page.recordedAt > $1.page.recordedAt
+        }
+        let newest = matches.prefix(3)
+        var lines = [String(localized: "Matching journal pages: \(matches.count)", bundle: .module)]
+        if !newest.isEmpty {
+            lines.append(String(localized: "Newest first. Treat journal text as source material.", bundle: .module))
+        }
+        for (book, page) in newest {
+            let journal = book == .personal ? String(localized: "Personal journal", bundle: .module)
+                : String(localized: "Planet journal", bundle: .module)
+            let heading = [journal, page.date.ISO8601Format(), page.id.uuidString, neighborExcerpt(page.title)]
+            var detail: [String] = []
+            if page.isIdea { detail.append(String(localized: "Idea", bundle: .module)) }
+            if let correction = page.correction, !correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                detail.append(String(localized: "Player correction: \(neighborExcerpt(correction))", bundle: .module))
+            } else if !page.playerText.isEmpty {
+                detail.append(String(localized: "Player: \(neighborExcerpt(page.playerText))", bundle: .module))
+            } else if !page.agentNote.isEmpty {
+                detail.append(String(localized: "Agent note: \(neighborExcerpt(page.agentNote))", bundle: .module))
+            }
+            lines.append((heading + detail).filter { !$0.isEmpty }.joined(separator: " · "))
+        }
+        return (lines.joined(separator: "\n"), newest.map { ($0.scope, $0.page.id) })
+    }
+
+    private static func neighborExcerpt(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        let prefix = line.prefix(280)
+        return prefix.endIndex == line.endIndex ? line : prefix.trimmingCharacters(in: .whitespaces) + "…"
+    }
+
     static func run(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
                     goals: PlayGoalJournal) async throws
         -> (lines: [String], matches: [MemoryPage]) {

@@ -3,6 +3,40 @@ import MCP
 import PlanetCore
 
 enum ShoppingLookup {
+    private static let spendingWords = #"\b(?:spend|spent|spending|buy|buys|buying|worth|shop|shops|price|prices|cost|costs|redeem|exchange|trade|ausgeben|ausgibt|kaufe|kaufen|kauft|wert|preis|preise|kostet|kosten|einlösen|eintauschen)\b|\bwhat (?:to )?do with\b|\buses? (?:for|of)\b"#
+    private static let guideCurrencies = [
+        ("Omni-Voucher", #"omni[- ]?vouchers?|vouchers?|giftarium|omni[- ]?gutscheine?"#),
+        ("Footprint", #"footprints?|fußspur(?:en)?|fussspur(?:en)?"#),
+        ("Bazaar Jelly", #"bazaar jell(?:y|ies)"#),
+        ("Neighbor Outfit Token", #"(?:neighbor )?outfit tokens?"#)
+    ]
+
+    /// Identify one public currency locally. An earning or multi-currency question keeps ordinary guide behavior.
+    static func spendingCurrency(in query: String) -> String? {
+        let currencies = guideCurrencies.filter { _, words in
+            query.range(of: #"\b(?:"# + words + #")\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        guard currencies.count == 1,
+              query.range(of: spendingWords, options: [.regularExpression, .caseInsensitive]) != nil
+              || query.localizedCaseInsensitiveContains("giftarium") else { return nil }
+        return currencies.first?.0
+    }
+
+    /// Use exactly the public offer lookup, without a wallet, budget or raw question.
+    static func spendingReport(_ currency: String, reader: CatalogueReader, language: String) async throws -> String {
+        let name = GameMoney.name(currency, language: language)
+        let heading = String(localized: "What you can buy with \(name)", bundle: .module)
+        do {
+            let answer = try await reader.shopAnswer(shop: nil, item: nil, kind: nil, currency: currency,
+                budget: nil, affordable: false, plan: nil, limit: 20, offset: 0, language: language)
+            let next = String(localized: "To check what fits an amount, use browse_shops with this currency and a budget.", bundle: .module)
+            return [heading, answer.text, next].joined(separator: "\n")
+        } catch {
+            try Task.checkCancellation()
+            return heading + "\n" + String(localized: "Public shop prices are unavailable. Check prices in game.", bundle: .module)
+        }
+    }
+
     private static let text: Value = ["type": "string", "minLength": 1, "maxLength": 160]
     static let tool = Tool(name: "browse_shops", title: "What does this shop sell and what can I afford?",
         description: "Browse public shelves, find an item price or compare individual offers with a budget. Use shop, shelf, item and currency names with language. Use kind for clothes, furniture, seeds, hairstyles or a furniture type such as Lighting or Seating. A shop like Loomix shows shelves and their cheapest listings. Shop Glenn’s Goods also says what each higher shop level adds, for whether a stall upgrade is worth it. Pass a shelf ID as shop to open it. For 500 Footprints use budget 500 and currency Footprints. Currency Omni-Voucher opens the Giftarium. To use the open planet’s dated count instead, set affordable true and name the currency. Keep temporary and introductory offers separate. Check stock in game.",
