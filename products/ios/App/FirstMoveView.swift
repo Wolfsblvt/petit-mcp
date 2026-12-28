@@ -877,7 +877,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 draft.skipped.insert(goal.id)
             }
             .accessibilityValue(goal.title)
-            .accessibilityHint("Leaves this goal open and sets aside one craft or gift before pricing the surplus.")
+            .accessibilityHint("Leaves this goal open and sets aside its saved batch or gift before pricing the surplus.")
             .tint(inBook ? OrbitPalette.paper : nil)
             .disabled(updating)
         }
@@ -1347,6 +1347,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 try Task.checkCancellation()
                 draft.enter(scope, plan: plan)
+                if !sample { HomeScreenPlanUpdate.shared.opened(scope, draft: draft) }
                 if saved == nil, let initialGoalID {
                     // A search result or chat link may have outlived the goal. Never match by title.
                     draft.firstGoalID = plan.goals.first { $0.id == initialGoalID && $0.isOpen }?.id

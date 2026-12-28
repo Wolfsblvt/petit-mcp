@@ -4,13 +4,14 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, AsyncMock, patch
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -20,7 +21,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp import neighbor_reports, snowfall
-from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application
+from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
@@ -28,10 +29,19 @@ from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, wo
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import DayGift, GiftReports, Visit
 from test_before_reset import public_reference as reset_reference
+from test_catch_and_give import Catalogue as CatchCatalogue
+from test_decorating import Catalogue as FurnitureCatalogue
+from test_shopping import FOOTPRINT, PLANET, public_tables as shop_tables
+from test_outfits import public_tables as outfit_tables
 from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
+from test_personal_answers import BERRY, GRAIN, ROLE as PERSONAL_ROLE, call as private_call, public as personal_catalogue
 from test_share import FixtureVault
 from test_neighbors import CookedGiftBudgetCatalogue, CookingCatalogue
+
+
+PAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+GREEN_PAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAGSAOmbvPJvAAAAAElFTkSuQmCC"
 
 
 class WatchEvidence(unittest.TestCase):
@@ -79,6 +89,208 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         response.raise_for_status()
         return response.json()["result"]
 
+    async def test_hosted_catch_and_gift_questions_read_only_the_callers_own_marks(self):
+        """The two journal reads are replaced, so this proves the hosted wiring and not the PostgreSQL queries."""
+        planet = {"uid": "88", "server": "garden"}
+        reset = datetime.now(UTC) + timedelta(hours=5)
+        roster = {"status": "observed", "observed_at": "2026-12-01T00:00:00+00:00", "entries": [
+            {"name": "Cove", "favor_level": 6}, {"name": "Elm"}], "unnamed_rows": 0}
+        marks = [{"entry_id": "critter.1", "name": "Frost Trout", "state": "discovered", "category": "creatures",
+                  "observed_at": "2026-12-01T00:00:00+00:00"}]
+        donated = [{"creature_id": "critter.3", "name": "River Minnow", "mark": "donated", "source": "player_report",
+                    "observed_at": "2026-12-01T00:00:00+00:00"}]
+        catalogue = CatchCatalogue()
+        seen = []
+
+        async def collection(journal, player, uid, server, *args, **kwargs):
+            seen.append(("collection", player, uid, server))
+            return {"entries": marks if player == "player-one" else []}
+
+        async def donations(journal, player, uid, server, mark=None):
+            seen.append(("donations", player, uid, server))
+            return {"entries": donated if player == "player-one" else []}
+
+        async def roster_of(journal, player, uid, server):
+            seen.append(("roster", player, uid, server))
+            return roster if player == "player-one" else {"status": "no_neighbor_observation"}
+
+        async def gifts(journal, player, uid, server, since, *, at=None):
+            seen.append(("gifts", player, uid, server))
+            return {"cove": "2026-12-28T00:30:00+00:00"} if player == "player-one" else {}
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=catalogue.fetch), \
+                    patch.object(CommunityJournal, "collection_entries", collection), \
+                    patch.object(CommunityJournal, "list_museum_donations", donations), \
+                    patch.object(CommunityJournal, "roster", roster_of), \
+                    patch.object(CommunityJournal, "gifted_neighbors_since", gifts):
+                async def answer(player, name, arguments):
+                    result = await self.call(self.token(player, READ), name, arguments)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                catch = {"kind": "fish", "season": "winter", "planet": planet}
+                mine = await answer("player-one", "find_what_to_catch", catch)
+                self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["Frost Trout"], "discovered")
+                self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["River Minnow"], "donated")
+                theirs = await answer("player-two", "find_what_to_catch", catch)
+                self.assertEqual({row["you"]["status"] for row in theirs["creatures"]}, {"unknown"})
+                bare = await answer("player-two", "find_what_to_catch", {"kind": "insects", "weather": "snow"})
+                self.assertEqual([row["name"] for row in bare["creatures"]], ["Snow Beetle"])
+
+                clock = {"next_reset_at": reset.isoformat()}
+                likes = await answer("player-one", "find_who_likes_item",
+                                     {"item": "sample berries", "planet": planet, "clock": clock})
+                self.assertEqual([row["name"] for row in likes["on_your_planet"]], ["Cove", "Elm"])
+                self.assertEqual(likes["on_your_planet"][0]["favor_level"], 6)
+                self.assertEqual(likes["on_your_planet"][0]["gift_today"]["status"], "reported")
+                stranger = await answer("player-two", "find_who_likes_item", {"item": "Sample Berry", "planet": planet})
+                self.assertEqual(stranger["on_your_planet"], [])
+                self.assertEqual(stranger["roster"]["status"], "no_neighbor_observation")
+                self.assertTrue({"player-one", "player-two"} >= {row[1] for row in seen})
+                self.assertEqual({row[0] for row in seen if row[1] == "player-two"}, {"collection", "donations", "roster"})
+        private = json.dumps(catalogue.calls)
+        for text in ("player-one", "player-two", "Cove", "Elm", "88"):
+            self.assertNotIn(text, private)
+
+    async def test_hosted_shopping_uses_only_the_callers_wallet_and_selected_display(self):
+        async def counts(journal, player, uid, server):
+            self.assertEqual({"uid": uid, "server": server}, PLANET)
+            return [{"item_id": FOOTPRINT, "quantity": 500, "observed_at": "2026-03-05T00:00:00Z"}] if player == "one" else []
+
+        async def display(journal, player, label):
+            if player != "one":
+                return {"status": "no_saved_observation"}
+            return {"source": "player-shared Starmigo shop", "label": label, "observed_at": "2026-03-06T00:00:00Z",
+                    "facts": {"seeds": [{"name": "Bean Seeds", "id": 7}]}}
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=shop_tables), \
+                    patch.object(CommunityJournal, "ingredient_counts", counts), patch.object(CommunityJournal, "latest_shop", display):
+                async def ask(player, **args):
+                    result = await self.call(self.token(player, READ), "browse_shops", args)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                funds = {"planet": PLANET, "currency": "Footprints", "kind": "furniture"}
+                self.assertEqual((await ask("one", **funds))["budget"]["amount"], 500)
+                self.assertEqual((await ask("two", **funds))["status"], "balance_unknown")
+                self.assertEqual((await ask("two", **funds, budget=300))["total_matches"], 1)
+                for player in ("one", "two"):
+                    seed, = (await ask(player, item="Bean Seeds", shop_label="home"))["entries"]
+                    self.assertEqual("home_sighting" in seed, player == "one")
+
+    async def test_hosted_outfit_keeps_wardrobes_local_to_the_caller(self):
+        async def counts(journal, player, uid, server):
+            self.assertEqual({"uid": uid, "server": server}, PLANET)
+            return [{"item_id": "clothing.1", "quantity": 1, "observed_at": "2026-03-05T00:00:00Z"}] if player == "one" else []
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=outfit_tables), \
+                    patch.object(CommunityJournal, "ingredient_counts", counts), \
+                    patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({})):
+                async def ask(player, **args):
+                    result = await self.call(self.token(player, READ), "plan_outfit", args)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                ideas = await ask("one", feel="cool winter in blue")
+                self.assertEqual(ideas["sets"][0]["published_set"], "Lake")
+                args = {"planet": PLANET, "pieces": ["Lake Jeans", "Lake Coat"], "budget": {"amount": 200, "currency": "Dough"}}
+                self.assertTrue((await ask("one", **args))["outfit"]["within_budget"])
+                self.assertFalse((await ask("two", **args))["outfit"]["within_budget"])
+
+    async def test_hosted_decorating_reads_only_the_callers_own_kept_look(self):
+        """The goal read is replaced, so this proves the hosted wiring and not the PostgreSQL query."""
+        look = {"feel": "cozy", "set": "Hearthside", "pieces": ["furniture.1", "furniture.2"], "have": ["furniture.1"]}
+        catalogue = FurnitureCatalogue()
+        seen = []
+
+        async def goals(journal, player):
+            seen.append(player)
+            return [{"id": "bedroom", "title": "Cozy bedroom", "priority": 3, "minutes": None, "done": False,
+                     **({"look": look} if player == "player-one" else {})}]
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=catalogue.fetch), patch.object(CommunityJournal, "list", goals):
+                async def answer(player, arguments):
+                    result = await self.call(self.token(player, READ), "plan_decorating", arguments)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                ideas = await answer("player-two", {"feel": "a cozy cottage garden", "place": "garden"})
+                self.assertEqual(ideas["sets"][0]["set"], "Hearthside")
+                mine = await answer("player-one", {"goal_id": "bedroom", "have": ["Hearthside Chair"]})
+                self.assertEqual(mine["have"], ["Hearthside Bed", "Hearthside Chair"])
+                self.assertEqual(mine["missing"], 0)
+                theirs = await answer("player-two", {"goal_id": "bedroom"})
+                self.assertEqual(theirs["status"], "not_found")
+        self.assertEqual(seen, ["player-one", "player-two"])
+        private = json.dumps(catalogue.calls)
+        for text in ("player-one", "player-two", "Hearthside Chair", "cozy", "bedroom"):
+            self.assertNotIn(text, private)
+
+    async def test_denials_record_safe_correlated_operational_events(self):
+        player = "private-fixture-subject"
+        access = self.token(player, READ)
+        with self.assertLogs("petit_mcp.community.events") as captured:
+            async with self.running():
+                response = await self.http.post("/mcp", json={})
+                self.assertEqual(response.status_code, 401)
+                result = await self.call(access, "save_goal", {"id": "garden", "title": "private fixture title"})
+                self.assertTrue(result["isError"])
+
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        denied = next(event for event in events if event["event"] == "http.authorization")
+        scope = next(event for event in events if event["event"] == "workspace.authorization")
+        self.assertEqual(denied["http_status"], 401)
+        self.assertEqual(scope["reason"], "write_scope_required")
+        self.assertEqual(scope["workspace_id"], workspace_id(self.settings.issuer, player))
+        self.assertTrue(denied["request_id"])
+        self.assertTrue(scope["request_id"])
+        self.assertNotEqual(denied["request_id"], scope["request_id"])
+        for private in (player, access, "private fixture title", "player@example.test"):
+            self.assertNotIn(private, str(events))
+
+    @unittest.skipUnless(find_spec("psycopg"), "requires the community extra")
+    async def test_database_failure_event_omits_provider_message(self):
+        import psycopg
+
+        with patch("psycopg.AsyncConnection.connect", side_effect=psycopg.OperationalError("private database detail")):
+            with self.assertLogs("petit_mcp.community.events") as captured:
+                with self.assertRaisesRegex(RuntimeError, "temporarily unavailable"):
+                    async with CommunityJournal(self.settings).connect():
+                        self.fail("Unavailable connection should not yield")
+
+        event = json.loads(captured.records[0].getMessage())
+        self.assertEqual(event["event"], "database.operation")
+        self.assertEqual(event["outcome"], "unavailable")
+        self.assertEqual(event["error_type"], "OperationalError")
+        self.assertNotIn("private database detail", captured.output[0])
+
+    async def test_workspace_export_and_clear_report_confirmed_outcomes(self):
+        player = "private-fixture-subject"
+        owner = workspace_id(self.settings.issuer, player)
+        access = self.token(player, f"{READ} {WRITE}")
+        revision = "private-fixture-revision"
+        results = [{"records": {"note": "private fixture note"}}, {"status": "workspace_changed"},
+                   {"status": "cleared_reviewed_data"}]
+        with patch.object(CommunityJournal, "workspace_data", side_effect=results):
+            with self.assertLogs("petit_mcp.community.events") as captured:
+                async with self.running():
+                    await self.call(access, "export_workspace_data")
+                    await self.call(access, "clear_workspace_data", {"expected_workspace": "other-workspace", "reviewed_revision": revision})
+                    for _ in range(2):
+                        await self.call(access, "clear_workspace_data", {"expected_workspace": owner, "reviewed_revision": revision})
+
+        events = [json.loads(record.getMessage()) for record in captured.records]
+        self.assertEqual([(event["event"], event["outcome"]) for event in events],
+                         [("workspace.export", "success"), ("workspace.clear", "denied"),
+                          ("workspace.clear", "rejected"), ("workspace.clear", "success")])
+        self.assertTrue(all(event["workspace_id"] == owner for event in events))
+        for private in (player, revision, "private fixture note", "other-workspace"):
+            self.assertNotIn(private, str(events))
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_cooking_uses_the_same_reset_window_for_chef_and_dish_caps(self):
         await CommunityJournal(self.settings).prepare()
@@ -125,7 +337,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         menu = await answer("find_dishes_from_my_bag", role)
                         quest = await answer("resolve_quest_dish", {
                             **role, "dish_clue": "Sample Congee", "set_aside": {"forage.1": 6}, "order_reward_dough": 20})
-                        self.assertEqual(quest["reserve_checks"], {"forage.1": {"requested": 6}})
+                        self.assertEqual(quest["reserve_checks"], {"forage.1": {"requested": 6, "action": ANY}})
                         ingredients = await answer("plan_crafting_session", {**role, "crafts_by_recipe": {"dish-2": 1}})
                         preview = await answer("plan_recipe_from_journal", {
                             **role, "slug": "dish-3", "counts_for_this_check": {"forage.1": 1}})
@@ -186,6 +398,67 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restarted["cooking_reset"]["game_day_started_local"], "2026-02-28T21:00:00-08:00")
         self.assertTrue(restarted["report"]["last_daily_observations"]["recipe.1"]["daily_cap_reached"]["value"])
 
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_dish_answers_match_the_private_server_for_named_stacks_and_saved_levels(self):
+        await CommunityJournal(self.settings).prepare()
+        stamp = datetime.now(UTC).isoformat()
+        seed = [("record_bag_counts", {**PERSONAL_ROLE, "counts": {BERRY: 3, GRAIN: 2}}),
+                ("record_recipe_book", {"entries": [{**PERSONAL_ROLE, "recipe_id": "recipe.1", "name": "Sample Tart",
+                                                     "mark": "learned", "observed_at": stamp}]}),
+                ("record_cooking_report", {"report": {**PERSONAL_ROLE, "report_id": "evening", "source": "screenshot",
+                                                      "observed_at": stamp, "chef_level": 4}})]
+        asks = [("find_dishes_from_my_bag", PERSONAL_ROLE), ("resolve_quest_dish", {**PERSONAL_ROLE, "dish_clue": "Sample Tart"}),
+                ("resolve_quest_dish", {**PERSONAL_ROLE, "dish_clue": "Sample Tart", "chef_level": 5})]
+
+        def essentials(menu, quest, stated):
+            tart = next(row for row in menu["dishes"] if row["recipe_id"] == "recipe.1")
+            return {"menu_level": menu["chef_level_evidence"], "tart": (tart["stock_status"], tart["chef_level_check"],
+                                                                        sorted(row.get("name") for row in tart["counts_used"])),
+                    "quest_level": quest["chef_level_evidence"], "quest_check": quest["matches"][0]["recipe"]["chef_level_check"],
+                    "stated": (stated["chef_level_evidence"], stated["matches"][0]["recipe"]["chef_level_check"])}
+
+        fetch, _ = personal_catalogue()
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fetch):
+            for name, args in seed:
+                await private_call(name, args)
+            private = essentials(*[await private_call(name, args) for name, args in asks])
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
+            async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+
+                    async def call(name, args):
+                        result = await session.call_tool(name, args)
+                        self.assertFalse(result.isError, result.content)
+                        return result.structuredContent
+
+                    for name, args in seed:
+                        await call(name, args)
+                    with patch("petit_mcp.catalogue.fetch", side_effect=fetch):
+                        hosted = essentials(*[await call(name, args) for name, args in asks])
+
+        self.assertEqual(hosted, private)
+        self.assertEqual(hosted["menu_level"]["report_id"], "evening")
+        self.assertIn("Sample Berry", hosted["tart"][2])
+        self.assertEqual(hosted["stated"][0], {"level": 5, "source": "player_supplied"})
+
+    async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
+        routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+                  "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
+                  "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
+                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
+            async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    initialized = await session.initialize()
+                    offered = {entry.name for entry in (await session.list_tools()).tools}
+        opening = (initialized.instructions or "")[:2000]
+        self.assertEqual({name for name in routes if name not in opening}, set())
+        self.assertEqual(routes - offered, set())
+
     async def test_hosted_wardrobe_guide_distinguishes_outfit_suggestions_and_dye_from_gifts(self):
         tool = "get_neighbor_wardrobe_guide"
         reader = self.token(str(uuid4()), READ)
@@ -205,6 +478,52 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             self.assertIs(answer["uses_daily_gift"], uses_daily_gift)
                             self.assertTrue(answer["sources"])
                             self.assertTrue(all(source["url"].startswith("https://") for source in answer["sources"]))
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_personal_board_needs_no_planet_and_stays_out_of_planet_plans(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer, reader = self.token(player, f"{READ} {WRITE}"), self.token(player, READ)
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        planet = {"uid": "42", "server": "garden"}
+
+        async def answer(token, name, arguments=None):
+            result = await self.call(token, name, arguments)
+            self.assertFalse(result["isError"], result["content"])
+            return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+        def report(title):
+            return {"checklist": {"tasks": [{"board": "footprints", "title": title, "done": False}]}}
+
+        async with self.running():
+            self.assertTrue((await self.call(reader, "save_task_checklist", report("Open catch")))["isError"])
+            saved = (await answer(writer, "save_task_checklist", report("Open catch")))["board"]
+            self.assertIsNone(saved["planet"])
+            self.assertEqual((await answer(other, "get_saved_task_checklist"))["status"], "missing")
+            self.assertEqual((await answer(reader, "get_saved_task_checklist", {"planet": planet}))["status"], "missing")
+            workspace = await answer(reader, "get_workspace", {"include_data_summary": True})
+            self.assertEqual((workspace["counts"]["saved_task_boards"], workspace["planning_planets"]), (1, []))
+
+            check = {"revision": saved["revision"], "index": 0, "done": False}
+            updated = (await answer(writer, "set_saved_task_done", check))["board"]
+            self.assertTrue((await self.call(writer, "set_saved_task_done", check))["isError"])
+            self.assertTrue((await self.call(writer, "save_task_checklist", report("Replaced")))["isError"])
+
+            with patch("petit_mcp.catalogue.fetch", side_effect=reset_reference):
+                visit = await answer(reader, "what_should_i_do_next")
+                for skipped in (planet, {"use_saved_checklist": False}):
+                    self.assertIsNone((await answer(reader, "what_should_i_do_next", skipped)).get("daily_plan"))
+                self.assertEqual(visit["daily_plan"]["saved_board"]["revision"], updated["revision"])
+                # A planet with its own board comes first. The personal board remains for unscoped plans without one.
+                garden = (await answer(writer, "save_task_checklist", {**report("Old gift"), "planet": planet}))["board"]
+                visit = await answer(reader, "what_should_i_do_next")
+                self.assertEqual(visit["daily_plan"]["saved_board"]["revision"], garden["revision"])
+
+            exported = await answer(reader, "export_workspace_data")
+            self.assertEqual(exported["records"]["saved_task_boards"], [updated, garden])
+            await answer(writer, "clear_workspace_data", {"expected_workspace": exported["workspace_id"],
+                                                          "reviewed_revision": exported["revision"]})
+            self.assertEqual((await answer(reader, "get_saved_task_checklist"))["status"], "missing")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_saved_reset_inputs_are_revisioned_and_scoped_to_the_workspace_and_planet(self):
@@ -441,7 +760,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 plan = await answer(reader, "plan_snowfall_keepsake", using_saved)
                 explicit = await answer(reader, "plan_snowfall_keepsake", {**using_saved, "checklist": {"tasks": []}})
                 manual = {"neighbor": "Heyu", "use_saved_checklist": True}
-                self.assertTrue((await self.call(reader, "plan_snowfall_keepsake", manual))["isError"])
+                personal = await answer(reader, "plan_snowfall_keepsake", manual)
+                personal_board = (await answer(writer, "save_task_checklist", {"checklist": checklist}))["board"]
+                from_personal = await answer(reader, "plan_snowfall_keepsake", manual)
                 other_plan = await answer(other, "plan_snowfall_keepsake", {**manual, "planet": role})
                 other_role = await answer(reader, "plan_snowfall_keepsake", {**manual, "planet": {**role, "uid": "43"}})
             self.assertEqual(plan["saved_report"], entry)
@@ -458,6 +779,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(explicit["footprints_outlook"]["potential_archiboos"], 0)
             self.assertNotIn("saved_board", explicit["footprints_outlook"])
             self.assertIsNone(other_role.get("footprints_outlook"))
+            self.assertIsNone(personal.get("footprints_outlook"))
+            self.assertEqual(from_personal["footprints_outlook"]["saved_board"]["revision"], personal_board["revision"])
             self.assertEqual(other_plan["footprints_outlook"]["open_tasks_with_listed_rewards"][0]["title"], "Claimed")
             self.assertEqual((await answer(reader, "get_saved_task_checklist", {"planet": role}))["board"], stored_board)
             with patch.object(neighbor_reports, "datetime", wraps=datetime) as clock:
@@ -688,6 +1011,131 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer("export_workspace_data"))["counts"]["private_journal_pages"], 1)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_a_named_planet_stays_in_its_own_workspace_and_selling_works_without_a_shop(self):
+        await CommunityJournal(self.settings).prepare()
+        alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))
+        role = {"uid": "100000042", "server": "os_euro"}
+        items = {"forage.1": {"id": "forage.1", "name": "Wheat", "sellPrice": {"value": 12}},
+                 "forage.2": {"id": "forage.2", "name": "Potato", "sellPrice": {"value": 24}}}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        def catalogue_fixture(path, **params):
+            if path == "/forage":
+                return {"status": "ok", "source": "fixture", "data": list(items.values())}
+            return {"status": "not_found"}
+
+        async with self.running():
+            empty = await answer(alice, "list_planets")
+            self.assertEqual((empty["status"], empty["roles"]), ("no_planet_yet", []))
+            saved = await answer(alice, "remember_my_planet", {"planet": {"uid": role["uid"], "game_server": "europe",
+                                                                          "name": "Quiet Landing"}})
+            self.assertEqual(saved["status"], "remembered")
+            told, = (await answer(alice, "list_planets"))["roles"]
+            self.assertEqual(told, {**role, "name": "Quiet Landing", "source": "told by the player", "readings": "none yet"})
+            self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
+            self.assertFalse((await answer(bob, "forget_told_planet", role))["removed"])
+            self.assertEqual(len((await answer(alice, "list_planets"))["roles"]), 1)
+            await answer(alice, "record_bag_counts", {**role, "counts": {"forage.1": 3, "forage.2": 2}})
+            with patch("petit_mcp.catalogue.fetch", side_effect=catalogue_fixture):
+                sale = await answer(alice, "plan_recorded_harvest_sale", role)
+                named = await answer(alice, "plan_harvest_sale", {"harvest": [{"crop": "forage.2", "quantity": 1}]})
+            self.assertEqual(sale["status"], "needs_fresh_prices")
+            self.assertEqual([row["item_id"] for row in sale["normal_prices"]["stacks"]], ["forage.2", "forage.1"])
+            self.assertIn("may pay differently", sale["normal_prices"]["caveat"])
+            self.assertEqual(named["normal_prices"]["stacks"][0]["normal_value_of_sell"], 24)
+            crab = {"id": "critter.6", "slug": "tide-crab", "kind": "critter", "name": {"eng": "Tide Crab"}, "category": "critter",
+                    "habitat": "IntertidalZone", "spawn": [{"weather": ["rain"]}], "extra": []}
+            with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: (
+                    {"status": "ok", "source": "fixture", "data": [dict(crab)]} if path == "/critter" else {"status": "not_found"})):
+                rainy = await answer(alice, "what_should_i_do_next", {"creature_outing": {"weather": "rain"}})
+            self.assertEqual(rainy["recommendations"][0]["action"], "Look for Tide Crab.")
+            review = await answer(alice, "export_workspace_data")
+            self.assertEqual(review["counts"]["told_planets"], 1)
+            self.assertNotIn("told_planets", (await answer(bob, "export_workspace_data"))["counts"])
+            workspace = (await answer(alice, "get_workspace"))["workspace_id"]
+            cleared = await answer(alice, "clear_workspace_data", {"expected_workspace": workspace,
+                                                                   "reviewed_revision": review["revision"]})
+            self.assertEqual(cleared["status"], "cleared_reviewed_data")
+            self.assertEqual((await answer(alice, "list_planets"))["status"], "no_planet_yet")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_outings_use_only_this_players_recallable_pages_and_clues(self):
+        fixtures = Path(__file__).resolve().parents[1] / "products/ios/Tests/PlanetCoreTests/Fixtures"
+        self.settings = replace(self.settings, private_journal_client_id="owner-client")
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
+        await CommunityJournal(self.settings).prepare()
+        planet = {"uid": "42", "server": "fixture"}
+        player, neighbor, newcomer = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(3))
+
+        async def answer(access, name, args=None):
+            result = await self.call(access, name, args)
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            bench = await answer(player, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "title": "First sunset", "player_text": "I moved the bench for the view.", "place": "River bench"})
+            hidden = await answer(player, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "player_text": "A private landmark.", "place": "Hidden hollow"})
+            self.assertEqual((await answer(player, "keep_journal_page_private", {"entry_id": hidden["entry_id"],
+                "planet": planet, "expected_saved_at": hidden["recorded_at"],
+                "expected_storage": "hosted_workspace"}))["status"], "private")
+            await answer(neighbor, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "player_text": "Their own spot.", "place": "Neighbor's garden"})
+            await answer(player, "save_goal", {"id": "blue-fin", "title": "Blue fin at the river",
+                                               "bookmark": "hint river small rain 22"})
+
+            hint = await answer(player, "suggest_journal_outing", {"mood": "unwind", "minutes": 5, "planet": planet})
+            self.assertNotIn("outing", hint)
+            self.assertNotIn("River bench", json.dumps(hint))
+            shown = await answer(player, "suggest_journal_outing",
+                                 {"mood": "unwind", "minutes": 5, "planet": planet, "reveal_outing": True})
+            self.assertEqual(shown["outing"]["page"]["entry_id"], bench["entry_id"])
+            self.assertEqual(shown["outing"]["keep_memory"], {"place": "River bench"})
+            clue = await answer(player, "suggest_journal_outing", {"mood": "discover", "reveal_outing": True})
+            self.assertEqual(clue["outing"]["clue"]["goal_id"], "blue-fin")
+            answers = [await answer(access, "suggest_journal_outing", {"mood": mood, "reroll": reroll,
+                                                                      "reveal_outing": True, "planet": planet})
+                       for access in (player, newcomer) for mood in ("unwind", "make", "wander") for reroll in range(4)]
+            text = json.dumps(answers, ensure_ascii=False)
+            self.assertNotIn("Hidden hollow", text)
+            self.assertNotIn("Neighbor's garden", text)
+            empty = await answer(newcomer, "suggest_journal_outing", {"mood": "discover", "reveal_outing": True})
+            self.assertNotIn("clue", empty["outing"])
+            corners = await answer(player, "revisit_journal_place", {"planet": planet})
+            self.assertEqual([row["place"] for row in corners["places"]], ["River bench"])
+            corner = await answer(player, "revisit_journal_place", {"place": "river bench", "planet": planet})
+            self.assertEqual(corner["memories"][0]["player_words"], "I moved the bench for the view.")
+            self.assertEqual((await answer(newcomer, "revisit_journal_place", {"place": "River bench", "planet": planet}))["places"], [])
+            reader = self.token(str(uuid4()), READ)
+            self.assertTrue((await answer(reader, "suggest_journal_outing", {}))["hint"])
+
+            made = await answer(reader, "make_traveling_invitation", {"kind": "outing", "title": "Lantern walk",
+                                                                      "prompt": "Find the brightest lantern."})
+            opened = await answer(reader, "open_traveling_invitation", {"card_file": made["file_json"]})
+            self.assertEqual(opened["from_sender"]["card"]["title"], "Lantern walk")
+            file = {"file_id": "file-fixture", "download_url": "https://files.oaiusercontent.com/card?test=temporary",
+                    "mime_type": "application/json"}
+            with patch("petit_mcp.attachments.HTTPSConnection") as https:
+                response = https.return_value.getresponse.return_value.__enter__.return_value
+                response.status, response.length = 200, 0
+                response.read.return_value = (fixtures / "traveling-invitation-from-phone.json").read_bytes()
+                attached = await answer(reader, "open_traveling_invitation_attachment",
+                                        {"card": file, "reply": "Mine was a teapot."})
+                response.read.return_value = (fixtures / "traveling-recipe-from-phone.json").read_bytes()
+                recipe = await answer(reader, "open_traveling_recipe_attachment", {"card": file})
+            self.assertEqual(attached["from_sender"]["card"]["title"], "Blue walk")
+            self.assertIn("Mine was a teapot.", attached["with_reply"]["readable_card"])
+            passed = await answer(reader, "pass_traveling_recipe", {"card_file": recipe["from_sender"]["file_json"],
+                "ingredient_number": 1, "new_ingredient": "1 plum", "title": "Plum evening"})
+            self.assertEqual(passed["this_version_only"]["recipe"]["ingredients"], ["1 plum", "1/2 melon"])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_private_page_recovery_requires_distinct_owner_grant(self):
         from test_journal_pages import PNG
 
@@ -703,7 +1151,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         other_owner = self.token(bob, f"{READ} {PRIVATE_JOURNAL}", client_id="owner-client")
         wrong_client = self.token(alice, f"{READ} {PRIVATE_JOURNAL}")
         key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
-        page = {**key, "title": "Orchard", "player_text": "First snow", "agent_note": "Footprints", "image_base64": PNG}
+        page = {**key, "title": "Orchard", "player_text": "First snow", "agent_note": "Footprints",
+                "pictures_base64": [PNG, GREEN_PAGE_PNG]}
 
         async def answer(token, name, args=None):
             result = await self.call(token, name, args)
@@ -730,13 +1179,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(repeated["status"], "private")
                 download.assert_not_called()
             self.assertEqual((await answer(reader, "search_journal_pages", key))["pages"], [])
-            self.assertTrue((await self.call(reader, "open_journal_picture", key))["isError"])
+            # Withdrawal covers every ordered original, with or without the save time from an earlier receipt.
+            for number in (1, 2):
+                for stamp in ({}, {"expected_saved_at": saved["recorded_at"]}):
+                    opened = await self.call(reader, "open_journal_picture", {**key, **stamp, "picture_number": number})
+                    self.assertTrue(opened["isError"])
             self.assertTrue((await self.call(writer, "correct_journal_page", {**key, "player_correction": "Changed"}))["isError"])
             self.assertEqual((await answer(writer, "forget_journal_page", key))["status"], "not_found")
             self.assertEqual((await answer(writer, "undo_journal_save", {**key, "undo_id": saved["undo_id"],
                 "expected_saved_at": saved["recorded_at"]}))["status"], "not_undoable")
             exported = await answer(reader, "export_workspace_data")
-            for secret in ("First snow", "Footprints", PNG, key["entry_id"], "Orchard"):
+            for secret in ("First snow", "Footprints", PNG, GREEN_PAGE_PNG, key["entry_id"], "Orchard", saved["pictures"][1]["sha256"]):
                 self.assertNotIn(secret, json.dumps(exported))
             self.assertEqual(exported["counts"]["private_journal_pages"], 1)
             route = "/mcp/v1/private-journal-pages"
@@ -752,6 +1205,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             discovered, = response.json()["pages"]
             self.assertEqual(discovered["scope"], "fixture/42")
             self.assertNotIn("image_base64", discovered)
+            self.assertEqual(discovered["pictures"], saved["pictures"])
             self.assertIsNone(response.json()["next_offset"])
             response = await self.http.get(route, params={"scope": discovered["scope"], "entry_id": discovered["entry_id"]},
                 headers={"Authorization": "Bearer " + owner})
@@ -759,6 +1213,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             recovered, = response.json()["pages"]
             self.assertEqual((recovered["player_text"], recovered["agent_note"], recovered["image_base64"]),
                              ("First snow", "Footprints", PNG))
+            self.assertEqual(recovered["pictures"], [saved["pictures"][0],
+                                                     {**saved["pictures"][1], "image_base64": GREEN_PAGE_PNG}])
             self.assertEqual((await answer(other, "search_journal_pages", key))["pages"][0]["player_text"], "My orchard")
             cleared = await answer(writer, "clear_workspace_data", {"expected_workspace": exported["workspace_id"],
                 "reviewed_revision": exported["revision"]})
@@ -1045,6 +1501,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(reader, "list_recipe_book", {**role, "mark": "learned"}))["entries"], [])
                 self.assertEqual((await answer(bob, "list_recipe_book", role))["entries"][0]["mark"], "learned")
                 self.assertEqual((await answer(player, "list_recipe_book", {**role, "server": "other"}))["entries"], [])
+                known = {**role, "last_seen": None, "source": "player_records"}
+                self.assertEqual((await answer(reader, "list_planets"))["roles"], [known])
                 self.assertTrue((await self.call(reader, "forget_recipe_book_entry", {**role, "recipe_id": "recipe.1"}))["isError"])
                 self.assertEqual((await answer(player, "clear_workspace_data", {"expected_workspace": before["workspace_id"],
                     "reviewed_revision": before["revision"]}))["status"], "workspace_changed")
@@ -1369,9 +1827,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         writer = self.token(alice, f"{READ} {WRITE}")
         reader = self.token(alice, READ)
         other = self.token(bob, f"{READ} {WRITE}")
-        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        png, second = PAGE_PNG, GREEN_PAGE_PNG
         key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
-        page = {**key, "player_text": "River bench", "agent_note": "Winter?", "image_base64": png}
+        page = {**key, "player_text": "River bench", "agent_note": "Winter?", "pictures_base64": [png, second]}
 
         async def answer(token, name, args=None):
             result = await self.call(token, name, args)
@@ -1384,6 +1842,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async with self.running():
             saved = await answer(writer, "remember_journal_page", page)
             self.assertTrue(saved["image_saved"])
+            self.assertEqual([item["number"] for item in saved["pictures"]], [1, 2])
             self.assertEqual(saved["storage"], "hosted_workspace")
             unavailable = await answer(writer, "keep_journal_page_private", {**key,
                 "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]})
@@ -1395,6 +1854,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(writer, "remember_journal_page", {**page, "title": "Changed"}))["isError"])
             self.assertEqual((await answer(other, "search_journal_pages", key))["pages"], [])
             self.assertTrue((await self.call(other, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(other, "open_journal_picture", {**key, "picture_number": 2}))["isError"])
             self.assertTrue((await self.call(reader, "forget_journal_page", key))["isError"])
             self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "not_found")
             other_page = {**key, "player_text": "My orchard", "image_base64": png}
@@ -1411,19 +1871,24 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(reader, "search_journal_pages", earlier))["pages"], [])
             picture = await self.call(reader, "open_journal_picture", key)
             self.assertEqual(picture["content"][0]["data"], png)
+            picture = await self.call(reader, "open_journal_picture", {**key, "picture_number": 2})
+            self.assertEqual(picture["content"][0]["data"], second)
             prior = await answer(reader, "export_workspace_data")
             self.assertEqual(prior["counts"]["journal_pages"], 1)
             self.assertNotIn(png, json.dumps(prior))
+            self.assertNotIn(second, json.dumps(prior))
             await answer(writer, "correct_journal_page", {**key, "player_correction": "Sunset"})
             match, = (await answer(reader, "search_journal_pages", {**key, "query": "sunset"}))["pages"]
             self.assertEqual(match["correction"], "Sunset")
             self.assertEqual((await answer(writer, "undo_journal_save", undo))["status"], "not_undoable")
+            self.assertEqual(match["pictures"], saved["pictures"])
             review = {"expected_workspace": prior["workspace_id"], "reviewed_revision": prior["revision"]}
             self.assertEqual((await answer(writer, "clear_workspace_data", review))["status"], "workspace_changed")
             review["reviewed_revision"] = (await answer(reader, "export_workspace_data"))["revision"]
             cleared = await answer(writer, "clear_workspace_data", review)
             self.assertEqual(cleared["removed"]["journal_pages"], 1)
             self.assertTrue((await self.call(reader, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(reader, "open_journal_picture", {**key, "picture_number": 2}))["isError"])
             remaining, = (await answer(other, "search_journal_pages", key))["pages"]
             self.assertEqual(remaining["player_text"], "My orchard")
             exact = {**key, "expected_saved_at": other_saved["recorded_at"], "undo_id": other_saved["undo_id"]}
@@ -1451,6 +1916,34 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(other, "search_journal_pages", replacement))["pages"][0]["player_text"], "My orchard")
             self.assertEqual((await self.call(other, "open_journal_picture", replacement))["content"][0]["data"], png)
             self.assertEqual((await answer(other, "forget_journal_page", replacement))["status"], "removed")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_a_kept_look_survives_other_edits_and_stays_with_its_player(self):
+        await CommunityJournal(self.settings).prepare()
+        look = {"feel": "cozy", "set": "Hearthside", "pieces": ["furniture.1", "furniture.2"], "have": ["furniture.1"]}
+        async with self.running():
+            alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))
+
+            async def call(token, name, args=None):
+                result = await self.call(token, name, args)
+                self.assertFalse(result["isError"], result["content"])
+                return json.loads(result["content"][0]["text"])
+
+            async def kept(token):
+                goal = next(g for g in (await call(token, "list_goals"))["goals"] if g["id"] == "bedroom")
+                return goal.get("look")
+
+            await call(alice, "save_goal", {"id": "bedroom", "title": "Cozy bedroom", "look": look})
+            await call(bob, "save_goal", {"id": "bedroom", "title": "Another bedroom"})
+            self.assertEqual({key: (await kept(alice))[key] for key in look}, look)
+            self.assertIsNone(await kept(bob))
+            await call(alice, "save_goal", {"id": "bedroom", "title": "Cozy bedroom", "priority": 5})
+            await call(alice, "edit_goal", {"id": "bedroom", "changes": {"note": "The rug first"}})
+            self.assertEqual((await kept(alice))["pieces"], look["pieces"])
+            await call(alice, "edit_goal", {"id": "bedroom", "changes": {"look": {**look, "have": look["pieces"]}}})
+            self.assertEqual((await kept(alice))["have"], look["pieces"])
+            await call(alice, "edit_goal", {"id": "bedroom", "changes": {"look": None}})
+            self.assertIsNone(await kept(alice))
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_native_overview_and_settings_follow_the_signed_in_player(self):
@@ -1564,6 +2057,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             with patch.object(CommunityJournal, "planets", return_value=[]), \
                     patch.object(CommunityJournal, "shops", return_value=[]), \
                     patch.object(CommunityJournal, "planning_roles", return_value=[]), \
+                    patch.object(CommunityJournal, "task_board", return_value=None), \
                     patch.object(CommunityJournal, "list", return_value=[]), \
                     patch.object(CommunityJournal, "watch_results", return_value=[]):
                 plan = await self.call(reader, "what_should_i_do_next", {"use_saved_preferences": False})
@@ -1802,7 +2296,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         ]}]}
 
         def public_data(path, **_):
-            data = {"/neighbor": [resident], "/datasets/bond-levels": bond_table}[path]
+            data = {"/neighbor": [resident], "/datasets/bond-levels": bond_table, "/search-index": [{"id": "recipe.0", "name": "Unrelated dish"}]}[path]
             return {"status": "ok", "source": "fixture", "data": data}
 
         async def answer(session, name, args=None):
@@ -2110,6 +2604,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             return json.loads(result["content"][0]["text"])
 
         role = {"uid": "42", "server": "test"}
+        page = {"entry_id": "36c73156-0430-4222-86f0-caf63376a6fa", "planet": role}
         revisions = {}
         async with self.running():
             for player, goal, quantity in (("recovery-alice", "Go fishing", 0), ("recovery-bob", "Cook soup", 7)):
@@ -2120,10 +2615,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     "image_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}
                 gift_day = {**role, "name": "Vale", "gifted_on": "2026-03-01", "time_zone": "Europe/Berlin",
                             "gift": "forage.1" if quantity else "forage.2", "note": goal}
+                originals = [PAGE_PNG, GREEN_PAGE_PNG] if quantity == 0 else [GREEN_PAGE_PNG, PAGE_PNG]
                 if phase == "capture":
                     saved = await answer(writer, "remember_journal_page", removed_page)
                     self.assertEqual((await answer(writer, "undo_journal_save", {**page_key,
                         "undo_id": saved["undo_id"], "expected_saved_at": saved["recorded_at"]}))["status"], "removed")
+                    await answer(writer, "remember_journal_page",
+                                 {**page, "player_text": goal, "pictures_base64": originals})
                     await answer(writer, "save_goal", {"id": "evening", "title": goal})
                     await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity},
                         "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z"})
@@ -2157,6 +2655,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await self.call(reader, "open_journal_picture", page_key))["isError"])
                 exported = await answer(reader, "export_workspace_data")
                 records = exported["records"]
+                saved_page, = records["journal_pages"]
+                self.assertEqual(saved_page["player_text"], goal)
+                self.assertEqual([picture["number"] for picture in saved_page["pictures"]], [1, 2])
+                for number, original in enumerate(originals, 1):
+                    image = await self.call(reader, "open_journal_picture", {**page, "picture_number": number})
+                    self.assertFalse(image["isError"], image["content"])
+                    self.assertEqual(image["content"][0]["data"], original)
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])
                 self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
                 self.assertEqual(records["ingredient_counts"][0]["source"], "screenshot")
@@ -2589,7 +3094,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                          "board_refresh_end_unix": int((now + timedelta(minutes=5)).timestamp()),
                          "crop_refresh_end_unix": int((now + timedelta(minutes=8)).timestamp())}
                 await answer(writer, "share_crop_board", {"expected_workspace": mine, "board": later})
-                timed = await answer(reader, "plan_before_reset", {**search, "label": "later", "clock": {"game_server": "europe"}})
+                with patch("petit_mcp.catalogue.game_calendar", AsyncMock(return_value={"status": "source_unavailable"})):
+                    timed = await answer(reader, "plan_before_reset",
+                                         {**search, "label": "later", "clock": {"game_server": "europe"}})
                 self.assertEqual(timed["harvest_bid"]["home"]["total_proceeds"], 15)
                 self.assertEqual(timed["harvest_bid"]["buyer_comparison_status"], "board_observation_pending")
                 self.assertEqual(timed["harvest_bid"]["complete_trips"], [])
@@ -2647,7 +3154,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("3 Dough gap", visit["recommendations"][0]["action"])
                     self.assertEqual((await answer(other, "plan_recorded_harvest_sale", options))["status"],
                                      "no_positive_crop_or_forage_counts")
-                def bread(slug, crafts, language):
+                def bread(slug, crafts, language, **_):
                     return {"status": "ok", "requirements": [{"label": "Wheat", "quantity": crafts,
                             "alternatives": [{"id": "crop.8", "name": "Wheat"}]}]}
                 await answer(other, "record_bag_counts", {**bag, "counts": {"crop.8": 1}})
@@ -2869,7 +3376,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(missing["gathering"]["without_location"][0]["unfilled"], 3)
                     self.assertNotIn("gathering", await answer(bob, "plan_recipe_from_journal", check))
                     public.assert_not_awaited()
-                with patch("petit_mcp.recipes.plan", return_value=recipe):
+                with patch("petit_mcp.recipes.plan", return_value=recipe), \
+                        patch("petit_mcp.bag_names.labelled", AsyncMock(side_effect=lambda records, language: (records, None))):
                     basket = {**role, "crafts_by_recipe": {"fixture-table": 1, "fixture-chair": 1}}
                     a, b = await asyncio.gather(*(answer(t, "plan_crafting_session", basket) for t in (reader, bob)))
                 for plan, expected_missing in ((a, 8), (b, 2)):
@@ -2944,7 +3452,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(bob, "record_collection_entry", {**dish, "state": "discovered"})
                 try:
                     async def catalogue_read(path, **params):
-                        if path == "/entities" and params.get("ids") == "forage.5":
+                        if path == "/forage":
                             return {"status": "ok", "data": [{"id": "forage.5", "cooksInto": [{"id": "recipe.15"}]}]}
                         if path == "/recipe":
                             return {"status": "ok", "data": [{"id": "recipe.15", "slug": "fixture-tea"}]}
@@ -3251,7 +3759,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     uses = await answer(alice, "find_goals_by_ingredient", query)
                     self.assertEqual(uses["matches"][0]["goal_id"], "garden")
                     self.assertEqual((await answer(bob, "find_goals_by_ingredient", query))["matches"], [])
-                    catalogue.assert_awaited_once_with("garden-bench", 1, "eng")
+                    catalogue.assert_awaited_once()
+                    self.assertEqual(catalogue.await_args.args, ("garden-bench", 1, "eng"))
                     combined = {"uid": "42", "server": "garden", "goal_ids": ["garden"]}
                     plan = await answer(alice, "plan_crafting_session", combined)
                     self.assertEqual(plan["crafts_by_goal"], {"garden": {"garden-bench": 1}})

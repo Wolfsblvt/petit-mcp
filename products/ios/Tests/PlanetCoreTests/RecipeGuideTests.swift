@@ -43,6 +43,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
               "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Fruit + Pear"}}]}]
             """
             status = 200
+        } else if url.path == "/v1/crop", fields == ["langs": "eng"] {
+            body = #"[{"id":"crop.001","name":{"eng":"Pear"},"countsAs":[{"name":{"eng":"Fruit"}}]}]"#
+            status = 200
+        } else if url.path == "/v1/critter", fields == ["langs": "eng"] {
+            body = #"[{"id":"critter.1","name":{"eng":"Silver Trout"},"creatureClass":{"eng":"Freshwater Fish"},"cooksInto":[{"id":"recipe.1"}]}]"#
+            status = 200
         } else if url.path == "/v1/forage", fields == ["langs": "eng"] {
             body = """
             [{"id":"forage.77","name":{"eng":"Berry"},"countsAs":[{"name":{"eng":"Fruit"}}],
@@ -73,7 +79,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
             status = 200
         } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "sample bond", "limit": "4"] {
-            body = #"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."}]}"#
+            body = ##"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."},{"title":"Sample Bond levels","path":"/guides/sample-bond#levels","text":"Each level lists its Memo."},{"title":"Elsewhere","path":"//example.test/page","text":"Not a guide page."}]}"##
             status = 200
         } else if url.path == "/v1/datasets/calendar", fields == ["langs": "eng"] {
             body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
@@ -372,6 +378,8 @@ final class RecipeGuideTests: XCTestCase {
         let passages = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"sample bond"}"#)
         XCTAssertTrue(passages.contains("https://miracleparade.com/guides/sample-bond"), passages)
         XCTAssertTrue(passages.contains("Complete the sample Memo."), passages)
+        XCTAssertTrue(passages.contains("https://miracleparade.com/guides/sample-bond#levels"), passages)
+        XCTAssertFalse(passages.contains("Elsewhere"), passages)
         let calendar = try await tools.perform("get_game_calendar", argumentsJSON: #"{"starting":"2026-12-15","windows":2}"#)
         XCTAssertTrue(calendar.contains("Featured crops: Wheat"), calendar)
         XCTAssertTrue(calendar.contains("Featured crops: Rice"), calendar)
@@ -675,6 +683,13 @@ final class RecipeGuideTests: XCTestCase {
             #"{"browse":true,"ingredient":"forage.77"}"#)
         XCTAssertTrue(result.contains("Berry · Listed ingredient option"), result)
         XCTAssertTrue(result.contains("Berry · Check this ingredient in game"), result)
+        let pears = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"browse":true,"ingredient":"pears"}"#)
+        XCTAssertTrue(pears.contains("Pear · Listed ingredient option"), pears)
+        let fish = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"ingredient":"Silver Trout"}"#)
+        XCTAssertTrue(fish.contains("Silver Trout · Cooking link"), fish)
+        let ambiguous = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"ingredient":"Fig"}"#)
+        XCTAssertTrue(ambiguous.contains("forage.80") && ambiguous.contains("forage.81"), ambiguous)
         let offline = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"ingredient":"Berry"}"#)
         XCTAssertNil(offline)
         let after = try await book.read(scope)

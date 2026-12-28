@@ -1680,7 +1680,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert unchanged.structuredContent["recorded_harvest"]["stacks"][0]["quantity"] == 4
 
                     # Four wheat cover two batches of buns. Only the public recipe is a fixture.
-                    def buns(slug, crafts, language):
+                    def buns(slug, crafts, language, **_):
                         assert slug == "buns"
                         slot = {"label": "Wheat", "quantity": crafts * 2,
                                 "alternatives": [{"id": "crop.1", "name": "Wheat"}], "options_partial": False}
@@ -1714,7 +1714,10 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests[0]")
                         assert request["params"]["arguments"] == {**batches, "find_stops": True}
-                        def locations(path, ids, langs):
+                        def locations(path, ids=None, langs=None, lang=None):
+                            if path == "/search-index":
+                                assert ids is None and lang == "eng"
+                                return {"status": "ok", "data": [{"id": "crop.1", "name": "Wheat", "category": "crop"}]}
                             assert path == "/entities" and langs == "eng"
                             if ids == "crop.1":
                                 return {"status": "ok", "data": [{"id": ids, "name": "Wheat", "locations": [{"id": "planetoid.farm"}]}]}
@@ -4273,21 +4276,26 @@ async def browser_specimen(recipe_preview: Path | None = None):
 
                     await frame.get_by_text("Dish filters", exact=True).click()
                     await frame.get_by_label("Meal effect", exact=True).fill("Spreading Joy")
+                    await frame.get_by_label("Kind of dish", exact=True).select_option("Dessert")
+                    await frame.get_by_label("Order", exact=True).select_option("Best price first")
                     await frame.get_by_role("button", name="Apply filters").click()
                     request_id, args = await dish_request(1, "find_dishes_from_my_bag")
-                    assert args["meal_effect"] == "Spreading Joy"
-                    effect_menu = {**empty.structuredContent["menu"], "meal_effect": "Spreading Joy"}
+                    assert (args["meal_effect"], args["dish_type"], args["best_paid_first"]) == ("Spreading Joy", "Dessert", True)
+                    effect_menu = {**empty.structuredContent["menu"], "meal_effect": "Spreading Joy", "dish_type": "Dessert",
+                                   "best_paid_first": True}
                     await deliver(id=request_id, result={"structuredContent": {
                         "role": role, "menu": effect_menu, "status": "ok",
                         "matching_or_unconfirmed": 7, "next_offset": 6,
                         "future_recipe_marks": [{"recipe_id": "recipe.9", "name": "Pear Tart", "observed_at": "2026-03-01T10:00:00Z"}],
                         "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "journal_state": "pending",
+                            "listed_min_sell_price": 26, "ingredients_sell_for": 18,
                             "recipe_evidence": {"state": "pending", "future_sources": ["recipe_book"],
                                                 "recipe_book": {"mark": "learned", "observed_at": "2026-03-01T10:00:00Z"}},
                             "meal_effects": [
                             {"name": "Spreading Joy I", "when": "gifted", "chance_percent": 50,
                              "duration_or_gain": "+30 Strength"}]}]}})
                     await frame.get_by_text("Spreading Joy I · When gifted · 50% chance", exact=True).wait_for()
+                    assert await frame.get_by_text("Listed from 26 · ingredients uncooked 18", exact=True).is_visible()
                     await frame.get_by_text("Pear Tart", exact=True).click()
                     await frame.get_by_text("+30 Strength", exact=True).wait_for()
                     assert "Check recipe observations dated after this plan: Pear Tart" in await frame.locator("#menu-count-check").inner_text()
@@ -4298,7 +4306,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-effect.png"))
                     await frame.get_by_role("button", name="Next dishes").click()
                     request_id, args = await dish_request(2, "find_dishes_from_my_bag")
-                    assert args["meal_effect"] == "Spreading Joy" and args["offset"] == 6
+                    assert (args["meal_effect"], args["dish_type"], args["best_paid_first"], args["offset"]) == ("Spreading Joy", "Dessert", True, 6)
                     await deliver(id=request_id, result={"structuredContent": {
                         **empty.structuredContent, "menu": {**effect_menu, "offset": 6}}})
                     await frame.get_by_text("Record a positive count", exact=False).wait_for()
@@ -4341,12 +4349,12 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request_id, result={"structuredContent": ideas})
                     await frame.get_by_text("Dish filters", exact=True).click()
                     await frame.get_by_label("Dish tier", exact=True).select_option("Signature")
-                    await frame.get_by_label("Ingredient name or forage ID").fill("Pear")
+                    await frame.get_by_label("Ingredient name or ID").fill("Pear")
                     await frame.get_by_label("Chef Level", exact=True).fill("2")
                     await frame.get_by_label("Cookware", exact=True).fill("Oven")
                     await frame.get_by_role("button", name="Apply filters").click()
                     request_id, args = await dish_request(2, "match_catalogue_names")
-                    assert args == {"kind": "forage", "language": "eng", "names": ["Pear"]}
+                    assert args == {"language": "eng", "names": ["Pear"]}
                     pear = {"id": "forage.7", "name": "Pear"}
                     await deliver(id=request_id, result={"structuredContent": {"status": "ok", "matched": {"Pear": pear}}})
                     request_id, args = await dish_request(3, "plan_dish_discoveries")
@@ -4593,7 +4601,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     picnic_book.save_goal("picnic", "Breakfast by the pond", 3, None, False, crafts=saved["picnic"])
                     picnic_book.record_ingredient(**role, item_id=pear["id"], quantity=4, observed_at=datetime.now(UTC))
 
-                    def picnic_recipe(slug, crafts, language):
+                    def picnic_recipe(slug, crafts, language, **_):
                         item = {"pear-tart": dish, "toast": toast}[slug]
                         return {**item, "status": "ok", "requirements": [
                             {"label": "Fruit", "quantity": crafts, "alternatives": [pear], "options_partial": False}]}
@@ -6293,7 +6301,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
     """The inline card uses real scoped MCP results, including the original image block."""
     from uuid import uuid4
     from playwright.async_api import async_playwright
-    from test_journal_pages import PNG
+    from test_journal_pages import GREEN_PNG, PNG
 
     with TemporaryDirectory() as state:
         entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
@@ -6304,7 +6312,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
             source, = (await client.read_resource("ui://petit-planet/kept-page-v1.html")).contents
             key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
             words = {**key, "title": "First snow", "player_text": "Snow on the pear trees.",
-                     "agent_note": "Footprints by the gate.", "image_base64": PNG}
+                     "agent_note": "Footprints by the gate.", "pictures_base64": [PNG, GREEN_PNG]}
             save = await client.call_tool("remember_journal_page", words)
             receipt = save.structuredContent
             async with async_playwright() as pw:
@@ -6356,6 +6364,14 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     await open_saved(receipt)
                     await frame.locator("#kept-original").wait_for(state="visible")
                     assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + PNG
+                    # Every ordered original can be opened in the card, and the last one returns to the first.
+                    await frame.get_by_text("Original picture 1 of 2 · saved with this page", exact=True).wait_for()
+                    for number, original in ((2, GREEN_PNG), (1, PNG)):
+                        await frame.get_by_role("button", name="Next picture").click()
+                        await answer("open_journal_picture", {**key, "expected_saved_at": receipt["recorded_at"],
+                                                              **({"picture_number": number} if number > 1 else {})})
+                        await frame.get_by_text(f"Original picture {number} of 2", exact=False).wait_for()
+                        assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + original
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview is not None:
                         await frame.locator("main").screenshot(path=preview)
@@ -6372,6 +6388,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     assert await frame.locator("#kept-original").is_visible()
                     assert await frame.get_by_role("button", name="Just for me: on").is_disabled()
                     assert await frame.get_by_role("button", name="Undo save").is_hidden()
+                    assert await frame.get_by_role("button", name="Next picture").is_hidden()
                     assert await frame.get_by_text(words["player_text"], exact=True).is_visible()
                     # The prior receipt can arrive again, but the current search cannot rehydrate it.
                     await deliver(method="ui/notifications/tool-result", params=save.model_dump(mode="json", by_alias=True))
