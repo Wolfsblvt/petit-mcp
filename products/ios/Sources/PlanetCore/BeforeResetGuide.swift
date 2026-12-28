@@ -107,15 +107,28 @@ public struct BeforeResetGuide: Sendable {
     /// When today's crop prices give way to new ones, in the player's own time. Servers sharing a clock share an entry.
     public static func priceChanges(server: Server?, at now: Date, localZone: TimeZone = .current) -> String {
         let stamp = formatter("EEE HH:mm", zone: localZone)
+        let times = priceSchedule(server: server, at: now)
+            .map { "\($0.servers.joined(separator: ", ")) \(stamp.string(from: $0.date))" }.joined(separator: " · ")
+        return "Crop prices change at 12:00 and 20:00 server time. Next change in your time: \(times). "
+            + "To keep a price, sell before then."
+    }
+
+    public static func priceChanges(server: Server?, at now: Date, in copy: PlayerPassage) -> String {
+        let times = priceSchedule(server: server, at: now)
+            .map { $0.servers.joined(separator: ", ") + " · " + copy.date($0.date) }
+        return ([copy.core("Crop prices refresh at 12:00 and 20:00 server time."),
+                 copy.core("Next refresh in your local time:")] + times
+                + [copy.core("Check the current bid and sell before it refreshes.")]).joined(separator: "\n")
+    }
+
+    private static func priceSchedule(server: Server?, at now: Date) -> [(date: Date, servers: [String])] {
         var next: [(date: Date, servers: [String])] = []
         for choice in server.map({ [$0] }) ?? Server.allCases {
             let date = nextWallTime(after: now, hours: priceHours, zone: choice.zone)
             if let shared = next.firstIndex(where: { $0.date == date }) { next[shared].servers.append(choice.displayName) }
             else { next.append((date, [choice.displayName])) }
         }
-        let times = next.map { "\($0.servers.joined(separator: ", ")) \(stamp.string(from: $0.date))" }.joined(separator: " · ")
-        return "Crop prices change at 12:00 and 20:00 server time. Next change in your time: \(times). "
-            + "To keep a price, sell before then."
+        return next
     }
 
     public var gameDayStart: Date? { reset?.addingTimeInterval(-Self.day) }

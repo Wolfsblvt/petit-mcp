@@ -6,6 +6,8 @@ public enum MyWeek {
     private struct Item {
         let title, detail: String
         let day: String?
+        let playerTitle: String
+        let playerDetail: (PlayerPassage) -> String
     }
 
     private static let goalLimit = 3
@@ -34,18 +36,33 @@ public enum MyWeek {
             let reward = row.event.rewardSummary.map { " · " + $0 } ?? ""
             if row.start > first, row.start <= last {
                 let starts = calendarDay(row.event.start)
-                items.append(.init(title: dated(name, day), detail: "Starts \(starts)" + reward, day: starts))
+                items.append(.init(title: dated(name, day), detail: "Starts \(starts)" + reward, day: starts,
+                    playerTitle: dated(row.event.playerTitle(in: .selected), day),
+                    playerDetail: { $0.core("Starts %@", starts) + rewardLine(row.event.rewardSummary, in: $0) }))
             } else if row.start <= first, let end = row.end {
                 if end >= first, end <= last {
-                    items.append(.init(title: dated(name, day), detail: "Ends" + ownTime(row.event.end ?? "") + reward, day: day))
+                    items.append(.init(title: dated(name, day), detail: "Ends" + ownTime(row.event.end ?? "") + reward, day: day,
+                        playerTitle: dated(row.event.playerTitle(in: .selected), day),
+                        playerDetail: { copy in
+                            let ending = row.event.end.flatMap { ISO8601DateFormatter().date(from: $0) }
+                            let line = ending.map { copy.core("Ends %@ local time", copy.date($0)) }
+                                ?? copy.core("Ends %@ · exact time unknown", day)
+                            return line + rewardLine(row.event.rewardSummary, in: copy)
+                        }))
                 } else if end > last {
                     longer.append("\(name) (\(day))")
                 }
             } else if row.start <= first, row.event.continuesUntilClaimed {
-                items.append(.init(title: name, detail: "Until claimed" + reward, day: nil))
+                items.append(.init(title: name, detail: "Until claimed" + reward, day: nil,
+                    playerTitle: row.event.playerTitle(in: .selected),
+                    playerDetail: { $0.core("Until claimed") + rewardLine(row.event.rewardSummary, in: $0) }))
             }
         }
         return (items, longer)
+    }
+
+    private static func rewardLine(_ reward: String?, in copy: PlayerPassage) -> String {
+        reward.map { "\n" + copy.core("Published rewards (original wording): %@", $0) } ?? ""
     }
 
     /// The day at the end of a kept title, such as “Fireworks · 2027-01-04”.
@@ -57,10 +74,17 @@ public enum MyWeek {
     /// Only fixed public tables are requested. Residents and goals are compared on the device.
     public static func answer(starting: Date, language: String, card: PlanetReading?, plan: PlayGoals?, guide: NeighborGuide,
                               reader: CatalogueReader) async throws -> String {
+        try await answer(starting: starting, language: language, card: card, plan: plan, guide: guide,
+                         reader: reader, showPlayer: false).text
+    }
+
+    public static func answer(starting: Date, language: String, card: PlanetReading?, plan: PlayGoals?, guide: NeighborGuide,
+                              reader: CatalogueReader, showPlayer: Bool) async throws -> (text: String, display: String?) {
         let calendar = Calendar(identifier: .gregorian)
         let last = calendar.date(byAdding: .day, value: 6, to: starting) ?? starting
         let goals = plan?.goals ?? []
         var items: [Item] = [], longer: [String] = [], unknown: [String] = []
+        var birthdays: NeighborGuide.BirthdayCalendar.Week?
         do {
             (items, longer) = events(try await reader.eventWindows(language: language), from: starting, to: last, language: language)
         } catch {
@@ -71,9 +95,12 @@ public enum MyWeek {
             do {
                 let week = try await guide.birthdays(language: language).week(starting: starting, roster: roster, plan: plan ?? PlayGoals())
                 items += week.occasions.map {
-                    .init(title: dated($0.neighbor.title(in: language), $0.date), detail: "Birthday · plan_resident_birthdays", day: $0.date)
+                    .init(title: dated($0.neighbor.title(in: language), $0.date),
+                          detail: "Birthday · plan_resident_birthdays", day: $0.date,
+                          playerTitle: dated($0.neighbor.title(in: GameLanguage.selected.rawValue), $0.date),
+                          playerDetail: { $0.core("Birthday") })
                 }
-                if !week.gaps.isEmpty { unknown.append("Birthdays to check · " + week.gaps.joined(separator: "; ")) }
+                birthdays = week
             } catch {
                 try Task.checkCancellation()
                 unknown.append("The birthday calendar did not load, so birthdays are unknown.")
@@ -104,8 +131,39 @@ public enum MyWeek {
         }
         if !longer.isEmpty { lines.append("Runs longer · " + longer.prefix(longerLimit).joined(separator: ", ")) }
         lines += unknown
+        if let gaps = birthdays?.gaps, !gaps.isEmpty { lines.append("Birthdays to check · " + gaps.joined(separator: "; ")) }
         lines.append("Daily things have their own deadline · plan_before_reset. A tick is your own mark, not a reading from the game.")
         lines.append("Miracle Parade · " + ReferenceTable.source("events").absoluteString)
-        return lines.joined(separator: "\n")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            var shown = [copy.core("Your week · %@ to %@", first, NeighborGuide.BirthdayCalendar.dayText(last))]
+            for item in items {
+                let goal = kept(item)
+                // Keep the title used for a saved tick so players can refer to it again.
+                let title = goal?.title ?? item.playerTitle
+                let keptLabel = goal == nil ? "" : copy.core(" · saved to your plan")
+                shown.append("[\(goal?.completed == true ? "x" : " ")] \(title) · " + item.playerDetail(copy) + keptLabel)
+            }
+            shown += own.prefix(goalLimit).map { goal in
+                let minutes = goal.minutes.map { copy.core(" · %@ min", copy.number($0)) } ?? ""
+                return "[ ] " + copy.core("%@ · Your goal", goal.title) + minutes
+            }
+            if own.count > goalLimit {
+                shown.append(copy.core("More open goals in your play plan: %@", copy.number(own.count - goalLimit)))
+            }
+            if !recent.isEmpty {
+                shown.append(copy.core("Already past") + "\n" + recent.map { "[\($0.completed ? "x" : " ")] \($0.title)" }.joined(separator: "\n"))
+            }
+            if !longer.isEmpty {
+                shown.append(copy.core("Events that run beyond this week") + "\n" + longer.prefix(longerLimit).joined(separator: "\n"))
+            }
+            shown += unknown.map { copy.core($0) }
+            if let gaps = birthdays?.gaps(in: copy), !gaps.isEmpty {
+                shown.append(copy.core("Birthdays to check") + "\n" + gaps.joined(separator: "\n"))
+            }
+            shown.append(copy.core("Check daily tasks too. They have their own deadline. Checkmarks show what you marked yourself."))
+            shown.append("Miracle Parade · " + ReferenceTable.source("events").absoluteString)
+            return shown.joined(separator: "\n")
+        } : nil
+        return (lines.joined(separator: "\n"), display)
     }
 }

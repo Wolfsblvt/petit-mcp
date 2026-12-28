@@ -35,7 +35,7 @@ extension CatalogueReader {
 }
 
 extension CropTable {
-    func harvestGrades(language: String) -> [CropGrade] {
+    public func harvestGrades(language: String) -> [CropGrade] {
         var candidates: [String: Set<CropGrade>] = [:]
         for section in sections {
             for row in section.rows {
@@ -233,15 +233,28 @@ public struct CropTable: Decodable, Sendable {
         }
     }
 
+    /// The public sell price and optional Greenmarket range for one market grade.
+    public struct GradePrice: Hashable, Sendable {
+        public let normal: Int
+        public let market: ClosedRange<Int>?
+
+        public var text: String {
+            "normal price \(normal) Dough" + (market.map { ", Greenmarket range \($0.lowerBound)–\($0.upperBound)" } ?? "")
+        }
+    }
+
+    var gradePrices: [String: String] { gradeQuotes.mapValues(\.text) }
+
     /// A grade listed with two different prices gets none.
-    var gradePrices: [String: String] {
-        var found: [String: Set<String>] = [:]
+    public var gradeQuotes: [String: GradePrice] {
+        var found: [String: Set<GradePrice>] = [:]
         for row in sections.flatMap(\.rows) {
             guard let sell = row.sell?.value, sell >= 0 else { continue }
-            var price = "normal price \(sell) Dough"
+            var market: ClosedRange<Int>?
             if let low = row.market_low?.value, let high = row.market_high?.value, 0 <= low, low <= high {
-                price += ", Greenmarket range \(low)–\(high)"
+                market = low...high
             }
+            let price = GradePrice(normal: sell, market: market)
             for reference in (row.item ?? []).compactMap(\.ref) { found[reference, default: []].insert(price) }
         }
         return found.compactMapValues { $0.count == 1 ? $0.first : nil }

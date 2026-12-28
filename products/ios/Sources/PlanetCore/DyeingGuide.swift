@@ -55,6 +55,16 @@ public struct DyeingGuide: Sendable {
                 + ["Sets that can be dyed: " + sets.joined(separator: ", ") + ".", "Source: " + Self.source.absoluteString])
             .joined(separator: "\n")
     }
+
+    fileprivate func report(for pieces: [String], in copy: PlayerPassage) -> String {
+        let can = pieces.compactMap { names[$0] }
+        let answer = can.isEmpty ? copy.core("The guide lists none of these pieces as dyeable. Look for one already in the color you want.")
+            : copy.core("You can dye: %@.", can.joined(separator: ", "))
+        let relevant = can.isEmpty ? Array(rules.prefix(1)) : rules
+        let details = relevant.map { copy.core("Published dyeing rule (original wording): %@", $0) }
+        return ([answer] + details + [copy.core("Sets you can dye: %@", sets.joined(separator: ", ")), Self.source.absoluteString])
+            .joined(separator: "\n")
+    }
 }
 
 extension CatalogueReader {
@@ -83,5 +93,23 @@ extension RecipeGuide {
             try Task.checkCancellation()
             return "\nDyeing: couldn’t read the guide."
         }
+    }
+
+    /// Append the dyeing result from the same public read to the canonical and native furniture answers.
+    public func furnitureReport(_ found: FurniturePlan.Resolution, language: String, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
+        let pieces = found.pieceIDs
+        var guide: DyeingGuide?
+        if !pieces.isEmpty {
+            do { guide = try await reader.dyeingGuide(language: language) }
+            catch { try Task.checkCancellation() }
+        }
+        let dyeing = pieces.isEmpty ? "" : "\n" + (guide?.report(for: pieces) ?? "Dyeing: couldn’t read the guide.")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            let main = found.report(in: copy)
+            guard !pieces.isEmpty else { return main }
+            return main + "\n\n" + (guide?.report(for: pieces, in: copy) ?? copy.core("The dyeing guide couldn’t be read."))
+        } : nil
+        return (found.report + dyeing, display)
     }
 }

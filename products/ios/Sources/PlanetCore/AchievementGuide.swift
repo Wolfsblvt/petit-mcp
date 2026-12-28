@@ -4,10 +4,10 @@ import Foundation
 public struct AchievementGuide: Decodable, Sendable {
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/achievements?langs=eng")!
     private struct Section: Decodable, Sendable { let rows: [Row] }
-    private struct Goal: Hashable {
+    fileprivate struct Goal: Hashable {
         let name, text: String
     }
-    private struct Row: Decodable, Sendable {
+    fileprivate struct Row: Decodable, Sendable {
         let name, goal: [String: String]
         let tier, count, points: Int
 
@@ -34,12 +34,19 @@ public struct AchievementGuide: Decodable, Sendable {
     struct Step: Sendable {
         let line: String
         let remaining: Int
+        fileprivate let tiers: [Row]
+        fileprivate let evidence: Evidence?
+
+        func lines(language: String, in copy: PlayerPassage) -> [String] {
+            AchievementGuide.playerProgress(tiers, language: language, evidence: evidence, listTiers: false, in: copy)
+        }
     }
 
     public struct Answer: Sendable {
         public let rows: [Progress]
         public let notes: [String]
         public let notices: [String]
+        public let display: String?
 
         public var text: String {
             let footer = "Miracle Parade · \(AchievementGuide.source.absoluteString)\nHoYoLAB and the companion cannot see completed achievements. Check the game for earned tiers."
@@ -143,6 +150,48 @@ public struct AchievementGuide: Decodable, Sendable {
                       rank: evidence.minimum ? .bounded : .measured, order: (gap, -next.points))
     }
 
+    private static func playerProgress(_ rows: [Row], language: String, evidence: Evidence?,
+                                       listTiers: Bool, in copy: PlayerPassage) -> [String] {
+        let first = rows[0]
+        var lines = [first.name.gameName(language) ?? "", first.goal.gameName(language) ?? ""]
+        func threshold(_ row: Row) -> String {
+            copy.core("Tier %@ · target %@ · points: %@", copy.number(row.tier), copy.number(row.count), copy.number(row.points))
+        }
+        guard let evidence else {
+            let tiers = listTiers ? rows[...] : rows.prefix(1)
+            lines += tiers.map(threshold)
+            return lines + [copy.core("Give the count you see in game to find out what’s left.")]
+        }
+        let count = evidence.count
+        lines.append(evidence.minimum ? copy.core("At least %@ counted", copy.number(count))
+            : copy.core("Count used: %@", copy.number(count)))
+        if evidence.source == "Player report for this answer" { lines.append(copy.core("You gave this count for this answer.")) }
+        else { lines.append(copy.core("Source note (original wording): %@", evidence.source)) }
+        if let reached = rows.last(where: { $0.count <= count }) {
+            lines.append(copy.core("Check in game whether you earned this tier:") + " " + threshold(reached))
+        }
+        guard let next = rows.first(where: { $0.count > count }) else {
+            return lines + [copy.core("No higher tier is listed.")]
+        }
+        lines.append(copy.core("Next tier to check:") + " " + threshold(next))
+        let gap = copy.number(next.count - count)
+        lines.append(evidence.minimum ? copy.core("At most %@ left", gap) : copy.core("Still needed: %@", gap))
+        return lines
+    }
+
+    private static func playerAnswer(show: Bool, savedAt: Date?, notice: [String],
+                                     _ body: (PlayerPassage) -> [String]) -> String? {
+        guard show else { return nil }
+        return PlayerPassage.render { copy in
+            var lines = body(copy)
+            if let savedAt { lines.append(copy.core("Achievement reference saved on %@.", copy.date(savedAt))) }
+            lines += notice.map { copy.core("Source note (original wording): %@", $0) }
+            lines += [copy.core("Check your earned achievements in game. This list compares counts with published targets."),
+                      source.absoluteString]
+            return lines.joined(separator: "\n")
+        }
+    }
+
     private static func ladders(_ reader: CatalogueReader, language: String) async throws -> (goals: [Goal: [Row]], savedAt: Date?) {
         let guide = try await reader.wholeTable(Self.self, path: "datasets/achievements", route: "datasets",
                                                 language: language)
@@ -191,7 +240,8 @@ public struct AchievementGuide: Decodable, Sendable {
             let remaining = next.count - count
             guard remaining >= days, remaining < steps[kind]?.remaining ?? .max else { continue }
             let result = compare(tiers, language: language, evidence: evidence[goal.text], listTiers: false)
-            steps[kind] = Step(line: result.title + " · " + result.details, remaining: remaining)
+            steps[kind] = Step(line: result.title + " · " + result.details, remaining: remaining,
+                               tiers: tiers, evidence: evidence[goal.text])
         }
         return steps
     }
@@ -203,7 +253,8 @@ public struct AchievementGuide: Decodable, Sendable {
     }
 
     public static func shortlist(query: String, count: Int?, language: String, readings: [PlanetReading],
-                                 plan: PlayGoals?, reader: CatalogueReader, at now: Date = .now) async throws -> Answer {
+                                 plan: PlayGoals?, reader: CatalogueReader, at now: Date = .now,
+                                 showPlayer: Bool = false) async throws -> Answer {
         let guide = try await ladders(reader, language: language)
         let all = guide.goals
         let search = key(query)
@@ -215,12 +266,18 @@ public struct AchievementGuide: Decodable, Sendable {
         let notice = CatalogueReader.savedNotice("Achievements", dates: [guide.savedAt], check: "Check tiers in game.")
         var notices = [notice].compactMap { $0 }
         if groups.isEmpty {
-            return Answer(rows: [], notes: ["No matching achievement. Try a name or goal."], notices: notices)
+            let display = playerAnswer(show: showPlayer, savedAt: guide.savedAt, notice: []) {
+                [$0.core("No matching achievement. Try a name or goal.")]
+            }
+            return Answer(rows: [], notes: ["No matching achievement. Try a name or goal."], notices: notices, display: display)
         }
         if count != nil && (search.isEmpty || goals.count > 1) {
             let choices = Set(groups.values.compactMap { $0.first?.goal.gameName(language) })
             let notes = ["Which goal does this count describe?"] + (search.isEmpty ? [] : choices.sorted())
-            return Answer(rows: [], notes: notes, notices: notices)
+            let display = playerAnswer(show: showPlayer, savedAt: guide.savedAt, notice: []) {
+                [$0.core("Which goal does this count describe?")] + (search.isEmpty ? [] : choices.sorted())
+            }
+            return Answer(rows: [], notes: notes, notices: notices, display: display)
         }
 
         var evidence: [String: Evidence] = [:]
@@ -230,20 +287,30 @@ public struct AchievementGuide: Decodable, Sendable {
             evidence = saved.counts
             notices += saved.notices
         }
-        let results = groups.map { goal, entries in
+        let listTiers = !search.isEmpty && goals.count == 1
+        let results = groups.map { goal, entries -> (progress: Progress, tiers: [Row], current: Evidence?) in
             let tiers = entries.sorted { $0.count < $1.count }
-            let current = count.map { Evidence(count: $0, source: "Player report for this answer", minimum: false) }
-            return compare(tiers, language: language, evidence: current ?? evidence[goal.text],
-                           listTiers: !search.isEmpty && goals.count == 1)
-        }.sorted(by: Progress.earlier)
+            let current = count.map { Evidence(count: $0, source: "Player report for this answer", minimum: false) } ?? evidence[goal.text]
+            return (compare(tiers, language: language, evidence: current, listTiers: listTiers), tiers, current)
+        }.sorted { Progress.earlier($0.progress, $1.progress) }
         let shown = search.isEmpty || goals.count > 1 ? Array(results.prefix(5)) : results
         var lines: [String] = []
         if !search.isEmpty && shown.count < results.count {
             lines.append("Showing \(shown.count) of \(results.count) matches. Give a more specific name or goal.")
         }
-        if shown.contains(where: { $0.rank == .unknown }) {
+        if shown.contains(where: { $0.progress.rank == .unknown }) {
             lines.append("First tiers are ideas to check. Give a count for a named goal to calculate its gap.")
         }
-        return Answer(rows: shown, notes: lines, notices: notices)
+        let display = playerAnswer(show: showPlayer, savedAt: guide.savedAt, notice: Array(notices.dropFirst(notice == nil ? 0 : 1))) { copy in
+            var shownLines = shown.map {
+                playerProgress($0.tiers, language: language, evidence: $0.current, listTiers: listTiers, in: copy).joined(separator: "\n")
+            }
+            if !search.isEmpty && shown.count < results.count {
+                shownLines.append(copy.core("Showing %@ of %@ matches. Try a more specific name or goal.",
+                                            copy.number(shown.count), copy.number(results.count)))
+            }
+            return [shownLines.joined(separator: "\n\n")]
+        }
+        return Answer(rows: shown.map { $0.progress }, notes: lines, notices: notices, display: display)
     }
 }

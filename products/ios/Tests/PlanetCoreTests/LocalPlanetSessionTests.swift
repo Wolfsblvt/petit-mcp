@@ -4,6 +4,31 @@ import PlanetTools
 import XCTest
 
 final class LocalPlanetSessionTests: XCTestCase {
+    func testMissingTranslationFallsBackForTheWholePassage() throws {
+        let german = Locale(identifier: "de")
+        let available = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: german) { $0.core("Furniture") })
+        XCTAssertNotEqual(available, "Furniture")
+
+        let incomplete = PlayerPassage.render(identifier: "de", locale: german) {
+            $0.core("Furniture") + "\n" + $0.core("Synthetic sentence absent from the resources.")
+        }
+        XCTAssertNil(incomplete)
+    }
+
+    func testBidComparisonKeepsCanonicalEvidenceAndRendersPlayerText() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        displayAdviceCards: true)
+        let tools = try await session.catalogue()
+        let reply = try await tools.reply("compare_crop_bids", argumentsJSON:
+            #"{"crop":"Sample Turnip","quantity":2,"currency":"Dough","home_unit_bid":10,"visiting_unit_bid":14}"#)
+        XCTAssertTrue(reply.text.contains("Selling to the visiting buyer pays 8 Dough more."), reply.text)
+        XCTAssertNotEqual(reply.text, reply.displayText)
+        for value in ["Sample Turnip", "20", "28", "8"] {
+            XCTAssertTrue(reply.displayText.contains(value), reply.displayText)
+        }
+        await session.close()
+    }
+
     func testChatsAppearOnTheSelectedPlanetAndReopenInTheNextSession() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "111", server: "fixture"))
         let journal = PlayGoalJournal()

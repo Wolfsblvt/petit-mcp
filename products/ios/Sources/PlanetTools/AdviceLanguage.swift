@@ -6,3 +6,9 @@ extension AdviceLanguage {
         message(source, arguments, in: .module)
     }
 }
+
+extension PlayerPassage {
+    func tools(_ source: String, _ arguments: String...) -> String {
+        message(source, arguments, in: .module)
+    }
+}

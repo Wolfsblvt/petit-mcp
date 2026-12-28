@@ -11,7 +11,7 @@ enum FurnitureLookup {
                                                   "description": "Pieces wanted. Defaults to 1."]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ args: [String: Value], guide: RecipeGuide) async throws -> String {
+    static func run(_ args: [String: Value], guide: RecipeGuide, showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ ["item", "quantity", "language"].contains($0) }), case .string(let item) = args["item"],
               !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, item.count <= 300 else {
             throw MCPError.invalidParams("Supply a furniture name or furniture ID in item, with an optional quantity.")
@@ -25,6 +25,6 @@ enum FurnitureLookup {
         }
         let language = try CatalogueLanguage.read(args["language"])
         let found = try await guide.furniture(item, quantity: quantity, language: language)
-        return found.report + (try await guide.dyeing(found.pieceIDs, language: language))
+        return try await guide.furnitureReport(found, language: language, showPlayer: showPlayer)
     }
 }

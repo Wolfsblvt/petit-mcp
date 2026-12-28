@@ -11,7 +11,8 @@ enum MemoLookup {
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 50]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func run(_ args: [String: Value], reader: CatalogueReader,
+                    showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ ["query", "neighbor", "offset", "limit", "language"].contains($0) }),
               case .string(let query) = args["query"] ?? .string(""),
               case .string(let neighbor) = args["neighbor"] ?? .string(""),
@@ -27,17 +28,32 @@ enum MemoLookup {
             try Task.checkCancellation()
             let clues = neighbor.isEmpty && offset == 0 ? MemoGuide.applianceClues(in: query, language: language) : []
             if clues.isEmpty { throw error }
-            return (clues + ["Couldn’t check the full Memo table."]).joined(separator: "\n")
+            return ((clues + ["Couldn’t check the full Memo table."]).joined(separator: "\n"),
+                    showPlayer ? PlayerPassage.render { copy in
+                        ([copy.tools("The full Memo guide didn’t load. Here are the clues that were available.")]
+                            + MemoGuide.applianceClues(in: query, language: language, passage: copy)).joined(separator: "\n\n")
+                    } : nil)
         }
         let clues = neighbor.isEmpty && offset == 0 ? guide.applianceClues(in: query) : []
         let matches = guide.search(query, neighbor: neighbor)
         let page = matches.dropFirst(offset).prefix(limit)
         var lines = clues + page.map { "\($0.category) · \($0.title)\n\($0.details)" }
-        if matches.isEmpty && !clues.isEmpty { return clues.joined(separator: "\n\n") }
-        if matches.isEmpty { lines.append("No matching Memo or feature was listed.") }
-        else if page.isEmpty { lines.append("No further matches.") }
-        else if offset + page.count < matches.count { lines.append("More matches at offset \(offset + page.count).") }
-        lines.append("Miracle Parade · \(MemoGuide.source.absoluteString)\nCheck your current stage in game. Story clues may cover several stages.")
-        return lines.joined(separator: "\n\n")
+        if !matches.isEmpty || clues.isEmpty {
+            if matches.isEmpty { lines.append("No matching Memo or feature was listed.") }
+            else if page.isEmpty { lines.append("No further matches.") }
+            else if offset + page.count < matches.count { lines.append("More matches at offset \(offset + page.count).") }
+            lines.append("Miracle Parade · \(MemoGuide.source.absoluteString)\nCheck your current stage in game. Story clues may cover several stages.")
+        }
+        let display = showPlayer ? PlayerPassage.render { copy in
+            var shown = [copy.tools("Memos and unlocks · Miracle Parade")]
+            if neighbor.isEmpty && offset == 0 { shown += guide.applianceClues(in: query, passage: copy) }
+            shown += page.map { $0.title + "\n" + copy.tools("Original wording:\n%@", $0.details) }
+            if matches.isEmpty && clues.isEmpty { shown.append(copy.tools("No matching Memo or unlock was listed.")) }
+            else if !matches.isEmpty && page.isEmpty { shown.append(copy.tools("There are no more matches.")) }
+            else if offset + page.count < matches.count { shown.append(copy.tools("Ask Sprout for more matches or narrow the search.")) }
+            shown += [copy.tools("Check your current stage in game. A story clue can cover several stages."), MemoGuide.source.absoluteString]
+            return shown.joined(separator: "\n\n")
+        } : nil
+        return (lines.joined(separator: "\n\n"), display)
     }
 }

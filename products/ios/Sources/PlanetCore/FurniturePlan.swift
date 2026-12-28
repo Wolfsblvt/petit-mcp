@@ -32,6 +32,26 @@ public struct FurniturePlan: Sendable {
                     + (close.count > 12 ? " and \(close.count - 12) more" : "") + ". Choose one by its furniture ID."
             }
         }
+
+        /// Display the selected piece or the choices that still need to be distinguished.
+        public func report(in passage: PlayerPassage) -> String {
+            switch self {
+            case .found(let plan):
+                return plan.report(in: passage)
+            case .choose(let name, let candidates):
+                let choices = candidates.map { "\($0.name) [\($0.id)]" }.joined(separator: "\n")
+                return passage.core("Several pieces are called “%@”. Which one did you mean?", name) + "\n" + choices
+            case .noExactMatch(let name, let close):
+                var lines = [passage.core("No piece is listed exactly as “%@”.", name)]
+                if close.isEmpty { lines.append(passage.core("Try searching the catalogue by part of its name.")) }
+                else {
+                    lines.append(passage.core("These pieces have similar names:"))
+                    lines += close.prefix(12).map { $0.name }
+                    if close.count > 12 { lines.append(passage.core("Other matches: %@", passage.number(close.count - 12))) }
+                }
+                return lines.joined(separator: "\n")
+            }
+        }
     }
 
     /// A recipe whose published output is this exact piece.
@@ -172,6 +192,63 @@ public struct FurniturePlan: Sendable {
         }
         if let notice { lines.append(notice) }
         lines.append(Self.closing)
+        return lines.joined(separator: "\n")
+    }
+
+    private func report(in copy: PlayerPassage) -> String {
+        var lines = [copy.core("%@ · quantity wanted: %@", name, copy.number(quantity))]
+        if clues.isEmpty { lines.append(copy.core("The catalogue lists no acquisition clue for this piece.")) }
+        else { lines += clues.map { copy.core("Published clue (original wording): %@", $0) } }
+        for price in prices {
+            var priceLines = [price.shop, copy.core("%@ %@ each", copy.number(price.amount), price.unit)]
+            if price.temporary { priceLines.append(copy.core("Temporary offer · check in game")) }
+            if let total = price.total(for: quantity) {
+                priceLines.append(copy.core("%@ %@ for %@", copy.number(total), price.unit, copy.number(quantity)))
+            }
+            if let level = price.level, level > 1 { priceLines.append(copy.core("Shop level %@", copy.number(level))) }
+            if let limit = price.limit, limit > 0 { priceLines.append(copy.core("Up to %@ per purchase", copy.number(limit))) }
+            lines.append(priceLines.joined(separator: " · "))
+            if let restocks = price.restocks { lines.append(copy.core("Published restock schedule (original wording): %@", restocks)) }
+        }
+        if noStandingPrice { lines.append(copy.core("No standing shop price listed here.")) }
+        if !prices.isEmpty { lines.append(ReferenceTable.source("shops").absoluteString) }
+        if let options = craftingOptions {
+            if options.isEmpty { lines.append(copy.core("No published recipe makes this piece. Other sources remain possible.")) }
+            else {
+                lines.append(copy.core("Recipes that make it"))
+                for option in options {
+                    let output: String
+                    if let perCraft = option.outputPerCraft, let times = option.craftsForQuantity {
+                        output = copy.core("%@ per craft · times to craft: %@", copy.number(perCraft), copy.number(times))
+                    } else { output = copy.core("The recipe doesn’t list how many pieces it makes.") }
+                    lines.append(option.title + " · " + output)
+                }
+            }
+        } else { lines.append(copy.core("The public recipe list could not be read. Crafting options are unknown.")) }
+        if let materials {
+            var heading = copy.core("Materials for %@ × %@", copy.number(materials.crafts), materials.title)
+            if let output = materials.expectedOutput { heading += copy.core(" · makes %@", copy.number(output)) }
+            lines.append(heading)
+            if materials.slots.isEmpty { lines.append(copy.core("The recipe lists no materials. Check it in game.")) }
+            for slot in materials.slots {
+                var line = slot.amount.map { "\(copy.number($0)) × \(slot.label)" }
+                    ?? copy.core("Check the quantity of %@", slot.label)
+                if !slot.choices.isEmpty { line += copy.core(" · options: %@", slot.choices.joined(separator: ", ")) }
+                if slot.partial { line += copy.core(" · check eligible items in game") }
+                lines.append(line)
+            }
+            lines.append(copy.core("Ask Sprout to compare these materials with the counts in your bag."))
+        } else if materialsUnavailable { lines.append(copy.core("The recipe’s materials could not be read. Try again later.")) }
+        if let offer = giftarium {
+            let unit = GameMoney.name("Omni-Voucher", language: GameLanguage.selected.rawValue)
+            var line = copy.core("Giftarium · %@ %@ each", copy.number(offer.unitPrice), unit)
+            let (total, overflow) = offer.unitPrice.multipliedReportingOverflow(by: quantity)
+            if !overflow { line += " · " + copy.core("%@ %@ for %@", copy.number(total), unit, copy.number(quantity)) }
+            lines += [line, ReferenceTable.source("neighbor-services").absoluteString]
+        }
+        if !unreadOffers.isEmpty { lines.append(copy.core("Published prices could not be read for %@.", unreadOffers.joined(separator: ", "))) }
+        if let notice { lines.append(copy.core("Source note (original wording): %@", notice)) }
+        lines.append(copy.core(Self.closing))
         return lines.joined(separator: "\n")
     }
 }
