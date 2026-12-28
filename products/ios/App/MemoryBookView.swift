@@ -327,7 +327,7 @@ struct DatedPages: View {
     }
 
     /// The page list and its bar. The compiler needs this apart from the sheets and dialogs in body.
-    private var pageList: some View {
+    @ViewBuilder private var pageList: some View {
         let memories = pages.filter { !$0.isIdea }
         let months = Set(memories.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
