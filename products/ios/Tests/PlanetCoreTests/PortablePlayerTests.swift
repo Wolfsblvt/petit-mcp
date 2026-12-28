@@ -34,6 +34,14 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertNil(local.portableFinishedAt)
         XCTAssertEqual(local.decoratingLook, seat.decoratingLook)
         XCTAssertTrue(conflict.skipped.contains { $0.contains("Move the seat") && $0.contains("different version") })
+
+        // Finished again on the phone, it carries the new date instead of the imported one.
+        _ = try await reopened.setCompleted(true, id: seat.id, in: scope)
+        let again = try await reopened.exportPortablePlayer(in: scope)
+        let packet = try XCTUnwrap(JSONSerialization.jsonObject(with: again.data) as? [String: Any])
+        let rows = try XCTUnwrap(packet["goals"] as? [[String: Any]])
+        let stamp = try XCTUnwrap(rows.first { $0["id"] as? String == "river-seat" }?["finished_at"] as? String)
+        XCTAssertGreaterThan(try XCTUnwrap(PlanetReading.instant(stamp)), Date.now.addingTimeInterval(-300))
     }
 
     func testPythonNativeCrownBedRoundTrip() async throws {

@@ -93,12 +93,12 @@ extension CatalogueReader {
     /// Matching ignores letter case and typographic apostrophes. A name with no single exact entry stays unresolved.
     /// With `close`, a name without any exact entry lists up to that many names it is part of, or that it extends.
     public func matchNames(_ names: [String], kind: String? = nil, inventoryOnly: Bool = false,
-                           close: Int = 0) async throws -> NameMatching {
+                           language: String = "eng", close: Int = 0) async throws -> NameMatching {
         var labels: [String] = []
         for name in names where !labels.contains(name) { labels.append(name) }
         guard !labels.isEmpty else { throw Failure.invalidQuery }
         let rows = try await read([IndexName].self, path: "search-index", route: "search-index",
-                                  params: [.init(name: "lang", value: "eng")])
+                                  params: [.init(name: "lang", value: language)], language: language)
         guard !rows.isEmpty else { throw Failure.unavailable }
         let wanted = Set(labels.map(RecipeGuide.catalogueNameKey))
         let labelKeys = labels.map { ($0, RecipeGuide.catalogueNameKey($0)) }

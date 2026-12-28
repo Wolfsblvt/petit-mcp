@@ -61,10 +61,11 @@ extension PlayGoals {
         }
     }
 
-    private func possibleGiftUse(of stack: BagCrop, ingredientID: String?, ingredientName: String? = nil) -> ReportedGift? {
-        guard stack.quantity > 0, stack.origin != .thisCheck else { return nil }
+    func possibleGiftUse(of stack: BagCrop, ingredientID: String?, ingredientName: String? = nil,
+                         at now: Date = .now) -> ReportedGift? {
+        guard stack.origin != .thisCheck else { return nil }
         let labels = [stack.itemID, stack.label] + [ingredientID, ingredientName, stack.catalogueItemID].compactMap { $0 }
-        return giftReports.first { $0.timing.hasBegun(by: .now) && $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
+        return giftReports.first { $0.timing.hasBegun(by: now) && $0.timing.mayFollow(stack.observedAt) && $0.matches(items: labels) }
     }
 
     /// Keep observations visible while excluding uncertain stacks from a current comparison.
@@ -91,7 +92,7 @@ extension PlayGoals {
         let reference = stack.catalogueItemID.map { " · catalogue \($0)" } ?? ""
         let item = ingredientID ?? stack.catalogueItemID
         let check: String
-        if let gift = possibleGiftUse(of: stack, ingredientID: item) {
+        if stack.quantity > 0, let gift = possibleGiftUse(of: stack, ingredientID: item) {
             check = " · Recount after the reported gift for \(gift.timing.description). The remaining quantity is unknown."
         } else {
             check = needsRecount(stack, ingredientID: item)

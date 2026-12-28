@@ -360,10 +360,10 @@ public actor CatalogueReader {
         return ItemUses(groups: groups, cookingLabels: cookingLabels, unavailable: unavailable)
     }
 
-    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem]) async throws -> T {
+    func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem], language: String = "eng") async throws -> T {
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
-        url.queryItems = params + [URLQueryItem(name: "langs", value: "eng")]
+        url.queryItems = params + [URLQueryItem(name: "langs", value: language == "eng" ? "eng" : language + ",eng")]
         guard let address = url.url else { throw Failure.invalidQuery }
         let data = try await fetch(Self.request(address), route: route)
         return try JSONDecoder().decode(type, from: data)

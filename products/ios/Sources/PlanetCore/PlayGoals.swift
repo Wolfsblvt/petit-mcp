@@ -69,12 +69,16 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
             if oldValue != completed {
                 paused = nil
                 portableFinishedAt = nil
-                packingFinishedAt = completed && (recipe != nil || giftVisit != nil) ? .now : nil
+                finishedAt = completed ? .now : nil
+                packingFinishedAt = recipe != nil || giftVisit != nil ? finishedAt : nil
             }
         }
     }
     /// Old plans have no completion time. Never date them from the moment they were opened.
     private(set) var packingFinishedAt: Date?
+    private var finishedAt: Date?
+    /// Earlier plans dated only packing goals. A finish without a date stays undated.
+    public var finishDate: Date? { completed ? portableFinishedAt.flatMap(PlanetReading.instant) ?? finishedAt ?? packingFinishedAt : nil }
     // Desktop IDs are slugs. Keep their original spelling and timestamp precision across native saves.
     var portableID: String?
     var portableFinishedAt: String?
@@ -478,9 +482,11 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var snowfallReports: [SnowfallReport] { savedSnowfallReports ?? [] }
     fileprivate var savedCropFields: [CropFieldReport.Saved]?
     public var cropFields: [CropFieldReport.Saved] { savedCropFields ?? [] }
-    fileprivate var reportedCrops: [BagCrop]?
+    // Change receipts are local to this journal. They never travel with a backup.
+    var bagChanges: [UUID: BagChangeReceipt]?
+    var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
-    fileprivate var reportedIngredients: [BagCrop]?
+    var reportedIngredients: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
 
     /// Keep a later import in the journal, but leave it out of this visit's allocations.
@@ -934,7 +940,14 @@ public actor PlayGoalJournal {
         let current = try read(preview.scope)
         if current == preview.incoming { return current }
         guard current == preview.current else { throw PlayPlanFileError.planChanged }
-        return try update(preview.scope) { $0 = preview.incoming }
+        return try update(preview.scope) { plan in
+            var restored = preview.incoming
+            // A portable merge starts from this plan. A replacement has no local receipts.
+            if restored.bagChanges == nil {
+                restored.bagChanges = plan.bagChanges?.mapValues { $0.afterRestore() }
+            }
+            plan = restored
+        }
     }
 
     /// Replace the count the player saw, without overwriting a newer edit in another window.
@@ -1832,7 +1845,7 @@ public actor PlayGoalJournal {
         }
     }
 
-    private func update(_ scope: PlayGoalScope, change: (inout PlayGoals) throws -> Void) throws -> PlayGoals {
+    func update(_ scope: PlayGoalScope, change: (inout PlayGoals) throws -> Void) throws -> PlayGoals {
         var all = try load()
         let index = all.firstIndex { $0.scope == scope }
         var plan = index.map { all[$0].plan } ?? PlayGoals()

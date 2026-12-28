@@ -512,7 +512,7 @@ extension PlayGoalJournal {
             return row
         }
         let goalRows = try plan.goals.compactMap { goal -> [String: Any]? in
-            guard goal.decoratingLook != nil || goal.portableFinishedAt != nil else { return nil }
+            guard goal.decoratingLook != nil || (goal.portableID != nil && goal.finishDate != nil) else { return nil }
             guard goal.validPortableDetails, PortablePlayerPacket.name(goal.title) else {
                 omitted.append("Goal · \(goal.title): keep this goal in the native plan.")
                 return nil
@@ -533,7 +533,7 @@ extension PlayGoalJournal {
             if let look = goal.decoratingLook {
                 row["look"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(look))
             }
-            row["finished_at"] = goal.portableFinishedAt
+            row["finished_at"] = goal.portableFinishedAt ?? goal.finishDate.map(PlanetReading.exportTimestamp)
             included.append("Goal · \(goal.title) [\(id)]")
             return row
         }

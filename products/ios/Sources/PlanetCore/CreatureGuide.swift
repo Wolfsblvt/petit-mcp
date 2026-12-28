@@ -99,6 +99,12 @@ public struct CreatureGuide: Decodable, Sendable {
         private let extra: [Field]?
         public var title: String { name["eng"] ?? id }
 
+        func galleryName(_ language: String) -> String { name[language] ?? title }
+        func exhibit(_ language: String) -> String? {
+            guard let field = extra?.first(where: { $0.label["eng"] == "Exhibit" }) else { return nil }
+            return field.value[language] ?? field.value["eng"]
+        }
+
         fileprivate func trait(_ label: String) -> String? {
             extra?.first { $0.label["eng"] == label }?.value["eng"]
         }
@@ -298,8 +304,11 @@ public struct CreatureGuide: Decodable, Sendable {
         self.islets = islets
     }
 
-    public static func loadDirectory(using reader: CatalogueReader = .shared) async throws -> Directory {
-        let (rows, date) = try await reader.guide([Creature].self, from: creatureSource, route: "critter")
+    public static func loadDirectory(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Directory {
+        var address = URLComponents(url: creatureSource, resolvingAgainstBaseURL: false)!
+        if language != "eng" { address.queryItems = [.init(name: "langs", value: language + ",eng")] }
+        guard let url = address.url else { throw CatalogueReader.Failure.invalidQuery }
+        let (rows, date) = try await reader.guide([Creature].self, from: url, route: "critter")
         return Directory(creatures: rows, offlineNotice: date.map {
             "Creatures · Saved reference from \($0.ISO8601Format()). Check sightings in game."
         })
@@ -312,8 +321,8 @@ public struct CreatureGuide: Decodable, Sendable {
         return try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
     }
 
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        let directory = try await loadDirectory(using: reader)
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        let directory = try await loadDirectory(using: reader, language: language)
         do {
             let (islets, date) = try await reader.guide([Islet].self, from: isletSource, route: "islet")
             var guide = Self(directory: directory, islets: islets)
@@ -340,6 +349,11 @@ public struct CreatureGuide: Decodable, Sendable {
             } else if let found = index[note.name.lowercased()], found.count == 1 { matched.append(found[0]) }
             else { unmatched.append(note.name) }
         }
+        return outing(targets: matched, conditions: conditions, unmatched: unmatched)
+    }
+
+    /// Plan only from resolved targets. A temporary mark need not have an observation time.
+    public func outing(targets matched: [Creature], conditions: Conditions, unmatched: [String] = []) -> Outing {
         // With no location selected, the route still ranks islets. Each target's own clues cover all locations.
         var route = conditions
         let location = conditions.biome ?? .starsea

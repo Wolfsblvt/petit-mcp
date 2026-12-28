@@ -192,7 +192,7 @@ public struct LocalPlanetSession: Sendable {
         /// A question must work on its first tap. Tools needing input stay in the full catalogue.
         public var questions: [Question] {
             // This check needs a named Neighbor or a saved report, so it can't answer from a tap alone.
-            readQuestions { _ in true }.filter { $0.id != SnowfallLookup.invitation.name }
+            readQuestions { _ in true }.filter { $0.id != SnowfallLookup.invitation.name && $0.id != JournalRecap.tool.name }
         }
 
         /// Offer a compact typed read only when the reply adapter can pass its full argument set.
@@ -715,7 +715,7 @@ public struct LocalPlanetSession: Sendable {
         ]
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool] + JournalPageTools.all
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
-        let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
+        let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change, PlayGoalTools.delete,
                                    CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates,
                                    PlayPreferenceTools.read, PlayPreferenceTools.update(onPlanet: scope.role != nil)]
@@ -773,7 +773,7 @@ public struct LocalPlanetSession: Sendable {
                     "harvest": CropBagTools.harvestSchema
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
-        let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, CropBagTools.normalPrices, PantryLookup.tool, PantryLookup.discover]
+        let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, BagChangeTools.change, BagChangeTools.undo, CropBagTools.normalPrices, PantryLookup.tool, PantryLookup.discover]
             + (canReadShop ? [CropBagTools.sale] : [])
         let refresh = Tool(name: "refresh_market", title: "Check current Starmigo prices",
             description: "Request a fresh Starmigo display when accurate right-now prices or listings matter. Uses the game's existing sign-in and the player's live-check permission, saves the dated reading and reports the outcome. Then use the saved bid or listing tools for the new result. If sign-in or permission is missing, explain the returned next step. Never assume a refresh succeeded.",
@@ -818,6 +818,16 @@ public struct LocalPlanetSession: Sendable {
             let selected = await readingState.snapshot()
             let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
             let rosterCard = PlanetReading.rosterForPlanning(in: selected, at: .now).card
+            if request.name == JournalRecap.tool.name {
+                let report = try await JournalRecap.run(request.arguments ?? [:], scope: scope, plan: goals.read(scope),
+                                                        readings: selected, memories: memories)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == BagChangeTools.change.name || request.name == BagChangeTools.undo.name {
+                let report = try await BagChangeTools.run(request.name, arguments: request.arguments ?? [:], journal: goals,
+                                                          scope: scope, reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             if request.name == NeighborRequestLookup.list.name || request.name == NeighborRequestLookup.record.name {
                 let result = try await NeighborRequestLookup.run(request.name, request.arguments ?? [:], journal: goals, scope: scope)
                 let metadata = Self.replyMetadata(nil, wanted: nil, priceChange: nil, links: result.links)
