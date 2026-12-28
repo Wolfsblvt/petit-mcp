@@ -27,6 +27,13 @@ public struct RecipePacking: Sendable {
         public let crafts: Int
     }
 
+    /// The largest quantity of one unsaved recipe that keeps everything else in the check.
+    public struct SmallerPreview: Sendable {
+        public let slug: String
+        public let title: String
+        public let crafts: Int
+    }
+
     public let covered: Bool
     public let report: String
     public let nextAction: String
@@ -34,8 +41,10 @@ public struct RecipePacking: Sendable {
     fileprivate let marketUses: [String: [String: Int]]
     public var marketReserves: [String: Int] { marketUses.mapValues { $0.values.reduce(0, +) } }
     public private(set) var smallerBatches: [SmallerBatch] = []
-    /// Largest smaller quantity for the unsaved recipe while keeping the rest of the visit.
-    public private(set) var smallerPreview: Int? = nil
+    /// Largest smaller quantities for unsaved recipes, each while keeping the rest of the visit.
+    public private(set) var smallerPreviews: [SmallerPreview] = []
+    /// The single unsaved recipe's smaller quantity, when the check has exactly one.
+    public var smallerPreview: Int? { smallerPreviews.count == 1 ? smallerPreviews[0].crafts : nil }
     fileprivate var unresolvedMarketItems: [String] = []
     var ingredientUses: [String: Int] = [:]
     var gaps: [Gap] = []
@@ -116,9 +125,9 @@ extension PlayAgenda {
         selected.filter { $0.recipe != nil || $0.giftVisit != nil } + keptForLater
     }
 
-    /// Until the player adjusts the quantities, plan one craft per packed recipe.
+    /// Until the player adjusts the quantities, plan each packed recipe at its saved batch size.
     public var recipeOrders: [(goalID: UUID, crafts: Int)] {
-        packingGoals.filter { $0.recipe != nil }.map { ($0.id, 1) }
+        packingGoals.filter { $0.recipe != nil }.map { ($0.id, $0.batchSize) }
     }
 
     public var giftGoals: [UUID] { packingGoals.filter { $0.giftVisit != nil }.map(\.id) }
@@ -162,15 +171,16 @@ extension PlayGoals {
         }
     }
 
-    /// Keep the player's extra reserve first, then protect one craft and one gift per competing goal.
+    /// Keep the player's extra reserve first, then protect each competing recipe's batch and one gift per goal.
     func giftReserves(keeping requested: [String: Int], otherGifts: [SavedGiftVisit], at now: Date = .now)
         -> (reserves: [String: Int], checks: [String]) {
-        let recipes = openPackingGoals.compactMap(\.recipe)
-        let known = recipes.filter { $0.requirements?.isEmpty == false }
+        let batches = openPackingGoals.compactMap { goal in goal.recipe.map { (recipe: $0, crafts: goal.batchSize) } }
+        let recipes = batches.map { $0.recipe }
+        let known = batches.filter { $0.recipe.requirements?.isEmpty == false }
         var reserves = requested
         var checks = reserveChecks(requested, at: now)
         if !known.isEmpty || !otherGifts.isEmpty {
-            let held = RecipePacking.cooking(known.map { ($0, 1) }, holding: otherGifts, in: self, reserving: reserves)
+            let held = RecipePacking.cooking(known, holding: otherGifts, in: self, reserving: reserves)
             for (id, amount) in held.ingredientUses { reserves[id, default: 0] += amount }
             if !held.covered { checks.append("Some open recipes or other gifts need a stock check. Their allocated recorded units are held.") }
         }
@@ -208,7 +218,7 @@ extension PlayGoals {
     }
 
     private func packOneEach(_ open: [PlayGoal], preview: (recipe: SavedRecipe, crafts: Int)? = nil) -> RecipePacking {
-        let orders = open.filter { $0.recipe != nil }.map { ($0.id, 1) }
+        let orders = open.filter { $0.recipe != nil }.map { ($0.id, $0.batchSize) }
         let gifts = open.filter { $0.giftVisit != nil }.map(\.id)
         return packRecipes(orders, giftGoals: gifts, preview: preview)
     }
@@ -224,7 +234,7 @@ extension PlayGoals {
         }
         let packing = packOneEach(matches)
         lines.append(matches.count == 1 ? "For this goal alone" : "One bag for \(matches.count) matching goals")
-        lines.append("One craft per recipe and one item per gift. This check doesn’t reserve anything.")
+        lines.append("Each recipe at its saved batch and one item per gift. This check doesn’t reserve anything.")
         if let crop, packing.covered, packing.unresolvedMarketItems.isEmpty, !needsRecount(crop) {
             let uses = packing.marketUses[id] ?? [:]
             let total = uses.values.reduce(0, +)
@@ -240,15 +250,21 @@ extension PlayGoals {
         guard let goal = goals.first(where: { $0.id == goalID && $0.isOpen }) else { return nil }
         if goal.giftVisit != nil { return packRecipes([], giftGoals: [goalID]).nextAction }
         guard goal.recipe != nil else { return nil }
-        return packRecipes([(goalID, 1)]).nextAction
+        return packRecipes([(goalID, goal.batchSize)]).nextAction
     }
 
-    /// Which stacks can't give up one unit without losing an ingredient? Try one craft per open recipe.
+    /// Which stacks can't give up one unit without losing an ingredient? Try each open recipe's saved batch.
     func recipeHolds(after visits: [SavedGiftVisit], keeping reserves: [String: Int] = [:]) -> [String: String] {
         let now = Date.now
-        let recipes = openPackingGoals.compactMap(\.recipe)
-        let orders = recipes.flatMap { recipe in (recipe.requirements ?? []).map { (recipe.title, $0) } }
+        let batches = openPackingGoals.compactMap { goal in goal.recipe.map { ($0, goal.batchSize) } }
+        let recipes = batches.map { $0.0 }
+        let orders = batches.flatMap { recipe, crafts in (recipe.requirements ?? []).map { (recipe.title, $0, crafts) } }
         let slots = orders.map { $0.1 }
+        let needed: [Int?] = orders.map { order in
+            guard let quantity = order.1.quantity else { return nil }
+            let total = quantity.multipliedReportingOverflow(by: order.2)
+            return total.overflow ? nil : total.partialValue
+        }
         guard !slots.isEmpty else { return [:] }
         var counts: [String: Int] = [:]
         for recipe in recipes {
@@ -261,7 +277,7 @@ extension PlayGoals {
                 counts[item.id] = max(0, row.quantity - promised - (reserves[item.id] ?? 0))
             }
         }
-        let result = allocate(slots, needed: slots.map(\.quantity), counts: counts)
+        let result = allocate(slots, needed: needed, counts: counts)
         var holds: [String: String] = [:]
         for (order, used) in zip(orders, result.used) {
             for id in used.keys where !result.spare.contains(id) {
@@ -282,6 +298,7 @@ extension PlayGoals {
     /// Reserve one item per chosen visit and share the remaining stacks between the selected crafts.
     public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)], giftGoals: [UUID] = [],
                             preview: (recipe: SavedRecipe, crafts: Int)? = nil,
+                            previews: [(recipe: SavedRecipe, crafts: Int)] = [],
                             confirmedBy stockDate: Date? = nil, at now: Date = .now) -> RecipePacking {
         var selected: [(UUID?, SavedRecipe, Int)] = []
         var seen = Set<UUID>()
@@ -291,8 +308,9 @@ extension PlayGoals {
             }
             selected.append((id, recipe, crafts))
         }
-        // The extra craft competes for the same stacks without acquiring a saved goal ID.
+        // Extra crafts compete for the same stacks without acquiring a saved goal ID.
         if let preview { selected.append((nil, preview.recipe, preview.crafts)) }
+        for extra in previews { selected.append((nil, extra.recipe, extra.crafts)) }
         var gifts: [SavedGiftVisit] = []
         for id in giftGoals {
             guard seen.insert(id).inserted, let gift = goals.first(where: { $0.id == id && $0.isOpen })?.giftVisit else {
@@ -474,7 +492,7 @@ extension RecipePacking {
         if let reminder { lines.insert(reminder, at: 0) }
         if let gradeCheck { lines.insert(gradeCheck, at: 0) }
         var alternatives: [SmallerBatch] = []
-        var smallerPreview: Int?
+        var previewAlternatives: [SmallerPreview] = []
         let targets = needed.compactMap { $0 }
         if cookingReserves == nil, stockDate == nil, !covered, groups.count > 1, targets.count == requirements.count,
            orders.contains(where: { $0.crafts > 1 }) {
@@ -492,7 +510,7 @@ extension RecipePacking {
                 }
                 guard best > 0 else { continue }
                 guard let id = order.goalID else {
-                    smallerPreview = best
+                    previewAlternatives.append(SmallerPreview(slug: order.recipe.slug, title: order.recipe.title, crafts: best))
                     continue
                 }
                 let title = plan.goals.first { $0.id == id }?.title ?? order.recipe.title
@@ -503,7 +521,7 @@ extension RecipePacking {
         if let warning { lines.insert(warning, at: 0) }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
-                     smallerBatches: alternatives, smallerPreview: smallerPreview,
+                     smallerBatches: alternatives, smallerPreviews: previewAlternatives,
                      unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps,
                      recheck: recheck.sorted())
     }

@@ -223,9 +223,23 @@ public actor RecipeGuide {
         public let id, slug: String
         private let name: [String: String]?
         private let output: Output?
+        /// Units made by one craft. Only a positive whole number is a published yield.
+        public let outputQty: Int?
         private struct Output: Decodable, Sendable { let id: String? }
+        private enum CodingKeys: String, CodingKey { case id, slug, name, output, outputQty }
         public var outputID: String? { output?.id }
         public var title: String { name?["eng"] ?? slug }
+
+        public init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try fields.decode(String.self, forKey: .id)
+            slug = try fields.decode(String.self, forKey: .slug)
+            name = try fields.decodeIfPresent([String: String].self, forKey: .name)
+            output = try fields.decodeIfPresent(Output.self, forKey: .output)
+            // An unusual yield leaves this recipe listed with an unknown output.
+            let yield = try? fields.decodeIfPresent(Int.self, forKey: .outputQty)
+            outputQty = yield.flatMap { $0 > 0 ? $0 : nil }
+        }
     }
 
     /// Fetch the public recipe index once and match exact output IDs on-device.

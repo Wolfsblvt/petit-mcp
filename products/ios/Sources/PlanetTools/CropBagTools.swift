@@ -73,7 +73,7 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let sale = Tool(name: "plan_bag_sale", title: "What surplus could I sell at the home shop?",
-        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack one craft or gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount.",
+        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack each recipe goal’s saved batch and one gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
             "reserve_goal_ids": reservedGoals,
@@ -104,10 +104,66 @@ enum CropBagTools {
                            "recipe_goal_id": ["type": "string", "format": "uuid"]]],
         annotations: .init(readOnlyHint: false, openWorldHint: false))
 
+    static let named = Tool(name: "record_named_bag_counts", title: "Record counts by the names the game shows",
+        description: "Save checked stack counts by the names the game displays, such as a transcribed Backpack. Each name is matched on this device against the public catalogue index, so the names are not sent. Only a name with one exact entry is recorded; unclear and conflicting names stay unrecorded and are listed. Zero is a known count. Omitted stacks keep their earlier state. For a screenshot, give source screenshot and its capture time. An older reading never replaces a newer count.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["readings"], "properties": [
+            "readings": ["type": "array", "minItems": 1, "maxItems": 500, "items": [
+                "type": "object", "additionalProperties": false, "required": ["name", "quantity"],
+                "properties": ["name": ["type": "string", "minLength": 1, "maxLength": 300],
+                               "quantity": ["type": "integer", "minimum": 0]]]],
+            "source": ["type": "string", "enum": ["player_report", "screenshot"]],
+            "observed_at": ["type": "string", "format": "date-time"]]],
+        annotations: .init(readOnlyHint: false, destructiveHint: true, openWorldHint: true))
+
+    static func recordNamed(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                            reader: CatalogueReader) async throws -> String {
+        guard Set(arguments.keys).isSubset(of: ["readings", "source", "observed_at"]),
+              case .array(let rows) = arguments["readings"], (1...500).contains(rows.count),
+              case .string(let source) = arguments["source"] ?? .string("player_report"),
+              ["player_report", "screenshot"].contains(source) else {
+            throw MCPError.invalidParams("Give 1 to 500 named stack counts and, for a screenshot, its capture time.")
+        }
+        var observed: Date?
+        if let value = arguments["observed_at"] {
+            guard case .string(let stamp) = value, let date = PlanetReading.instant(stamp) else {
+                throw MCPError.invalidParams("Give observed_at as a date and time with a time zone.")
+            }
+            observed = date
+        }
+        if source == "screenshot" && observed == nil {
+            throw MCPError.invalidParams("Give the capture time with a time zone for counts read from a screenshot.")
+        }
+        // A player report is as of now. A time earlier than that belongs to a screenshot's capture.
+        if source == "player_report" && observed != nil {
+            throw MCPError.invalidParams("Leave out observed_at for a player report, or use source screenshot with its capture time.")
+        }
+        if let observed, observed > Date().addingTimeInterval(120) {
+            throw MCPError.invalidParams("Check the clock. A reading cannot be more than two minutes in the future.")
+        }
+        let readings = try rows.map { row -> (name: String, quantity: Int) in
+            guard case .object(let fields) = row, Set(fields.keys) == ["name", "quantity"],
+                  case .string(let text) = fields["name"], case .int(let quantity) = fields["quantity"], quantity >= 0 else {
+                throw MCPError.invalidParams("Each reading needs the displayed name and a whole count of 0 or more.")
+            }
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (1...300).contains(name.count) else { throw MCPError.invalidParams("Each name needs 1 to 300 characters.") }
+            return (name, quantity)
+        }
+        do {
+            let result = try await journal.recordNamedCounts(readings, reader: reader, in: scope,
+                                                              screenshotTakenAt: observed.map { min($0, .now) })
+            return (result.report + ["Counts keep the date of this report. Use get_crop_bag to read them back."]).joined(separator: "\n")
+        } catch PlayGoalJournal.InputError.changedPlan {
+            throw MCPError.invalidParams("A named stack is already kept in a different part of the bag. Review the Backpack screen.")
+        }
+    }
+
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope, shop: HomeShopReading?, reader: CatalogueReader,
                        sampleDate: Date?) async throws -> String {
         switch operation {
+        case named.name:
+            return try await recordNamed(arguments, journal: journal, scope: scope, reader: reader)
         case list.name:
             guard arguments.isEmpty else { throw MCPError.invalidParams("This operation takes no arguments.") }
             return try await journal.read(scope).backpackReport

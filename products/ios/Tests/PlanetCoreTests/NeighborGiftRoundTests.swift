@@ -41,7 +41,7 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"neighbor.miller","kind":"neighbor","slug":"miller","name":{"eng":"Miller"},"lovedGifts":[{"id":"material.4"}]}
             ]
             """#
-        case "/v1/search-index" where keys == ["langs"]:
+        case "/v1/search-index" where keys == ["lang", "langs"]:
             // The public name list names no stack here, so counts keep their catalogue IDs.
             body = "[]"
         case "/v1/neighbor/aster" where keys == ["langs"]:

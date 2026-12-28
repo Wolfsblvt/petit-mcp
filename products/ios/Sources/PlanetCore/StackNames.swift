@@ -18,7 +18,8 @@ extension CatalogueReader {
         let unnamed = plan.unnamedStackIDs
         guard !unnamed.isEmpty else { return (plan, nil) }
         do {
-            let index = try await read([PublicName].self, path: "search-index", route: "search-index", params: [])
+            let index = try await read([PublicName].self, path: "search-index", route: "search-index",
+                                       params: [.init(name: "lang", value: "eng")])
             var names: [String: String] = [:]
             for row in index where unnamed.contains(row.id) {
                 if let name = row.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { names[row.id] = name }

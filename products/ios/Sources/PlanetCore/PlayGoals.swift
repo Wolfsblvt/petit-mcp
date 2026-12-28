@@ -75,6 +75,18 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     /// Old plans have no completion time. Never date them from the moment they were opened.
     private(set) var packingFinishedAt: Date?
     public var recipe: SavedRecipe?
+    /// Crafts planned each time this recipe goal is packed. Absent in older plans, which plan one craft.
+    private var crafts: Int?
+    public static let batchLimit = 999
+    public var batchSize: Int { recipe == nil ? 1 : crafts ?? 1 }
+    var validBatch: Bool { crafts.map { (2...Self.batchLimit).contains($0) && recipe != nil } ?? true }
+    /// A batch only belongs to a recipe. Removing the recipe also removes its batch.
+    mutating func dropBatchWithoutRecipe() { if recipe == nil { crafts = nil } }
+
+    /// One craft is the default and is stored as absent, so unchanged goals keep their older encoding.
+    public mutating func setBatchSize(_ value: Int) {
+        crafts = value > 1 ? min(value, Self.batchLimit) : nil
+    }
     public var giftVisit: SavedGiftVisit?
     /// What the player saw in game, independent of the local completion checkmark.
     public fileprivate(set) var neighborRequest: NeighborRequest?
@@ -410,6 +422,22 @@ public struct PlayAgenda: Sendable {
     }
 }
 
+/// The defaults a visit uses unless the player overrides them for that visit.
+public struct PlayPreferences: Equatable, Sendable {
+    /// Usual visit length. Nil leaves the budget open.
+    public var minutes: Int?
+    /// Nil uses the closest-to-finishing default.
+    public var collectionFocus: CollectionFocus?
+    /// Put the closest known Omnidex reward first. Nil leaves it off.
+    public var prioritizeReward: Bool?
+
+    public init(minutes: Int? = nil, collectionFocus: CollectionFocus? = nil, prioritizeReward: Bool? = nil) {
+        self.minutes = minutes
+        self.collectionFocus = collectionFocus
+        self.prioritizeReward = prioritizeReward
+    }
+}
+
 /// The same priority and shared-minute rules used by the desktop play planner.
 public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
@@ -421,6 +449,11 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
+    /// Absent in older plans. Only a planet plan has Omnidex rewards to put first.
+    public fileprivate(set) var prioritizeReward: Bool?
+    public var preferences: PlayPreferences {
+        PlayPreferences(minutes: minutes, collectionFocus: collectionFocus, prioritizeReward: prioritizeReward)
+    }
     fileprivate var namedEntries: [CollectionNote]?
     public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
     fileprivate var recipe_book_entries: [RecipeBookEntry]?
@@ -507,6 +540,20 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public func stackLabel(_ id: String) -> String {
         guard let name = ingredientBag.first(where: { $0.itemID == id })?.name, !name.isEmpty, name != id else { return id }
         return "\(name) [\(id)]"
+    }
+
+    /// Use counts the player gave for one answer. Each replaces the saved count of the same catalogue item,
+    /// including a reported zero, and the result is never written to the journal.
+    public func forThisCheck(_ counts: [String: Int], at date: Date = .now) -> Self {
+        guard !counts.isEmpty else { return self }
+        var check = self
+        var ingredients = ingredientBag.filter { counts[$0.itemID] == nil }
+        for (id, quantity) in counts.sorted(by: { $0.key < $1.key }) {
+            let prior = ingredientBag.first { $0.itemID == id }
+            ingredients.append(BagCrop(itemID: id, name: prior?.name, quantity: quantity, observedAt: date, origin: .thisCheck))
+        }
+        check.reportedIngredients = ingredients
+        return check
     }
 
     fileprivate static let doughID = "currency.200002"
@@ -1029,6 +1076,27 @@ public actor PlayGoalJournal {
         }
     }
 
+    /// Keep the player's words with today's visit, recording the visit when it isn't marked yet.
+    /// Empty text clears the note and keeps the visit.
+    @discardableResult
+    public func setVisitNote(_ text: String, name: String, in scope: PlayGoalScope,
+                             now: Date = .now, calendar: Calendar = .current) throws -> PlayGoals {
+        let display = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope.role != nil, !display.isEmpty, let note = ReportedVisit.normalizedNote(text) else { throw InputError.invalidVisit }
+        let key = ReportedVisit.nameKey(display)
+        return try update(scope) { plan in
+            var reports = plan.visits
+            if let index = reports.lastIndex(where: {
+                ReportedVisit.nameKey($0.name) == key && calendar.isDate($0.reportedAt, inSameDayAs: now)
+            }) {
+                reports[index].note = note
+            } else {
+                reports.append(ReportedVisit(name: display, reportedAt: now, note: note))
+            }
+            plan.reportedVisits = reports
+        }
+    }
+
     /// Save a confirmed chat in this planet's journal and require the old snapshot to correct it.
     public func recordNeighborChat(_ report: NeighborChatReport, replacing previous: NeighborChatReport? = nil,
                                    in scope: PlayGoalScope, now: Date = .now) throws -> PlayGoals {
@@ -1192,9 +1260,10 @@ public actor PlayGoalJournal {
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
                        bookmark: String? = nil, sighting: CreatureGuide.Sighting? = nil,
                        discoveryName: String? = nil, storyKind: PlayGoal.StoryEntry.Kind? = nil,
-                       in scope: PlayGoalScope) throws -> PlayGoal {
+                       crafts: Int? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
+        guard crafts.map({ action == .save && (1...PlayGoal.batchLimit).contains($0) }) != false else { throw InputError.invalidGoal }
         let plan = try read(scope)
         let goals = plan.goals
         guard action == .linkDiscovery || discoveryName == nil else { throw InputError.invalidGoal }
@@ -1230,6 +1299,10 @@ public actor PlayGoalJournal {
             }
             if let bookmark { goal.setBookmark(bookmark) }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }
+            if let crafts {
+                guard goal.recipe != nil else { throw InputError.invalidGoal }
+                goal.setBatchSize(crafts)
+            }
         case .recordSighting:
             guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil,
                   let sighting, sighting.valid else { throw InputError.invalidGoal }
@@ -1283,9 +1356,10 @@ public actor PlayGoalJournal {
     public func save(_ goal: PlayGoal, in scope: PlayGoalScope) throws -> PlayGoals {
         var edited = goal
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        edited.dropBatchWithoutRecipe()
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
               edited.validSightings, edited.validStoryEntries, edited.validJournalPageLinks,
-              edited.setup?.valid != false,
+              edited.setup?.valid != false, edited.validBatch,
               edited.neighborRequest.map({ $0.valid && scope.role != nil }) != false,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
@@ -1353,6 +1427,25 @@ public actor PlayGoalJournal {
     public func setMinutes(_ minutes: Int?, in scope: PlayGoalScope) throws -> PlayGoals {
         guard minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidMinutes }
         return try update(scope) { $0.minutes = minutes }
+    }
+
+    /// Change the usual visit settings in one write and return both versions, so the player can undo it.
+    @discardableResult
+    public func changePreferences(in scope: PlayGoalScope, _ change: @Sendable (inout PlayPreferences) -> Void) throws
+        -> (before: PlayPreferences, after: PlayPreferences) {
+        var before = PlayPreferences()
+        var after = PlayPreferences()
+        _ = try update(scope) { plan in
+            before = plan.preferences
+            var edited = before
+            change(&edited)
+            guard edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidMinutes }
+            plan.minutes = edited.minutes
+            plan.collectionFocus = edited.collectionFocus
+            plan.prioritizeReward = edited.prioritizeReward
+            after = edited
+        }
+        return (before, after)
     }
 
     @discardableResult
@@ -1492,6 +1585,52 @@ public actor PlayGoalJournal {
                 plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != id } + [stack]
             }
         }
+    }
+
+    /// What a batch of named stack counts did. A stack with a newer count keeps it and is only reported.
+    public struct NamedCountResult: Sendable {
+        public let recorded: [BagCrop]
+        public let keptNewerCount: [String]
+    }
+
+    /// Record counts for public items the player named, each in the bag that holds its kind of item.
+    /// One transaction: an invalid row leaves the whole bag unchanged.
+    @discardableResult
+    public func recordNamedStacks(_ stacks: [(item: CatalogueReader.BackpackItem, quantity: Int)], in scope: PlayGoalScope,
+                                  now: Date = .now, screenshotTakenAt: Date? = nil) throws -> NamedCountResult {
+        guard scope.role != nil, !stacks.isEmpty, stacks.allSatisfy({ $0.quantity >= 0 }) else { throw InputError.invalidBagCount }
+        var recorded: [BagCrop] = []
+        var keptNewer: [String] = []
+        _ = try update(scope) { plan in
+            var seen = Set<String>()
+            for (item, quantity) in stacks {
+                let market = item.marketGrade
+                let id = market?.itemID ?? item.id
+                guard seen.insert(id).inserted else { throw InputError.invalidBagCount }
+                let isCrop = market != nil
+                guard !(isCrop ? plan.ingredientBag : plan.cropBag).contains(where: { $0.itemID == id }) else {
+                    throw InputError.changedPlan
+                }
+                let previous = (plan.cropBag + plan.ingredientBag).first { $0.itemID == id }
+                var stack: BagCrop
+                do {
+                    stack = try Self.stack(itemID: id, name: market?.name ?? item.name, quantity: quantity,
+                                           previous: previous, now: now, screenshotTakenAt: screenshotTakenAt)
+                } catch InputError.supersededCount {
+                    keptNewer.append(market?.name ?? item.name)
+                    continue
+                }
+                if let market { stack.catalogueItemID = market.id }
+                if isCrop {
+                    plan.reportedCrops = (plan.cropBag.filter { $0.itemID != id } + [stack])
+                        .sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+                } else {
+                    plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != id } + [stack]
+                }
+                recorded.append(stack)
+            }
+        }
+        return NamedCountResult(recorded: recorded, keptNewerCount: keptNewer)
     }
 
     public func forgetNamedStack(_ stack: BagCrop, in scope: PlayGoalScope) throws -> PlayGoals {
@@ -1711,13 +1850,6 @@ extension PlayGoals {
     /// A copy that uses counts the player just said, replacing saved counts for the same items. Answers use it
     /// once and drop it. It is never saved.
     public func saying(_ said: SaidCounts, at now: Date) -> Self {
-        guard !said.counts.isEmpty else { return self }
-        var copy = self
-        let stacks = said.counts.sorted { $0.key < $1.key }.map {
-            BagCrop(itemID: $0.key, name: said.names[$0.key], quantity: $0.value, observedAt: now, origin: nil,
-                    iconSample: nil, catalogueItemID: nil)
-        }
-        copy.reportedIngredients = ingredientBag.filter { said.counts[$0.itemID] == nil } + stacks
-        return copy
+        forThisCheck(said.counts, at: now).naming(said.names)
     }
 }

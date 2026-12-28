@@ -8,22 +8,6 @@ public struct SaidCounts: Sendable {
     public let unresolved: [String]
 }
 
-/// A row of the public name list with the aliases the game also shows.
-private struct IndexedName: Decodable, Sendable {
-    let id: String
-    let name: String?
-    let alt: String?
-
-    enum CodingKeys: String, CodingKey { case id, name, alt }
-
-    init(from decoder: Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        id = try fields.decode(String.self, forKey: .id)
-        name = try? fields.decode(String.self, forKey: .name)
-        alt = try? fields.decode(String.self, forKey: .alt)
-    }
-}
-
 /// A public item with its normal sell price. The price may be a number or a labelled value.
 private struct PricedItem: Decodable, Sendable {
     let id: String
@@ -48,19 +32,6 @@ private struct PricedItem: Decodable, Sendable {
 }
 
 extension CatalogueReader {
-    /// Item IDs a player can hold. Recipes and other guide entries have different shapes.
-    private static func isHeldItem(_ id: String) -> Bool {
-        let parts = id.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 2, ["forage", "item", "recipe", "clothing", "furniture", "crop", "critter", "currency"].contains(String(parts[0])),
-              (1...24).contains(parts[1].count) else { return false }
-        return parts[1].allSatisfy { $0.isASCII && $0.isNumber }
-    }
-
-    private static func key(_ text: String) -> String {
-        text.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased().replacingOccurrences(of: "’", with: "'")
-    }
-
     /// English plural labels such as "potatoes" or "berries". Other languages keep exact matching.
     private static func singular(_ name: String) -> String? {
         let lowered = name.lowercased()
@@ -73,25 +44,23 @@ extension CatalogueReader {
 
     /// Match said names against the public list on this device. The catalogue never sees the player's words.
     func resolve(_ said: [HarvestStack]) async throws -> SaidCounts {
-        let index = try await read([IndexedName].self, path: "search-index", route: "search-index", params: [])
-        var options: [String: [String: String]] = [:]
-        for row in index where Self.isHeldItem(row.id) {
-            guard let name = row.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
-            for label in [name, row.alt].compactMap({ $0 }) { options[Self.key(label), default: [:]][row.id] = name }
-        }
+        let labels = said.map(\.crop)
+        let index = try await matchNames(labels + labels.compactMap(Self.singular), inventoryOnly: true)
+        let open = Dictionary(index.unresolved.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var names: [String: String] = [:]
         var quantities: [String: Set<Int>] = [:]
         var unresolved: [String] = []
         var seen = Set<String>()
         for stack in said {
-            let direct = options[Self.key(stack.crop)] ?? Self.singular(stack.crop).flatMap { options[Self.key($0)] } ?? [:]
-            if direct.count == 1, let (id, name) = direct.first {
-                names[id] = name
-                quantities[id, default: []].insert(stack.quantity)
-            } else if seen.insert(Self.key(stack.crop)).inserted {
-                let choices = direct.values.sorted().joined(separator: ", ")
-                unresolved.append(direct.isEmpty ? "\(stack.crop) · no exact match in the public list"
-                                                 : "\(stack.crop) · could mean \(choices)")
+            // An unclear name is asked about. Only a name with no match at all is tried in the singular.
+            let singular = open[stack.crop]?.reason == .noExactMatch ? Self.singular(stack.crop) : nil
+            if let entry = index.matched[stack.crop] ?? singular.flatMap({ index.matched[$0] }) {
+                names[entry.id] = entry.name
+                quantities[entry.id, default: []].insert(stack.quantity)
+            } else if seen.insert(RecipeGuide.catalogueNameKey(stack.crop)).inserted {
+                let choices = open[singular ?? stack.crop]?.candidates ?? []
+                unresolved.append(choices.isEmpty ? "\(stack.crop) · no exact match in the public list"
+                    : "\(stack.crop) · could mean " + choices.prefix(5).map(\.line).joined(separator: "; "))
             }
         }
         var counts: [String: Int] = [:]
@@ -173,7 +142,7 @@ extension RecipeGuide {
         var ids: [String: Int] = [:]
         var named: [HarvestStack] = []
         for stack in harvest {
-            if CatalogueReader.isHeld(stack.crop) { ids[stack.crop, default: 0] += stack.quantity }
+            if RecipeGuide.isPublicItemID(stack.crop) { ids[stack.crop, default: 0] += stack.quantity }
             else { named.append(stack) }
         }
         var unresolved: [String] = []
@@ -214,13 +183,13 @@ extension RecipeGuide {
         }
         for goal in plan.openPackingGoals {
             guard let card = goal.recipe else { continue }
-            hold(RecipePacking.cooking([(card, 1)], in: plan, reserving: [:]).ingredientUses, goal.title + " (open goal)")
+            hold(RecipePacking.cooking([(card, goal.batchSize)], in: plan, reserving: [:]).ingredientUses, goal.title + " (open goal)")
         }
         var stacks: [CatalogueReader.PricedStack] = []
         for stack in plan.recordedIngredients + plan.cropBag.filter({ $0.catalogueItemID != nil }) {
             guard stack.quantity > 0 else { continue }
             let id = stack.catalogueItemID ?? stack.itemID
-            guard CatalogueReader.isHeld(id) else { continue }
+            guard RecipeGuide.isPublicItemID(id) else { continue }
             let held = reasons[id]
             let floor = max(held?.quantity ?? 0, minimums[stack.itemID] ?? 0, minimums[id] ?? 0)
             var why = held?.why ?? []
@@ -234,8 +203,4 @@ extension RecipeGuide {
     }
 
     private static let keepDishes = 12
-}
-
-extension CatalogueReader {
-    static func isHeld(_ id: String) -> Bool { isHeldItem(id) }
 }

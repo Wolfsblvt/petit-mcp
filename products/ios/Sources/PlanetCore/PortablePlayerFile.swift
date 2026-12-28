@@ -80,14 +80,15 @@ extension PlayGoalJournal {
                 else { skipped.append("Visit row \(index + 1): invalid gift or note.") }
                 continue
             }
-            guard (entry.note ?? "").isEmpty else {
-                skipped.append("Visit row \(index + 1): the visit note stays in the source file.")
+            guard let note = ReportedVisit.normalizedNote(entry.note ?? "") else {
+                skipped.append("Visit row \(index + 1): the visit note is longer than \(ReportedVisit.noteLimit) characters.")
                 continue
             }
-            let visit = ReportedVisit(name: entry.name, reportedAt: date)
+            let visit = ReportedVisit(name: entry.name, reportedAt: date, note: note)
             if visits.contains(visit) { continue }
-            if visits.contains(where: { ReportedVisit.nameKey($0.name) == ReportedVisit.nameKey(entry.name) && $0.reportedAt == date }) {
-                skipped.append("Visit · \(entry.name): a different name is saved for that instant.")
+            if let prior = visits.first(where: { ReportedVisit.nameKey($0.name) == ReportedVisit.nameKey(entry.name) && $0.reportedAt == date }) {
+                let difference = prior.name == visit.name ? "note" : "name"
+                skipped.append("Visit · \(entry.name): a different \(difference) is saved for that instant.")
                 continue
             }
             visits.append(visit)
@@ -424,7 +425,7 @@ extension PlayGoalJournal {
             let key = ReportedGift.Key(name: ReportedVisit.nameKey(visit.name), timing: .instant(visit.reportedAt))
             if timedGifts.contains(key) { continue }
             visits.append(["uid": role.uid, "server": role.server, "name": visit.name,
-                           "visited_at": PlanetReading.exportTimestamp(visit.reportedAt), "gift": NSNull(), "note": ""])
+                           "visited_at": PlanetReading.exportTimestamp(visit.reportedAt), "gift": NSNull(), "note": visit.note ?? ""])
         }
         for gift in plan.giftReports {
             var row: [String: Any] = ["uid": role.uid, "server": role.server, "name": gift.name,

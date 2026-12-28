@@ -1,0 +1,82 @@
+import Foundation
+
+/// Counts the player read off stacks by the names the game displays, matched on the device and recorded in one write.
+public struct NamedBagCounts: Sendable {
+    public struct Unresolved: Sendable, Equatable {
+        public let name: String
+        public let reason: String
+    }
+
+    public struct Saved: Sendable, Equatable {
+        public let name: String
+        public let id: String
+        public let quantity: Int
+    }
+
+    public let saved: [Saved]
+    public let keptNewerCount: [String]
+    public let unresolved: [Unresolved]
+
+    public var report: [String] {
+        var lines = ["\(saved.count) stack\(saved.count == 1 ? "" : "s") recorded for this planet"]
+        lines += saved.map { "\($0.name) × \($0.quantity) · catalogue ID \($0.id)" }
+        if !keptNewerCount.isEmpty {
+            lines.append("A newer count was kept for " + keptNewerCount.joined(separator: ", ") + ". The older reading changed nothing.")
+        }
+        if !unresolved.isEmpty {
+            lines.append("Not recorded · the count stays as it was")
+            lines += unresolved.map { "\($0.name) · \($0.reason)" }
+        }
+        return lines
+    }
+}
+
+extension PlayGoalJournal {
+    /// Match each name with exactly one public item, then record every resolved stack together.
+    /// Names that are unclear, conflict with another reading of the same item or cannot be kept in the bag record nothing.
+    public func recordNamedCounts(_ readings: [(name: String, quantity: Int)], reader: CatalogueReader,
+                                  in scope: PlayGoalScope, screenshotTakenAt: Date? = nil,
+                                  now: Date = .now) async throws -> NamedBagCounts {
+        guard scope.role != nil, !readings.isEmpty, readings.allSatisfy({ $0.quantity >= 0 }) else {
+            throw InputError.invalidBagCount
+        }
+        let matching = try await reader.matchNames(readings.map { $0.name }, inventoryOnly: true)
+        var unresolved = matching.unresolved.map { open -> NamedBagCounts.Unresolved in
+            switch open.reason {
+            case .noExactMatch: .init(name: open.name, reason: "no exact match in the catalogue")
+            case .ambiguous:
+                .init(name: open.name, reason: "several entries match: " + open.candidates.prefix(5).map { $0.line }.joined(separator: "; "))
+            }
+        }
+        // Two readings of one item must agree, whatever names the game gave them.
+        var byItem: [(id: String, name: String, readings: [(name: String, quantity: Int)])] = []
+        for reading in readings {
+            guard let entry = matching.matched[reading.name] else { continue }
+            if let index = byItem.firstIndex(where: { $0.id == entry.id }) {
+                byItem[index].readings.append(reading)
+            } else {
+                byItem.append((entry.id, entry.name, [reading]))
+            }
+        }
+        var counts: [(id: String, name: String, quantity: Int)] = []
+        for group in byItem {
+            let quantities = Set(group.readings.map { $0.quantity })
+            if quantities.count == 1, let quantity = quantities.first {
+                counts.append((group.id, group.name, quantity))
+            } else {
+                let labels = group.readings.map { "\($0.name) × \($0.quantity)" }.joined(separator: ", ")
+                unresolved.append(.init(name: group.name, reason: "conflicting quantities: " + labels))
+            }
+        }
+        let items = try await reader.backpackItems(counts.map { (id: $0.id, name: $0.name) })
+        var stacks: [(item: CatalogueReader.BackpackItem, quantity: Int)] = []
+        for (count, item) in zip(counts, items) {
+            if let item { stacks.append((item, count.quantity)) }
+            else { unresolved.append(.init(name: count.name, reason: "the backpack cannot keep this kind of entry")) }
+        }
+        guard !stacks.isEmpty else { return NamedBagCounts(saved: [], keptNewerCount: [], unresolved: unresolved) }
+        let result = try recordNamedStacks(stacks, in: scope, now: now, screenshotTakenAt: screenshotTakenAt)
+        let saved = result.recorded.map { NamedBagCounts.Saved(name: $0.label, id: $0.catalogueItemID ?? $0.itemID, quantity: $0.quantity) }
+        return NamedBagCounts(saved: saved, keptNewerCount: result.keptNewerCount, unresolved: unresolved)
+    }
+}

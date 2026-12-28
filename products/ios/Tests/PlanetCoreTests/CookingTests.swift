@@ -844,7 +844,7 @@ final class SproutPersonalEvidenceTests: XCTestCase {
         """#)
         XCTAssertTrue(answer.contains("3 × Oats [item.101]"), answer)
         XCTAssertTrue(answer.contains("5 × Potato [crop.7]"), "English plurals match their singular names: " + answer)
-        XCTAssertTrue(answer.contains("Stone · could mean Stone, Stone"), "Two items with one name stay unresolved: " + answer)
+        XCTAssertTrue(answer.contains("Stone · could mean Stone · "), "Two items with one name stay unresolved: " + answer)
         XCTAssertTrue(answer.contains("Mystery · no exact match in the public list"), answer)
         XCTAssertTrue(answer.contains("slug: oat-broth"), answer)
         XCTAssertTrue(answer.contains("Nothing was saved"), answer)

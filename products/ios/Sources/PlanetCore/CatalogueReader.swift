@@ -49,9 +49,9 @@ public actor CatalogueReader {
         public let id: String
         let marketGrade: CropGrade?
 
-        fileprivate init(_ match: SearchMatch, marketGrade: CropGrade?) {
-            name = match.name
-            id = match.id
+        fileprivate init(id: String, name: String, marketGrade: CropGrade?) {
+            self.name = name
+            self.id = id
             self.marketGrade = marketGrade
         }
     }
@@ -59,12 +59,30 @@ public actor CatalogueReader {
     /// Use the same grade table as recipes when a public crop or forage item can also be priced.
     public func backpackItem(_ match: SearchMatch) async throws -> BackpackItem {
         guard match.canLinkBackpack else { throw Failure.missing }
-        guard match.id.hasPrefix("crop.") || match.id.hasPrefix("forage.") else {
-            return BackpackItem(match, marketGrade: nil)
+        let items = try await backpackItems([(match.id, match.name)])
+        guard let first = items.first, let item = first else { throw Failure.missing }
+        return item
+    }
+
+    /// Exact public items, whether chosen from a search or matched by displayed name on this device.
+    /// The harvest table is read once for the whole batch. An item the bag cannot keep resolves to nil.
+    func backpackItems(_ picks: [(id: String, name: String)]) async throws -> [BackpackItem?] {
+        var grades: [CropGrade]?
+        var items: [BackpackItem?] = []
+        for (id, name) in picks {
+            guard RecipeGuide.isGatheringItemID(id), !name.isEmpty else {
+                items.append(nil)
+                continue
+            }
+            guard id.hasPrefix("crop.") || id.hasPrefix("forage.") else {
+                items.append(BackpackItem(id: id, name: name, marketGrade: nil))
+                continue
+            }
+            if grades == nil { grades = try await cropGrades() }
+            guard let table = grades, !table.isEmpty else { throw Failure.unavailable }
+            items.append(BackpackItem(id: id, name: name, marketGrade: table.first { $0.id == id }))
         }
-        let grades = try await cropGrades()
-        guard !grades.isEmpty else { throw Failure.unavailable }
-        return BackpackItem(match, marketGrade: grades.first { $0.id == match.id })
+        return items
     }
 
     private struct SearchResponse: Decodable, Sendable {

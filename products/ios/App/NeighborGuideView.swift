@@ -646,7 +646,7 @@ struct NeighborGiftView: View {
                         }
                     } header: { Text("Plan a visit") } footer: {
                         if !favorites.isEmpty {
-                            Text("Suggestions allow for other open gifts and one craft per open recipe with known ingredients. Check grades and larger batches in game.")
+                            Text("Suggestions allow for other open gifts and each open recipe’s saved batch with known ingredients. Check grades in game.")
                         }
                         Text(sample ? "The sample keeps visits while this planet is open." :
                              "Saving another gift changes what you’ll bring on the open visit.")

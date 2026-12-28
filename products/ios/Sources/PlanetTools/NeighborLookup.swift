@@ -144,7 +144,7 @@ enum NeighborLookup {
             }
         }
         if !visit.profileFacts.isEmpty { lines += visit.profileFacts }
-        lines.append("Allow one per other open gift visit and one craft per open recipe with known ingredients. Check grades and larger batches in game. No counts changed.")
+        lines.append("Allow one per other open gift visit and each open recipe’s saved batch with known ingredients. Check grades in game. No counts changed.")
         return lines.joined(separator: "\n")
     }
 
