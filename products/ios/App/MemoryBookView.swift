@@ -69,7 +69,7 @@ struct MemoryBookView: View {
                            moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview,
                            showRoomChrome: showRoomChrome) { selected = $0.id }
                     .id(scope)
-            } else { ProgressView() }
+            } else { ProgressView().accessibilityLabel("Opening journal") }
         }
         .navigationTitle("My journal")
         .task(id: selected) { await load() }
@@ -97,9 +97,19 @@ struct MemoryBookView: View {
     }
 
     private func load() async {
-        scope = nil
+        // Coming back to the same book keeps it open, with any sheet above it.
+        if loaded != selected { scope = nil }
         failure = false
         #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-JournalPlaceStory"),
+           let id = ProcessInfo.processInfo.environment["PLANET_JOURNAL_SAMPLE_ID"].flatMap(UUID.init(uuidString:)) {
+            let sample = PlayGoalScope(journalID: id, role: .init(uid: "42", server: "place-story"))
+            do {
+                try await seedPlaceStory(in: sample)
+                scope = sample
+            } catch { failure = true }
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-JournalPictureSearch"),
            let id = UUID(uuidString: "11DAD241-39B5-4A67-86F8-E9D53AA3096C"),
            let earlierID = UUID(uuidString: "11DAD241-39B5-4A67-86F8-E9D53AA3096D"),
@@ -145,6 +155,60 @@ struct MemoryBookView: View {
             scope = PlayGoalScope(journalID: id, role: planet.role)
         } catch { if !Task.isCancelled { failure = true } }
     }
+
+    #if targetEnvironment(simulator)
+    /// Invented pages and illustrations used only by the place screenshot journey.
+    @MainActor private func seedPlaceStory(in scope: PlayGoalScope) async throws {
+        let book = MemoryBook.device
+        guard try await book.pages(in: scope).isEmpty else { return }
+        let place = "River bench"
+        let entries: [(String, String, String?, UIColor, UIColor)] = [
+            ("The cold bank", "I could see the whole bend through the bare branches.", "2025-01-19T12:00:00Z",
+             UIColor(red: 0.81, green: 0.87, blue: 0.92, alpha: 1), .systemGray5),
+            ("The long evening", "I moved the bench toward the water. Now the light reaches the seat.",
+             "2025-06-22T12:00:00Z", UIColor(red: 1, green: 0.83, blue: 0.63, alpha: 1), .systemGreen),
+            ("Leaves on the water", "The whole bend was the color of honey.", "2025-10-17T12:00:00Z",
+             UIColor(red: 0.94, green: 0.72, blue: 0.52, alpha: 1), .systemOrange),
+            ("One more visit", "I came back just to listen.", nil, .systemTeal, .systemMint)
+        ]
+        for (index, entry) in entries.enumerated() {
+            let (title, words, date, sky, bank) = entry
+            let page = try await book.save(id: UUID(), in: scope, title: title, playerText: words,
+                pictures: [benchPicture(sky: sky, bank: bank)], happenedAt: date.flatMap(PlanetReading.instant),
+                place: place)
+            if index == 1 {
+                try await book.revise(page, in: scope, correction: "", allowsRecall: true, referencePicture: .select(0))
+            }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-JournalPlaceIdeas") {
+            try await book.save(id: UUID(), in: scope, title: "Lanterns under the willow",
+                                playerText: "Try a warm lantern behind the bench and leave the river view open.",
+                                pictures: [benchPicture(sky: .systemIndigo, bank: .systemMint)],
+                                place: place, idea: .open)
+        }
+    }
+
+    @MainActor private func benchPicture(sky: UIColor, bank: UIColor) -> Data {
+        let size = CGSize(width: 560, height: 320)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.pngData { drawing in
+            func fill(_ color: UIColor, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) {
+                color.setFill()
+                drawing.fill(CGRect(x: x, y: y, width: w, height: h))
+            }
+            fill(sky, 0, 0, 560, 320)
+            bank.setFill()
+            drawing.cgContext.fillEllipse(in: CGRect(x: -100, y: 120, width: 800, height: 300))
+            UIColor(red: 0.37, green: 0.58, blue: 0.64, alpha: 1).setFill()
+            drawing.cgContext.fillEllipse(in: CGRect(x: -150, y: 196, width: 510, height: 220))
+            let wood = UIColor(red: 0.31, green: 0.22, blue: 0.18, alpha: 1)
+            fill(wood, 350, 147, 120, 18)
+            fill(wood, 340, 174, 140, 13)
+            fill(wood, 354, 185, 10, 28)
+            fill(wood, 457, 185, 10, 28)
+        }
+    }
+    #endif
 }
 
 #if APP_PICTURE_CAPTURE && targetEnvironment(simulator)
@@ -175,6 +239,7 @@ struct MemoryBookView: View {
 #endif
 
 struct DatedPages: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let scope: PlayGoalScope
     let name: String
     private let allowsPlaceRename: Bool
@@ -183,6 +248,7 @@ struct DatedPages: View {
     private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
     private let showRoomChrome: Bool
     @Environment(\.horizontalSizeClass) private var journalWidth
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -198,6 +264,9 @@ struct DatedPages: View {
     @State private var resuming: MemoryPage?
     @State private var discarding: MemoryPage?
     @State private var showingSettings = false
+    @State private var addingScreenshots = false
+    @AppStorage(JournalSearch.preferenceKey) private var searchEnabled = true
+    @ObservedObject private var journalSearch = JournalSearch.shared
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
@@ -217,18 +286,22 @@ struct DatedPages: View {
         _place = State(initialValue: place)
     }
 
-    var body: some View {
-        let months = Set(pages.map(\.month)).sorted(by: >)
+    /// The page list and its bar. The compiler needs this apart from the sheets and dialogs in body.
+    @ViewBuilder private var pageList: some View {
+        let memories = pages.filter { !$0.isIdea }
+        let months = Set(memories.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        let matches = pages.filter {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let matches = memories.filter {
             (!gallery || !$0.pictures.isEmpty) && (month == nil || $0.month == month)
-                && matchesPlace($0) && $0.matches(query, voice: voice)
+                && matchesPlace($0) && $0.matches(terms: terms, voice: voice)
         }
+        let ideas = pages.filter { $0.isIdea && matchesPlace($0) && $0.matches(terms: terms, voice: voice) }
         let visibleDrafts = draftsForPlace
         let searchingPages = !gallery && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         List {
             if searchingPages && !failure && !pages.isEmpty {
-                if matches.isEmpty { noMatchingPages }
+                if matches.isEmpty && ideas.isEmpty { noMatchingPages }
                 ForEach(matches) { page in
                     Button { editing = page } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -241,12 +314,13 @@ struct DatedPages: View {
                     .accessibilityIdentifier("journal-search-result")
                 }
             }
-            Picker("By", selection: $voice) {
-                ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            if textSize.isAccessibilitySize {
+                voicePicker.pickerStyle(.menu)
+            } else {
+                voicePicker.pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
             Button("Write a page") { composing = true }
-            if pages.contains(where: { !$0.pictures.isEmpty }) {
+            if memories.contains(where: { !$0.pictures.isEmpty }) {
                 Picker("Browse", selection: $gallery) {
                     Text("Pages").tag(false)
                     Text("Pictures").tag(true)
@@ -270,6 +344,12 @@ struct DatedPages: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("journal-place-filter")
+                if let place, memories.contains(where: { matchesPlace($0) && !$0.pictures.isEmpty }) {
+                    NavigationLink("See this place over time") {
+                        OpenPlaceStory(scope: scope, source: .journal(place))
+                    }
+                    .accessibilityIdentifier("journal-place-story")
+                }
                 if allowsPlaceRename {
                     NavigationLink("My little planet") {
                         JournalPlanetView(scope: scope, name: name)
@@ -289,14 +369,25 @@ struct DatedPages: View {
                     ForEach(visibleDrafts) { draft in
                         VStack(alignment: .leading, spacing: 6) {
                             Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
-                                 ?? "Untitled page").lineLimit(2)
+                                 ?? "Untitled page").lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                            if draft.isIdea { Text("Idea").font(.footnote) }
                             if let place = draft.place { Text(place).font(.footnote) }
                             Text("\(draft.recordedAt.formatted()) · \(draft.pictures.count) pictures").font(.caption)
-                            HStack(spacing: 24) {
+                            let actions = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                : AnyLayout(HStackLayout(spacing: 24))
+                            actions {
                                 Button("Resume") { resuming = draft }
                                 Button("Discard", role: .destructive) { discarding = draft }
                             }.buttonStyle(.borderless)
                         }
+                    }
+                }
+            }
+            if !failure && !gallery && !ideas.isEmpty {
+                Section("Ideas") {
+                    ForEach(ideas) { page in
+                        Button { editing = page } label: { IdeaPageLabel(page: page) }
+                            .accessibilityIdentifier("journal-idea-row")
                     }
                 }
             }
@@ -305,7 +396,7 @@ struct DatedPages: View {
             } else if pages.isEmpty {
                 Text("Keep a view you love, a plan for winter or a few words about today.").foregroundStyle(.secondary)
             } else if !searchingPages {
-                if matches.isEmpty {
+                if matches.isEmpty && (ideas.isEmpty || gallery) {
                     noMatchingPages
                 } else if gallery {
                     PictureGallery(scope: scope, pages: matches, editing: $editing)
@@ -314,6 +405,9 @@ struct DatedPages: View {
                         Section {
                             PageContent(scope: scope, page: page, voice: voice)
                             Button("Open page") { editing = page }
+                                .accessibilityLabel(page.title.isEmpty ? "Open journal page" : "Open page \(page.title)")
+                                .accessibilityValue(page.date.formatted())
+                                .accessibilityIdentifier("Open page")
                         }
                     }
                 }
@@ -339,42 +433,59 @@ struct DatedPages: View {
                                     placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic))
         .toolbar {
             if showRoomChrome {
-                #if canImport(FoundationModels) && compiler(>=6.4)
-                if #available(iOS 27, *) {
-                    Button { showingSettings = true } label: {
-                        Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                    }
+                Button { showingSettings = true } label: {
+                    Label("Journal settings", systemImage: "gearshape").labelStyle(.iconOnly)
                 }
-                #endif
                 if let openScreenshotReview {
                     Button { openScreenshotReview(scope, name, place) } label: {
                         Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
                             .labelStyle(.iconOnly)
                     }
                 } else {
-                    ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
-                        .accessibilityLabel("Add screenshots to this journal")
+                    Button { addingScreenshots = true } label: {
+                        Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
+                            .labelStyle(.iconOnly)
+                    }
                 }
             }
         }
-        #if canImport(FoundationModels) && compiler(>=6.4)
+    }
+
+    var body: some View {
+        pageList
+        // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
+        .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
+            ScreenshotInbox(scope: scope, name: name, shared: nil, place: place) { addingScreenshots = false }
+                .preferredColorScheme(colorScheme)
+        }
         .sheet(isPresented: $showingSettings) {
-            if #available(iOS 27, *) {
-                NavigationStack {
-                    Form {
+            NavigationStack {
+                Form {
+                    #if canImport(FoundationModels) && compiler(>=6.4)
+                    if #available(iOS 27, *) {
                         Section(name) { WriteAlongSwitch(scope: scope, writing: $writing) }
                     }
-                    .navigationTitle("Journal settings")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showingSettings = false }
+                    #endif
+                    Section {
+                        Toggle("Show journal in iPhone Search", isOn: Binding(get: { searchEnabled }, set: {
+                            journalSearch.setEnabled($0)
+                        }))
+                        if !searchEnabled && journalSearch.removalPending {
+                            Text("Removing journal results from iPhone Search…").font(.footnote)
                         }
+                    } footer: {
+                        Text("Find saved pages and places from the Home Screen, on this device. Pages marked Just for you and unfinished drafts stay out. This switch applies to all journals.")
+                    }
+                }
+                .navigationTitle("Journal settings")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingSettings = false }
                     }
                 }
             }
         }
-        #endif
         .alert("Rename this place", isPresented: $renamingPlace) {
             TextField("Place name", text: $newPlaceName)
             Button("Rename") {
@@ -400,7 +511,7 @@ struct DatedPages: View {
         .sheet(isPresented: $scanning, onDismiss: { Task { await reload() } }) {
             NavigationStack {
                 PictureTextSearch(scope: scope, query: query, pages: pages.filter {
-                    !$0.pictures.isEmpty && (month == nil || $0.month == month) && matchesPlace($0)
+                    !$0.isIdea && !$0.pictures.isEmpty && (month == nil || $0.month == month) && matchesPlace($0)
                         && $0.matches("", voice: voice)
                 })
             }
@@ -449,6 +560,12 @@ struct DatedPages: View {
         }
     }
 
+    private var voicePicker: some View {
+        Picker("By", selection: $voice) {
+            ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+    }
+
     @ViewBuilder private var noMatchingPages: some View {
         Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
         Button("Show all pages") {
@@ -477,8 +594,8 @@ struct DatedPages: View {
 
     private func reload() async {
         do {
-            pages = try await MemoryBook.device.pages(in: scope).sorted { $0.date > $1.date }
-            if !pages.contains(where: { !$0.pictures.isEmpty }) { gallery = false }
+            pages = try await MemoryBook.device.pages(in: scope)
+            if !pages.contains(where: { !$0.isIdea && !$0.pictures.isEmpty }) { gallery = false }
             if let month, !pages.contains(where: { $0.month == month }) { self.month = nil }
             if let place {
                 let selected = pages.first { $0.place?.localizedCaseInsensitiveCompare(place) == .orderedSame }
@@ -609,36 +726,69 @@ private struct PictureGallery: View {
     }
 }
 
-private struct MemoryTransferView: View {
+@MainActor struct MemoryTransferView: View {
     let scope: PlayGoalScope
     let name: String
+    var incoming: URL? = nil
     @State private var reviewed: [MemoryPage]?
     @State private var preview: MemoryBook.RestorePreview?
-    @State private var document: JournalExportDocument?
-    @State private var exporting = false
+    @State private var exportFile: StagedJournalExport?
     @State private var importing = false
-    @State private var busy = false
+    @State private var transfer: Task<Void, Never>?
+    @State private var status: TransferStatus?
     @State private var message: String?
+
+    private struct TransferStatus {
+        let id = UUID()
+        let label: String
+        var completed = 0
+        var total = 0
+        var stopping = false
+    }
 
     var body: some View {
         List {
-            Section {
-                if let reviewed {
-                    Text("\(reviewed.count) pages · \(Set(reviewed.flatMap(\.pictures)).count) pictures")
-                    Text("\(reviewed.filter { !$0.allowsRecall }.count) private pages included")
-                    Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
+            if incoming == nil {
+                Section {
+                    if let reviewed {
+                        Text("\(reviewed.count) pages · \(Set(reviewed.flatMap(\.pictures)).count) pictures")
+                        Text("\(reviewed.filter { !$0.allowsRecall }.count) private pages included")
+                        Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
+                    }
+                } header: { Text(name) } footer: {
+                    Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
                 }
-            } header: { Text(name) } footer: {
-                Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
-            }
-            if let reviewed, !reviewed.isEmpty {
-                NavigationLink("Make a keepsake") {
-                    JournalKeepsakeView(scope: scope)
+                .disabled(transfer != nil)
+                if let reviewed, !reviewed.isEmpty {
+                    NavigationLink("Make a keepsake") {
+                        JournalKeepsakeView(scope: scope)
+                    }
+                    .disabled(transfer != nil)
                 }
             }
             if let message { Text(message) }
+            if let status {
+                Section {
+                    if status.stopping {
+                        ProgressView("Stopping…")
+                    } else if status.total > 0 {
+                        ProgressView(value: Double(status.completed), total: Double(status.total)) {
+                            Text(status.label)
+                        } currentValueLabel: {
+                            Text("\(status.completed) of \(status.total) pictures")
+                        }
+                    } else {
+                        ProgressView(status.label)
+                    }
+                    Button("Stop", role: .cancel) {
+                        self.status?.stopping = true
+                        transfer?.cancel()
+                    }
+                    .disabled(status.stopping)
+                }
+            }
             Section {
-                Button("Choose a journal backup") { importing = true }
+                if incoming == nil { Button("Choose a journal backup") { importing = true } }
                 if let preview {
                     Text("\(preview.additions.count) new pages · \(preview.pictureCount) pictures")
                     Text("\(preview.duplicates) already here · \(preview.conflicts.count) different versions skipped")
@@ -650,41 +800,62 @@ private struct MemoryTransferView: View {
                         Text("\(page.date.formatted()) · \(page.title.isEmpty ? String(page.playerText.prefix(60)) : page.title)")
                     }
                     Button("Add new pages to this book") { restore(preview) }.disabled(preview.additions.isEmpty)
-                    Button("Cancel preview") { self.preview = nil }
+                    if incoming == nil { Button("Cancel preview") { self.preview = nil } }
                 }
             } header: { Text("Restore into \(name)") } footer: {
-                Text("Only missing pages are added. A backup may bring back pages you deleted. Check the list before restoring.")
+                if incoming == nil || preview != nil {
+                    Text("Only missing pages are added. A backup may bring back pages you deleted. Check the list before restoring.")
+                }
             }
+            .disabled(transfer != nil)
         }
         .navigationTitle("Journal backup")
-        .disabled(busy)
-        .task { await load() }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json,
-                      defaultFilename: "Dear Little Planet backup") { result in
-            document = nil
-            switch result {
-            case .success(let url): message = "Saved " + url.lastPathComponent
-            case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
-            }
+        .task {
+            if let incoming { checkBackup(.success(incoming)) }
+            else { await load() }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+        .onDisappear {
+            transfer?.cancel()
             preview = nil
-            message = nil
-            busy = true
-            Task {
-                defer { busy = false }
-                do { preview = try await MemoryBook.device.preview(from: result.get(), in: scope) }
-                catch MemoryBook.ArchiveProblem.wrongBook { message = "Open the matching planet or personal book first." }
-                catch MemoryBook.ArchiveProblem.missingPicture { message = "A picture is missing. Choose another backup." }
-                catch {
-                    if (error as NSError).code != NSUserCancelledError {
-                        message = "Couldn’t verify this backup. No pages were added."
-                    }
+        }
+        .sheet(item: $exportFile) { file in
+            JournalExportPicker(file: file) { result in
+                exportFile = nil
+                switch result {
+                case .saved(let url): message = "Saved " + url.lastPathComponent
+                case .failed: message = "Couldn’t save the file."
+                case .cancelled: break
                 }
             }
         }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [SharedFileFormat.journal.contentType, .json],
+                      onCompletion: checkBackup)
         .journalTransferDirectory()
+    }
+
+    private func checkBackup(_ result: Result<URL, Error>) {
+        preview = nil
+        begin("Checking backup") { progress in
+            do {
+                let checked = try await MemoryBook.device.preview(from: result.get(), in: scope, progress: progress)
+                try Task.checkCancellation()
+                preview = checked
+            } catch is CancellationError {
+                // Closing the transfer screen and Stop both cancel this check.
+            } catch MemoryBook.ArchiveProblem.wrongBook {
+                message = "Choose the matching planet or personal journal to open this backup."
+            } catch MemoryBook.ArchiveProblem.missingPicture {
+                message = "This backup is missing a picture, so try another copy."
+            } catch MemoryBook.ArchiveProblem.newerVersion {
+                message = "Update Dear Little Planet to open this newer backup."
+            } catch MemoryBook.ArchiveProblem.tooLarge {
+                message = "This backup is too large to open. For an older JSON backup, try exporting the book again as a streamed backup."
+            } catch {
+                if (error as NSError).code != NSUserCancelledError {
+                    message = "This backup couldn’t be verified, so try another copy."
+                }
+            }
+        }
     }
 
     private func load() async {
@@ -693,14 +864,14 @@ private struct MemoryTransferView: View {
     }
 
     private func export(_ pages: [MemoryPage]) {
-        busy = true
-        message = nil
-        Task {
-            defer { busy = false }
+        begin("Preparing backup") { progress in
             do {
-                let data = try await MemoryBook.device.backup(in: scope, matching: pages)
-                document = JournalExportDocument(data: data)
-                exporting = true
+                let file = try StagedJournalExport(filename: "Dear Little Planet backup.petitjournal")
+                try await MemoryBook.device.writeBackup(to: file.url, in: scope, matching: pages, progress: progress)
+                try Task.checkCancellation()
+                exportFile = file
+            } catch is CancellationError {
+                // The staging file is released with the operation.
             } catch {
                 message = "Couldn’t export the reviewed book. Check the current pages and try again."
                 await load()
@@ -709,16 +880,52 @@ private struct MemoryTransferView: View {
     }
 
     private func restore(_ chosen: MemoryBook.RestorePreview) {
-        busy = true
-        Task {
-            defer { busy = false }
+        preview = nil
+        begin("Restoring pages") { progress in
             do {
-                try await MemoryBook.device.restore(chosen, in: scope)
+                try await MemoryBook.device.restore(chosen, in: scope, progress: progress)
                 message = "Added \(chosen.additions.count) pages."
-            } catch { message = "Couldn’t restore the pages. Review the current book and choose the file again." }
-            preview = nil
+            } catch is CancellationError {
+                message = "Restore stopped. No pages were added."
+            } catch {
+                message = "Couldn’t restore the pages. Review the current book and choose the file again."
+            }
             await load()
         }
+    }
+
+    private func begin(_ label: String, work: @escaping @MainActor (@escaping MemoryBook.TransferProgress) async -> Void) {
+        let activity = TransferStatus(label: label)
+        status = activity
+        message = nil
+        transfer = Task {
+            defer {
+                status = nil
+                transfer = nil
+            }
+            await work { completed, total in
+                Task { @MainActor in
+                    guard let current = status, current.id == activity.id, completed >= current.completed else { return }
+                    status?.completed = completed
+                    status?.total = total
+                }
+            }
+        }
+    }
+}
+
+/// A separate row for ideas wherever they appear beside memories.
+private struct IdeaPageLabel: View {
+    let page: MemoryPage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(page.title.isEmpty ? "Untitled idea" : page.title).font(.headline)
+            if let label = page.ideaLabel { Text(label).font(.subheadline) }
+            if let place = page.place { Text(place).font(.footnote) }
+            if !page.allowsRecall { Text("Just for me").font(.footnote) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -730,7 +937,10 @@ private struct PageContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(page.date.formatted(date: .long, time: .shortened)).font(.subheadline).foregroundStyle(.secondary)
+            if let label = page.ideaLabel { Text(label).font(.headline) }
+            Text(page.isIdea ? "Saved " + page.recordedAt.formatted(date: .long, time: .shortened)
+                             : page.date.formatted(date: .long, time: .shortened))
+                .font(.subheadline).foregroundStyle(.secondary)
             if !page.title.isEmpty { Text(page.title).font(.title2.bold()) }
             if let place = page.place, removals == nil { Text(place).font(.subheadline.weight(.semibold)) }
             ForEach(page.pictures.indices, id: \.self) { index in
@@ -784,6 +994,48 @@ private struct WidgetLandmarkChoice: Codable {
         #endif
         return key
     }()
+}
+
+/// Open the current local page or place, even if the cached result predates a journal move.
+struct JournalSearchDestination: View {
+    let route: JournalSearchRoute
+    @AppStorage(JournalSearch.preferenceKey) private var enabled = true
+    @State private var page: MemoryBook.LinkedPage?
+    @State private var place: String?
+    @State private var loaded = false
+
+    var body: some View {
+        Group {
+            if enabled, let page {
+                ReviewMemoryPage(scope: page.scope, page: page.page)
+            } else if enabled, let place {
+                DatedPages(scope: route.scope, name: "My journal", startingAt: place)
+                    .navigationTitle(place)
+            } else if !enabled || loaded {
+                Text("This journal result is no longer available.").padding()
+                    .navigationTitle("My journal")
+            } else {
+                ProgressView("Opening journal…")
+            }
+        }
+        .task(id: route) {
+            page = nil
+            place = nil
+            loaded = false
+            guard enabled, UIApplication.shared.isProtectedDataAvailable else { loaded = true; return }
+            switch route.target {
+            case .page(let id):
+                let found = try? await MemoryBook.device.linkedPage(id, from: route.scope)
+                guard !Task.isCancelled, enabled, UIApplication.shared.isProtectedDataAvailable else { return }
+                page = found
+            case .place(let name):
+                let current = try? await MemoryBook.device.pages(in: route.scope)
+                guard !Task.isCancelled, enabled, UIApplication.shared.isProtectedDataAvailable else { return }
+                place = current?.first { $0.allowsRecall && $0.place == name }?.place
+            }
+            loaded = true
+        }
+    }
 }
 
 struct WidgetLandmarkDestination: View {
@@ -1020,10 +1272,14 @@ struct JournalKeepsakeView: View {
     let scope: PlayGoalScope
     // Chat opens a separate review with no access to the journal editor's saved draft or private switch.
     let request: JournalBookRequest?
-    init(scope: PlayGoalScope, request: JournalBookRequest? = nil) {
+    private let place: String?
+    init(scope: PlayGoalScope, request: JournalBookRequest? = nil, place: String? = nil) {
         self.scope = scope
         self.request = request
+        self.place = place
     }
+
+    private var usesSavedDraft: Bool { request == nil && place == nil }
 
     @Environment(\.calendar) private var calendar
     @State private var reviewed: [MemoryPage]?
@@ -1046,6 +1302,7 @@ struct JournalKeepsakeView: View {
     var body: some View {
         List {
             if let reviewed {
+                let selectedIDs = Set(draft.order)
                 let eligible = MemoryBook.albumPages(from: reviewed, includePrivate: draft.includePrivate, within: dates)
                     .filter { $0.hasBookContent(draft.voice) }
                 let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
@@ -1059,7 +1316,7 @@ struct JournalKeepsakeView: View {
                         Text("Mine").tag(MemoryPage.Voice.player)
                         Text("Sprout’s").tag(MemoryPage.Voice.agent)
                     }
-                    if request == nil {
+                    if usesSavedDraft {
                         Toggle("Choose dates", isOn: $draft.chooseDates)
                     } else if let request {
                         if let since = request.since {
@@ -1073,14 +1330,16 @@ struct JournalKeepsakeView: View {
                         DatePicker("From", selection: $draft.start, in: ...draft.end, displayedComponents: .date)
                         DatePicker("Through", selection: $draft.end, in: draft.start..., displayedComponents: .date)
                     }
-                    if request == nil, reviewed.contains(where: { !$0.allowsRecall }) {
+                    if request == nil, reviewed.contains(where: {
+                        !$0.allowsRecall && (place == nil || selectedIDs.contains($0.id))
+                    }) {
                         Toggle("Include pages kept just for me", isOn: $draft.includePrivate)
                     }
                     if let draftIssue {
                         Text(draftIssue).font(.footnote)
                         Button("Retry saving draft") { checkpointDraft() }.disabled(savingDraft)
                         Button("Reload saved draft") { Task { await load(reopen: true) } }.disabled(savingDraft)
-                    } else if request == nil, checkpoint == draft {
+                    } else if usesSavedDraft, checkpoint == draft {
                         Text("Draft saved on this device").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -1090,10 +1349,7 @@ struct JournalKeepsakeView: View {
                         .onMove { from, to in reorder(included, from: from, to: to) }
                         .onDelete { rows in draft.omitted.formUnion(rows.map { included[$0].id }) }
                     if included.isEmpty {
-                        Text(request != nil ? "No pages selected. Try another voice or ask for a different span."
-                             : reviewed.isEmpty ? "Add a journal page to start a keepsake."
-                             : "No pages selected. Change the dates, voice or put a page back.")
-                            .foregroundStyle(.secondary)
+                        Text(emptySelectionMessage(journalIsEmpty: reviewed.isEmpty)).foregroundStyle(.secondary)
                     }
                 } header: {
                     let pictures = included.reduce(0) { $0 + $1.pictures.count }
@@ -1136,7 +1392,7 @@ struct JournalKeepsakeView: View {
                 ProgressView("Opening journal…")
             }
         }
-        .navigationTitle(request == nil ? "Make a keepsake" : "Review book")
+        .navigationTitle(usesSavedDraft ? "Make a keepsake" : "Review book")
         .toolbar { EditButton() }
         .disabled(busy)
         .task { if reviewed == nil { await load() } }
@@ -1169,7 +1425,7 @@ struct JournalKeepsakeView: View {
                     .toolbar { Button("Done") { presentation = nil } }
                 }
             case .export(let file):
-                KeepsakeFilePicker(file: file) { result in
+                JournalExportPicker(file: file) { result in
                     presentation = nil
                     switch result {
                     case .saved(let url): message = "Saved " + url.lastPathComponent
@@ -1184,6 +1440,13 @@ struct JournalKeepsakeView: View {
     private func heading(_ page: MemoryPage) -> String {
         [page.title, page.place ?? "", page.date.formatted(date: .abbreviated, time: .omitted)]
             .first { !$0.isEmpty } ?? "Journal page"
+    }
+
+    private func emptySelectionMessage(journalIsEmpty: Bool) -> String {
+        if place != nil { return "No pictures selected for this book. Review which pages are included." }
+        if request != nil { return "No pages selected. Try another voice or ask for a different span." }
+        if journalIsEmpty { return "Add a journal page to start a keepsake." }
+        return "No pages selected. Change the dates, voice or put a page back."
     }
 
     private func pageRow(_ page: MemoryPage) -> some View {
@@ -1217,7 +1480,8 @@ struct JournalKeepsakeView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(heading(page)).font(.headline)
-                    Text(page.date.formatted(date: .abbreviated, time: .omitted) + (page.allowsRecall ? "" : " · Just for me"))
+                    Text((page.happenedAt == nil ? "Saved " : "") + page.date.formatted(date: .abbreviated, time: .omitted)
+                         + (page.allowsRecall ? "" : " · Just for me"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -1250,6 +1514,22 @@ struct JournalKeepsakeView: View {
                 return
             }
             let current = try await MemoryBook.device.pages(in: scope)
+            if let place {
+                let story = JournalPlaceStory(named: place, in: current)
+                let order = story?.pages.map(\.id) ?? []
+                if reviewed == nil {
+                    var next = KeepsakeDraft()
+                    next.title = story?.name ?? place
+                    next.voice = .player
+                    next.order = order
+                    draft = next
+                } else {
+                    let available = Set(order)
+                    draft.order.removeAll { !available.contains($0) }
+                }
+                reviewed = current
+                return
+            }
             if reviewed == nil || reopen {
                 let stored = try await MemoryBook.device.keepsake(in: scope)
                 var next = stored ?? KeepsakeDraft()
@@ -1271,7 +1551,7 @@ struct JournalKeepsakeView: View {
     }
 
     private func checkpointDraft() {
-        guard request == nil, reviewed != nil, draft != loadedDraft, !savingDraft else { return }
+        guard usesSavedDraft, reviewed != nil, draft != loadedDraft, !savingDraft else { return }
         loadedDraft = nil
         savingDraft = true
         Task { @MainActor in
@@ -1313,7 +1593,7 @@ struct JournalKeepsakeView: View {
             defer { busy = false }
             do {
                 let heading = name.isEmpty ? "Dear Little Planet" : name
-                let file = try StagedKeepsake()
+                let file = try StagedJournalExport(filename: "Dear Little Planet keepsake.html")
                 try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
                     matching: reviewed, includePrivate: request == nil && edits.includePrivate, within: range,
                     order: selection, voice: edits.voice, recallOnly: request != nil)
@@ -1337,34 +1617,34 @@ private struct KeepsakePresentation: Identifiable {
     enum Content {
         case preview(KeepsakeEdition)
         case share(KeepsakeEdition)
-        case export(StagedKeepsake)
+        case export(StagedJournalExport)
     }
 
     let id = UUID()
     let content: Content
 }
 
-/// Keeps the staged HTML alive for the preview or Files picker.
-private final class StagedKeepsake: Sendable {
+/// Keeps a staged journal file alive for its preview or system export.
+private final class StagedJournalExport: Identifiable, Sendable {
     let url: URL
 
-    init() throws {
+    init(filename: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        url = directory.appendingPathComponent("Dear Little Planet keepsake.html")
+        url = directory.appendingPathComponent(filename)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }
 
     deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 }
 
-private struct KeepsakeFilePicker: UIViewControllerRepresentable {
+private struct JournalExportPicker: UIViewControllerRepresentable {
     enum Outcome {
         case saved(URL)
         case cancelled
         case failed
     }
 
-    let file: StagedKeepsake
+    let file: StagedJournalExport
     let finished: (Outcome) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(file: file, finished: finished) }
@@ -1379,10 +1659,10 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let file: StagedKeepsake
+        private let file: StagedJournalExport
         private let finished: (Outcome) -> Void
 
-        init(file: StagedKeepsake, finished: @escaping (Outcome) -> Void) {
+        init(file: StagedJournalExport, finished: @escaping (Outcome) -> Void) {
             self.file = file
             self.finished = finished
         }
@@ -1401,7 +1681,7 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
 private struct KeepsakeEdition: Identifiable, Transferable {
     let id = UUID()
     let title: String
-    let file: StagedKeepsake
+    let file: StagedJournalExport
     let scope: PlayGoalScope
     let reviewed: [MemoryPage]
     let recallOnly: Bool
@@ -1507,7 +1787,7 @@ private struct KeepsakeBookPreview: View {
 }
 
 private struct KeepsakeWebPage: UIViewRepresentable {
-    let file: StagedKeepsake
+    let file: StagedJournalExport
     let finished: (WKWebView?) -> Void
 
     func makeCoordinator() -> Reader { Reader(finished: finished) }
@@ -1548,7 +1828,10 @@ private struct JournalPicture: View {
     let page: MemoryPage
     let index: Int
     var thumbnail = false
+    var previewPixels = 480
     @State private var image: UIImage?
+    /// Width over height. It holds the row's place while a picture that scrolled away is released.
+    @State private var shape: CGFloat?
     @State private var failed = false
 
     var body: some View {
@@ -1558,24 +1841,35 @@ private struct JournalPicture: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
             } else if failed { Text("Couldn’t open the saved picture.") }
-            else { ProgressView() }
+            else if let shape {
+                Color.clear.aspectRatio(shape, contentMode: .fit)
+                    .overlay { ProgressView().accessibilityLabel("Opening journal picture") }
+            }
+            else { ProgressView().accessibilityLabel("Opening journal picture") }
         }
         .task(id: page.pictures[index]) {
             image = nil
             failed = false
             do {
                 if thumbnail {
-                    let preview = try await MemoryBook.device.thumbnail(page.pictures[index], on: page, in: scope)
+                    let preview = try await MemoryBook.device.thumbnail(page.pictures[index], on: page, in: scope,
+                                                                        pixels: previewPixels)
                     guard !Task.isCancelled else { return }
-                    image = UIImage(cgImage: preview)
+                    show(UIImage(cgImage: preview))
                     return
                 }
                 let bytes = try await MemoryBook.device.picture(page.pictures[index], on: page, in: scope, forAssistant: false)
                 guard !Task.isCancelled else { return }
-                image = UIImage(data: bytes)
+                show(UIImage(data: bytes))
                 failed = image == nil
             } catch { if !Task.isCancelled { failed = true } }
         }
+        .onDisappear { image = nil }
+    }
+
+    private func show(_ picture: UIImage?) {
+        image = picture
+        if let size = picture?.size, size.height > 0 { shape = size.width / size.height }
     }
 }
 
@@ -1625,6 +1919,8 @@ struct WriteMemoryPage: View {
     let scope: PlayGoalScope
     let name: String
     var startingPlace: String?
+    var recordingOutcome = false
+    var startingPrivate = false
     var agentNote = ""
     var agentName = "Sprout"
     var startingPicture: Data?
@@ -1632,6 +1928,7 @@ struct WriteMemoryPage: View {
     var resume: MemoryPage?
     var moveDestinations: [PageMoveDestination] = []
     var didMove: ((PageMoveDestination) -> Void)? = nil
+    var close: (() -> Void)? = nil
     var onSave: (MemoryPage) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -1647,6 +1944,8 @@ struct WriteMemoryPage: View {
     @State private var title = ""
     @State var words = ""
     @State private var privatePage = false
+    @State private var idea = false
+    @State private var ideaPlace = ""
     @State private var backdate = false
     @State private var date = Date()
     @State private var selection: [PhotosPickerItem] = []
@@ -1660,25 +1959,41 @@ struct WriteMemoryPage: View {
         NavigationStack {
             if let saved {
                 ReviewMemoryPage(scope: scope, page: saved, moveDestinations: moveDestinations, didMove: didMove)
+                    .toolbar {
+                        if let close { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
+                    }
             } else if !ready, let problem {
                 Text(problem).padding()
-                Button("Close") { dismiss() }
+                Button("Close", action: closeEditor)
             } else {
                 Form {
                     Section(name) {
-                        if let place = resume?.place ?? startingPlace, place != name {
+                        if !recordingOutcome {
+                            Picker("Page kind", selection: $idea) {
+                                Text("Memory").tag(false)
+                                Text("Idea").tag(true)
+                            }
+                            .accessibilityIdentifier("memory-page-kind")
+                        }
+                        if idea {
+                            TextField("Place (optional)", text: $ideaPlace)
+                                .accessibilityIdentifier("memory-idea-place")
+                        } else if let place = resume?.place ?? startingPlace, place != name {
                             Text("Place · " + place).foregroundStyle(.secondary)
                         }
                         TextField("Title (optional)", text: $title)
-                        TextField("What happened? Why did it matter?", text: $words, axis: .vertical)
+                        TextField(idea ? "What would you like to try?" : "What happened? Why did it matter?",
+                                  text: $words, axis: .vertical)
                             .lineLimit(3...10)
                             .accessibilityIdentifier("memory-words")
                         if !agentNote.isEmpty {
                             Text(agentName).font(.headline)
                             Text(agentNote).font(.journalAgentNote)
                         }
-                        Toggle("Choose when it happened", isOn: $backdate)
-                        if backdate { DatePicker("When", selection: $date) }
+                        if !idea {
+                            Toggle("Choose when it happened", isOn: $backdate)
+                            if backdate { DatePicker("When", selection: $date) }
+                        }
                     }
                     Section {
                         JournalPicturePicker(selection: $selection, reading: $reading, problem: $problem) { loaded in
@@ -1705,14 +2020,17 @@ struct WriteMemoryPage: View {
                                 problem = nil
                             }
                         }
-                    } footer: { Text("The journal keeps its own copy of each selected picture on this device.") }
+                    } footer: {
+                        Text(idea ? "Keep sketches or inspiration here. Keep another player’s pictures for yourself and credit them in your notes."
+                             : "The journal keeps its own copy of each selected picture on this device.")
+                    }
                     Section {
                         Toggle("Just for you", isOn: $privatePage)
                     } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
                     if let problem { Text(problem) }
                     if draftFailure {
                         Text("Couldn’t update the draft. Keep this page open and check available space or changes in another window.")
-                        Button("Close without the latest changes", role: .destructive) { dismiss() }
+                        Button("Close without the latest changes", role: .destructive, action: closeEditor)
                     } else if checkpoint != nil && storedEdits == changes && !saving && selection.isEmpty {
                         Text("Draft on this device · Excluded from Sprout and journal exports").font(.footnote)
                             .accessibilityIdentifier("memory-draft-saved")
@@ -1721,11 +2039,11 @@ struct WriteMemoryPage: View {
                         .disabled(reading || !selection.isEmpty ||
                                   (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
-                .navigationTitle(resumedDraft ? "Resume page" : "New page")
+                .navigationTitle(recordingOutcome ? "How it turned out" : resumedDraft ? "Resume page" : "New page")
                 .toolbar {
                     Button(ready && hasContent ? "Keep draft" : "Close") {
                         if ready && (hasContent || checkpoint != nil) { save(finish: false) }
-                        else { dismiss() }
+                        else { closeEditor() }
                     }.disabled(saving || reading || (ready && !selection.isEmpty))
                 }
                 .disabled(saving || !ready)
@@ -1749,24 +2067,35 @@ struct WriteMemoryPage: View {
         let date: Date?
         let privatePage: Bool
         let photos: Int
+        let idea: Bool
+        let place: String?
     }
 
     private var changes: Edits {
-        Edits(title: title, words: words, date: backdate ? date : nil, privatePage: privatePage, photos: photoChange)
+        Edits(title: title, words: words, date: !idea && backdate ? date : nil, privatePage: privatePage,
+              photos: photoChange, idea: idea,
+              place: idea ? ideaPlace.split(whereSeparator: \.isWhitespace).joined(separator: " ") : resume?.place ?? startingPlace)
     }
 
     private var hasContent: Bool {
         !words.isEmpty || !title.isEmpty || !agentNote.isEmpty || !pictures.isEmpty
     }
 
+    private func closeEditor() {
+        if let close { close() } else { dismiss() }
+    }
+
     private func prepare() async {
         guard !ready else { return }
+        ideaPlace = startingPlace ?? ""
+        privatePage = startingPrivate
         var draft = resume
         if let sourceMessageID {
             // A second visit from the same message should continue the player's existing page.
             id = sourceMessageID
             do {
-                if let page = try await MemoryBook.device.pages(in: scope).first(where: { $0.id == sourceMessageID }) {
+                let existing = try await MemoryBook.device.page(sourceMessageID, in: scope, forAssistant: false)
+                if let page = existing {
                     saved = page
                     onSave(page)
                     return
@@ -1782,6 +2111,8 @@ struct WriteMemoryPage: View {
             words = draft.playerText
             title = draft.title
             privatePage = !draft.allowsRecall
+            idea = draft.isIdea
+            ideaPlace = draft.place ?? ""
             backdate = draft.happenedAt != nil
             date = draft.happenedAt ?? Date()
             resumedDraft = true
@@ -1810,7 +2141,7 @@ struct WriteMemoryPage: View {
                     checkpoint = try await MemoryBook.device.keepDraft(id: id, replacing: checkpoint, in: scope,
                         title: edits.title, playerText: edits.words, agentNote: agentNote, agentName: agentName,
                         pictures: edits.photos == persistedPhotos ? nil : pictures,
-                        happenedAt: edits.date, allowsRecall: !edits.privatePage, place: resume?.place ?? startingPlace)
+                        happenedAt: edits.date, allowsRecall: !edits.privatePage, place: edits.place, idea: edits.idea)
                     persistedPhotos = edits.photos
                     storedEdits = edits
                 } else if let checkpoint {
@@ -1832,7 +2163,7 @@ struct WriteMemoryPage: View {
             defer { saving = false }
             await pending?.value
             guard !draftFailure else { return }
-            if !finish { dismiss(); return }
+            if !finish { closeEditor(); return }
             guard let checkpoint else { return }
             do {
                 let result = try await MemoryBook.device.finishDraft(checkpoint, in: scope)
@@ -1860,7 +2191,8 @@ struct RecalledPages: View {
                     Task { await load(open: page.id) }
                 } label: {
                     VStack(alignment: .leading) {
-                        Text("Open journal page · " + page.date.formatted(date: .abbreviated, time: .shortened))
+                        Text((page.ideaLabel.map { "Open " + $0 } ?? "Open journal page") + " · "
+                             + page.date.formatted(date: .abbreviated, time: .shortened))
                         Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty }
                              ?? "\(page.pictures.count) pictures").lineLimit(1).font(.footnote)
                         if !page.allowsRecall { Text("Just for you").font(.footnote) }
@@ -1993,7 +2325,7 @@ struct JournalPageGoalAction: View {
 
     private var questPicture: String? {
         let index = page.referencePictureIndex ?? 0
-        guard page.allowsRecall, page.title == ScreenshotText.Subject.quest.journalTitle,
+        guard !page.isIdea, page.allowsRecall, page.title == ScreenshotText.Subject.quest.journalTitle,
               page.pictures.indices.contains(index) else { return nil }
         return page.pictures[index]
     }
@@ -2004,7 +2336,7 @@ struct JournalPageGoalAction: View {
                 Text("Added to plan · " + savedGoal)
                     .accessibilityIdentifier("page-goal-saved")
             } else {
-                Button(page.allowsRecall ? "Plan from this page" : "Start a blank goal") {
+                Button(page.allowsRecall ? (page.isIdea ? "Plan from this idea" : "Plan from this page") : "Start a blank goal") {
                     draft = page.goalDraft()
                 }
                 .buttonStyle(.borderless)
@@ -2061,6 +2393,7 @@ struct ReviewMemoryPage: View {
     @State private var moment: Date?
     @State private var initialized = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var correction = ""
     @State private var place = ""
     @State private var places: [String] = []
@@ -2078,6 +2411,7 @@ struct ReviewMemoryPage: View {
     @State private var annotatedPage: MemoryPage?
     @State private var observationTask: Task<Void, Never>?
     @State private var observationProblem: String?
+    @State private var recordingOutcome = false
     @AppStorage("companion-mcp-address") private var companionAddress = ""
 
     private var currentPage: MemoryPage { annotatedPage ?? page }
@@ -2086,10 +2420,12 @@ struct ReviewMemoryPage: View {
         let page = currentPage
         Form {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
-            DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
-            RecipeBookReviewButton(scope: scope, page: page).disabled(hasChanges)
-            SetupBagReviewButton(scope: scope, page: page).disabled(hasChanges)
-            if !page.pictures.isEmpty {
+            if !page.isIdea {
+                DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
+                RecipeBookReviewButton(scope: scope, page: page).disabled(hasChanges)
+                SetupBagReviewButton(scope: scope, page: page).disabled(hasChanges)
+            }
+            if !page.isIdea && !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                     .disabled(hasChanges)
                 #if canImport(FoundationModels) && compiler(>=6.4)
@@ -2125,10 +2461,20 @@ struct ReviewMemoryPage: View {
                 .disabled(hasChanges)
             }
             if canStartGoal { goalSection }
-            Section("The moment") {
+            if page.isIdea {
+                Section("How it turned out") {
+                    Button(page.idea == .done ? "Reopen idea" : "Mark idea done") {
+                        setIdeaDone(page, done: page.idea != .done)
+                    }
+                    .disabled(hasChanges)
+                    Button("Write an outcome page") { recordingOutcome = true }
+                        .disabled(hasChanges)
+                }
+            }
+            Section(page.isIdea ? "The idea" : "The moment") {
                 TextField("Place (optional)", text: $place)
                     .accessibilityIdentifier("journal-page-place")
-                if !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !page.pictures.isEmpty {
+                if !page.isIdea && !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !page.pictures.isEmpty {
                     Picker("Pin a view for this place", selection: $referencePicture) {
                         Text("No pinned view").tag(Int?.none)
                         ForEach(page.pictures.indices.filter { !removals.contains($0) }, id: \.self) { index in
@@ -2157,10 +2503,12 @@ struct ReviewMemoryPage: View {
                               text: $firstWords, axis: .vertical)
                         .accessibilityIdentifier("page-first-words")
                 }
-                DatePicker("When", selection: Binding(get: { moment ?? page.date }, set: { moment = $0 }))
-                if let albumHint, page.happenedAt == nil, moment == nil {
+                if !page.isIdea {
+                    DatePicker("When", selection: Binding(get: { moment ?? page.date }, set: { moment = $0 }))
+                }
+                if !page.isIdea, let albumHint, page.happenedAt == nil, moment == nil {
                     Button("Use album date · " + albumHint.formatted()) { moment = albumHint }
-                } else if page.happenedAt == nil && moment == nil {
+                } else if !page.isIdea && page.happenedAt == nil && moment == nil {
                     Text("Showing when you saved the page. Choose a date if it happened earlier.").font(.footnote)
                 }
             }
@@ -2200,14 +2548,18 @@ struct ReviewMemoryPage: View {
             if failure { Text("Couldn’t change this page. Reopen it to check for newer changes.") }
             Button("Delete page", role: .destructive) { deleting = true }
         }
-        .navigationTitle("Journal page")
+        .navigationTitle(page.isIdea ? "Journal idea" : "Journal page")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save changes") {
+                Button {
                     if removals.isEmpty { change(delete: false) }
                     else { confirmingRemoval = true }
+                } label: {
+                    // The page's name needs the room beside these buttons at the largest text sizes.
+                    if textSize.isAccessibilitySize { Text("Save") } else { Text("Save changes") }
                 }
+                .accessibilityLabel("Save changes")
                 .disabled(wouldBeEmpty)
                 .confirmationDialog(removals.count == 1 ? "Remove this picture?" : "Remove these \(removals.count) pictures?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
                     Button("Remove and save changes", role: .destructive) { change(delete: false) }
@@ -2218,7 +2570,13 @@ struct ReviewMemoryPage: View {
         }
         .disabled(busy)
         .interactiveDismissDisabled(busy)
-        .fileExporter(isPresented: $exporting, document: exportDocument, contentType: .json,
+        .sheet(isPresented: $recordingOutcome) {
+            WriteMemoryPage(scope: scope, name: page.place ?? "Journal", startingPlace: page.place,
+                            recordingOutcome: true, startingPrivate: !page.allowsRecall) { _ in
+                // The outcome is a separate memory. Saving it does not invent a completion decision.
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: exportDocument, contentType: SharedFileFormat.journal.contentType,
                       defaultFilename: "Dear Little Planet page") { result in
             exportDocument = nil
             switch result {
@@ -2250,6 +2608,19 @@ struct ReviewMemoryPage: View {
             Button("Cancel", role: .cancel) {}
         } message: { target in
             Text("The page and its pictures will go to \(target.title). Its privacy choice goes with it.")
+        }
+    }
+
+    private func setIdeaDone(_ page: MemoryPage, done: Bool) {
+        busy = true
+        failure = false
+        Task {
+            defer { busy = false }
+            do {
+                let updated = try await MemoryBook.device.setIdeaDone(page, in: scope, done: done)
+                annotatedPage = updated
+                changed?(updated)
+            } catch { failure = true }
         }
     }
 
@@ -2310,6 +2681,12 @@ struct ReviewMemoryPage: View {
     private var goalSection: some View {
         Section {
             JournalPageGoalAction(scope: scope, page: currentPage).disabled(hasChanges)
+            if currentPage.isIdea {
+                NavigationLink("Explore furniture for this idea") {
+                    IdeaFurnitureView(page: currentPage)
+                }
+                .disabled(hasChanges)
+            }
         } footer: {
             if hasChanges {
                 Text("Save your changes before planning.")
@@ -2411,6 +2788,12 @@ private struct SendJournalPage: View {
         Form {
             destination
             Section("This copy") {
+                if let label = page.ideaLabel {
+                    Text(label)
+                    if let place = page.place { LabeledContent("Place", value: place) }
+                    Text("Send only to a companion you use to keep this inspiration. Credit any pictures from other players.")
+                        .font(.footnote)
+                }
                 if !page.title.isEmpty { Text(page.title).font(.headline) }
                 if let date = page.happenedAt { LabeledContent("When", value: date.formatted()) }
                 if !page.playerText.isEmpty { LabeledContent("My words") { Text(page.playerText) } }
@@ -2451,7 +2834,9 @@ private struct SendJournalPage: View {
                 } else if busy {
                     ProgressView(authorization == nil ? "Checking the companion…" : "Sending this copy…")
                 } else if workspace != nil {
-                    if !alreadyDecided {
+                    if page.isIdea && authorization?.workspace.canSaveIdeas == false {
+                        Text("This companion can’t keep idea pages yet. Use Export this page to Files to keep a copy with its kind.")
+                    } else if !alreadyDecided {
                         Button("Send this copy", action: send)
                             .disabled(authorization == nil || (!page.pictures.isEmpty && originals.isEmpty) || originals.count > 32)
                     }
@@ -2535,6 +2920,9 @@ private struct SendJournalPage: View {
                                                      from: .device, authorized: authorization)
             } catch CompanionConnection.Problem.unsupportedPage {
                 problem = "This page changed. Go back and reopen it before sending."
+            } catch CompanionConnection.Problem.unsupportedIdea {
+                self.authorization = nil
+                problem = "This companion can’t keep idea pages. Go back to export the idea to Files."
             } catch CompanionConnection.Problem.unsupportedPicture {
                 problem = "Choose PNG or JPEG originals totaling up to 20 MB."
             } catch CompanionConnection.Problem.keptPrivate {
@@ -2559,19 +2947,158 @@ private struct SendJournalPage: View {
     }
 }
 
+/// Run the same catalogue guide Sprout uses, with player-reviewed words and no owned pieces inferred.
+private struct IdeaFurnitureView: View {
+    @State private var words: String
+    @State private var room = false
+    @State private var answer: String?
+    @State private var failure = false
+    @State private var looking = false
+    @Environment(\.gameNames) private var gameNames
+
+    init(page: MemoryPage) {
+        let note = page.correction ?? page.playerText
+        _words = State(initialValue: note.isEmpty ? page.title : note)
+    }
+
+    var body: some View {
+        Form {
+            TextField("The look you want", text: $words, axis: .vertical)
+            Picker("For", selection: $room) {
+                Text("Garden").tag(false)
+                Text("Room").tag(true)
+            }
+            Button("Find furniture ideas") {
+                var question = DecoratingGuide.Question()
+                question.feel = words
+                question.place = room ? "room" : "garden"
+                question.language = gameNames.code
+                looking = true
+                failure = false
+                answer = nil
+                Task {
+                    defer { looking = false }
+                    do { answer = try await DecoratingGuide.report(question, using: .shared) }
+                    catch { failure = true }
+                }
+            }
+            .disabled(looking || words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if looking { ProgressView("Looking in the furniture catalogue…") }
+            if failure { Text("Couldn’t read the furniture catalogue. Try again when it’s available.") }
+            if let answer { Text(answer).textSelection(.enabled) }
+        }
+        .navigationTitle("Furniture ideas")
+    }
+}
+
+/// Resolve a place against current pages in the journal that opened it.
+struct OpenPlaceStory: View {
+    enum Source {
+        case journal(String)
+        case recall(UUID)
+
+        var isRecall: Bool {
+            if case .recall = self { return true }
+            return false
+        }
+    }
+
+    let scope: PlayGoalScope
+    let source: Source
+    @State private var state = LoadState.loading
+    @State private var refresh = 0
+    @State private var openingIdea: MemoryPage?
+
+    private enum LoadState {
+        case loading, ready(JournalPlaceStory), unavailable, failed
+    }
+
+    var body: some View {
+        Group {
+            switch state {
+            case .ready(let story):
+                PictureReunion(scope: scope, story: story, recallOnly: source.isRecall) { openingIdea = $0 }
+                    .id(story.pictures.map(\.id))
+            case .unavailable:
+                Text("There are no pictures from this place available here.")
+                    .foregroundStyle(.secondary).padding()
+            case .failed:
+                VStack {
+                    Text("Couldn’t open the place’s pictures.")
+                    Button("Try again") { reload() }
+                }
+                .padding()
+            case .loading:
+                ProgressView("Opening place…")
+            }
+        }
+        .sheet(item: $openingIdea) { idea in
+            NavigationStack { ReviewMemoryPage(scope: scope, page: idea) }
+        }
+        .task(id: refresh) {
+            do {
+                let pages = source.isRecall ? try await MemoryBook.device.recall("", in: scope)
+                                            : try await MemoryBook.device.pages(in: scope)
+                guard !Task.isCancelled else { return }
+                let name: String?
+                switch source {
+                case .journal(let place): name = place
+                case .recall(let id): name = pages.first { $0.id == id }?.place
+                }
+                let story = name.flatMap { JournalPlaceStory(named: $0, in: pages) }
+                state = story.map(LoadState.ready) ?? .unavailable
+            } catch {
+                if !Task.isCancelled { state = .failed }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.recallDidChange).receive(on: RunLoop.main)) { change in
+            guard source.isRecall, change.object as? PlayGoalScope == scope else { return }
+            reload()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
+            guard !source.isRecall, change.object as? PlayGoalScope == scope else { return }
+            reload()
+        }
+    }
+
+    private func reload() {
+        if source.isRecall { state = .loading }
+        refresh += 1
+    }
+}
+
 /// A visual question reads the selected originals again and never sends them to a cloud provider.
 private struct PictureReunion: View {
     let scope: PlayGoalScope
-    let page: MemoryPage
+    private let openingPage: MemoryPage
+    private let story: JournalPlaceStory?
+    private let recallOnly: Bool
+    private let openIdea: ((MemoryPage) -> Void)?
 
     init(scope: PlayGoalScope, page: MemoryPage, index: Int = 0) {
         self.scope = scope
-        self.page = page
-        _first = State(initialValue: index)
+        openingPage = page
+        story = nil
+        recallOnly = false
+        openIdea = nil
+        _pagePicture = State(initialValue: index)
     }
+
+    init(scope: PlayGoalScope, story: JournalPlaceStory, recallOnly: Bool, openIdea: @escaping (MemoryPage) -> Void) {
+        self.scope = scope
+        self.story = story
+        self.recallOnly = recallOnly
+        self.openIdea = openIdea
+        let start = story.pinnedIndex ?? 0
+        openingPage = story.pictures[start].page
+        _position = State(initialValue: start)
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var comparisonColumnWidth: CGFloat = 240
     @State private var choices: [MemoryPage] = []
-    @State private var first = 0
+    @State private var pagePicture = 0
+    @State private var position = 0
     @State private var second: Choice?
     @State private var showingSecond = false
     @State private var hasRoomForBoth = false
@@ -2589,13 +3116,19 @@ private struct PictureReunion: View {
         let index: Int
     }
 
+    private var page: MemoryPage { story?.pictures[position].page ?? openingPage }
+    private var first: Int { story?.pictures[position].index ?? pagePicture }
+    private var comparisonPages: [MemoryPage] { story?.pages ?? choices }
+
     var body: some View {
         List {
-            if page.pictures.count > 1 {
-                Picker("Picture", selection: $first) {
+            if let story {
+                if story.pictures.count > 1 { storyStep(story) }
+            } else if page.pictures.count > 1 {
+                Picker("Picture", selection: $pagePicture) {
                     ForEach(page.pictures.indices, id: \.self) { Text("Picture \($0 + 1)").tag($0) }
                 }
-                .onChange(of: first) { _ in
+                .onChange(of: pagePicture) { _ in
                     if second?.page.id == page.id && second?.index == first { second = nil }
                     answer = nil
                 }
@@ -2603,8 +3136,8 @@ private struct PictureReunion: View {
             if let second, overlay {
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack {
-                        JournalPicture(scope: scope, page: page, index: first)
-                        JournalPicture(scope: scope, page: second.page, index: second.index)
+                        picture(page, first)
+                        picture(second.page, second.index)
                             .opacity(blend)
                     }
                     .frame(height: 270)
@@ -2621,25 +3154,44 @@ private struct PictureReunion: View {
                 }
             } else if let second {
                 comparison(second)
+            } else if story != nil {
+                picture(page, first)
+                    .frame(maxWidth: .infinity, maxHeight: 480)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                storyWords(page)
             } else {
                 viewOf(page, first)
             }
+            if let story, let openIdea, !story.ideas.isEmpty {
+                Section("Ideas for this place") {
+                    ForEach(story.ideas) { idea in
+                        Button { openIdea(idea) } label: { IdeaPageLabel(page: idea) }
+                            .accessibilityIdentifier("place-idea-row")
+                    }
+                }
+            }
             Button(second == nil ? "Compare with another picture" : "Choose another view") { choosing = true }
-                .disabled(!choices.contains { $0.id != page.id || $0.pictures.count > 1 })
+                .disabled(!comparisonPages.contains { $0.id != page.id || $0.pictures.count > 1 })
             if second == nil, let pinnedView {
                 Button("Compare with pinned view") { compare(pinnedView) }
             }
             if second != nil {
                 Button(overlay ? "Show separate views" : "Overlay pictures") { overlay.toggle() }
-                Button("Use only the first view") {
-                    second = nil
-                    showingSecond = false
-                    overlay = false
-                    answer = nil
-                    question = "What stands out in this view?"
+                Button("Use only the first view", action: clearComparison)
+            }
+            if !recallOnly {
+                Button("Make a postcard") { makingPostcard = true }
+                if let story {
+                    if story.suggestsAnotherPicture(at: .now) {
+                        Text("It’s been a while. Next time you’re here, you might take another picture from this spot.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    NavigationLink("Make a book of this place") {
+                        JournalKeepsakeView(scope: scope, place: story.name)
+                    }
                 }
             }
-            Button("Make a postcard") { makingPostcard = true }
             if let warning { Text(warning) }
             if page.allowsRecall && second?.page.allowsRecall != false {
                 #if canImport(FoundationModels) && compiler(>=6.4)
@@ -2658,7 +3210,7 @@ private struct PictureReunion: View {
                 Text("Private pictures are for you alone. You can compare them here without Sprout.")
             }
         }
-        .navigationTitle("Look again")
+        .navigationTitle(story?.name ?? "Look again")
         .disabled(asking)
         .sheet(isPresented: $makingPostcard) {
             let selected = [Choice(page: page, index: first), second].compactMap { $0 }
@@ -2667,13 +3219,22 @@ private struct PictureReunion: View {
         .sheet(isPresented: $choosing) {
             NavigationStack {
                 List {
-                    ForEach(choices) { other in
+                    ForEach(story == nil ? choices : Array(comparisonPages.reversed())) { other in
                         ForEach(other.pictures.indices, id: \.self) { index in
                             if other.id != page.id || index != first {
                                 Button {
                                     compare(Choice(page: other, index: index))
                                     choosing = false
-                                } label: { viewOf(other, index) }
+                                } label: {
+                                    if story != nil {
+                                        VStack(alignment: .leading) {
+                                            pictureCaption(other)
+                                            Text("Picture \(index + 1)").font(.caption)
+                                        }
+                                    } else {
+                                        viewOf(other, index)
+                                    }
+                                }
                                     .accessibilityIdentifier("compare-view-\(other.id)-\(index)")
                             }
                         }
@@ -2684,8 +3245,9 @@ private struct PictureReunion: View {
             }
         }
         .task {
+            guard story == nil else { return }
             do {
-                choices = try await MemoryBook.device.pages(in: scope).filter { !$0.pictures.isEmpty }.sorted { lhs, rhs in
+                choices = try await MemoryBook.device.pages(in: scope).filter { !$0.isIdea && !$0.pictures.isEmpty }.sorted { lhs, rhs in
                     if let place = page.place {
                         let leftHere = lhs.place == place
                         let rightHere = rhs.place == place
@@ -2698,6 +3260,80 @@ private struct PictureReunion: View {
                 }
             } catch { warning = "Couldn’t open the other pictures." }
         }
+    }
+
+    /// One row of a fixed height above the picture, so the arrows stay under the finger while pictures change shape.
+    private func storyStep(_ story: JournalPlaceStory) -> some View {
+        HStack {
+            step("Earlier picture", icon: "chevron.backward", to: position - 1, in: story)
+            Spacer(minLength: 0)
+            Menu { storyChoices(story) } label: { storyPosition(story) }
+                .accessibilityLabel("Picture \(position + 1) of \(story.pictures.count)")
+                .accessibilityValue(position == story.pinnedIndex ? "Pinned view" : "")
+                .accessibilityHint("Jump to a picture")
+                .accessibilityIdentifier("place-picture-position")
+            Spacer(minLength: 0)
+            step("Later picture", icon: "chevron.forward", to: position + 1, in: story)
+        }
+        .buttonStyle(.borderless)
+        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        .listRowSeparator(.hidden)
+    }
+
+    private func step(_ title: String, icon: String, to index: Int, in story: JournalPlaceStory) -> some View {
+        Button { move(to: index) } label: {
+            Image(systemName: icon).fontWeight(.semibold).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .disabled(!story.pictures.indices.contains(index))
+    }
+
+    private func storyWords(_ item: MemoryPage) -> some View {
+        VStack(alignment: .leading, spacing: 6) { pictureCaption(item) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+    }
+
+    private func storyPosition(_ story: JournalPlaceStory) -> some View {
+        HStack(spacing: 6) {
+            if position == story.pinnedIndex { Image(systemName: "pin.fill") }
+            Text("Picture \(position + 1) of \(story.pictures.count)").monospacedDigit()
+            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+        }
+        .font(.subheadline)
+        .multilineTextAlignment(.center)
+        .frame(minHeight: 44)
+    }
+
+    @ViewBuilder private func storyChoices(_ story: JournalPlaceStory) -> some View {
+        if let pinned = story.pinnedIndex, pinned != position {
+            Button { move(to: pinned) } label: { Label("Back to pinned view", systemImage: "pin") }
+        }
+        Picker("Jump to a picture", selection: Binding(get: { position }, set: move)) {
+            ForEach(Array(story.pictures.enumerated()), id: \.element.id) { index, item in
+                let date = item.page.date.formatted(date: .abbreviated, time: .omitted)
+                let label = (item.page.happenedAt == nil ? "Saved " : "") + date
+                Text("\(index + 1) · \(label)\(index == story.pinnedIndex ? " · Pinned view" : "")").tag(index)
+            }
+        }
+        .pickerStyle(.inline)
+    }
+
+    private func move(to index: Int) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = reduceMotion
+        withTransaction(transaction) {
+            position = index
+            clearComparison()
+        }
+    }
+
+    private func clearComparison() {
+        second = nil
+        showingSecond = false
+        overlay = false
+        answer = nil
+        question = "What stands out in this view?"
     }
 
     private func comparison(_ second: Choice) -> some View {
@@ -2716,11 +3352,18 @@ private struct PictureReunion: View {
                         Text("Second view").tag(true)
                     }
                     .pickerStyle(.segmented)
-                    TabView(selection: $showingSecond) {
-                        JournalPicture(scope: scope, page: page, index: first).tag(false)
-                        JournalPicture(scope: scope, page: second.page, index: second.index).tag(true)
+                    Group {
+                        if reduceMotion {
+                            if showingSecond { picture(second.page, second.index) }
+                            else { picture(page, first) }
+                        } else {
+                            TabView(selection: $showingSecond) {
+                                picture(page, first).tag(false)
+                                picture(second.page, second.index).tag(true)
+                            }
+                            .tabViewStyle(.page(indexDisplayMode: .never))
+                        }
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
                     .frame(height: 270)
                     .accessibilityIdentifier("picture-comparison")
                     let current = showingSecond ? second.page : page
@@ -2739,6 +3382,11 @@ private struct PictureReunion: View {
     }
 
     private var pinnedView: Choice? {
+        if let story {
+            guard let index = story.pinnedIndex, index != position else { return nil }
+            let pinned = story.pictures[index]
+            return Choice(page: pinned.page, index: pinned.index)
+        }
         guard let place = page.place else { return nil }
         for other in choices where other.place == place {
             if let index = other.referencePictureIndex, other.id != page.id || index != first {
@@ -2759,16 +3407,33 @@ private struct PictureReunion: View {
 
     private func viewOf(_ item: MemoryPage, _ index: Int) -> some View {
         VStack(alignment: .leading) {
-            JournalPicture(scope: scope, page: item, index: index)
+            picture(item, index)
             pictureCaption(item)
-            if item.referencePictureIndex == index { Text("Pinned view").font(.caption.weight(.semibold)) }
+            if item.referencePictureIndex == index, story == nil || second != nil {
+                Text("Pinned view").font(.caption.weight(.semibold))
+            }
         }
     }
 
+    private func picture(_ item: MemoryPage, _ index: Int) -> some View {
+        JournalPicture(scope: scope, page: item, index: index, thumbnail: story != nil, previewPixels: 1200)
+            .id("\(item.id)-\(index)")
+    }
+
     @ViewBuilder private func pictureCaption(_ item: MemoryPage) -> some View {
-        if let place = item.place { Text(place).font(.subheadline) }
-        Text(item.date.formatted()).font(.caption)
-        if !item.title.isEmpty { Text(item.title).font(.headline) }
+        if story == nil, let place = item.place { Text(place).font(.subheadline) }
+        let date = item.date.formatted(date: .long, time: .omitted)
+        if story != nil && !item.title.isEmpty { Text(item.title).font(.title3.weight(.semibold)) }
+        Text((item.happenedAt == nil ? "Saved " : "Dated ") + date)
+            .font(story == nil ? .caption : .subheadline).foregroundStyle(story == nil ? Color.primary : Color.secondary)
+        if story == nil && !item.title.isEmpty { Text(item.title).font(.headline) }
+        if story != nil {
+            if !item.playerText.isEmpty { Text(item.playerText) }
+            if let correction = item.correction {
+                Text("My correction").font(.caption.weight(.semibold))
+                Text(correction)
+            }
+        }
         if !item.allowsRecall { Text("Just for me").font(.caption) }
     }
 
@@ -2830,7 +3495,7 @@ private struct PictureReunion: View {
 
     private func caption(_ item: MemoryPage) -> String {
         """
-        Page dated \(item.date.formatted()) · \(item.title)
+        \(item.happenedAt == nil ? "Page saved" : "Page dated") \(item.date.formatted()) · \(item.title)
         Kept card: \(item.keptCardText ?? "")
         Player words: \(item.playerText)
         Earlier assistant note: \(item.agentNote)

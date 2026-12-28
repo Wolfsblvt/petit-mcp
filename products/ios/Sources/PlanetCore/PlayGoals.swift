@@ -462,6 +462,9 @@ public struct PlayPreferences: Equatable, Sendable {
 
 /// The same priority and shared-minute rules used by the desktop play planner.
 public struct PlayGoals: Codable, Equatable, Sendable {
+    /// A plan with nothing saved in it.
+    public init() {}
+
     public fileprivate(set) var goals: [PlayGoal] = []
     public internal(set) var moveInReports: [MoveInProgress]?
     public internal(set) var moveInGalaxy: MoveInGalaxy?
@@ -497,6 +500,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var cookingReports: [CookingReport] { savedCookingReports ?? [] }
     fileprivate var savedSnowfallReports: [SnowfallReport]?
     public var snowfallReports: [SnowfallReport] { savedSnowfallReports ?? [] }
+    var savedBondReports: [NeighborBondReport]?
+    public var bondReports: [NeighborBondReport] { savedBondReports ?? [] }
     fileprivate var savedCropFields: [CropFieldReport.Saved]?
     public var cropFields: [CropFieldReport.Saved] { savedCropFields ?? [] }
     // Change receipts are local to this journal. They never travel with a backup.
@@ -504,6 +509,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     var reportedIngredients: [BagCrop]?
+    var earlierDough: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
 
     /// Keep a later import in the journal, but leave it out of this visit's allocations.
@@ -584,7 +590,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         return check
     }
 
-    fileprivate static let doughID = "currency.200002"
+    static let doughID = "currency.200002"
     /// The same dated count used for this currency in the player's bag. Missing means unknown.
     public var dough: BagCrop? { ingredientBag.first { $0.itemID == Self.doughID } }
 
@@ -615,7 +621,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
                                      ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
                                      gifts: [ReportedGift], cooking: [CookingReport], chats: [NeighborChatReport],
-                                     snowfall: [SnowfallReport], cropFields: [CropFieldReport.Saved], goals: [PlayGoal]) {
+                                     snowfall: [SnowfallReport], bonds: [NeighborBondReport],
+                                     cropFields: [CropFieldReport.Saved], goals: [PlayGoal]) {
         recipe_book_entries = book
         namedEntries = collection
         reportedIngredients = ingredients
@@ -624,6 +631,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         savedCookingReports = cooking.isEmpty ? nil : cooking
         reportedNeighborChats = chats.isEmpty ? nil : chats
         savedSnowfallReports = snowfall.isEmpty ? nil : snowfall
+        savedBondReports = bonds.isEmpty ? nil : bonds
         savedCropFields = cropFields.isEmpty ? nil : cropFields
         self.goals = goals
         museum_donations = donations.isEmpty && museum_donations == nil ? nil : donations
@@ -659,7 +667,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     public var latestOpenBookmark: PlayGoal? {
-        findGoals().first { $0.bookmark != nil && $0.isOpen }
+        var newest: PlayGoal?
+        for goal in goals where goal.isOpen {
+            guard let savedAt = goal.bookmark?.savedAt else { continue }
+            if let current = newest?.bookmark?.savedAt, current >= savedAt { continue }
+            newest = goal
+        }
+        return newest
     }
 
     /// Offer a return to the newest open bookmark without overriding the player's visit choices.
@@ -1014,6 +1028,9 @@ public actor PlayGoalJournal {
         _ = try update(.personal) { $0.notifiedPeriods?.removeValue(forKey: notice.itemID) }
     }
 
+    /// The object is the restored plan's scope. A tapped file can replace a plan that another screen still shows.
+    public static let planRestored = Notification.Name("petit.play-plan-restored")
+
     /// Apply only the replacement the player previewed. Other journals can change independently.
     public func restore(_ preview: PlayPlanRestore) async throws -> PlayGoals {
         if let pages = preview.journalPages {
@@ -1025,6 +1042,7 @@ public actor PlayGoalJournal {
         let current = try read(preview.scope)
         if current == preview.incoming { return current }
         guard current == preview.current else { throw PlayPlanFileError.planChanged }
+        defer { NotificationCenter.default.post(name: Self.planRestored, object: preview.scope) }
         return try update(preview.scope) { plan in
             var restored = preview.incoming
             // A portable merge starts from this plan. A replacement has no local receipts.
@@ -1042,12 +1060,28 @@ public actor PlayGoalJournal {
         guard scope.role != nil, amount.map({ $0 >= 0 }) != false else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             guard plan.dough == previous else { throw InputError.supersededCount }
-            var bag = plan.ingredientBag.filter { $0.itemID != PlayGoals.doughID }
             if let amount {
-                bag.append(try Self.stack(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
-                                          previous: previous, now: now, screenshotTakenAt: screenshotTakenAt))
+                let count = try Self.stack(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
+                                           previous: previous, now: now, screenshotTakenAt: screenshotTakenAt)
+                plan.replaceDoughCounts(plan.doughCounts.filter { $0.observedAt != count.observedAt } + [count])
+            } else {
+                plan.replaceDoughCounts([])
             }
-            plan.reportedIngredients = bag
+        }
+    }
+
+    /// Correct the amount at one observed time, or remove that observation.
+    @discardableResult
+    public func editDough(_ count: BagCrop, amount: Int?, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard scope.role != nil, amount.map({ $0 >= 0 }) != false else { throw InputError.invalidBagCount }
+        return try update(scope) { plan in
+            guard plan.doughCounts.contains(count) else { throw InputError.supersededCount }
+            var counts = plan.doughCounts.filter { $0.observedAt != count.observedAt }
+            if let amount {
+                counts.append(BagCrop(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
+                                      observedAt: count.observedAt))
+            }
+            plan.replaceDoughCounts(counts)
         }
     }
 
@@ -1336,6 +1370,31 @@ public actor PlayGoalJournal {
         reports.remove(at: index)
         _ = try update(scope) { $0.savedSnowfallReports = reports.isEmpty ? nil : reports }
         return true
+    }
+
+    /// Save a new observation or correct the exact version the player reviewed.
+    public func saveBond(_ report: NeighborBondReport, replacing previous: NeighborBondReport? = nil,
+                         in scope: PlayGoalScope, now: Date = .now) throws {
+        guard scope.role != nil, report.valid, let at = report.instant, at <= now.addingTimeInterval(120),
+              previous.map({ $0.id == report.id }) != false else { throw NeighborBondError.invalidReport }
+        var reports = try read(scope).bondReports
+        let index = reports.firstIndex { $0.id == report.id }
+        let current = index.map { reports[$0] }
+        if current == report { return }
+        guard current == previous else { throw NeighborBondError.changedReport }
+        if let index { reports[index] = report }
+        else { reports.append(report) }
+        _ = try update(scope) { $0.savedBondReports = reports }
+    }
+
+    /// Forget the reviewed observation. An older independent reading can become the newest remaining one.
+    public func forgetBond(_ report: NeighborBondReport, in scope: PlayGoalScope) throws {
+        guard scope.role != nil else { throw NeighborBondError.invalidReport }
+        var reports = try read(scope).bondReports
+        guard let index = reports.firstIndex(where: { $0.id == report.id }) else { return }
+        guard reports[index] == report else { throw NeighborBondError.changedReport }
+        reports.remove(at: index)
+        _ = try update(scope) { $0.savedBondReports = reports.isEmpty ? nil : reports }
     }
 
     /// Keep a confirmed layout in the selected planet and apply corrections to its exact reviewed reading.
@@ -1892,6 +1951,19 @@ public actor PlayGoalJournal {
                 let market = item.marketGrade
                 let id = market?.itemID ?? item.id
                 guard seen.insert(id).inserted else { throw InputError.invalidBagCount }
+                if id == PlayGoals.doughID {
+                    let date = screenshotTakenAt ?? now
+                    if let screenshotTakenAt, let old = plan.doughCounts.first(where: { $0.observedAt == screenshotTakenAt }),
+                       old.origin == nil || old.quantity != quantity {
+                        keptNewer.append(item.name)
+                        continue
+                    }
+                    let stack = try Self.stack(itemID: id, name: item.name, quantity: quantity,
+                                               previous: nil, now: now, screenshotTakenAt: screenshotTakenAt)
+                    plan.replaceDoughCounts(plan.doughCounts.filter { $0.observedAt != date } + [stack])
+                    recorded.append(stack)
+                    continue
+                }
                 let isCrop = market != nil
                 guard !(isCrop ? plan.ingredientBag : plan.cropBag).contains(where: { $0.itemID == id }) else {
                     throw InputError.changedPlan

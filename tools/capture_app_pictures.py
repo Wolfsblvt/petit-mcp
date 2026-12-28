@@ -119,7 +119,7 @@ def capture(run: Path, folder: str, simulator: tuple[str, str], dimensions: tupl
                  "-scheme", "PlanetJournal", "-configuration", "Release", "-destination", f"id={simulator_id}",
                  "-derivedDataPath", str(run / "build"), "-resultBundlePath", str(result),
                  "-parallel-testing-enabled", "NO", f"-only-testing:{CAPTURE_TEST}",
-                 "-testLanguage", "en", "-testRegion", "US",
+                 "-test-language", "en", "-test-region", "US",
                  "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "420"],
                 cwd=IOS, stdout=log, stderr=subprocess.STDOUT, check=True,
             )

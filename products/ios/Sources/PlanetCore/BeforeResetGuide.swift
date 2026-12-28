@@ -38,6 +38,7 @@ public struct BeforeResetGuide: Sendable {
     }
 
     private static let day: TimeInterval = 86_400
+    private static let priceHours = [12, 20]
     public static let resetSource = "https://miracleparade.com/guides/daily-reset-time"
     public static let snowSource = "https://tooltip.gg/petit-planet/guides/snowman/"
     public static let cleanupSource = "https://allthings.how/petit-planet-snowman/"
@@ -55,7 +56,21 @@ public struct BeforeResetGuide: Sendable {
         let reported = reportedReset.flatMap { now < $0 && $0 <= now.addingTimeInterval(Self.day) ? $0 : nil }
         usedReportedReset = reported != nil
         reset = reported ?? server.map { Self.nextWallTime(after: now, hours: [6], zone: $0.zone) }
-        nextListedPriceUpdate = server.map { Self.nextWallTime(after: now, hours: [6, 12, 20], zone: $0.zone) }
+        nextListedPriceUpdate = server.map { Self.nextWallTime(after: now, hours: Self.priceHours, zone: $0.zone) }
+    }
+
+    /// When today's crop prices give way to new ones, in the player's own time. Servers sharing a clock share an entry.
+    public static func priceChanges(server: Server?, at now: Date, localZone: TimeZone = .current) -> String {
+        let stamp = formatter("EEE HH:mm", zone: localZone)
+        var next: [(date: Date, servers: [String])] = []
+        for choice in server.map({ [$0] }) ?? Server.allCases {
+            let date = nextWallTime(after: now, hours: priceHours, zone: choice.zone)
+            if let shared = next.firstIndex(where: { $0.date == date }) { next[shared].servers.append(choice.displayName) }
+            else { next.append((date, [choice.displayName])) }
+        }
+        let times = next.map { "\($0.servers.joined(separator: ", ")) \(stamp.string(from: $0.date))" }.joined(separator: " · ")
+        return "Crop prices change at 12:00 and 20:00 server time. Next change in your time: \(times). "
+            + "To keep a price, sell before then."
     }
 
     public var gameDayStart: Date? { reset?.addingTimeInterval(-Self.day) }

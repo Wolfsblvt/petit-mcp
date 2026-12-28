@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PlayPlanView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -62,7 +63,7 @@ struct PlayPlanView: View {
                                 Text(gameNames.goal(recent)).font(.headline)
                                 Text(bookmark.text)
                                 if let note = recent.note {
-                                    Text(note).lineLimit(2).foregroundStyle(.secondary)
+                                    Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
                                 }
                                 if let detail = recent.savedPlanDetail {
                                     Text(detail).font(.footnote).foregroundStyle(.secondary)
@@ -159,6 +160,13 @@ struct PlayPlanView: View {
                 }
             } catch { self.error = "Couldn’t open the saved play plan." }
         }
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope else { return }
+            Task {
+                do { plan = try await journal.read(scope) }
+                catch { self.error = "Couldn’t reload this plan." }
+            }
+        }
         .sheet(item: $editing) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,
                            readings: readings, countsChanged: { plan = $0 },
@@ -209,6 +217,7 @@ struct PlayPlanView: View {
 }
 
 struct GoalSummary: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let goal: PlayGoal
     let search: String
@@ -219,17 +228,21 @@ struct GoalSummary: View {
             if let detail = goal.savedPlanDetail(names: gameNames) {
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
-            if let request = goal.neighborRequest { Text(request.objective).lineLimit(2).foregroundStyle(.secondary) }
+            if let request = goal.neighborRequest {
+                Text(request.objective).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
+            }
             if let match = goal.ingredientMatch(search, names: gameNames) {
                 Text(match).font(.footnote).foregroundStyle(.secondary)
             }
             if let bookmark = goal.bookmark {
-                Text(bookmark.text).lineLimit(2).foregroundStyle(.secondary)
+                Text(bookmark.text).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
             }
             if let sighting = goal.sighting, sighting.clues != goal.bookmark?.text {
                 Text(sighting.clues).font(.footnote).foregroundStyle(.secondary)
             }
-            if let note = goal.note { Text(note).lineLimit(2).foregroundStyle(.secondary) }
+            if let note = goal.note {
+                Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
+            }
             Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
                 .font(.footnote).foregroundStyle(.secondary)
         }
@@ -239,7 +252,7 @@ struct GoalSummary: View {
 }
 
 struct JournalExportDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .html] }
+    static var readableContentTypes: [UTType] { [.json, .html] + SharedFileFormat.allCases.map(\.contentType) }
     let data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws {
@@ -266,10 +279,13 @@ struct PlayPlanFiles: View {
     let scope: PlayGoalScope
     let readings: [PlanetReading]
     let sample: Bool
+    var incomingPlan: Data? = nil
+    var destinationTitle: String? = nil
     let didRestore: (PlayGoals) -> Void
     @State private var document: JournalExportDocument?
     @State private var filename = ""
     @State private var exporting = false
+    @State private var exportType: UTType = .json
     @State private var busy = false
     @State private var preview: PlayPlanRestore?
     @State private var portablePreview: PortablePlayerPreview?
@@ -279,6 +295,7 @@ struct PlayPlanFiles: View {
     var body: some View {
         List {
             if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
+            if incomingPlan != nil, busy, preview == nil { ProgressView("Checking play plan…") }
             if let portablePreview {
                 Section("Review player import") {
                     Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
@@ -320,7 +337,7 @@ struct PlayPlanFiles: View {
                 Section("Review import") {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
-                    Text("On this device: " + summary(preview.current))
+                    Text((destinationTitle == nil ? "On this device: " : "Current plan: ") + summary(preview.current))
                     if !preview.incoming.personalSteps.isEmpty {
                         DisclosureGroup("Your steps in this file") {
                             ForEach(preview.incoming.personalSteps) { step in
@@ -388,6 +405,9 @@ struct PlayPlanFiles: View {
                             }
                         }
                     }
+                    if let destinationTitle {
+                        LabeledContent("Plan to replace", value: destinationTitle)
+                    }
                     Text("Restoring replaces this plan with the saved version, including its time budget and collection focus.")
                     Button("Restore this plan", role: .destructive) {
                         busy = true
@@ -401,9 +421,9 @@ struct PlayPlanFiles: View {
                             self.preview = nil
                         }
                     }
-                    Button("Cancel import") { self.preview = nil }
+                    if incomingPlan == nil { Button("Cancel import") { self.preview = nil } }
                 }
-            } else {
+            } else if incomingPlan == nil {
                 Section {
                     Text(scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "My device plan")
                     Button("Export this plan to Files") {
@@ -413,11 +433,11 @@ struct PlayPlanFiles: View {
                             do {
                                 let date = Date()
                                 let data = try await journal.exportPlan(in: scope, at: date)
-                                showExporter(data, name: "Petit Planet play plan", date: date)
+                                showExporter(data, name: "Petit Planet play plan", date: date, type: .plan)
                             } catch { message = "Couldn’t open this plan for export." }
                         }
                     }
-                    JournalImportButton(title: "Import a plan from Files", select: readPlan)
+                    JournalImportButton(title: "Import a plan from Files", select: readPlan, fileKind: .plan)
                 } footer: {
                     Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.")
                 }
@@ -468,7 +488,7 @@ struct PlayPlanFiles: View {
                         Button("Export this planet’s readings to Files") {
                             do {
                                 let data = try PlanetReading.exportProgress(for: role, in: readings)
-                                showExporter(data, name: "Petit Planet readings", date: .now)
+                                showExporter(data, name: "Petit Planet readings", date: .now, type: .readings)
                             } catch { message = "Couldn’t export the saved planet readings." }
                         }
                     } header: { Text("Moving to a new device?") } footer: {
@@ -479,7 +499,25 @@ struct PlayPlanFiles: View {
         }
         .disabled(busy)
         .navigationTitle("Transfer play plan")
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: filename) { result in
+        .task {
+            if let incomingPlan {
+                busy = true
+                defer { busy = false }
+                do {
+                    let checked = try await journal.previewPlan(incomingPlan, in: scope)
+                    try Task.checkCancellation()
+                    preview = checked
+                } catch is CancellationError {
+                    return
+                } catch PlayPlanFileError.wrongPlan(let role) {
+                    message = role.map { "Choose planet \($0.uid) on \($0.server) to open this plan." }
+                        ?? "Choose My device plan to open this file."
+                } catch {
+                    message = "This play plan couldn’t be read, so try another copy."
+                }
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: filename) { result in
             switch result {
             case .success(let url): message = "Exported " + url.lastPathComponent
             case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
@@ -512,10 +550,11 @@ struct PlayPlanFiles: View {
         }
     }
 
-    private func showExporter(_ data: Data, name: String, date: Date) {
+    private func showExporter(_ data: Data, name: String, date: Date, type: SharedFileFormat? = nil) {
         message = nil
         document = JournalExportDocument(data: data)
         filename = name + " " + date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
+        exportType = type?.contentType ?? .json
         exporting = true
     }
 
@@ -523,6 +562,7 @@ struct PlayPlanFiles: View {
         "\(plan.goals.count) goals · \(plan.personalSteps.count) personal steps · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
             + (plan.dough.map { " · \($0.quantity) Dough counted \($0.observedAt.formatted())" } ?? "")
             + (plan.snowfallReports.isEmpty ? "" : " · \(plan.snowfallReports.count) Snowfall reports")
+            + (plan.bondReports.isEmpty ? "" : " · \(plan.bondReports.count) Bond readings")
             + (plan.neighborChats.isEmpty ? "" : " · \(plan.neighborChats.count) Neighbor chat reports")
             + (plan.cropFields.isEmpty ? "" : " · \(plan.cropFields.count) Crown beds")
             + (plan.goals.contains { $0.neighborRequest != nil } ? " · includes Neighbor request reports" : "")
@@ -1085,7 +1125,6 @@ private struct DoughBalanceEditor: View {
     @State private var capturedAt: Date
     @State private var saving = false
     @State private var failure: String?
-    @State private var forgetting = false
 
     init(journal: PlayGoalJournal, scope: PlayGoalScope, count: BagCrop?, screenshotAmount: Int?,
          screenshotTime: Date?, updated: @escaping (PlayGoals) -> Void) {
@@ -1110,15 +1149,16 @@ private struct DoughBalanceEditor: View {
                         DatePicker("Screenshot taken", selection: $capturedAt, in: ...Date.now)
                     }
                 } footer: {
-                    Text(!isScreenshot ? "Enter the amount you see in game, including zero. Only this planet’s count will change." :
+                    Text(!isScreenshot ? "Enter the amount you see in game, including zero. Earlier counts stay in your history." :
                          "Check that the screenshot shows Dough, confirm the amount and capture time, then save the count for this planet.")
                 }
-                if count != nil && !isScreenshot {
-                    Button("Forget this count", role: .destructive) { forgetting = true }
-                        .alert("Forget this planet’s Dough count?", isPresented: $forgetting) {
-                            Button("Forget", role: .destructive) { save(nil) }
-                            Button("Cancel", role: .cancel) {}
+                if !isScreenshot {
+                    NavigationLink("Dough history") {
+                        DoughHistoryView(journal: journal, scope: scope) { plan in
+                            count = plan.dough
+                            updated(plan)
                         }
+                    }
                 }
                 if let failure { Text(failure) }
             }
@@ -1135,7 +1175,7 @@ private struct DoughBalanceEditor: View {
         }
     }
 
-    private func save(_ value: Int?) {
+    private func save(_ value: Int) {
         saving = true
         Task { @MainActor in
             defer { saving = false }
@@ -1155,6 +1195,118 @@ private struct DoughBalanceEditor: View {
                     count = latest.dough
                 } catch { failure = "Couldn’t reload your balance. Reopen this plan and try again." }
             } catch { failure = "Couldn’t save your balance. Try again." }
+        }
+    }
+}
+
+private struct DoughHistoryView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let updated: (PlayGoals) -> Void
+    @State private var counts: [BagCrop]?
+    @State private var target = ""
+    @State private var failure: String?
+
+    var body: some View {
+        List {
+            if let counts {
+                Section("Across saved counts") {
+                    TextField("Dough needed in total (optional)", text: $target).keyboardType(.numberPad)
+                    if !target.isEmpty && (Int(target) ?? -1) < 0 {
+                        Text("Enter a whole Dough amount of zero or more.")
+                    }
+                    Text(DoughOutlook(counts: counts, target: Int(target).flatMap { $0 >= 0 ? $0 : nil },
+                                     dateLabel: { $0.formatted() }).report)
+                }
+                Section("Newest first") {
+                    ForEach(counts, id: \.observedAt) { count in
+                        NavigationLink {
+                            DoughCountCorrection(journal: journal, scope: scope, count: count) { plan in
+                                countsChanged(plan)
+                                updated(plan)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(count.quantity.formatted()) Dough").font(.headline)
+                                Text(count.observedAt.formatted()).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if counts.isEmpty { Text("Save a balance from the game to begin.") }
+                }
+            } else if let failure {
+                Text(failure)
+                Button("Try again") { Task { await load() } }
+            } else {
+                ProgressView("Opening Dough history")
+            }
+        }
+        .navigationTitle("Dough history")
+        .task { await load() }
+    }
+
+    private func countsChanged(_ plan: PlayGoals) {
+        counts = plan.doughCounts
+        failure = nil
+    }
+
+    @MainActor private func load() async {
+        do { countsChanged(try await journal.read(scope)) }
+        catch { failure = "Couldn’t open your saved Dough counts." }
+    }
+}
+
+private struct DoughCountCorrection: View {
+    @Environment(\.dismiss) private var dismiss
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let count: BagCrop
+    let updated: (PlayGoals) -> Void
+    @State private var amount: String
+    @State private var saving = false
+    @State private var forgetting = false
+    @State private var failure: String?
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, count: BagCrop, updated: @escaping (PlayGoals) -> Void) {
+        self.journal = journal
+        self.scope = scope
+        self.count = count
+        self.updated = updated
+        _amount = State(initialValue: String(count.quantity))
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Text(count.observedAt.formatted())
+                TextField("Dough counted in game", text: $amount).keyboardType(.numberPad)
+                Button("Save correction") { if let value = Int(amount) { save(value) } }
+                    .disabled((Int(amount) ?? -1) < 0)
+            }
+            Button("Forget this count", role: .destructive) { forgetting = true }
+                .alert("Forget this Dough count?", isPresented: $forgetting) {
+                    Button("Forget", role: .destructive) { save(nil) }
+                    Button("Cancel", role: .cancel) {}
+                }
+            if let failure { Text(failure) }
+        }
+        .disabled(saving)
+        .navigationTitle("Correct a count")
+    }
+
+    private func save(_ value: Int?) {
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                updated(try await journal.editDough(count, amount: value, in: scope))
+                dismiss()
+            } catch PlayGoalJournal.InputError.supersededCount {
+                if let latest = try? await journal.read(scope) { updated(latest) }
+                failure = "This count changed. Open the latest copy from your history."
+            } catch {
+                failure = "Couldn’t save your change. Try again."
+            }
         }
     }
 }

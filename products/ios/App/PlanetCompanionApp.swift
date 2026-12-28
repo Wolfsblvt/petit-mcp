@@ -1,5 +1,6 @@
 import AppIntents
 import BackgroundTasks
+import CoreSpotlight
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -18,8 +19,11 @@ extension EnvironmentValues {
 
 @main
 struct PlanetCompanionApp: App {
+    @UIApplicationDelegateAdaptor(JournalAppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var phase
     @AppStorage(GameLanguage.preferenceKey) private var language = GameLanguage.selected
     @State private var names = GameNames(language: GameLanguage.selected)
+    @ObservedObject private var requests = JournalRequest.shared
 
     init() {
         #if targetEnvironment(simulator)
@@ -68,8 +72,26 @@ struct PlanetCompanionApp: App {
                     else if saved != nil { return }
                     await HomeScreenPlanUpdate.shared.use(names)
                 }
-                .onOpenURL { url in
-                    JournalRequest.shared.openWidgetLink(url)
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    JournalSearch.shared.open(activity)
+                }
+                .task(id: phase) {
+                    if phase == .active { JournalSearch.shared.resume() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                    JournalSearch.shared.resume()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
+                    if let scope = change.object as? PlayGoalScope { JournalSearch.shared.changed(scope) }
+                }
+                .task(id: phase == .active ? requests.quickAction : nil) {
+                    JournalQuickActionPresentation.openPending(names: names)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in
+                    Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                    Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
                 }
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
@@ -301,10 +323,12 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         case widgetLandmark
         case widgetPlan
         case shortcut(PlanetShortcutRoute)
+        case journalSearch(JournalSearchRoute)
     }
 
     static let shared = JournalRequest()
     @Published var pending: Destination?
+    @Published var quickAction: JournalQuickAction?
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
@@ -502,21 +526,24 @@ actor DeviceJournal {
         try open().readings(for: role, limit: 1).first
     }
     func journalID() throws -> UUID { try open().accountID }
-    func readings(for role: PlanetReading.Role) throws -> [PlanetReading] { try open().readings(for: role) }
+    func readings(for role: PlanetReading.Role, limit: Int? = nil) throws -> [PlanetReading] {
+        try open().readings(for: role, limit: limit)
+    }
 
     /// Only resolve a connected journal the player actually opened, never a file import with the same UID.
-    func connectedReadings(in scope: PlayGoalScope) throws -> [PlanetReading]? {
+    func connectedReadings(in scope: PlayGoalScope, limit: Int? = nil) throws -> [PlanetReading]? {
         guard origin == .planetCard, let role = scope.role, let id = scope.journalID,
               UserDefaults.standard.string(forKey: origin.rawValue).flatMap(UUID.init(uuidString:)) == id else { return nil }
-        return try readings(for: role)
+        return try open().readings(for: role, limit: limit)
     }
 
     /// Read this planet's saved history from the journal it belongs to. The journal ID keeps equal UIDs apart.
-    static func savedReadings(in scope: PlayGoalScope) async throws -> [PlanetReading] {
+    static func savedReadings(in scope: PlayGoalScope, limit: Int? = nil) async throws -> [PlanetReading] {
         guard let role = scope.role, let id = scope.journalID else { return [] }
-        if let cards = try await connectedCards.connectedReadings(in: scope) { return cards }
+        if let cards = try await connectedCards.connectedReadings(in: scope, limit: limit) { return cards }
         guard UserDefaults.standard.string(forKey: Origin.files.rawValue).flatMap(UUID.init(uuidString:)) == id else { return [] }
-        return try await DeviceJournal(.files).readings(for: role)
+        let files = DeviceJournal(.files)
+        return try await files.readings(for: role, limit: limit)
     }
 
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
@@ -620,8 +647,18 @@ actor DeviceJournal {
     func importProgress(from url: URL) throws -> (all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try importProgress(PlanetHistory.readProgress(Data(contentsOf: url)))
+    }
+
+    func importProgress(_ readings: [PlanetReading]) throws -> (all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {
         let store = try open()
-        let imported = try store.importProgress(Data(contentsOf: url))
-        return (try store.roles(), imported)
+        try store.remember(readings)
+        return (try store.roles(), Set(readings.map(\.role)))
+    }
+
+    func matchingObservations(_ readings: [PlanetReading]) throws -> [PlanetHistory.Observation] {
+        if let history { return try history.matchingObservations(readings) }
+        guard UserDefaults.standard.string(forKey: origin.rawValue).flatMap(UUID.init(uuidString:)) != nil else { return [] }
+        return try open().matchingObservations(readings)
     }
 }

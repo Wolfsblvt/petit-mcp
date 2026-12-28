@@ -215,9 +215,11 @@ Open **My little planet** after naming a place. Turn the illustrated globe by dr
 
 The Home Screen can show your next step. Add **Your next step** from the widget gallery on a build that includes it. The small widget shows the first step of the plan you last opened in Today. The medium one adds the two after it. Your little planet sits in the corner. Both use your usual play time, leave out goals you skipped and update when you leave the app. A plan from an earlier day shows its date. Tap the widget to open that plan.
 
+The Lock Screen can show the same first step, with its minutes and your planet’s name. Touch and hold the Lock Screen, choose **Customize**, then tap the row below the clock or the line above it and pick **Your next step**.
+
 To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
 
-The step titles you wrote are visible to anyone who can see your Home Screen. Notes, journal pages, prices and account details stay in the app.
+The step titles you wrote are visible to anyone who can see your Home Screen or your Lock Screen. While the phone is locked, the Lock Screen follows your iPhone’s own choice about hiding widget details. Notes, journal pages, prices and account details stay in the app.
 
 For a view of a favorite place, add **Your planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
 
@@ -229,6 +231,20 @@ Tap **Write a page** or **Add screenshots** from a selected place to start there
 
 Open a page with a place name and pictures. Under **Pin a view for this place**, choose a picture and save. On another page from that place, **Look again or compare pictures → Compare with pinned view** opens a pinned picture from the newest matching page. The choice follows the original picture even if you rename the place.
 
+On the place’s pages, tap **See this place over time**. The pinned view opens first when there is one. Use the arrows above the picture to read the place in date order, or tap **Picture 2 of 4** to jump to another date or back to the pinned view. Your words and corrections stay beside their picture. **Saved** means the page has only a save date. After a few months, the place may suggest taking another picture when you next visit.
+
+### Keep an idea for a place
+
+In the native source preview, choose **Write a page**, then **Page kind → Idea**. Keep words, sketches or inspiration pictures. Give the idea a place name now or leave it blank and add one when you open the page again. Keep other players’ pictures for personal reference and credit their source in your notes.
+
+Open the place to see its **Ideas** beside the pages and pictures of what happened there. **Plan from this idea** opens a play goal for you to review. **Explore furniture for this idea** uses the decorating catalogue and lets you change the words first. After trying it, tap **Mark idea done** and use **Write an outcome page** to keep a separate memory at the same place. That memory can enter the timeline and book.
+
+With journal access enabled, ask Sprout “What did I want to do with the river bench?” Ideas stay separate from a place’s picture history, recaps, globe, widgets, books and automatic outing suggestions. **Just for you** keeps the page out of Sprout’s recall.
+
+Moving a page, backing up your journal and exporting a page to Files preserve its kind and status. A compatible private companion can receive a copy as an idea. If the companion cannot keep ideas yet, go back to **Export this page to Files**.
+
+Try asking Sprout “How has the bench changed?” and tap **Open place through time** when Sprout finds saved pictures from that place. Its view includes pages available to Sprout. From the journal’s place view, **Make a book of this place** opens the printable book review with the pictured pages in order and your words selected. As with other books you make yourself, pages kept just for you require a separate choice before they go into the book.
+
 Choose **Overlay pictures** after selecting two views. Move the slider to fade the second picture in over the first. For the clearest comparison, take both pictures from the same camera angle.
 
 From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Dear Little Planet.
@@ -239,11 +255,15 @@ Clearing a device plan keeps personal pages. Deleting a saved planet also delete
 
 ### Take your pages to another device
 
-Open **Back up or restore pages** in the book you want to keep. Check the page and picture counts and choose **Export this book to Files**. Keep the file somewhere private. It includes both voices, corrections, private pages and original pictures with their metadata. Anyone with the file can read it. Play plan and readings exports omit journal pages.
+Open **Back up or restore pages** in the book you want to keep. Check the page and picture counts and choose **Export this book to Files**. The app prepares one `.petitjournal` file and shows how many pictures it has copied. You can tap **Stop** before saving. Keep the file somewhere private. It includes both voices, corrections, private pages and original pictures with their metadata. Anyone with the file can read it. Play plan and readings exports omit journal pages.
 
-To move just one entry, open it and choose **Export this page to Files**. You can restore the resulting file the same way as a full backup. A page kept just for you keeps that choice when restored.
+In the newer source preview, tap a card or backup attachment in Files, Messages or Mail. If it opens as a preview, use **Open in Dear Little Planet** when offered, or save it to Files. Recipes, postcards and invitations open to the card and its reply controls. Choose a journal if you want to keep a private copy. For a backup or single page, choose the book here and review the pages before adding them. Closing the preview leaves the journal as it was.
 
-On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. Review the list before choosing **Add new pages to this book**. Restore checks the archive and pictures, skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. Keep the original until you’ve opened the restored pages and pictures.
+The in-app import buttons still take older JSON files. If an earlier app can read the contents but doesn’t recognize a new recipe, postcard, invitation, single journal page, play-plan or readings filename, duplicate the file in Files, change the copy’s extension to `.json`, and use the matching in-app import button. Keep the `.petitjournal` extension on full streamed backups and use a version that supports them. If a large older JSON journal backup can’t be opened, export a streamed backup from the original book if it’s still available.
+
+To move just one entry, open it and choose **Export this page to Files**. The resulting JSON file and older whole-book JSON backups still open through the same restore screen. A page kept just for you keeps that choice when restored.
+
+On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. The app checks the backup and its pictures before showing the list. Review it before choosing **Add new pages to this book**. You can stop the check or stop the restore while it is preparing the pages. The app adds the new pages together when it finishes. Restore skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. If the file needs a newer app, update Dear Little Planet and open it again. Keep the original until you’ve opened the restored pages and pictures.
 
 Before deleting the app, copy the backup out of its **On My iPhone** or **On My iPad** folder to a private location you can still reach, such as your computer or a private folder in iCloud Drive. To move a planet with its goals and readings, export those separately as well. [Move a planet or play plan](saved-data.md#move-a-planet-or-play-plan) · [How iOS handles app deletion](https://support.apple.com/en-us/108429)
 
@@ -259,7 +279,7 @@ The editor keeps one draft per journal on your device. Reopen **Make a keepsake*
 
 Choose **Make book to share**, then **Share book or save to Files** to pick a destination in the system share sheet. For a year of pictures, this route lets you save the file without loading the entire book into the preview. **Preview printable book** opens the book in the app with **Print** and **Share**. **Export printable album** opens Files directly.
 
-The phone makes one HTML file offline. Open it in a browser to read or print it. It carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. To restore editable pages into Dear Little Planet, use the [JSON journal backup](#take-your-pages-to-another-device).
+The phone makes one HTML file offline. Open it in a browser to read or print it. It carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. To restore editable pages into Dear Little Planet, use the [journal backup](#take-your-pages-to-another-device).
 
 ## Try a first visit offline
 
@@ -338,6 +358,12 @@ The first reminder asks for iOS notification permission if the app hasn’t alre
 Open **Almanac → Reminders** to see, change or cancel your calendar reminders. When the latest source shows a date change, you’ll see the old and new dates. The phone keeps the scheduled time until you change it. To remove all calendar reminders, use **Connection → Manage saved data → My device plan → Clear device plan**. The [shop reminder](crops-and-bids.md#reminders-and-price-watches) is managed in **Home crop bids**.
 
 In **Ask Sprout**, try “Remind me three days before the Lantern Walk ends at 6 pm”, “Remind me one day before Tansy’s birthday”, “List my reminders” or “Cancel my reminder for Lantern Walk”. Lantern Walk and Tansy are example names. Sprout uses 9 am if you leave out the time, then tells you what was scheduled. Open **Reminders** from Ask Sprout to make the same requests without a model. Reminder requests and their answers stay on the phone.
+
+## Open a quick action
+
+After opening the app once, touch and hold **Dear Planet** on your Home Screen and choose **Add Screenshots**, **Write a Page**, or **Catch Now**. On iOS 18 or later, edit Control Center, tap **Add a Control**, and find **Dear Planet**. You can also replace a Lock Screen control through **Customize** or assign one in **Settings → Action Button → Controls** on a supported iPhone.
+
+**Add Screenshots** opens the personal journal’s import screen so you can choose recent screenshots. **Write a Page** opens a new personal journal page. **Catch Now** opens **Creature outing** with the current local hour filled in. Unlock your device to open any of these controls. Close the quick action to return to the page you were using.
 
 ## Ask or save from Shortcuts
 
@@ -466,6 +492,8 @@ If you have opened and saved a connected Planet Card, try “Check my Card again
 In a new on-device chat, tap **Plan my next move offline** for an immediate recommendation. When you arrive from a visit or harvest, **Check this visit offline** or **Compare this harvest offline** uses the original choices and leaves your draft unsent. Choose **Ask the journal** in the toolbar for the full list of direct answers, even when Apple Intelligence is unavailable. These questions work offline. Try a different visit length or collection focus without changing your defaults. When the offline visit suggests a known Omnidex category, open the matching guide or notes directly below the answer. To compare planet readings, resident lists or shop shelves from a particular visit, turn on **Compare from a date** and select a local time. Each shop shelf uses its own saved comparison date. On the device plan, enter a quantity to price at each recorded home bid.
 
 For a catch-up after time away, choose **What changed since I last played?** under your planet’s **Saved readings** or in **Ask the journal**. Set the date of your last visit. A saved planet adds its own progress, Neighbor lists and player collection reports. The shop compares home bids and shelves saved on this device. An open offline answer updates its period labels at the saved deadlines. Tap **Market** in the answer’s toolbar for a new display before a trip.
+
+Some answers appear as a card on a paper slip: where to sell a harvest or your spare crops, a recipe checked against your bag, a Neighbor gift round and the plan for a visit. The card puts the answer first. Each row shows what is covered, what is missing and what you still need to check in game. The small print says how old the readings and counts are. The buttons copy a Star Code or open the page behind the answer. A card saves nothing by itself. In **Ask the journal**, the complete dated answer stays below the card under **In full**. In chat, Sprout’s words follow the card. Touch and hold a card to copy it as text. **Save to journal** keeps the card’s content with the words.
 
 From **What should I do next?**, choose **Open this play plan**. Add a five-minute goal and go back. A twelve-minute visit now has seven minutes left if that’s your only goal. The direct answer reads your edits and keeps the visit length you entered. Answers about crop counts and Neighbor rounds also link to those records on the current planet. Try **How is my Omnidex coming along?** and then **Find my next reward** on the sample planet. The milestones use the bundled sample table.
 

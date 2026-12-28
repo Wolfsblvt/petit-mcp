@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -6,7 +7,50 @@ struct JournalWidgets: WidgetBundle {
     var body: some Widget {
         NextStepWidget()
         JournalPlanetWidget()
+        if #available(iOSApplicationExtension 18.0, *) {
+            JournalQuickControls().body
+        }
     }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+private struct JournalQuickControls: WidgetBundle {
+    var body: some Widget {
+        ScreenshotsControl()
+        NoteControl()
+        CatchesControl()
+    }
+}
+
+// The system creates each control without arguments, so every action needs its own type.
+@available(iOSApplicationExtension 18.0, *)
+private struct ScreenshotsControl: ControlWidget {
+    var body: some ControlWidgetConfiguration { quickControl(.screenshots) }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+private struct NoteControl: ControlWidget {
+    var body: some ControlWidgetConfiguration { quickControl(.note) }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+private struct CatchesControl: ControlWidget {
+    var body: some ControlWidgetConfiguration { quickControl(.catches) }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+@MainActor
+private func quickControl(_ action: JournalQuickAction) -> some ControlWidgetConfiguration {
+    StaticControlConfiguration(kind: action.identifier) {
+        ControlWidgetButton(action: OpenJournalQuickAction(action)) {
+            Label {
+                Text(action.title)
+            } icon: {
+                Image(systemName: action.symbol)
+            }
+        }
+    }
+    .displayName(action.title)
 }
 
 struct NextStepWidget: Widget {
@@ -16,7 +60,7 @@ struct NextStepWidget: Widget {
         }
         .configurationDisplayName("Your next step")
         .description("The first steps of your play plan, as you last left it.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -25,6 +69,22 @@ private struct NextStepView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
+        if family == .accessoryRectangular || family == .accessoryInline { lockScreen } else { homeScreen }
+    }
+
+    /// Goal names can be personal, so they follow the player's choice to hide Lock Screen details.
+    @ViewBuilder private var lockScreen: some View {
+        let line = LockScreenPlanLine(plan: entry.plan, date: entry.date, inline: family == .accessoryInline)
+            .privacySensitive()
+            .widgetURL(JournalWidgetRoute.today)
+        if #available(iOS 17, *) {
+            line.containerBackground(for: .widget) { Color.clear }
+        } else {
+            line
+        }
+    }
+
+    @ViewBuilder private var homeScreen: some View {
         let wide = family != .systemSmall
         let card = HomeScreenPlanCard(plan: entry.plan, date: entry.date, wide: wide)
             .widgetURL(JournalWidgetRoute.today)

@@ -259,7 +259,13 @@ async def browse(table: str | None, query: str | None, section: str | None,
                         for item, raw_item in zip(values[key], (r for r in row[key] if isinstance(r, dict))):
                             item["english"] = catalogue.localized(raw_item.get("name"), "eng")
             records.append(record)
+    shown = page(records, limit, offset)
+    # The shop table alone has dozens of shelves. A section without a row here keeps its ID and title.
+    used = {record["section"] for record in shown["entries"]}
+    for part in sections:
+        if part["id"] not in used:
+            del part["columns"]
     return {**result, "table": table, "title": catalogue.localized(raw.get("title"), language),
             "description": catalogue.localized(raw.get("intro"), language), "url": catalogue.SOURCE + "/data/" + table,
-            "sections": sections, **page(records, limit, offset),
+            "sections": sections, **shown,
             "coverage": "Community reference rows with their published columns. Empty cells are unknown or unlisted. Search stays local. A listed task, item or event does not establish personal progress, availability or ownership. If a dated in-game screenshot disagrees with the table, explain the discrepancy and use the screenshot's visible requirement for that player's plan."}

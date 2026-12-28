@@ -4,7 +4,8 @@ from . import catalogue, farming, market_weeks
 
 COVERAGE = ("Published prices for one harvested crop, highest regular price first, then the soonest featured week. A crop without a seed "
             "price has none listed. Every seedling stage needs its own watering, or the crop comes out Stunted, so fewer stages mean fewer "
-            "visits that matter. No source gives the hours a crop takes to grow, so there is no profit per day here. Have the player "
+            "visits that matter. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last "
+            "watering. No source gives the hours a crop takes to grow, so there is no profit per day here. Have the player "
             "check the time a planted plot shows in game before counting on a featured week.")
 
 

@@ -299,7 +299,8 @@ public struct CropTable: Decodable, Sendable {
 
     /// The native editor applies a chosen change by crop name without parsing the chat report.
     public func seedEstimate(_ crops: [String: Int], availableDough: Int?, currency: String = "Dough",
-                             shop: HomeShopReading? = nil, at now: Date = .now) -> SeedEstimate {
+                             shop: HomeShopReading? = nil, at now: Date = .now, doughCounts: [BagCrop] = [],
+                             dateLabel: (Date) -> String = { $0.ISO8601Format() }) -> SeedEstimate {
         var lines: [String] = []
         var priced: [SeedOrderLine] = []
         var requests: [SeedRequest] = []
@@ -370,7 +371,13 @@ public struct CropTable: Decodable, Sendable {
         }
         let note = "Reference prices for the requested quantities. Check stock and purchase limits in game."
         let route = shop?.seedRoute(requests, at: now) ?? []
-        return SeedEstimate(lines: [summary] + lines + [note] + route, options: options, mix: mix, fundingGap: fundingGap, currency: currency)
+        var outlook: [String] = []
+        if let availableDough, total > availableDough, !doughCounts.isEmpty {
+            let estimate = DoughOutlook(counts: doughCounts, target: total, at: now, currency: currency, dateLabel: dateLabel)
+            outlook = [(complete ? "" : "For the known subtotal only. ") + estimate.report]
+        }
+        return SeedEstimate(lines: [summary] + outlook + lines + [note] + route, options: options, mix: mix,
+                            fundingGap: fundingGap, currency: currency)
     }
 
     /// Name the published shelves that sell these seeds. A listing is where to look, not today’s stock.

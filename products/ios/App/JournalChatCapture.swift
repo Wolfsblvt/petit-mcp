@@ -135,6 +135,7 @@ struct WriteAlongSwitch: View {
 /// A selected picture stays in the local composer. The ordinary text-only Send never drops an attachment.
 struct JournalChatCapture: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var textSize
     let scope: PlayGoalScope
     let catalogue: LocalPlanetSession.Catalogue?
     @Binding var words: String
@@ -157,9 +158,11 @@ struct JournalChatCapture: View {
     private var empty: Bool { words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
+        let shortActions = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout())
         VStack(alignment: .leading, spacing: 6) {
             if selected != nil {
-                HStack {
+                shortActions {
                     if let photo, let image = UIImage(data: photo) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 70)
                             .accessibilityLabel("Picture to remember")
@@ -183,16 +186,20 @@ struct JournalChatCapture: View {
             if let message { Text(message).font(.footnote) }
             if let receipt {
                 Text("Saved on this device").font(.footnote).foregroundStyle(.secondary)
-                HStack {
+                shortActions {
                     Button("Open saved page · " + receipt.recordedAt.formatted(date: .omitted, time: .shortened)) {
                         reviewing = true
                     }
                     Button("Undo", role: .destructive) { undo(receipt) }
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) { actions }
+            if textSize.isAccessibilitySize {
                 VStack(alignment: .leading) { actions }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { actions }
+                    VStack(alignment: .leading) { actions }
+                }
             }
         }
         .disabled(busy)

@@ -24,7 +24,7 @@ SERVER_OFFSETS = {"america": -5, "europe": 1, "asia": 8, "tw_hk_mo": 8, "heart_o
 # HoYoLAB region IDs, as collector readings record them for each game server.
 REGIONS: dict[str, str] = {"america": "os_usa", "europe": "os_euro", "asia": "os_asia", "tw_hk_mo": "os_cht"}
 RESET_HOUR = 6
-PRICE_UPDATE_HOURS = (6, 12, 20)
+PRICE_UPDATE_HOURS = (12, 20)  # The reset guide lists these two; 06:00 changes shop stock and daily limits.
 DAILY_SNOWMEN = 3
 PLACED_SNOWMEN = 8
 VISITS_SHOWN = 5
@@ -107,6 +107,19 @@ class VisitClock:
         hours, minutes = divmod(int((self.reset - self.now).total_seconds()) // 60, 60)
         return (f"It is {now:%a %d %b %H:%M} ({self.local_zone.key}). This game day began {start:%a %d %b %H:%M} and the next reset is "
                 f"{end:%a %d %b %H:%M}, in {hours} h {minutes} min. Gifts, cooks and daily caps reported since it began still count for today.")
+
+
+def clock_for(report: ClockReport | None, server: str | None) -> ClockReport | None:
+    """A chosen planet already says which game server it lives on. What the player reported about the clock wins."""
+    home = next((name for name, region in REGIONS.items() if server in (name, region)), None)
+    if home is None or (report is not None and report.game_server is not None):
+        return report
+    return (report or ClockReport()).model_copy(update={"game_server": home})
+
+
+def unchosen(choice: dict) -> dict:
+    return {"planets": choice["planets"], "planet_choice": "Several planets have saved records and none was used. "
+            "Ask which one, then call again with planet to use its game server, task board and bag."}
 
 
 def gift_round_timing(report: ClockReport | None, gifted_since: datetime | None, visits_since: datetime | None,

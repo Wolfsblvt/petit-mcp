@@ -28,6 +28,7 @@ struct BagChangeReceipt: Codable, Sendable, Equatable {
         let name: String
         let before, after: BagCrop
         let crop: Bool
+        var archivedDough: Bool?
     }
 
     let request: [BagChange]
@@ -128,7 +129,8 @@ extension PlayGoalJournal {
                 let updated = BagCrop(itemID: old.itemID, name: old.name ?? entry.name, quantity: quantity,
                                       observedAt: date, iconSample: old.iconSample,
                                       catalogueItemID: crops.isEmpty ? nil : entry.id)
-                let revision = BagChangeReceipt.Revision(name: entry.name, before: old, after: updated, crop: !crops.isEmpty)
+                let revision = BagChangeReceipt.Revision(name: entry.name, before: old, after: updated, crop: !crops.isEmpty,
+                                                         archivedDough: old.itemID == PlayGoals.doughID && date > old.observedAt ? true : nil)
                 plan.replaceStack(revision, with: updated)
                 revisions.append(revision)
                 let warning = gift == nil ? "" : " Recount in game. A reported gift may still need subtracting."
@@ -157,6 +159,10 @@ extension PlayGoalJournal {
             for revision in receipt.revisions {
                 let stack = revision.after
                 let current = revision.crop ? plan.cropBag : plan.ingredientBag
+                if revision.archivedDough == true, plan.earlierDough?.first != revision.before {
+                    lines.append("\(revision.name) · The earlier count changed. Left alone.")
+                    continue
+                }
                 guard current.contains(stack) else {
                     let count = current.first { $0.itemID == stack.itemID }.map { "Current count \($0.quantity)." } ?? "Count unknown."
                     lines.append("\(revision.name) · Changed since. Left alone. " + count)
@@ -173,7 +179,13 @@ extension PlayGoalJournal {
 
 private extension PlayGoals {
     mutating func replaceStack(_ revision: BagChangeReceipt.Revision, with stack: BagCrop) {
-        if revision.crop {
+        if stack.itemID == Self.doughID {
+            let undoing = stack == revision.before
+            let replacing = undoing ? revision.after : revision.before
+            let keep = doughCounts.filter { $0.observedAt != stack.observedAt &&
+                (!undoing || $0.observedAt != replacing.observedAt) }
+            replaceDoughCounts(keep + [stack])
+        } else if revision.crop {
             reportedCrops = cropBag.map { $0.itemID == stack.itemID ? stack : $0 }
         } else {
             reportedIngredients = ingredientBag.map { $0.itemID == stack.itemID ? stack : $0 }

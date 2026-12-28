@@ -52,6 +52,41 @@ public struct RecipePacking: Sendable {
     var recheck: [String] = []
     /// An unchecked substitute can free up a stack even in a slot already filled.
     var hasUncheckedOptions = false
+    /// The same allocation as `report`, as rows. Nil when no allocation could be made.
+    public private(set) var checklist: Checklist? = nil
+
+    /// What each slot needs, which dated stacks cover it and what is left to find.
+    public struct Checklist: Sendable {
+        public struct Stack: Sendable {
+            public let title: String
+            public let itemID: String
+            public let kept: Int
+            public let counted: Int
+            public let observedAt: Date
+            public let source: String
+        }
+
+        public struct Slot: Sendable {
+            public let label: String
+            /// Nil when the recipe card leaves the quantity or the eligible items to the game.
+            public let needed: Int?
+            public var stacks: [Stack] = []
+            public var missing = 0
+            public var allocated: Int { stacks.reduce(0) { $0 + $1.kept } }
+        }
+
+        public struct Group: Sendable {
+            public let label: String
+            public var slots: [Slot] = []
+        }
+
+        public let headline: String
+        public let groups: [Group]
+        /// Uncounted or unlisted alternatives mean a gap is a prompt to look, not a known shortage.
+        public let hasUncheckedOptions: Bool
+        public let cautions: [String]
+        public let oldestCount: Date?
+    }
 
     struct Gap: Sendable {
         let goal: String
@@ -431,6 +466,7 @@ extension RecipePacking {
         let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { available[$0.id] == nil } }
         var gaps: [Gap] = []
         var lines: [String] = []
+        var rows = groups.map { Checklist.Group(label: $0.label) }
         var firstCheck: String?
         var oldestCount: Date?
         var recheck = Set<String>()
@@ -446,8 +482,10 @@ extension RecipePacking {
             guard let target = needed[index], !slot.choices.isEmpty else {
                 if firstCheck == nil { firstCheck = "Check the \(label) requirement in the in-game recipe." }
                 lines.append("\(label): check the required quantity and eligible items in game.")
+                rows[groupIndices[index]].slots.append(.init(label: label, needed: nil))
                 continue
             }
+            var slotRow = Checklist.Slot(label: label, needed: target)
             let used = allocation[index]
             let remaining = target - used.values.reduce(0, +)
             lines.append("\(label): \(target - remaining) of \(target) allocated.")
@@ -461,6 +499,8 @@ extension RecipePacking {
                     }
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(title) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
+                    slotRow.stacks.append(.init(title: title, itemID: item.id, kept: amount, counted: row.quantity,
+                                                observedAt: row.observedAt, source: row.sourceLabel))
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
                         uses[id, default: [:]][group.purpose, default: 0] += amount
                     } else if (item.id.hasPrefix("forage.") || item.id.hasPrefix("crop.")),
@@ -470,6 +510,8 @@ extension RecipePacking {
                     }
                 }
             }
+            slotRow.missing = max(0, remaining)
+            rows[groupIndices[index]].slots.append(slotRow)
             if remaining > 0 {
                 gaps.append(Gap(goal: group.label, slot: slot, remaining: remaining))
                 if firstCheck == nil {
@@ -545,11 +587,14 @@ extension RecipePacking {
         }
         let warning = future.isEmpty ? nil : "Check counts dated after this plan: " + future.joined(separator: ", ") + "."
         if let warning { lines.insert(warning, at: 0) }
+        let checklist = Checklist(headline: headline, groups: rows, hasUncheckedOptions: unchecked,
+                                  cautions: [warning, gradeCheck, reminder].compactMap { $0 } + giftChecks,
+                                  oldestCount: oldestCount)
         return .init(covered: covered && giftChecks.isEmpty, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
                      smallerBatches: alternatives, smallerPreviews: previewAlternatives,
                      unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps,
-                     recheck: recheck.sorted(), hasUncheckedOptions: unchecked)
+                     recheck: recheck.sorted(), hasUncheckedOptions: unchecked, checklist: checklist)
     }
 }
 

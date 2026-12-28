@@ -3,6 +3,27 @@ import XCTest
 @testable import PlanetCore
 
 final class PlanetHistoryTests: XCTestCase {
+    func testImportPreviewMatchesOnlyTheObservationThatCanBeOverwritten() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let history = try PlanetHistory(accountID: UUID(), directory: directory)
+        let role = PlanetReading.Role(uid: "42", server: "garden")
+        let time = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let saved = PlanetReading(role: role, source: "Card", observedAt: time, counters: ["level": 1])
+        let revised = PlanetReading(role: role, source: "Card", observedAt: time, counters: ["level": 2])
+        try history.remember(saved)
+        let matches = try history.matchingObservations([
+            revised, revised,
+            .init(role: role, source: "Chronicle", observedAt: time, counters: [:]),
+            .init(role: role, source: "Card", observedAt: time.addingTimeInterval(1), counters: [:]),
+            .init(role: .init(uid: "42", server: "hill"), source: "Card", observedAt: time, counters: [:])
+        ])
+        XCTAssertEqual(matches, [.init(role: role, source: "Card", observedAt: time)])
+        XCTAssertEqual(try history.readings(for: role), [saved])
+        try history.remember(revised)
+        XCTAssertEqual(try history.readings(for: role), [revised])
+    }
+
     func testEmptyListSupersedesOldCountsWhileAnOmittedListLeavesThemAvailable() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
