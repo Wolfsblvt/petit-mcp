@@ -11,6 +11,7 @@ from .hunting import sighting_filters, sighting_label
 from .progress import CollectionFocus
 
 MAX_MINUTES = 1440
+OTHER_GOALS_SHOWN = 12
 Minutes = Annotated[int, Field(ge=1, le=MAX_MINUTES)]
 
 
@@ -41,6 +42,19 @@ def journal_page_hint(goal_id: str | None) -> dict:
     """Wishes also live in journal pages. Say so with a list of goals, not with one goal opened by ID."""
     return {} if goal_id else {"also_check": "A wish or promise may sit in a journal page instead of a goal. Before saying nothing else "
                                              "was saved, look with search_journal_pages: once with each planet, once without for personal pages."}
+
+
+def goal_list(goals: list[dict], query: str | None, goal_id: str | None = None) -> dict:
+    """The player's goals that hold these words. When none do, name the open ones: a goal keeps the words and language it was saved in."""
+    found = find_goals(goals, query, goal_id)
+    answer = {"source": "player journal", "query": query, "goals": found}
+    others = [goal for goal in goals if is_open_goal(goal)] if query and goal_id is None and not found else []
+    if others:
+        answer["other_open_goals"] = [{"id": goal["id"], "title": goal["title"]} for goal in others[:OTHER_GOALS_SHOWN]]
+        answer["other_open_goals_total"] = len(others)
+        answer["other_open_goals_note"] = ("None holds these words. One may mean the same thing in another language or under a nickname. "
+                                           "Use it when the meaning is plain and say which one, or ask. Never treat a merely similar goal as theirs.")
+    return {**answer, **journal_page_hint(goal_id)}
 
 
 def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None) -> list[dict]:

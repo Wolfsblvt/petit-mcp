@@ -446,6 +446,26 @@ public struct NeighborGuide: Sendable {
             }
         }
 
+        /// Public birthday choices are available without a saved planet or resident roster.
+        public func reminderOccasions(from date: Date = .now, occurrenceYear: Int? = nil) -> [ReminderOccasion] {
+            entries.compactMap { reminderOccasion(for: $0, from: date, occurrenceYear: occurrenceYear) }
+                .sorted { ($0.published, $0.title) < ($1.published, $1.title) }
+        }
+
+        public func reminderOccasion(id: String, from date: Date = .now, occurrenceYear: Int? = nil) -> ReminderOccasion? {
+            let matches = entries.filter { $0.id == id }
+            guard matches.count == 1, let row = matches.first else { return nil }
+            return reminderOccasion(for: row, from: date, occurrenceYear: occurrenceYear)
+        }
+
+        private func reminderOccasion(for row: Entry, from date: Date, occurrenceYear: Int?) -> ReminderOccasion? {
+            guard let birthday = row.birthday?.value,
+                  let day = ReminderOccasion.birthdayDay(month: birthday.month, day: birthday.day,
+                                                         from: date, occurrenceYear: occurrenceYear),
+                  let title = row.name?.gameName(language), !title.isEmpty else { return nil }
+            return ReminderOccasion(kind: .birthday, sourceID: row.id, title: title, published: day)
+        }
+
         public struct Occasion: Identifiable, Sendable {
             public let neighbor: Neighbor
             public let date: String
@@ -539,6 +559,12 @@ public struct NeighborGuide: Sendable {
         }
         let params = [URLQueryItem(name: "q", value: text), .init(name: "locale", value: "eng"), .init(name: "limit", value: "12")]
         return try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: params)
+    }
+
+    /// What else the counted bag holds that this Neighbor may like, once no listed favorite is free.
+    public func bagClues(for visit: Visit, in plan: PlayGoals, reserving reserves: [String: Int], language: String = "eng") async throws -> [String] {
+        guard visit.source != nil else { return [] }
+        return try await GiftFinder.bagClues(for: visit.neighbor.id, in: plan, reserving: reserves, using: reader, language: language)
     }
 
     public func visit(_ slug: String, candidateIDs: [String] = [], language: String = "eng") async throws -> Visit {

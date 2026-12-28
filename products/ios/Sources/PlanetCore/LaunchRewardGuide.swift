@@ -16,6 +16,11 @@ public struct LaunchRewardGuide: Decodable, Sendable {
             case whereToCheck = "where"
         }
 
+        public var reminder: ReminderOccasion? {
+            guard let endsExclusive else { return nil }
+            return ReminderOccasion(kind: .launchReward, sourceID: id, title: title, published: endsExclusive.ISO8601Format())
+        }
+
         /// A known end changes the location to check, never the player's claim status.
         public func nextStep(at date: Date) -> String {
             if let endsExclusive, date >= endsExclusive, let after { return after }

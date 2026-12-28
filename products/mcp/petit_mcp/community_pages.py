@@ -261,9 +261,13 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
         Use all voices for current advice. Read player corrections first. Open pictures separately."""
         player = owner()
         async with journal.connect() as conn:
-            rows = await records(conn, player, pages.scope(planet), entry_id)
-        return pages.search_results(rows, planet, query, voice, limit, offset,
-                                    since=since, before=before, pictures_only=pictures_only)
+            rows = await records(conn, player, None if entry_id is None else pages.scope(planet), entry_id)
+        filters = {"since": since, "before": before, "pictures_only": pictures_only}
+        here = [row for row in rows if row["scope"] == pages.scope(planet)]
+        answer = pages.search_results(here, planet, query, voice, limit, offset, **filters)
+        if entry_id is None and not offset:
+            answer |= pages.other_journals(rows, planet, query, voice, **filters)
+        return answer
 
     @app.tool(annotations=read, structured_output=False)
     async def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,
@@ -366,6 +370,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                                 before: AwareDatetime | None = None, voice: pages.Voice = "all",
                                 pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
                                 leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                                first_page: UUID | None = None, last_page: UUID | None = None,
                                 opening_words: book.Words = "", assistant_words: book.Words = "",
                                 assistant_name: book.AssistantName = "",
                                 time_zone: book.TimeZone | None = None) -> CallToolResult:
@@ -373,13 +378,26 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
         async with making.turn():
             began = shelf.begin()
             async with journal.connect() as conn:
-                # The pages and their size are decided before any picture is read.
                 selection = book.select_book(await book_rows(conn, player, scope), voice, since=since, before=before,
-                                             order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
-                originals = await book_pictures(conn, player, scope, selection.picture_ids)
-            made = await asyncio.to_thread(book.make_book, selection, originals, shelf, player, title=title, voice=voice,
-                                           opening_words=opening_words, assistant_words=assistant_words,
-                                           assistant_name=assistant_name, since=began)
+                                             order=pages_in_order, leave_out=leave_out,
+                                             first_page=first_page, last_page=last_page, time_zone_name=time_zone)
+                draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name)
+                mode = await making.run(draft.picture_mode)
+                if mode == "volumes":
+                    return await making.run(draft.volumes, shelf, player, began)
+                if mode == "originals":
+                    pictures = await book_pictures(conn, player, scope, selection.picture_ids)
+                else:
+                    for page in selection.pages:
+                        if page.get("image_size"):
+                            entry = page["entry_id"]
+                            original = await book_pictures(conn, player, scope, [entry])
+                            if not await making.run(draft.add_copy, page, original.get(entry.lower())):
+                                return await making.run(draft.volumes, shelf, player, began)
+                            del original
+                    pictures = draft.copies
+            made = await making.run(book.make_book, selection, pictures, shelf, player, title=title, voice=voice,
+                                    since=began, print_copies=mode == "copies", **draft.render_options)
         return shelf.result(player, made)
 
     @app.tool(title="Make a postcard or greeting card", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
@@ -392,8 +410,8 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             async with journal.connect() as conn:
                 selection = book.select_postcard(await book_rows(conn, player, scope), picture_pages or [])
                 originals = await book_pictures(conn, player, scope, selection.picture_ids)
-            made = await asyncio.to_thread(book.make_postcard, selection, originals, shelf, player, caption=caption,
-                                           reply_caption=reply_caption, since=began)
+            made = await making.run(book.make_postcard, selection, originals, shelf, player, caption=caption,
+                                    reply_caption=reply_caption, since=began)
         return shelf.result(player, made)
 
     @app.tool(meta=pages.APP_ACTION_META, annotations=read, description=book.FILE_TOOL_DOC)
