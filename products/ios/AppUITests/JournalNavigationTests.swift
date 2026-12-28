@@ -1577,12 +1577,18 @@ final class JournalNavigationTests: XCTestCase {
            phoneAlmanac.waitForExistence(timeout: 5) {
             let guide = phoneAlmanac.buttons[name]
             _ = guide.waitForExistence(timeout: 5)
-            for _ in 0..<3 where !guide.isHittable { phoneAlmanac.swipeUp() }
-            XCTAssertTrue(guide.isHittable, app.debugDescription)
+            scrollIntoView(guide, of: phoneAlmanac, in: app)
             guide.tap()
         } else {
             openJournalRow(name, in: app)
         }
+    }
+
+    /// Look down the list and then back up in small steps. A full swipe can pass a short row.
+    private func scrollIntoView(_ row: XCUIElement, of list: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !canTap(row, in: app) { list.swipeUp(velocity: .slow) }
+        for _ in 0..<16 where !canTap(row, in: app) { list.swipeDown(velocity: .slow) }
+        XCTAssertTrue(canTap(row, in: app), app.debugDescription)
     }
 
     func testWideOrbitKeepsPlanetVisibleAcrossRooms() throws {
@@ -8418,35 +8424,40 @@ final class JournalNavigationTests: XCTestCase {
         search.tap()
         search.typeText("Blue")
         app.buttons["Look for Blue fin"].tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
+        // The stops sit below the search and the conditions, out of sight on a phone until the page moves.
+        let page = app.collectionViews.firstMatch
+        let stop = app.staticTexts["Sample Bend"]
+        scrollIntoView(stop, of: page, in: app)
         photographGuidePage("Creature outing")
-        XCTAssertTrue(app.staticTexts["Listed here · Blue fin"].exists)
-        XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
+        scrollIntoView(app.staticTexts["Listed here · Blue fin"], of: page, in: app)
+        scrollIntoView(app.staticTexts["Open the sample river route"], of: page, in: app)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
         let filter = app.textFields["Wanted creature or clue"]
-        guard filter.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        scrollIntoView(filter, of: page, in: app)
         filter.tap()
         filter.typeText("beetle")
         XCTAssertTrue(app.staticTexts["No wanted creatures match this search."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
         app.buttons["Show all wanted creatures"].tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5))
+        scrollIntoView(stop, of: page, in: app)
         let location = app.descendants(matching: .any).matching(identifier: "outing-location").firstMatch
+        scrollIntoView(location, of: page, in: app)
         location.tap()
         app.buttons["Hexia"].tap()
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Hexia"].waitForExistence(timeout: 5))
         location.tap()
         app.buttons["Any"].tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5))
+        scrollIntoView(stop, of: page, in: app)
         let caught = app.buttons["Caught Blue fin"]
-        for _ in 0..<3 where !caught.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        scrollIntoView(caught, of: page, in: app)
         caught.tap()
         let undo = app.buttons["Undo catch"]
         guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
         undo.tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 10))
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
+        scrollIntoView(stop, of: page, in: app)
         goBack(in: app)
         XCTAssertTrue(app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 5))
     }
