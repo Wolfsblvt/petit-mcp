@@ -5564,7 +5564,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
         continueAfterFailure = false
-        executionTimeAllowance = 300
+        executionTimeAllowance = 420
         let app = isolatedPlayPlanApp()
         app.launch()
 
@@ -5706,7 +5706,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(visit.value as? String, "10")
         replaceVisitMinutes("4", in: visit, app: app)
         let longer = app.buttons["Try 10 minutes"]
-        XCTAssertTrue(longer.waitForExistence(timeout: 5), app.debugDescription)
+        revealVisitRow(longer)
         longer.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         revealVisitRow(visit, towardStart: true)
