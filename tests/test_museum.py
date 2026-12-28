@@ -19,6 +19,37 @@ ENTRY = {**ROLE, "creature_id": "critter.1", "name": "Fixture Fin", "mark": "not
 
 
 class MuseumMemory(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_question_counts_each_exhibit_and_names_the_rest_only_when_asked(self):
+        def creature(number, name, exhibit):
+            return {"id": f"critter.{number}", "kind": "critter", "name": name,
+                    "extra": [{"label": "Exhibit", "value": exhibit}]}
+
+        refs = [creature(1, "Fixture Fin", "Water · Pond"), creature(2, "Fixture Carp", "Water · Pond"),
+                creature(3, "Fixture Bug", "Meadow"), creature(4, "Fixture Eel", "Water · Reef")]
+
+        async def progress(**options):
+            _, plan = await server.mcp.call_tool("plan_saved_museum_donations", {"planet": ROLE, **options})
+            gallery = plan["gallery_progress"]
+            return ({row.pop("hall"): row for row in gallery["halls"]},
+                    {row.pop("exhibit"): row for row in gallery["exhibits"]})
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *_, **__: {"status": "ok", "data": refs}) as fetch:
+            unsaved_halls, unsaved = await progress()
+            await server.mcp.call_tool("record_museum_donations", {"entries": [{**ENTRY, "mark": "donated"}]})
+            halls, named = await progress(name_unmarked=True, reports=[
+                {"reports": {"critter.2": "donated"}, "observed_at": ENTRY["observed_at"]},
+                {"reports": {"critter.2": "not_donated"}, "observed_at": ENTRY["observed_at"]}])
+
+        # An unmarked creature is unknown. It never becomes "not donated".
+        self.assertEqual(unsaved_halls["Water"], {"published": 3, "donated": 0, "not_donated": 0, "unmarked": 3})
+        self.assertNotIn("unmarked_names", unsaved["Water · Reef"])
+        self.assertEqual(halls["Water"], {"published": 3, "donated": 1, "not_donated": 0, "unmarked": 1, "conflicting": 1})
+        self.assertNotIn("unmarked_names", named["Water · Pond"])
+        self.assertEqual(named["Water · Reef"]["unmarked_names"], ["Fixture Eel"])
+        self.assertEqual(named["Meadow"]["unmarked_names"], ["Fixture Bug"])
+        self.assertEqual({call.args for call in fetch.await_args_list}, {("/critter",)})
+
     async def test_report_save_recall_and_plan_with_public_directory(self):
         async def call(name, arguments):
             _, result = await server.mcp.call_tool(name, arguments)

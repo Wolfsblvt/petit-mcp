@@ -44,7 +44,7 @@ enum CatalogueLookup {
         description: "Find public items, materials, crops, recipes and other entries by name. Use it when the player names an item and you need its exact catalogue ID for a gathering trip. This sends the search term to Miracle Parade. Use only a public game name and clarify if multiple entries match.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 100],
-                                     "limit": ["type": "integer", "minimum": 1, "maximum": 25]]],
+                                     "limit": ["type": "integer", "minimum": 1, "maximum": .int(CatalogueReader.searchLimit)]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let uses = Tool(name: "find_item_uses", title: "What can I use this item for?",
@@ -384,8 +384,8 @@ enum CatalogueLookup {
         guard arguments.keys.allSatisfy({ $0 == "query" || $0 == "limit" }),
               case .string(let query) = arguments["query"],
               (1...100).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
-              case .int(let limit) = arguments["limit"] ?? .int(8), (1...25).contains(limit) else {
-            throw MCPError.invalidParams("Enter a public game name of up to 100 characters and an optional result limit from 1 to 25.")
+              case .int(let limit) = arguments["limit"] ?? .int(8), (1...CatalogueReader.searchLimit).contains(limit) else {
+            throw MCPError.invalidParams("Enter a public game name of up to 100 characters and an optional result limit from 1 to \(CatalogueReader.searchLimit).")
         }
         let matches = try await reader.searchEntries(query, limit: limit)
         guard !matches.isEmpty else { return "Miracle Parade returned no entries for this search." }
