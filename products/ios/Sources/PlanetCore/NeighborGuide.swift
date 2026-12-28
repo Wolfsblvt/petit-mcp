@@ -541,6 +541,12 @@ public struct NeighborGuide: Sendable {
         return try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: params)
     }
 
+    /// What else the counted bag holds that this Neighbor may like, once no listed favorite is free.
+    public func bagClues(for visit: Visit, in plan: PlayGoals, reserving reserves: [String: Int], language: String = "eng") async throws -> [String] {
+        guard visit.source != nil else { return [] }
+        return try await GiftFinder.bagClues(for: visit.neighbor.id, in: plan, reserving: reserves, using: reader, language: language)
+    }
+
     public func visit(_ slug: String, candidateIDs: [String] = [], language: String = "eng") async throws -> Visit {
         guard slug.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil else {
             throw CatalogueReader.Failure.invalidSlug
