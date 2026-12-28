@@ -201,7 +201,7 @@ extension CatalogueReader {
                 let check = available == nil ? "If needed, " : ""
                 if let seed = item.seed {
                     line += " · \(check)buy \(seed)"
-                    for listing in shops where !listing.temporary && RecipeGuide.catalogueNameKey(listing.english) ==
+                    for listing in shops where !listing.price.temporary && RecipeGuide.catalogueNameKey(listing.english) ==
                         RecipeGuide.catalogueNameKey(item.englishSeed ?? "") {
                         line += " · " + listing.price.line(displayCurrency: listing.displayCurrency)
                     }
