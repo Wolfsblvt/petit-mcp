@@ -2166,8 +2166,15 @@ def application(settings: CommunitySettings, keys=None):
     async def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
                                    limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
         """Read visit notes and date-only gifts for this planet, optionally for one Neighbor.
+        With a name, journal_pages also lists the newest pages that mention them.
         Follow next_offset for visits or next_gift_day_offset for gift days using the offset argument."""
-        return await journal.visit_history(player_subject(), uid, server, name, limit, offset)
+        player = player_subject()
+        history = await journal.visit_history(player, uid, server, name, limit, offset)
+        if not name or offset:
+            return history
+        async with journal.connect() as conn:
+            rows = await community_pages.records(conn, (journal.settings.issuer, player))
+        return history | pages.naming(rows, PlanetRole(uid=uid, server=server), name)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime | None = None, *,
