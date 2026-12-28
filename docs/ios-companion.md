@@ -226,6 +226,8 @@ Use licensed or permitted entity art with attribution and a defined cache policy
 
 Rich chat presentation comes from structured operations and native views: a price comparison, a recipe/material list, a Neighbor gift card or a plan can be rendered reliably. A model does not need to invent layout code to show useful images and actions.
 
+Four answers arrive this way in **Ask Sprout** and in **Ask the journal**: where to sell a harvest or the bag’s surplus, a recipe with its bag check, a Neighbor gift round and the plan for one visit. Each operation builds its card from its own result and sends it beside the text as device-only metadata under `planet-journal/cards`. A model receives the text alone, so a card adds nothing to its context and no model can write or change one. A card leads with the answer, dates the readings and counts it rests on, and says when its prices have ended. Its actions copy a Star Code or open a page the app already has. A card saves nothing. The words of the answer stay with it for copying, VoiceOver and **Save to journal**. Another kind of answer adds a builder for the shared `AnswerCard` shape. The chat row and the card view stay as they are.
+
 ## Freshness, background work and reminders
 
 Run source refreshes when the app is active and through system-supported background opportunities. Cache observations with source time and fetch time. A stale record remains a dated observation, not “live” because the app displays it attractively.

@@ -46,7 +46,7 @@ struct ScreenshotButton: View {
                 .sheet(isPresented: $presenting, onDismiss: changed) {
                     ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
                                     shared: shared, place: place) { presenting = false }
-                        .preferredColorScheme(colorScheme)
+                        .modifier(ScreenshotSheetLook(scheme: colorScheme))
                 }
         } else {
             Menu {
@@ -63,7 +63,7 @@ struct ScreenshotButton: View {
                         ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
                     }
                 }
-                .preferredColorScheme(colorScheme)
+                .modifier(ScreenshotSheetLook(scheme: colorScheme))
             }
         }
     }
@@ -95,6 +95,12 @@ struct ScreenshotButton: View {
             }
         }
     }
+}
+
+/// A navigation bar hands its white tint to the sheets its buttons open. That hides the white words on a filled button.
+private struct ScreenshotSheetLook: ViewModifier {
+    let scheme: ColorScheme
+    func body(content: Content) -> some View { content.tint(.blue).preferredColorScheme(scheme) }
 }
 
 struct PlanetInbox: View {
@@ -133,6 +139,7 @@ struct PlanetInbox: View {
 
 /// Keep the in-book view's title and close action with its contents across window changes.
 struct ScreenshotBookHeader: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let title: String
     let identifier: String
     var actionTitle = "Close"
@@ -140,15 +147,18 @@ struct ScreenshotBookHeader: View {
     let close: () -> Void
 
     var body: some View {
-        HStack {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout())
+        layout {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 12)
+            if !textSize.isAccessibilitySize { Spacer(minLength: 12) }
             Button(action: close) {
                 Text(actionTitle).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityIdentifier(identifier)
             .disabled(closeDisabled)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
     }
 }
@@ -1217,12 +1227,10 @@ private struct ScreenshotCard: View {
         }
         if let text = item.text, !text.snippets.isEmpty {
             Text("Tap a line to keep it in your note").font(.caption)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(text.snippets, id: \.self) { line in
-                        Button(line) { item.words += (item.words.isEmpty ? "" : "\n") + line }
-                    }
-                }.buttonStyle(.bordered)
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading) { snippetButtons(text.snippets) }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) { HStack { snippetButtons(text.snippets) } }
             }
         }
         Toggle("Just for you", isOn: $item.privatePage)
@@ -1238,6 +1246,12 @@ private struct ScreenshotCard: View {
             Button(saveTitle) { save(data) }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("save-screenshot")
+        }
+    }
+
+    private func snippetButtons(_ lines: [String]) -> some View {
+        ForEach(lines, id: \.self) { line in
+            Button(line) { item.words += (item.words.isEmpty ? "" : "\n") + line }.buttonStyle(.bordered)
         }
     }
 
@@ -1343,6 +1357,7 @@ private struct ScreenshotCard: View {
 struct ScreenshotDetail: View {
     let image: UIImage
     let close: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var zoom: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
 
@@ -1362,6 +1377,7 @@ struct ScreenshotDetail: View {
                         .resizable()
                         .frame(width: image.size.width * scale, height: image.size.height * scale)
                         .accessibilityLabel("Original screenshot")
+                        .accessibilityValue(zoom == 1 ? "Fit to screen" : "\(Double(zoom).formatted(.percent.precision(.fractionLength(0)))) of fit size")
                         .frame(minWidth: viewport.width, minHeight: viewport.height)
                         .simultaneousGesture(MagnificationGesture()
                             .updating($pinch) { value, state, _ in state = value }
@@ -1369,17 +1385,38 @@ struct ScreenshotDetail: View {
                 }
                 .background(.black)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if textSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        fitButton
+                        zoomButton
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                    .background(.bar)
+                }
+            }
             .navigationTitle("Screenshot")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done", action: close) }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("Fit screenshot") { zoom = 1 }.disabled(zoom == 1)
-                    Spacer()
-                    Button("Zoom in") { zoom = bounded(zoom * 2) }.disabled(zoom >= 6)
+                if !textSize.isAccessibilitySize {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        fitButton
+                        Spacer()
+                        zoomButton
+                    }
                 }
             }
         }
+    }
+
+    private var fitButton: some View {
+        Button("Fit screenshot") { zoom = 1 }.disabled(zoom == 1)
+    }
+
+    private var zoomButton: some View {
+        Button("Zoom in") { zoom = bounded(zoom * 2) }.disabled(zoom >= 6)
     }
 
     private func bounded(_ value: CGFloat) -> CGFloat { min(max(value, 1), 6) }

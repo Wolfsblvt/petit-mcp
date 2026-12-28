@@ -179,16 +179,21 @@ extension PlayGoals {
             advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel, confirmedBy: stockDate, names: names)
         }
         var notes: [String] = []
+        var cautions: [String] = []
         let unpriced = harvestCountsWithoutMarketGrade.filter { $0.quantity > 0 }.map(\.itemID)
         if !unpriced.isEmpty {
-            notes.append("Check the market grade before pricing these catalogue counts: " + unpriced.joined(separator: ", ") + ".")
+            let check = "Check the market grade before pricing these catalogue counts: " + unpriced.joined(separator: ", ") + "."
+            notes.append(check)
+            cautions.append(check)
         }
         if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID, names: names) { notes.append(notice) }
         if !extra.isEmpty { notes.append("Also packing for: " + extra.map(names.goal).joined(separator: ", ")) }
         let packed = Set(orders.map { $0.0 } + gifts)
         let omitted = open.filter { !packed.contains($0.id) }
         if !omitted.isEmpty {
-            notes.append("Open recipe or gift goals excluded from this estimate: \(omitted.count).")
+            let excluded = "Open recipe or gift goals excluded from this estimate: \(omitted.count)."
+            notes.append(excluded)
+            cautions.append(excluded)
             for goal in omitted {
                 let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { "\(names.stack($0)) [\($0.itemID)]" }
                 let options = crops.isEmpty ? "" : " · Can use " + crops.joined(separator: ", ")
@@ -196,7 +201,7 @@ extension PlayGoals {
             }
         }
         guard !notes.isEmpty else { return advice }
-        return MarketAdvice(report: (notes + [advice.text]).joined(separator: "\n"), including: advice)
+        return MarketAdvice(report: (notes + [advice.text]).joined(separator: "\n"), including: advice, cautions: cautions)
     }
 
     public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:],
@@ -228,6 +233,8 @@ extension PlayGoals {
         var stacks: [HarvestStack] = []
         var recheck: [String] = []
         var lines: [String] = []
+        var cautions: [String] = []
+        var counts: [String: MarketAdvice.CountedStack] = [:]
         for crop in bag {
             // A confirmed grade link lets a later desktop import supersede the market count without losing its grade ID.
             let observation = crop.catalogueItemID.flatMap { id in
@@ -245,10 +252,12 @@ extension PlayGoals {
                 let reason = later ? "the count is newer than the comparison" : "a later recipe or gift may have used this stack"
                 lines.append("\(names.stack(crop)) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason)."
                              + (reserve > 0 ? " You set aside \(reserve) from this count." : ""))
+                cautions.append("\(names.stack(crop)) is left out. Recheck it because \(reason).")
                 continue
             }
             if surplus > 0 {
                 stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
+                counts[crop.itemID] = .init(counted: observation.quantity, kept: reserve, observedAt: observation.observedAt)
                 if recount { recheck.append(names.stack(crop)) }
             }
             lines.append("\(names.stack(crop)) [\(crop.itemID)] · \(observation.quantity) counted · keep \(reserve) · \(surplus) available · \(observation.observedAt.ISO8601Format())")
@@ -287,6 +296,6 @@ extension PlayGoals {
         }
         else { advice = MarketAdvice("Open a dated shop in Home crop bids to price your surplus. Include the board to compare buyers.") }
         let text = (summary + [advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
-        return MarketAdvice(report: text, including: advice)
+        return MarketAdvice(report: text, including: advice, cautions: summary + cautions, counts: counts)
     }
 }

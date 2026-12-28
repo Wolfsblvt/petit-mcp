@@ -5,14 +5,87 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
-from petit_mcp import server, wallet
+from petit_mcp import server, transfer, wallet
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.ingredients import PlanetRole
+from petit_mcp.journal import Journal
 from petit_mcp.seed_shopping import Order
 
 
 class PlayerWallet(unittest.IsolatedAsyncioTestCase):
+    async def test_history_reaches_wallet_and_seed_plan_and_survives_transfer(self):
+        role = PlanetRole(uid="42", server="garden")
+        planet = role.model_dump()
+        latest = datetime.now(UTC) - timedelta(minutes=5)
+        first = latest - timedelta(days=2)
+        too_close = latest - timedelta(minutes=3)
+        table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "seed_price": 300}]}]}
+        tables = {"/currency": [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}], "/datasets/crop-grades": table}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source"
+            with patch("petit_mcp.server.private_dir", return_value=source), \
+                    patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"data": tables[path], "status": "ok"}):
+                crops = {"Wheat": 1}
+                server.record_bag_counts(**planet, counts={wallet.DOUGH: 100, "crop.1": 4}, observed_at=first)
+                self.assertEqual(transfer.player_packet(source, readings_only=False)[0]["format"], "petit-player-v21")
+                server.record_bag_counts(**planet, counts={wallet.DOUGH: 200, "crop.1": 9}, observed_at=latest)
+                server.record_bag_counts(**planet, counts={wallet.DOUGH: 190, "crop.1": 6}, observed_at=too_close)
+                result = await server.get_recorded_wallet(**planet, target_dough=300)
+                outlook = result["dough_outlook"]
+                self.assertEqual([row["quantity"] for row in result["dough_counts"]], [200, 190, 100])
+                self.assertEqual(outlook["earlier_count"]["quantity"], 100)
+                self.assertEqual(outlook["net_dough_per_day"], 50)
+                self.assertEqual(datetime.fromisoformat(outlook["estimated_at"]), latest + timedelta(days=2))
+                seeds = await server.plan_seed_shopping(crops, planet=role)
+                self.assertEqual(seeds["budget"]["dough_outlook"], outlook)
+                trip = await server.plan_seed_shopping(crops, planet=role, available_dough=0)
+                self.assertNotIn("dough_outlook", trip["budget"])
+                self.assertEqual([row["quantity"] for row in server.journal().ingredient_counts(**planet)], [9, 200])
+                backup = root / "player.json"
+                transfer.export_player(source, backup)
+                self.assertEqual(transfer.player_packet(source, readings_only=False)[0]["format"], "petit-player-v34")
+                self.assertNotIn("dough_history", transfer.player_packet(source, readings_only=True)[0])
+                transfer.restore_player(backup, root / "restored")
+                with patch("petit_mcp.server.private_dir", return_value=root / "restored"):
+                    self.assertEqual(server.journal().dough_counts(**planet), result["dough_counts"])
+                    server.record_ingredient_count(**planet, item_id=wallet.DOUGH, quantity=90, observed_at=first)
+                    self.assertEqual(server.journal().dough_counts(**planet)[-1]["quantity"], 90)
+                    server.forget_ingredient_count(**planet, item_id=wallet.DOUGH, observed_at=latest)
+                    self.assertEqual(server.journal().ingredient_counts(**planet)[-1]["quantity"], 190)
+                    self.assertEqual(len(server.journal().dough_counts(**planet)), 2)
+
+    def test_outlook_uses_elapsed_time_and_never_promises_a_date_for_flat_or_falling_balances(self):
+        now = datetime(2026, 12, 28, 12, tzinfo=UTC)
+        def count(quantity, age):
+            return {"quantity": quantity, "observed_at": (now - age).isoformat()}
+
+        latest = count(100, timedelta())
+        minute = count(99, timedelta(minutes=1))
+        self.assertEqual(wallet.dough_outlook([latest], at=now)["status"], "need_two_counts")
+        self.assertEqual(wallet.dough_outlook([latest, minute], at=now)["status"], "counts_too_close")
+        for earlier, status in [(100, "flat"), (200, "shrinking")]:
+            outlook = wallet.dough_outlook([latest, count(earlier, timedelta(days=1))], missing=20, at=now)
+            self.assertEqual(outlook["status"], status)
+            self.assertNotIn("estimated_at", outlook)
+        outlook = wallet.dough_outlook([latest, count(20, timedelta(days=1, hours=12))], missing=81, at=now)
+        self.assertEqual(outlook["days_from_latest_count"], 2)
+
+    def test_taking_back_a_bag_change_preserves_a_correction_to_its_earlier_dough_count(self):
+        role = ("42", "garden")
+        previous = datetime.now(UTC) - timedelta(days=2)
+        change = uuid4()
+        with TemporaryDirectory() as tmp:
+            journal = Journal(Path(tmp) / "companion.sqlite3")
+            journal.record_ingredient(*role, wallet.DOUGH, 100, previous)
+            journal.change_bag(*role, change, "dough spent", [{"item_id": wallet.DOUGH, "name": "Dough", "net": -10}], [])
+            self.assertEqual([row["quantity"] for row in journal.dough_counts(*role)], [90, 100])
+            journal.record_ingredient(*role, wallet.DOUGH, 110, previous)
+            self.assertEqual(journal.take_back_bag_change(*role, change)["status"], "nothing_taken_back")
+            self.assertEqual([row["quantity"] for row in journal.dough_counts(*role)], [90, 110])
+
     async def test_future_balance_cannot_fund_the_seed_order_or_trigger_a_sale(self):
         role = PlanetRole(uid="42", server="garden")
         order = Order(crops={"Wheat": 3})

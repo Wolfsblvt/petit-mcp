@@ -34,6 +34,8 @@ def attach_goal_pages(goals: list[dict], rows, *, recall: bool = False) -> None:
         if recall:
             page.update(title=row["title"], recorded_at=row["recorded_at"], happened_at=row["happened_at"],
                         player_text=row["player_text"], agent_note=row["agent_note"], correction=row["correction"])
+            if "page_kind" in row.keys() and row["page_kind"]:
+                page["page_kind"] = row["page_kind"]
         if row["position"] == 0:
             goal["journal_page"] = page
         else:

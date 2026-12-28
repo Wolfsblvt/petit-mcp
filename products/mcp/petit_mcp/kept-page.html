@@ -205,8 +205,9 @@
       byId("kept-again").hidden = true;
       byId("kept-again").onclick = null;
       byId("kept-book").textContent = place + " · " + storage;
-      byId("kept-title").textContent = receipt.title?.trim() || "A page for your journal";
-      byId("kept-date").textContent = (receipt.happened_at ? "Event " + seenAt(receipt.happened_at) + " · " : "")
+      const idea = receipt.page_kind === "idea_done" ? "Idea · Done" : receipt.page_kind === "idea" ? "Idea" : "";
+      byId("kept-title").textContent = [idea, receipt.title?.trim()].filter(Boolean).join(" · ") || "A page for your journal";
+      byId("kept-date").textContent = (!idea && receipt.happened_at ? "Event " + seenAt(receipt.happened_at) + " · " : "")
         + "Saved " + seenAt(receipt.recorded_at);
       showKeptVoices({});
       feedback.textContent = saved + " This is the original save receipt.";

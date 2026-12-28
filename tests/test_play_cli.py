@@ -10,8 +10,9 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
-from petit_mcp import cooking_progress, play, recipe_book, snowfall
+from petit_mcp import cooking_progress, neighbor_reports, play, recipe_book, snowfall
 from petit_mcp.journal import Journal
 from petit_mcp.server import record_collection_entry, record_neighbor_visit, watch_crop_price
 from test_neighbors import CookedGiftBudgetCatalogue
@@ -1434,6 +1435,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("4 recorded, keep 4, 0 available", timed)
         self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
 
+    @patch("petit_mcp.catalogue._read_public_reference", new=AsyncMock(return_value={"status": "source_unavailable"}))
     def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
         state = Path(os.environ["PETIT_STATE_DIR"])
         common = {"source": "Starmigo", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
@@ -1589,6 +1591,8 @@ class TerminalPlan(unittest.TestCase):
         book = play.journal()
         book.remember({"role": fixture.role, "source": "card", "observed_at": fixture.stamp,
                        "facts": {"neighbors": {"entries": [{"name": "Aster"}, {"name": "Brook", "favor_level": 2}]}}})
+        book.record_neighbor_report(neighbor_reports.Entry(**fixture.role, report_id=uuid4(), report=neighbor_reports.Bond(
+            type="bond", neighbor="Brook", source="player_report", bond_level=2, observed_at=fixture.stamp)))
         book.record_ingredient(**fixture.role, item_id="crop.8", quantity=3, observed_at=datetime.fromisoformat(fixture.stamp))
         book.record_recipe_book([recipe_book.RecipeBookEntry.model_validate(fixture.learned)])
 

@@ -215,9 +215,11 @@ Open **My little planet** after naming a place. Turn the illustrated globe by dr
 
 The Home Screen can show your next step. Add **Your next step** from the widget gallery on a build that includes it. The small widget shows the first step of the plan you last opened in Today. The medium one adds the two after it. Your little planet sits in the corner. Both use your usual play time, leave out goals you skipped and update when you leave the app. A plan from an earlier day shows its date. Tap the widget to open that plan.
 
+The Lock Screen can show the same first step, with its minutes and your planet’s name. Touch and hold the Lock Screen, choose **Customize**, then tap the row below the clock or the line above it and pick **Your next step**.
+
 To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
 
-The step titles you wrote are visible to anyone who can see your Home Screen. Notes, journal pages, prices and account details stay in the app.
+The step titles you wrote are visible to anyone who can see your Home Screen or your Lock Screen. While the phone is locked, the Lock Screen follows your iPhone’s own choice about hiding widget details. Notes, journal pages, prices and account details stay in the app.
 
 For a view of a favorite place, add **Your planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
 
@@ -228,6 +230,20 @@ Try asking Sprout “Show me the pictures from Blue dock last weekend.” Sprout
 Tap **Write a page** or **Add screenshots** from a selected place to start there. A page saved from that screen joins the place. Its unfinished draft appears under that place even after a rename. If you rename the place while the draft is open, saving the page uses the new name. Switch to **All places** to see drafts from anywhere in this journal.
 
 Open a page with a place name and pictures. Under **Pin a view for this place**, choose a picture and save. On another page from that place, **Look again or compare pictures → Compare with pinned view** opens a pinned picture from the newest matching page. The choice follows the original picture even if you rename the place.
+
+On the place’s pages, tap **See this place over time**. The pinned view opens first when there is one. Use the arrows above the picture to read the place in date order, or tap **Picture 2 of 4** to jump to another date or back to the pinned view. Your words and corrections stay beside their picture. **Saved** means the page has only a save date. After a few months, the place may suggest taking another picture when you next visit.
+
+### Keep an idea for a place
+
+In the native source preview, choose **Write a page**, then **Page kind → Idea**. Keep words, sketches or inspiration pictures. Give the idea a place name now or leave it blank and add one when you open the page again. Keep other players’ pictures for personal reference and credit their source in your notes.
+
+Open the place to see its **Ideas** beside the pages and pictures of what happened there. **Plan from this idea** opens a play goal for you to review. **Explore furniture for this idea** uses the decorating catalogue and lets you change the words first. After trying it, tap **Mark idea done** and use **Write an outcome page** to keep a separate memory at the same place. That memory can enter the timeline and book.
+
+With journal access enabled, ask Sprout “What did I want to do with the river bench?” Ideas stay separate from a place’s picture history, recaps, globe, widgets, books and automatic outing suggestions. **Just for you** keeps the page out of Sprout’s recall.
+
+Moving a page, backing up your journal and exporting a page to Files preserve its kind and status. A compatible private companion can receive a copy as an idea. If the companion cannot keep ideas yet, go back to **Export this page to Files**.
+
+Try asking Sprout “How has the bench changed?” and tap **Open place through time** when Sprout finds saved pictures from that place. Its view includes pages available to Sprout. From the journal’s place view, **Make a book of this place** opens the printable book review with the pictured pages in order and your words selected. As with other books you make yourself, pages kept just for you require a separate choice before they go into the book.
 
 Choose **Overlay pictures** after selecting two views. Move the slider to fade the second picture in over the first. For the clearest comparison, take both pictures from the same camera angle.
 
@@ -470,6 +486,8 @@ If you have opened and saved a connected Planet Card, try “Check my Card again
 In a new on-device chat, tap **Plan my next move offline** for an immediate recommendation. When you arrive from a visit or harvest, **Check this visit offline** or **Compare this harvest offline** uses the original choices and leaves your draft unsent. Choose **Ask the journal** in the toolbar for the full list of direct answers, even when Apple Intelligence is unavailable. These questions work offline. Try a different visit length or collection focus without changing your defaults. When the offline visit suggests a known Omnidex category, open the matching guide or notes directly below the answer. To compare planet readings, resident lists or shop shelves from a particular visit, turn on **Compare from a date** and select a local time. Each shop shelf uses its own saved comparison date. On the device plan, enter a quantity to price at each recorded home bid.
 
 For a catch-up after time away, choose **What changed since I last played?** under your planet’s **Saved readings** or in **Ask the journal**. Set the date of your last visit. A saved planet adds its own progress, Neighbor lists and player collection reports. The shop compares home bids and shelves saved on this device. An open offline answer updates its period labels at the saved deadlines. Tap **Market** in the answer’s toolbar for a new display before a trip.
+
+Some answers appear as a card on a paper slip: where to sell a harvest or your spare crops, a recipe checked against your bag, a Neighbor gift round and the plan for a visit. The card puts the answer first. Each row shows what is covered, what is missing and what you still need to check in game. The small print says how old the readings and counts are. The buttons copy a Star Code or open the page behind the answer. A card saves nothing by itself. In **Ask the journal**, the complete dated answer stays below the card under **In full**. In chat, Sprout’s words follow the card. Touch and hold a card to copy it as text. **Save to journal** keeps the card’s content with the words.
 
 From **What should I do next?**, choose **Open this play plan**. Add a five-minute goal and go back. A twelve-minute visit now has seven minutes left if that’s your only goal. The direct answer reads your edits and keeps the visit length you entered. Answers about crop counts and Neighbor rounds also link to those records on the current planet. Try **How is my Omnidex coming along?** and then **Find my next reward** on the sample planet. The milestones use the bundled sample table.
 

@@ -109,6 +109,19 @@ class VisitClock:
                 f"{end:%a %d %b %H:%M}, in {hours} h {minutes} min. Gifts, cooks and daily caps reported since it began still count for today.")
 
 
+def clock_for(report: ClockReport | None, server: str | None) -> ClockReport | None:
+    """A chosen planet already says which game server it lives on. What the player reported about the clock wins."""
+    home = next((name for name, region in REGIONS.items() if server in (name, region)), None)
+    if home is None or (report is not None and report.game_server is not None):
+        return report
+    return (report or ClockReport()).model_copy(update={"game_server": home})
+
+
+def unchosen(choice: dict) -> dict:
+    return {"planets": choice["planets"], "planet_choice": "Several planets have saved records and none was used. "
+            "Ask which one, then call again with planet to use its game server, task board and bag."}
+
+
 def gift_round_timing(report: ClockReport | None, gifted_since: datetime | None, visits_since: datetime | None,
                       *, for_tomorrow: bool = False) -> tuple[datetime | None, dict]:
     """Derive a gift cutoff from the game clock when requested, leaving explicit rounds intact."""

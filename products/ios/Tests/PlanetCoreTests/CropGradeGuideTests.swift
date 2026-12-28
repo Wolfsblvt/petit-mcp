@@ -40,6 +40,7 @@ final class CropGradeGuideTests: XCTestCase {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
         let report = try await session.lookupCropGrade("Blue Wheat")
         XCTAssertTrue(report.contains("Blue Wheat · market item 002 · catalogue forage.002 · normal price 10 Dough, Greenmarket range 7–20"), report)
+        XCTAssertTrue(report.contains("Crop prices change at 12:00 and 20:00 server time"), report)
         let missing = try await session.lookupCropGrade("Wheat Seeds")
         XCTAssertTrue(missing.contains("No matching"))
         await session.close()

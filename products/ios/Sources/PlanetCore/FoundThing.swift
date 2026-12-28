@@ -130,7 +130,7 @@ public enum FoundThing {
         if matches.count > listed { lines.append("\(matches.count - listed) more share a word. One more detail narrows it down.") }
         if !missing.isEmpty { lines.append("These public tables did not load · " + missing.joined(separator: ", ")) }
         lines.append("A match is a possibility, not proof. Descriptions are English, and some never mention a color. "
-                     + "A creature without a saved mark is unknown.")
+                     + "A creature without a saved mark is unknown. Everyday creatures have no listed rarity.")
         lines.append("Miracle Parade · https://miracleparade.com")
         return lines.joined(separator: "\n")
     }
@@ -142,6 +142,7 @@ public enum FoundThing {
         if let kind = kind(of: row) { parts.append(kind == .shore ? "shore creature" : kind.rawValue) }
         if isCreature(row) {
             if let place = CreatureGuide.habitatTitle(of: row, language: language) { parts.append(place) }
+            if let rarity = CatchGuide.rarity(of: row) { parts.append(rarity) }
             parts += CatchGuide.listedWindows(row["spawn"]?.array ?? []).prefix(2)
             if let exhibit = fact(row, "Exhibit") { parts.append("exhibit " + exhibit) }
             if let marks { parts.append("you: " + CatchGuide.status(marks[id] ?? []).rawValue) }

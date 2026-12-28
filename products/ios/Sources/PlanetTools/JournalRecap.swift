@@ -69,6 +69,27 @@ enum JournalRecap {
         return Event(page.date, parts.joined(separator: " · "), happened: page.happenedAt != nil)
     }
 
+    /// The book already orders pages by date. Format just this reply, including any ties across its edges.
+    private static func pageBatch(_ oldestFirst: [MemoryPage], offset: Int, limit: Int) -> [Event] {
+        guard offset < oldestFirst.count else { return [] }
+        let end = offset + min(limit, oldestFirst.count - offset)
+        var first = offset
+        var afterLast = end
+        while first > 0, oldestFirst[first - 1].date == oldestFirst[offset].date { first -= 1 }
+        while afterLast < oldestFirst.count, oldestFirst[afterLast].date == oldestFirst[end - 1].date { afterLast += 1 }
+        let ordered = oldestFirst[first..<afterLast].map(pageEvent).sorted { ($0.date, $0.text) < ($1.date, $1.text) }
+        return Array(ordered.dropFirst(offset - first).prefix(limit))
+    }
+
+    private static func append(_ batch: [Event], total: Int, offset: Int, section: Section, to lines: inout [String]) {
+        guard total > 0 else { lines.append(section.empty + " for these days."); return }
+        lines.append("\(section.rawValue) · \(total) saved")
+        lines += batch.map(\.text)
+        if offset < total - batch.count {
+            lines.append("see_more · section \(section.rawValue), offset \(offset + batch.count)")
+        }
+    }
+
     private static func excerpt(_ text: String, _ limit: Int) -> String {
         text.count > limit ? String(text.prefix(limit)) + "…" : text
     }
@@ -95,8 +116,8 @@ enum JournalRecap {
         return "Only written down · Two saved readings. What happened between them is unknown.\n" + comparison.text
     }
 
-    static func run(_ args: [String: Value], scope: PlayGoalScope, plan: PlayGoals, readings: [PlanetReading],
-                    memories: MemoryBook?, names: GameNames = .init()) async throws -> String {
+    static func run(_ args: [String: Value], scope: PlayGoalScope, goals: PlayGoalJournal, readings: [PlanetReading],
+                    memories: MemoryBook?, reader: CatalogueReader) async throws -> String {
         guard args.keys.allSatisfy(["period", "since", "before", "section", "offset", "limit"].contains),
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0,
               case .int(let limit) = args["limit"] ?? .int(args["section"] == nil ? 6 : 10),
@@ -112,6 +133,9 @@ enum JournalRecap {
             guard offset == 0 else { throw MCPError.invalidParams("Choose a section to read more.") }
             sections = scope.role == nil ? [.pages, .goalsFinished] : Section.allCases
         }
+        let needsPlan = sections.contains { $0 != .pages && $0 != .profile }
+        let plan = needsPlan ? try await goals.read(scope) : PlayGoals()
+        let names = needsPlan ? await reader.displayNames() : GameNames()
         func includes(_ time: Date) -> Bool { time >= window.start && time < window.end }
         var lines = ["\(PlanetReading.exportTimestamp(window.start)) to before \(PlanetReading.exportTimestamp(window.end)) · Open journal",
                      "Nothing saved for a stretch doesn’t mean nothing happened."]
@@ -128,7 +152,6 @@ enum JournalRecap {
                     continue
                 }
                 let pages = try await memories.recall("", in: scope).filter { includes($0.date) }
-                events = pages.map(pageEvent)
                 let places = Dictionary(grouping: pages.compactMap(\.place), by: ReportedVisit.nameKey)
                 if !places.isEmpty {
                     let names = places.values.sorted { (-$0.count, $0[0]) < (-$1.count, $1[0]) }.prefix(10)
@@ -137,6 +160,9 @@ enum JournalRecap {
                     }
                     lines.append("Places · " + summaries.joined(separator: ", "))
                 }
+                append(pageBatch(Array(pages.reversed()), offset: offset, limit: limit),
+                       total: pages.count, offset: offset, section: section, to: &lines)
+                continue
             case .giftsAndVisits:
                 events = plan.visits.filter { includes($0.reportedAt) }.map {
                     Event($0.reportedAt, "Visit · " + names.neighbor(named: $0.name) + ($0.note.map { " · " + excerpt($0, 160) } ?? ""), happened: true)
@@ -182,13 +208,8 @@ enum JournalRecap {
                 lines.append(try profile(readings, window: window))
                 continue
             }
-            guard !events.isEmpty else { lines.append(section.empty + " for these days."); continue }
             let batch = events.sorted { ($0.date, $0.text) < ($1.date, $1.text) }.dropFirst(offset).prefix(limit)
-            lines.append("\(section.rawValue) · \(events.count) saved")
-            lines += batch.map(\.text)
-            if offset < events.count - batch.count {
-                lines.append("see_more · section \(section.rawValue), offset \(offset + batch.count)")
-            }
+            append(Array(batch), total: events.count, offset: offset, section: section, to: &lines)
         }
         return lines.joined(separator: "\n")
     }

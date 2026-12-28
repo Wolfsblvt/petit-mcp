@@ -1,5 +1,6 @@
 import AppIntents
 import BackgroundTasks
+import CoreSpotlight
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -18,6 +19,7 @@ extension EnvironmentValues {
 
 @main
 struct PlanetCompanionApp: App {
+    @Environment(\.scenePhase) private var phase
     @AppStorage(GameLanguage.preferenceKey) private var language = GameLanguage.selected
     @State private var names = GameNames(language: GameLanguage.selected)
 
@@ -67,6 +69,18 @@ struct PlanetCompanionApp: App {
                     if let loaded { names = loaded }
                     else if saved != nil { return }
                     await HomeScreenPlanUpdate.shared.use(names)
+                }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    JournalSearch.shared.open(activity)
+                }
+                .task(id: phase) {
+                    if phase == .active { JournalSearch.shared.resume() }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                    JournalSearch.shared.resume()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
+                    if let scope = change.object as? PlayGoalScope { JournalSearch.shared.changed(scope) }
                 }
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
@@ -298,6 +312,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         case widgetLandmark
         case widgetPlan
         case shortcut(PlanetShortcutRoute)
+        case journalSearch(JournalSearchRoute)
     }
 
     static let shared = JournalRequest()
@@ -499,21 +514,24 @@ actor DeviceJournal {
         try open().readings(for: role, limit: 1).first
     }
     func journalID() throws -> UUID { try open().accountID }
-    func readings(for role: PlanetReading.Role) throws -> [PlanetReading] { try open().readings(for: role) }
+    func readings(for role: PlanetReading.Role, limit: Int? = nil) throws -> [PlanetReading] {
+        try open().readings(for: role, limit: limit)
+    }
 
     /// Only resolve a connected journal the player actually opened, never a file import with the same UID.
-    func connectedReadings(in scope: PlayGoalScope) throws -> [PlanetReading]? {
+    func connectedReadings(in scope: PlayGoalScope, limit: Int? = nil) throws -> [PlanetReading]? {
         guard origin == .planetCard, let role = scope.role, let id = scope.journalID,
               UserDefaults.standard.string(forKey: origin.rawValue).flatMap(UUID.init(uuidString:)) == id else { return nil }
-        return try readings(for: role)
+        return try open().readings(for: role, limit: limit)
     }
 
     /// Read this planet's saved history from the journal it belongs to. The journal ID keeps equal UIDs apart.
-    static func savedReadings(in scope: PlayGoalScope) async throws -> [PlanetReading] {
+    static func savedReadings(in scope: PlayGoalScope, limit: Int? = nil) async throws -> [PlanetReading] {
         guard let role = scope.role, let id = scope.journalID else { return [] }
-        if let cards = try await connectedCards.connectedReadings(in: scope) { return cards }
+        if let cards = try await connectedCards.connectedReadings(in: scope, limit: limit) { return cards }
         guard UserDefaults.standard.string(forKey: Origin.files.rawValue).flatMap(UUID.init(uuidString:)) == id else { return [] }
-        return try await DeviceJournal(.files).readings(for: role)
+        let files = DeviceJournal(.files)
+        return try await files.readings(for: role, limit: limit)
     }
 
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
