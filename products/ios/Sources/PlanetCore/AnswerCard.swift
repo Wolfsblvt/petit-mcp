@@ -123,6 +123,16 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         self.actions = actions
     }
 
+    /// A line as a player reads it. The operations keep catalogue IDs and exact timestamps in their words for a model.
+    public static func reading(_ line: String, date: (Date) -> String) -> String {
+        line.replacing(#/ \[(?:[a-z][a-z-]*\.[A-Za-z0-9._-]+|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})\]/#, with: "")
+            .replacing(#/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z/#) { match in
+                let stamp = String(match.output)
+                guard let moment = try? Date(stamp, strategy: .iso8601) else { return stamp }
+                return date(moment)
+            }
+    }
+
     /// The card in words, for copying, VoiceOver summaries and a saved journal page.
     public func plainText(date: (Date) -> String = { $0.ISO8601Format() }) -> String {
         var lines = [headline]
@@ -144,7 +154,7 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         lines += cautions
         lines += evidence.map { $0.label + " · " + ($0.date.map(date) ?? "date unknown") }
         if let expires { lines.append(expires.label + " · " + date(expires.date)) }
-        return lines.joined(separator: "\n")
+        return lines.map { Self.reading($0, date: date) }.joined(separator: "\n")
     }
 
     /// Device-only transport beside an operation's text.

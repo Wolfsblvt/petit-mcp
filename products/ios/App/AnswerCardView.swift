@@ -41,6 +41,8 @@ struct AnswerCardView: View {
         date.formatted(date: .abbreviated, time: .shortened)
     }
 
+    private func shown(_ line: String) -> String { AnswerCard.reading(line, date: Self.readable) }
+
     var body: some View {
         // Ages and the end of a price period are read from the clock, so an open chat does not keep them looking fresh.
         TimelineView(.periodic(from: .now, by: 60)) { clock in
@@ -83,7 +85,7 @@ struct AnswerCardView: View {
             Label(card.eyebrow, systemImage: symbol)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(HarvestSlipPalette.quietInk)
-            Text(card.headline)
+            Text(shown(card.headline))
                 .font(.system(.title3, design: .rounded, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
             if let figure = card.figure {
@@ -92,7 +94,7 @@ struct AnswerCardView: View {
                     .monospacedDigit()
             }
             ForEach(Array(card.summary.enumerated()), id: \.offset) { _, line in
-                Text(line).font(.subheadline).foregroundStyle(HarvestSlipPalette.quietInk)
+                Text(shown(line)).font(.subheadline).foregroundStyle(HarvestSlipPalette.quietInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -141,7 +143,7 @@ struct AnswerCardView: View {
     }
 
     private func rowTitle(_ row: AnswerCard.Row) -> some View {
-        Text(row.title).font(.subheadline.weight(.semibold))
+        Text(shown(row.title)).font(.subheadline.weight(.semibold))
     }
 
     @ViewBuilder private func rowValue(_ row: AnswerCard.Row) -> some View {
@@ -178,15 +180,15 @@ struct AnswerCardView: View {
     }
 
     private func detailLine(_ detail: AnswerCard.Detail) -> String {
-        guard let counted = detail.counted else { return detail.text }
-        return detail.text + " · counted " + counted.formatted(.relative(presentation: .named))
+        guard let counted = detail.counted else { return shown(detail.text) }
+        return shown(detail.text) + " · counted " + counted.formatted(.relative(presentation: .named))
     }
 
     private var cautions: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(card.cautions.enumerated()), id: \.offset) { _, line in
                 Label {
-                    Text(line).fixedSize(horizontal: false, vertical: true)
+                    Text(shown(line)).fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill").accessibilityLabel("Caution")
                 }

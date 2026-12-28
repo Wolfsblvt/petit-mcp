@@ -32,7 +32,6 @@ extension MarketAdvice {
         if let code = sale.buyer { actions.append(.copyBuyerCode(code)) }
         if let code = sale.backupBuyer?.buyer { actions.append(.copyBackupCode(code)) }
         actions.append(.openMarket)
-        if !counts.isEmpty { actions.append(.countBag) }
         let warnings = sale.warning.map { $0.split(separator: "\n").map(String.init) } ?? []
         return AnswerCard(
             kind: .sale, eyebrow: "Where to sell", headline: sale.headline, figure: sale.total,
@@ -87,7 +86,7 @@ extension AnswerCard {
         }
         if let oldest = checklist.oldestCount { evidence.insert(.init("Oldest count used", oldest), at: 0) }
         return AnswerCard(kind: .recipe, eyebrow: "Bag check", headline: checklist.headline,
-                          figure: largestBatch.map { "Enough for \($0)" }, summary: summary, sections: sections,
+                          figure: largestBatch.flatMap { $0 > 0 ? "Enough for \($0)" : nil }, summary: summary, sections: sections,
                           cautions: checklist.cautions, evidence: evidence, actions: actions)
     }
 }

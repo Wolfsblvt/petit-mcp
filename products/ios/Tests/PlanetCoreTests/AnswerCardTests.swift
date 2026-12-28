@@ -73,7 +73,7 @@ final class AnswerCardTests: XCTestCase {
         // The editable harvest view still reads the full report. Only the card reads the comparison.
         XCTAssertNil(advice.harvest)
         let card = try XCTUnwrap(advice.card())
-        XCTAssertEqual(card.actions, [.copyBuyerCode("Sample Garden"), .copyBackupCode("Sample Hill"), .openMarket, .countBag])
+        XCTAssertEqual(card.actions, [.copyBuyerCode("Sample Garden"), .copyBackupCode("Sample Hill"), .openMarket])
         let details = card.sections.first?.rows.flatMap(\.details) ?? []
         XCTAssertTrue(details.contains { $0.text == "6 in the bag · keeping 4" && $0.counted != nil }, "\(details)")
         XCTAssertTrue(card.evidence.contains { $0.label == "Oldest bag count" && $0.date != nil })
@@ -104,6 +104,14 @@ final class AnswerCardTests: XCTestCase {
         XCTAssertEqual(short.figure, "5 of 7 min")
         XCTAssertTrue(short.cautions.contains { $0.hasPrefix("Outside this budget: Go fishing") }, "\(short.cautions)")
         await session.close()
+    }
+
+    func testCardLinesLeaveOutCatalogueIDsAndReadTimesAsDates() {
+        let line = "1 × Shared Button [material.3] · counted 2026-03-08T09:00:00Z · goal [2F1C0A52-7B1E-4C55-9E0B-6A4D1F6E2B10]"
+        XCTAssertEqual(AnswerCard.reading(line) { "day \(Int($0.timeIntervalSince1970) / 86_400)" },
+                       "1 × Shared Button · counted day 20520 · goal")
+        // A player's own brackets stay.
+        XCTAssertEqual(AnswerCard.reading("Buy chairs [blue]") { _ in "" }, "Buy chairs [blue]")
     }
 
     func testCardSurvivesItsDeviceTransportAndReadsAsWords() throws {
