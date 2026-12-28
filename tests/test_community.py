@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -126,7 +126,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         menu = await answer("find_dishes_from_my_bag", role)
                         quest = await answer("resolve_quest_dish", {
                             **role, "dish_clue": "Sample Congee", "set_aside": {"forage.1": 6}, "order_reward_dough": 20})
-                        self.assertEqual(quest["reserve_checks"], {"forage.1": {"requested": 6}})
+                        self.assertEqual(quest["reserve_checks"], {"forage.1": {"requested": 6, "action": ANY}})
                         ingredients = await answer("plan_crafting_session", {**role, "crafts_by_recipe": {"dish-2": 1}})
                         preview = await answer("plan_recipe_from_journal", {
                             **role, "slug": "dish-3", "counts_for_this_check": {"forage.1": 1}})
@@ -2767,7 +2767,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                          "board_refresh_end_unix": int((now + timedelta(minutes=5)).timestamp()),
                          "crop_refresh_end_unix": int((now + timedelta(minutes=8)).timestamp())}
                 await answer(writer, "share_crop_board", {"expected_workspace": mine, "board": later})
-                timed = await answer(reader, "plan_before_reset", {**search, "label": "later", "clock": {"game_server": "europe"}})
+                with patch("petit_mcp.catalogue.game_calendar", AsyncMock(return_value={"status": "source_unavailable"})):
+                    timed = await answer(reader, "plan_before_reset",
+                                         {**search, "label": "later", "clock": {"game_server": "europe"}})
                 self.assertEqual(timed["harvest_bid"]["home"]["total_proceeds"], 15)
                 self.assertEqual(timed["harvest_bid"]["buyer_comparison_status"], "board_observation_pending")
                 self.assertEqual(timed["harvest_bid"]["complete_trips"], [])
