@@ -6,6 +6,7 @@ player and carries no reading date or profile. Public catalogue prices stand in 
 always say that today's shop or a buyer may pay differently.
 """
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -24,12 +25,17 @@ ENOUGH_FOR_ONE_DISH = 4
 SAID = "said in this chat"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo"]
 NO_PLANET_YET = ("No planet is known yet. Answer from what the player tells you; nothing needs connecting first. "
-                 "For a new player's first steps, use search_game_guides for the beginner guide. "
+                 "For a new player's first days, call what_should_i_do_next without a planet; first_days holds the beginner guides. "
                  "For counts they mention, use find_dishes_from_my_bag or find_crafts_from_my_bag with said_counts. "
                  "If they ask you to keep something, ask for the UID and game server shown in game and use remember_my_planet. "
                  "Connecting a collector is an optional later step that adds dated readings to the same planet.")
 NORMAL_PRICE_CAVEAT = ("These are the catalogue's normal sell prices, not a current bid. "
                        "Today's shop or a visiting buyer may pay differently.")
+
+# Each question reaches a different section of the public beginner pages.
+FIRST_DAYS = ("Choices you cannot undo", "Mistakes to avoid on day one", "first week daily habits beginner",
+              "beginner guide first Dough and what to spend it on")
+FIRST_DAYS_PAGES = tuple(f"{catalogue.SOURCE}/guides/{slug}" for slug in ("beginner-guide", "things-you-cannot-undo"))
 
 
 class ToldPlanet(BaseModel):
@@ -89,6 +95,25 @@ def planet_list(roles: list[dict], told: list[dict], records: list[dict], status
     if not roles:
         return {"status": "told_by_player" if told else "player_records", "roles": rows, **connection}
     return {"status": status or "observed_roles", "roles": rows}
+
+
+async def first_days() -> dict:
+    """Read the public beginner pages for a player with nothing saved. Only fixed questions are sent.
+
+    The English pages are split into sections. Other languages return little more than a page title."""
+    found = await asyncio.gather(*(catalogue.search_guides(question, 4, "eng") for question in FIRST_DAYS))
+    passages, seen = [], set()
+    for row in (row for result in found for row in result.get("passages", ())):
+        if row["url"].startswith(FIRST_DAYS_PAGES) and row["excerpt"] not in seen:
+            seen.add(row["excerpt"])
+            passages.append(row)
+    if not passages:
+        return {}
+    return {"first_days": {
+        "for": "A player who has just started. Skip it for someone who has played for a while.",
+        "use": "Start with what cannot be undone, then the first Dough and daily habits. Answer in the player's language "
+               "and link the page. These are players' reports, not the game's own text.",
+        "passages": passages}}
 
 
 def _singular(name: str) -> str | None:

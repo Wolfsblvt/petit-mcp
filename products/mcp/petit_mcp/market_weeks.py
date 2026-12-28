@@ -7,7 +7,7 @@ import re
 from datetime import UTC, datetime, timedelta, timezone
 
 from . import catalogue
-from .before_reset import REGIONS, SERVER_OFFSETS
+from .before_reset import PRICE_UPDATE_HOURS, REGIONS, RESET_GUIDE, SERVER_OFFSETS, next_wall_time
 
 REFERENCE = catalogue.SOURCE + "/guides/how-to-grow-dreamcrown-crops"
 MEANING = ("The Greenmarket buys featured crops in bulk. The community guide puts its bids between half and double the normal "
@@ -16,6 +16,22 @@ MEANING = ("The Greenmarket buys featured crops in bulk. The community guide put
            "Check other grades on the board.")
 GRADE = re.compile(r"^(?:plump|strange|stunted|dreamcrown|[a-z]+-crown)-")
 CLOCKS = {region: timezone(timedelta(hours=SERVER_OFFSETS[server])) for server, region in REGIONS.items()}
+
+
+def price_updates(now: datetime | None = None) -> dict:
+    """When today's crop prices give way to new ones. Servers sharing a clock share a line."""
+    current = now or datetime.now(UTC)
+    zones: dict[int, list[str]] = {}
+    for server in REGIONS:
+        zones.setdefault(SERVER_OFFSETS[server], []).append(server)
+    return {"price_updates": {
+        "server_time": [f"{hour:02}:00" for hour in PRICE_UPDATE_HOURS],
+        "next_utc": {", ".join(servers): next_wall_time(current.astimezone(timezone(timedelta(hours=offset))), PRICE_UPDATE_HOURS)
+                     .astimezone(UTC).isoformat() for offset, servers in zones.items()},
+        "meaning": "The community guide says Greenmarket crop prices change at these times each day, and Glenn pays the current one. "
+                   "To keep a price, sell before the next change. Shop stock changes at 06:00 server time. "
+                   "Ask which server the player is on if you don't know it.",
+        "reference": RESET_GUIDE}}
 
 
 async def featured(crops: dict[str, list[str]], region: str | None = None, now: datetime | None = None) -> dict:

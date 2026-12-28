@@ -237,7 +237,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(answer["suggestion"]["name"], "Fern")
                         self.assertEqual(answer["neighbors"][1]["rewards"]["recipe"]["ownership"], "owned")
                     else:
-                        self.assertEqual(answer["status"], "roster_needed")
+                        # Another player sees only the level they gave, with nothing from the first player's roster.
+                        self.assertEqual([row["name"] for row in answer["neighbors"]], ["Fern"])
+                        self.assertEqual(answer["neighbors"][0]["rewards"]["recipe"]["ownership"], "unknown")
                     named = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Glenn"})
                     self.assertFalse(named["structuredContent"]["neighbors"][0]["listed"])
                     fern = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Fern"})
@@ -843,7 +845,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["structuredContent"]["recommendation"]["first"]["islet"], "Pebble Pond Islet")
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
-        routes = {"list_planets", "find_what_to_catch", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+        routes = {"list_planets", "find_what_to_catch", "find_creature_homes", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit",
@@ -858,6 +860,31 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         opening = (initialized.instructions or "")[:2000]
         self.assertEqual({name for name in routes if name not in opening}, set())
         self.assertEqual(routes - offered, set())
+
+    async def test_creature_home_crafting_uses_the_callers_saved_bag(self):
+        from test_creature_homes import TABLES
+
+        async def counts(journal, player, uid, server):
+            self.assertEqual((uid, server), ("42", "fixture"))
+            return [{"item_id": "forage.1", "quantity": 2, "observed_at": "2026-01-01T10:00:00Z"}] if player == "reader" else []
+
+        async def public_table(path, **params):
+            self.assertEqual(params, {"langs": "deu,eng"})
+            return {"status": "ok", "data": TABLES[path]}
+
+        with (patch.object(CommunityJournal, "ingredient_counts", counts),
+              patch.object(CommunityJournal, "gift_reports", return_value=None),
+              patch.object(CommunityJournal, "collection_entries", return_value={"entries": []}),
+              patch("petit_mcp.catalogue.fetch", side_effect=public_table)):
+            async with self.running():
+                for player, missing in (("reader", 1), ("another", None)):
+                    result = await self.call(self.token(player, READ), "find_creature_homes",
+                                             {"planet": {"uid": "42", "server": "fixture"},
+                                              "creature": "Testforelle", "language": "deu"})
+                    self.assertFalse(result["isError"], result)
+                    answer = result["structuredContent"]
+                    self.assertEqual(answer["homes"][0]["recipe"]["materials"][0]["missing"], missing)
+                    self.assertEqual(answer["vignettes"]["setups"][0]["name"], "Testteich")
 
     async def test_hosted_wardrobe_guide_distinguishes_outfit_suggestions_and_dye_from_gifts(self):
         tool = "get_neighbor_wardrobe_guide"
@@ -909,8 +936,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(writer, "set_saved_task_done", check))["isError"])
             self.assertTrue((await self.call(writer, "save_task_checklist", report("Replaced")))["isError"])
 
-            with patch("petit_mcp.catalogue.fetch", side_effect=reset_reference):
+            def reference(path, **params):
+                if path == "/retrieve":
+                    return {"status": "ok", "data": {"chunks": [{"title": "Sample choices", "text": "Sample tip.",
+                                                                 "path": "/guides/things-you-cannot-undo"}]}}
+                return reset_reference(path, **params)
+
+            with patch("petit_mcp.catalogue.fetch", side_effect=reference):
                 visit = await answer(reader, "what_should_i_do_next")
+                self.assertIsNone(visit.get("first_days"))
+                started = await answer(reader, "what_should_i_do_next", {"use_saved_checklist": False})
+                self.assertEqual([row["excerpt"] for row in started["first_days"]["passages"]], ["Sample tip."])
+                self.assertIsNone((await answer(reader, "what_should_i_do_next", planet)).get("first_days"))
                 for skipped in (planet, {"use_saved_checklist": False}):
                     self.assertIsNone((await answer(reader, "what_should_i_do_next", skipped)).get("daily_plan"))
                 self.assertEqual(visit["daily_plan"]["saved_board"]["revision"], updated["revision"])
@@ -1001,6 +1038,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     patch("petit_mcp.recipes.plan", return_value=recipe):
                 plan = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
                 short = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.9": 6}})
+                unnamed = await answer(reader, "plan_before_reset", {"clock": timing, "label": "orchard", "home_only": True})
                 without_shop = await answer(reader, "plan_before_reset", {key: value for key, value in request.items() if key != "label"})
                 other_plan = await answer(other, "plan_before_reset", request)
                 session = await answer(reader, "what_should_i_do_next", planet)
@@ -1013,7 +1051,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 with patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
                     planner_time.now.return_value = now
                     seasonal = await answer(reader, "plan_before_reset", {
-                        "clock": {"game_server": "europe"}, "checklist": {"observed_at": now.isoformat(), "tasks": [
+                        "use_saved_plan": False, "clock": {"game_server": "europe"}, "checklist": {"observed_at": now.isoformat(), "tasks": [
                             {"board": "footprints", "title": "Ordinary", "done": False},
                             {"board": "footprints", "title": "Open catch", "done": False},
                             {"board": "footprints", "title": "Claimed", "done": True,
@@ -1021,6 +1059,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         ]},
                     })
 
+            self.assertEqual(unnamed["saved_board"], plan["saved_board"])
+            self.assertEqual(unnamed["recorded_harvest"]["status"], plan["recorded_harvest"]["status"])
             self.assertEqual(seasonal["actions"][0]["deadline_local"], closing.isoformat())
             self.assertIn("Catch a fish", seasonal["actions"][0]["action"])
             self.assertEqual(seasonal["snowfall_footprints"]["unresolved"][0]["status"], "needs_confirmation")
@@ -3396,6 +3436,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
                 trial = await answer(reader, "get_crop_price_history", {
                     "label": "garden", "crop": "9", "minimum_unit_bid": 8})
+                self.assertEqual(trial["price_updates"]["server_time"], ["12:00", "20:00"])
                 self.assertEqual(trial["price_periods"]["target"], {
                     "minimum_unit_bid": 8, "periods_met": 1, "last_unit_bid": 8,
                     "last_observed_at": timeline["timeline"][-1]["observed_at"]})
@@ -3474,7 +3515,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "get_shop_stock_changes", shelf))["status"], "no_newer_reading")
                 self.assertEqual((await answer(bob, "get_shop_stock_changes", {"label": "garden", "section": "goods"}))["status"],
                                  "needs_stock_reading")
-                table = {"sections": [{"rows": [{"item": [{"ref": "crop.9"}], "grade": {"eng": "Regular"},
+                table = {"sections": [{"rows": [{"item": [{"ref": "crop.9", "name": {"eng": "Wheat"}}], "grade": {"eng": "Regular"},
                                                   "sell": 6, "market_low": 3, "market_high": 12}]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
                     for token, bid, difference in [(reader, 8, 2), (bob, 4, -2)]:
@@ -3483,6 +3524,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual((result["bids"][0]["observed_unit_bid"], result["bids"][0]["difference_from_base"]),
                                          (bid, difference))
                         fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
+                    heard = await answer(bob, "assess_home_crop_bids", {"crop": "9"})
+                    self.assertEqual((heard["status"], heard["published_price"]["greenmarket_range"]), ("no_shared_shop", [3, 12]))
                 self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"][0]["bids"][0]["unit_price"], 8)
                 self.assertEqual((await answer(alice, "remove_shared_shop", {"label":"garden"}))["removed_observations"], 2)
                 self.assertEqual((await answer(bob, "get_shared_shop", {"label": "garden"}))["facts"]["crops"][0]["unit_price"], 4)

@@ -205,11 +205,12 @@ public struct LocalPlanetSession: Sendable {
                 case "identify_what_i_found": cue = "What is this thing I found? Name it from color, shape or a picture, worth keeping or not"
                 case "plan_earn_dough": cue = "Earn the most Dough tonight, what sells best now, spare bag, catches, gathering and cooking"
                 case "plan_friend_visit": cue = "A friend is coming over, get my planet ready, or what to bring when I visit a friend"
-                case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days"
+                case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days. What do I unlock next on my planet?"
                 case "plan_my_week": cue = "A checklist for this week to tick off, what not to miss, events ending and birthdays"
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
-                case "search_game_guides": cue = "Guide tips, also how to raise Bond, progression and events"
+                case "search_game_guides": cue = "Guide tips, a new player’s first days, mistakes to avoid, how to raise Bond, progression and events"
+                case "browse_shops": cue = "What a shop sells, prices, what I can afford, whether to upgrade Glenn’s stall"
                 case "find_dishes_from_my_bag": cue = "What can I cook, recipes one ingredient away, one thing to get for the most dishes, what to eat before fishing, Chef Level"
                 case "plan_neighbor_gift_round": cue = "Who can I give something to today, even without a roster?"
                 default: cue = tool.title ?? tool.description?.components(separatedBy: ". ").first ?? ""
@@ -776,7 +777,7 @@ public struct LocalPlanetSession: Sendable {
                       FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
-                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
+                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool, CreatureHomesLookup.tool,
                       OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool,
                       BiggerProjectLookup.tool, MyWeekLookup.tool, FoundThingLookup.tool]
             + (guidesOnly ? [ReadingReport.returning] : [])
@@ -1395,6 +1396,12 @@ public struct LocalPlanetSession: Sendable {
             if request.name == FoundThingLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await FoundThingLookup.run(request.arguments ?? [:], plan: plan, reader: gradeReader, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CreatureHomesLookup.tool.name {
+                let plan = guidesOnly ? nil : try await goals.read(scope)
+                let report = try await CreatureHomesLookup.report(request.arguments ?? [:], plan: plan,
+                                                                  reader: gradeReader, sample: samplePrices)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.giftTool.name {

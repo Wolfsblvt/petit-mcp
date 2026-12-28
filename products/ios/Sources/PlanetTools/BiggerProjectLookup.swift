@@ -4,7 +4,7 @@ import PlanetCore
 
 enum BiggerProjectLookup {
     static let tool = Tool(name: "plan_bigger_project", title: "Something bigger to work towards",
-        description: "I have a few days off, what’s a nice bigger thing to work towards, and how do I split it? For a weekend, a holiday or an aim over several days, not tonight. Give days, what they like, and starting as a date when it is not today. Compares saved goals, Home Rating, Omnidex rewards, recipes and donations, then splits the gap per day. Lead with the first and its days. When it asks for a count, call again with that number in said. Nothing is saved.",
+        description: "I have a few days off, what’s a nice bigger thing to work towards, and how do I split it? For a weekend, a holiday or an aim over several days, not tonight. Also for “what unlocks next on my planet?” Give days, what they like, and starting as a date when it is not today. Compares saved goals, Home Rating, Omnidex rewards, recipes and donations, then splits the gap per day. Lead with the first and its days. When it asks for a count, call again with that number in said. Nothing is saved.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "days": ["type": "integer", "minimum": .int(BiggerProject.Question.days.lowerBound),
                      "maximum": .int(BiggerProject.Question.days.upperBound)],

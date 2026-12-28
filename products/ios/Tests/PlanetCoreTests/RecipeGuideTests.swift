@@ -419,6 +419,8 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(news.contains("Community summary: Sample community summary"), news)
         let tableIndex = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"query":"bond"}"#)
         XCTAssertTrue(tableIndex.contains("bond-levels · Bond Levels"), tableIndex)
+        let missed = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"query":"Sample Voucher"}"#)
+        XCTAssertTrue(missed.contains("Their rows were not searched.") && missed.contains("bond-levels"), missed)
         let table = try await tools.perform("lookup_game_reference", argumentsJSON: #"{"table":"bond-levels","query":"Sample Friend","limit":1}"#)
         XCTAssertTrue(table.contains("Sample Friend [neighbor.1]"), table)
         XCTAssertTrue(table.contains("Reaches Bond level: 3"), table)
