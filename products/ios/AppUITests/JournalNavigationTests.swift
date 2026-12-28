@@ -57,7 +57,9 @@ final class JournalNavigationTests: XCTestCase {
         ]))
         try openWhileRunning(postcard)
         XCTAssertTrue(app.staticTexts["Synthetic green field"].waitForExistence(timeout: 12), app.debugDescription)
-        XCTAssertFalse(app.buttons["Keep a private journal copy"].exists)
+        // The invitation's own sheet underneath still has this button. The postcard on top must not offer it.
+        let copy = app.buttons["Keep a private journal copy"]
+        XCTAssertFalse(copy.exists && copy.isHittable)
         app.buttons["close-shared-file"].tap()
         XCTAssertTrue(app.navigationBars["Share invitation"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Done"].firstMatch.tap()
