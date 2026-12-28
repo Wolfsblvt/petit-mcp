@@ -10,8 +10,8 @@ enum SproutReminders {
         do {
             switch request {
             case .help:
-                if PlayerLanguage.locale.language.languageCode?.identifier == "de" {
-                    return String(localized: "Ask me which reminders you have. You can set or cancel a reminder in Reminders.")
+                if PlayerLanguage.locale.language.languageCode?.identifier != "en" {
+                    return String(localized: "Which reminder, on what day and at what time? Try “Remind me three days before the Lantern Walk ends at 6 pm”.")
                 }
                 return "Try “Remind me three days before the Lantern Walk ends at 6 pm”, “List my reminders” or “Cancel my reminder for Lantern Walk”. If you leave out the time, I’ll use 9 am on this phone."
             case .list:
@@ -30,27 +30,50 @@ enum SproutReminders {
                     }
                     return line
                 }.joined(separator: "\n\n")
-            case .cancel(let target):
-                let matches = ReminderOccasion.matching(target, in: reminders.saved.map(\.occasion))
+            case .cancel(let target), .cancelNamed(let target):
+                let occasions = reminders.saved.map(\.occasion)
+                let matches: [ReminderOccasion]
+                if case .cancelNamed = request {
+                    matches = await savedMatches(target, in: occasions, language: language)
+                } else {
+                    matches = ReminderOccasion.matching(target, in: occasions)
+                }
                 guard matches.count == 1, let match = matches.first,
                       let saved = reminders.reminder(for: match.key) else {
-                    return matches.isEmpty ? "I couldn’t match a saved reminder. Ask me to list your reminders." :
-                        "Which reminder? " + choicesText(matches) + "."
+                    return missingMatch(matches, saved: true)
                 }
                 try await reminders.cancel(saved)
-                return String(localized: "I canceled the reminder for \(saved.occasion.subject).", locale: PlayerLanguage.locale)
+                let subject = saved.occasion.playerSubject
+                let time = saved.timeLabel
+                return String(localized: "I canceled the reminder for \(subject) (\(time)). You can set it again in Reminders.")
+            case .scheduleOn(let target, let day, let hour, let minute, let changing):
+                let matches: [ReminderOccasion]
+                var names: [ReminderOccasion.Key: String] = [:]
+                if changing {
+                    matches = await savedMatches(target, in: reminders.saved.map(\.occasion), language: language)
+                } else {
+                    let events = try await namedEvents(language: language)
+                    let rewards = (try? await ReminderSources.published(.launchReward)) ?? []
+                    let today = ReminderOccasion.dayText(.now)
+                    names = eventNames(events)
+                    let upcoming = (events.map(\.occasion) + rewards).filter { $0.publishedDay >= today }
+                    matches = exactMatches(target, in: upcoming, names: names)
+                }
+                guard matches.count == 1, let occasion = matches.first else {
+                    return missingMatch(matches, saved: changing)
+                }
+                let previous = reminders.reminder(for: occasion.key)
+                guard let offset = occasion.reminderOffset(on: day, hour: hour, minute: minute) else {
+                    return String(localized: "What other day and time should I use? Choose an unambiguous future time that fits the published date.")
+                }
+                let saved = try await reminders.schedule(occasion, daysBefore: offset, hour: hour, minute: minute)
+                return receipt(saved, replacing: previous, eventName: names[occasion.key])
             case .schedule(let target, let kind, let days, let hour, let minute):
                 let choices: [ReminderOccasion]
                 if let kind {
                     choices = try await ReminderSources.published(kind, language: language)
                 } else {
-                    let rewards = (try? await ReminderSources.published(.launchReward)) ?? []
-                    do {
-                        choices = try await ReminderSources.published(.event) + rewards
-                    } catch {
-                        guard !ReminderOccasion.matching(target, in: rewards).isEmpty else { throw error }
-                        choices = rewards
-                    }
+                    choices = try await publishedEvents(matching: target)
                 }
                 let today = ReminderOccasion.dayText(.now)
                 let upcoming = choices.filter { $0.publishedDay >= today }
@@ -65,24 +88,88 @@ enum SproutReminders {
                         ? ReminderOccasion.matching(String(target.dropLast(" event".count)), in: upcoming) : named
                 }
                 guard matches.count == 1, let occasion = matches.first else {
-                    return matches.isEmpty ? "I couldn’t find a matching published date. Check the name in the calendar and try again." :
-                        "Which one did you mean? " + choicesText(matches) + "."
+                    return missingMatch(matches, saved: false)
                 }
-                let previous = reminders.reminder(for: occasion.key)?.occasion
+                let previous = reminders.reminder(for: occasion.key)
                 let saved = try await reminders.schedule(occasion, daysBefore: days, hour: hour, minute: minute)
-                let receipt = String(localized: "I’ll remind you about \(occasion.subject) on \(saved.timeLabel).", locale: PlayerLanguage.locale)
-                if let previous, occasion.dateChanged(from: previous) {
-                    return receipt + String(localized: "\nThe published date moved from \(previous.publishedLabel) to \(occasion.publishedLabel).", locale: PlayerLanguage.locale)
-                }
-                return receipt + "\n" + occasion.sourceTimingLabel + "."
+                return receipt(saved, replacing: previous)
             }
+        } catch let failure as CalendarReminders.Failure {
+            return failure.localizedDescription
         } catch {
-            return error.localizedDescription
+            return String(localized: "I couldn’t confirm the reminder. Check Reminders before trying again.")
         }
     }
 
-    private static func choicesText(_ choices: [ReminderOccasion]) -> String {
-        choices.map { $0.subject + " on " + $0.publishedDay }.joined(separator: ", ")
+    private static func publishedEvents(matching target: String) async throws -> [ReminderOccasion] {
+        let rewards = (try? await ReminderSources.published(.launchReward)) ?? []
+        do {
+            return try await ReminderSources.published(.event) + rewards
+        } catch {
+            guard !ReminderOccasion.matching(target, in: rewards).isEmpty else { throw error }
+            return rewards
+        }
+    }
+
+    private static func namedEvents(language: String) async throws -> [(occasion: ReminderOccasion, name: String)] {
+        try await CatalogueReader.shared.publishedEventReminders(language: GameLanguage(rawValue: language) ?? .eng)
+    }
+
+    private static func eventNames(_ events: [(occasion: ReminderOccasion, name: String)]) -> [ReminderOccasion.Key: String] {
+        Dictionary(events.map { ($0.occasion.key, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func savedMatches(_ target: String, in choices: [ReminderOccasion], language: String) async -> [ReminderOccasion] {
+        let direct = exactMatches(target, in: choices)
+        guard direct.isEmpty, language != "eng", choices.contains(where: { $0.key.kind == .event }),
+              let events = try? await namedEvents(language: language) else { return direct }
+        return exactMatches(target, in: choices, names: eventNames(events))
+    }
+
+    private static func exactMatches(_ target: String, in choices: [ReminderOccasion],
+                                     names: [ReminderOccasion.Key: String] = [:]) -> [ReminderOccasion] {
+        let wanted = RecipeGuide.catalogueNameKey(target)
+        guard !wanted.isEmpty else { return [] }
+        func matching(_ key: String) -> [ReminderOccasion] {
+            choices.filter { occasion in
+                let labels = [occasion.title, occasion.subject, occasion.playerSubject] + [names[occasion.key]].compactMap { $0 }
+                return labels.contains { name in
+                    [name, name + " am " + occasion.publishedDay, name + " on " + occasion.publishedDay]
+                        .contains { RecipeGuide.catalogueNameKey($0) == key }
+                }
+            }
+        }
+        let exact = matching(wanted)
+        if exact.isEmpty, let bare = ReminderRequest.withoutArticle(target) {
+            return matching(RecipeGuide.catalogueNameKey(bare))
+        }
+        return exact
+    }
+
+    private static func missingMatch(_ choices: [ReminderOccasion], saved: Bool) -> String {
+        if choices.isEmpty {
+            return saved
+                ? String(localized: "Which saved reminder do you mean? Ask me to list your reminders.")
+                : String(localized: "Which event do you mean? Use the exact name from the calendar.")
+        }
+        let names = choices.map { "\($0.playerSubject) · \($0.publishedDay)" }.joined(separator: "\n")
+        return String(localized: "Which one did you mean? Give its name and published date (YYYY-MM-DD).") + "\n" + names
+    }
+
+    private static func receipt(_ saved: CalendarReminder, replacing previous: CalendarReminder?, eventName: String? = nil) -> String {
+        let occasion = saved.occasion
+        let subject = eventName ?? occasion.playerSubject
+        let time = saved.timeLabel
+        guard let previous else {
+            return String(localized: "I’ll remind you about \(subject) on \(time). Ask me to cancel it to take it back.")
+                + "\n" + occasion.playerTimingLabel
+        }
+        let earlier = previous.timeLabel
+        let changed = String(localized: "I moved the reminder for \(subject) from \(earlier) to \(time). You can change it back in Reminders.")
+        if occasion.dateChanged(from: previous.occasion) {
+            return changed + String(localized: "\nThe published date moved from \(previous.occasion.playerPublishedLabel) to \(occasion.playerPublishedLabel).")
+        }
+        return changed + "\n" + occasion.playerTimingLabel
     }
 }
 
@@ -102,7 +189,7 @@ struct AskSproutRemindersView: View {
                 Button("Ask Sprout", action: ask).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
                 if PlayerLanguage.locale.language.languageCode?.identifier == "de" {
-                    Text("Try asking which reminders you have. The request stays on this phone.")
+                    Text("Try setting, changing or canceling a reminder. The request stays on this phone.")
                 } else {
                     Text("Try “Remind me three days before the Lantern Walk ends” or “List my reminders”. The request stays on this phone.")
                 }

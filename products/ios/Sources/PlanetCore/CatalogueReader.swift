@@ -307,6 +307,14 @@ public actor CatalogueReader {
         return rows.compactMap { $0.event.reminder }
     }
 
+    /// Keep a translated event name beside the original, stable calendar identity.
+    public func publishedEventReminders(language: GameLanguage) async throws -> [(occasion: ReminderOccasion, name: String)] {
+        let rows = try await eventWindows(language: language.rawValue)
+        return rows.compactMap { row in
+            row.event.reminder.map { ($0, row.event.title(in: language.rawValue)) }
+        }
+    }
+
     public func publishedSeasonReminders() async throws -> [ReminderOccasion] {
         let response = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
         return try upcoming(response.seasons, starting: "1900-01-01").compactMap(\.seasonReminder)

@@ -81,7 +81,17 @@ enum CookingLookup {
                     return accepted ? copy.tools("Saved cooking report %@ · %@.", report.reportID, date) :
                         copy.tools("A different report has ID %@. Read it first, then use correct after confirmation to replace it.", report.reportID)
                 }
-                return (receipt(copy: .tool), showTranslation ? receipt(copy: .player) : nil)
+                guard showTranslation else { return (receipt(copy: .tool), nil) }
+                let player = AdviceLanguage.player
+                let display: String
+                if accepted {
+                    let names = await recipes.displayNames()
+                    display = [player.tools("Cooking report saved."), report.playerSummary(names: names),
+                               player.tools("Ask me to correct or remove this report if the figures were wrong.")].joined(separator: "\n")
+                } else {
+                    display = player.tools("A different cooking report is already saved for this entry. Which report should I keep?")
+                }
+                return (receipt(copy: .tool), display)
             } catch let error as CookingReportError { throw MCPError.invalidParams(error.localizedDescription) }
         case list.name:
             guard args.isEmpty else { throw MCPError.invalidParams("Open this planet to list its saved reports.") }
@@ -104,7 +114,10 @@ enum CookingLookup {
             func receipt(copy: AdviceLanguage) -> String {
                 removed ? copy.tools("Forgot cooking report %@.", id) : copy.tools("No cooking report has ID %@.", id)
             }
-            return (receipt(copy: .tool), showTranslation ? receipt(copy: .player) : nil)
+            let display = AdviceLanguage.player.tools(removed
+                ? "Cooking report removed. Tell me the dated figures to add it back."
+                : "I found no matching cooking report to remove.")
+            return (receipt(copy: .tool), showTranslation ? display : nil)
         case plan.name:
             let args = BeforeResetLookup.homeClock(args, role: scope.role)
             guard args.keys.allSatisfy({ ["game_day", "clock", "target_level", "set_aside", "offset",

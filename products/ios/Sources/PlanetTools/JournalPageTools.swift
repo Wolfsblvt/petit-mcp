@@ -83,9 +83,11 @@ enum JournalPageTools {
         scope.role == nil ? "the personal journal" : "this planet’s journal"
     }
 
+    typealias Receipt = (text: String, page: MemoryPage?, display: String)
+
     static func run(_ name: String, _ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
-                    goals: PlayGoalJournal, receipts: JournalPageReceipts, canUndo: Bool) async throws -> (text: String, page: MemoryPage?) {
-        let reply: String
+                    goals: PlayGoalJournal, receipts: JournalPageReceipts, canUndo: Bool) async throws -> Receipt {
+        let reply: (String, String)
         switch name {
         case remember.name: return try await saveMoment(arguments, in: scope, memories: memories, goals: goals,
                                                         receipts: receipts, canUndo: canUndo)
@@ -93,12 +95,12 @@ enum JournalPageTools {
         case forget.name: reply = try await remove(arguments, in: scope, memories: memories, receipts: receipts)
         default: reply = try await takeBack(arguments, in: scope, memories: memories, receipts: receipts)
         }
-        return (reply, nil)
+        return (reply.0, nil, reply.1)
     }
 
     private static func saveMoment(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
                                    goals: PlayGoalJournal, receipts: JournalPageReceipts, canUndo: Bool) async throws
-        -> (text: String, page: MemoryPage?) {
+        -> Receipt {
         var pageArguments = arguments
         guard let raw = pageArguments.removeValue(forKey: "goal_id") else {
             return try await save(arguments, in: scope, memories: memories, receipts: receipts, canUndo: canUndo)
@@ -108,16 +110,19 @@ enum JournalPageTools {
         }
         guard let goal = try await goals.read(scope).goals.first(where: { $0.id == goalID }),
               goal.completed else {
-            return ("Page not saved. That goal is not marked finished in this plan.", nil)
+            let message = "Page not saved. That goal is not marked finished in this plan."
+            return (message, nil, AdviceLanguage.player.tools(message))
         }
-        let result: (text: String, page: MemoryPage?)
+        let result: Receipt
         do {
             result = try await save(pageArguments, in: scope, memories: memories, receipts: receipts, canUndo: canUndo)
         } catch {
-            return ("The goal is marked finished. The journal page could not be saved. Check the journal before trying again.", nil)
+            let message = "The goal is marked finished. The journal page could not be saved. Check the journal before trying again."
+            return (message, nil, AdviceLanguage.player.tools(message))
         }
         guard let page = result.page else {
-            return ("The goal is marked finished. No new goal page was linked. " + result.text, nil)
+            let message = "The goal is marked finished. No new goal page was linked."
+            return (message + " " + result.text, nil, AdviceLanguage.player.tools(message) + " " + result.display)
         }
         let status: String
         do {
@@ -126,14 +131,15 @@ enum JournalPageTools {
         } catch {
             status = "The goal was finished and the page was saved, but the page could not be linked."
         }
-        return (status + "\n" + result.text, page)
+        return (status + "\n" + result.text, page, AdviceLanguage.player.tools(status) + "\n" + result.display)
     }
 
     private static func save(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
-                             receipts: JournalPageReceipts, canUndo: Bool) async throws -> (text: String, page: MemoryPage?) {
+                             receipts: JournalPageReceipts, canUndo: Bool) async throws -> Receipt {
         let id = try pageID(arguments, allowing: ["title", "player_text", "agent_note", "happened_at"])
         if await receipts.isTakenBack(id) {
-            return ("This page was taken back in this conversation, so it was not saved again. Use a new UUID only if the player asks for a new page.", nil)
+            return ("This page was taken back in this conversation, so it was not saved again. Use a new UUID only if the player asks for a new page.",
+                    nil, AdviceLanguage.player.tools("You took this page back earlier in this conversation. It hasn’t been saved again."))
         }
         let title = try text(arguments, "title")
         let words = try text(arguments, "player_text")
@@ -166,10 +172,21 @@ enum JournalPageTools {
         if canUndo && savedHere {
             lines.append("To take this back: undo_journal_save with entry_id \(id.uuidString) and expected_saved_at \(stamp(page.recordedAt)).")
         }
-        return (lines.joined(separator: "\n"), savedHere ? page : nil)
+        let copy = AdviceLanguage.player
+        let journal = copy.tools(scope.role == nil ? "the personal journal" : "this planet’s journal")
+        var display = [copy.tools(existed ? "Already saved in %@ on this device." : "Saved in %@ on this device.", journal),
+                       copy.tools("%@ · Saved on %@", playerLabel(page), copy.stamp(page.recordedAt))]
+        if !page.playerText.isEmpty { display.append(copy.tools("Your words: %@", page.playerText)) }
+        if !page.agentNote.isEmpty { display.append(copy.tools("Sprout’s note: %@", page.agentNote)) }
+        if canUndo && savedHere {
+            display.append(copy.tools("Ask me to take back this save in this conversation while the page is unchanged."))
+        } else if canUndo {
+            display.append(copy.tools("To remove this page, open it in your journal. Removing it is permanent."))
+        }
+        return (lines.joined(separator: "\n"), savedHere ? page : nil, display.joined(separator: "\n"))
     }
 
-    private static func amend(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook) async throws -> String {
+    private static func amend(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook) async throws -> (String, String) {
         let id = try pageID(arguments, allowing: ["player_correction"])
         let words = try text(arguments, "player_correction").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { throw MCPError.invalidParams("Give the player's correction in their own words.") }
@@ -185,14 +202,23 @@ enum JournalPageTools {
         var lines = ["Corrected \(label(page)) in \(book(scope)). The original words stay; the correction takes precedence.",
                      "Correction: " + words]
         if let replaced, replaced != words { lines.append("Replaced the earlier correction: " + replaced) }
-        return lines.joined(separator: "\n")
+        let copy = AdviceLanguage.player
+        var display = [copy.tools("Corrected %@. The original words stay. Your correction takes precedence.", playerLabel(page)),
+                       copy.tools("Correction: %@", words)]
+        if let replaced, replaced != words {
+            display.append(copy.tools("To change it back, ask me to put back your earlier correction: %@", replaced))
+        } else if replaced == nil {
+            display.append(copy.tools("If it needs another correction, tell me what the page should say."))
+        }
+        return (lines.joined(separator: "\n"), display.joined(separator: "\n"))
     }
 
     private static func remove(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
-                               receipts: JournalPageReceipts) async throws -> String {
+                               receipts: JournalPageReceipts) async throws -> (String, String) {
         let id = try pageID(arguments, allowing: [])
         guard let page = try await visiblePage(id, in: scope, memories: memories) else {
-            return "No such page in this journal that I can change, so nothing was removed."
+            return ("No such page in this journal that I can change, so nothing was removed.",
+                    AdviceLanguage.player.tools("I couldn’t find a page I can remove. Nothing was removed."))
         }
         do {
             try await memories.forget(page, in: scope)
@@ -201,28 +227,41 @@ enum JournalPageTools {
         }
         await receipts.takeBack(id)
         let pictures = page.pictures.isEmpty ? "" : " and its \(page.pictures.count) picture\(page.pictures.count == 1 ? "" : "s")"
-        return ["Removed \(label(page)) (\(page.date.ISO8601Format()))\(pictures) from \(book(scope)).",
-                "This cannot be undone. Earlier conversations, other pages and exported copies are separate."]
-            .joined(separator: "\n")
+        let copy = AdviceLanguage.player
+        let text = ["Removed \(label(page)) (\(page.date.ISO8601Format()))\(pictures) from \(book(scope)).",
+                    "This cannot be undone. Earlier conversations, other pages and exported copies are separate."].joined(separator: "\n")
+        var display = copy.tools("Removed %@ (%@) from your journal.", playerLabel(page), copy.stamp(page.date))
+        if !page.pictures.isEmpty {
+            display += " " + copy.tools("Pictures removed with the page: %@.", copy.number(page.pictures.count))
+        }
+        display += "\n" + copy.tools("Removal is permanent. Earlier conversations, other pages and exported copies are separate.")
+        return (text, display)
     }
 
     private static func takeBack(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
-                                 receipts: JournalPageReceipts) async throws -> String {
+                                 receipts: JournalPageReceipts) async throws -> (String, String) {
         let id = try pageID(arguments, allowing: ["expected_saved_at"])
         guard case .string(let raw) = arguments["expected_saved_at"], let expected = PlanetReading.instant(raw) else {
             throw MCPError.invalidParams("Give the saved time from the save receipt.")
         }
         let refusal = "This page can’t be taken back here. Only an unchanged page saved in this conversation can be. Do not use forget_journal_page unless the player asks to forget that page itself."
+        let copy = AdviceLanguage.player
+        let displayRefusal = copy.tools("I can only take back an unchanged page saved in this conversation. Check the journal for the current page.")
         guard let savedAt = await receipts.savedAt(id), abs(savedAt.timeIntervalSince(expected)) < 0.01,
               let page = try await visiblePage(id, in: scope, memories: memories),
               abs(page.recordedAt.timeIntervalSince(savedAt)) < 0.01, page.correction == nil,
-              page.pictures.isEmpty else { return refusal }
+              page.pictures.isEmpty else { return (refusal, displayRefusal) }
         do {
             try await memories.forget(page, in: scope)
         } catch MemoryBook.Problem.changed {
-            return refusal
+            return (refusal, displayRefusal)
         }
         await receipts.takeBack(id)
-        return "Took back \(label(page)) from \(book(scope)). It will not be saved again in this conversation."
+        return ("Took back \(label(page)) from \(book(scope)). It will not be saved again in this conversation.",
+                copy.tools("Took back %@. To save it again, ask me for a new page.", playerLabel(page)))
+    }
+
+    private static func playerLabel(_ page: MemoryPage) -> String {
+        page.title.isEmpty ? AdviceLanguage.player.tools("Untitled page") : "“\(page.title)”"
     }
 }

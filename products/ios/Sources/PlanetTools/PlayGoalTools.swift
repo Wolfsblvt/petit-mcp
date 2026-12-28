@@ -113,7 +113,8 @@ enum PlayGoalTools {
         return (confirmation(copy: .tool), showTranslation ? confirmation(copy: .player) : nil)
     }
 
-    static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws
+        -> (text: String, display: String) {
         var fields = arguments
         let screenshot = fields.removeValue(forKey: "screenshot")
         let (board, title, number) = try DailyLookup.parseTask(.object(fields))
@@ -122,15 +123,21 @@ enum PlayGoalTools {
             let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: number, to: plan.checklist,
                                                 observation: DailyLookup.screenshotObservation(screenshot))
             try await journal.saveChecklist(next, replacing: plan.checklist, in: scope)
-            return "Added to this plan. Nothing changed in game.\n" + next.report
+            let copy = AdviceLanguage.player
+            return ("Added to this plan. Nothing changed in game.\n" + next.report,
+                    copy.tools("Added %@ to this plan. You can remove it from the checklist in Daily tasks.", title)
+                        + "\n" + next.playerReport())
         } catch DailyGuide.Checklist.ReportError.duplicate {
-            return "A matching task is already on this checklist. Check its set number. Checkmarks unchanged.\n" + (plan.checklist?.report ?? "")
+            return ("A matching task is already on this checklist. Check its set number. Checkmarks unchanged.\n" + (plan.checklist?.report ?? ""),
+                    AdviceLanguage.player.tools("A matching task is already on your checklist. Check its set number. Your checkmarks are unchanged.")
+                        + "\n" + (plan.checklist?.playerReport() ?? ""))
         } catch PlayGoalJournal.InputError.changedChecklist {
             throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks again before updating it.")
         }
     }
 
-    static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws
+        -> (text: String, display: String) {
         guard arguments.keys.allSatisfy({ ["task_id", "done", "confirmed_at"].contains($0) }),
               case .string(let id) = arguments["task_id"],
               case .bool(let done) = arguments["done"] else {
@@ -158,14 +165,21 @@ enum PlayGoalTools {
             }
         }
         let state = done ? "checked off" : "open"
-        return "\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report
+        let copy = AdviceLanguage.player
+        let display = copy.tools(done
+            ? "%@ is checked off in your plan. Ask me to reopen it."
+            : "%@ is open in your plan. Ask me to check it off.", entry.label(copy: copy))
+        return ("\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report,
+                display + "\n" + next.playerReport())
     }
 
     static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool,
                           includeMoveIn: Bool = false, names: GameNames = .init(), copy: AdviceLanguage = .tool) throws -> (text: String, links: [PlayGoal]) {
         func summary(_ goal: PlayGoal) -> String {
             guard includeMoveIn, goal.moveIn != nil, let detail = goal.savedPlanDetail(names: names, copy: copy) else { return describe(goal, names: names, copy: copy) }
-            let check = goal.isOpen ? " · Check progress with plan_neighbor_invitation, goal_id " + goal.id.uuidString : ""
+            let check = if !goal.isOpen { "" }
+                else if copy == .player { copy.tools(" · Ask me to check your move-in progress.") }
+                else { " · Check progress with plan_neighbor_invitation, goal_id " + goal.id.uuidString }
             return describe(goal, names: names, copy: copy) + "\n" + detail + check
         }
         if let value = arguments["goal_id"] {
@@ -243,6 +257,19 @@ enum PlayGoalTools {
         } ?? ""
         let request = goal.neighborRequest.map { "\n" + $0.summary } ?? ""
         return bookmark + (goal.note.map { "\n" + language.tools("Your note: %@", $0) } ?? "") + sighting + request
+    }
+
+    static func changeGuidance(_ arguments: [String: Value]) -> String {
+        guard case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb) else { return "" }
+        let copy = AdviceLanguage.player
+        return switch action {
+        case .save: copy.tools("Ask me to edit this goal or remove it from the plan.")
+        case .finish, .pause: copy.tools("Ask me to reopen this goal to put it back in the plan.")
+        case .reopen: copy.tools("Ask me to pause or finish this goal again.")
+        case .recordSighting, .recordStory: copy.tools("Tell me what needs correcting if you want to change the saved details.")
+        case .linkDiscovery: copy.tools("Ask me to remove the identification to keep the story on its own.")
+        case .clearIdentification: copy.tools("Ask me to link the discovery again to restore the identification.")
+        }
     }
 
     static func describe(_ goal: PlayGoal, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {

@@ -117,7 +117,7 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: false, destructiveHint: true, openWorldHint: true))
 
     static func recordNamed(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
-                            reader: CatalogueReader) async throws -> String {
+                            reader: CatalogueReader) async throws -> (text: String, display: String) {
         guard Set(arguments.keys).isSubset(of: ["readings", "source", "observed_at", "language"]),
               case .array(let rows) = arguments["readings"], (1...500).contains(rows.count),
               case .string(let source) = arguments["source"] ?? .string("player_report"),
@@ -151,7 +151,8 @@ enum CropBagTools {
                                                               language: CatalogueLanguage.read(arguments["language"]),
                                                               screenshotTakenAt: source == "screenshot" ? observed.map { min($0, .now) } : nil,
                                                               doughObservedAt: source == "player_report" ? observed : nil)
-            return (result.report + ["Counts keep the date of this report. Use get_crop_bag to read them back."]).joined(separator: "\n")
+            return ((result.report + ["Counts keep the date of this report. Use get_crop_bag to read them back."]).joined(separator: "\n"),
+                    result.playerReport.joined(separator: "\n"))
         } catch PlayGoalJournal.InputError.changedPlan {
             throw MCPError.invalidParams("A named stack is already kept in a different part of the bag. Review the Backpack screen.")
         } catch PlayGoalJournal.InputError.invalidBagCount where source == "player_report" && observed != nil {
@@ -199,22 +200,26 @@ enum CropBagTools {
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope, shop: HomeShopReading?, reader: CatalogueReader,
-                       sampleDate: Date?) async throws -> String {
+                       sampleDate: Date?) async throws -> (text: String, display: String?) {
+        let copy = AdviceLanguage.player
         switch operation {
         case named.name:
-            return try await recordNamed(arguments, journal: journal, scope: scope, reader: reader)
+            let result = try await recordNamed(arguments, journal: journal, scope: scope, reader: reader)
+            return (result.text, result.display)
         case list.name:
             guard arguments.keys.allSatisfy({ $0 == "language" }) else { throw MCPError.invalidParams("Give only the game language.") }
             let language = try CatalogueLanguage.read(arguments["language"])
             let saved = try await journal.read(scope)
-            guard language != "eng" || GameLanguage.isChosen else { return saved.backpackReport }
-            do { return try await reader.backpackReport(saved, language: language) }
+            let names = await reader.savedNames(.selected) ?? GameNames(language: .selected)
+            let display = saved.playerBackpackReport(names: names)
+            guard language != "eng" || GameLanguage.isChosen else { return (saved.backpackReport, display) }
+            do { return (try await reader.backpackReport(saved, language: language), display) }
             catch {
                 try Task.checkCancellation()
-                return "The game names are unavailable. Here are the saved labels.\n" + saved.backpackReport
+                return ("The game names are unavailable. Here are the saved labels.\n" + saved.backpackReport, display)
             }
         case sale.name:
-            return try await saleAnswer(arguments, journal: journal, scope: scope, shop: shop, reader: reader, sampleDate: sampleDate).text
+            return (try await saleAnswer(arguments, journal: journal, scope: scope, shop: shop, reader: reader, sampleDate: sampleDate).text, nil)
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -233,10 +238,19 @@ enum CropBagTools {
                 } catch PlayGoalJournal.InputError.missingGradeTable {
                     throw MCPError.invalidParams("Refresh the saved recipe or gift online to match its market grades.")
                 }
-                return count.map { "Recorded \($0) units of \(id)." } ?? "The count for \(id) is now unknown."
+                let names = await reader.savedNames(.selected) ?? GameNames(language: .selected)
+                let name = names.playerName(id, fallback: id)
+                let shown = count.map { copy.tools("Saved a count of %@ for %@ in this plan.", copy.number($0), name) }
+                    ?? copy.tools("The saved count for %@ in this plan is now unknown.", name)
+                return (count.map { "Recorded \($0) units of \(id)." } ?? "The count for \(id) is now unknown.",
+                        shown + " " + copy.tools("Tell me the corrected count or ask me to remove the count from this plan."))
             }
             if action == "forget", arguments.count == 2 {
-                return try await journal.forgetCrop(itemID: id, in: scope).bagReport
+                let saved = try await journal.forgetCrop(itemID: id, in: scope)
+                let names = await reader.savedNames(.selected) ?? GameNames(language: .selected)
+                let shown = copy.tools("The saved count for %@ is now unknown. Tell me the count to set it again.",
+                                      names.playerMarket(id, fallback: id))
+                return (saved.bagReport, shown + "\n" + saved.playerBackpackReport(names: names))
             }
             var primary = arguments
             primary.removeValue(forKey: "action")
@@ -254,7 +268,10 @@ enum CropBagTools {
                 return (key, text, count)
             }
             do {
-                return try await journal.recordCrops(counts, in: scope).bagReport
+                let saved = try await journal.recordCrops(counts, in: scope)
+                let names = await reader.savedNames(.selected) ?? GameNames(language: .selected)
+                let shown = copy.tools("Crop counts saved. Tell me the corrected count or ask me to remove a saved count.")
+                return (saved.bagReport, shown + "\n" + saved.playerBackpackReport(names: names))
             } catch PlayGoalJournal.InputError.invalidBagCount {
                 throw MCPError.invalidParams("No counts saved. Use a distinct, nonempty market ID for each crop grade.")
             }

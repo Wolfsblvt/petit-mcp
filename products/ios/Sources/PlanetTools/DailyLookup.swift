@@ -175,7 +175,7 @@ enum DailyLookup {
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static func saveTasks(_ args: [String: Value], reader: CatalogueReader, journal: PlayGoalJournal,
-                          scope: PlayGoalScope) async throws -> String {
+                          scope: PlayGoalScope) async throws -> (text: String, display: String) {
         guard args.keys.allSatisfy({ $0 == "open" || $0 == "screenshot" }),
               case .array(let tasks) = args["open"], !tasks.isEmpty else {
             throw MCPError.invalidParams("Give the open tasks to add by board and title.")
@@ -184,9 +184,11 @@ enum DailyLookup {
         let guide = try await DailyGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         let selection = try select(tasks, in: guide)
         let source = "Miracle Parade · \(DailyGuide.source.absoluteString)"
+        let copy = AdviceLanguage.player
         guard selection.questions.isEmpty else {
-            return (["Nothing saved. Check these tasks first."] + selection.questions +
-                    [guide.offlineNotice, source].compactMap { $0 }).joined(separator: "\n")
+            return ((["Nothing saved. Check these tasks first."] + selection.questions +
+                     [guide.offlineNotice, source].compactMap { $0 }).joined(separator: "\n"),
+                    ([copy.tools("Nothing saved. Check these tasks first.")] + selection.unresolved.map(\.playerQuestion) + [source]).joined(separator: "\n"))
         }
         let previous = try await journal.read(scope).checklist
         let next = previous?.addingMissing(from: guide, openIDs: selection.ids, observation: observation)
@@ -199,7 +201,10 @@ enum DailyLookup {
                 throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks before trying again.")
             }
         }
-        return "New counters added: \(added). Matching tasks and checkmarks kept. Nothing changed in game.\n\(next.report)\n\(source)"
+        let text = "New counters added: \(added). Matching tasks and checkmarks kept. Nothing changed in game.\n\(next.report)\n\(source)"
+        let display = copy.tools("New tasks saved: %@. Earlier tasks and checkmarks are unchanged.", copy.number(added))
+            + (added > 0 ? "\n" + copy.tools("To take back a new task, remove it from the checklist in Daily tasks.") : "")
+        return (text, display + "\n" + next.playerReport() + "\n" + source)
     }
 
     struct OpenTaskMatch {
@@ -208,6 +213,14 @@ enum DailyLookup {
         let matches: [DailyGuide.Entry]
 
         var chooseSet: Bool { Set(matches.map(\.action)).count == 1 && Set(matches.map(\.sets)).count > 1 }
+
+        /// Ask about the same unresolved task in the player's words.
+        var playerQuestion: String {
+            let copy = AdviceLanguage.player
+            guard !matches.isEmpty else { return copy.tools("No match for %@ on %@.", title, board.label(copy: copy)) }
+            let question = copy.tools(chooseSet ? "Which set for %@?" : "Which objective for %@?", title)
+            return question + "\n" + matches.map { $0.label(copy: copy) + " · " + $0.action }.joined(separator: "\n")
+        }
     }
 
     static func select(_ tasks: [Value], in guide: DailyGuide) throws

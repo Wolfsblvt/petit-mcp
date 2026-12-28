@@ -339,6 +339,12 @@ public enum CatchGuide {
 
     /// Count named discoveries by exact catalogue ID. These are lower bounds, never a complete Omnidex reading.
     public static func namedCounts(in plan: PlayGoals, using reader: CatalogueReader, sample: Bool = false) async throws -> [String] {
+        try await namedCountTotals(in: plan, using: reader, sample: sample).map { "\($0.track) · \($0.count) named discoveries" }
+    }
+
+    /// The public table supplies the subtype of each named creature kept in the plan.
+    public static func namedCountTotals(in plan: PlayGoals, using reader: CatalogueReader, sample: Bool = false) async throws
+        -> [(track: String, count: Int)] {
         let ids = Set(plan.collectionNotes.compactMap { note in
             note.category == .creatures && note.state == .discovered ? note.catalogueID : nil
         })
@@ -355,7 +361,7 @@ public enum CatchGuide {
             }
             groups[track, default: []].insert(id)
         }
-        return groups.keys.sorted().map { "\($0) · \(groups[$0]?.count ?? 0) named discoveries" }
+        return groups.keys.sorted().map { ($0, groups[$0]?.count ?? 0) }
     }
 
     /// Read the whole public creature table. Nothing from the question or the journal is sent with it.

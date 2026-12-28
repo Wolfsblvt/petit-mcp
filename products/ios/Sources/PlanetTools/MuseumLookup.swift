@@ -85,12 +85,14 @@ enum MuseumLookup {
     }
 
     static func run(_ name: String, arguments: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope, reader: CatalogueReader, sample: Bool, copy: AdviceLanguage = .tool) async throws -> String {
+                    scope: PlayGoalScope, reader: CatalogueReader, sample: Bool, copy: AdviceLanguage = .tool) async throws
+        -> (text: String, display: String?) {
         guard let role = scope.role else { throw MCPError.invalidParams("Open the planet you want to review.") }
         let saved = try await journal.read(scope)
+        let player = AdviceLanguage.player
         if name == list.name {
             guard arguments.isEmpty else { throw MCPError.invalidParams("Open the selected planet’s donation list.") }
-            return report(saved, names: await reader.displayNames(), copy: copy)
+            return (report(saved, names: await reader.displayNames(), copy: copy), nil)
         }
         if name == forget.name {
             guard arguments.count == 2, case .string(let id) = arguments["creature_id"],
@@ -99,7 +101,8 @@ enum MuseumLookup {
                 throw MCPError.invalidParams("Review the current mark with list_museum_donations first.")
             }
             try await journal.forgetMuseumDonation(entry, in: scope)
-            return "Forgot the donation mark for \(entry.name). Donation status is unknown."
+            return ("Forgot the donation mark for \(entry.name). Donation status is unknown.",
+                    player.tools("Removed the saved donation mark for %@. Its donation status is unknown. To add it again, report the mark from the Omni-Gallery.", entry.name))
         }
         if name == record.name || name == preview.name {
             let writing = name == record.name
@@ -130,10 +133,17 @@ enum MuseumLookup {
                 matches.append(MuseumDonation(role: role, creature: creature, mark: mark, source: source, at: at))
             }
             for (id, entries) in Dictionary(grouping: matches, by: \.id) where entries.count > 1 { gaps.append("Resolve duplicate marks for \(id)") }
-            if !writing { return (matches.map(\.report) + gaps + ["Review these exact observations before saving. Other creatures are unknown."]).joined(separator: "\n") }
+            if !writing {
+                return ((matches.map(\.report) + gaps + ["Review these exact observations before saving. Other creatures are unknown."]).joined(separator: "\n"), nil)
+            }
             guard gaps.isEmpty else { throw MCPError.invalidParams(gaps.joined(separator: "\n")) }
-            let count = try await journal.recordMuseumDonations(matches, in: scope, confirmConflict: confirm)
-            return "Saved \(count) of \(matches.count) marks. Same or newer saved marks retained."
+            let written = try await journal.recordMuseumDonationMarks(matches, in: scope, confirmConflict: confirm)
+            let count = written.count
+            let summary = player.tools("Donation marks saved: %@ of %@. Existing marks from the same time or later were kept.",
+                                       player.number(count), player.number(matches.count))
+            let undo = count > 0 ? [player.tools("Ask me to review the saved donation marks, then name the one you want to correct or remove.")] : []
+            let display = [summary] + written.map { $0.report(names: .init(), copy: player) } + undo
+            return ("Saved \(count) of \(matches.count) marks. Same or newer saved marks retained.", display.joined(separator: "\n"))
         }
         var options = arguments
         let reports = try observations(options.removeValue(forKey: "reports"))
@@ -175,6 +185,6 @@ enum MuseumLookup {
             } catch { try Task.checkCancellation(); lines.append(copy.tools("Vignette attraction reference unavailable.")) }
         }
         lines.append(copy.tools("Catch and donation remain separate. Verify access, bag and game conditions before visiting."))
-        return lines.joined(separator: "\n")
+        return (lines.joined(separator: "\n"), nil)
     }
 }

@@ -5,6 +5,7 @@ public struct NamedBagCounts: Sendable {
     public struct Unresolved: Sendable, Equatable {
         public let name: String
         public let reason: String
+        let playerReason: String
     }
 
     public struct Saved: Sendable, Equatable {
@@ -29,6 +30,20 @@ public struct NamedBagCounts: Sendable {
         }
         return lines
     }
+
+    public var playerReport: [String] {
+        let copy = AdviceLanguage.player
+        var lines = [copy.core("Bag counts saved: %@.", copy.number(saved.count))]
+        lines += saved.map { "\($0.name) × \(copy.number($0.quantity))" }
+        if !keptNewerCount.isEmpty {
+            lines.append(copy.core("Kept newer counts for %@.", copy.names(keptNewerCount)))
+        }
+        lines += unresolved.map { "\($0.name) · \($0.playerReason)" }
+        if !saved.isEmpty {
+            lines.append(copy.core("Ask me to correct or remove a saved count by its item name."))
+        }
+        return lines
+    }
 }
 
 extension PlayGoalJournal {
@@ -49,12 +64,20 @@ extension PlayGoalJournal {
         let matching: NameMatching?
         if otherNames.isEmpty { matching = nil }
         else { matching = try await reader.matchNames(otherNames, inventoryOnly: true, language: language) }
-        var unresolved = (matching?.unresolved ?? []).map { open -> NamedBagCounts.Unresolved in
-            switch open.reason {
-            case .noExactMatch: .init(name: open.name, reason: "no exact match in the catalogue")
+        let copy = AdviceLanguage.player
+        var unresolved = (matching?.unresolved ?? []).map { match -> NamedBagCounts.Unresolved in
+            let reason: String
+            let playerReason: String
+            switch match.reason {
+            case .noExactMatch:
+                reason = "no exact match in the catalogue"
+                playerReason = copy.core("No count saved. What name is shown in your Bag?")
             case .ambiguous:
-                .init(name: open.name, reason: "several entries match: " + open.candidates.prefix(5).map { $0.line }.joined(separator: "; "))
+                let choices = match.candidates.prefix(5)
+                reason = "several entries match: " + choices.map(\.line).joined(separator: "; ")
+                playerReason = copy.core("No count saved. Which item did you mean? %@", copy.names(choices.map(\.name)))
             }
+            return NamedBagCounts.Unresolved(name: match.name, reason: reason, playerReason: playerReason)
         }
         // Two readings of one item must agree, whatever names the game gave them.
         var byItem: [(id: String, name: String, readings: [(name: String, quantity: Int)])] = []
@@ -76,14 +99,18 @@ extension PlayGoalJournal {
                 counts.append((group.id, group.name, quantity))
             } else {
                 let labels = group.readings.map { "\($0.name) × \($0.quantity)" }.joined(separator: ", ")
-                unresolved.append(.init(name: group.name, reason: "conflicting quantities: " + labels))
+                unresolved.append(.init(name: group.name, reason: "conflicting quantities: " + labels,
+                                        playerReason: copy.core("No count saved. Which of these counts is correct? %@", labels)))
             }
         }
         let items = try await reader.backpackItems(counts.map { (id: $0.id, name: $0.name) })
         var stacks: [(item: CatalogueReader.BackpackItem, quantity: Int)] = []
         for (count, item) in zip(counts, items) {
             if let item { stacks.append((item, count.quantity)) }
-            else { unresolved.append(.init(name: count.name, reason: "the backpack cannot keep this kind of entry")) }
+            else {
+                unresolved.append(.init(name: count.name, reason: "the backpack cannot keep this kind of entry",
+                                        playerReason: copy.core("This kind of entry can’t be kept in the Bag. No count saved.")))
+            }
         }
         guard !stacks.isEmpty else { return NamedBagCounts(saved: [], keptNewerCount: [], unresolved: unresolved) }
         let result = try recordNamedStacks(stacks, in: scope, now: doughObservedAt ?? now, screenshotTakenAt: screenshotTakenAt)

@@ -34,8 +34,13 @@ enum NeighborBondJournal {
     static let tools = [record, list, forget]
 
     static func run(_ name: String, _ args: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope) async throws -> String {
+                    scope: PlayGoalScope) async throws -> (text: String, display: String) {
         guard scope.role != nil else { throw MCPError.invalidParams("Open the plan for the selected planet first.") }
+        let copy = AdviceLanguage.player
+        func display(_ report: NeighborBondReport) -> String {
+            copy.tools("%@ · Bond Level %@ · %@ · %@", report.neighbor, copy.number(report.bondLevel),
+                       report.source.title(copy: copy), report.instant.map(copy.stamp) ?? report.observedAt)
+        }
         let invalid = MCPError.invalidParams("Use an exact UUID and a confirmed Bond level, Neighbor, source and observation time.")
         let id = try args["report_id"].map { value -> UUID in
             guard case .string(let text) = value, let id = UUID(uuidString: text) else { throw invalid }
@@ -62,26 +67,37 @@ enum NeighborBondJournal {
             let report = try decode(.object(told), id: id)
             let previous = try args["replacing"].map { try decode($0, id: id) }
             try await journal.saveBond(report, replacing: previous, in: scope)
-            return "Saved Bond \(report.bondLevel) for \(report.neighbor) · \(report.source.title) · \(report.observedAt) · \(id.uuidString)"
+            let undo = previous.map { copy.tools("To take back the correction, ask me to put back this reading: %@", display($0)) }
+                ?? copy.tools("Ask me to remove this reading to take it back.")
+            return ("Saved Bond \(report.bondLevel) for \(report.neighbor) · \(report.source.title) · \(report.observedAt) · \(id.uuidString)",
+                    copy.tools("Saved · %@", display(report)) + "\n" + undo)
         }
         let saved = try await journal.read(scope).bondReports
         if name == forget.name {
             guard let id, args.count == 1 else { throw invalid }
-            guard let report = saved.first(where: { $0.id == id }) else { return "That Bond reading is already absent." }
+            guard let report = saved.first(where: { $0.id == id }) else {
+                let message = "That Bond reading is already absent."
+                return (message, copy.tools(message))
+            }
             try await journal.forgetBond(report, in: scope)
-            return "Forgot the Bond \(report.bondLevel) reading for \(report.neighbor) from \(report.observedAt)."
+            return ("Forgot the Bond \(report.bondLevel) reading for \(report.neighbor) from \(report.observedAt).",
+                    copy.tools("Removed · %@. Tell me the reading and its original date to add it again.", display(report)))
         }
         guard args.keys.allSatisfy(["report_id", "neighbor"].contains) else { throw invalid }
         let neighbor = try MoveInLookup.text(args["neighbor"]).map(RecipeGuide.catalogueNameKey)
         let matches = saved.filter { (id == nil || $0.id == id)
             && (neighbor == nil || RecipeGuide.catalogueNameKey($0.neighbor) == neighbor) }
             .sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
-        if matches.isEmpty { return "No saved Bond readings match on this planet." }
-        return try matches.map { report in
+        if matches.isEmpty {
+            let message = "No saved Bond readings match on this planet."
+            return (message, copy.tools(message))
+        }
+        let text = try matches.map { report in
             let evidence = ["neighbor": Value.string(report.neighbor), "bond_level": .int(report.bondLevel),
                             "source": .string(report.source.rawValue), "observed_at": .string(report.observedAt)]
             let snapshot = try JSONEncoder().encode(evidence)
             return report.id.uuidString + " · " + String(decoding: snapshot, as: UTF8.self)
         }.joined(separator: "\n")
+        return (text, matches.map(display).joined(separator: "\n"))
     }
 }

@@ -89,6 +89,35 @@ public struct ReminderOccasion: Codable, Hashable, Sendable {
         return time
     }
 
+    static func isCalendarDay(_ text: String) -> Bool {
+        day(text, in: calendar(in: .gmt)) != nil
+    }
+
+    /// Convert an explicit local day to the same offset used by the existing reminder receipt.
+    /// Reject skipped and repeated local clock times before any notification can be scheduled.
+    public func reminderOffset(on requestedDay: ReminderRequest.Day, hour: Int, minute: Int,
+                               now: Date = .now, timeZone: TimeZone = .current) -> Int? {
+        guard (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        let calendar = Self.calendar(in: timeZone)
+        let localDay: Date?
+        switch requestedDay {
+        case .relative(let days):
+            localDay = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: now))
+        case .date(let date):
+            localDay = Self.day(date, in: calendar)
+        }
+        let deadline = ISO8601DateFormatter().date(from: published)
+        let anchor = deadline.map { calendar.startOfDay(for: $0) } ?? Self.day(publishedDay, in: calendar)
+        guard let localDay, let anchor,
+              let offset = calendar.dateComponents([.day], from: localDay, to: anchor).day,
+              let time = notificationTime(daysBefore: offset, hour: hour, minute: minute, now: now, timeZone: timeZone),
+              calendar.isDate(time, inSameDayAs: localDay),
+              let later = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: localDay,
+                                        matchingPolicy: .strict, repeatedTimePolicy: .last),
+              time == later else { return nil }
+        return offset
+    }
+
     public static func dayText(_ date: Date, timeZone: TimeZone = .current) -> String {
         let calendar = calendar(in: timeZone)
         let parts = calendar.dateComponents([.year, .month, .day], from: date)

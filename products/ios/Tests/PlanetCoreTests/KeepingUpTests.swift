@@ -137,7 +137,8 @@ final class KeepingUpTests: XCTestCase {
         _ = try await journal.restore(preview.plan)
         try await journal.recordGift(.init(name: "Vale", gift: "Potato", timing: .instant(count.addingTimeInterval(60))), in: scope)
         let reader = CatalogueReader(session: transport())
-        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader)
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader,
+                                                      displayAdviceCards: true)
         let tools = try await local.catalogue()
         let id = UUID()
         let change = #"""
@@ -145,7 +146,11 @@ final class KeepingUpTests: XCTestCase {
           {"name":"strawberries","direction":"used","quantity":2},{"name":"egg","direction":"used","quantity":2},
           {"name":"pear","direction":"gained","quantity":1},{"name":"moss","direction":"gained","quantity":1}]}
         """#
-        let first = try await tools.perform("change_bag_by_name", argumentsJSON: change)
+        let reply = try await tools.reply("change_bag_by_name", argumentsJSON: change)
+        let first = reply.text
+        XCTAssertTrue(first.contains("undo_bag_change"), first)
+        XCTAssertFalse(reply.displayText.contains("undo_bag_change"), reply.displayText)
+        XCTAssertTrue(reply.displayText.contains("Potato"), reply.displayText)
         XCTAssertTrue(first.contains("Potato: 4 → 7"), first)
         XCTAssertTrue(first.contains("Strawberry: 5 → 3"), first)
         XCTAssertTrue(first.contains("below zero"), first)
@@ -153,6 +158,7 @@ final class KeepingUpTests: XCTestCase {
         XCTAssertTrue(first.contains("No exact match"), first)
         let plan = try await journal.read(scope)
         let potato = try XCTUnwrap(plan.recordedIngredients.first { $0.itemID == "crop.1" })
+        XCTAssertEqual(potato.quantity, 7)
         XCTAssertEqual(potato.observedAt, count)
         XCTAssertTrue(plan.needsRecount(potato))
         XCTAssertEqual(plan.recordedIngredients.first { $0.itemID == "item.3" }?.quantity, 1)

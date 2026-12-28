@@ -28,7 +28,8 @@ enum NeighborRequestLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static func run(_ tool: String, _ arguments: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope, at now: Date = .now) async throws -> (text: String, links: [PlayGoal]) {
+                    scope: PlayGoalScope, at now: Date = .now) async throws -> (text: String, links: [PlayGoal], display: String) {
+        let copy = AdviceLanguage.player
         guard scope.role != nil else { throw MCPError.invalidParams("Open the planet you want to check first.") }
         if tool == record.name {
             guard arguments.keys.allSatisfy(["goal_id", "report", "replacing"].contains) else {
@@ -39,7 +40,11 @@ enum NeighborRequestLookup {
             let previous = try arguments["replacing"].map { try decode($0) }
             do {
                 let goal = try await journal.recordNeighborRequest(report, goalID: id, replacing: previous, in: scope, now: now)
-                return ("Saved in this planet’s play plan.\n" + describe(goal: goal, report: report), [goal])
+                let undo = previous == nil ? copy.tools("Ask me to remove the request from this plan to take it back.")
+                    : copy.tools("Ask me to put back the earlier report if the correction was a mistake.")
+                let display = [copy.tools("Saved in this planet’s play plan."), playerDescription(goal: goal, report: report), undo]
+                return ("Saved in this planet’s play plan.\n" + describe(goal: goal, report: report), [goal],
+                        display.joined(separator: "\n"))
             } catch let error as NeighborRequestError { throw MCPError.invalidParams(error.localizedDescription) }
         }
         guard tool == list.name, arguments.keys.allSatisfy(["goal_id", "neighbor"].contains),
@@ -54,17 +59,29 @@ enum NeighborRequestLookup {
                   name.isEmpty || name.caseInsensitiveCompare(report.neighbor) == .orderedSame else { return nil }
             return (goal, report)
         }
-        guard let (goal, report) = matches.first else { return ("No matching request reports in the selected planet.", []) }
+        guard let (goal, report) = matches.first else {
+            let message = "No matching request reports in the selected planet."
+            return (message, [], copy.tools(message))
+        }
         if id != nil {
             let snapshot = try JSONEncoder().encode(report)
-            return (describe(goal: goal, report: report) + "\n\n" + String(decoding: snapshot, as: UTF8.self), [goal])
+            return (describe(goal: goal, report: report) + "\n\n" + String(decoding: snapshot, as: UTF8.self),
+                    [goal], playerDescription(goal: goal, report: report))
         }
-        return (matches.map { describe(goal: $0.0, report: $0.1) }.joined(separator: "\n\n"), matches.map(\.0))
+        return (matches.map { describe(goal: $0.0, report: $0.1) }.joined(separator: "\n\n"), matches.map(\.0),
+                matches.map { playerDescription(goal: $0.0, report: $0.1) }.joined(separator: "\n\n"))
     }
 
     private static func describe(goal: PlayGoal, report: NeighborRequest) -> String {
         let plan = goal.isPutAway ? "Put away" : (goal.completed ? "Finished" : "Open")
         return "\(report.summary)\n\(plan) in play plan · Goal \(goal.id.uuidString)"
+    }
+
+    private static func playerDescription(goal: PlayGoal, report: NeighborRequest) -> String {
+        let copy = AdviceLanguage.player
+        let state = goal.isPutAway ? copy.tools("Put away in your plan.")
+            : (goal.completed ? copy.tools("Finished in your plan.") : copy.tools("Open in your plan."))
+        return report.summary(copy: copy) + "\n" + state
     }
 
     private static func goalID(_ value: Value?) throws -> UUID {

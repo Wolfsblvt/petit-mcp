@@ -71,6 +71,22 @@ extension PlayGoals {
         return lines.joined(separator: "\n")
     }
 
+    /// Word a saved Bag read with the same dated counts and recount warnings as the tool.
+    public func playerBackpackReport(names: GameNames) -> String {
+        let copy = AdviceLanguage.player
+        var lines = [copy.core(cropBag.isEmpty ? "No crop counts recorded for this planet." : "Player-reported crop bag")]
+        lines += cropBag.map { cropReport($0, names: names, copy: copy) }
+        if !recordedIngredients.isEmpty {
+            lines.append(copy.core("Recorded ingredients and gifts"))
+            lines += recordedIngredients.map { stackReport($0, ingredientID: $0.itemID, displayName: names.playerStack($0), copy: copy) }
+        }
+        if !namedStacks.isEmpty {
+            lines.append(copy.core("Other Bag items · Your own labels, with no confirmed catalogue match"))
+            lines += namedStacks.map { stackReport($0, copy: copy) }
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
     public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil, ingredientName: String? = nil) -> Bool {
         // A count given for this answer is already the player's current figure.

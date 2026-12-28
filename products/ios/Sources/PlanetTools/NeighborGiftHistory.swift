@@ -52,7 +52,9 @@ enum NeighborGiftHistory {
         let report = ReportedGift(name: name, gift: gift, timing: try timing(args), source: source, note: note)
         do { try await journal.recordGift(report, in: scope) }
         catch PlayGoalJournal.InputError.invalidVisit { throw MCPError.invalidParams("Choose a planet and a valid date for a gift already given.") }
-        let display = showTranslation ? AdviceLanguage.player.tools("Recorded gift · %@", report.report(copy: .player)) : nil
+        let player = AdviceLanguage.player
+        let display = showTranslation ? player.tools("Recorded gift · %@", report.report(copy: .player)) + "\n"
+            + player.tools("Ask me to remove this gift report to take it back.") : nil
         return ("Recorded gift · " + report.report, display)
     }
 
@@ -69,7 +71,8 @@ enum NeighborGiftHistory {
         guard !page.isEmpty else { return copy.tools("No gift reports on this page.") }
         let lines = page.map { $0.report(copy: copy) }
         let remaining = reports.count - offset
-        return (remaining > page.count ? lines + [copy.tools("Next offset: %@", offset + page.count)] : lines).joined(separator: "\n")
+        let next = copy == .player ? copy.tools("Ask me for earlier gift reports.") : copy.tools("Next offset: %@", offset + page.count)
+        return (remaining > page.count ? lines + [next] : lines).joined(separator: "\n")
     }
 
     static func remove(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
@@ -79,7 +82,9 @@ enum NeighborGiftHistory {
         }
         let removed = try await journal.forgetGift(name: name, timing: try timing(args), in: scope)
         let key = removed ? "Removed the gift report for %@." : "No matching gift report for %@."
-        return (AdviceLanguage.tool.tools(key, name), showTranslation ? AdviceLanguage.player.tools(key, name) : nil)
+        let player = AdviceLanguage.player
+        let restore = removed ? " " + player.tools("Tell me what you gave and when to record the gift again.") : ""
+        return (AdviceLanguage.tool.tools(key, name), showTranslation ? player.tools(key, name) + restore : nil)
     }
 
     static func roundReport(_ round: NeighborRound, plan: PlayGoals, since cutoff: Date, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {

@@ -4076,17 +4076,6 @@
         }
       }
     },
-    "Ask me which reminders you have. You can set or cancel a reminder in Reminders.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frag mich, welche Erinnerungen du hast. Unter „Erinnerungen“ kannst du neue anlegen oder bestehende löschen."
-          }
-        }
-      }
-    },
     "Ask the journal": {
       "extractionState": "manual",
       "localizations": {
@@ -10381,6 +10370,17 @@
         }
       }
     },
+    "Couldn’t open the signed-in HoYoLAB Card. Open Web check-in rewards to check the connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die angemeldete HoYoLAB-Planetenkarte ließ sich nicht öffnen. Prüfe die Verbindung unter „Web-Check-in-Belohnungen“."
+          }
+        }
+      }
+    },
     "Couldn’t open the test shop.": {
       "extractionState": "manual",
       "localizations": {
@@ -10762,6 +10762,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sammelorte ließen sich nicht lesen. Die Einrichtung und gespeicherten Mengen sind weiterhin verfügbar."
+          }
+        }
+      }
+    },
+    "Couldn’t read the current web check-in. Open Web check-in rewards to check the connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der aktuelle Web-Check-in ließ sich nicht abrufen. Prüfe die Verbindung unter „Web-Check-in-Belohnungen“."
           }
         }
       }
@@ -16567,6 +16578,17 @@
         }
       }
     },
+    "HoYoLAB needs sign-in. Open Web check-in rewards to reconnect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich bei HoYoLAB an. Unter „Web-Check-in-Belohnungen“ kannst du die Verbindung wiederherstellen."
+          }
+        }
+      }
+    },
     "HoYoLAB showed a different planet or region. Open the Planet Card to select yours.": {
       "extractionState": "manual",
       "localizations": {
@@ -16885,13 +16907,13 @@
         }
       }
     },
-    "I canceled the reminder for %@.": {
+    "I canceled the reminder for %@ (%@). You can set it again in Reminders.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Erinnerung für %@ wurde aufgehoben."
+            "value": "Die Erinnerung an %1$@ (%2$@) wurde gelöscht. Unter „Erinnerungen“ kannst du sie erneut anlegen."
           }
         }
       }
@@ -16941,6 +16963,17 @@
         }
       }
     },
+    "I couldn’t confirm the reminder. Check Reminders before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte die Erinnerung nicht bestätigen. Schau unter „Erinnerungen“ nach, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
     "I have": {
       "extractionState": "manual",
       "localizations": {
@@ -16959,6 +16992,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ich kenne die Beobachtungszeit"
+          }
+        }
+      }
+    },
+    "I moved the reminder for %@ from %@ to %@. You can change it back in Reminders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe die Erinnerung an %1$@ von %2$@ auf %3$@ verschoben. Unter „Erinnerungen“ kannst du die frühere Zeit wieder einstellen."
           }
         }
       }
@@ -17742,13 +17786,13 @@
         }
       }
     },
-    "I’ll remind you about %@ on %@.": {
+    "I’ll remind you about %@ on %@. Ask me to cancel it to take it back.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich erinnere dich am %2$@ an %1$@."
+            "value": "Ich erinnere dich am %2$@ an %1$@. Bitte mich, die Erinnerung zu löschen, wenn du sie zurücknehmen möchtest."
           }
         }
       }
@@ -19238,6 +19282,17 @@
         }
       }
     },
+    "Live check-in is unavailable for this synthetic Card.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diese Beispielkarte ist kein Live-Check-in verfügbar."
+          }
+        }
+      }
+    },
     "Live checks are unavailable for the sample display.": {
       "extractionState": "manual",
       "localizations": {
@@ -19267,6 +19322,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Erlaubnis für Live-Preisabfragen hat sich geändert. Schau im Markt nach."
+          }
+        }
+      }
+    },
+    "Live status for the currently signed-in HoYoLAB account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktueller Status für das derzeit angemeldete HoYoLAB-Konto."
           }
         }
       }
@@ -26714,6 +26780,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Planetenkarte"
+          }
+        }
+      }
+    },
+    "Planet Card checked and saved · %@. You can still open earlier readings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planetenkarte geprüft und gespeichert · %@. Frühere Messwerte kannst du weiterhin öffnen."
           }
         }
       }
@@ -35901,6 +35978,17 @@
         }
       }
     },
+    "The Card is being checked, reviewed or disconnected. Try web check-in again shortly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Planetenkarte wird gerade abgerufen, geprüft oder getrennt. Versuche den Web-Check-in gleich noch einmal."
+          }
+        }
+      }
+    },
     "The Completed switch applies to this play goal. Use Neighbor requests to update the game report.": {
       "extractionState": "manual",
       "localizations": {
@@ -36291,6 +36379,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Live-Prüfung wurde unterbrochen. Deine gespeicherte Ansicht ist weiter verfügbar."
+          }
+        }
+      }
+    },
+    "The live web check-in read was interrupted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Abruf des Web-Check-ins wurde unterbrochen."
           }
         }
       }
@@ -38188,17 +38287,6 @@
         }
       }
     },
-    "Try asking which reminders you have. The request stays on this phone.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frag zum Beispiel: „Welche Erinnerungen habe ich?“ Die Frage bleibt auf diesem iPhone."
-          }
-        }
-      }
-    },
     "Try choosing the pictures again.": {
       "extractionState": "manual",
       "localizations": {
@@ -38327,6 +38415,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beispielgespräch ausprobieren"
+          }
+        }
+      }
+    },
+    "Try setting, changing or canceling a reminder. The request stays on this phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sag zum Beispiel „Verschieb die Erinnerung an Beat Boogie auf morgen um 19 Uhr“ oder „Lösch die Erinnerung an den Markt“. Die Anfrage bleibt auf diesem Gerät."
           }
         }
       }
@@ -40681,6 +40780,17 @@
         }
       }
     },
+    "What other day and time should I use? Choose an unambiguous future time that fits the published date.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An welchem anderen Tag und um wie viel Uhr soll ich dich erinnern? Wähle eine eindeutige Zeit in der Zukunft, die zum veröffentlichten Termin passt."
+          }
+        }
+      }
+    },
     "What should I do first?": {
       "extractionState": "manual",
       "localizations": {
@@ -41106,6 +41216,17 @@
         }
       }
     },
+    "Which event do you mean? Use the exact name from the calendar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welches Ereignis meinst du? Nenn mir den genauen Namen aus dem Kalender."
+          }
+        }
+      }
+    },
     "Which item do you mean?": {
       "extractionState": "manual",
       "localizations": {
@@ -41139,6 +41260,17 @@
         }
       }
     },
+    "Which one did you mean? Give its name and published date (YYYY-MM-DD).": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welchen Eintrag meinst du? Nenn mir den Namen und das veröffentlichte Datum (JJJJ-MM-TT)."
+          }
+        }
+      }
+    },
     "Which one do you mean?": {
       "extractionState": "manual",
       "localizations": {
@@ -41161,6 +41293,17 @@
         }
       }
     },
+    "Which reminder, on what day and at what time? Try “Remind me three days before the Lantern Walk ends at 6 pm”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woran soll ich dich erinnern, und an welchem Tag und um wie viel Uhr? Sag zum Beispiel „Erinnere mich morgen um 19 Uhr an Beat Boogie“."
+          }
+        }
+      }
+    },
     "Which saved goal did you finish?": {
       "extractionState": "manual",
       "localizations": {
@@ -41168,6 +41311,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welches gespeicherte Ziel hast du abgeschlossen?"
+          }
+        }
+      }
+    },
+    "Which saved reminder do you mean? Ask me to list your reminders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche gespeicherte Erinnerung meinst du? Bitte mich, deine Erinnerungen aufzulisten."
           }
         }
       }
@@ -41784,6 +41938,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Tagebuch"
+          }
+        }
+      }
+    },
+    "Your last reviewed saved reading is still available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der letzte von dir geprüfte und gespeicherte Abruf bleibt verfügbar."
           }
         }
       }

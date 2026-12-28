@@ -500,6 +500,26 @@ public struct DailyGuide: Decodable, Sendable {
             return lines.joined(separator: "\n")
         }
 
+        /// Explain saved checkmarks with the original task descriptions and rewards as source evidence.
+        public func playerReport(at now: Date = .now) -> String {
+            let copy = AdviceLanguage.player
+            var lines = [copy.core("Checklist saved %@ · %@.", copy.stamp(savedAt), statusSummary(at: now, language: copy)),
+                         copy.core("These are your checkmarks. Recheck the tasks in the game after a reset.")]
+            if offlineNotice != nil { lines.append(copy.core("Task descriptions are from the saved guide.")) }
+            for entry in entries {
+                let previous = completed.contains(entry.id)
+                    ? copy.core("Checked off") : copy.core("Open")
+                let state = needsRecheck(entry, at: now) ? copy.core("Recheck in game · previously %@", previous) : previous
+                lines.append([state + " · " + entry.label(copy: copy), entry.action, entry.prizes,
+                              copy.core("Last reported %@", copy.stamp(lastReported(entry)))]
+                    .filter { !$0.isEmpty }.joined(separator: "\n"))
+            }
+            if let rewards = Snowfall.Footprints(currentOpen(at: now), savedAt: savedAt) {
+                lines.append(rewards.summary(copy: copy))
+            }
+            return lines.joined(separator: "\n")
+        }
+
         public func changing(_ id: Int, done: Bool, at date: Date = .now) -> Self {
             changing(id, done: done, observation: .playerConfirmation, at: date)
         }
