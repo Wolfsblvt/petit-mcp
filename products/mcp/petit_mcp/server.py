@@ -21,7 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
-from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, spare
+from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -1882,6 +1882,20 @@ async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Langu
                                    language=language, said_counts=said_counts, keep=keep_in_bag, season=season,
                                    planet_hour=planet_hour, weather=weather,
                                    home=_home(book, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
+
+
+@mcp.tool(title=my_week.TITLE, description=my_week.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_my_week(starting: date | None = None, days: projects.Days = 7, language: Language = "eng",
+                       planet: PlanetRole | None = None) -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    role = planet.model_dump() if planet else {}
+    goals = book.list_goals()
+    return await my_week.plan(starting or datetime.now(UTC).date(), days, goals,
+                              goals_for_planet(goals, role.get("uid"), role.get("server"), []),
+                              _planning_roster(book, **role) if planet else None, language)
 
 
 @mcp.tool(title=projects.TITLE, description=projects.DESCRIPTION, annotations=READ_SOURCE)

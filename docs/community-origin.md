@@ -309,6 +309,8 @@ Ask “What sells best right now?” with `plan_earn_dough`. Add the shared shop
 
 Ask “My friend is coming over tomorrow, can you help me get my planet ready?” with `plan_friend_visit`, or use `part: "visiting"` before you go to theirs. `find_what_is_special` answers “What’s the most special thing about my planet?” from the pages, stories and goals in your own workspace. Nothing about your friend is saved. Public requests carry only a language.
 
+Ask “Can you make me a checklist for this week?” with `plan_my_week`. It lists published event dates, birthdays from your shared roster and your open goals. Items you keep become goals in your own workspace, and finishing one ticks it off.
+
 Ask “I have three days off, what’s a nice bigger thing to work towards?” with `plan_bigger_project`. It uses the goals, recipes, donations and Omnidex counts in your own workspace. Home Rating stays with your private server or phone, so say the number for this answer. Counts you say are not saved.
 
 Ask “I found something dark red on the beach, what is it?” with `identify_what_i_found`. Only the whole public tables are requested, and your words are compared inside the service. Name a planet to see your saved discovery and donation marks beside each possibility.

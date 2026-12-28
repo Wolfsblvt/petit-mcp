@@ -68,7 +68,8 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/neighbor?langs=deu,eng":
             body = #"""
             [{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Fern","deu":"Farn"},"lovedGifts":[{"id":"crop.1"}]},
-             {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Cove"},"likedGifts":[{"id":"crop.1"}]}]
+             {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Cove"},"likedGifts":[{"id":"crop.1"}],
+              "birthday":{"value":{"month":3,"day":5}}}]
             """#
         case "/v1/recipe?langs=deu,eng":
             body = #"""
@@ -233,6 +234,12 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    private func neighbors() -> NeighborGuide {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ParityCatalogue.self]
+        return NeighborGuide(session: URLSession(configuration: config))
     }
 
     func testAchievementsUseDatedCountsAndOneCallReports() async throws {
@@ -412,6 +419,42 @@ final class NativeToolParityTests: XCTestCase {
             #"{"likes":"cooking","starting":"2026-03-03","language":"deu","said":{"recipes":1}}"#)
         XCTAssertTrue(told.contains("1 · Recipe Supplier · Discover more recipes · 1 (Player report for this answer)"), told)
         XCTAssertTrue(told.contains("2026-03-03: 2 · 2026-03-04: 1 · 2026-03-05: 1"), told)
+        await session.close()
+    }
+
+    func testTheWeekIsAListWhoseTicksComeBack() async throws {
+        let role = PlanetReading.Role(uid: "42", server: "one")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        try await journal.save(PlayGoal(title: "Rebuild the pond garden", minutes: 240), in: scope)
+        let card = PlanetReading(role: role, source: "Card", observedAt: .now.addingTimeInterval(-3_600), counters: [:],
+                                 roster: .init(names: ["Cove", "Fern"], unnamedCount: 0))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal, neighbors: neighbors(),
+                                                        gradeReader: reader())
+        let tools = try await session.catalogue()
+        let name = "plan_my_week"
+        XCTAssertTrue(tools.selectionIndex.contains(name + " · A checklist for this week"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("exact title including the date"))
+
+        let week = try await tools.perform(name, argumentsJSON: #"{"starting":"2026-03-03","language":"deu"}"#)
+        for expected in ["Your week from 2026-03-03 to 2026-03-09", "[ ] Fest · 2026-03-04 · Ends", "[ ] Cove · 2026-03-05 · Birthday",
+                         "[ ] Open · Until claimed", "[ ] Rebuild the pond garden · Your goal · 240 min", "Runs longer · Markt (2026-03-15)",
+                         "Fern · birthday unknown"] {
+            XCTAssertTrue(week.contains(expected), "\(expected)\n\n\(week)")
+        }
+        XCTAssertFalse(week.contains("Future event"), week)
+
+        for title in ["Fest · 2026-03-04", "Cove · 2026-03-05"] {
+            _ = try await tools.perform("change_play_goal", argumentsJSON: #"{"action":"save","title":"\#(title)"}"#)
+        }
+        _ = try await tools.perform("change_play_goal", argumentsJSON: #"{"action":"finish","title":"Fest · 2026-03-04"}"#)
+        let ticked = try await tools.perform(name, argumentsJSON: #"{"starting":"2026-03-03","language":"deu"}"#)
+        XCTAssertTrue(ticked.contains("[x] Fest · 2026-03-04 · Ends · kept"), ticked)
+        XCTAssertTrue(ticked.contains("[ ] Cove · 2026-03-05 · Birthday · plan_resident_birthdays · kept"), ticked)
+
+        let later = try await tools.perform(name, argumentsJSON: #"{"starting":"2026-03-06","language":"deu"}"#)
+        XCTAssertTrue(later.contains("Day has passed · [x] Fest · 2026-03-04; [ ] Cove · 2026-03-05"), later)
+        XCTAssertFalse(later.contains("[ ] Cove · 2026-03-05 · Your goal"), later)
         await session.close()
     }
 
