@@ -92,6 +92,10 @@ def reward_items(row: dict, language: str) -> list:
              "item_id": item.get("ref")} for item in row.get("reward") or [] if isinstance(item, dict)]
 
 
+def published(rows: list, language: str) -> list[dict]:
+    return [{"count": row["count"], "rewards": reward_items(row, language)} for row in sorted(rows, key=lambda row: row["count"])]
+
+
 def thresholds(rows: list, current: int | None, key: str, language: str) -> dict:
     """Keep the last crossed threshold distinct from a reward actually received."""
     reached = upcoming = None
@@ -148,6 +152,8 @@ async def plan(latest: dict, categories: dict, subgroup_counts: SubgroupCounts |
             current, source, stamp = None, None, None
         entry = {"track": track, "count_source": source, "count_observed_at": stamp,
                  **thresholds(rows, current, "count", language)}
+        if current is None:
+            entry["published_milestones"] = published(rows, language)
         if source == "player report":
             entry["reported_total"] = saved[track]["total"]
         if track == "dishes" and entry["next_threshold"]:

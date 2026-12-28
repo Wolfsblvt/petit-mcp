@@ -147,7 +147,9 @@ def progress_timeline(baseline: dict | None, later: list[dict], since, limit: in
                 entry["status"] = "no_comparable_counts"
         entries.append(entry)
         previous = reading
-    return {"status": "observed" if entries else ("no_newer_reading" if baseline else "no_readings"),
+    beginning = {} if since else {"also_check": "The first reading is not when the player began. For how their planet looked or felt "
+                                               "back then, look with search_journal_pages, pictures included."}
+    return {"status": "observed" if entries else ("no_newer_reading" if baseline else "no_readings"), **beginning,
             "requested_since": since.isoformat() if since else None, "baseline_at": baseline["observed_at"] if baseline else None,
             "readings": entries, "next_since": entries[-1]["observed_at"] if len(later) > limit else None,
             "coverage": "Each change compares consecutive saved readings. A lower total can reflect a source correction. "

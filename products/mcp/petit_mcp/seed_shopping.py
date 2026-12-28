@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import catalogue, farming, wallet
+from . import catalogue, farming, reference_tables, wallet
 from .harvest import target_move
 from .ingredients import ItemCount
 from .market import board_item_filter, period
@@ -80,6 +80,27 @@ def sightings(record: dict, section: str, labels: set[str]) -> dict:
     return {**result, "status": "listed" if confirmed else "unconfirmed_period" if current else "not_seen_on_board",
             "visit_codes": sorted(set(codes)), "unknown_period_rows": len(current) - len(confirmed), "stale_rows_excluded": stale,
             "listings_without_code": len(confirmed) - len(codes)}
+
+
+async def published_shelves(lines: list[dict], seed_names: list[set[str]], language: str) -> dict:
+    """Name the shelves the public table sells these seeds on. A listing is where to look, not today's stock."""
+    if not any(seed_names):
+        return {}
+    source, listings = await reference_tables.read_shops(language)
+    if source["status"] != "ok":
+        return {}
+    shelves, unlisted = {}, []
+    for line, labels in zip(lines, seed_names, strict=True):
+        if not labels:
+            continue
+        found = [item for item in listings if labels & {item.name.casefold(), item.english_name.casefold()}]
+        for item in found:
+            shelf = shelves.setdefault(item.section, {"shelf": item.title, "restocks": item.restocks, "crops": []})
+            shelf["crops"].append(line["crop"])
+        if not found:
+            unlisted.append(line["crop"])
+    return {"sold_at": list(shelves.values()), **({"on_no_published_shelf": unlisted} if unlisted else {}),
+            "shelves_url": source["url"]}
 
 
 def shopping_route(lines: list[dict], stops: dict[str, list[str]]) -> dict:
@@ -178,7 +199,7 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                 if isinstance(item, dict):
                     seed_labels.update(names(item.get("name"), language))
         options.append((row, seeds, seed_labels, names(row.get("crop"), language) | seed_labels))
-    lines, stops, used = [], {}, set()
+    lines, seed_names, stops, used = [], [], {}, set()
     filtered_to = board_item_filter(board)
     subtotal = 0
     for query, quantity in requests.items():
@@ -199,9 +220,11 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                         reference_unit_price_dough=price, reference_cost_dough=quantity * price if price is not None else None,
                         listed_purchase_limit=limit, exceeds_listed_limit=quantity > limit if limit is not None else None)
             subtotal += line["reference_cost_dough"] or 0
+            seed_names.append(labels)
         else:
             # Preserve exact seed-name sightings even if the public table is unavailable.
             labels = {key}
+            seed_names.append(set())
             line.update(reference_match="ambiguous" if matches else "unmatched" if table else "reference_unavailable",
                         reference_cost_dough=None)
         line["home"] = sightings(shop, "seeds", labels)
@@ -223,7 +246,8 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
     budget = wallet.seed_budget(subtotal, total, available_dough, records or [], future_counts=future_counts)
     changes = smaller_lists(lines, total, budget)
     mixed = None if changes else variety_option(lines, total, budget)
-    return {"status": "planned", "reference": reference, "seeds": lines, "known_subtotal_dough": subtotal,
+    shelves = await published_shelves(lines, seed_names, language)
+    return {"status": "planned", "reference": reference, "seeds": lines, **shelves, "known_subtotal_dough": subtotal,
             "priced_lines": priced, "estimated_total_dough": total,
             "budget": budget, "single_change_options": changes, **({"variety_option": mixed} if mixed else {}),
             "suggested_route": shopping_route(lines, stops),
@@ -232,6 +256,7 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
             "coverage": "Costs and purchase limits are catalogue references for the requested quantities. "
                         "Each single change keeps other quantities fixed. Zero means omit this crop. "
                         "A variety option keeps the most crop types first, then adds the cheapest remaining units. "
+                        "sold_at names the published shelves, not today's stock. "
                         "Shelf and board sightings match exact display names at their own observation times. "
                         "An item-filtered display leaves other seed listings unchecked. "
                         "The route checks home first, then the most remaining names at each step. "

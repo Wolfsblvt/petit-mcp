@@ -1,0 +1,26 @@
+---
+import HelpPage from "../../components/HelpPage.astro";
+import { guideGroups } from "../../guide/chapters.js";
+import { getChapter } from "../../guide/content.js";
+
+const groups = guideGroups.map(([title, slugs]) => ({
+  title,
+  id: slugs[0] + "-topics",
+  pages: slugs.map(getChapter),
+}));
+---
+<HelpPage title="Player guide" description="Find help with your first visit, screenshots, cooking, crop bids and more in Dear Little Planet." section="guide-index">
+  <h1>Player guide</h1>
+  <p class="lead">Try a first visit, make a plan for today, or keep a little of your planet for later.</p>
+  <nav class="guide-index-nav" aria-label="Guide topics">
+    <ul>{groups.map(({ title, id }) => <li><a href={`#${id}`}>{title}</a></li>)}</ul>
+  </nav>
+  <div class="guide-index">
+    {groups.map(({ title, id, pages }) => (
+      <section id={id} aria-labelledby={`${id}-title`}>
+        <h2 id={`${id}-title`}>{title}</h2>
+        <ul>{pages.map(({ href, title }) => <li><a href={href}>{title}</a></li>)}</ul>
+      </section>
+    ))}
+  </div>
+</HelpPage>

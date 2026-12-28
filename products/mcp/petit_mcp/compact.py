@@ -34,19 +34,23 @@ class CompactMCP(FastMCP):
             content, structured = answer
             names = money_names(structured, language)
             if names:
-                structured = {**structured, "money_names": names}
+                structured = {"money_names": names, **structured}
                 content = [TextContent(type="text", text=_plain(structured))]
             return [_without_indentation(block) for block in content], structured
         return [_without_indentation(block, language) for block in answer]
 
 
 def money_names(answer, language):
-    """The player's words for money an answer names only in English."""
+    """The player's words for money an answer names only in English. They lead the answer, where a reader sees them."""
     if not isinstance(answer, dict):
         return {}
     told = json.dumps(answer, ensure_ascii=False)
+    if '"sell_price' in told:
+        told += " Dough"  # The game buys items for Dough even where a price stands alone.
     return {word: names[language] for word, names in MONEY.items()
-            if language in names and names[language] not in told
+            if language in names
+            # A price already in the player's word needs no reminder, unless a note beside it still says Dough.
+            and (names[language] not in told or re.search(rf"(?<![A-Za-z_-]){word}(?![a-z])", told))
             and re.search(rf"(?<![a-z]){word.replace('-', '[-_ ]')}s?(?![a-z])", told, re.IGNORECASE)}
 
 
@@ -56,7 +60,7 @@ def _without_indentation(block, language=None):
         return block
     answer = json.loads(block.text)
     names = money_names(answer, language)
-    return block.model_copy(update={"text": _plain({**answer, "money_names": names} if names else answer)})
+    return block.model_copy(update={"text": _plain({"money_names": names, **answer} if names else answer)})
 
 
 def _plain(answer):

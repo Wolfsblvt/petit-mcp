@@ -2296,6 +2296,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len((await answer(reader, "search_journal_pages", photos))["pages"]), 1)
             other_photos = (await answer(other, "search_journal_pages", photos))["pages"]
             self.assertEqual([row["player_text"] for row in other_photos], ["My orchard"])
+            elsewhere = await answer(reader, "search_journal_pages", {})
+            self.assertEqual((elsewhere["pages"], elsewhere["also_in"]), ([], [{"planet": key["planet"], "matching_pages": 1}]))
             earlier = {**key, "before": saved["recorded_at"]}
             self.assertEqual((await answer(reader, "search_journal_pages", earlier))["pages"], [])
             picture = await self.call(reader, "open_journal_picture", key)
@@ -3423,7 +3425,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(budget["estimated_total_dough"], 6)
                         self.assertEqual(budget["seeds"][0]["home"]["status"], expected)
                         self.assertEqual(budget["seeds"][0]["board"]["status"], "seed_board_not_shared")
-                        fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
+                        fetch.assert_any_await("/datasets/crop-grades", langs="eng")
+                        fetch.assert_awaited_with("/datasets/shops", langs="eng")
                     board = {"label": "garden", "board_observed_at": "2026-03-02T07:00:00Z",
                              "listings": [{"name": "Red seed", "visit_code": "Hill", "stale_period": False},
                                           {"name": "Red seed", "visit_code": "Old", "stale_period": True}]}

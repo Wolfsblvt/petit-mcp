@@ -248,6 +248,8 @@ struct PlanetJournalView: View {
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
                 case .shop(let end):
                     HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
+                case .calendarReminder(let receipt):
+                    CalendarReminderDestination(receipt: receipt)
                 case .priceNotice(let notice, let crop):
                     PriceNoticeView(notice: notice, crop: crop)
                 case .widgetLandmark:
@@ -343,6 +345,7 @@ struct PlanetJournalView: View {
             if phase == .active {
                 orbitReadingRevision += 1
                 reloadPictures()
+                await CalendarReminders.device.refresh()
             }
         }
         .onChange(of: phase) { phase in
@@ -446,6 +449,10 @@ struct PlanetJournalView: View {
            environment["JOURNAL_TEST_PLAY_PLAN"] != nil {
             let notice = try JSONDecoder().decode(PriceNotice.self, from: Data(alert.utf8))
             requests.pending = .priceNotice(notice, crop: crop)
+        }
+        if let title = environment["JOURNAL_TEST_CALENDAR_REMINDER"], environment["JOURNAL_TEST_PLAY_PLAN"] != nil,
+           let receipt = CalendarReminders.device.saved.first(where: { $0.occasion.title == title }) {
+            requests.pending = .calendarReminder(receipt)
         }
     }
     #endif
@@ -969,6 +976,9 @@ struct PlanetJournalView: View {
         }
         Section("This season") {
             NavigationLink("Game calendar") { GameEventCalendarView() }
+            NavigationLink("Seasons and crop calendar") { GameCalendarView() }
+            NavigationLink("Resident birthdays") { PublicBirthdaysView() }
+            NavigationLink("Reminders") { CalendarRemindersView() }
             NavigationLink("Redeem codes") { RedeemCodesView() }
             NavigationLink("Season of Snowfall") {
                 SnowfallView(journal: .device, scope: .personal, sample: false)

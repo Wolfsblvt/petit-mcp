@@ -30,6 +30,31 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(covered["shopping"])
         fetch.assert_awaited_once_with("/datasets/crop-grades", langs="eng")
 
+    async def test_the_plan_names_the_shelves_that_sell_each_seed(self):
+        seed = lambda name, german=None: {"eng": name, **({"deu": german} if german else {})}
+        crops = [{"crop": seed("Wheat", "Weizen"), "seed": [{"name": seed("Wheat Seeds", "Weizensamen")}], "seed_price": 2},
+                 {"crop": seed("Moonberry"), "seed": [{"name": seed("Moonberry Seeds")}]}]
+        row = {"item": [{"name": seed("Wheat Seeds")}], "price": 2, "currency": seed("Dough")}
+        shelves = [{"id": "glenn-crop-seeds", "title": seed("Glenn's Goods: Crop seeds"),
+                    "rows": [{**row, "restocks": seed("Always in stock once unlocked")}]},
+                   {"id": "glenn-crop-seeds-daily", "title": seed("Glenn's Goods: Daily picks"),
+                    "rows": [{**row, "restocks": seed("Daily rotation, 3 a day")}]}]
+        tables = {"/datasets/crop-grades": {"sections": [{"id": "crops", "rows": crops}]}, "/datasets/shops": {"sections": shelves}}
+
+        def fetch(path, **_):
+            return {"status": "ok", "data": tables[path]} if path in tables else {"status": "unavailable"}
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=fetch):
+            plan = await seed_shopping.plan({"Weizen": 2, "Moonberry": 1, "Private crop": 1}, {}, {}, "deu")
+            self.assertEqual([(shelf["shelf"], shelf["restocks"], shelf["crops"]) for shelf in plan["sold_at"]], [
+                ("Glenn's Goods: Crop seeds", "Always in stock once unlocked", ["Weizen"]),
+                ("Glenn's Goods: Daily picks", "Daily rotation, 3 a day", ["Weizen"])])
+            self.assertEqual(plan["on_no_published_shelf"], ["Moonberry"])
+            del tables["/datasets/shops"]
+            alone = await seed_shopping.plan({"Weizen": 2}, {}, {}, "deu")
+        self.assertNotIn("sold_at", alone)
+        self.assertEqual(alone["estimated_total_dough"], 4)
+
     async def test_filtered_board_preserves_home_and_seen_rows_without_claiming_unchecked_stock(self):
         shelf = {"facts": {"seeds": [{"name": "Mint", "id": "42"}, {"name": "Rice", "id": "042"}]}}
         board = {"facts": {"filter_item_id": "042", "entries": [
@@ -155,7 +180,9 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok",
                    "data": {"sections": [{"id": "crops", "rows": table}]}}) as fetch:
             answer = await seed_shopping.plan({"Weizen": 21, "Rice Seeds": 2}, home, board, "deu")
-            fetch.assert_awaited_once_with("/datasets/crop-grades", langs="deu,eng")
+            # Two fixed public tables, and never the player's list.
+            self.assertEqual([call.args for call in fetch.await_args_list], [("/datasets/crop-grades",), ("/datasets/shops",)])
+            self.assertEqual({call.kwargs["langs"] for call in fetch.await_args_list}, {"deu,eng"})
             self.assertEqual(answer["estimated_total_dough"], 48)
             self.assertEqual(answer["listed_stops"], [{"visit_code": "Garden", "requests": ["Weizen", "Rice Seeds"]},
                                                       {"visit_code": "Hill", "requests": ["Rice Seeds"]}])

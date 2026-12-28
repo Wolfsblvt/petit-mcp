@@ -64,7 +64,7 @@ In a planet chat you can also report several counts together. Try “Record eigh
 
 ## See normal prices when no bid is saved
 
-Without a saved Starmigo display, ask “What are these worth?” and name a harvest, or ask about your recorded bag. Sprout’s `get_normal_sell_prices` ranks the stacks by the catalogue’s normal sell prices and says that today’s shop or a visiting buyer may pay differently. For a typed harvest, give in-game names or exact IDs with the quantities. For the recorded bag, it keeps enough for one cook of each learned dish, what your open goals use and any minimum you pass in `keep`, and says why each stack is kept. Names that match no item are listed and left out of the total. With a saved display, home and buyer bids still come first.
+Without a saved Starmigo display, ask “What are these worth?” and name a harvest, or ask about your recorded bag. Sprout’s `get_normal_sell_prices` ranks the stacks by the catalogue’s normal sell prices and says that today’s shop or a visiting buyer may pay differently. For a typed harvest, give in-game names or exact IDs with the quantities. For the recorded bag, it keeps enough for one cook of each learned dish, what your open goals use and any minimum you pass in `keep`, and says why each stack is kept. A food that several dishes can use is held once, the same way as in the bag review. If you gave an item away after counting it, the answer asks for a recount instead of a sale. Names that match no item are listed and left out of the total. With a saved display, home and buyer bids still come first.
 
 ## Earn Dough tonight
 
