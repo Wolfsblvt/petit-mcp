@@ -2296,6 +2296,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len((await answer(reader, "search_journal_pages", photos))["pages"]), 1)
             other_photos = (await answer(other, "search_journal_pages", photos))["pages"]
             self.assertEqual([row["player_text"] for row in other_photos], ["My orchard"])
+            elsewhere = await answer(reader, "search_journal_pages", {})
+            self.assertEqual((elsewhere["pages"], elsewhere["also_in"]), ([], [{"planet": key["planet"], "matching_pages": 1}]))
             earlier = {**key, "before": saved["recorded_at"]}
             self.assertEqual((await answer(reader, "search_journal_pages", earlier))["pages"], [])
             picture = await self.call(reader, "open_journal_picture", key)
