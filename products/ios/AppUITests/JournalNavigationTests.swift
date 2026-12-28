@@ -2,6 +2,125 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    #if APP_PICTURE_CAPTURE && targetEnvironment(simulator)
+    @MainActor func testCaptureCurrentAppPictures() {
+        continueAfterFailure = false
+        executionTimeAllowance = 360
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppPictureJournal", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+
+        let window = app.windows.firstMatch
+        let oriented = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            window.exists && (isPad ? window.frame.width > window.frame.height : window.frame.height > window.frame.width)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [oriented], timeout: 20), .completed, app.debugDescription)
+        let sample = app.buttons["Explore a sample planet"].firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(sample.isHittable, app.debugDescription)
+        if !isPad {
+            XCTAssertTrue(app.staticTexts["orbit-planet-name"].isHittable)
+            XCTAssertEqual(app.buttons["Open HoYoLAB Planet Card"].firstMatch.label, "Find my planet")
+            captureAppPicture("iphone-first-visit")
+        }
+        sample.tap()
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
+        if !isPad {
+            let dishes = app.staticTexts["Open Dishes in your Omnidex"].firstMatch
+            revealVisitRow(dishes, in: app)
+            captureAppPicture("iphone-sample-planet")
+        }
+
+        let visit = app.buttons["Try a 15-minute visit"].firstMatch
+        revealVisitRow(visit, in: app, towardStart: true)
+        visit.tap()
+        let practice = app.buttons["Try two sample goals"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 10), app.debugDescription)
+        revealVisitRow(practice, in: app)
+        practice.tap()
+        let finish = app.buttons["finish-first-goal"]
+        revealVisitRow(finish, in: app)
+        XCTAssertEqual(finish.label, "Finish and plan for 10 min")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "Water the pear trees", "priority 4/5"
+        )).firstMatch.isHittable, app.debugDescription)
+        captureAppPicture("01-first-move")
+
+        // Relaunch at Orbit so the two journal pictures use the native journal room on each device.
+        app.terminate()
+        app.launch()
+        let journal = app.buttons[isPad ? "Journal" : "Open my journal"].firstMatch
+        XCTAssertTrue(journal.waitForExistence(timeout: 20), app.debugDescription)
+        journal.tap()
+        let title = "First lights at Lantern Cove"
+        let note = app.staticTexts["The path home starts at the pear trees."].firstMatch
+        let open = app.buttons["Open page"].firstMatch
+        if isPad {
+            revealPicturePage(note, in: app)
+            XCTAssertTrue(journal.isHittable, app.debugDescription)
+            assertPicturePage(title, in: app)
+            captureAppPicture("04-journal-and-navigation")
+        }
+        revealPicturePage(open, in: app)
+        open.tap()
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        assertPicturePage(title, in: app)
+        captureAppPicture("02-journal-page")
+        app.navigationBars["Journal page"].buttons["Done"].tap()
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(journal.waitForExistence(timeout: 20), app.debugDescription)
+        journal.tap()
+        openJournalPlanet(in: app)
+        let cove = app.buttons["Open Lantern Cove"]
+        XCTAssertTrue(cove.waitForExistence(timeout: 10), app.debugDescription)
+        captureAppPicture("03-saved-places")
+        cove.tap()
+        XCTAssertTrue(app.navigationBars["Lantern Cove"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    private func revealPicturePage(_ row: XCUIElement, in app: XCUIApplication) {
+        guard !row.isHittable else { return }
+        let filters = app.collectionViews.containing(.any, identifier: "journal-place-filter").firstMatch
+        let page = app.collectionViews.containing(.staticText, identifier: "First lights at Lantern Cove").firstMatch
+        let list = filters.exists ? filters : page
+        XCTAssertTrue(list.waitForExistence(timeout: 10), app.debugDescription)
+        // Move by part of a viewport to keep the picture and notes together.
+        let frame = list.frame.intersection(app.frame)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = frame.midX - app.frame.minX
+        let start = origin.withOffset(CGVector(dx: x, dy: frame.minY - app.frame.minY + frame.height * 0.70))
+        let end = origin.withOffset(CGVector(dx: x, dy: frame.minY - app.frame.minY + frame.height * 0.47))
+        for _ in 0..<5 where !row.isHittable { start.press(forDuration: 0.05, thenDragTo: end) }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+    }
+
+    private func assertPicturePage(_ title: String, in app: XCUIApplication) {
+        let pictures = app.images.matching(identifier: "Picture 1 of 1 · " + title)
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            pictures.allElementsBoundByIndex.contains(where: \.isHittable)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 12), .completed, app.debugDescription)
+        for words in [title, "Me", "I marked the cove on my map when the lanterns came on.",
+                      "Sample companion", "The path home starts at the pear trees."] {
+            XCTAssertTrue(app.staticTexts.matching(identifier: words).allElementsBoundByIndex.contains(where: \.isHittable),
+                          "Expected visible on the journal page: \(words)")
+        }
+    }
+
+    private func captureAppPicture(_ name: String) {
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+    #endif
+
     func testLegacyOpeningOptOutRemainsVisibleAfterReview() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
