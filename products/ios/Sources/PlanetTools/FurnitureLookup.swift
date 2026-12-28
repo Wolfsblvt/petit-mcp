@@ -6,13 +6,13 @@ enum FurnitureLookup {
     static let tool = Tool(name: "plan_furniture", title: "How do I get this furniture?",
         description: "Find one furniture piece by exact catalogue name or furniture ID. Shows acquisition clues, published shop prices with their currencies, temporary offers, Giftarium vouchers and recipes. When one recipe has a known yield, see its materials for the requested quantity. Name matching stays on this device. Use plan_decorating for a look and plan_crafting_session to compare materials with the bag.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["item"],
-                      "properties": ["item": ["type": "string", "minLength": 1, "maxLength": 300],
+                      "properties": ["language": CatalogueLanguage.schema, "item": ["type": "string", "minLength": 1, "maxLength": 300],
                                      "quantity": ["type": "integer", "minimum": 1,
                                                   "description": "Pieces wanted. Defaults to 1."]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ args: [String: Value], guide: RecipeGuide) async throws -> String {
-        guard args.keys.allSatisfy({ ["item", "quantity"].contains($0) }), case .string(let item) = args["item"],
+        guard args.keys.allSatisfy({ ["item", "quantity", "language"].contains($0) }), case .string(let item) = args["item"],
               !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, item.count <= 300 else {
             throw MCPError.invalidParams("Supply a furniture name or furniture ID in item, with an optional quantity.")
         }
@@ -23,6 +23,6 @@ enum FurnitureLookup {
             }
             quantity = count
         }
-        return try await guide.furniture(item, quantity: quantity).report
+        return try await guide.furniture(item, quantity: quantity, language: CatalogueLanguage.read(args["language"])).report
     }
 }

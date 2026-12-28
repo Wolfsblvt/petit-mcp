@@ -40,6 +40,7 @@ public struct DecoratingGuide: Sendable {
     }
 
     public struct Question: Sendable {
+        public var language = "eng"
         public var feel = ""
         public var place: String?
         public var colors: [String] = []
@@ -72,7 +73,7 @@ public struct DecoratingGuide: Sendable {
 
     /// Compare one question with the whole public furniture and shop tables on this device.
     public static func report(_ question: Question, using reader: CatalogueReader) async throws -> String {
-        let table = try await reader.furnitureTable()
+        let table = try await reader.furnitureTable(language: question.language)
         let rating = question.homeRating ? try await reader.furnitureReference("home-rating") : nil
         let pieces = table.pieces
         let sets = Dictionary(grouping: pieces.filter { $0.theme != nil }, by: { $0.theme ?? "" })
@@ -127,6 +128,7 @@ public struct DecoratingGuide: Sendable {
 
     private func ideas() -> [String] {
         let needsMatch = reading.understood || sets.keys.contains(where: reading.names)
+            || pieces.contains { $0.displayTheme.map(reading.names) == true }
         guard needsMatch || question.place != nil || !kinds.isEmpty else {
             return ["How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."]
         }
@@ -134,7 +136,7 @@ public struct DecoratingGuide: Sendable {
         for (theme, members) in sets {
             let fitting = members.filter { exclusion($0, checkKind: false) == nil }
             guard !fitting.isEmpty, kinds.isEmpty || members.contains(where: { kinds.contains($0.kind) }) else { continue }
-            let match = reading.match(theme, pieces: members)
+            let match = reading.match(reading.names(theme) ? theme : members.first?.displayTheme ?? theme, pieces: members)
             guard !needsMatch || match.score > 0 else { continue }
             var reasons = match.reasons
             if let place = question.place { reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)") }
@@ -151,7 +153,8 @@ public struct DecoratingGuide: Sendable {
         let shown = Set(ranked.prefix(3).map(\.theme))
         for set in ranked.prefix(3) {
             let members = sets[set.theme] ?? []
-            lines.append("Set · \(set.theme) · \(set.fit.count) of \(members.count) pieces fit")
+            let display = members.first?.displayTheme ?? set.theme
+            lines.append("Set · \(display) · \(set.fit.count) of \(members.count) pieces fit")
             lines.append("Why I suggest it · " + set.reasons.joined(separator: " · "))
             lines.append("Catalogue · " + palette(members.flatMap(\.colors), limit: 3)
                          + " · " + palette(members.flatMap(\.materials), limit: 3)
@@ -198,11 +201,11 @@ public struct DecoratingGuide: Sendable {
         var found: [FurniturePiece] = []
         for name in names {
             let key = RecipeGuide.catalogueNameKey(name)
-            let exact = pieces.filter { $0.id == name || RecipeGuide.catalogueNameKey($0.name) == key }
+            let exact = pieces.filter { $0.id == name || [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains(key) }
             if exact.count == 1, let piece = exact.first {
                 found.append(piece)
             } else {
-                let choices = exact.isEmpty ? pieces.filter { RecipeGuide.catalogueNameKey($0.name).contains(key) } : exact
+                let choices = exact.isEmpty ? pieces.filter { [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains { $0.contains(key) } } : exact
                 let options = choices.prefix(6).map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
                 warnings.append("Which piece did you mean by “\(name)”? " + options)
             }
@@ -215,10 +218,12 @@ public struct DecoratingGuide: Sendable {
         var chosen: [FurniturePiece] = []
         if let name = question.setName {
             let key = RecipeGuide.catalogueNameKey(name)
-            let exact = sets.keys.filter { RecipeGuide.catalogueNameKey($0) == key }
-            let close = sets.keys.filter {
-                let candidate = RecipeGuide.catalogueNameKey($0)
-                return candidate.contains(key) || key.contains(candidate)
+            let aliases = sets.mapValues { members in
+                [members.first?.theme, members.first?.displayTheme].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
+            }
+            let exact = sets.keys.filter { aliases[$0]?.contains(key) == true }
+            let close = sets.keys.filter { theme in
+                aliases[theme]?.contains { $0.contains(key) || key.contains($0) } == true
             }
             let options = exact.isEmpty ? close : exact
             guard options.count == 1, let theme = options.first, let members = sets[theme] else {
@@ -226,7 +231,8 @@ public struct DecoratingGuide: Sendable {
                 return ["Which set did you mean by “\(name)”? " + choices.sorted().joined(separator: ", ")]
             }
             chosen = members
-            lines.append("Set · \(theme) · \(members.count) pieces")
+            let display = members.first?.displayTheme ?? theme
+            lines.append("Set · \(display) · \(members.count) pieces")
             if !question.feel.isEmpty {
                 let why = reading.match(theme, pieces: members).reasons
                 if !why.isEmpty { lines.append("Why I suggest it · " + why.joined(separator: " · ")) }
@@ -262,7 +268,7 @@ public struct DecoratingGuide: Sendable {
         var unpriced: [String] = []
         for piece in pieces {
             if let price = piece.standingPrice() {
-                totals[price.currency, default: 0] += Decimal(price.amount)
+                totals[price.displayCurrency ?? price.currency, default: 0] += Decimal(price.amount)
             } else {
                 unpriced.append(piece.name)
             }

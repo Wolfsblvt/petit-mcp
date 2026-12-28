@@ -6,7 +6,7 @@ import PlanetCore
 /// The open planet's marks, roster and gift reports join on the device; only whole public tables are requested.
 enum CatchAndGiveLookup {
     static let catchTool = Tool(name: "find_what_to_catch", title: "What can I catch?",
-        description: "For “It’s raining. What should I do?” use weather rain, even with no wanted list. List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
+        description: "For “It’s raining. What should I do?” use weather rain, even with no wanted list. Use language for creature names. List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
             + "For “Which fish sell for the most tonight?” set kind fish, planet_hour tonight and best_paid_first true. Compare listed one-star prices. "
@@ -16,7 +16,7 @@ enum CatchAndGiveLookup {
             + "skip_ones_i_have to hide the rest. Not for a creature the player saw and wants to identify: use "
             + "narrow_creature_sighting, which gives hints before names.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-            "kind": ["type": "string", "enum": ["fish", "bug", "shore"]],
+            "language": CatalogueLanguage.schema, "kind": ["type": "string", "enum": ["fish", "bug", "shore"]],
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
                                      ["type": "string", "description": "Day, by day, morning, evening, night or tonight"]]],
@@ -32,18 +32,18 @@ enum CatchAndGiveLookup {
 
     static let giftTool = Tool(name: "find_who_likes_item", title: "Who would like this?",
         description: "Start from one item and see which Neighbors are known to love, like or dislike it, and why. Use it for “Who should "
-            + "I give my strawberries to?”, “Wem schenke ich diese Erdbeeren?” or “does anyone like this?”. Pass the item's English "
-            + "in-game name, translating the player's words when they use another language, or its public id. Plurals work. The reason "
+            + "I give my strawberries to?”, “Wem schenke ich diese Erdbeeren?” or “does anyone like this?”. Pass the item's "
+            + "in-game name with language, or its public ID. English plurals work. The reason "
             + "is either an exact gift listing or a liked trait such as a colour or an ingredient, and the two are shown apart. On a "
             + "planet its Neighbors come first with their dated Favor level; add clock (game server or next reset) to see which gifts "
             + "are already reported today. A Neighbor with no listed reaction is unknown. The player's bag and roster stay on this "
             + "device. To compare gifts from the saved bag, use plan_neighbor_gift_from_journal.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["item"], "properties": [
-            "item": ["type": "string", "minLength": 1, "maxLength": 300],
+            "language": CatalogueLanguage.schema, "item": ["type": "string", "minLength": 1, "maxLength": 300],
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    private static let catchFields: Set = ["kind", "season", "planet_hour", "weather", "region", "habitat",
+    private static let catchFields: Set = ["language", "kind", "season", "planet_hour", "weather", "region", "habitat",
                                            "best_paid_first", "skip_ones_i_have", "limit", "offset"]
 
     static func question(_ arguments: [String: Value]) throws -> CatchGuide.Question {
@@ -51,6 +51,7 @@ enum CatchAndGiveLookup {
             throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, best_paid_first, skip_ones_i_have, limit or offset.")
         }
         var question = CatchGuide.Question()
+        question.language = try CatalogueLanguage.read(arguments["language"])
         guard case .bool(let paid) = arguments["best_paid_first"] ?? .bool(false) else {
             throw MCPError.invalidParams("Use true or false for best_paid_first.")
         }
@@ -117,7 +118,7 @@ enum CatchAndGiveLookup {
 
     static func giftReport(_ arguments: [String: Value], role: PlanetReading.Role?, plan: PlayGoals, card: PlanetReading?,
                            reader: CatalogueReader, now: Date = .now) async throws -> String {
-        guard arguments.keys.allSatisfy(["item", "clock"].contains),
+        guard arguments.keys.allSatisfy(["item", "clock", "language"].contains),
               case .string(let item) = arguments["item"], !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MCPError.invalidParams("Name one item as it appears in the game, or give its catalogue ID.")
         }
@@ -134,7 +135,8 @@ enum CatchAndGiveLookup {
         }
         let planet = role.map { _ in GiftFinder.Planet(card: card, plan: plan, giftCutoff: cutoff, now: now) }
         if role == nil, cutoff != nil { preface.append("Gift reports belong to a planet. Open one to check today's gifts.") }
-        let answer = try await GiftFinder.answer(item, using: reader, planet: planet)
+        let answer = try await GiftFinder.answer(item, using: reader, planet: planet,
+                                                 language: CatalogueLanguage.read(arguments["language"]))
         return (preface + [answer]).joined(separator: "\n")
     }
 }

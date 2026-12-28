@@ -19,10 +19,10 @@ enum CreatureOutingTool {
     ]
 
     static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
-        description: "Match wanted creatures with Miracle Parade by English name. With an empty wanted list and reported conditions, show possible catches instead. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Set include_vignettes to check published setups that attract the matched creatures. Use only reported game conditions. Missing rules are uncertain.",
+        description: "Match wanted creatures with Miracle Parade by game name with language. With an empty wanted list and reported conditions, show possible catches instead. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Set include_vignettes to check published setups that attract the matched creatures. Use only reported game conditions. Missing rules are uncertain.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": .object(conditionFields.merging([
-                        "query": ["type": "string", "minLength": 1], "include_vignettes": ["type": "boolean"]
+                        "language": CatalogueLanguage.schema, "query": ["type": "string", "minLength": 1], "include_vignettes": ["type": "boolean"]
                       ]) { _, new in new })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -41,7 +41,7 @@ enum CreatureOutingTool {
         description: "Give a hint without naming a creature. Ask for the habitat if unclear. Use reported game conditions only. Set reveal_names only when the player asks. A possibility is never a recorded catch.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["habitat"],
                       "properties": .object(clueFields.merging([
-                        "reveal_names": ["type": "boolean"],
+                        "language": CatalogueLanguage.schema, "reveal_names": ["type": "boolean"],
                         "offset": ["type": "integer", "minimum": 0]
                       ]) { _, new in new })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -99,7 +99,7 @@ enum CreatureOutingTool {
     }
 
     static func clues(_ args: [String: Value]) throws -> CreatureGuide.Sighting {
-        guard args.keys.allSatisfy({ clueFields[$0] != nil || ["reveal_names", "offset"].contains($0) }),
+        guard args.keys.allSatisfy({ clueFields[$0] != nil || ["reveal_names", "offset", "language"].contains($0) }),
               case .string(let habitat) = args["habitat"], !habitat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MCPError.invalidParams("Choose the habitat where you saw it.")
         }
@@ -115,6 +115,7 @@ enum CreatureOutingTool {
 
     static func hint(_ args: [String: Value], reader: CatalogueReader, sample: Bool) async throws -> String {
         let sighting = try clues(args)
+        let language = try CatalogueLanguage.read(args["language"])
         guard case .bool(let reveal) = args["reveal_names"] ?? .bool(false),
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
             throw MCPError.invalidParams("Use true or false for reveal_names and a nonnegative offset.")
@@ -124,7 +125,7 @@ enum CreatureOutingTool {
             directory = try CreatureGuide.sample().directory
         } else {
             do {
-                directory = try await CreatureGuide.loadDirectory(using: reader)
+                directory = try await CreatureGuide.loadDirectory(using: reader, language: language)
             } catch {
                 try Task.checkCancellation()
                 guard CreatureGuide.knownHabitats.contains(sighting.habitat),
@@ -153,22 +154,35 @@ enum CreatureOutingTool {
 
     static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader,
                        sample: Bool) async throws -> String {
-        let filters = try selection(arguments)
+        var options = arguments
+        let language = try CatalogueLanguage.read(options.removeValue(forKey: "language"))
+        let filters = try selection(options)
         let query = filters.query
         let conditions = filters.conditions
-        let wanted = plan.wantedCreatures(matching: query)
+        var wanted = plan.wantedCreatures(matching: query)
+        if !query.isEmpty && language != "eng" {
+            let directory = try await CreatureGuide.loadDirectory(using: reader, language: language)
+            let candidates = directory.museumCandidates(query)
+            if candidates.count > 1 {
+                return "Which creature do you mean? " + candidates.map { "\($0.title) [\($0.id)]" }.joined(separator: ", ")
+            }
+            if let creature = candidates.first {
+                wanted = plan.wantedCreatures(matching: "").filter { $0.portableEntryID == creature.id || creature.matchesName($0.name) }
+            }
+        }
         guard !wanted.isEmpty else {
             if !query.isEmpty { return "No wanted creatures matched your search on this planet." }
             guard conditions.hasWindowFilters || conditions.biome != nil else {
                 return "No creatures on this planet’s wanted list. Add one under My collection notes."
             }
             let region = conditions.biome.flatMap { CatchGuide.Region(rawValue: $0.rawValue.replacingOccurrences(of: "planetoid.", with: "")) }
-            let question = CatchGuide.Question(region: region, season: conditions.season, hour: conditions.hour,
+            var question = CatchGuide.Question(region: region, season: conditions.season, hour: conditions.hour,
                                                weather: conditions.weather)
+            question.language = language
             let catches = try await CatchGuide.answer(question, using: reader, sample: sample, plan: plan)
             return "No wanted creatures on this planet. Here’s what could come out in those conditions.\n" + catches.text
         }
-        let guide = try await CreatureGuide.load(using: reader)
+        let guide = try await CreatureGuide.load(using: reader, language: language)
         let outing = guide.outing(for: wanted, conditions: conditions)
         let title = conditions.biome?.title ?? "Possible islet stops"
         var lines = [title + " · Check unlocks, weather and sightings in game."]
@@ -187,11 +201,15 @@ enum CreatureOutingTool {
         }
         for creature in outing.targets {
             lines.append("\(creature.title) · \(creature.fit(conditions).rawValue)\n" + creature.clues)
-            if let record = plan.collectionEntry(named: creature.title, category: .creatures), !record.note.isEmpty {
+            if let record = plan.collectionEntry(named: creature.title, category: .creatures) ?? plan.collectionEntry(named: creature.english, category: .creatures), !record.note.isEmpty {
                 lines.append("Your note · " + record.note)
             }
         }
-        for name in outing.unmatched { lines.append("No unique English match · " + name) }
+        for name in outing.unmatched {
+            let options = guide.directory.museumCandidates(name).map { "\($0.title) [\($0.id)]" }
+            let message = language == "eng" ? "No unique English match · " : "No unique match · "
+            lines.append(options.isEmpty ? message + name : "Which creature is “\(name)”? " + options.joined(separator: ", "))
+        }
         if filters.includeVignettes && sample {
             lines.append("Vignette leads are available from the live catalogue outside the sample journal.")
         } else if filters.includeVignettes && !outing.targets.isEmpty {

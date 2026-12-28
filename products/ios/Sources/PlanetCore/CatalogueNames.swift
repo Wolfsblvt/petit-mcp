@@ -27,7 +27,7 @@ public struct NameMatching: Sendable {
 }
 
 /// A public index row. Only the identity and name are required, so a new optional field cannot break matching.
-private struct IndexName: Decodable, Sendable {
+struct IndexName: Decodable, Sendable {
     let id: String
     let name, alt, kind, slug, catalogueNumber: String?
     private enum CodingKeys: String, CodingKey { case id, name, alt, kind, slug, catalogNo }
@@ -89,6 +89,41 @@ private enum PublishedValue: Codable, Sendable {
 }
 
 extension CatalogueReader {
+    /// Each index has one display name per entry. Join by ID so an English spelling and its
+    /// translation identify the same stack, while a collision across languages stays open.
+    func nameIndex(language: String) async throws -> [(row: IndexName, english: IndexName?)] {
+        let rows = try await read([IndexName].self, path: "search-index", route: "search-index",
+                                  params: [.init(name: "lang", value: language)], language: language)
+        guard !rows.isEmpty else { throw Failure.unavailable }
+        if language == "eng" { return rows.map { ($0, nil) } }
+        let english = try await read([IndexName].self, path: "search-index", route: "search-index",
+                                     params: [.init(name: "lang", value: "eng")])
+        guard !english.isEmpty else { throw Failure.unavailable }
+        var byID = Dictionary(english.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let joined = rows.map { ($0, byID.removeValue(forKey: $0.id)) }
+        return joined + byID.values.sorted { $0.id < $1.id }.map { ($0, nil) }
+    }
+
+    /// Sprout's general search can return partial titles, but exact matches come first.
+    public func searchNames(_ query: String, language: String, limit: Int) async throws -> [NameMatching.Entry] {
+        let key = RecipeGuide.catalogueNameKey(query)
+        guard !key.isEmpty, (1...Self.searchLimit).contains(limit) else { throw Failure.invalidQuery }
+        let rows = try await nameIndex(language: language)
+        var exact: [NameMatching.Entry] = []
+        var partial: [NameMatching.Entry] = []
+        var seen = Set<String>()
+        for (row, english) in rows {
+            guard let name = row.name ?? english?.name else { continue }
+            let keys = [name, row.alt, english?.name, english?.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
+            guard keys.contains(where: { $0.contains(key) }), seen.insert(row.id).inserted else { continue }
+            let entry = NameMatching.Entry(id: row.id, name: name, alt: row.alt, kind: row.kind ?? english?.kind,
+                                           slug: row.slug ?? english?.slug, catalogueNumber: row.catalogueNumber)
+            if keys.contains(key) { exact.append(entry) } else { partial.append(entry) }
+        }
+        // Never let a page limit hide an exact collision.
+        return exact.count > limit ? exact : Array((exact + partial).prefix(limit))
+    }
+
     /// Match names the player read off a screen. The names stay on the device: only the whole public index is requested.
     /// Matching ignores letter case and typographic apostrophes. A name with no single exact entry stays unresolved.
     /// With `close`, a name without any exact entry lists up to that many names it is part of, or that it extends.
@@ -97,28 +132,28 @@ extension CatalogueReader {
         var labels: [String] = []
         for name in names where !labels.contains(name) { labels.append(name) }
         guard !labels.isEmpty else { throw Failure.invalidQuery }
-        let rows = try await read([IndexName].self, path: "search-index", route: "search-index",
-                                  params: [.init(name: "lang", value: language)], language: language)
-        guard !rows.isEmpty else { throw Failure.unavailable }
+        let rows = try await nameIndex(language: language)
         let wanted = Set(labels.map(RecipeGuide.catalogueNameKey))
         let labelKeys = labels.map { ($0, RecipeGuide.catalogueNameKey($0)) }
         var options: [String: [NameMatching.Entry]] = [:]
         var near: [String: [NameMatching.Entry]] = [:]
-        for row in rows {
-            if let kind, row.kind != kind { continue }
+        for (row, english) in rows {
+            if let kind, (row.kind ?? english?.kind) != kind { continue }
             if inventoryOnly && !RecipeGuide.isPublicItemID(row.id) { continue }
-            guard let name = row.name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            guard let name = [row.name, english?.name].compactMap({ $0 }).first(where: {
+                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }) else {
                 throw Failure.unavailable
             }
-            let keys = Set([name, row.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)).intersection(wanted)
-            let entry = NameMatching.Entry(id: row.id, name: name, alt: row.alt, kind: row.kind, slug: row.slug,
-                                           catalogueNumber: row.catalogueNumber)
+            let keys = Set([name, row.alt, english?.name, english?.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)).intersection(wanted)
+            let entry = NameMatching.Entry(id: row.id, name: name, alt: row.alt, kind: row.kind ?? english?.kind, slug: row.slug ?? english?.slug,
+                                           catalogueNumber: row.catalogueNumber ?? english?.catalogueNumber)
             for key in keys where options[key]?.contains(where: { $0.id == row.id }) != true {
                 options[key, default: []].append(entry)
             }
             if close > 0 {
-                let nameKey = RecipeGuide.catalogueNameKey(name)
-                for (label, said) in labelKeys where isClose(said, to: nameKey) { near[label, default: []].append(entry) }
+                let nameKeys = [name, english?.name].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
+                for (label, said) in labelKeys where nameKeys.contains(where: { isClose(said, to: $0) }) { near[label, default: []].append(entry) }
             }
         }
         var matched: [String: NameMatching.Entry] = [:]

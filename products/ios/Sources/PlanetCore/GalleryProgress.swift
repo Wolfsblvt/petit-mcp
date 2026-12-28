@@ -45,10 +45,12 @@ public struct GalleryProgress: Sendable {
         for report in reports {
             let key = RecipeGuide.catalogueNameKey(report.label)
             let matches = creatures.values.filter {
-                RecipeGuide.catalogueNameKey($0.galleryName(language)) == key || RecipeGuide.catalogueNameKey($0.title) == key
+                RecipeGuide.catalogueNameKey($0.galleryName(language)) == key || RecipeGuide.catalogueNameKey($0.english) == key
             }
             guard let creature = creatures[report.label] ?? (matches.count == 1 ? matches.first : nil) else {
-                details.append("Unresolved mark · \(report.label)")
+                let choices = matches.map { "\($0.galleryName(language)) [\($0.id)]" }.sorted()
+                details.append(choices.isEmpty ? "Unresolved mark · \(report.label)" :
+                               "Which creature is “\(report.label)”? " + choices.joined(separator: ", "))
                 continue
             }
             observations[creature.id, default: []].append(report)

@@ -5,7 +5,8 @@ import PlanetCore
 /// Only catalogue language codes can select a public table. Never put free text in a request.
 enum CatalogueLanguage {
     static let codes = CatalogueReader.languageCodes
-    static let schema: Value = ["type": "string", "enum": .array(codes.map(Value.string))]
+    static let schema: Value = ["type": "string", "enum": .array(codes.map(Value.string)),
+                                "description": "Game language for names, e.g. deu for German or fra for French. English names also work. Defaults to eng."]
 
     static func read(_ value: Value?) throws -> String {
         guard case .string(let code) = value ?? .string("eng"), codes.contains(code) else {

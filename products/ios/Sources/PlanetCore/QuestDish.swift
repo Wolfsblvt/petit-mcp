@@ -36,13 +36,19 @@ extension RecipeGuide {
                 lines.append("Memo reference unavailable. Recipe matches below use the catalogue.")
             }
         }
-        let index = try await reader.read([QuestRecipe].self, path: "search-index", route: "search-index",
-                                          params: language == "eng" ? [] : [.init(name: "lang", value: language)], language: language)
+        let index: [(row: IndexName, english: IndexName?)]
+        if language == "eng" {
+            let rows = try await reader.read([IndexName].self, path: "search-index", route: "search-index", params: [])
+            index = rows.map { ($0, nil) }
+        } else {
+            index = try await reader.nameIndex(language: language)
+        }
         let key = Self.questKey(clue)
         guard !key.isEmpty else { throw Failure.invalidQuery }
-        let choices = index.compactMap { row -> QuestCandidate? in
-            guard row.kind == "recipe", let slug = row.slug, let name = row.name else { return nil }
-            let aliases = [name, row.alt].compactMap { $0 }.map(Self.questKey).filter { !$0.isEmpty }
+        let choices = index.compactMap { row, english -> QuestCandidate? in
+            guard (row.kind ?? english?.kind) == "recipe", let slug = row.slug ?? english?.slug,
+                  let name = row.name ?? english?.name else { return nil }
+            let aliases = [name, row.alt, english?.name, english?.alt].compactMap { $0 }.map(Self.questKey).filter { !$0.isEmpty }
             let exact = aliases.contains(key)
             let memo = aliases.contains { alias in memoText.contains { $0.contains(" " + alias + " ") } }
             let score = aliases.map { max(Self.questSimilarity(key, $0), Self.questWordCoverage(key, $0)) }.max() ?? 0
@@ -53,7 +59,7 @@ extension RecipeGuide {
             guard exact || memo || part || (!short && score >= 0.55) else { return nil }
             return QuestCandidate(id: row.id, slug: slug, name: name, exact: exact, memo: memo, score: score)
         }.sorted { $0.rank() < $1.rank() }
-        let listedDishes = try? await dishGuide()
+        let listedDishes = try? await dishGuide(language: language)
         try Task.checkCancellation()
         var visited = Set<String>()
         let unique = choices.filter { row in
@@ -63,6 +69,9 @@ extension RecipeGuide {
         }
         let exactNames = unique.filter(\.exact)
         let memoNames = unique.filter(\.memo)
+        if exactNames.count > 1 {
+            lines.append("Which recipe do you mean? " + exactNames.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
+        }
         if !exactNames.isEmpty, !memoNames.isEmpty, Set(exactNames.map(\.id)).isDisjoint(with: memoNames.map(\.id)) {
             let supplied = exactNames.map(\.name).joined(separator: ", ")
             let mentioned = memoNames.map(\.name).joined(separator: ", ")
@@ -101,7 +110,7 @@ extension RecipeGuide {
         let hasSlotClue = !ingredient.isEmpty || !grade.isEmpty
         var matches: [(candidate: QuestCandidate, card: Recipe?, slots: [Recipe.Dish.Slot])] = []
         for candidate in candidates.prefix(takesAll.isEmpty ? 8 : 4) {
-            let detail = try? await recipe(candidate.slug)
+            let detail = try? await recipe(candidate.slug, language: language)
             try Task.checkCancellation()
             let card = detail?.id == candidate.id ? detail : nil
             let slots = hasSlotClue ? (card?.dish?.slots ?? []).filter { slot in
@@ -203,11 +212,6 @@ extension RecipeGuide {
         }
         return 1 - Double(previous[b.count]) / Double(length)
     }
-}
-
-private struct QuestRecipe: Decodable, Sendable {
-    let id, kind: String
-    let slug, name, alt: String?
 }
 
 private struct QuestCandidate {

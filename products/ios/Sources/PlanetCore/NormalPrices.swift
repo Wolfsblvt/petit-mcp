@@ -11,7 +11,7 @@ public struct SaidCounts: Sendable {
 /// A public item with its normal sell price. The price may be a number or a labelled value.
 private struct PricedItem: Decodable, Sendable {
     let id: String
-    let name: String?
+    let names: [String: String]
     let price: Int?
 
     enum CodingKeys: String, CodingKey { case id, name, sellPrice, sell_price }
@@ -20,8 +20,8 @@ private struct PricedItem: Decodable, Sendable {
     init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         id = try fields.decode(String.self, forKey: .id)
-        if let text = try? fields.decode(String.self, forKey: .name) { name = text }
-        else { name = (try? fields.decode([String: String].self, forKey: .name))?["eng"] }
+        if let text = try? fields.decode(String.self, forKey: .name) { names = ["eng": text] }
+        else { names = (try? fields.decode([String: String].self, forKey: .name)) ?? [:] }
         let listed = [CodingKeys.sellPrice, .sell_price].lazy.compactMap { key -> Int? in
             if let number = try? fields.decode(Int.self, forKey: key) { return number }
             if let labelled = try? fields.decode(Labelled.self, forKey: key) { return labelled.value ?? labelled.game }
@@ -43,9 +43,9 @@ extension CatalogueReader {
     }
 
     /// Match said names against the public list on this device. The catalogue never sees the player's words.
-    func resolve(_ said: [HarvestStack]) async throws -> SaidCounts {
+    func resolve(_ said: [HarvestStack], language: String = "eng") async throws -> SaidCounts {
         let labels = said.map(\.crop)
-        let index = try await matchNames(labels + labels.compactMap(Self.singular), inventoryOnly: true)
+        let index = try await matchNames(labels + labels.compactMap(Self.singular), inventoryOnly: true, language: language)
         let open = Dictionary(index.unresolved.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var names: [String: String] = [:]
         var quantities: [String: Set<Int>] = [:]
@@ -71,10 +71,10 @@ extension CatalogueReader {
         return SaidCounts(counts: counts, names: names, unresolved: unresolved)
     }
 
-    private func pricedItems(_ ids: Set<String>) async throws -> [String: PricedItem] {
+    private func pricedItems(_ ids: Set<String>, language: String) async throws -> [String: PricedItem] {
         var found: [String: PricedItem] = [:]
         for kind in Set(ids.compactMap { $0.split(separator: ".").first.map(String.init) }).sorted() {
-            let rows = try await read([PricedItem].self, path: kind, route: kind, params: [])
+            let rows = try await read([PricedItem].self, path: kind, route: kind, params: [], language: language)
             for row in rows where ids.contains(row.id) { found[row.id] = row }
         }
         return found
@@ -88,7 +88,7 @@ extension CatalogueReader {
         let keepReasons: [String]
     }
 
-    func normalPriceReport(_ stacks: [PricedStack], unresolved: [String]) async -> String {
+    func normalPriceReport(_ stacks: [PricedStack], unresolved: [String], language: String = "eng") async -> String {
         let positive = stacks.filter { $0.quantity > 0 }
         var lines = ["Normal catalogue sell prices · Dough"]
         lines.append(RecipeGuide.normalPriceCaveat)
@@ -96,12 +96,14 @@ extension CatalogueReader {
             return (lines + unresolved.map { "Not matched · " + $0 } + ["Nothing to price. Give a name and a count."]).joined(separator: "\n")
         }
         do {
-            let items = try await pricedItems(Set(positive.map(\.id)))
+            let items = try await pricedItems(Set(positive.map(\.id)), language: language)
             var priced: [(stack: PricedStack, unit: Int, name: String)] = []
             var unpriced: [PricedStack] = []
             for stack in positive {
-                if let unit = items[stack.id]?.price { priced.append((stack, unit, items[stack.id]?.name ?? stack.name ?? stack.id)) }
-                else { unpriced.append(stack) }
+                if let item = items[stack.id], let unit = item.price {
+                    let name = item.names[language] ?? item.names["eng"] ?? stack.name ?? stack.id
+                    priced.append((stack, unit, name))
+                } else { unpriced.append(stack) }
             }
             func worth(_ row: (stack: PricedStack, unit: Int, name: String)) -> Int { row.unit * (row.stack.quantity - row.stack.keep) }
             priced.sort { first, second in
@@ -133,12 +135,12 @@ extension RecipeGuide {
     static let normalPriceCaveat = "These are the catalogue's normal sell prices, not a current bid. Today's shop or a visiting buyer may pay differently."
 
     /// Match counts the player said in chat. Nothing is saved.
-    public func saidCounts(_ said: [HarvestStack]) async throws -> SaidCounts {
-        try await reader.resolve(said)
+    public func saidCounts(_ said: [HarvestStack], language: String = "eng") async throws -> SaidCounts {
+        try await reader.resolve(said, language: language)
     }
 
     /// Rank a harvest the player named at the catalogue's normal prices. Names and exact catalogue IDs both work.
-    public func normalPrices(harvest: [HarvestStack]) async -> String {
+    public func normalPrices(harvest: [HarvestStack], language: String = "eng") async -> String {
         var ids: [String: Int] = [:]
         var named: [HarvestStack] = []
         for stack in harvest {
@@ -149,7 +151,7 @@ extension RecipeGuide {
         var names: [String: String] = [:]
         if !named.isEmpty {
             do {
-                let said = try await reader.resolve(named)
+                let said = try await reader.resolve(named, language: language)
                 for (id, count) in said.counts { ids[id, default: 0] += count }
                 names = said.names
                 unresolved = said.unresolved
@@ -158,13 +160,13 @@ extension RecipeGuide {
             }
         }
         let stacks = ids.map { CatalogueReader.PricedStack(id: $0.key, name: names[$0.key], quantity: $0.value, keep: 0, keepReasons: []) }
-        return await reader.normalPriceReport(stacks, unresolved: unresolved)
+        return await reader.normalPriceReport(stacks, unresolved: unresolved, language: language)
     }
 
     /// Rank the recorded bag surplus at normal prices, keeping one cook of each learned dish, what open goals need
     /// and the player's own minimums. A learned dish keeps what its recipe would use. The player decides.
-    public func normalPrices(bag stored: PlayGoals, keeping minimums: [String: Int], at now: Date = .now) async -> String {
-        let (plan, _) = await reader.naming(stored)
+    public func normalPrices(bag stored: PlayGoals, keeping minimums: [String: Int], language: String = "eng", at now: Date = .now) async -> String {
+        let (plan, _) = await reader.naming(stored, language: language)
         var reasons: [String: (quantity: Int, why: [String])] = [:]
         func hold(_ uses: [String: Int], _ reason: String) {
             for (id, amount) in uses where amount > 0 {
@@ -173,9 +175,9 @@ extension RecipeGuide {
             }
         }
         var unchecked = 0
-        if let table = try? await dishGuide() {
+        if let table = try? await dishGuide(language: language) {
             for dish in table.learned(in: plan, at: now).prefix(Self.keepDishes) {
-                guard let slug = dish.slug, let detail = try? await recipe(slug), !detail.isMaterialCraft else { unchecked += 1; continue }
+                guard let slug = dish.slug, let detail = try? await recipe(slug, language: language), !detail.isMaterialCraft else { unchecked += 1; continue }
                 let card = SavedRecipe(detail)
                 let packed = RecipePacking.cooking([(card, 1)], in: plan, reserving: [:])
                 hold(packed.ingredientUses, (dish.name ?? detail.title) + " (learned dish)")
@@ -196,7 +198,7 @@ extension RecipeGuide {
             if (minimums[stack.itemID] ?? minimums[id] ?? 0) > 0 { why.append("your minimum") }
             stacks.append(.init(id: id, name: stack.name, quantity: stack.quantity, keep: min(stack.quantity, floor), keepReasons: why))
         }
-        var report = await reader.normalPriceReport(stacks, unresolved: [])
+        var report = await reader.normalPriceReport(stacks, unresolved: [], language: language)
         if stacks.isEmpty { report += "\nRecord counts in the bag first. Saved counts are what this prices." }
         if unchecked > 0 { report += "\n\(unchecked) learned dishes could not be read, so what they need is not set aside." }
         return report

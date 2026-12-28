@@ -15,10 +15,10 @@ enum RecipeLookup {
                            "crafts": ["type": "integer", "minimum": 1]]]]
 
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet, preview a public slug with crafts before saving. A saved recipe goal checks its saved batch unless crafts is given. For either bag check, include saved recipes in also_make and open gifts in gift_goals to share one bag. If a reported gift may have used a stack, ask for a fresh count before cooking. Pass follow-up counts by catalogue item ID in counts_for_this_check to use them for this answer without saving. Zero is a reported count. Use price_surplus with saved_goal_id only.",
+        description: "Search cooking and crafting recipes locally by game name in query or by slug. Pass language for names. Read a saved recipe offline with saved_goal_id. On a planet, preview a public slug with crafts before saving. A saved recipe goal checks its saved batch unless crafts is given. For either bag check, include saved recipes in also_make and open gifts in gift_goals to share one bag. If a reported gift may have used a stack, ask for a fresh count before cooking. Pass follow-up counts by catalogue item ID in counts_for_this_check to use them for this answer without saving. Zero is a reported count. Use price_surplus with saved_goal_id only.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
-                      "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
+                      "properties": ["language": CatalogueLanguage.schema, "query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
                                      "saved_goal_id": ["type": "string", "format": "uuid"],
                                      "also_make": additionalRecipes,
                                      "find_stops": ["type": "boolean", "description": "On request, look up possible gathering stops for unfilled slots by public item ID. Requires a planet bag check."],
@@ -54,15 +54,18 @@ enum RecipeLookup {
         return try await guide.gathering(targets: targets, in: plan, sample: sample)
     }
 
-    static func run(_ arguments: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
+    static func run(_ input: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
                     shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
+        var arguments = input
+        let language = try CatalogueLanguage.read(arguments.removeValue(forKey: "language"))
         if arguments.count == 1, case .string(let query) = arguments["query"] {
-            let recipes = try await guide.search(query)
+            let recipes = try await guide.localRecipeMatches(query, language: language)
             if recipes.isEmpty { return "Miracle Parade returned no recipes for that name." }
-            return (["Miracle Parade recipe matches:"] + recipes.map { "\($0.title) (slug: \($0.slug))" }).joined(separator: "\n")
+            let heading = recipes.count > 1 ? "Which recipe do you mean?" : "Miracle Parade recipe matches:"
+            return ([heading] + recipes.map { "\($0.title) (slug: \($0.slug))" }).joined(separator: "\n")
         }
         if arguments.count == 1, case .string(let slug) = arguments["slug"] {
-            return SavedRecipe(try await guide.recipe(slug)).instructions.joined(separator: "\n")
+            return SavedRecipe(try await guide.recipe(slug, language: language)).instructions.joined(separator: "\n")
         }
 
         let check: BagCheck
@@ -124,9 +127,9 @@ enum RecipeLookup {
         switch check {
         case .preview(let previewSlug):
             guard !price else { throw MCPError.invalidParams("Use a saved planet recipe to price the surplus.") }
-            recipe = SavedRecipe(try await guide.recipe(previewSlug))
+            recipe = SavedRecipe(try await guide.recipe(previewSlug, language: language))
             let stored = try await goals.read(scope)
-            let named = await guide.naming(stored.forThisCheck(toldCounts))
+            let named = await guide.naming(stored.forThisCheck(toldCounts), language: language)
             plan = named.plan
             nameNote = named.note
             packing = plan.packRecipes(orders, giftGoals: visits, preview: (recipe, requestedCrafts ?? 1))
@@ -134,7 +137,7 @@ enum RecipeLookup {
             if !recipe.ingredientChoices.isEmpty { lines.append(optionsLine(recipe, label: "Preview ingredients")) }
         case .saved(let id):
             let stored = try await goals.read(scope)
-            let named = await guide.naming(stored.forThisCheck(toldCounts))
+            let named = await guide.naming(stored.forThisCheck(toldCounts), language: language)
             plan = named.plan
             nameNote = named.note
             guard let goal = plan.goals.first(where: { $0.id == id }), let saved = goal.recipe else {

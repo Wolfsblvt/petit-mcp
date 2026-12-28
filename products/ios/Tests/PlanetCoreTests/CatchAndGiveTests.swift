@@ -82,6 +82,14 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
         Self.lock.withLock { Self.seen.append(route) }
         let body: String
         switch route {
+        case "/v1/critter?langs=fra,eng":
+            body = Self.creatures.replacingOccurrences(of: #""eng":"Frost Trout""#, with: #""eng":"Frost Trout","fra":"Truite givrée""#)
+        case "/v1/neighbor?langs=fra,eng":
+            body = Self.neighbors.replacingOccurrences(of: #""eng":"Aster""#, with: #""eng":"Aster","fra":"Astre""#)
+        case "/v1/search-index?lang=fra&langs=fra,eng":
+            body = #"[{"id":"crop.10","kind":"crop","name":"Baie bleue"}]"#
+        case "/v1/crop?langs=fra,eng":
+            body = Self.crops.replacingOccurrences(of: #""eng":"Sample Berry""#, with: #""eng":"Sample Berry","fra":"Baie bleue""#)
         case "/v1/critter?langs=eng": body = Self.creatures
         case "/v1/neighbor?langs=eng": body = Self.neighbors
         case "/v1/crop?langs=eng": body = Self.crops
@@ -292,6 +300,18 @@ final class CatchAndGiveTests: XCTestCase {
         PlanetReading(role: role, source: "Fixture Planet Card", observedAt: .now.addingTimeInterval(-86_400), counters: [:],
                       roster: .init(names: names.map(\.0), unnamedCount: 0,
                                     favorLevels: Dictionary(uniqueKeysWithValues: names.map { (ReportedVisit.nameKey($0.0), $0.1) })))
+    }
+
+    func testFrenchCatchesAndGiftNamesStayOnDevice() async throws {
+        let (session, tools) = try await personal()
+        let catches = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"language":"fra","kind":"fish"}"#)
+        XCTAssertTrue(catches.contains("Truite givrée") && catches.contains("Winter Eel"), catches)
+        for name in ["Baie bleue", "Sample Berry"] {
+            let gift = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"language":"fra","item":"\#(name)"}"#)
+            XCTAssertTrue(gift.contains("Baie bleue [crop.10]") && gift.contains("Astre · loved"), gift)
+        }
+        XCTAssertFalse(CatchCatalogue.requests.contains { $0.contains("Baie") || $0.contains("Sample") })
+        await session.close()
     }
 
     func testAnItemShowsWhoLovesLikesOrDislikesItAndWhy() async throws {

@@ -70,9 +70,12 @@ extension PlayGoalJournal {
         var lines: [String] = []
         for change in changes {
             let forms = change.spellings
+            let exact = index.matched[change.name]
             let ambiguous = index.unresolved.first { $0.name == change.name && $0.reason == .ambiguous }
-            guard ambiguous == nil, let entry = forms.compactMap({ index.matched[$0] }).first else {
-                let options = ambiguous?.candidates.prefix(5).map(\.line).joined(separator: "; ")
+            let alternatives = forms.dropFirst().compactMap { index.matched[$0] }
+            let possible = ambiguous?.candidates ?? alternatives
+            guard let entry = exact ?? (Set(possible.map(\.id)).count == 1 ? possible.first : nil) else {
+                let options = possible.isEmpty ? nil : possible.prefix(5).map(\.line).joined(separator: "; ")
                 lines.append("\(change.name) · Nothing changed. " + (options.map { "Which one? " + $0 } ?? "No exact match. Ask for the name shown in the bag."))
                 continue
             }

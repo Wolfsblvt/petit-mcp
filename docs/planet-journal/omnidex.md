@@ -54,7 +54,7 @@ For example, enter Blue fin and Gold beetle on separate lines under **Creatures*
 
 In Planet chat, try “Add Blue fin and Gold beetle to my wanted creatures.” The local MCP tool `add_collection_names` takes one category, one state and a list of names. The result tells you which names it added and which reports it kept. For a discovery you’ve already marked wanted, ask to update that entry individually.
 
-To check names you copied from an Omnidex page against the public catalogue, ask “Which catalogue entries match these names?” Sprout compares each English name with the catalogue index on your device (`match_catalogue_names`), so the names aren’t sent anywhere. Only one exact entry resolves a name. Similar names stay unresolved, with their candidates, until you choose. Matching saves nothing. To read one entry in full, ask Sprout for it after a catalogue search. It shows the entry as Miracle Parade publishes it (`get_catalogue_entry`), or tells you the catalogue lists none.
+To check names you copied from an Omnidex page against the public catalogue, ask “Which catalogue entries match these names?” Sprout compares each game name with the catalogue index on your device (`match_catalogue_names`), so the names aren’t sent anywhere. Only one exact entry resolves a name. Similar names stay unresolved, with their candidates, until you choose. Matching saves nothing. To read one entry in full, ask Sprout for it after a catalogue search. It shows the entry as Miracle Parade publishes it (`get_catalogue_entry`), or tells you the catalogue lists none.
 
 ## Start with a hint
 

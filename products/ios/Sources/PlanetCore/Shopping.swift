@@ -2,7 +2,8 @@ import Foundation
 
 /// A sale on one shelf. Hairstyles and other offers can have a name without an item ID.
 struct ShopListing: Sendable {
-    let shelf, name: String
+    let shelf, englishShop: String
+    var name, english: String
     let id: String?
     let price: FurniturePrice
     let displayCurrency: String
@@ -16,14 +17,16 @@ struct ShopListing: Sendable {
             let shop = section["title"]?.localized(language) ?? (shelf == "glenn-offers" ? "Glenn’s Goods" : shelf)
             for row in section["rows"]?.array ?? [] {
                 guard let items = row["item"]?.array, items.count == 1, let item = items.first,
-                      let name = item["name"]?.label ?? item["ref"]?.label,
+                      let name = item["name"]?.localized(language) ?? item["ref"]?.label,
                       let currency = row["currency"]?.label, let amount = row["price"]?.whole, amount >= 0 else { continue }
                 let restocks = row["restocks"]?.label
                 let terms = restocks?.lowercased() ?? ""
                 let temporary = shelf == "glenn-offers" || terms.hasPrefix("temporary") || terms.hasPrefix("limited time")
-                let price = FurniturePrice(shop: shop, currency: currency, amount: amount, temporary: temporary,
+                let price = FurniturePrice(shop: shop, currency: currency, displayCurrency: row["currency"]?.localized(language),
+                                           amount: amount, temporary: temporary,
                                            restocks: restocks, level: row["level"]?.whole, limit: row["limit"]?.whole)
-                listings.append(Self(shelf: shelf, name: name, id: item["ref"]?.label, price: price,
+                listings.append(Self(shelf: shelf, englishShop: section["title"]?.label ?? shop,
+                                     name: name, english: item["name"]?.label ?? name, id: item["ref"]?.label, price: price,
                                      displayCurrency: row["currency"]?.localized(language) ?? currency))
             }
         }
@@ -65,7 +68,7 @@ struct ShopListing: Sendable {
 
     var line: String {
         let title = id.map { "\(name) [\($0)]" } ?? name
-        return "\(title) · \(shelf) · " + price.line()
+        return "\(title) · \(shelf) · " + price.line(displayCurrency: displayCurrency)
     }
 
     static func shelves(_ listings: [Self]) -> [String] {
@@ -73,12 +76,12 @@ struct ShopListing: Sendable {
         return groups.keys.sorted().compactMap { key in
             guard let rows = groups[key], let first = rows.first else { return nil }
             let currencies = Set(rows.map { $0.price.currency }).sorted()
-            var lines = ["\(first.price.shop) [\(key)] · \(rows.count) listings · " + currencies.joined(separator: ", ")]
+            var lines = ["\(first.price.shop) [\(key)] · \(rows.count) listings · " + Set(rows.map(\.displayCurrency)).sorted().joined(separator: ", ")]
             for currency in currencies {
                 let offers = rows.filter { $0.price.currency == currency && $0.price.amount > 0 }
                 guard let lowest = offers.min(by: { ($0.price.amount, $0.name) < ($1.price.amount, $1.name) }) else { continue }
                 let condition = lowest.conditional ? " · temporary" : ""
-                lines.append("Cheapest · \(lowest.name) · \(lowest.price.amount) \(currency)" + condition)
+                lines.append("Cheapest · \(lowest.name) · \(lowest.price.amount) \(lowest.displayCurrency)" + condition)
             }
             return lines.joined(separator: "\n")
         }
@@ -86,26 +89,45 @@ struct ShopListing: Sendable {
 }
 
 extension CatalogueReader {
-    /// Compare independent offers on the phone. Only the two fixed English tables can leave the device.
+    /// Compare independent offers on the phone. Only the two fixed public tables can leave the device.
     public func shopReport(shop: String?, item: String?, kind: String?, currency: String?, budget: Int?,
-                           affordable: Bool, plan: PlayGoals?, limit: Int, offset: Int, at now: Date = .now) async throws -> String {
+                           affordable: Bool, plan: PlayGoals?, limit: Int, offset: Int, language: String = "eng", at now: Date = .now) async throws -> String {
         guard (1...50).contains(limit), offset >= 0, budget.map({ $0 >= 0 }) != false else { throw Failure.invalidQuery }
-        let table = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets", params: [])
-        var rows = ShopListing.read(table)
+        let table = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets", params: [], language: language)
+        var rows = ShopListing.read(table, language: language)
         guard !rows.isEmpty else { throw Failure.unavailable }
         if let shop {
             // A shelf ID is copied as it stands. “Loomix” is the shop, even when one shelf has the ID “loomix”.
             let exact = rows.filter { $0.shelf == shop.trimmingCharacters(in: .whitespacesAndNewlines) }
-            rows = exact.isEmpty ? rows.filter { ShopListing.matches(shop, $0.price.shop) || ShopListing.matches(shop, $0.shelf) } : exact
+            rows = exact.isEmpty ? rows.filter { ShopListing.matches(shop, $0.price.shop) || ShopListing.matches(shop, $0.englishShop) || ShopListing.matches(shop, $0.shelf) } : exact
+        }
+        if language != "eng", rows.contains(where: { $0.id == $0.name }) {
+            // Some shelves publish only item references. Resolve them from the public index, never by a player query.
+            do {
+                let index = try await nameIndex(language: language)
+                let names = Dictionary(index.map { ($0.row.id, $0) }, uniquingKeysWith: { first, _ in first })
+                for i in rows.indices {
+                    guard let id = rows[i].id, rows[i].name == id, let entry = names[id] else { continue }
+                    rows[i].name = entry.row.name ?? entry.english?.name ?? id
+                    rows[i].english = entry.english?.name ?? rows[i].name
+                }
+            } catch {
+                try Task.checkCancellation()
+                // The published reference and listed price remain available.
+            }
         }
         if let item {
             let key = RecipeGuide.catalogueNameKey(item)
-            let exact = rows.filter { $0.id == key || RecipeGuide.catalogueNameKey($0.name) == key }
-            rows = exact.isEmpty ? rows.filter { ShopListing.matches(item, $0.name) } : exact
+            let exact = rows.filter { $0.id == key || [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains(key) }
+            rows = exact.isEmpty ? rows.filter { ShopListing.matches(item, $0.name) || ShopListing.matches(item, $0.english) } : exact
+            let choices = Set(rows.map { row in row.id.map { id in "\(row.name) [\(id)]" } ?? row.name })
+            if !exact.isEmpty && Set(rows.map { $0.id ?? $0.english }).count > 1 {
+                return "Which item do you mean? " + choices.sorted().joined(separator: ", ")
+            }
         }
         if let kind { rows = rows.filter { $0.matchesKind(kind) } }
         if let currency {
-            rows = rows.filter { ShopListing.currencyKey($0.price.currency) == ShopListing.currencyKey(currency) }
+            rows = rows.filter { [$0.price.currency, $0.displayCurrency].map(ShopListing.currencyKey).contains(ShopListing.currencyKey(currency)) }
         }
         let source = "Miracle Parade · https://miracleparade.com/data/shops"
         guard !rows.isEmpty else { return "No matching public listing. Try a shop or shelf name.\n" + source }
@@ -113,22 +135,23 @@ extension CatalogueReader {
         if affordable || budget != nil {
             let currencies = Set(rows.map { $0.price.currency }).sorted()
             guard currencies.count == 1, let unit = currencies.first else {
-                return "Which currency? " + currencies.joined(separator: ", ") + "\n" + source
+                return "Which currency? " + Set(rows.map(\.displayCurrency)).sorted().joined(separator: ", ") + "\n" + source
             }
+            let display = rows.first { $0.displayCurrency != unit }?.displayCurrency ?? unit
             let amount: Int
             if let budget {
                 amount = budget
-                lines.append("Your budget · \(amount) \(unit)")
+                lines.append("Your budget · \(amount) \(display)")
             } else {
-                guard let plan, let stack = try await savedBalance(unit, in: plan) else {
-                    return "No confirmed \(unit) balance for this planet. Give an amount or check the backpack.\n" + source
+                guard let plan, let stack = try await savedBalance(unit, in: plan, language: language) else {
+                    return "No confirmed \(display) balance for this planet. Give an amount or check the backpack.\n" + source
                 }
                 let date = stack.observedAt.ISO8601Format()
                 guard stack.observedAt <= now, !plan.needsRecount(stack, ingredientID: stack.itemID) else {
-                    return "Check the \(unit) count dated \(date) before shopping.\n" + source
+                    return "Check the \(display) count dated \(date) before shopping.\n" + source
                 }
                 amount = stack.quantity
-                lines.append("Saved on this planet · \(amount) \(unit) · \(date) · \(stack.sourceLabel). Check the current balance in game.")
+                lines.append("Saved on this planet · \(amount) \(display) · \(date) · \(stack.sourceLabel). Check the current balance in game.")
             }
             lines.append("Each offer is compared separately.")
             rows = rows.filter { $0.price.amount <= amount }
@@ -155,10 +178,10 @@ extension CatalogueReader {
         return lines.joined(separator: "\n")
     }
 
-    private func savedBalance(_ currency: String, in plan: PlayGoals) async throws -> BagCrop? {
+    private func savedBalance(_ currency: String, in plan: PlayGoals, language: String) async throws -> BagCrop? {
         let counts = plan.ingredientBag.filter { $0.itemID.hasPrefix("currency.") }
         guard !counts.isEmpty else { return nil }
-        let table = try await read([CatalogueValue].self, path: "currency", route: "currency", params: [])
+        let table = try await read([CatalogueValue].self, path: "currency", route: "currency", params: [], language: language)
         let keys = table.compactMap { row -> String? in
             guard let name = row["name"]?.label, ShopListing.currencyKey(name) == ShopListing.currencyKey(currency) else { return nil }
             return row["id"]?.string

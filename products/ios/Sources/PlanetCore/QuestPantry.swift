@@ -25,6 +25,7 @@ struct QuestPantry: Sendable {
     private var members: [String: Set<String>] = [:]
     private var titles: [String: String] = [:]
     private var named: [String: Set<String>] = [:]
+    private var displayNames: [String: String] = [:]
     private var dishes: [Dish] = []
     private let language: String
 
@@ -43,6 +44,7 @@ struct QuestPantry: Sendable {
 
     private mutating func add(_ row: IngredientTables.Row) {
         guard let id = row.id else { return }
+        displayNames[id] = row.name?.localized(language)
         for name in [row.name?.eng, row.name?.names[language]].compactMap({ $0 }) {
             named[RecipeGuide.catalogueNameKey(name), default: []].insert(id)
         }
@@ -161,6 +163,13 @@ struct QuestPantry: Sendable {
     }
 
     func answer(clue: String, ingredients: [String], plan: PlayGoals, guide: DishGuide?) -> (lines: [String], dishes: [Dish])? {
+        for word in ingredients {
+            let ids = named[RecipeGuide.catalogueNameKey(word)] ?? []
+            if ids.count > 1 {
+                let choices = ids.sorted().map { "\(displayNames[$0] ?? $0) [\($0)]" }
+                return (["Which ingredient is “\(word)”? " + choices.joined(separator: ", ")], [])
+            }
+        }
         let (named, unknown) = foods(in: clue, listed: ingredients)
         guard !named.isEmpty || !unknown.isEmpty else { return nil }
         var lines: [String] = []
@@ -183,7 +192,7 @@ struct QuestPantry: Sendable {
             for dish in matches.prefix(10) {
                 let listing = dish.listing
                 let publicDish = guide?.recipeBookDish(id: listing.id)
-                let station = listing.fact("Cooked in", language: language) ?? publicDish?.cookware
+                let station = listing.fact("Cooked in", language: language) ?? publicDish?.localStation ?? publicDish?.cookware
                 let level = publicDish?.level.map { "Chef Level \($0)" }
                 let mark = plan.recipeBookEntries.first { $0.recipeID == listing.id }
                 let legacy = plan.recipeCollectionEntry(named: listing.name?["eng"] ?? title(dish), recipeID: listing.id)

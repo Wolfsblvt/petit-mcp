@@ -359,9 +359,10 @@ public enum OutfitGuide {
                 RecipeGuide.catalogueNameKey($0.name).contains(key) || RecipeGuide.catalogueNameKey($0.english).contains(key)
             } : exact
             let choices = Set(matches.map(\.name))
-            guard choices.count == 1, let choice = choices.first else {
+            guard choices.count == 1, Set(matches.map(\.english)).count == 1, let choice = choices.first else {
                 let options = choices.isEmpty ? Set(sets.map(\.name)) : choices
-                lines.append("Check the set name · " + options.sorted().joined(separator: ", "))
+                let labels = matches.isEmpty ? options : Set(matches.map { "\($0.name) [\($0.english)]" })
+                lines.append("Which set do you mean? " + labels.sorted().joined(separator: ", "))
                 return lines.joined(separator: "\n")
             }
             let variants = possible.filter { $0.name == choice }

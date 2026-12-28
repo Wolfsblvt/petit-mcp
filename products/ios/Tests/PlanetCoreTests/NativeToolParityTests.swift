@@ -19,9 +19,9 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         let route = url.path + "?" + query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
         let body: String
         switch route {
-        case "/v1/furniture?langs=eng":
+        case "/v1/furniture?langs=eng", "/v1/furniture?langs=deu,eng":
             body = #"""
-            [{"id":"furniture.1","kind":"furniture","name":{"eng":"Sample Bench"},"buyPrice":{"value":21},
+            [{"id":"furniture.1","kind":"furniture","name":{"eng":"Sample Bench","deu":"Musterbank"},"buyPrice":{"value":21},
               "setTheme":{"value":"Hearthside"},"subCategory":"Seating","footprint":{"value":{"w":2,"h":1}},
               "colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]},
               "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Town shop"}}]},
@@ -86,7 +86,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"start":"2026-03-08T06:00:00","end":"2026-03-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},
               {"start":"2026-05-01T06:00:00","end":"2026-05-08T05:59:59","groups":[{"crops":[{"eng":"Tomato"}]}]}]}
             """#
-        case "/v1/datasets/shops?langs=eng":
+        case "/v1/datasets/shops?langs=eng", "/v1/datasets/shops?langs=deu,eng":
             body = #"""
             {"sections":[{"id":"glenn-furniture","title":{"eng":"Glenn’s Goods"},"rows":[
               {"item":[{"ref":"furniture.1"}],"price":300,"currency":{"eng":"Dough"}},
@@ -97,7 +97,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"loomix","title":{"eng":"Loomix Mart"},"rows":[
               {"item":[{"ref":"furniture.10"}],"price":700,"currency":{"eng":"Footprint"}}]},
               {"id":"loomix-hairstyles","title":{"eng":"Loomix Mart: Hairstyles"},"rows":[
-              {"item":[{"name":{"eng":"Lake Curls"}}],"price":400,"currency":{"eng":"Footprint"},"limit":1},
+              {"item":[{"name":{"eng":"Lake Curls","deu":"Seelocken"}}],"price":400,"currency":{"eng":"Footprint","deu":"Spuren"},"limit":1},
               {"item":[{"name":{"eng":"Cloud Fringe"}}],"price":500,"currency":{"eng":"Footprint"}},
               {"item":[{"name":{"eng":"No Currency"}}],"price":1}]},
               {"id":"loomix-event","title":{"eng":"Loomix Mart: Festival"},"rows":[
@@ -128,6 +128,18 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testShopAndDecoratingNamesUseTheGameLanguage() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let tools = try await session.catalogue()
+        let shop = try await tools.perform("browse_shops", argumentsJSON:
+            #"{"language":"deu","item":"Lake Curls","currency":"Spuren","budget":400}"#)
+        XCTAssertTrue(shop.contains("Seelocken") && shop.contains("400 Spuren each"), shop)
+        let look = try await tools.perform("plan_decorating", argumentsJSON:
+            #"{"language":"deu","pieces":["Musterbank"],"have":["Sample Bench"]}"#)
+        XCTAssertTrue(look.contains("Musterbank [furniture.1]"), look)
+        await session.close()
     }
 
     func testShopQuestionsStayLocalAndUseOnlyTheOpenPlanetBalance() async throws {

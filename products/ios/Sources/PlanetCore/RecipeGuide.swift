@@ -8,15 +8,17 @@ public actor RecipeGuide {
     public typealias Failure = CatalogueReader.Failure
     private var tables: IngredientTables?
     private var tablesIncludeCreatures = false
+    private var tablesLanguage = "eng"
     private var tablesReadAt = Date.distantPast
     /// Public tables change rarely. One read serves every recipe card for a while.
     private static let tableLifetime: TimeInterval = 6 * 3600
 
-    private func ingredientTables(creatures: Bool) async throws -> IngredientTables? {
-        if let tables, tablesIncludeCreatures || !creatures, Date().timeIntervalSince(tablesReadAt) < Self.tableLifetime { return tables }
-        let read = try await IngredientTables.read(using: reader, creatures: creatures)
+    private func ingredientTables(creatures: Bool, language: String) async throws -> IngredientTables? {
+        if let tables, tablesLanguage == language, tablesIncludeCreatures || !creatures, Date().timeIntervalSince(tablesReadAt) < Self.tableLifetime { return tables }
+        let read = try await IngredientTables.read(using: reader, creatures: creatures, language: language)
         if let read {
             tables = read
+            tablesLanguage = language
             tablesIncludeCreatures = creatures
             tablesReadAt = Date()
         }
@@ -37,9 +39,10 @@ public actor RecipeGuide {
         fileprivate var materialNames: [String: String] = [:]
         fileprivate(set) var marketIDs: [String: String]?
         private enum CodingKeys: String, CodingKey { case id, slug, name, extra, dish, materials, output, outputQty }
-        public var title: String { name.eng ?? slug }
+        fileprivate var language = "eng"
+        public var title: String { name.localized(language) ?? slug }
         public var ingredients: String? { fact("Ingredients") }
-        public var station: String? { dish?.cookware?.eng ?? fact("Cooked in") }
+        public var station: String? { dish?.cookware?.localized(language) ?? fact("Cooked in") }
         public var neighborTeacher: String? { dish?.neighborTeacher }
         var sourceType: String? { dish?.sourceType }
         var chefLevel: Int? { dish?.sourceChefLevel }
@@ -48,15 +51,15 @@ public actor RecipeGuide {
         public var quality: String? { fact("Quality") }
         public var isMaterialCraft: Bool { dish == nil && materials?.isEmpty == false }
         public var materialRequirements: [RecipeRequirement] {
-            Self.requirements(materials ?? [], names: materialNames)
+            Self.requirements(materials ?? [], names: materialNames, language: language)
         }
 
-        static func requirements(_ materials: [Material], names: [String: String]) -> [RecipeRequirement] {
+        static func requirements(_ materials: [Material], names: [String: String], language: String = "eng") -> [RecipeRequirement] {
             materials.map { row in
                 guard let id = row.item?.id, !id.isEmpty else {
-                    return RecipeRequirement(label: row.item?.name?.eng ?? "Material", quantity: row.qty, choices: [], partial: true)
+                    return RecipeRequirement(label: row.item?.name?.localized(language) ?? "Material", quantity: row.qty, choices: [], partial: true)
                 }
-                let name = names[id] ?? row.item?.name?.eng ?? id
+                let name = names[id] ?? row.item?.name?.localized(language) ?? id
                 return RecipeRequirement(label: name, quantity: row.qty, choices: [.init(id: id, name: name)], partial: false)
             }
         }
@@ -76,8 +79,8 @@ public actor RecipeGuide {
 
         public var source: URL { URL(string: "https://miracleparade.com/recipes/")!.appendingPathComponent(slug) }
 
-        private func fact(_ label: String) -> String? { extra?.first { $0.label.eng == label }?.value.eng }
-        struct LocalText: Decodable, Sendable { let eng: String? }
+        private func fact(_ label: String) -> String? { extra?.first { $0.label.eng == label }?.value.localized(language) }
+        typealias LocalText = IngredientTables.LocalText
         struct Material: Decodable, Sendable { let qty: Int?; let item: MaterialItem? }
         struct MaterialItem: Decodable, Sendable { let id: String?; let name: LocalText? }
         private struct Fact: Decodable, Sendable { let label, value: LocalText }
@@ -109,6 +112,7 @@ public actor RecipeGuide {
 
             public struct Slot: Decodable, Sendable {
                 private let label: LocalText
+                fileprivate var language = "eng"
                 public let qty: Int?
                 private let options: [Option]?
                 private let grade: Grade?
@@ -123,7 +127,7 @@ public actor RecipeGuide {
                 }
                 var gradeName: String? { grade?.name }
                 public var title: String {
-                    let name = label.eng ?? "Ingredient"
+                    let name = label.localized(language) ?? "Ingredient"
                     guard let grade else { return name }
                     return name + (grade.name.map { " · \($0) grade" } ?? " · check grade")
                 }
@@ -138,7 +142,7 @@ public actor RecipeGuide {
                 }
                 public var examples: [String] {
                     var seen = Set<String>()
-                    return (options ?? []).flatMap { $0.fits ?? [] }.compactMap { $0.name.eng }.filter { seen.insert($0).inserted }
+                    return (options ?? []).flatMap { $0.fits ?? [] }.compactMap { $0.name.localized(language) }.filter { seen.insert($0).inserted }
                 }
                 var listedPrices: [(id: String, price: Double)] {
                     let examples = (options ?? []).flatMap { $0.fits ?? [] }.compactMap { item -> (id: String, price: Double)? in
@@ -152,7 +156,7 @@ public actor RecipeGuide {
                     var seen = Set<String>()
                     let choices: [RecipeIngredient] = items.compactMap { item in
                         guard let id = item.id, !id.isEmpty, seen.insert(id).inserted else { return nil }
-                        return RecipeIngredient(id: id, name: item.name.eng ?? id)
+                        return RecipeIngredient(id: id, name: item.name.localized(language) ?? id)
                     }
                     let partial = options?.contains { $0.partial == true || $0.fits == nil } != false
                         || items.contains { $0.id?.isEmpty != false }
@@ -186,7 +190,7 @@ public actor RecipeGuide {
                     for option in options ?? [] {
                         let fits = (option.fits ?? []).compactMap { item -> RecipeIngredient? in
                             guard let id = item.id, !id.isEmpty else { return nil }
-                            return RecipeIngredient(id: id, name: item.name.eng ?? id)
+                            return RecipeIngredient(id: id, name: item.name.localized(language) ?? id)
                         }
                         var mine = Set(fits.map(\.id))
                         for item in fits where seen.insert(item.id).inserted { examples.append(item) }
@@ -246,7 +250,8 @@ public actor RecipeGuide {
         let materials: [Recipe.Material]?
         private enum CodingKeys: String, CodingKey { case id, slug, name, output, outputQty, materials }
         public var outputID: String? { output?.id }
-        public var title: String { name?["eng"] ?? slug }
+        public var title: String { displayTitle("eng") }
+        func displayTitle(_ language: String) -> String { name?[language] ?? name?["eng"] ?? slug }
 
         public init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
@@ -274,16 +279,47 @@ public actor RecipeGuide {
         return try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: params)
     }
 
-    public func recipe(_ slug: String) async throws -> Recipe {
+    /// Sprout compares public titles locally, including English aliases, without sending the question.
+    public func localRecipeMatches(_ text: String, language: String) async throws -> [(title: String, slug: String)] {
+        let key = Self.catalogueNameKey(text)
+        guard !key.isEmpty else { throw Failure.invalidQuery }
+        struct Listing: Decodable, Sendable {
+            let slug: String
+            let name: IngredientTables.LocalText?
+            let extra: [Fact]?
+            struct Fact: Decodable, Sendable { let label, value: IngredientTables.LocalText? }
+        }
+        let rows = try await reader.read([Listing].self, path: "recipe", route: "recipe-list", params: [], language: language)
+        let words = key.split { !$0.isLetter && !$0.isNumber }
+        var exact: [(title: String, slug: String)] = []
+        var partial: [(title: String, slug: String)] = []
+        for row in rows {
+            let title = row.name?.localized(language) ?? row.slug
+            let names = [title, row.name?.eng].compactMap { $0 }.map(Self.catalogueNameKey)
+            if names.contains(key) {
+                exact.append((title, row.slug))
+                continue
+            }
+            let ingredients = row.extra?.first { $0.label?.eng == "Ingredients" }?.value
+            let labels = names + [ingredients?.eng, ingredients?.localized(language)].compactMap { $0 }.map(Self.catalogueNameKey)
+            if !words.isEmpty && words.allSatisfy({ word in labels.contains { $0.contains(word) } }) {
+                partial.append((title, row.slug))
+            }
+        }
+        return exact.isEmpty ? Array(partial.prefix(12)) : exact
+    }
+
+    public func recipe(_ slug: String, language: String = "eng") async throws -> Recipe {
         guard slug.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil else { throw Failure.invalidSlug }
-        var recipe = try await reader.read(Recipe.self, path: "recipe/" + slug, route: "recipe-detail", params: [])
+        var recipe = try await reader.read(Recipe.self, path: "recipe/" + slug, route: "recipe-detail", params: [], language: language)
+        recipe.language = language
         let materialIDs = Set((recipe.materials ?? []).compactMap { $0.item?.id }.filter { !$0.isEmpty })
         if !materialIDs.isEmpty {
             do {
                 let items = try await reader.read([Recipe.MaterialItem].self, path: "entities", route: "entity-names",
-                    params: [.init(name: "ids", value: materialIDs.sorted().joined(separator: ","))])
+                    params: [.init(name: "ids", value: materialIDs.sorted().joined(separator: ","))], language: language)
                 for item in items {
-                    if let id = item.id, materialIDs.contains(id), let name = item.name?.eng, !name.isEmpty {
+                    if let id = item.id, materialIDs.contains(id), let name = item.name?.localized(language), !name.isEmpty {
                         recipe.materialNames[id] = name
                     }
                 }
@@ -292,11 +328,12 @@ public actor RecipeGuide {
                 // Material IDs and quantities still identify the required stacks when names are unavailable.
             }
         }
-        if var slots = recipe.dish?.slots, slots.contains(where: \.listsLess) {
+        if var slots = recipe.dish?.slots {
+            for index in slots.indices { slots[index].language = language }
             // A failed table read leaves the card's own examples, and the slot says more may fit.
             var tables: IngredientTables?
             if slots.contains(where: \.needsTables) {
-                tables = try await ingredientTables(creatures: slots.contains { $0.needsTables && $0.needsCreatures })
+                tables = try await ingredientTables(creatures: slots.contains { $0.needsTables && $0.needsCreatures }, language: language)
             }
             for index in slots.indices { slots[index].complete(using: tables) }
             recipe.dish?.slots = slots

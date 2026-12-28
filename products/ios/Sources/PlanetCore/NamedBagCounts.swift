@@ -35,12 +35,12 @@ extension PlayGoalJournal {
     /// Match each name with exactly one public item, then record every resolved stack together.
     /// Names that are unclear, conflict with another reading of the same item or cannot be kept in the bag record nothing.
     public func recordNamedCounts(_ readings: [(name: String, quantity: Int)], reader: CatalogueReader,
-                                  in scope: PlayGoalScope, screenshotTakenAt: Date? = nil,
+                                  in scope: PlayGoalScope, language: String = "eng", screenshotTakenAt: Date? = nil,
                                   now: Date = .now) async throws -> NamedBagCounts {
         guard scope.role != nil, !readings.isEmpty, readings.allSatisfy({ $0.quantity >= 0 }) else {
             throw InputError.invalidBagCount
         }
-        let matching = try await reader.matchNames(readings.map { $0.name }, inventoryOnly: true)
+        let matching = try await reader.matchNames(readings.map { $0.name }, inventoryOnly: true, language: language)
         var unresolved = matching.unresolved.map { open -> NamedBagCounts.Unresolved in
             switch open.reason {
             case .noExactMatch: .init(name: open.name, reason: "no exact match in the catalogue")
@@ -76,7 +76,12 @@ extension PlayGoalJournal {
         }
         guard !stacks.isEmpty else { return NamedBagCounts(saved: [], keptNewerCount: [], unresolved: unresolved) }
         let result = try recordNamedStacks(stacks, in: scope, now: now, screenshotTakenAt: screenshotTakenAt)
-        let saved = result.recorded.map { NamedBagCounts.Saved(name: $0.label, id: $0.catalogueItemID ?? $0.itemID, quantity: $0.quantity) }
+        let names = Dictionary(uniqueKeysWithValues: counts.map { ($0.id, $0.name) })
+        let saved = result.recorded.map { stack in
+            let id = stack.catalogueItemID ?? stack.itemID
+            let name = language == "eng" ? stack.label : names[id] ?? stack.label
+            return NamedBagCounts.Saved(name: name, id: id, quantity: stack.quantity)
+        }
         return NamedBagCounts(saved: saved, keptNewerCount: result.keptNewerCount, unresolved: unresolved)
     }
 }

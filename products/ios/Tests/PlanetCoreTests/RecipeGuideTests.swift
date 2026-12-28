@@ -38,7 +38,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             status = 200
         } else if url.path == "/v1/recipe", fields == ["langs": "eng"] {
             body = """
-            [{"id":"recipe.1","slug":"orchard-soup","extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Eggplant"}}]},
+            [{"id":"recipe.1","slug":"orchard-soup","name":{"eng":"Orchard Soup"},"extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Eggplant"}}]},
              {"id":"recipe.9","slug":"fruit-tart","name":{"eng":"Fruit Tart"},
               "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Fruit + Pear"}}]}]
             """
@@ -68,12 +68,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "recipe.9"] {
             body = #"[{"id":"recipe.9","name":{"eng":"Fruit Tart"}}]"#
             status = 200
-        } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Pear", "limit": "2"] {
-            body = """
-            {"groups":[{"results":[{"id":"recipe.9","kind":"recipe","slug":"fruit-tart","name":"Pear Tart"}]},
-                        {"results":[{"id":"crop.001","kind":"crop","slug":"pear","name":"Pear"},
-                                    {"id":"forage.77","kind":"forage","slug":"pear-share","name":"Pear"}]}]}
-            """
+        } else if url.path == "/v1/search-index", fields == ["langs": "eng", "lang": "eng"] {
+            body = #"""
+            [{"id":"recipe.9","kind":"recipe","slug":"fruit-tart","name":"Pear Tart"},
+             {"id":"crop.001","kind":"crop","slug":"pear","name":"Pear"},
+             {"id":"forage.77","kind":"forage","slug":"pear-share","name":"Pear"}]
+            """#
             status = 200
         } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Reeds", "limit": "8"] {
             body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
@@ -1469,7 +1469,7 @@ final class RecipeGuideTests: XCTestCase {
     func testSearchAndReadCookingRequirementsOverLocalMCP() async throws {
         let session = try await LocalPlanetSession.open(for: .init(uid: "private-role", server: "private-region"),
                                                         readings: [], recipes: guide())
-        let matches = try await session.lookupRecipe(query: "Soup & fruit")
+        let matches = try await session.lookupRecipe(query: "Orchard Soup")
         XCTAssertTrue(matches.contains("Orchard Soup (slug: orchard-soup)"))
         let recipe = try await session.lookupRecipe(slug: "orchard-soup")
         XCTAssertTrue(recipe.contains("Cooked in: Cooking Pot"))

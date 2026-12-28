@@ -94,14 +94,22 @@ public enum GiftFinder {
     }
 
     /// Find one public item from the player's words by comparing them on the device with the public name index.
-    public static func resolve(_ text: String, using reader: CatalogueReader) async throws -> Resolution {
+    public static func resolve(_ text: String, using reader: CatalogueReader, language: String = "eng") async throws -> Resolution {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { throw CatalogueReader.Failure.invalidQuery }
         if RecipeGuide.isPublicItemID(said) { return .item(id: said) }
         var labels = [said]
         for form in singularForms(said) where !labels.contains(form) { labels.append(form) }
-        let found = try await reader.matchNames(labels, inventoryOnly: true, close: closeNames)
-        if let entry = labels.lazy.compactMap({ found.matched[$0] }).first { return .item(id: entry.id) }
+        let found = try await reader.matchNames(labels, inventoryOnly: true, language: language, close: closeNames)
+        if let entry = found.matched[said] { return .item(id: entry.id) }
+        if let open = found.unresolved.first(where: { $0.name == said && $0.reason == .ambiguous }) {
+            return .choose(open.candidates)
+        }
+        let singular = labels.dropFirst().compactMap { found.matched[$0] }
+        let ambiguous = found.unresolved.filter { $0.reason == .ambiguous }.flatMap(\.candidates)
+        let possible = singular + ambiguous
+        if Set(possible.map(\.id)).count == 1, let entry = possible.first { return .item(id: entry.id) }
+        if !possible.isEmpty { return .choose(possible) }
         var candidates: [NameMatching.Entry] = []
         for open in found.unresolved {
             for entry in open.candidates where !candidates.contains(where: { $0.id == entry.id }) { candidates.append(entry) }
@@ -109,7 +117,7 @@ public enum GiftFinder {
         // "Strawberrys" for "Strawberry": the one name the player's word extends is what they mean.
         let key = RecipeGuide.catalogueNameKey(said)
         let extended = candidates.filter { $0.name.count > 3 && key.hasPrefix(RecipeGuide.catalogueNameKey($0.name)) }
-        if extended.count == 1 { return .item(id: extended[0].id) }
+        if language == "eng", extended.count == 1 { return .item(id: extended[0].id) }
         return candidates.isEmpty ? .notFound : .choose(Array(candidates.prefix(closeNames * 2)))
     }
 
@@ -179,9 +187,10 @@ public enum GiftFinder {
     struct Neighbor: Sendable {
         let row: CatalogueValue
         var id: String { row["id"]?.string ?? "" }
-        var name: String { row["name"]?.english ?? row["slug"]?.string ?? id }
+        var language = "eng"
+        var name: String { row["name"]?.localized(language) ?? row["slug"]?.string ?? id }
         var keys: Set<String> {
-            Set([row["name"]?.english, row["slug"]?.string, row["id"]?.string].compactMap { $0 }.map(ReportedVisit.nameKey))
+            Set([name, row["name"]?.english, row["slug"]?.string, row["id"]?.string].compactMap { $0 }.map(ReportedVisit.nameKey))
         }
 
         /// Listed reactions by item ID, or nil when a listing cannot be read.
@@ -228,18 +237,18 @@ public enum GiftFinder {
     }
 
     /// The whole public Neighbor table, the same request for every player.
-    static func neighbors(using reader: CatalogueReader) async throws -> [Neighbor] {
-        let rows = try await reader.read([CatalogueValue].self, path: "neighbor", route: "neighbor-list", params: [])
+    static func neighbors(using reader: CatalogueReader, language: String = "eng") async throws -> [Neighbor] {
+        let rows = try await reader.read([CatalogueValue].self, path: "neighbor", route: "neighbor-list", params: [], language: language)
         guard !rows.isEmpty, rows.allSatisfy({ $0["kind"]?.string == "neighbor" }) else { throw CatalogueReader.Failure.unavailable }
-        return rows.map(Neighbor.init)
+        return rows.map { Neighbor(row: $0, language: language) }
     }
 
     /// The item's whole public table, so the source never learns which item the player asked about.
-    static func itemRow(_ id: String, using reader: CatalogueReader) async throws -> CatalogueValue? {
+    static func itemRow(_ id: String, using reader: CatalogueReader, language: String = "eng") async throws -> CatalogueValue? {
         guard RecipeGuide.isPublicItemID(id), let kind = id.split(separator: ".").first.map(String.init) else {
             throw CatalogueReader.Failure.invalidQuery
         }
-        let rows = try await reader.read([CatalogueValue].self, path: kind, route: kind + "-list", params: [])
+        let rows = try await reader.read([CatalogueValue].self, path: kind, route: kind + "-list", params: [], language: language)
         return rows.first { $0["id"]?.string == id }
     }
 
@@ -260,22 +269,22 @@ public enum GiftFinder {
     }
 
     /// Who is known to love, like or dislike this item, with the reason. A Neighbor with no listed reaction stays unknown.
-    public static func answer(_ text: String, using reader: CatalogueReader, planet: Planet?) async throws -> String {
-        let table = try await neighbors(using: reader)
+    public static func answer(_ text: String, using reader: CatalogueReader, planet: Planet?, language: String = "eng") async throws -> String {
+        let table = try await neighbors(using: reader, language: language)
         let id: String
-        switch try await resolve(text, using: reader) {
+        switch try await resolve(text, using: reader, language: language) {
         case .item(let found): id = found
         case .choose(let options):
             return (["Which item do you mean? Ask the player, then pass its catalogue ID as item."] + options.map(\.line)
                     + ["Miracle Parade search index"]).joined(separator: "\n")
         case .notFound:
-            return "No item in the public catalogue has that name. Try the item's English name as it appears in the game, or its catalogue ID."
+            return "No item in the public catalogue has that name. Try the item's name as it appears in the game, or its catalogue ID."
         }
-        guard let row = try await itemRow(id, using: reader) else {
+        guard let row = try await itemRow(id, using: reader, language: language) else {
             return "Miracle Parade no longer lists \(id). Try the item's name as it appears in the game."
         }
         let tags = itemTags(row)
-        let itemName = row["name"]?.english ?? id
+        let itemName = row["name"]?.localized(language) ?? id
         var lines = ["Who would like \(itemName) [\(id)]" + (row["kind"]?.string.map { " · " + $0 } ?? "")]
         lines.append(tags.isEmpty ? "No published traits to compare. Only exact gift listings apply."
                      : "Traits compared · " + tags.map { "\(label($0.tag)) (\($0.via))" }.joined(separator: ", "))
@@ -301,7 +310,7 @@ public enum GiftFinder {
             let timing = mine.flatMap { mine in
                 planet.flatMap { planet in planet.giftCutoff.map { planet.plan.giftTiming(for: mine.name, since: $0, through: planet.now) } }
             }
-            let line = Line(name: mine?.name ?? neighbor.name, reaction: reaction, reasons: reasons,
+            let line = Line(name: language == "eng" ? (mine?.name ?? neighbor.name) : neighbor.name, reaction: reaction, reasons: reasons,
                             preferencesPublished: reaction == .unknown ? neighbor.publishesPreferences : nil,
                             favorLevel: mine?.favor, giftToday: timing)
             if mine != nil {

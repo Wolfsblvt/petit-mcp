@@ -37,12 +37,16 @@ public struct MuseumDonation: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Only unique public IDs (or unambiguous exact English names) can identify a donation row.
+/// Only unique public IDs (or unambiguous exact game names) can identify a donation row.
 public extension CreatureGuide.Directory {
-    func museumMatch(_ query: String) -> CreatureGuide.Creature? {
+    func museumCandidates(_ query: String) -> [CreatureGuide.Creature] {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let exact = creatures.filter { $0.id == key }
-        let matches = exact.isEmpty ? creatures.filter { $0.title.caseInsensitiveCompare(key) == .orderedSame } : exact
+        return exact.isEmpty ? creatures.filter { $0.matchesName(key) } : exact
+    }
+
+    func museumMatch(_ query: String) -> CreatureGuide.Creature? {
+        let matches = museumCandidates(query)
         return matches.count == 1 ? matches.first : nil
     }
 }
