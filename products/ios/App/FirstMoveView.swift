@@ -939,8 +939,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                                 }
                             }
-                            if !compactVisit || draft.showRouteChoices {
+                            // Someone who chose this sighting for the visit needs its clues to do it, not to change the plan.
+                            if !compactVisit || draft.showRouteChoices || goal.id == draft.firstGoalID {
                                 savedClue(for: goal, scope: saved.scope)
+                            }
+                            if !compactVisit || draft.showRouteChoices {
                                 if goal.setup != nil {
                                     Button("Check setup and backpack") {
                                         editing = saved.plan.goals.first { $0.id == goal.id }

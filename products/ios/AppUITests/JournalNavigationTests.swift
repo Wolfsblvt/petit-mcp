@@ -5687,7 +5687,9 @@ final class JournalNavigationTests: XCTestCase {
         guard undo.waitForExistence(timeout: 10) else {
             return XCTFail("Finishing the goal did not offer Undo. " + app.debugDescription)
         }
+        revealVisitRow(visit, towardStart: true)
         XCTAssertEqual(visit.value as? String, "5")
+        revealVisitRow(undo)
         XCTAssertFalse(next.exists)
         undo.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
@@ -5700,12 +5702,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["That’s all the time planned. Enter more minutes to keep playing."].waitForExistence(timeout: 5))
         undo.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
+        revealVisitRow(visit, towardStart: true)
         XCTAssertEqual(visit.value as? String, "10")
         replaceVisitMinutes("4", in: visit, app: app)
         let longer = app.buttons["Try 10 minutes"]
         XCTAssertTrue(longer.waitForExistence(timeout: 5), app.debugDescription)
         longer.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
+        revealVisitRow(visit, towardStart: true)
         XCTAssertEqual(visit.value as? String, "10")
         XCTAssertFalse(longer.exists)
         app.buttons["Almanac"].firstMatch.tap()
