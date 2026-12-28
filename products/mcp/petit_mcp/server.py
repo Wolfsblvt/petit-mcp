@@ -2368,7 +2368,8 @@ def _home_stock_matches(book: Journal, shop: dict, section: shop_stock.Shelf, te
 @mcp.tool(annotations=READ_LOCAL)
 def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
                     limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Find a seed or good by display name, part of its name or exact Starmigo item ID.
+    """Search the player's own saved Starmigo displays for a seed or good, by name, part of it or exact item ID.
+    For which shop sells an item and what it costs, use browse_shops. This tool knows no prices.
     If the seed board has an item filter, missing matches outside that filter are unchecked.
     If the latest shop read lacks a shelf, previous_matches are dated sightings. Refresh before relying on them."""
     term = query.strip().casefold()
@@ -2383,7 +2384,9 @@ def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
             "home_goods": goods,
             "seed_board": stock_matches(board, "entries", term, limit),
             "coverage": "Dated home stock and one displayed seed board. Confirm availability before visiting. "
-                        "A missing match does not establish that other planets lack the item."}
+                        "A missing match does not establish that other planets lack the item.",
+            "next": "This covers only the player's saved displays, without prices. Before answering where an item is sold or "
+                    "what it costs, call browse_shops with its name."}
     return with_market_warning(result, seeds, goods, shop, board)
 
 
