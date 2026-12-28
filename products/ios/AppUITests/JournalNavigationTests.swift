@@ -1764,7 +1764,11 @@ final class JournalNavigationTests: XCTestCase {
         if !currentFolder.exists {
             let folder = journalFilesFolder(in: app)
             XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
-            folder.tap()
+            // Files can ignore a tap while its first page settles. The folder is still listed when it does.
+            for _ in 0..<3 where !currentFolder.exists && folder.isHittable {
+                folder.tap()
+                _ = currentFolder.waitForExistence(timeout: 6)
+            }
         }
         XCTAssertTrue(currentFolder.waitForExistence(timeout: 10), app.debugDescription)
         save.tap()
