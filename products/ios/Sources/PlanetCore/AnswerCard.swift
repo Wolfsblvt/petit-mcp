@@ -203,6 +203,8 @@ public struct AnswerCard: Codable, Hashable, Sendable {
     public var evidence: [Evidence]
     public var expires: Expiry?
     public var actions: [Action]
+    /// The dish this card is about, so its recipe guide button can open on it.
+    public var recipeName: String?
 
     public init(kind: Kind, eyebrow: String, headline: String, figure: String? = nil, picture: Picture? = nil,
                 summary: [String] = [], sections: [Section] = [], cautions: [String] = [], evidence: [Evidence] = [],

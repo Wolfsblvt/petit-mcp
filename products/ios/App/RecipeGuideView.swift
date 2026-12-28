@@ -9,6 +9,8 @@ struct RecipeGuideView: View {
     var scope: PlayGoalScope = .personal
     var sample = false
     var replacing: UUID?
+    /// A dish to look up at once, when the player comes from an answer about it.
+    var openingOn: String?
     var choose: ((SavedRecipe) -> Void)?
     @State private var examples: [SavedRecipe] = []
     @State private var draft = ""
@@ -94,6 +96,11 @@ struct RecipeGuideView: View {
                     }
                 }
             }
+        }
+        .onAppear {
+            guard let openingOn, searchID == nil else { return }
+            draft = openingOn
+            search()
         }
         .task(id: searchID) {
             guard searchID != nil else { return }
