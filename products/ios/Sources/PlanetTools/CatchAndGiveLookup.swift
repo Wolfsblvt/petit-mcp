@@ -1,0 +1,126 @@
+import Foundation
+import MCP
+import PlanetCore
+
+/// “What can I catch?” and “Who would like this?”, with the same names and meaning as the servers' tools.
+/// The open planet's marks, roster and gift reports join on the device; only whole public tables are requested.
+enum CatchAndGiveLookup {
+    static let catchTool = Tool(name: "find_what_to_catch", title: "What can I catch?",
+        description: "List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
+            + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
+            + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
+            + "Each creature has its name, where it lives, its listed windows and catch notes; only in the asked season marks the "
+            + "ones that appear in no other season. On a planet, what they already discovered or donated is told apart from what "
+            + "is new to them; a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set "
+            + "skip_ones_i_have to hide the rest. Not for a creature the player saw and wants to identify: use "
+            + "narrow_creature_sighting, which gives hints before names.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "kind": ["type": "string", "enum": ["fish", "bug", "shore"]],
+            "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
+            "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23],
+            "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
+            "region": ["type": "string", "enum": .array(CatchGuide.Region.allCases.map { .string($0.rawValue) })],
+            "habitat": ["type": "string", "description": .string("A catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ")
+                + ", or river, sea, high lake.")],
+            "skip_ones_i_have": ["type": "boolean"],
+            "limit": ["type": "integer", "minimum": 1, "maximum": 50],
+            "offset": ["type": "integer", "minimum": 0]
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let giftTool = Tool(name: "find_who_likes_item", title: "Who would like this?",
+        description: "Start from one item and see which Neighbors are known to love, like or dislike it, and why. Use it for “Who should "
+            + "I give my strawberries to?”, “Wem schenke ich diese Erdbeeren?” or “does anyone like this?”. Pass the item's English "
+            + "in-game name, translating the player's words when they use another language, or its public id. Plurals work. The reason "
+            + "is either an exact gift listing or a liked trait such as a colour or an ingredient, and the two are shown apart. On a "
+            + "planet its Neighbors come first with their dated Favor level; add clock (game server or next reset) to see which gifts "
+            + "are already reported today. A Neighbor with no listed reaction is unknown. The player's bag and roster stay on this "
+            + "device. To compare gifts from the saved bag, use plan_neighbor_gift_from_journal.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["item"], "properties": [
+            "item": ["type": "string", "minLength": 1, "maxLength": 300],
+            "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)]
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    private static let catchFields: Set = ["kind", "season", "planet_hour", "weather", "region", "habitat",
+                                           "skip_ones_i_have", "limit", "offset"]
+
+    static func question(_ arguments: [String: Value]) throws -> CatchGuide.Question {
+        guard arguments.keys.allSatisfy({ catchFields.contains($0) }) else {
+            throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, skip_ones_i_have, limit or offset.")
+        }
+        var question = CatchGuide.Question()
+        if let field = arguments["kind"] {
+            guard case .string(let word) = field,
+                  let kind = CatchGuide.kindWords[word.trimmingCharacters(in: .whitespaces).lowercased()] else {
+                throw MCPError.invalidParams("Choose fish, bug or shore, or leave out kind.")
+            }
+            question.kind = kind
+        }
+        if let field = arguments["season"] {
+            guard case .string(let value) = field,
+                  let season = CreatureGuide.Season(rawValue: value.lowercased() == "fall" ? "autumn" : value.lowercased()) else {
+                throw MCPError.invalidParams("Choose spring, summer, autumn or winter.")
+            }
+            question.season = season
+        }
+        if let field = arguments["planet_hour"] {
+            guard case .int(let hour) = field, (0...23).contains(hour) else {
+                throw MCPError.invalidParams("Use the in-game hour from 0 to 23.")
+            }
+            question.hour = hour
+        }
+        if let field = arguments["weather"] {
+            guard case .string(let value) = field, let weather = CreatureGuide.Weather(rawValue: value.lowercased()) else {
+                throw MCPError.invalidParams("Choose rain, snow or dry.")
+            }
+            question.weather = weather
+        }
+        if let field = arguments["region"] {
+            guard case .string(let value) = field, let region = CatchGuide.Region(rawValue: value.lowercased()) else {
+                throw MCPError.invalidParams("Choose hexia, tafa or starsea, or leave out region.")
+            }
+            question.region = region
+        }
+        if let field = arguments["habitat"] {
+            guard case .string(let word) = field,
+                  let habitat = CatchGuide.habitatWords[word.trimmingCharacters(in: .whitespaces).lowercased()] else {
+                throw MCPError.invalidParams("Choose a habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ") + ".")
+            }
+            question.habitat = habitat
+        }
+        return question
+    }
+
+    static func catchReport(_ arguments: [String: Value], plan: PlayGoals?, reader: CatalogueReader, sample: Bool) async throws -> String {
+        let asked = try question(arguments)
+        guard case .bool(let skip) = arguments["skip_ones_i_have"] ?? .bool(false),
+              case .int(let limit) = arguments["limit"] ?? .int(CatchGuide.pageSize), (1...50).contains(limit),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Use true or false for skip_ones_i_have, a limit from 1 to 50 and a nonnegative offset.")
+        }
+        return try await CatchGuide.answer(asked, using: reader, sample: sample, plan: plan, skipOnesIHave: skip,
+                                           limit: limit, offset: offset).text
+    }
+
+    static func giftReport(_ arguments: [String: Value], role: PlanetReading.Role?, plan: PlayGoals, card: PlanetReading?,
+                           reader: CatalogueReader, now: Date = .now) async throws -> String {
+        guard arguments.keys.allSatisfy(["item", "clock"].contains),
+              case .string(let item) = arguments["item"], !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MCPError.invalidParams("Name one item as it appears in the game, or give its catalogue ID.")
+        }
+        var cutoff: Date?
+        var preface: [String] = []
+        if let value = arguments["clock"] {
+            guard case .object(let fields) = value else { throw MCPError.invalidParams("Give the game server or the next reset in clock.") }
+            let clock = try BeforeResetLookup.clockPlan(fields, at: now)
+            guard let start = clock.gameDayStart else {
+                throw MCPError.invalidParams("Choose the game server or give the next reset time shown in game with its time zone offset.")
+            }
+            cutoff = start
+            preface.append("Game day started \(clock.local(start)) · \(clock.usedReportedReset ? "reported reset" : "published server schedule").")
+        }
+        let planet = role.map { _ in GiftFinder.Planet(card: card, plan: plan, giftCutoff: cutoff, now: now) }
+        if role == nil, cutoff != nil { preface.append("Gift reports belong to a planet. Open one to check today's gifts.") }
+        let answer = try await GiftFinder.answer(item, using: reader, planet: planet)
+        return (preface + [answer]).joined(separator: "\n")
+    }
+}

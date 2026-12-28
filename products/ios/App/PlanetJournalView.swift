@@ -3724,7 +3724,8 @@ struct JournalAnswerLinks: View {
             }
         }
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
-                                   "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift"]) {
+                                   "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
+                                   "find_who_likes_item"]) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil })
             }
