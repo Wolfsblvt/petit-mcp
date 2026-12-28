@@ -1810,7 +1810,8 @@ struct PlanetJournalView: View {
                             Text(room.rawValue).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(selected == room ? Color.primary.opacity(0.13) : .clear, in: Capsule())
+                        // A darker mark keeps the small white label readable. A lighter one does not.
+                        .background(selected == room ? OrbitPalette.night.opacity(0.35) : .clear, in: Capsule())
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
