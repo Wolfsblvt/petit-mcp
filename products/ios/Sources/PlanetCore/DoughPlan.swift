@@ -1,9 +1,29 @@
 import Foundation
 
+/// Each cook and sale competes for the same spare units. Keep the full set of holds on the page.
+public struct DoughPlan: Sendable {
+    public let introduction: String
+    public let sales, market, holds, recounts, checks, conditions, catches, gathering, cooking: [String]
+    public let notices: [String]
+    public let unavailable: Set<String>
+    /// Listed codes that pay Dough, in one line.
+    public internal(set) var codes: String?
+
+    public var text: String {
+        var lines = [introduction] + sales + market
+        lines += holds.prefix(3)
+        lines += recounts.prefix(3)
+        lines += checks.prefix(3)
+        lines += conditions + catches + gathering + cooking + [codes].compactMap { $0 }
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// Each route uses the same spare stock. A dish trades away the listed raw sale, and a catch may be needed first.
 struct DoughOuting {
     var holds: [String: String] = [:]
-    var lines: [String] = []
+    var catches: [String] = []
+    var gathering: [String] = []
 }
 
 extension BagReview {
@@ -21,7 +41,7 @@ extension BagReview {
         result.holds = collectionHolds(marks.evidence)
         let catches = CatchGuide.answer(question, table: creatures, plan: earning.hasPlanet ? plan : nil,
                                         skipOnesIHave: false, limit: creatures.count, offset: 0, notice: nil)
-        result.lines += catches.elsewhere
+        result.catches += catches.elsewhere
         let priced = catches.rows.filter { ($0.sellPrice ?? 0) > 0 && $0.kind != nil }
         for row in priced.prefix(3) {
             let rules = items[row.id]?["spawn"]?.array ?? []
@@ -34,13 +54,13 @@ extension BagReview {
             let fit = row.unconfirmed.isEmpty ? row.fit?.rawValue ?? "check conditions" : "check " + row.unconfirmed.joined(separator: ", ")
             var line = "Catch \(row.name) · \(row.sellPrice?.formatted() ?? "?") \(currency) at one star · \(habitat) · \(fit) · \(status)"
             if let window = windows.first { line += " · " + window }
-            result.lines.append(line)
+            result.catches.append(line)
         }
         for row in priced.filter({ result.holds[$0.id] != nil }).prefix(3) where !priced.prefix(3).contains(where: { $0.id == row.id }) {
-            result.lines.append("Keep the first \(row.name) for \(result.holds[row.id] ?? "your collection").")
+            result.catches.append("Keep the first \(row.name) for \(result.holds[row.id] ?? "your collection").")
         }
-        if marks.unmatched > 0 { result.lines.append("Check \(marks.unmatched) unmatched creature notes before selling.") }
-        if priced.isEmpty { result.lines.append("No priced catches matched these conditions.") }
+        if marks.unmatched > 0 { result.catches.append("Check \(marks.unmatched) unmatched creature notes before selling.") }
+        if priced.isEmpty { result.catches.append("No priced catches matched these conditions.") }
 
         // The forage table includes crops, planted flowers and wardrobe rewards. Require a gathering clue.
         let goods = items.values.filter { $0["kind"]?.string == "forage" }
@@ -66,10 +86,10 @@ extension BagReview {
             let line = "Gather \(name(id) ?? id) · \(price.formatted()) \(currency) each · \(clue)\(season) · check access"
             gathering.append((price, id, line))
         }
-        if let line = question.home.elsewhere(away) { result.lines.append(line) }
+        if let line = question.home.elsewhere(away) { result.gathering.append(line) }
         gathering.sort { (-$0.price, $0.id) < (-$1.price, $1.id) }
-        result.lines += gathering.prefix(3).map(\.line)
-        if gathering.isEmpty { result.lines.append("No priced gathering clues matched.") }
+        result.gathering += gathering.prefix(3).map(\.line)
+        if gathering.isEmpty { result.gathering.append("No priced gathering clues matched.") }
         return result
     }
 
@@ -154,11 +174,12 @@ extension BagReview {
     }
 
     func earningsReport(_ earning: Earnings, outing: DoughOuting, spare: [String: Int],
-                        reasons: [String: [String: Int]], recount: [String: String], checks: [String]) -> String {
+                        reasons: [String: [String: Int]], recount: [String: String], checks: [String]) -> DoughPlan {
         let currency = GameMoney.name("Dough", language: language)
         let question = earning.question
         let time = earning.minutes.map { "\($0) min · " } ?? ""
-        var lines = ["\(time)Miracle Parade · prices per item. No rates or session total. Keep needed catches and check unknown marks."]
+        let introduction = "\(time)Miracle Parade · prices per item. No rates or session total. Keep needed catches and check unknown marks."
+        var lines: [String] = []
         let route = market(earning, spare: spare)
         var prices: [String: Double] = [:]
         for (id, count) in spare where count > 0 {
@@ -176,18 +197,23 @@ extension BagReview {
             let date = row.origin == .thisCheck ? "said now, unsaved" : row.observedAt.ISO8601Format()
             lines.append("Sell \(spare[id] ?? 0) spare \(label) · \(price.formatted()) \(currency) each · \(source) · \(date)")
         }
-        if ordered.isEmpty { lines.append(stacks.isEmpty ? "Tell me your counts and any gifts to keep. With an empty bag, start with the codes and with any catch. The best-paid ones may be rare." : "No priced spare stacks.") }
+        if ordered.isEmpty { lines.append(stacks.isEmpty ? "No counts yet. Count what you have and note gifts to keep. With an empty bag, start with the codes and with any catch. The best-paid ones may be rare." : "No priced spare stacks.") }
         let unpriced = spare.keys.filter { (spare[$0] ?? 0) > 0 && prices[$0] == nil }
         if !unpriced.isEmpty { lines.append("Check prices for \(unpriced.count) other spare stacks.") }
-        if let note = route.note { lines.append(note) }
-        for id in reasons.keys.sorted().prefix(3) {
+        let sales = lines
+        let market = [route.note].compactMap { $0 }
+        lines = []
+        for id in reasons.keys.sorted() {
             guard let held = reasons[id] else { continue }
             let why = held.keys.sorted().map { "\(held[$0] ?? 0) for \($0)" }.joined(separator: ", ")
             let date = latest[id]?.observedAt.ISO8601Format() ?? "check count"
             lines.append("Keep \(name(id) ?? id) · \(why) · \(date)")
         }
-        for id in recount.keys.sorted().prefix(3) { lines.append("\(name(id) ?? id) · \(recount[id] ?? "Recount")") }
-        lines += checks.prefix(3)
+        let holds = lines
+        let recounts = recount.keys.sorted().map { id in
+            "\(name(id) ?? id) · \(recount[id] ?? "Recount")"
+        }
+        lines = []
         if question.region != .starsea { lines.append(question.home.note) }
         if !question.labels.isEmpty { lines.append(question.labels.joined(separator: " · ")) }
         var unknown: [String] = []
@@ -197,11 +223,11 @@ extension BagReview {
         if question.weather == nil { unknown.append("weather changes appearances") }
         unknown.append("unlocked places limit where you can go")
         lines.append("Check " + unknown.joined(separator: " · "))
-        lines += outing.lines
-        let dishes = cooking(earning, prices: prices, spare: spare)
-        if dishes.isEmpty && !stacks.isEmpty { lines.append("No dish matched these spare ingredients.") }
-        if !dishes.isEmpty { lines.append("Estimates are for a successful cook. Raw uses a quoted bid where available.") }
-        lines += dishes
-        return lines.joined(separator: "\n")
+        var dishes = cooking(earning, prices: prices, spare: spare)
+        if dishes.isEmpty && !stacks.isEmpty { dishes.append("No dish matched these spare ingredients.") }
+        else if !dishes.isEmpty { dishes.insert("Estimates are for a successful cook. Raw uses a quoted bid where available.", at: 0) }
+        return DoughPlan(introduction: introduction, sales: sales, market: market, holds: holds, recounts: recounts,
+                         checks: checks, conditions: lines, catches: outing.catches, gathering: outing.gathering,
+                         cooking: dishes, notices: earning.notices, unavailable: earning.unavailable)
     }
 }

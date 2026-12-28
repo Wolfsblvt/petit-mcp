@@ -25,7 +25,7 @@ public struct HomeGalaxy: Equatable, Sendable {
             note = choice.title + " · latest reading · " + latest.observedAt.ISO8601Format()
         } else {
             region = nil
-            note = "Tell me your galaxy to narrow this to your planet."
+            note = "Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet."
         }
     }
 

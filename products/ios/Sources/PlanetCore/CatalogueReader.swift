@@ -25,6 +25,7 @@ public actor CatalogueReader {
     public static let searchLimit = 20
     private let session: URLSession
     private let savedOnly: Bool
+    private let sampleTables: [String: Data]?
     var displayIndexes: [GameLanguage: GameNames] = [:]
     let nameDirectory: URL?
     private var resumeAt: [String: Date] = [:]
@@ -33,6 +34,15 @@ public actor CatalogueReader {
         self.session = session
         self.nameDirectory = nameDirectory
         self.savedOnly = savedOnly
+        self.sampleTables = nil
+    }
+
+    /// Practice pages use bundled whole tables. Even a missing table must stay offline.
+    public init(sampleTables: [String: Data]) {
+        self.session = .shared
+        self.nameDirectory = nil
+        self.savedOnly = false
+        self.sampleTables = sampleTables
     }
 
     public enum Failure: LocalizedError {
@@ -510,7 +520,7 @@ public actor CatalogueReader {
                                             language: String = "eng") async throws -> (table: T, savedAt: Date?) {
         guard Self.languageCodes.contains(language) else { throw Failure.invalidQuery }
         #if targetEnvironment(simulator)
-        if let tables = Self.fixtureTables {
+        if sampleTables == nil, let tables = Self.fixtureTables {
             guard let table = tables[path] else { throw Failure.unavailable }
             return (try JSONDecoder().decode(type, from: JSONEncoder().encode(table)), nil)
         }
@@ -640,7 +650,15 @@ public actor CatalogueReader {
     }
 
     private func guideData(_ request: URLRequest, address: URL, route: String) async throws -> Data {
+        if let sampleTables {
+            guard let data = sampleTables[String(address.path.dropFirst(4))] else { throw Failure.missing }
+            return data
+        }
         #if targetEnvironment(simulator)
+        if let tables = Self.fixtureTables {
+            guard let table = tables[String(address.path.dropFirst(4))] else { throw Failure.unavailable }
+            return try JSONEncoder().encode(table)
+        }
         let environment = ProcessInfo.processInfo.environment
         if let roster = environment["JOURNAL_TEST_MOVE_IN"], environment["JOURNAL_TEST_PLAY_PLAN"] != nil {
             // The move-in guide reads four public tables. Keep the fixture offline even for missing tables.
@@ -673,6 +691,12 @@ public actor CatalogueReader {
 
     private func fetch(_ request: URLRequest, route: String) async throws -> Data {
         if savedOnly { return try savedResponse(for: request).0 }
+        if let sampleTables {
+            guard let path = request.url?.path, let data = sampleTables[String(path.dropFirst(4))] else {
+                throw Failure.missing
+            }
+            return data
+        }
         // All catalogue reads are GETs. Retry a transient failure once, never a missing entry or a requested pause.
         for attempt in 0...1 {
             try Task.checkCancellation()

@@ -286,6 +286,7 @@ public struct DishGuide: Sendable {
         }
         return DishSale()
     }
+    var savedAt: Date?
 
     public func recipeCandidates(_ label: String) -> [Dish] {
         let key = Self.recipeNameKey(label)
@@ -629,7 +630,8 @@ extension RecipeGuide {
     }
 
     func dishGuide(language: String, requireRecipeIndex: Bool) async throws -> DishGuide {
-        let table = try await reader.read(CookingTable.self, path: "datasets/cooking", route: "cooking", params: [], language: language, publicGuide: true)
+        let result = try await reader.wholeTable(CookingTable.self, path: "datasets/cooking", route: "cooking", language: language)
+        let table = result.table
         guard let rows = table.sections.first(where: { $0.id == "dishes" })?.rows else { throw Failure.unavailable }
         struct Listing: Decodable, Sendable {
             let id: String
@@ -702,7 +704,8 @@ extension RecipeGuide {
                 if let bonus = row.price, (0...100).contains(bonus) { bonuses[level] = bonus }
             }
         }
-        return DishGuide(dishes: dishes, milestones: milestones, tierThresholds: thresholds, tierSaleBonuses: bonuses)
+        return DishGuide(dishes: dishes, milestones: milestones, tierThresholds: thresholds, tierSaleBonuses: bonuses,
+                         savedAt: result.savedAt)
     }
 
     /// Count open ingredients on the short public lines before paging. The full card still decides stock coverage.

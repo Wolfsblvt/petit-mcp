@@ -72,7 +72,8 @@ A phone without a language model reaches these answers from the Almanac and from
 - **Private records**. A bag, wardrobe, wanted list or typed count is compared on the device. No request carries it.
 - **Differences from chat**. The furniture page finds a piece by typing part of its name and then asks by furniture ID. Sprout still needs the exact name or ID. The pages save nothing except **Look for …** on the catch page, which adds a wanted creature to the open planet.
 - **Planting and gifts**. **What should I plant?** and **Who would like this?** open from the Almanac or a planet. The crop page uses `plantingComparison` and passes a selected crop to seed shopping. The gift page uses `GiftFinder.lookup` for a bag item or name. Sprout reads the same rows. The [gift fixtures](../products/ios/Tests/PlanetCoreTests/CatchAndGiveTests.swift) check reasons, roster order and the requests made.
-- **Sample planet**. The catch, planting and gift pages have practice rows. The shop and Make it mine pages need a public table.
+- **Tonight**. The Almanac and each planet open **Plan a Starsea voyage**, **Earn Dough tonight**, **Whose friendship first?** and **Close achievements**. Sprout and the pages share `VoyageGuide.tonight`, `CatalogueReader.doughPlan`, `NeighborBonds.compare` and `AchievementGuide.shortlist`. The page puts the suggested Neighbor first and shows all holds and recounts. Sprout keeps catalogue order and its shorter list of bag checks.
+- **Sample planet**. The catch, planting, gift and Tonight pages have practice rows. The shop and Make it mine pages need a public table.
 
 ## Comparison by ability
 

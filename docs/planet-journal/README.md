@@ -336,7 +336,12 @@ Open **Almanac → Redeem codes** to check Miracle Parade’s last reported veri
 
 Ask Sprout “Which islet is worth visiting tonight and what should I bring?” She can compare your wanted creatures, donation marks and open goals, or go by what you tell her. Give the in-game hour and weather to narrow the catches. Sprout uses the published season unless you name another. If on-device picture chat is available, show her your chart or departure screen.
 
-Open **Almanac → Plan a Starsea voyage** to budget one Star Anchor per docking and check islets against your current chart. Enter a material, creature, Neighbor or islet name to find published leads. Name the islets you can dock at and the Neighbors you can select to get a plan based on your actual choices. Leave either list blank if you are unsure. Published tiers describe islet variants. Confirm encounters and resources in game. Seasonal move-in has its own check under **Season of Snowfall**.
+Open **Tonight** in the **Almanac** for public guides, or on a planet to include its saved counts, marks and roster. Your entries on these pages clear when you leave. The sample planet has fictional tables for practice.
+
+- **Plan a Starsea voyage** opens with a first choice, alternatives and what to bring. Check the in-game hour, season and weather. Enter an islet, material, creature or Neighbor to narrow the trip. List the islets you can dock at and the Neighbors you can select, separated by commas. Leave either list blank if you’re unsure. Budget one Star Anchor per docking. Published tiers describe islet variants. Confirm encounters and resources in game. Seasonal move-in has its own check under **Season of Snowfall**.
+- **Earn Dough tonight** shows what to keep for your plans and what you could sell, catch or gather. Open **Conditions and counts** to check one stack or change the game conditions. Compare a dish with selling its ingredients. Prices are per item. Catch rates and the evening’s total are unknown.
+- **Whose friendship first?** puts a suggested visit first and explains why. Open **Check Bond Levels or a Neighbor** to enter levels from Starcove and see the next listed unlock. Card favor alone leaves Bond unknown.
+- **Close achievements** uses dated counts and saved marks. A lower bound on progress gives an upper bound on what’s left. Enter a name and a count for one goal to check its next tier. Check earned tiers in game.
 
 Check the two free introductory anchors during Travel Preparations. Loomix Mart sells up to three per day, and your bag holds ten. Check today’s remaining stock before planning a longer trip. [Star Anchor prices and limits](https://miracleparade.com/guides/star-anchors)
 

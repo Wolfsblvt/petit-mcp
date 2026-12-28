@@ -36,11 +36,24 @@ public struct AchievementGuide: Decodable, Sendable {
         let remaining: Int
     }
 
-    private struct Result {
-        enum Rank: Int { case measured, bounded, unknown, finished }
-        let line: String
-        let rank: Rank
-        var order = (0, 0)
+    public struct Answer: Sendable {
+        public let rows: [Progress]
+        public let notes: [String]
+        public let notices: [String]
+
+        public var text: String {
+            let footer = "Miracle Parade · \(AchievementGuide.source.absoluteString)\nHoYoLAB and the companion cannot see completed achievements. Check the game for earned tiers."
+            return (rows.map(\.line) + notes + [footer]).joined(separator: "\n")
+        }
+    }
+
+    public struct Progress: Sendable {
+        public enum Rank: Int, Sendable { case measured, bounded, unknown, finished }
+        public let title: String
+        public let details: String
+        public let rank: Rank
+        fileprivate var order = (0, 0)
+        fileprivate var line: String { title + " · " + details }
 
         static func earlier(_ a: Self, _ b: Self) -> Bool {
             (a.rank.rawValue, a.order.0, a.order.1) < (b.rank.rawValue, b.order.0, b.order.1)
@@ -86,10 +99,11 @@ public struct AchievementGuide: Decodable, Sendable {
         return counts
     }
 
-    private static func donated(_ plan: PlayGoals, reader: CatalogueReader, now: Date) async throws -> [String: Evidence] {
+    private static func donated(_ plan: PlayGoals, reader: CatalogueReader, now: Date) async throws -> (counts: [String: Evidence], notice: String?) {
         let marks = plan.museumDonations.filter { $0.mark == .donated && ($0.instant ?? .distantFuture) <= now }
-        guard !marks.isEmpty else { return [:] }
-        let rows = try await CatchGuide.loadTable(using: reader).rows
+        guard !marks.isEmpty else { return ([:], nil) }
+        let table = try await CatchGuide.loadTable(using: reader)
+        let rows = table.rows
         var dates: [String: [Date]] = [:]
         for mark in marks {
             guard let row = rows.first(where: { $0["id"]?.string == mark.creatureID }),
@@ -97,60 +111,64 @@ public struct AchievementGuide: Decodable, Sendable {
                   let goal = donations[kind], let date = mark.instant else { continue }
             dates[goal, default: []].append(date)
         }
-        return dates.compactMapValues { stamps in
+        let counts = dates.compactMapValues { stamps -> Evidence? in
             guard let latest = stamps.max() else { return nil }
             return Evidence(count: stamps.count, source: "Saved Gallery donations · " + latest.ISO8601Format(), minimum: true)
         }
+        return (counts, table.notice)
     }
 
-    private static func compare(_ rows: [Row], language: String, evidence: Evidence?, listTiers: Bool) -> Result {
+    private static func compare(_ rows: [Row], language: String, evidence: Evidence?, listTiers: Bool) -> Progress {
         let first = rows[0]
         let title = "\(first.name.gameName(language) ?? "") · \(first.goal.gameName(language) ?? "")"
         guard let evidence else {
             // Points follow difficulty. One legendary catch pays 1,000, two gifts to Neighbors pay 100.
             // A named goal lists every tier, so the player can compare the count shown in game.
             let later = listTiers ? rows.dropFirst().map { " · Then \($0.threshold)" }.joined() : ""
-            return Result(line: "\(title) · First \(first.threshold)\(later) · Gap unknown",
+            return Progress(title: title, details: "First \(first.threshold)\(later) · Gap unknown",
                           rank: .unknown, order: (first.points, first.count))
         }
         let count = evidence.count
         let prefix = evidence.minimum ? "At least " : ""
-        var line = "\(title) · \(prefix)\(count) (\(evidence.source))"
+        var line = "\(prefix)\(count) (\(evidence.source))"
         if let reached = rows.last(where: { $0.count <= count }) {
             line += " · Check \(reached.threshold) in game"
         }
         guard let next = rows.first(where: { $0.count > count }) else {
-            return Result(line: line + " · No higher tier listed", rank: .finished)
+            return Progress(title: title, details: line + " · No higher tier listed", rank: .finished)
         }
         let gap = next.count - count
         let limit = evidence.minimum ? "at most " : ""
-        return Result(line: "\(line) · Next \(next.threshold) · \(limit)\(gap) left",
+        return Progress(title: title, details: "\(line) · Next \(next.threshold) · \(limit)\(gap) left",
                       rank: evidence.minimum ? .bounded : .measured, order: (gap, -next.points))
     }
 
-    private static func ladders(_ reader: CatalogueReader, language: String) async throws -> [Goal: [Row]] {
-        let guide = try await reader.read(Self.self, path: "datasets/achievements", route: "datasets", params: [],
-                                          language: language, publicGuide: true)
-        let rows = guide.sections.flatMap(\.rows)
+    private static func ladders(_ reader: CatalogueReader, language: String) async throws -> (goals: [Goal: [Row]], savedAt: Date?) {
+        let guide = try await reader.wholeTable(Self.self, path: "datasets/achievements", route: "datasets",
+                                                language: language)
+        let rows = guide.table.sections.flatMap(\.rows)
         guard !rows.isEmpty else { throw CatalogueReader.Failure.unavailable }
         var all: [Goal: [Row]] = [:]
         for row in rows {
             guard let goal = row.identity else { throw CatalogueReader.Failure.unavailable }
             all[goal, default: []].append(row)
         }
-        return all
+        return (all, guide.savedAt)
     }
 
     /// Saved readings and marks by English goal. A count said now replaces them for this answer only.
     static func evidence(readings: [PlanetReading], plan: PlayGoals?, said: [String: Int] = [:], reader: CatalogueReader,
-                         donations wanted: Bool = true) async throws -> [String: Evidence] {
-        let now = Date.now
+                         donations wanted: Bool = true, at now: Date = .now) async throws -> (counts: [String: Evidence], notices: [String]) {
+        var notices: [String] = []
         var evidence = savedCounts(readings, plan: plan, now: now)
         if let plan, wanted {
             do {
-                evidence.merge(try await donated(plan, reader: reader, now: now)) { _, new in new }
+                let donations = try await donated(plan, reader: reader, now: now)
+                evidence.merge(donations.counts) { _, new in new }
+                if let notice = donations.notice { notices.append(notice) }
             } catch {
                 try Task.checkCancellation()
+                notices.append("Couldn’t match saved donations to creatures. Check those counts in game.")
             }
         }
         let spoken: [String: String?] = ["home_rating": homeGoal, "recipes": recipeGoal, "donated_fish": donations[.fish],
@@ -159,13 +177,13 @@ public struct AchievementGuide: Decodable, Sendable {
             guard let count = said[key] else { continue }
             evidence[goal] = Evidence(count: count, source: "Player report for this answer", minimum: false)
         }
-        return evidence
+        return (evidence, notices)
     }
 
     static func nextTiers(_ evidence: [String: Evidence], atLeast days: Int, language: String,
                           reader: CatalogueReader) async throws -> [BiggerProject.Kind: Step] {
         var steps: [BiggerProject.Kind: Step] = [:]
-        for (goal, rows) in try await ladders(reader, language: language) {
+        for (goal, rows) in try await ladders(reader, language: language).goals {
             let kind: BiggerProject.Kind? = goal.text == recipeGoal ? .cooking : donations.values.contains(goal.text) ? .museum : nil
             let tiers = rows.sorted { $0.count < $1.count }
             guard let kind, let count = evidence[goal.text]?.count,
@@ -173,44 +191,59 @@ public struct AchievementGuide: Decodable, Sendable {
             let remaining = next.count - count
             guard remaining >= days, remaining < steps[kind]?.remaining ?? .max else { continue }
             let result = compare(tiers, language: language, evidence: evidence[goal.text], listTiers: false)
-            steps[kind] = Step(line: result.line, remaining: remaining)
+            steps[kind] = Step(line: result.title + " · " + result.details, remaining: remaining)
         }
         return steps
     }
 
     public static func answer(query: String, count: Int?, language: String, readings: [PlanetReading],
                               plan: PlayGoals?, reader: CatalogueReader) async throws -> String {
-        let all = try await ladders(reader, language: language)
+        try await shortlist(query: query, count: count, language: language, readings: readings,
+                            plan: plan, reader: reader).text
+    }
+
+    public static func shortlist(query: String, count: Int?, language: String, readings: [PlanetReading],
+                                 plan: PlayGoals?, reader: CatalogueReader, at now: Date = .now) async throws -> Answer {
+        let guide = try await ladders(reader, language: language)
+        let all = guide.goals
         let search = key(query)
         let exact = all.filter { $0.value.contains { $0.labels(language).contains(search) } }
         let groups = !exact.isEmpty ? exact : all.filter { group in
             search.isEmpty || group.value.contains { row in row.labels(language).contains { $0.contains(search) } }
         }
         let goals = Set(groups.keys.map(\.text))
-        let footer = "Miracle Parade · \(source.absoluteString)\nHoYoLAB and the companion cannot see completed achievements. Check the game for earned tiers."
-        if groups.isEmpty { return "No matching achievement. Try a name or goal.\n" + footer }
-        if count != nil && search.isEmpty { return "Which goal does this count describe?\n" + footer }
-        if count != nil && goals.count > 1 {
+        let notice = CatalogueReader.savedNotice("Achievements", dates: [guide.savedAt], check: "Check tiers in game.")
+        var notices = [notice].compactMap { $0 }
+        if groups.isEmpty {
+            return Answer(rows: [], notes: ["No matching achievement. Try a name or goal."], notices: notices)
+        }
+        if count != nil && (search.isEmpty || goals.count > 1) {
             let choices = Set(groups.values.compactMap { $0.first?.goal.gameName(language) })
-            return "Which goal does this count describe?\n" + choices.sorted().joined(separator: "\n") + "\n" + footer
+            let notes = ["Which goal does this count describe?"] + (search.isEmpty ? [] : choices.sorted())
+            return Answer(rows: [], notes: notes, notices: notices)
         }
 
-        let evidence = count == nil ? try await Self.evidence(
-            readings: readings, plan: plan, reader: reader, donations: !goals.isDisjoint(with: donations.values)) : [:]
+        var evidence: [String: Evidence] = [:]
+        if count == nil {
+            let saved = try await Self.evidence(readings: readings, plan: plan, reader: reader,
+                                                donations: !goals.isDisjoint(with: donations.values), at: now)
+            evidence = saved.counts
+            notices += saved.notices
+        }
         let results = groups.map { goal, entries in
             let tiers = entries.sorted { $0.count < $1.count }
             let current = count.map { Evidence(count: $0, source: "Player report for this answer", minimum: false) }
             return compare(tiers, language: language, evidence: current ?? evidence[goal.text],
                            listTiers: !search.isEmpty && goals.count == 1)
-        }.sorted(by: Result.earlier)
+        }.sorted(by: Progress.earlier)
         let shown = search.isEmpty || goals.count > 1 ? Array(results.prefix(5)) : results
-        var lines = shown.map(\.line)
+        var lines: [String] = []
         if !search.isEmpty && shown.count < results.count {
             lines.append("Showing \(shown.count) of \(results.count) matches. Give a more specific name or goal.")
         }
         if shown.contains(where: { $0.rank == .unknown }) {
             lines.append("First tiers are ideas to check. Give a count for a named goal to calculate its gap.")
         }
-        return (lines + [footer]).joined(separator: "\n")
+        return Answer(rows: shown, notes: lines, notices: notices)
     }
 }

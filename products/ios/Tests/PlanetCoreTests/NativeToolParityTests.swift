@@ -271,6 +271,12 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(tools.selectionIndex.contains("plan_achievements · Close or easy achievements tonight"))
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools).contains("For easy achievements tonight"))
         let shortlist = try await tools.perform("plan_achievements", argumentsJSON: #"{"language":"deu"}"#)
+        let achievements = try await AchievementGuide.shortlist(query: "", count: nil, language: "deu",
+            readings: [card], plan: journal.read(scope), reader: reader())
+        XCTAssertEqual(achievements.text, shortlist)
+        XCTAssertEqual(achievements.rows.map(\.rank), [.measured, .bounded, .unknown, .unknown])
+        XCTAssertTrue(achievements.rows[0].details.contains("1 left"))
+        XCTAssertTrue(achievements.rows[1].details.contains("at most 4 left"))
         XCTAssertTrue(shortlist.hasPrefix("Home Decor Star"), shortlist)
         XCTAssertTrue(shortlist.contains("1 left"))
         XCTAssertTrue(shortlist.contains("At least 1"))
@@ -322,6 +328,14 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
+    func testDoughKeepsMissingPricesDistinctFromNoMatches() async throws {
+        let reader = CatalogueReader(sampleTables: ["forage": Data("[]".utf8)])
+        let plan = try await reader.doughPlan(plan: nil, question: .init(hour: 22), shop: nil, priceTime: .now)
+        XCTAssertEqual(plan.unavailable, ["critter"])
+        XCTAssertTrue(plan.checks.contains { $0.contains("Unavailable tables") })
+        XCTAssertEqual(plan.gathering, ["No priced gathering clues matched."])
+    }
+
     func testDoughUsesOneBagForTheEveningAndLeavesItUnsaved() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
         let journal = PlayGoalJournal()
@@ -332,6 +346,19 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("what sells best right now"))
         let answer = try await tools.perform(name, argumentsJSON:
             #"{"minutes":45,"language":"deu","season":"winter","planet_hour":"tonight","said_counts":[{"name":"Birne","quantity":4}],"keep_in_bag":{"crop.1":1}}"#)
+        var question = CatchGuide.Question(season: .winter, hour: 22)
+        question.language = "deu"
+        let plan = try await reader().doughPlan(plan: journal.read(scope), said: [.init(crop: "Birne", quantity: 4)],
+            keep: ["crop.1": 1], question: question, minutes: 45, shop: nil, priceTime: .now)
+        // The two independent checks can stamp a held stack on opposite sides of a second.
+        let stamp = #"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"#
+        XCTAssertEqual(plan.text.replacingOccurrences(of: stamp, with: "", options: .regularExpression),
+                       answer.replacingOccurrences(of: stamp, with: "", options: .regularExpression))
+        XCTAssertTrue(plan.holds.contains { $0.contains("1 for your reserve") })
+        XCTAssertTrue(plan.sales.contains { $0.contains("3 spare Birne") })
+        XCTAssertTrue(plan.catches.contains { $0.contains("Aal") })
+        XCTAssertTrue(plan.gathering.contains { $0.contains("Erz") })
+        XCTAssertTrue(plan.cooking.contains { $0.contains("Kuchen") })
         for expected in ["45 min", "Miracle Parade", "Sell 3 spare Birne", "unsaved", "Catch Aal", "90 Moneten",
                          "Gather Erz", "Compare cooking · Kuchen", "Raw · 10 Moneten", "Cooked ≈ 10–12 Moneten",
                          "Difference ≈ 0 to +2 Moneten", "check card", "weather"] {
@@ -355,7 +382,7 @@ final class NativeToolParityTests: XCTestCase {
         let saved = try await journal.read(scope)
         XCTAssertTrue(saved.ingredientBag.isEmpty)
         let next = try await tools.perform(name, argumentsJSON: #"{"language":"deu"}"#)
-        XCTAssertTrue(next.contains("Tell me your counts"), next)
+        XCTAssertTrue(next.contains("No counts yet"), next)
         XCTAssertTrue(next.contains("Assumed winter"), next)
         XCTAssertFalse(next.contains("Summer bug"), next)
         let year = try await tools.perform(name, argumentsJSON: #"{"language":"deu","season":"year"}"#)

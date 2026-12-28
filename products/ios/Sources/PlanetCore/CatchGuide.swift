@@ -95,7 +95,7 @@ public enum CatchGuide {
                     resolved.season = current
                     resolved.seasonNotice = "Assumed \(current.rawValue) from Miracle Parade’s current calendar (UTC)."
                 } else {
-                    resolved.seasonNotice = "Current season unavailable. Check in game or specify a season."
+                    resolved.seasonNotice = "Current season unavailable. Check it in game, then choose it."
                 }
             }
             return resolved

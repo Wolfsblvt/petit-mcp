@@ -7,18 +7,21 @@ public struct SaidCounts: Sendable {
     /// What could not be matched, one line each, so the assistant can ask which item the player meant.
     public let unresolved: [String]
     let uncertainIDs: Set<String>
+    let savedAt: Date?
     /// Items the player named without an amount. Their saved counts still stand.
     public let named: Set<String>
     public private(set) var assumed: Set<String> = []
     /// No listed dish has more than four ingredient slots.
     public static let enoughForOneDish = 4
 
-    init(counts: [String: Int], names: [String: String], unresolved: [String], uncertainIDs: Set<String> = [], named: Set<String> = []) {
+    init(counts: [String: Int], names: [String: String], unresolved: [String], uncertainIDs: Set<String> = [], named: Set<String> = [],
+         savedAt: Date? = nil) {
         self.counts = counts
         self.names = names
         self.unresolved = unresolved
         self.uncertainIDs = uncertainIDs
         self.named = named
+        self.savedAt = savedAt
     }
 
     /// Without a saved count, assume enough for one dish and let the answer say so.
@@ -79,11 +82,19 @@ extension CatalogueReader {
     }
 
     /// Match said names against the public list on this device. The catalogue never sees the player's words.
-    func resolve(_ said: SaidStacks, language: String = "eng") async throws -> SaidCounts {
+    func resolve(_ said: SaidStacks, language: String = "eng", allowSavedIndex: Bool = false) async throws -> SaidCounts {
         let counted: [(name: String, quantity: Int?)] = said.counted.map { ($0.crop, $0.quantity) }
         let spoken = counted + said.named.map { ($0, nil) }
         let labels = spoken.map(\.name)
-        let index = try await matchNames(labels + labels.compactMap(Self.singular), inventoryOnly: true, language: language)
+        let aliases = labels + labels.compactMap(Self.singular)
+        let index: NameMatching
+        let savedAt: Date?
+        if allowSavedIndex {
+            (index, savedAt) = try await giftNames(aliases, language: language, close: 0)
+        } else {
+            index = try await matchNames(aliases, inventoryOnly: true, language: language)
+            savedAt = nil
+        }
         let open = Dictionary(index.unresolved.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var names: [String: String] = [:]
         var quantities: [String: Set<Int>] = [:]
@@ -114,7 +125,7 @@ extension CatalogueReader {
             }
         }
         return SaidCounts(counts: counts, names: names, unresolved: unresolved, uncertainIDs: uncertain,
-                          named: Set(names.keys).subtracting(quantities.keys))
+                          named: Set(names.keys).subtracting(quantities.keys), savedAt: savedAt)
     }
 
     private func pricedItems(_ ids: Set<String>, language: String) async throws -> [String: PricedItem] {

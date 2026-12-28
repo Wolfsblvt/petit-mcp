@@ -30,8 +30,14 @@ extension CatalogueReader {
     /// Read the public harvest table once per browsing session. Search and grade selection stay on the phone.
     public func cropGrades(language: String = "eng") async throws -> [CropGrade] {
         let table = try await CropTable.load(using: self, language: language)
+        return table.harvestGrades(language: language)
+    }
+}
+
+extension CropTable {
+    func harvestGrades(language: String) -> [CropGrade] {
         var candidates: [String: Set<CropGrade>] = [:]
-        for section in table.sections {
+        for section in sections {
             for row in section.rows {
                 for item in row.item ?? [] {
                     guard let grade = item.harvestGrade(language: language) else { continue }
@@ -45,7 +51,9 @@ extension CatalogueReader {
             return grade
         }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
+}
 
+extension CatalogueReader {
     /// Each grade's normal price and Greenmarket range by catalogue reference, so a bid the player heard about can be judged.
     public func cropGradePrices() async throws -> [String: String] {
         try await CropTable.load(using: self).gradePrices
