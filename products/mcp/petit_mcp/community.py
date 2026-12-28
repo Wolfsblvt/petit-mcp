@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import catch_log, catch_up, crafting, flower_breeding, hair_dye, move_in, shopping, spare
+from . import catch_log, catch_up, crafting, flower_breeding, hair_dye, move_in, neighbor_bonds, shopping, spare
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -657,6 +657,15 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND creature_id=%s""",
                 (self.settings.issuer, player, uid, server, creature_id))
             return {"creature_id": creature_id, "removed": bool(deleted.rowcount)}
+
+    async def reward_discoveries(self, player: str, uid: str, server: str) -> list[dict]:
+        """Read the caller's individual outfit and name-only discoveries for this planet."""
+        async with self.connect() as conn:
+            rows = await conn.execute("""SELECT entry_id,name,category,observed_at FROM petit_collection_entries
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND state='discovered' AND
+                (entry_id LIKE 'clothing.%%' OR (entry_id LIKE 'local.%%' AND category IN ('clothing','dishes')))""",
+                                      (self.settings.issuer, player, uid, server))
+            return await rows.fetchall()
 
     async def recipe_planning_evidence(self, player: str, uid: str, server: str) -> dict:
         scope = (self.settings.issuer, player, uid, server)
@@ -3069,6 +3078,25 @@ def application(settings: CommunitySettings, keys=None):
     async def list_shared_neighbor_rosters() -> dict:
         """List the planets for which you separately shared a dated Neighbor roster."""
         return {"roles": await journal.roster_roles(player_subject())}
+
+    @app.tool(title="Whose friendship should I raise first?", description=neighbor_bonds.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_neighbor_bonds(neighbor: Name | None = None, aim: neighbor_bonds.Aim = "quickest",
+                                 reward: Name | None = None, progress: neighbor_bonds.Reports | None = None,
+                                 later_memos: StrictBool = False, language: Language = "eng",
+                                 planet: PlanetRole | None = None) -> dict[str, Any]:
+        player = player_subject()
+        role, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
+        if choice:
+            return choice
+        args = (language, neighbor, aim, reward, progress, later_memos)
+        if not role:
+            return await neighbor_bonds.plan({}, *args)
+        scope = role.model_dump()
+        roster = await journal.roster(player, **scope)
+        return await neighbor_bonds.plan(roster, *args, reports=await journal.list_neighbor_reports(player, **scope),
+                                         recipes=await journal.recipe_planning_evidence(player, **scope),
+                                         discoveries=await journal.reward_discoveries(player, **scope),
+                                         history=await journal.latest_visits(player, **scope) if aim == "neglected" else [])
 
     @app.tool(title="Who should move in next?", description=move_in.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_neighbor_invitation(planet: PlanetRole | None = None, galaxy: move_in.Galaxy | None = None,

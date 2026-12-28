@@ -16,10 +16,11 @@ private final class InvitationCatalogue: URLProtocol, @unchecked Sendable {
             body = #"""
             [
               {"role":"npc","id":"neighbor.9","name":"Shopkeeper"},
+              {"role":"npc","id":"neighbor.10","name":"Glenn"},
               {"role":"neighbor","id":"neighbor.1","name":{"eng":"Vale","deu":"Tal"},"galaxy":{"value":"hexia"},
                "unlock":{"value":{"eng":"Meet at the dock."}},"extra":[{"label":"Voyage skills","value":"Fishing"}],
                "houseRequest":{"value":{"category":{"prepare":"Small table"},"buy":{"entity":{"id":"furniture.1"}}}}},
-              {"role":"neighbor","id":"neighbor.2","name":"Fern","unlock":{"value":"PuffPost letter"}},
+              {"role":"neighbor","id":"neighbor.2","name":{"eng":"Fern","jpn":"シダ"},"unlock":{"value":"PuffPost letter"}},
               {"role":"neighbor","id":"neighbor.3","name":"Heyu"}
             ]
             """#
@@ -31,14 +32,26 @@ private final class InvitationCatalogue: URLProtocol, @unchecked Sendable {
             ]}
             """#
         case "/v1/datasets/bond-levels":
-            body = #"{"sections":[{"id":"bond-memos","rows":[{"neighbor":[{"ref":"neighbor.1"}],"level":3,"memo":"First song"}]}]}"#
+            body = #"""
+            {"sections":[
+              {"id":"bond-memos","rows":[
+                {"neighbor":[{"ref":"neighbor.1"}],"level":3,"memo":"First song"},
+                {"neighbor":[{"ref":"neighbor.1"}],"level":4,"memo":"Second song"},
+                {"neighbor":[{"ref":"neighbor.2"}],"level":8,"memo":"Final song"}]},
+              {"id":"bff-gifts","rows":[
+                {"neighbor":[{"ref":"neighbor.1"}],"outfit":[{"ref":"clothing.1","name":"Blue Coat"}],
+                 "recipe":[{"ref":"recipe.1","name":"Secret Recipe: Plum Tart"}]},
+                {"neighbor":[{"ref":"neighbor.2"}],"outfit":[{"ref":"clothing.2","name":"Green Coat"}],
+                 "recipe":[{"ref":"recipe.2","name":"Secret Recipe: Apple Tart"}]}]}]}
+            """#
         case "/v1/datasets/shops":
             body = #"{"sections":[{"id":"glenn-home","rows":[{"item":[{"ref":"furniture.1","name":"Tea table"}],"price":120,"currency":"Dough"}]}]}"#
         default:
             body = ""
         }
+        let allLanguages = "langs=" + CatalogueReader.languageCodes.joined(separator: ",")
         let allowed = !body.isEmpty && url.host == "api.miracleparade.com" &&
-            ["langs=eng", "langs=deu,eng"].contains(url.query ?? "") && request.httpBody == nil
+            ["langs=eng", "langs=deu,eng", allLanguages].contains(url.query ?? "") && request.httpBody == nil
         guard allowed else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
@@ -62,6 +75,47 @@ final class MoveInTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = offline ? [OfflineInvitation.self] : [InvitationCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testBondQuestionsCompareTheRosterAndKeepLaterMemosHidden() async throws {
+        let role = PlanetReading.Role(uid: "42", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: date, counters: [:],
+                                 roster: .init(names: ["Vale", "Fern", "Glenn", "Unmatched"], unnamedCount: 1,
+                                               favorLevels: ["vale": 8, "fern": 0]))
+        try await journal.recordMoveIn(.init(neighbor: "Vale", bond: 2, observedAt: date), galaxy: nil, in: scope)
+        _ = try await journal.setVisited(true, name: "Vale", in: scope, now: date)
+        _ = try await journal.recordCollection("Blue Coat", category: .clothing, state: .discovered,
+                                               replacing: nil, in: scope, catalogueID: "clothing.1")
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.selectionIndex.contains("plan_neighbor_bonds · Whose friendship"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: ["plan_neighbor_bonds"]).contains("Glenn"))
+        let answer = try await tools.perform("plan_neighbor_bonds", argumentsJSON:
+            #"{"language":"deu","progress":[{"neighbor":"シダ","bond_level":7}]}"#)
+        for expected in ["Fern · Fewest levels", "Tal · Favor 8 · Bond 2", "Fern · Favor 0 · Bond 7",
+                         "First song", "Final song", "Blue Coat · Bond 8 · 6 levels left · owned",
+                         "ownership unknown", "Glenn", "No rows listed", "Unmatched", "Miracle Parade"] {
+            XCTAssertTrue(answer.contains(expected), answer)
+        }
+        XCTAssertFalse(answer.contains("Second song"), answer)
+        let later = try await tools.perform("plan_neighbor_bonds", argumentsJSON: #"{"neighbor":"Tal","later_memos":true}"#)
+        XCTAssertTrue(later.contains("Second song"), later)
+        XCTAssertFalse(later.contains("Final song"), later)
+        let target = try await tools.perform("plan_neighbor_bonds", argumentsJSON: #"{"reward":"Plum Tart"}"#)
+        XCTAssertTrue(target.contains("Vale · Secret Recipe: Plum Tart"), target)
+        XCTAssertTrue(target.contains("Fern · Favor 0 · Bond unknown"), target)
+        let neglected = try await tools.perform("plan_neighbor_bonds", argumentsJSON: #"{"aim":"neglected"}"#)
+        XCTAssertTrue(neglected.contains("Fern · No saved visit"), neglected)
+        let publicSession = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let publicTools = try await publicSession.catalogue()
+        let glenn = try await publicTools.perform("plan_neighbor_bonds", argumentsJSON: #"{"neighbor":"Glenn"}"#)
+        XCTAssertTrue(glenn.contains("No rows listed"), glenn)
+        XCTAssertFalse(glenn.contains("First song"), glenn)
+        await publicSession.close()
+        await session.close()
     }
 
     func testFreshPhoneAndWholePublicTables() async throws {

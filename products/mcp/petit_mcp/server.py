@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
-from . import catch_log, catch_up, flower_breeding, hair_dye, move_in, spare
+from . import catch_log, catch_up, flower_breeding, hair_dye, move_in, neighbor_bonds, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -56,20 +56,21 @@ PLAYER_QUESTIONS = (
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
     "Use their language. "
     "For easy achievements tonight, plan_achievements. "
+    "Whose friendship to raise first or Glenn's next unlock, plan_neighbor_bonds. "
     "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
     "On request record_catch by name, undo with take_back_catch. "
     "Shops, browse_shops with currency and budget or affordable=true for saved funds; "
     "what to wear, plan_outfit with feel, wearing and have; "
     "first steps, what_should_i_do_next and search_game_guides; "
-    "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
+    "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets, proficiency or next dish, plan_cooking_progress; "
     "what to cook or eat, find_dishes_from_my_bag with said_counts; "
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
-    "Neighbor or shopkeeper, plan_neighbor_visit by name; "
+    "one visit, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flower parents, plan_flower_breeding; "
-    "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
-    "selling or Dough, plan_recorded_harvest_sale for saved or plan_harvest_sale for named stacks; "
+    "before reset, plan_before_reset and plan_neighbor_chats; "
+    "selling or Dough, plan_recorded_harvest_sale or plan_harvest_sale for named stacks; "
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
     "crafting, find_crafts_from_my_bag with said_counts or planet; "
     "furniture, plan_furniture per piece, plan_crafting_session for the list; "
@@ -113,7 +114,8 @@ instructions = (
     "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing rules. For hair colors use plan_hair_dye. Cite the dated sources and check the in-game Memo and item fit. "
-    "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
+    "Use search_game_guides for public gameplay questions such as how to raise Bond or events. "
+    "Use plan_neighbor_bonds for the next unlock or whose friendship to raise. Never equate favor with Bond. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
@@ -1042,6 +1044,25 @@ async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | No
     If the player supplied their Bond level, include it to show the next listed requirement on the card.
     For a follow-up that changes the candidate list, keep the same Neighbor and reported Bond level unless corrected."""
     return await plan_neighbor_visit(slug, candidates, language, bond_level)
+
+
+@mcp.tool(title="Whose friendship should I raise first?", description=neighbor_bonds.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_neighbor_bonds(neighbor: Name | None = None, aim: neighbor_bonds.Aim = "quickest",
+                             reward: Name | None = None, progress: neighbor_bonds.Reports | None = None,
+                             later_memos: StrictBool = False, language: Language = "eng",
+                             planet: PlanetRole | None = None) -> dict[str, Any]:
+    book = journal()
+    role, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
+    if choice:
+        return choice
+    args = (language, neighbor, aim, reward, progress, later_memos)
+    if not role:
+        return await neighbor_bonds.plan({}, *args)
+    scope = role.model_dump()
+    roster = _planning_roster(book, **scope)
+    return await neighbor_bonds.plan(roster, *args, reports=book.list_neighbor_reports(**scope),
+                                     recipes=book.recipe_planning_evidence(**scope), discoveries=book.reward_discoveries(**scope),
+                                     history=book.latest_visits(**scope) if aim == "neglected" else [])
 
 
 @mcp.tool(title="Who should move in next?", description=move_in.DESCRIPTION, annotations=READ_SOURCE)

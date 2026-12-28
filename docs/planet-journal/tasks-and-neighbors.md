@@ -54,6 +54,12 @@ Ask Sprout to save the confirmed facts or to use one of that planet’s saved re
 
 For an offline example, choose **Frost sail** on the sample planet. With stage 0 complete, 2 left on the first stage and 3 on hand, the shortfall is 7.
 
+## Whose friendship should I raise first?
+
+Ask Sprout “Which of my neighbors should I raise friendship with first and what do I unlock?” Give any Bond levels you checked in Starcove. Sprout compares the last Card roster with saved move-in and dated Snowfall reports. A new reading you give for this answer stays in the conversation. The Card’s favor number may use a different scale. With only favor available, Sprout suggests whom to check first.
+
+The shortest known route takes the fewest levels to Bond 8 for an outfit or Secret Recipe you haven’t recorded. Ask for a particular reward or for someone you haven’t visited lately. Sprout shows the next listed step and waits for you to ask for later stories. Try “What do I get from Glenn next?” even without a planet. The table has no rows for Glenn, so check his unlocks in game. The phone matches names and discoveries locally against the whole public tables. [Miracle Parade Bond Levels](https://miracleparade.com/data/bond-levels)
+
 ## Who moves in next?
 
 Treat moving in as permanent. Check Starcove and a free slot in game before choosing. Open **Neighbor gift guide → Who moves in next?** or ask on-device Sprout “Who should I invite next?” You can start without a planet. Try a favorite or a skill you want. Choose a Neighbor to see their meeting route, perks, Bond Memos and house preparations. A listed purchase is a decoration example. Co-build costs come later. [Invitation guide](https://miracleparade.com/guides/inviting-neighbors)

@@ -37,7 +37,8 @@ class Progress(BaseModel):
 Reports = Annotated[list[Progress], Field(max_length=50)]
 
 
-def _by_neighbor(table: dict, section: str) -> dict:
+def by_neighbor(table: dict, section: str) -> dict:
+    """Group public table rows by Neighbor reference, independent of display language."""
     grouped = defaultdict(list)
     for row in farming.rows(table, section):
         for person in farming.named(row.get("neighbor"), "eng"):
@@ -175,10 +176,10 @@ async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | 
         answer["roster"] = {"status": "no_planet_selected"}
     answer["roster"]["unnamed_rows"] = unnamed
     answer["roster"]["shown"] = list(names.values())
-    perks = _by_neighbor(friendship, "perks")
-    costs = _by_neighbor(friendship, "co-build")
-    memos = _by_neighbor(bond, "bond-memos")
-    gifts = _by_neighbor(bond, "bff-gifts")
+    perks = by_neighbor(friendship, "perks")
+    costs = by_neighbor(friendship, "co-build")
+    memos = by_neighbor(bond, "bond-memos")
+    gifts = by_neighbor(bond, "bff-gifts")
     now = datetime.now(UTC)
     candidates, used = [], set()
     for row in people:

@@ -1,0 +1,131 @@
+"""Exercise one read-only call across a whole synthetic roster and the named lookup."""
+
+from datetime import UTC, datetime
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import call, patch
+from uuid import uuid4
+
+from petit_mcp import catalogue, server
+
+ROLE = {"uid": "42", "server": "one"}
+ROSTER = {"status": "observed", "observed_at": "2026-01-03T10:00:00Z", "returned_count": 8,
+          "entries": [{"npc_name": name, "favor_level": level} for name, level in
+                      [("Vale", 8), ("Farn", 0), ("Cove", 4), ("Brook", 2),
+                       ("Glenn", 7), ("Trixie", 6), ("Unknown", 3)]]}
+
+
+def references(path, **params):
+    names = ["Vale", "Fern", "Cove", "Brook", "Glenn", "Trixie"]
+    people = [{"name": {"eng": name}, "id": f"neighbor.{i}"} for i, name in enumerate(names)]
+    people[1]["name"].update(deu="Farn", jpn="シダ")
+    memos = [{"neighbor": [{"ref": f"neighbor.{i}"}], "level": level,
+              "memo": {"eng": f"Story {i} at {level}", "deu": f"Geschichte {i} bei {level}"}}
+             for i in range(4) for level in range(2, 9)]
+    gifts = [{"neighbor": [{"ref": f"neighbor.{i}"}],
+              "outfit": [{"ref": f"clothing.{i}", "name": {"eng": f"Coat {i}"}}],
+              "recipe": [{"ref": f"recipe.{i}", "name": {"eng": f"Secret Recipe: Pie {i}", "deu": f"Kuchen {i}"}}]}
+             for i in range(3)]
+    data = {"/neighbor": people, "/datasets/bond-levels": {"sections": [
+        {"id": "bond-memos", "rows": memos}, {"id": "bff-gifts", "rows": gifts}]}}
+    return {"status": "ok", "source": "fixture", "data": data[path]}
+
+
+class Bonds(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        state = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict("os.environ", {"PETIT_STATE_DIR": state}))
+        self.enterContext(patch("petit_mcp.server._planning_roster", return_value=ROSTER))
+        self.fetch = self.enterContext(patch("petit_mcp.catalogue.fetch", side_effect=references))
+
+    async def ask(self, **args):
+        _, answer = await server.mcp.call_tool("plan_neighbor_bonds", {"planet": ROLE, **args})
+        return answer
+
+    async def test_complete_comparison_and_one_answer_levels(self):
+        tools = {t.name: t for t in await server.mcp.list_tools()}
+        tool = tools["plan_neighbor_bonds"]
+        self.assertTrue(tool.annotations.readOnlyHint)
+        self.assertIn("raise friendship", tool.description)
+        self.assertIn("Glenn next", tool.description)
+        self.assertIn(tool.name, server.instructions[:2000])
+        answer = await self.ask(language="deu", progress=[{"neighbor": "シダ", "bond_level": 7},
+                                                           {"neighbor": "Vale", "bond_level": 2}])
+        self.assertEqual(answer["catalogue"], "Miracle Parade")
+        self.assertEqual(answer["unnamed_rows"], 1)
+        self.assertEqual(len(answer["neighbors"]), 7)
+        self.assertEqual(answer["suggestion"]["name"], "Farn")
+        self.assertIn("1 left", answer["suggestion"]["reason"])
+        vale, fern, cove, brook, glenn, trixie, unknown = answer["neighbors"]
+        self.assertEqual((fern["favor_level"], fern["bond_level"]), (0, 7))
+        self.assertEqual(fern["next_requirement"]["requirement"], "Geschichte 1 bei 8")
+        self.assertEqual(fern["rewards"]["recipe"]["levels_remaining"], 1)
+        self.assertEqual(vale["next_requirement"]["bond_level"], 3)
+        self.assertNotIn("Geschichte 0 bei 4", str(answer))
+        self.assertIsNone(cove["rewards"]["outfit"]["levels_remaining"])
+        self.assertEqual(brook["rewards"]["outfit"]["status"], "not_listed")
+        self.assertFalse(glenn["listed"] or trixie["listed"])
+        self.assertEqual(unknown["name"], "Unknown")
+        langs = ",".join(catalogue.LANGUAGES)
+        self.assertEqual(self.fetch.await_args_list, [call("/neighbor", langs=langs), call("/datasets/bond-levels", langs=langs)])
+        repeat = await self.ask()
+        self.assertEqual(repeat["suggestion"]["check_first"], "Vale")
+        self.assertNotIn("name", repeat["suggestion"])
+        self.assertIsNone(repeat["neighbors"][0]["bond_level"])
+        self.assertNotIn("Story", str(repeat))
+
+    async def test_named_staff_and_explicit_spoilers(self):
+        _, reply = await server.mcp.call_tool("plan_neighbor_bonds", {"neighbor": "Glenn"})
+        self.assertEqual(len(reply["neighbors"]), 1)
+        self.assertIn("No rows listed", reply["neighbors"][0]["note"])
+        self.assertNotIn("Story", str(reply))
+        answer = await self.ask(neighbor="Farn", progress=[{"neighbor": "Fern", "bond_level": 1}], later_memos=True)
+        row = answer["neighbors"][0]
+        self.assertEqual(row["next_requirement"]["kind"], "Starsea encounter")
+        self.assertEqual([step["bond_level"] for step in row["later_requirements"]], list(range(3, 9)))
+        self.assertNotIn("Story 0", str(answer))
+
+    async def test_recorded_rewards_and_interest_change_the_choice(self):
+        server.record_collection_entry(**ROLE, name="Coat 0", entry_id="clothing.0", state="discovered", category="clothing")
+        server.record_collection_entry(**ROLE, name="Coat 1", entry_id="clothing.1", state="wanted", category="clothing")
+        await server.mcp.call_tool("record_recipe_book", {"entries": [{**ROLE, "recipe_id": "recipe.0", "name": "Pie 0", "mark": "learned"}]})
+        progress = [{"neighbor": "Vale", "bond_level": 7}, {"neighbor": "Fern", "bond_level": 3}]
+        answer = await self.ask(progress=progress)
+        self.assertEqual(answer["suggestion"]["name"], "Fern")
+        self.assertEqual([gift["ownership"] for gift in answer["neighbors"][0]["rewards"].values()], ["owned", "owned"])
+        self.assertEqual(answer["neighbors"][1]["rewards"]["outfit"]["ownership"], "unknown")
+        targeted = await self.ask(reward="Kuchen 2")
+        self.assertEqual(targeted["suggestion"]["name"], "Cove")
+        self.assertIn("choices", (await self.ask(reward="Pie"))["suggestion"])
+        self.assertIn("already recorded", (await self.ask(reward="Pie 0"))["suggestion"]["reason"])
+        server.record_neighbor_visit(**ROLE, name="Vale", visited_at=datetime(2026, 1, 1, tzinfo=UTC))
+        self.assertEqual((await self.ask(aim="neglected"))["suggestion"]["name"], "Fern")
+
+    async def test_missing_roster_and_unavailable_reference(self):
+        self.assertEqual((await self.ask(neighbor="Nobody"))["status"], "choose_neighbor")
+        with patch("petit_mcp.server._planning_roster", return_value={}):
+            self.assertEqual((await self.ask())["status"], "roster_needed")
+        self.fetch.side_effect = None
+        self.fetch.return_value = {"status": "rate_limited"}
+        self.assertEqual((await self.ask(neighbor="Glenn"))["status"], "reference_unavailable")
+
+    async def test_dated_bond_readings_and_name_only_discoveries(self):
+        for day, bond in [(2, 6), (1, 3)]:
+            await server.mcp.call_tool("record_neighbor_report", {
+                **ROLE, "report_id": str(uuid4()), "report": {"type": "snowfall", "neighbor": "Heyu",
+                "source": "player_report", "bond_level": bond, "observed_at": f"2026-01-0{day}T08:00:00Z"}})
+        roster = {"entries": [{"name": "Heyu", "favor_level": 1}]}
+        with patch("petit_mcp.server._planning_roster", return_value=roster):
+            with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
+                    "status": "ok", "data": [{"id": "neighbor.0", "name": "Heyu"}]}
+                    if path == "/neighbor" else references(path, **params)):
+                server.record_collection_entry(**ROLE, name="Pie 0", entry_id="local.pie", state="discovered", category="dishes")
+                row = (await self.ask())["neighbors"][0]
+                self.assertEqual(row["bond_level"], 6)
+                self.assertEqual(row["bond_observed_at"], "2026-01-02T08:00:00+00:00")
+                self.assertEqual(row["rewards"]["recipe"]["ownership"], "owned")
+                self.assertEqual(row["rewards"]["outfit"]["ownership"], "unknown")
+                self.assertEqual(row["next_requirement"]["bond_level"], 7)
+                current = await self.ask(progress=[{"neighbor": "Heyu", "bond_level": 8}])
+                self.assertNotIn("next_requirement", current["neighbors"][0])
+                self.assertEqual(current["neighbors"][0]["rewards"]["outfit"]["levels_remaining"], 0)
