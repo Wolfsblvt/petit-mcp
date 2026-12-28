@@ -77,15 +77,18 @@ struct ShopListing: Sendable {
         let groups = Dictionary(grouping: listings, by: \.shelf)
         return groups.keys.sorted().compactMap { key in
             guard let rows = groups[key], let first = rows.first else { return nil }
-            let currencies = Set(rows.map { $0.price.currency }).sorted()
-            var lines = ["\(first.price.shop) [\(key)] · \(rows.count) listings · " + Set(rows.map(\.displayCurrency)).sorted().joined(separator: ", ")]
-            for currency in currencies {
-                let offers = rows.filter { $0.price.currency == currency && $0.price.amount > 0 }
-                guard let lowest = offers.min(by: { ($0.price.amount, $0.name) < ($1.price.amount, $1.name) }) else { continue }
-                let condition = lowest.conditional ? " · temporary" : ""
-                lines.append("Cheapest · \(lowest.name) · \(lowest.price.amount) \(lowest.displayCurrency)" + condition)
-            }
-            return lines.joined(separator: "\n")
+            let title = "\(first.price.shop) [\(key)] · \(rows.count) listings · " + Set(rows.map(\.displayCurrency)).sorted().joined(separator: ", ")
+            return ([title] + cheapest(rows)).joined(separator: "\n")
+        }
+    }
+
+    /// One line per currency, leaving out free starter offers.
+    static func cheapest(_ listings: [Self]) -> [String] {
+        Set(listings.map { $0.price.currency }).sorted().compactMap { currency in
+            let offers = listings.filter { $0.price.currency == currency && $0.price.amount > 0 }
+            guard let lowest = offers.min(by: { ($0.price.amount, $0.name) < ($1.price.amount, $1.name) }) else { return nil }
+            let condition = lowest.conditional ? " · temporary" : ""
+            return "Cheapest · \(lowest.name) · \(lowest.price.amount) \(lowest.displayCurrency)" + condition
         }
     }
 }
@@ -169,6 +172,12 @@ extension CatalogueReader {
         }
         let page = rows.dropFirst(offset).prefix(limit)
         lines.append("\(rows.count) matching offers")
+        // Rows sort by currency, so the first page alone can hide everything sold for another one.
+        let cheapest = ShopListing.cheapest(rows.filter { !$0.conditional })
+        if offset == 0, cheapest.count > 1 {
+            lines += cheapest
+            lines.append("Pass one currency to see what it buys, cheapest first.")
+        }
         lines += page.filter { !$0.conditional }.map(\.line)
         let conditional = page.filter(\.conditional)
         if !conditional.isEmpty {

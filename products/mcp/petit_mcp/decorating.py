@@ -76,7 +76,8 @@ DESCRIPTION = (
     "connected, “my house”, “my room” or “my garden” means their planet. Use it for “I want to decorate my house in a cozy "
     "cottage style, what should I get?”, “Wie richte ich mein Schlafzimmer gemütlich ein?” or “庭をかわいくしたい”. "
     "Pass feel in the player's words; for another language add the English mood words too. Add colors, materials, place "
-    "(room or garden), kinds such as bed or lighting, max_size (2x2) or a budget only when they say so. The answer suggests "
+    "(room or garden), kinds such as bed or lighting, max_size (2x2) or a budget only when they say so. When they are broke or "
+    "want it cheap without an amount, pass a budget of 300 Dough and say you assumed it. The answer suggests "
     "a few furniture sets and pieces, says why each fits, and keeps that suggestion apart from the catalogue's pieces, "
     "sources, shop prices and materials. Open one with set_name or pieces; pass have to shrink it to what is missing. "
     "Save look_draft as save_goal look to keep it; come back with goal_id. Set home_rating when they ask about it.")
@@ -521,7 +522,7 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
                      kept_set)
     feel_key = catalogue.name_key(feel or "")
     named = any(len(key) > 1 and key in feel_key for keys in set_keys.values() for key in keys)
-    if not (understood(wanted) or place or chosen_kinds or named):
+    if not (understood(wanted) or place or chosen_kinds or named or budget):
         return {**base, "status": "tell_me_more", "known_moods": [words[0] for words in MOODS],
                 "action": "Ask how the room or garden should feel, or which colours, materials or pieces the player imagines. "
                           "Pass their words as feel, with English mood words for another language."}
@@ -546,6 +547,11 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
             continue
         ranked.append((score * len(fitting) / len(members), len(fitting), key, members, fitting, why))
     ranked.sort(key=lambda row: (-row[0], -row[1], row[2]))
+    if budget is not None:
+        # Two sets the budget can start, then the best one it cannot, which the player may craft or earn instead.
+        starts = [row for row in ranked if within_budget(row[4], budget)["covers"]]
+        others = [row for row in ranked if row not in starts]
+        ranked = [*starts[:2], *others[:1], *starts[2:], *others[1:]]
     shown_sets = []
     for _, _, key, members, fitting, why in ranked[:SETS_SHOWN]:
         totals, unpriced = costs(fitting)
@@ -566,12 +572,20 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
         if entry["set_key"] in in_shown or left_out(entry, place, kinds, limit, budget) is not None:
             continue
         score, why = piece_fit(entry, wanted)
-        if score > 0 or (kinds and not understood(wanted)):
-            scored.append((score, entry["name"] or "", entry, why))
-    scored.sort(key=lambda row: (-row[0], row[1]))
+        price = regular_price(entry["prices"], budget.currency) if budget is not None else None
+        if score > 0 or ((kinds or price) and not understood(wanted)):
+            scored.append((score, entry["name"] or "", entry, why, price["price"] if price else None))
+    # With a budget, what the player can buy comes before what has no price in that currency.
+    scored.sort(key=lambda row: (budget is not None and row[4] is None, -row[0], row[4] or 0, row[1]))
     per_set: Counter[str | None] = Counter()
+    per_kind: Counter[str | None] = Counter()
     picked = []
     for row in scored:
+        # The cheapest pieces are often all fences. A small budget should still show more than one kind.
+        if budget is not None and not kinds:
+            per_kind[row[2]["kind"]] += 1
+            if per_kind[row[2]["kind"]] > 2:
+                continue
         # Two from one set at most, so a single set does not crowd out the other ideas.
         if row[2]["set_key"] is None or per_set[row[2]["set_key"]] < 2:
             per_set[row[2]["set_key"]] += 1
@@ -580,7 +594,7 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
     if read_as:
         base = {**base, "read_as": {**read_as, "note": "The companion's reading of the player's words, used to suggest; "
                                                        "not a catalogue fact."}}
-    result = {**base, "sets": shown_sets, "pieces": [public_piece(e, why=why) for _, _, e, why in picked[:PIECES_SHOWN]]}
+    result = {**base, "sets": shown_sets, "pieces": [public_piece(e, why=why) for _, _, e, why, _ in picked[:PIECES_SHOWN]]}
     if not shown_sets and not result["pieces"]:
         result["status"] = "no_match"
         result["action"] = ("Ask which colours, materials or kind of piece the player imagines, or pass set_name to open a "

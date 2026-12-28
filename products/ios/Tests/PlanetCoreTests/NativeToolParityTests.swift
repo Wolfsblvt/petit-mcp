@@ -229,6 +229,10 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertFalse(saved.contains("Cloud Fringe"), saved)
         let page = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"loomix-hairstyles","limit":1,"offset":1}"#)
         XCTAssertTrue(page.contains("Cloud Fringe") && !page.contains("Lake Curls"), page)
+        let kinds = try await tools.perform("browse_shops", argumentsJSON: #"{"kind":"furniture","limit":1}"#)
+        XCTAssertTrue(kinds.contains("· 50 Dough\n") && kinds.contains("· 700 Footprint\nPass one currency"), kinds)
+        let dough = try await tools.perform("browse_shops", argumentsJSON: #"{"kind":"furniture","currency":"Dough"}"#)
+        XCTAssertFalse(dough.contains("Cheapest"), dough)
         let mixed = try await tools.perform("browse_shops", argumentsJSON: #"{"budget":500}"#)
         XCTAssertTrue(mixed.contains("Which currency?"), mixed)
         let zero = try await tools.perform("browse_shops", argumentsJSON: #"{"currency":"Footprints","budget":0,"affordable":true}"#)
@@ -324,6 +328,10 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(ideas.contains("Why I suggest it · 3 of 4 pieces are brown"), ideas)
         XCTAssertTrue(ideas.contains("700 Footprint each"), ideas)
         XCTAssertFalse(ideas.contains("Home Rating"), ideas)
+
+        let cheap = try await tools.perform("plan_decorating", argumentsJSON: #"{"budget":{"amount":800,"currency":"Footprint"}}"#)
+        XCTAssertTrue(cheap.contains("700 Footprint each"), cheap)
+        XCTAssertFalse(cheap.contains("How should the room"), cheap)
 
         let look = try await tools.perform("plan_decorating", argumentsJSON: #"""
         {"set_name":"hearthside","pieces":["Wicker Chair"],"have":["Sample Bench","Sample Seat"],"place":"room",
