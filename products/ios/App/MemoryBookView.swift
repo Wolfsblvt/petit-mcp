@@ -225,7 +225,7 @@ struct DatedPages: View {
         )))
     }
 
-    private var pageList: some View {
+    @ViewBuilder private var pageList: some View {
         let months = Set(pages.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let matches = pages.filter {
