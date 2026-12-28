@@ -252,6 +252,27 @@ def allocate(planet: PlanetRole | None, records: list, goals: list, states: dict
     return Allocation(spare, reasons, recount, cards, slots, unchecked, gaps, short, future)
 
 
+async def set_aside(planet: PlanetRole, records: list, goals: list, states: dict, reports: GiftReports,
+                    language: str) -> dict:
+    """What one allocation keeps back, so a sale without live prices agrees with the other bag answers."""
+    items, sources = await neighbors.public_gift_corpus(language)
+    bag = allocate(planet, records, goals, states, reports, language, None, items, set(), datetime.now(UTC))
+    keep = {}
+    for key, reasons in bag.reasons.items():
+        names = [f"{row['recipe']} (learned dish)" if "learned_recipe" in row else f"goal: {row['goal']}" for row in reasons]
+        keep[key] = {"quantity": sum(row["quantity"] for row in reasons), "for": list(dict.fromkeys(names))}
+    for key, gift in bag.recount.items():
+        keep[key] = {"recount": gift}
+    result = {"keep": keep,
+              "learned_dishes_known": sum(recipe_book.state_of(state) == "discovered" for state in states.values())}
+    if checks := bag.unchecked + bag.gaps:
+        result["check_plans"] = checks
+    if missing := [source["kind"] for source in sources if source["status"] != "ok"]:
+        result["unavailable_tables"] = missing
+        result["incomplete"] = "Some public tables did not load, so more may need keeping than listed here."
+    return result
+
+
 async def larger_storage(language: str) -> dict:
     """Clearing out helps once. A larger house is the only listed upgrade that adds room."""
     langs = "eng" if language == "eng" else f"{language},eng"

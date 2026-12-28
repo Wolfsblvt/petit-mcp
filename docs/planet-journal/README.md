@@ -281,6 +281,7 @@ Tap **Finish and plan for 10 min** after watering. The planner leaves enough tim
 | Choose a collection, find a creature or check rewards | [Omnidex](omnidex.md) |
 | Discover a dish or check what I can make | [Cooking, crafting and packing](cooking-and-crafting.md) |
 | Buy seeds, compare prices or sell a harvest | [Crops and bids](crops-and-bids.md) |
+| Set or change an event, season or birthday reminder | [Calendar reminders](#calendar-reminders) |
 | Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |
 | Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
 
@@ -313,6 +314,16 @@ Open **Omni-Gallery donation progress** from Gameplay reference tables or the cr
 Ask Sprout what you need for that setup, or tap **Find stops for selected items** while reviewing a setup goal or screenshot. This also works in your personal plan before you connect a planet. The report shows published Giftarium and temporary Glenn’s Goods prices for exact items. Giftarium totals show recorded shortages and the cost if unchecked pieces are missing. Check temporary offers in game before finishing the setup.
 
 When planning a creature outing, choose **Check Vignettes for these creatures** to see published setups that may attract creatures on your wanted list. Open a match for the materials and placement rules, or use **Plan this setup** to keep it. The comparison stays on your device. Check the setup and catch conditions in game.
+
+## Calendar reminders
+
+In **Almanac**, tap **Remind me** on an event with a published end in **Game calendar**, on the running season in **Seasons and crop calendar**, or on a resident in **Resident birthdays**. Choose how many days early and a time on this phone. Check the preview before saving. For a date-only event, the published date stays a date. A season’s published server time remains on the calendar and the reminder uses your chosen local time. If the event has a precise deadline, the phone checks that your chosen time comes before it.
+
+The first reminder asks for iOS notification permission if the app hasn’t already asked. If notifications are off, open notification settings and try again. Tap a notification to return to its calendar page. The lock screen shows the public name. Saved reminders work offline, even without a connected planet.
+
+Open **Almanac → Reminders** to see, change or cancel your calendar reminders. When the latest source shows a date change, you’ll see the old and new dates. The phone keeps the scheduled time until you change it. To remove all calendar reminders, use **Connection → Manage saved data → My device plan → Clear device plan**. The [shop reminder](crops-and-bids.md#reminders-and-price-watches) is managed in **Home crop bids**.
+
+In **Ask Sprout**, try “Remind me three days before the Lantern Walk ends at 6 pm”, “Remind me one day before Tansy’s birthday”, “List my reminders” or “Cancel my reminder for Lantern Walk”. Lantern Walk and Tansy are example names. Sprout uses 9 am if you leave out the time, then tells you what was scheduled. Open **Reminders** from Ask Sprout to make the same requests without a model. Reminder requests and their answers stay on the phone.
 
 ## Ask or save from Shortcuts
 

@@ -11,12 +11,12 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from . import bag_names, catalogue, ingredient_groups, market_weeks, recipe_book, recipes
+from . import bag_names, catalogue, market_weeks
 from .galaxy import Galaxy
 from .before_reset import REGIONS
 from .collection import Name
-from .ingredients import PlanetRole, PlanetUid, plan_from_records
-from .planning import is_open_goal, known_planets
+from .ingredients import PlanetRole, PlanetUid
+from .planning import known_planets
 
 TOLD = "told by the player"
 # No listed dish has more than four ingredient slots.
@@ -30,7 +30,6 @@ NO_PLANET_YET = ("No planet is known yet. Answer from what the player tells you;
                  "Connecting a collector is an optional later step that adds dated readings to the same planet.")
 NORMAL_PRICE_CAVEAT = ("These are the catalogue's normal sell prices, not a current bid. "
                        "Today's shop or a visiting buyer may pay differently.")
-MAX_KEEP_DISHES = 12
 
 
 class ToldPlanet(BaseModel):
@@ -177,56 +176,11 @@ def normal_unit_price(item: dict) -> int | None:
     return price if type(price) is int and price >= 0 else None
 
 
-async def _dish_uses(slug: str, recipe_id: str | None, batches: int, records: list[dict], language: str) -> dict | None:
-    listed = ingredient_groups.holding({row["item_id"] for row in records})
-    detail = await recipes.plan(slug, 1, language, dish_only=True, listed=listed)
-    if detail.get("status") != "ok" or (recipe_id and detail.get("recipe_id") != recipe_id):
-        return None
-    comparison = plan_from_records(detail, None, None, records)["stock_comparison"]
-    uses: dict[str, int] = {}
-    for slot in comparison.get("slots", []):
-        for item_id, amount in slot.get("use", {}).items():
-            uses[item_id] = uses.get(item_id, 0) + amount * batches
-    return {"name": detail.get("name") or slug, "uses": uses}
-
-
-async def keep_reasons(records: list[dict], states: dict, goals: list[dict], language: str) -> dict:
-    """Suggest keeping enough for one cook of each learned dish and every recipe linked to an open goal.
-
-    Each dish is matched against the bag separately, so shared ingredients may be counted more than once.
-    That errs toward keeping. The player decides."""
-    learned = [key for key, state in states.items() if recipe_book.state_of(state) == "discovered"]
-    orders: list[tuple[str, str | None, int, str]] = []
-    if learned:
-        lookup = await catalogue.held_items(set(learned[:MAX_KEEP_DISHES]), language)
-        slugs = {key: row["slug"] for key, row in lookup.get("items", {}).items() if isinstance(row.get("slug"), str)}
-        orders += [(slugs[key], key, 1, "learned dish") for key in learned[:MAX_KEEP_DISHES] if key in slugs]
-    for goal in goals:
-        if is_open_goal(goal):
-            orders += [(slug, None, count, f"goal: {goal['title']}") for slug, count in (goal.get("crafts") or {}).items()]
-    keep: dict[str, dict] = {}
-    unchecked = []
-    for slug, recipe_id, batches, reason in orders[:MAX_KEEP_DISHES * 2]:
-        uses = await _dish_uses(slug, recipe_id, batches, records, language)
-        if uses is None:
-            unchecked.append(slug)
-            continue
-        for item_id, amount in uses["uses"].items():
-            row = keep.setdefault(item_id, {"quantity": 0, "for": []})
-            row["quantity"] += amount
-            row["for"].append(f"{uses['name']} ({reason})")
-    result = {"keep": keep, "learned_dishes_known": len(learned)}
-    if unchecked:
-        result["unchecked_recipes"] = unchecked
-    if len(learned) > MAX_KEEP_DISHES:
-        result["learned_dishes_not_checked"] = len(learned) - MAX_KEEP_DISHES
-    return result
-
-
 async def normal_price_guide(stacks: list[dict], language: str, keep: dict | None = None, region: str | None = None) -> dict:
     """Rank what is worth more at normal public prices when no market reading is available.
 
-    stacks hold item_id and quantity. keep maps item IDs to {"quantity", "for"} from keep_reasons."""
+    stacks hold item_id and quantity. keep maps item IDs to {"quantity", "for"} from spare.set_aside, or to
+    {"recount"} when a gift may have used the stack since it was counted."""
     keep = keep or {}
     positive = [row for row in stacks if row.get("quantity", 0) > 0]
     if not positive:
@@ -235,7 +189,7 @@ async def normal_price_guide(stacks: list[dict], language: str, keep: dict | Non
     if lookup["status"] != "ok":
         return lookup
     items = lookup["items"]
-    rows, unpriced = [], []
+    rows, unpriced, recount = [], [], []
     for stack in positive:
         item = items.get(stack["item_id"], {})
         unit = normal_unit_price(item)
@@ -247,6 +201,10 @@ async def normal_price_guide(stacks: list[dict], language: str, keep: dict | Non
         if unit is None:
             unpriced.append(row)
             continue
+        if held.get("recount"):
+            recount.append({**{key: row[key] for key in ("item_id", "name", "quantity")}, "normal_unit_price": unit,
+                            "gift": held["recount"]})
+            continue
         rows.append({**row, "normal_unit_price": unit, "normal_value_of_sell": unit * row["sell"]})
     rows.sort(key=lambda row: (-row["normal_value_of_sell"], -row["normal_unit_price"], row["item_id"]))
     result = {"status": "ok", "source": f"{catalogue.SOURCE} normal sell prices", "observed_at": lookup.get("observed_at"),
@@ -254,6 +212,8 @@ async def normal_price_guide(stacks: list[dict], language: str, keep: dict | Non
               "caveat": NORMAL_PRICE_CAVEAT}
     if unpriced:
         result["no_public_price"] = unpriced
+    if recount:
+        result["recount_before_sale"] = recount
     named = {row["name"] or row["item_id"]: [row["name"], items.get(row["item_id"], {}).get("slug")] for row in rows}
     return {**result, **await market_weeks.featured(named, region)}
 

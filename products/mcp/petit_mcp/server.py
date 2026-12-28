@@ -37,7 +37,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits, GoalPage
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, journal_page_hint, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -90,6 +90,8 @@ PLAYER_QUESTIONS = (
     "totals with record_named_bag_counts, visits or gifts with record_neighbor_visit, "
     "memories with remember_journal_page, such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
+    "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
+    "Mark the matching goal with finish_goal, say so, and offer to keep the moment with remember_journal_page. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
@@ -366,7 +368,8 @@ def make_traveling_invitation(kind: invitations.Kind, title: invitations.Title, 
     """On request, make a traveling invitation for a friend: an outing, decorating prompt or scavenger hunt.
     Use the player's own title and prompt. A revealed outing's invitation_prompt may seed it. Show readable_card for
     review before sharing. Offer readable_card as text, or file_json saved as file_name, which opens in
-    Dear Little Planet and with open_traveling_invitation. Nothing is saved to the journal."""
+    the companion app, Dear Little Planet, or with open_traveling_invitation, but not in the game. Nothing is saved to the
+    journal."""
     return invitations.shareable(invitations.card(kind, title, prompt, reply))
 
 
@@ -386,7 +389,8 @@ def make_traveling_recipe(title: traveling_recipes.Title, ingredients: traveling
     """On request, make a recipe card a friend can change by one ingredient and pass on. The dare is on the card.
     Use the ingredients and quantities the player gives. If they only name a dish, offer its catalogue ingredients for them
     to confirm. Show readable_card for review before sharing. Offer it as text, or file_json saved as file_name, which
-    opens in Dear Little Planet and with pass_traveling_recipe. Nothing is saved or taken from the bag."""
+    opens in the companion app, Dear Little Planet, or with pass_traveling_recipe, but not in the game. Nothing is saved or
+    taken from the bag."""
     return traveling_recipes.shareable([traveling_recipes.version(title, ingredients, note)])
 
 
@@ -409,36 +413,63 @@ BOOK_META = {"ui": {"resourceUri": BOOK_VIEW}}
 MAKE_FILE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 # Made books wait here for the card. The stdio companion also writes them beside the journal.
 books = book.Shelf()
+making_books = book.Making()
 book_folder: Path | None = None
 
 
 @mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.BOOK_DESCRIPTION)
-def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
-                      before: AwareDatetime | None = None, voice: pages.Voice = "all",
-                      pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                      leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                      opening_words: book.Words = "", assistant_words: book.Words = "",
-                      assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
-    began = books.begin()
-    # The pages and their size are decided before any picture is read.
-    selection = book.select_book(pages.book_rows(journal(), planet), voice, since=since, before=before,
-                                 order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
-    originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    made = book.make_book(selection, originals, books, "local", title=title, voice=voice, opening_words=opening_words,
-                          assistant_words=assistant_words, assistant_name=assistant_name, folder=book_folder, since=began)
-    return books.result("local", made)
+async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
+                            before: AwareDatetime | None = None, voice: pages.Voice = "all",
+                            pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            first_page: UUID | None = None, last_page: UUID | None = None,
+                            opening_words: book.Words = "", assistant_words: book.Words = "",
+                            assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
+    def make():
+        began = books.begin()
+        source = journal()
+        selection = book.select_book(pages.book_rows(source, planet), voice, since=since, before=before,
+                                     order=pages_in_order, leave_out=leave_out,
+                                     first_page=first_page, last_page=last_page, time_zone_name=time_zone)
+        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name)
+        mode = draft.picture_mode()
+        if mode == "volumes":
+            return draft.volumes(books, "local", began)
+        if mode == "originals":
+            pictures = pages.book_pictures(source, planet, selection.picture_ids)
+        else:
+            with source.open() as db:
+                for page in selection.pages:
+                    if page.get("image_size"):
+                        entry = page["entry_id"]
+                        data = pages.book_picture(db, planet, entry)
+                        if not draft.add_copy(page, data):
+                            return draft.volumes(books, "local", began)
+                        del data
+            pictures = draft.copies
+        made = book.make_book(selection, pictures, books, "local", title=title, voice=voice, folder=book_folder,
+                              since=began, print_copies=mode == "copies", **draft.render_options)
+        return books.result("local", made)
+
+    async with making_books.turn():
+        return await making_books.run(make)
 
 
 @mcp.tool(title="Make a postcard or greeting card", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
-def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
-                          caption: book.Caption = "", reply_caption: book.Caption = "",
-                          planet: PlanetRole | None = None) -> CallToolResult:
-    began = books.begin()
-    selection = book.select_postcard(pages.book_rows(journal(), planet), picture_pages or [])
-    originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
-                              folder=book_folder, since=began)
-    return books.result("local", made)
+async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
+                                 caption: book.Caption = "", reply_caption: book.Caption = "",
+                                 planet: PlanetRole | None = None) -> CallToolResult:
+    def make():
+        began = books.begin()
+        source = journal()
+        selection = book.select_postcard(pages.book_rows(source, planet), picture_pages or [])
+        originals = pages.book_pictures(source, planet, selection.picture_ids)
+        made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
+                                  folder=book_folder, since=began)
+        return books.result("local", made)
+
+    async with making_books.turn():
+        return await making_books.run(make)
 
 
 @mcp.tool(meta=pages.APP_ACTION_META, annotations=READ_LOCAL, description=book.FILE_TOOL_DOC)
@@ -2145,13 +2176,13 @@ async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> 
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
     """Recall where you left off. What did I promise myself, or want to go back for? Check search_journal_pages too, because
     wishes often sit in a page rather than a goal. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
-    Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
+    Pass goal_id alone to read one current entry by exact ID. An empty result means no match, and names the open goals in case one was saved in other words.
     For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
     Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(recall=True), query, goal_id), **journal_page_hint(goal_id)}
+    return goal_list(journal().list_goals(recall=True), query, goal_id)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -2677,7 +2708,8 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
                                    language, limit, gift_times=book.gift_reports(**role), target_dough=target_dough,
                                    travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
     if result.get("status") in starting.NO_LIVE_PRICES:
-        reasons = await starting.keep_reasons(records, book.recipe_planning_evidence(**role), book.list_goals(), language)
+        reasons = await spare.set_aside(PlanetRole(**role), records, book.list_goals(), book.recipe_planning_evidence(**role),
+                                        book.gift_reports(**role), language)
         result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"], server),
                                    **{key: value for key, value in reasons.items() if key != "keep"}}
     if future_counts:
