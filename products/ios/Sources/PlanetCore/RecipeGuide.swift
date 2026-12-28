@@ -343,6 +343,29 @@ public actor RecipeGuide {
                 // Material IDs and quantities still identify the required stacks when names are unavailable.
             }
         }
+        try await completeSlots(&recipe, language: language)
+        let ids = materialIDs.union((recipe.dish?.slots ?? []).flatMap { $0.requirement.choices.map(\.id) })
+        recipe.marketIDs = try await reader.marketIDs(for: ids)
+        return recipe
+    }
+
+    /// A voyage can use only the whole public recipe list, never a player-selected detail URL.
+    func voyageRecipe(_ name: String, language: String) async throws -> SavedRecipe? {
+        let rows = try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: [], language: language)
+        let key = Self.catalogueNameKey(name)
+        let matches = rows.filter { row in
+            [row.id, row.slug, row.name.eng, row.name.localized(language)].compactMap { $0 }
+                .map(Self.catalogueNameKey)
+                // Furniture designs carry a card label before the piece: "Inspo Card: Oak Shelf".
+                .contains { $0 == key || $0.split(separator: ":", maxSplits: 1).last.map(String.init).map(Self.catalogueNameKey) == key }
+        }
+        guard matches.count == 1, var recipe = matches.first else { return nil }
+        recipe.language = language
+        try await completeSlots(&recipe, language: language)
+        return SavedRecipe(recipe)
+    }
+
+    private func completeSlots(_ recipe: inout Recipe, language: String) async throws {
         if var slots = recipe.dish?.slots {
             for index in slots.indices { slots[index].language = language }
             // A failed table read leaves the card's own examples, and the slot says more may fit.
@@ -353,9 +376,6 @@ public actor RecipeGuide {
             for index in slots.indices { slots[index].complete(using: tables) }
             recipe.dish?.slots = slots
         }
-        let ids = materialIDs.union((recipe.dish?.slots ?? []).flatMap { $0.requirement.choices.map(\.id) })
-        recipe.marketIDs = try await reader.marketIDs(for: ids)
-        return recipe
     }
 }
 

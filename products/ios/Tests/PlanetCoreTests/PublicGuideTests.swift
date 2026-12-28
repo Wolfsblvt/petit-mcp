@@ -18,6 +18,7 @@ final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
                         SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes",
                         URL(string: "https://api.miracleparade.com/v1/datasets/islets?langs=eng")!: "sample-voyage-islets",
+                        URL(string: "https://api.miracleparade.com/v1/forage?langs=eng")!: "sample-voyage-trees",
                         URL(string: "https://api.miracleparade.com/v1/datasets/hair-dye?langs=eng")!: "sample-hair-dye",
                         URL(string: "https://api.miracleparade.com/v1/datasets/hair-dye?langs=deu,eng")!: "sample-hair-dye",
                         URL(string: "https://api.miracleparade.com/v1/datasets/flower-breeding?langs=eng")!: "sample-flowers",
@@ -105,6 +106,56 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Find 1 more Star Anchor"), answer)
         XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
         XCTAssertFalse(answer.contains("Vale · Expert"), answer)
+        await session.close()
+    }
+
+    func testWhichIsletTonightUsesTheOpenPlanetAndChart() async throws {
+        let reader = fixtureReader()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let journal = PlayGoalJournal()
+        try await journal.recordCollection("Blue fin", category: .creatures, state: .wanted,
+                                           replacing: nil, in: scope, catalogueID: "critter.1")
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader)
+        let tools = try await session.catalogue()
+        let name = "plan_starsea_voyage"
+        XCTAssertTrue(tools.selectionIndex.contains(name + " · Which islet"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("what to bring"))
+        let answer = try await tools.perform(name, argumentsJSON: #"""
+        {"language":"eng","report":{"voyage_unlocked":true,"anchors":1,"planet_hour":22,"season":"summer","weather":"rain",
+        "dockable_islets":["Moon Ore Islet","Pebble Pond Islet"]}}
+        """#)
+        XCTAssertTrue(answer.contains("First choice · Pebble Pond Islet"), answer)
+        XCTAssertTrue(answer.contains("Blue fin · wanted") && answer.contains("Leaving after summer"), answer)
+        XCTAssertTrue(answer.contains("fishing rod") && answer.contains("Alternative · Moon Ore Islet"), answer)
+        await session.close()
+    }
+
+    func testVoyageWithoutAPlanetChecksTheWindowAndDoesNotInventDockings() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let name = "plan_starsea_voyage"
+        let possible = try await tools.perform(name, argumentsJSON: #"{"language":"eng","report":{"want":["Blue fin"]}}"#)
+        XCTAssertTrue(possible.contains("Check in-game hour, season, weather"), possible)
+        XCTAssertTrue(possible.contains("Check the current chart"), possible)
+        let blocked = try await tools.perform(name, argumentsJSON: #"{"language":"eng","report":{"want":["Blue fin"],"planet_hour":12}}"#)
+        XCTAssertFalse(blocked.contains("First choice"), blocked)
+        XCTAssertTrue(blocked.contains("Outside the listed Starsea windows"), blocked)
+        await session.close()
+    }
+
+    func testWoodLeadsToTheIsletWithItsTree() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let name = "plan_starsea_voyage"
+        for request in [#"{"report":{"want":["Willow Wood"]}}"#, #"{"report":{"destination":"Willow Wood"}}"#] {
+            let answer = try await tools.perform(name, argumentsJSON: request)
+            XCTAssertTrue(answer.contains("First choice · Moon Ore Islet"), answer)
+            XCTAssertTrue(answer.contains("Willow Wood · chop Sample Willow · requested"), answer)
+            XCTAssertTrue(answer.contains("Bring one Star Anchor, mattock and free bag space."), answer)
+        }
+        let unlisted = try await tools.perform(name, argumentsJSON: #"{"report":{"want":["Emberwood"]}}"#)
+        XCTAssertFalse(unlisted.contains("First choice"), unlisted)
+        XCTAssertTrue(unlisted.contains("Emberwood drops when you chop Ember Tree 27%. The catalogue places these trees in the Taffeh galaxy."), unlisted)
         await session.close()
     }
 

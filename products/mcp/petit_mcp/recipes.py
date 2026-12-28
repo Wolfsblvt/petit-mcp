@@ -573,6 +573,24 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
                     "action": "The card lists a craft. Check the current objective for the name of the dish."}
         return {**result, "status": "dish_card_unconfirmed", "recipe_id": recipe.get("id"),
                 "action": "The public card does not provide cooking details. Check the exact recipe card in game."}
+    requirements, unreadable = await card_requirements(recipe, crafts, language, listed=listed)
+    cookware = _cookware_guidance(dish.get("cookware"))
+    await name_memos([cookware], language)
+    return {**result, "recipe_id": recipe.get("id"), "name": localized(recipe.get("name"), language),
+            **({"ingredient_tables": "unavailable"} if unreadable else {}),
+            "crafts": crafts, "expected_output": quantity(recipe.get("outputQty"), crafts),
+            "requirements": requirements, "has_listed_requirements": bool(requirements),
+            "station": localized(dish.get("cookware"), language), "recipe_source": dish.get("source"),
+            **cookware,
+            "reference_details": [{"label": localized(row.get("label"), language),
+                                   "value": localized(row.get("value"), language)} for row in recipe.get("extra") or []],
+            "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}
+
+
+async def card_requirements(recipe: dict, crafts: int, language: str, *,
+                            listed: ingredient_groups.Listed | None = None, whole_table: bool = False) -> tuple[list, bool]:
+    """Scale a public recipe row. A whole-table caller uses only embedded material IDs and names."""
+    dish = recipe.get("dish") or {}
     requirements = []
     slots = [slot for slot in dish.get("slots") or [] if isinstance(slot, dict)]
     wide = [slot for slot in slots if ingredient_groups.needs_groups(slot)]
@@ -584,7 +602,7 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
                              **ingredient_groups.complete_slot(slot, groups, language, listed)})
 
     materials = recipe.get("materials") or []
-    names = await catalogue.describe_items([row.get("item") or {} for row in materials], language)
+    names = {} if whole_table else await catalogue.describe_items([row.get("item") or {} for row in materials], language)
     for row in materials:
         ref = row.get("item") or {}
         item = names.get(ref.get("id")) or catalogue.item_summary(ref, language)
@@ -597,18 +615,7 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
         if labels[slot["label"]] > 1:
             slot["slot_index"] = index
 
-    unreadable = bool(wide) and groups is None
-    cookware = _cookware_guidance(dish.get("cookware"))
-    await name_memos([cookware], language)
-    return {**result, "recipe_id": recipe.get("id"), "name": localized(recipe.get("name"), language),
-            **({"ingredient_tables": "unavailable"} if unreadable else {}),
-            "crafts": crafts, "expected_output": quantity(recipe.get("outputQty"), crafts),
-            "requirements": requirements, "has_listed_requirements": bool(requirements),
-            "station": localized(dish.get("cookware"), language), "recipe_source": dish.get("source"),
-            **cookware,
-            "reference_details": [{"label": localized(row.get("label"), language),
-                                   "value": localized(row.get("value"), language)} for row in recipe.get("extra") or []],
-            "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}
+    return requirements, bool(wide) and groups is None
 
 
 async def plan_dish_card(recipe_id: str, slug: str | None, language: str, *,

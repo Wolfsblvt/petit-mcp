@@ -1,0 +1,7 @@
+[
+  {"id": "forage.110", "name": {"eng": "Willow Wood"},
+   "extra": [{"label": {"eng": "Dropped when chopping"}, "value": {"eng": "Sample Willow 27%"}}]},
+  {"id": "forage.111", "name": {"eng": "Emberwood"},
+   "extra": [{"label": {"eng": "Dropped when chopping"}, "value": {"eng": "Ember Tree 27%"}}]},
+  {"id": "forage.112", "name": {"eng": "Ember Tree"}, "locations": [{"id": "planetoid.tafa"}]}
+]

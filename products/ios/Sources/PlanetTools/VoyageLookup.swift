@@ -7,10 +7,15 @@ enum VoyageLookup {
     private static let choices: Value = ["type": "array", "items": name]
     private static let count: Value = ["type": "integer", "minimum": 0]
 
-    static let tool = Tool(name: "plan_starsea_voyage", title: "Plan a Starsea voyage",
-        description: "Use a departure screen or player report to check the voyage unlock, Star Anchor budget, current chart and selectable crew. Search published islets for an English place name, material, creature or Neighbor. Keep visibility and access separate. An absent count or list stays unknown. Give a capture time when known. This spends nothing.",
+    static let tool = Tool(name: "plan_starsea_voyage", title: "Which islet tonight and what should I bring?",
+        description: "Pick a Starsea trip from wanted creatures, donation marks and open goals, or just what the player says. Use report.want for creatures or materials, craft for a dish or craft name, and planet_hour (tonight = 22), season and weather when known. Pass the reported unlock, anchors, dockable islets, selectable crew and capture time. Use destination for a specific islet, resource, creature or Neighbor. One Star Anchor per docking. Read only.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "language": CatalogueLanguage.schema,
             "report": ["type": "object", "additionalProperties": false, "properties": [
+                "want": choices, "craft": name,
+                "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
+                "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
+                "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23],
                 "voyage_unlocked": ["type": "boolean"],
                 "anchors": count, "planned_landings": ["type": "integer", "minimum": 1],
                 "zone": name, "destination": name, "dockable_islets": choices,
@@ -20,8 +25,9 @@ enum VoyageLookup {
             ]],
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], reader: CatalogueReader, at referenceTime: Date? = nil) async throws -> String {
-        guard arguments.keys.allSatisfy({ $0 == "report" }),
+    static func report(_ arguments: [String: Value], reader: CatalogueReader, saved: PlayGoals? = nil,
+                       at referenceTime: Date? = nil) async throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "report" || $0 == "language" }),
               case .object(let values) = arguments["report"] ?? .object([:]),
               VoyageGuide.Report.fields.isSuperset(of: values.keys) else {
             throw MCPError.invalidParams("Supply one voyage report with the facts the player can confirm.")
@@ -32,21 +38,36 @@ enum VoyageLookup {
         } catch {
             throw MCPError.invalidParams("Check the chart and crew names, whole counts and reported voyage conditions.")
         }
-        let guide = try await VoyageGuide.load(using: reader)
-        let plan: VoyageGuide.Plan
+        let language = try CatalogueLanguage.read(arguments["language"])
+        let guide = try await VoyageGuide.load(using: reader, language: language)
+        let tonight: VoyageGuide.Tonight
         do {
-            plan = try guide.plan(report, at: referenceTime ?? .now)
+            tonight = try await guide.tonight(report, saved: saved, reader: reader, language: language, at: referenceTime ?? .now)
         } catch {
             throw MCPError.invalidParams(error.localizedDescription)
         }
-        var lines = ["Starsea voyage · \(plan.observedAt.map { "Player report from \($0)" } ?? "Report time unknown")",
+        let plan = tonight.plan
+        var lines = ["Starsea voyage · Miracle Parade · \(plan.observedAt.map { "Player report from \($0)" } ?? "Report time unknown")",
                      "Season and deadlines checked at \(plan.checkedAt.ISO8601Format()).", plan.anchorSummary]
         lines += plan.actions
+        if (plan.shortage ?? 0) == 0 {
+            lines.append("Loomix Mart sells up to three Star Anchors a day at 300 Footprints each, after the two free ones.")
+        }
+        for (index, choice) in tonight.choices.enumerated() {
+            let place = choice.destination.islet
+            let label = index == 0 ? "First choice" : "Alternative"
+            lines.append("\(label) · \(place.displayName) · \(choice.destination.access.label)")
+            if let end = choice.destination.seasonEnd { lines.append("Leaving · Season ends \(end.ISO8601Format())") }
+            lines += choice.reasons
+            lines.append("Bring one Star Anchor, \(choice.bring) and free bag space.")
+        }
+        lines += tonight.warnings
+        lines.append("Listed finds are leads. Unmarked creatures and uncounted stacks are unknown.")
         if !guide.isletsAvailable { lines.append("The public islet table was unavailable. Check your voyage chart.") }
         if guide.isletsAvailable, plan.destinations.isEmpty { lines.append("No matching islets in the returned reference.") }
-        for choice in plan.destinations.prefix(6) {
+        for choice in plan.destinations.prefix(report.destination == nil ? 0 : 6) {
             let place = choice.islet
-            let facts = [place.name, place.zone.title, place.kind, choice.access.label, place.unlock,
+            let facts = [place.displayName, place.zone.title, place.kind, choice.access.label, place.unlock,
                          place.tiers.map { "Published tier chances \($0)" },
                          choice.seasonEnd.map { "Season ends \($0.ISO8601Format())" }]
                 .compactMap { $0 }
@@ -56,7 +77,7 @@ enum VoyageLookup {
                 lines.append("\(label) · \(items.map(\.title).joined(separator: ", "))")
             }
         }
-        if plan.destinations.count > 6 { lines.append("Showing 6 of \(plan.destinations.count) matches. Tell me the islet or resource to narrow the list.") }
+        if report.destination != nil && plan.destinations.count > 6 { lines.append("Showing 6 of \(plan.destinations.count) matches. Tell me the islet or resource to narrow the list.") }
         if !guide.skillsAvailable { lines.append("The companion skills table was unavailable. Check abilities in the game’s crew picker.") }
         if let skill = plan.skill {
             let basis = plan.crewIsReported ? "Reported selectable crew" : "Catalogue examples · check who is selectable"

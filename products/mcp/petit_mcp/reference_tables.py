@@ -181,7 +181,7 @@ async def glenn_offers(item_ids: set[str], shops: tuple[dict, list[ShopListing]]
 
 
 async def browse(table: str | None, query: str | None, section: str | None,
-                 language: str, limit: int, offset: int) -> dict:
+                 language: str, limit: int, offset: int, *, keep_names: bool = False) -> dict:
     """List available datasets or search one dataset and preserve its column semantics."""
     if table is None:
         if section is not None:
@@ -223,6 +223,8 @@ async def browse(table: str | None, query: str | None, section: str | None,
         fields = {c["key"]: {"label": catalogue.localized(c.get("label"), language), "type": c.get("type")}
                   for c in columns if c["key"] != "quip"}
         sections.append({"id": section_id, "title": catalogue.localized(group.get("title"), language), "columns": fields})
+        if keep_names:
+            sections[-1]["english"] = catalogue.localized(group.get("title"), "eng")
         if section is not None and section_id != section:
             continue
         for row in group["rows"]:
@@ -242,7 +244,16 @@ async def browse(table: str | None, query: str | None, section: str | None,
             for key in ("start", "end", "href", "id", "untilClaimed"):
                 if key in row and isinstance(row[key], (str, int, bool)):
                     values[key] = row[key]
-            records.append({"section": section_id, "fields": values})
+            record = {"section": section_id, "fields": values}
+            if keep_names:
+                # Voyage rules use English keys even when the chart is in another language.
+                record["names"] = {key: value for key, value in row.items()
+                                   if key in fields and isinstance(value, dict)}
+                for key, column in fields.items():
+                    if column["type"] == "items" and isinstance(row.get(key), list):
+                        for item, raw_item in zip(values[key], (r for r in row[key] if isinstance(r, dict))):
+                            item["english"] = catalogue.localized(raw_item.get("name"), "eng")
+            records.append(record)
     return {**result, "table": table, "title": catalogue.localized(raw.get("title"), language),
             "description": catalogue.localized(raw.get("intro"), language), "url": catalogue.SOURCE + "/data/" + table,
             "sections": sections, **page(records, limit, offset),

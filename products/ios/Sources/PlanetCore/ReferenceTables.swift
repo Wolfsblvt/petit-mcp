@@ -14,6 +14,7 @@ public struct ReferenceTable: Decodable, Sendable {
     public struct Field: Identifiable, Sendable {
         public let id, label, value: String
         public var items: [ItemReference] = []
+        var translated: String? = nil
     }
 
     public struct ItemReference: Decodable, Sendable {
@@ -21,10 +22,16 @@ public struct ReferenceTable: Decodable, Sendable {
         public let ref: String?
         public let qty: Double?
 
-        private enum CodingKeys: CodingKey { case name, ref, qty }
+        private enum CodingKeys: CodingKey { case name, ref, itemId, qty }
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            name = try values.decodeIfPresent([String: String].self, forKey: .name)
+            ref = try values.decodeIfPresent(String.self, forKey: .ref) ?? values.decodeIfPresent(String.self, forKey: .itemId)
+            qty = try values.decodeIfPresent(Double.self, forKey: .qty)
+        }
         fileprivate var language = "eng"
         public var title: String { name?.gameName(language) ?? ref ?? "Unnamed item" }
-        fileprivate var english: String? { name?["eng"] }
+        var english: String? { name?["eng"] }
         public var report: String {
             let quantity = qty.map { "\($0.formatted(.number.grouping(.never))) × " } ?? ""
             let identity = ref.map { " [\($0)]" } ?? ""
@@ -35,6 +42,7 @@ public struct ReferenceTable: Decodable, Sendable {
     public struct Match: Identifiable, Sendable {
         public let id, section, sectionTitle: String
         public let fields: [Field]
+        var translatedSection: String? = nil
         public var report: String { fields.map { "\($0.label): \($0.value)" }.joined(separator: " · ") }
 
         /// Build a draft from a named Vignette row while retaining source and unresolved categories.
@@ -180,7 +188,7 @@ public struct ReferenceTable: Decodable, Sendable {
     }
 
     private enum Cell: Decodable, Sendable {
-        case text(String), number(Double), items([ItemReference]), empty, unrecognized
+        case text(String), words([String: String]), number(Double), items([ItemReference]), empty, unrecognized
 
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
@@ -189,8 +197,8 @@ public struct ReferenceTable: Decodable, Sendable {
             else if let flag = try? value.decode(Bool.self) { self = .text(flag ? "Yes" : "No") }
             else if let number = try? value.decode(Double.self) {
                 self = .number(number)
-            } else if let words = try? value.decode([String: String].self), let english = words["eng"] {
-                self = .text(english)
+            } else if let words = try? value.decode([String: String].self), words["eng"] != nil {
+                self = .words(words)
             } else if let items = try? value.decode([ItemReference].self) { self = .items(items) }
             else { self = .unrecognized }
         }
@@ -198,6 +206,7 @@ public struct ReferenceTable: Decodable, Sendable {
         var report: String? {
             switch self {
             case .text(let text): return text.isEmpty ? nil : text
+            case .words(let words): return words["eng"].flatMap { $0.isEmpty ? nil : $0 }
             case .number(let number): return number.formatted(.number.grouping(.never))
             case .items(let items): return items.isEmpty ? nil : items.map(\.report).joined(separator: ", ")
             case .empty: return nil
@@ -235,7 +244,9 @@ public struct ReferenceTable: Decodable, Sendable {
                         return localized
                     }
                     let display = items.isEmpty ? value : items.map(\.report).joined(separator: ", ")
-                    return Field(id: column.key, label: column.label?["eng"] ?? column.key, value: display, items: items)
+                    var field = Field(id: column.key, label: column.label?["eng"] ?? column.key, value: display, items: items)
+                    if case .words(let words) = cell { field.translated = words[language] }
+                    return field
                 }
                 for key in ["start", "end", "href", "id", "untilClaimed"] where !fields.contains(where: { $0.id == key }) {
                     if let value = row[key]?.report { fields.append(Field(id: key, label: key.capitalized, value: value)) }
@@ -244,7 +255,8 @@ public struct ReferenceTable: Decodable, Sendable {
                     Self.contains(query, in: "\(field.id) \(field.label) \(field.value)")
                         || field.items.contains { Self.contains(query, in: $0.english ?? "") }
                 }) else { return nil }
-                return Match(id: "\(group.id)-\(index)", section: group.id, sectionTitle: group.title?["eng"] ?? group.id, fields: fields)
+                return Match(id: "\(group.id)-\(index)", section: group.id, sectionTitle: group.title?["eng"] ?? group.id,
+                             fields: fields, translatedSection: group.title?[language])
             }
         }
     }

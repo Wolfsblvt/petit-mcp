@@ -58,13 +58,14 @@ PLAYER_QUESTIONS = (
     "Earn Dough tonight or what sells best, plan_earn_dough. "
     "For easy achievements tonight, plan_achievements. "
     "Whose friendship to raise first or Glenn's next unlock, plan_neighbor_bonds. "
+    "Which islet tonight, plan_starsea_voyage. "
     "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
     "On request record_catch by name, undo with take_back_catch. "
-    "Shops, browse_shops with currency and budget or affordable=true for saved funds; "
+    "Shops, browse_shops with currency, budget or affordable=true; "
     "what to wear, plan_outfit with feel, wearing and have; "
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
-    "Chef Level, Banquets, proficiency or next dish, plan_cooking_progress; "
+    "Chef Level, Banquets or next dish, plan_cooking_progress; "
     "what to cook, find_dishes_from_my_bag with said_counts; "
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
     "one visit, plan_neighbor_visit by name; "
@@ -75,7 +76,7 @@ PLAYER_QUESTIONS = (
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
     "crafting, find_crafts_from_my_bag with said_counts or planet; "
     "furniture, plan_furniture per piece, plan_crafting_session for the list; "
-    "a cozy outing or \"take me somewhere\", suggest_journal_outing, hint first; "
+    "\"take me somewhere\", suggest_journal_outing, hint first; "
     "what to fish or catch, find_what_to_catch; "
     "unknown creature, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
@@ -123,7 +124,7 @@ instructions = (
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, weather and Vignettes. Omit table to discover available tables. "
-    "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. Avoid inferring voyage access from the home galaxy. "
+    "For a Starsea voyage, use plan_starsea_voyage even without a chart. Give the first choice, reasons, alternatives and packing. Avoid inferring voyage access from the home galaxy. "
     "For specific game mechanics, prefer the directly relevant guide or table over unrelated keyword matches. Say when a guide does not establish the requested rule. "
     "Use list_crop_field_reports to find a saved bed and record_crop_field_report if asked to save one. "
     "Keep unclear tiles unknown. Ask whether a crop is a standing plant, a dug-up whole plant, or harvested produce. "
@@ -876,13 +877,20 @@ async def get_game_news(since: date | None = None, limit: Annotated[int, Field(g
     return await catalogue.recent_news(since, limit, language)
 
 
-@mcp.tool(annotations=READ_SOURCE)
-async def plan_starsea_voyage(report: voyage.Report | None = None) -> dict[str, Any]:
-    """Plan a Starsea outing. Report the departure unlock, anchor count, planned landings, current chart zone
-    and only the islets it lets you dock at. Name an islet, resource, creature or Neighbor to find leads.
-    Give companions you can actually select and a gathering skill if you know it. Unreported choices stay unknown.
-    Report a screenshot's actual observation time if known. This spends nothing."""
-    return await voyage.plan(report if report is not None else voyage.Report())
+@mcp.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
+async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,
+                              language: Language = "eng") -> dict[str, Any]:
+    book = journal()
+    role, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
+    records = None
+    if role:
+        uid, region = role.uid, role.server
+        records = voyage.Journal(
+            book.collection_entries(uid, region, "wanted", None, 2000, 0, creatures_only=True)["entries"],
+            book.list_museum_donations(uid, region, "not_donated")["entries"],
+            goals_for_planet(book.list_goals(), uid, region, []),
+            book.ingredient_counts(uid, region), book.gift_reports(uid, region))
+    return await voyage.plan(report or voyage.Report(), language=language, journal=records, planet=role, choice=choice)
 
 
 @mcp.tool(annotations=READ_SOURCE)

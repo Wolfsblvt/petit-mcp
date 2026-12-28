@@ -1,7 +1,7 @@
 {
   "creatures": [
     {
-      "id": "critter.1", "name": {"eng": "Blue fin"}, "habitat": "InlandRiver",
+      "id": "critter.1", "name": {"eng": "Blue fin", "deu": "Blauflosse"}, "habitat": "InlandRiver",
       "spawn": [
         {"biomes": [{"id": "planetoid.hexia"}], "hours": [[6, 18]]},
         {"biomes": [{"id": "planetoid.starsea"}], "hours": [[18, 6]], "weather": ["rain"], "seasons": ["summer"]}
