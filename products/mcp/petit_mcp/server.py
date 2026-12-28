@@ -24,7 +24,7 @@ from . import galaxy as galaxies
 from . import creature_homes
 from . import starboat
 from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
-from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
+from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, popularity, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -903,13 +903,15 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
                              language: Language = "eng") -> dict[str, Any]:
     """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
     For boat range, boosts or Wandering Stars, return the Starboat upgrade table and how to earn stars.
+    For more visitors or Popularity, answer from vibe_beacon.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
     if starboat.asked_about(query):
         upgrade = await starboat.guide(language)
         return {"status": upgrade["status"], "source": catalogue.SOURCE, "passages": [], "starboat_upgrades": upgrade}
     return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language),
-            **await dyeing.asked_about(query, language), **await shopping.spending_asked_about(query, language),
+            **await dyeing.asked_about(query, language), **await popularity.asked_about(query, language),
+            **await shopping.spending_asked_about(query, language),
             **friend_visit.server_asked_about(query)}
 
 

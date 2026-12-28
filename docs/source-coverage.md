@@ -405,6 +405,10 @@ Ask **Which redeem codes can I try?** `list_redeem_codes` reads the public table
 
 Ask “Can I dye my sofa?” `plan_furniture` says whether the piece can be dyed and how. A guide question about dyeing lists every dyeable piece by set. Both read the whole [furniture dyeing table](https://miracleparade.com/data/furniture-dyeing) and never send your words with it. The table gives a cost of 1 to 4 Color Cans depending on the piece. Check the exact price on the DIY Bench. Hair dye is separate, see `plan_hair_dye`.
 
+## Popularity and visitors
+
+Ask “How do I get more visitors?” or “What does Popularity do?” in `search_game_guides`. The answer adds the nine published [Vibe Beacon stages](https://miracleparade.com/data/upgrades) with the Popularity each one needs, and how to share a Star Code. No public source says how much a visit or a message adds.
+
 ## Starsea voyages
 
 Ask “How do I get the boat to go further?” in `search_game_guides`. The [Starboat upgrade table](https://miracleparade.com/data/upgrades) gives each step's cost and resulting cells or charges. The [Islet puzzle guide](https://miracleparade.com/guides/islet-health-and-puzzles) explains how to earn Wandering Stars. Check your current step in game. The table leaves the effects of individual cells and charges unspecified.
