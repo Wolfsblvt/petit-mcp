@@ -2,10 +2,13 @@
 
 import asyncio
 from collections import OrderedDict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from difflib import get_close_matches
 from email.utils import parsedate_to_datetime
+import json
 import math
+import os
+from pathlib import Path
 import re
 import unicodedata
 from time import monotonic
@@ -23,6 +26,10 @@ PUBLIC_ITEM = re.compile(r"(forage|item|recipe|clothing|furniture|crop|critter|c
 _responses: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
 _retry_at: dict[str, float] = {}
 _in_flight: dict[tuple, asyncio.Task] = {}
+# Set by a server on the player's own computer. A new chat starts a new process, so memory alone forgets every table.
+table_folder: Path | None = None
+KEEP_TABLE = timedelta(days=7)
+REFRESH_FILE = timedelta(hours=1)
 
 
 def retry_seconds(value: str | None) -> float:
@@ -48,7 +55,59 @@ def cache_seconds(headers: httpx.Headers) -> int:
     return max(0, int(max_age) - int(age))
 
 
+def _is_whole_table(path: str, params: dict) -> bool:
+    """A search or a single entry tells what a player asked about. A whole table is the same for everyone."""
+    return params.keys() <= {"lang", "langs"} and (path.count("/") == 1 or path.startswith("/datasets/"))
+
+
+def _table_file(path: str, params: dict) -> Path | None:
+    if table_folder is None or not _is_whole_table(path, params):
+        return None
+    name = "_".join([path.strip("/").replace("/", "-"), *(f"{key}-{params[key]}" for key in sorted(params))])
+    return table_folder / f"{re.sub(r'[^A-Za-z0-9_-]', '-', name)}.json"
+
+
+def _keep_table(path: str, params: dict, result: dict) -> None:
+    file = _table_file(path, params)
+    if file is None:
+        return
+    draft = file.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        if file.exists() and datetime.now(UTC).timestamp() - file.stat().st_mtime < REFRESH_FILE.total_seconds():
+            return
+        file.parent.mkdir(parents=True, exist_ok=True)
+        draft.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        draft.replace(file)
+    except OSError:
+        # The copy only helps during an outage. A full disk must not cost the player this answer.
+        draft.unlink(missing_ok=True)
+
+
+def _earlier_table(path: str, params: dict) -> dict | None:
+    """The last whole table read from the source, with the time it was read, when that is at most a week ago."""
+    if not _is_whole_table(path, params):
+        return None
+    _, copy = _responses.get((path, tuple(sorted(params.items()))), (0, None))
+    file = _table_file(path, params)
+    try:
+        if copy is None and file is not None and file.exists():
+            copy = json.loads(file.read_text(encoding="utf-8"))
+        if copy is None or datetime.now(UTC) - datetime.fromisoformat(copy["observed_at"]) > KEEP_TABLE:
+            return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return {**copy, "retrieval": "saved_copy"}
+
+
 async def fetch(path: str, **params) -> dict[str, Any]:
+    """Read one public reference. During an outage a whole table comes from its last reading."""
+    result = await _fetch(path, params)
+    if result["status"] in ("rate_limited", "source_unavailable"):
+        return _earlier_table(path, params) or result
+    return result
+
+
+async def _fetch(path: str, params: dict) -> dict[str, Any]:
     key = path, tuple(sorted(params.items()))
     cached = _responses.get(key)
     if cached and monotonic() < cached[0]:
@@ -81,6 +140,8 @@ async def _read_public_reference(path: str, params: dict, key: tuple, endpoint: 
             try:
                 response = await client.get(BASE + path, params=params, timeout=8)
             except httpx.TransportError:
+                if _earlier_table(path, params):
+                    raise
                 # The source answers in about a second and now and then stalls once. A second try usually succeeds.
                 response = await client.get(BASE + path, params=params, timeout=12)
             if response.status_code == 429:
@@ -100,6 +161,7 @@ async def _read_public_reference(path: str, params: dict, key: tuple, endpoint: 
                 _responses.move_to_end(key)
                 if len(_responses) > 128:
                     _responses.popitem(last=False)
+                _keep_table(path, params, result)
             return result
         except (httpx.HTTPError, ValueError):
             return {"status": "source_unavailable", "source": SOURCE}

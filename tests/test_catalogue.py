@@ -347,6 +347,38 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await catalogue.fetch("/recipe/always", langs="eng"))["status"], "source_unavailable")
         self.assertEqual([path.rsplit("/", 1)[1] for path in asked], ["once"] * 2 + ["always"] * 2)
 
+    async def test_an_outage_answers_from_the_last_whole_table_but_keeps_no_search_on_disk(self):
+        up = True
+
+        def respond(request):
+            if not up:
+                raise httpx.ReadTimeout("no answer", request=request)
+            return httpx.Response(200, json=[{"id": "crop.1"}], headers={"Cache-Control": "public, max-age=60"})
+
+        def new_chat():
+            # Every stdio chat is its own process and remembers nothing.
+            return patch.multiple(catalogue, _responses=catalogue.OrderedDict(), _retry_at={}, _in_flight={})
+
+        real_client = httpx.AsyncClient
+        transport = httpx.MockTransport(respond)
+        with TemporaryDirectory() as folder, patch.object(catalogue, "table_folder", Path(folder) / "tables"), \
+                patch.object(catalogue.httpx, "AsyncClient", side_effect=lambda **kw: real_client(transport=transport, **kw)):
+            with new_chat():
+                fresh = await catalogue.fetch("/crop", langs="eng")
+                await catalogue.fetch("/search", q="my secret pie", limit=5, lang="eng")
+                await catalogue.fetch("/recipe/pie", langs="eng")
+            kept, = (Path(folder) / "tables").iterdir()
+            up = False
+            with new_chat():
+                copy = await catalogue.fetch("/crop", langs="eng")
+                self.assertEqual((copy["data"], copy["observed_at"], copy["retrieval"]), (fresh["data"], fresh["observed_at"], "saved_copy"))
+                self.assertEqual((await catalogue.fetch("/crop", langs="deu,eng"))["status"], "source_unavailable")
+                self.assertEqual((await catalogue.fetch("/search", q="my secret pie", limit=5, lang="eng"))["status"], "source_unavailable")
+            for content in (json.dumps({**fresh, "observed_at": "2026-01-01T00:00:00+00:00"}), "{half a fi"):
+                kept.write_text(content, encoding="utf-8")
+                with new_chat():
+                    self.assertEqual((await catalogue.fetch("/crop", langs="eng"))["status"], "source_unavailable")
+
     async def test_reported_item_uses_are_paged_by_relation_and_local_ids_stay_local(self):
         def result(path, **params):
             if path == "/forage":
