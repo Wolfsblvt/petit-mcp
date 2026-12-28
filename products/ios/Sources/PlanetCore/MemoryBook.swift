@@ -819,6 +819,8 @@ extension MemoryBook {
         public let additions: [MemoryPage]
         public let duplicates: Int
         public let conflicts: [MemoryPage]
+        /// Pages the player moved to another book here. Their goals still open them there.
+        public internal(set) var moved: [MemoryPage] = []
         public var pictureCount: Int { originals.count }
         fileprivate let scope: PlayGoalScope
         fileprivate let reviewed: [MemoryPage]
@@ -1048,7 +1050,9 @@ extension MemoryBook {
 
     func previewPortablePages(_ rows: [PortableJournalPage], in scope: PlayGoalScope) throws -> RestorePreview {
         var incoming: [MemoryPage] = []
+        var moved: [MemoryPage] = []
         var pictures: [String: Data] = [:]
+        let here = Set(try pages(in: scope).map(\.id))
         for row in rows {
             let extras = row.extra_pictures ?? []
             let bytes = [row.image].compactMap { $0 } + extras.map(\.image)
@@ -1061,8 +1065,7 @@ extension MemoryBook {
                   row.correction != nil || row.corrected_at == nil,
                   row.corrected_at.map({ PlanetReading.instant($0) != nil }) != false,
                   (row.image == nil) == (row.image_sha256 == nil), extras.isEmpty || row.image != nil,
-                  keys.count <= 32, Set(keys).count == keys.count, hash == row.request_hash,
-                  try open().moveDestination(row.id, from: scope) == nil else {
+                  keys.count <= 32, Set(keys).count == keys.count, hash == row.request_hash else {
                 throw PortablePlayerError.invalidFile
             }
             for (key, data) in zip(keys, bytes) {
@@ -1070,11 +1073,19 @@ extension MemoryBook {
                 try Self.validateImage(data)
                 pictures[key] = data
             }
-            incoming.append(MemoryPage(id: row.id, recordedAt: recorded, happenedAt: event, title: row.title,
-                                       playerText: row.player_text, agentNote: row.agent_note, pictures: keys,
-                                       correction: row.correction, correctedAt: row.corrected_at,
-                                       portableEvent: row.happened_at, allowsRecall: true, place: row.place))
+            let page = MemoryPage(id: row.id, recordedAt: recorded, happenedAt: event, title: row.title,
+                                  playerText: row.player_text, agentNote: row.agent_note, pictures: keys,
+                                  correction: row.correction, correctedAt: row.corrected_at,
+                                  portableEvent: row.happened_at, allowsRecall: true, place: row.place)
+            // A page moved away and back is here again, although its old forwarding note remains.
+            if !here.contains(row.id), try open().moveDestination(row.id, from: scope) != nil {
+                moved.append(page)
+            } else {
+                incoming.append(page)
+            }
         }
-        return try previewPages(incoming, pictures: pictures, in: scope)
+        var preview = try previewPages(incoming, pictures: pictures, in: scope)
+        preview.moved = moved
+        return preview
     }
 }

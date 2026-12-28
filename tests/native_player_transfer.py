@@ -193,7 +193,12 @@ def verify_goal_pages(directory: Path) -> None:
     goal = next(row for row in source["goals"] if row["id"] == "pond")
     assert next(row for row in restored["goals"] if row["id"] == "pond") == goal
     expected = {page["id"]: page for page in source["journal_pages"] if page["recall"]}
-    assert {page["id"] for page in restored["journal_pages"]} == expected
+    returned = {page["id"]: page for page in restored["journal_pages"]}
+    assert returned.keys() == expected.keys(), (returned.keys(), expected.keys())
+    for page_id, page in expected.items():
+        recorded, came_back = (datetime.fromisoformat(row.pop("recorded_at")) for row in (page, returned[page_id]))
+        assert abs((recorded - came_back).total_seconds()) < 0.001, (recorded, came_back)
+        assert returned[page_id] == page
     print("Python reopened the original and supporting page, correction and ordered pictures after the native transfer.")
 
 

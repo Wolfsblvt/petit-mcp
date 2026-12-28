@@ -36,6 +36,25 @@ final class PortablePlayerTests: XCTestCase {
         let filtered = try await journal.exportPortablePlayer(in: scope, memories: book)
         XCTAssertFalse(String(decoding: filtered.data, as: UTF8.self).contains("Hidden"))
         XCTAssertFalse(String(decoding: filtered.data, as: UTF8.self).contains(privatePage.id.uuidString.lowercased()))
+
+        // A page the player moved stays in its new book, and a goal that names it still arrives.
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "124", server: "fixture"))
+        try await book.move(later, from: scope, to: other)
+        let fresh = PlayGoalJournal(file: directory.appendingPathComponent("goals-v31-moved.json"))
+        let moved = try await fresh.previewPortablePlayer(data, in: scope, memories: book)
+        XCTAssertTrue(moved.skipped.contains { $0.contains(later.title) && $0.contains("another book") }, "\(moved.skipped)")
+        let replanned = try await fresh.restore(moved.plan)
+        XCTAssertTrue(replanned.goals.contains { $0.portableID == "pond" })
+        let away = try await book.pages(in: scope)
+        XCTAssertFalse(away.contains { $0.id == later.id })
+        let followed = try await book.linkedPage(later.id, from: scope)
+        XCTAssertEqual(followed?.scope, other)
+
+        // Moved back, it is an ordinary page of this book again.
+        try await book.move(later, from: other, to: scope)
+        let settled = try await fresh.previewPortablePlayer(data, in: scope, memories: book)
+        XCTAssertTrue(settled.added.isEmpty, "\(settled.added)")
+        XCTAssertFalse(settled.skipped.contains { $0.contains(later.title) }, "\(settled.skipped)")
     }
 
     func testPythonNativeGoalRoundTrip() async throws {

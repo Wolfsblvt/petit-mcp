@@ -60,7 +60,11 @@ extension PlayGoalJournal {
         for page in pagePreview?.additions ?? [] {
             added.append("Journal page · \(page.title) · \(page.pictures.count) originals")
         }
+        for page in pagePreview?.moved ?? [] {
+            skipped.append("Journal page · \(page.title): you moved it to another book here. That copy stays as it is.")
+        }
         for goal in packet.goals {
+            if goals.contains(goal) { continue }
             if !conflicts.isDisjoint(with: goal.linkedPageIDs) {
                 skipped.append("Goal · \(goal.title): a linked page already has a different or private copy here.")
                 continue
