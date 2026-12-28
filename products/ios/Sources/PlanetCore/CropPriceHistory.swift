@@ -182,25 +182,27 @@ extension HomeShopReading {
     }
 
     public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil,
-                                   names: GameNames = .init()) -> String {
+                                   names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
         let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids), names: names)
-        guard let id = matches.first else { return "No saved home bid matches that crop name or grade ID." }
-        guard matches.count == 1 else { return "Choose one grade ID: " + matches.sorted().joined(separator: ", ") }
-        let points = priceHistory(itemID: id).filter { point in before.map { point.id < $0 } ?? true }
-        guard !points.isEmpty else { return "No earlier home readings." }
-        var lines = ["Starmigo · home bids [\(id)] on this device. No planet ID. Changes between readings are unknown."]
+        guard let id = matches.first else { return copy.core("No saved home bid matches that crop name or grade ID.") }
+        guard matches.count == 1 else { return copy.core("Choose one grade ID: %@", copy.names(matches.sorted())) }
+        let points = priceHistory(itemID: id, language: copy).filter { point in before.map { point.id < $0 } ?? true }
+        guard !points.isEmpty else { return copy.core("No earlier home readings.") }
+        var lines = [copy.core("Starmigo · home bids [%@] on this device. No planet ID. Changes between readings are unknown.", id)]
         let page = Array(points.suffix(limit))
-        lines.append(CropPricePoint.summary(page))
+        lines.append(CropPricePoint.summary(page, language: copy))
         if let minimumUnitBid {
-            lines.append(CropPricePoint.targetHistory(page, minimum: minimumUnitBid) { $0.ISO8601Format() })
+            lines.append(CropPricePoint.targetHistory(page, minimum: minimumUnitBid, language: copy, formatDate: copy.stamp))
         }
         for (index, point) in page.enumerated() {
-            var line = point.timestamp + " · " + point.price
-            if index > 0, let delta = point.comparison { line += " · " + delta }
-            if let end = point.endsAt { line += " · period end " + end.ISO8601Format() }
+            var line = (copy.isTool ? point.timestamp : copy.stamp(point.id)) + " · " + point.price
+            if index > 0, let delta = point.comparison(language: copy) { line += " · " + delta }
+            if let end = point.endsAt { line += copy.core(" · period end %@", copy.stamp(end)) }
             lines.append(line)
         }
-        if points.count > limit { lines.append("Use the first timestamp as before for earlier bids.") }
+        if points.count > limit {
+            lines.append(copy.isTool ? "Use the first timestamp as before for earlier bids." : copy.core("Ask Sprout for earlier bids."))
+        }
         return lines.joined(separator: "\n")
     }
 

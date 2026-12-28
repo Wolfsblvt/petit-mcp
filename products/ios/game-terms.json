@@ -387,6 +387,36 @@
           "match": "\\bInsektennetz(?:e|en|es)?\\b"
         }
       }
+    },
+    "Plump": {
+      "english": "\\bPlump\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Üppig",
+          "match": "\\bÜppig(?:e[rmns]?)?\\b"
+        }
+      }
+    },
+    "Strange crop": {
+      "english": "(?:^Strange$|\\b(?:ripe Strange|Strange (?:crop|plant|parent)s?)\\b)",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Seltsam",
+          "match": "\\bSeltsam(?:e[rmns]?)?\\b"
+        }
+      }
+    },
+    "Stunted": {
+      "english": "\\bStunted\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Verkümmert",
+          "match": "\\bVerkümmert(?:e[rmns]?|t)?\\b"
+        }
+      }
     }
   },
   "exceptions": []

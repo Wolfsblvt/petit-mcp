@@ -54,7 +54,7 @@ struct Earnings {
 }
 
 fileprivate enum BagReport {
-    case review(String)
+    case review(text: String, display: String?)
     case earnings(DoughPlan)
     case visit(text: String, display: String?)
 }
@@ -88,25 +88,43 @@ extension CatalogueReader {
     /// Match the player's words locally. A failed name lookup must never silently restore an older count.
     public func reviewBag(plan stored: PlayGoals?, card: PlanetReading?, said: SaidStacks, keep: [String: Int],
                           language: String, offset: Int, at now: Date = .now) async throws -> String {
+        try await reviewBagAnswer(plan: stored, card: card, said: said, keep: keep, language: language, offset: offset,
+                                  at: now, showPlayer: false).text
+    }
+
+    public func reviewBagAnswer(plan stored: PlayGoals?, card: PlanetReading?, said: SaidStacks, keep: [String: Int],
+                                language: String, offset: Int, at now: Date = .now, showPlayer: Bool)
+        async throws -> (text: String, display: String?) {
+        let player = showPlayer ? PlayerPassage.begin() : nil
         let result = try await readBag(plan: stored, card: card, said: said, keep: keep, language: language,
-                                       offset: offset, now: now, earnings: nil)
-        guard case .review(let review) = result else { throw Failure.unavailable }
-        guard offset == 0 else { return review }
-        return review + "\n" + (try await largerStorage(language: language))
+                                       offset: offset, now: now, earnings: nil, player: player)
+        guard case .review(let review, let display) = result else { throw Failure.unavailable }
+        guard offset == 0 else { return (review, display.flatMap { player?.finish($0) }) }
+        let storage = try await largerStorage(language: language, player: player)
+        return (review + "\n" + storage.text,
+                display.flatMap { answer in storage.display.flatMap { player?.finish(answer + "\n" + $0) } })
     }
 
     /// Clearing out helps once. A larger house is the only listed upgrade that adds room.
-    private func largerStorage(language: String) async throws -> String {
+    private func largerStorage(language: String, player: PlayerPassage?) async throws -> (text: String, display: String?) {
+        let table: CatalogueValue?
         do {
-            let table = try await read(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", params: [], language: language)
-            let houses = BiggerProject.houseLines(table, language: language).dropFirst()
-            guard !houses.isEmpty else { return "More room · The house table is unavailable, so what each house adds to Storage is unknown." }
-            return (["More room · Each larger house raises Storage. No listed upgrade enlarges the bag itself. Ask which house they live in."]
-                    + houses + ["https://miracleparade.com/data/upgrades"]).joined(separator: "\n")
+            table = try await read(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", params: [], language: language)
         } catch {
             try Task.checkCancellation()
-            return "More room · The house table is unavailable, so what each house adds to Storage is unknown."
+            table = nil
         }
+        func render(_ copy: AdviceLanguage) -> String {
+            let houses = table.map { BiggerProject.houseLines($0, language: language, copy: copy).dropFirst() }
+            guard let houses, !houses.isEmpty else {
+                return copy.core("More room · The house table is unavailable, so what each house adds to Storage is unknown.")
+            }
+            let lead = copy.isTool
+                ? "More room · Each larger house raises Storage. No listed upgrade enlarges the bag itself. Ask which house they live in."
+                : copy.core("A larger house gives you more Storage. There is no listed upgrade for the bag itself. Tell Sprout which house you live in.")
+            return ([lead] + houses + ["https://miracleparade.com/data/upgrades"]).joined(separator: "\n")
+        }
+        return (render(.tool), player.map { render(.passage($0)) })
     }
 
     /// The same protected remainder for a friend's visit. Only fixed public tables are requested.
@@ -129,38 +147,46 @@ extension CatalogueReader {
     }
 
     /// The same protected remainder at normal sell prices. A minimum is a total, so a dish may use part of it.
-    func sellingReview(plan: PlayGoals, minimums: [String: Int], language: String, at now: Date) async throws -> String {
+    func sellingReview(plan: PlayGoals, minimums: [String: Int], language: String, at now: Date, showPlayer: Bool)
+        async throws -> (text: String, display: String?) {
+        let player = showPlayer ? PlayerPassage.begin() : nil
         let result = try await readBag(plan: plan, card: nil, said: [], keep: [:], language: language, offset: 0, now: now,
-                                       earnings: nil, minimums: minimums)
-        guard case .review(let text) = result else { throw Failure.unavailable }
-        return text
+                                       earnings: nil, minimums: minimums, player: player)
+        guard case .review(let text, let display) = result else { throw Failure.unavailable }
+        return (text, display.flatMap { player?.finish($0) })
     }
 
     private func readBag(plan stored: PlayGoals?, card: PlanetReading?, said: SaidStacks, keep: [String: Int],
                          language: String, offset: Int, now: Date, earnings: Earnings?,
-                         visit: FriendVisit? = nil, minimums: [String: Int]? = nil) async throws -> BagReport {
+                         visit: FriendVisit? = nil, minimums: [String: Int]? = nil, player: PlayerPassage? = nil) async throws -> BagReport {
         var earning = earnings
         // Both answers are still useful without a bag.
         let worksWithoutBag = earnings != nil || visit != nil
         var plan = stored ?? PlayGoals()
         var warnings: [String] = []
+        var shownWarnings: [String] = []
+        func warn(_ render: (AdviceLanguage) -> String) {
+            warnings.append(render(.tool))
+            if let player { shownWarnings.append(render(.passage(player))) }
+        }
         var uncertain = Set<String>()
         var named: [String: String] = [:]
         if !said.isEmpty {
             do {
-                let current = try await resolve(said, language: language, allowSavedIndex: earning != nil)
+                let current = try await resolve(said, language: language, allowSavedIndex: earning != nil, player: player)
                 if let notice = Self.savedNotice("Item names", dates: [current.savedAt], check: "Check names in game.") {
                     earning?.notices.append(notice)
                 }
                 plan = plan.saying(current, at: now)
                 uncertain = current.uncertainIDs
                 warnings += current.unresolved
+                shownWarnings += current.displayUnresolved ?? []
                 named = current.names.filter { current.named.contains($0.key) }
                 earning?.named = current.named
             } catch {
                 try Task.checkCancellation()
                 let warning = "Couldn’t match these counts. Check the names and count again when the public index is available."
-                guard worksWithoutBag else { return .review(warning) }
+                guard worksWithoutBag else { return .review(text: warning, display: player.map { $0.core(warning) }) }
                 warnings.append(warning)
                 uncertain.formUnion(plan.latestCatalogueStacks.keys)
             }
@@ -186,12 +212,15 @@ extension CatalogueReader {
             }
         }
         let unsaved = named.filter { !plan.countedItemIDs.contains($0.key) }.values.sorted()
-        if !unsaved.isEmpty { warnings.append("No saved count for \(unsaved.joined(separator: ", ")). Ask how many they have.") }
+        if !unsaved.isEmpty { warn { $0.core("No saved count for %@. Ask how many they have.", $0.names(unsaved)) } }
         let stacks = (plan.ingredientBag + plan.cropBag).sorted {
             ($0.catalogueItemID ?? $0.itemID, $0.observedAt) < ($1.catalogueItemID ?? $1.itemID, $1.observedAt)
         }
         guard !stacks.isEmpty || worksWithoutBag else {
-            return .review((warnings + ["Tell me some item names and counts, or open a planet with saved counts."]).joined(separator: "\n"))
+            let empty = "Tell me some item names and counts, or open a planet with saved counts."
+            return .review(text: (warnings + [empty]).joined(separator: "\n"), display: player.map {
+                (shownWarnings + [$0.core(empty)]).joined(separator: "\n")
+            })
         }
         var pantry = QuestPantry(language: language)
         var groups = IngredientTables()
@@ -253,9 +282,9 @@ extension CatalogueReader {
                     for name in roster.names {
                         let matches = table.filter { $0.keys.contains(ReportedVisit.nameKey(name)) }
                         if matches.count == 1, let match = matches.first { neighbors.append(match) }
-                        else { warnings.append("Check Neighbor \(name)") }
+                        else { warn { $0.core("Check Neighbor %@", name) } }
                     }
-                    if roster.unnamedCount > 0 { warnings.append("Some residents are unnamed.") }
+                    if roster.unnamedCount > 0 { warn { $0.core("Some residents are unnamed.") } }
                 }
             } catch {
                 try Task.checkCancellation()
@@ -264,7 +293,7 @@ extension CatalogueReader {
         }
         if !missing.isEmpty {
             earning?.unavailable = Set(missing)
-            warnings.append("Unavailable tables · " + missing.joined(separator: ", "))
+            warn { $0.core("Unavailable tables · %@", $0.names(missing)) }
         }
 
         let summaries = pantry.bagDishes()
@@ -281,7 +310,7 @@ extension CatalogueReader {
                 uniqueName: names[RecipeGuide.catalogueNameKey(recipe.title)]?.count == 1)
             let mark = plan.recipeBookEntries.first { $0.recipeID == id }
             let state = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
-            if state == .conflicting || state == .pending { warnings.append("Check recipe mark · \(name)") }
+            if state == .conflicting || state == .pending { warn { $0.core("Check recipe mark · %@", name) } }
             dishes[id] = BagDish(name: name, slots: exact.isEmpty ? summaries[id] ?? [] : exact,
                                  learned: state == .learned,
                                  blocked: state == .locked || state == .conflicting || state == .pending,
@@ -293,12 +322,17 @@ extension CatalogueReader {
                                                 slots: recipe.materialRequirements, learned: true, exact: true)
                 continue
             }
-            warnings.append("Check learned recipe · \(mark.name)")
+            warn { $0.core("Check learned recipe · %@", mark.name) }
         }
-        return BagReview(plan: plan, stacks: stacks, items: items, dishes: dishes, recipes: recipes,
-                         neighbors: neighbors, card: card, language: language, now: now)
-            .report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset, earnings: earning,
-                    visit: visit, minimums: minimums, hasPlan: stored != nil)
+        let bag = BagReview(plan: plan, stacks: stacks, items: items, dishes: dishes, recipes: recipes,
+                            neighbors: neighbors, card: card, language: language, now: now)
+        let result = bag.report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset, earnings: earning,
+                                visit: visit, minimums: minimums, hasPlan: stored != nil)
+        guard let player, case .review(let original, _) = result else { return result }
+        let display = bag.report(keep: keep, uncertain: uncertain, warnings: shownWarnings, offset: offset, earnings: nil,
+                                 minimums: minimums, hasPlan: stored != nil, reviewCopy: .passage(player))
+        guard case .review(let text, _) = display else { return result }
+        return .review(text: original, display: text)
     }
 }
 
@@ -334,7 +368,7 @@ struct BagReview {
 
     /// A stack that may have changed since it was counted is named, and stays out of the total.
     private func sellingReport(_ minimums: [String: Int], reasons: [String: [String: Int]], recount: [String: String],
-                               checks: [String]) -> String {
+                               checks: [String], copy: AdviceLanguage) -> String {
         let currency = GameMoney.name("Dough", language: language)
         let learned = Set(dishes.values.filter(\.learned).map(\.name))
         var priced: [(id: String, unit: Double, worth: Double, line: String)] = []
@@ -343,13 +377,13 @@ struct BagReview {
         for row in stacks.sorted(by: { $0.observedAt > $1.observedAt }) {
             let id = row.catalogueItemID ?? row.itemID
             guard RecipeGuide.isPublicItemID(id), seen.insert(id).inserted, row.quantity > 0 else { continue }
-            var line = "\(name(id) ?? row.label) [\(id)] · \(row.quantity) counted"
+            var line = copy.core("%@ [%@] · %@ counted", name(id) ?? row.label, id, copy.number(row.quantity))
             let price = items[id]?["sellPrice"] ?? items[id]?["sell_price"]
             guard let unit = price?.listedPrice ?? price?["game"]?.listedPrice else {
-                open.append(line + " · no normal price listed")
+                open.append(line + copy.core(" · no normal price listed"))
                 continue
             }
-            line += " · \(unit.formatted()) each"
+            line += copy.core(" · %@ each", unit.formatted())
             if let warning = recount[id] {
                 open.append(line + " · " + warning)
                 continue
@@ -358,11 +392,11 @@ struct BagReview {
             let minimum = max(minimums[id] ?? 0, minimums[row.itemID] ?? 0)
             let kept = min(row.quantity, max(holds.values.reduce(0, +), minimum))
             let worth = unit * Double(row.quantity - kept)
-            if kept > 0 { line += " · keep \(kept)" }
-            line += " · \(row.quantity - kept) to sell · \(worth.formatted()) \(currency)"
-            var why = holds.keys.sorted().map { $0 + (learned.contains($0) ? " (learned dish)" : " (open goal)") }
-            if minimum > 0 { why.append("your minimum") }
-            if !why.isEmpty { line += " · kept for " + why.joined(separator: "; ") }
+            if kept > 0 { line += copy.core(" · keep %@", copy.number(kept)) }
+            line += copy.core(" · %@ to sell · %@ %@", copy.number(row.quantity - kept), worth.formatted(), currency)
+            var why = holds.keys.sorted().map { copy.core(learned.contains($0) ? "%@ (learned dish)" : "%@ (open goal)", $0) }
+            if minimum > 0 { why.append(copy.core("your minimum")) }
+            if !why.isEmpty { line += copy.core(" · kept for %@", why.joined(separator: "; ")) }
             priced.append((id, unit, worth, line))
         }
         priced.sort { first, second in
@@ -371,18 +405,19 @@ struct BagReview {
             return first.id < second.id
         }
         let total = priced.reduce(0.0) { $0 + $1.worth }
-        var lines = ["Normal catalogue sell prices · \(currency)", RecipeGuide.normalPriceCaveat]
+        var lines = [copy.core("Normal catalogue sell prices · %@", currency), copy.core(RecipeGuide.normalPriceCaveat)]
         lines += priced.map { $0.line }
-        lines.append("Normal total if the rest is sold · \(total.formatted()) \(currency)")
+        lines.append(copy.core("Normal total if the rest is sold · %@ %@", total.formatted(), currency))
         lines += open + checks.prefix(5)
-        if checks.count > 5 { lines.append("\(checks.count - 5) more checks · review your goals and recipe book.") }
+        if checks.count > 5 { lines.append(copy.core("%@ more checks · review your goals and recipe book.", copy.number(checks.count - 5))) }
         return lines.joined(separator: "\n")
     }
 
     /// One allocation for all commitments, before paging. Planned batches already cover a learned dish.
     fileprivate func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int, earnings: Earnings?,
-                            visit: FriendVisit? = nil, minimums: [String: Int]? = nil, hasPlan: Bool = true) -> BagReport {
-        let copy = earnings?.presentation ?? .tool
+                            visit: FriendVisit? = nil, minimums: [String: Int]? = nil, hasPlan: Bool = true,
+                            reviewCopy: AdviceLanguage = .tool) -> BagReport {
+        let copy = earnings?.presentation ?? reviewCopy
         var checks = warnings
         var needs: [(slot: RecipeRequirement, amount: Int?, reason: String)] = []
         var planned = Set<String>()
@@ -445,7 +480,7 @@ struct BagReview {
                 recount[id] = copy.core("Check identity and uses")
             } else if id.hasPrefix("currency.") {
                 recount[id] = copy.core("Balance")
-            } else if let warning = plan.countWarning(latest, ingredientID: id, ingredientName: name(id), at: now) {
+            } else if let warning = plan.countWarning(latest, ingredientID: id, ingredientName: name(id), at: now, copy: reviewCopy) {
                 recount[id] = warning
             } else if plan.possibleGiftUse(of: latest, ingredientID: id, ingredientName: items[id]?["name"]?.english, at: now) != nil {
                 recount[id] = copy.core("Recount after gift")
@@ -481,7 +516,7 @@ struct BagReview {
             return .visit(text: text, display: display)
         }
         if let minimums {
-            return .review(sellingReport(minimums, reasons: reasons, recount: recount, checks: checks))
+            return .review(text: sellingReport(minimums, reasons: reasons, recount: recount, checks: checks, copy: copy), display: nil)
         }
         let page = stacks.dropFirst(offset).prefix(12)
         let unit = GameMoney.name("Dough", language: language)
@@ -532,6 +567,6 @@ struct BagReview {
         }
         if page.isEmpty { lines.append("No stacks at this offset. Start at offset 0.") }
         else if offset + page.count < stacks.count { lines.append("More stacks · offset \(offset + page.count)") }
-        return .review(lines.joined(separator: "\n"))
+        return .review(text: lines.joined(separator: "\n"), display: nil)
     }
 }
