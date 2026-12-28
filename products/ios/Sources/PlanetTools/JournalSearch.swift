@@ -160,7 +160,8 @@ enum JournalSearch {
                 lines.append("Possible text match in picture number(s) \(numbers.joined(separator: ", ")) on this page:")
             }
             matches.append(page)
-            lines.append("\(page.date.ISO8601Format()) · \(page.id) · \(page.title) · \(page.pictures.count) pictures")
+            let dateSource = page.happenedAt == nil ? "Page saved" : "Page dated"
+            lines.append("\(dateSource) \(page.date.ISO8601Format()) · \(page.id) · \(page.title) · \(page.pictures.count) pictures")
             if let place = page.place { lines.append("Place named by player: \(place)") }
             if let card = page.keptCardText { lines.append("Kept card: \(card)") }
             if !page.playerText.isEmpty { lines.append("Player: \(page.playerText)") }

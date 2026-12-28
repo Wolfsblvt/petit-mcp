@@ -1,5 +1,42 @@
 import Foundation
 
+/// The pictured pages of one place, using the dates the journal actually knows.
+public struct JournalPlaceStory: Sendable {
+    public struct Picture: Identifiable, Sendable {
+        public let page: MemoryPage
+        public let index: Int
+        public var id: String { "\(page.id)-\(page.pictures[index])" }
+    }
+
+    public let name: String
+    public let pages: [MemoryPage]
+    public let pictures: [Picture]
+    public let pinnedIndex: Int?
+
+    /// Pass only pages the caller is allowed to see. Current names take precedence over aliases.
+    public init?(named name: String, in journal: [MemoryPage]) {
+        guard let currentName = (journal.first {
+            $0.place?.localizedCaseInsensitiveCompare(name) == .orderedSame
+        } ?? journal.first { $0.hasPlace(named: name) })?.place else { return nil }
+        let pages = journal.filter {
+            !$0.pictures.isEmpty && $0.place?.localizedCaseInsensitiveCompare(currentName) == .orderedSame
+        }.sorted { ($0.date, $0.recordedAt, $0.id.uuidString) < ($1.date, $1.recordedAt, $1.id.uuidString) }
+        guard !pages.isEmpty else { return nil }
+        self.name = currentName
+        self.pages = pages
+        let pictures = pages.flatMap { page in page.pictures.indices.map { Picture(page: page, index: $0) } }
+        self.pictures = pictures
+        pinnedIndex = pictures.lastIndex { $0.page.referencePictureIndex == $0.index }
+    }
+
+    /// A quiet invitation while viewing the place, based on the most recent pictured page.
+    public func suggestsAnotherPicture(at now: Date, calendar: Calendar = .current) -> Bool {
+        guard let latest = pages.last,
+              let revisit = calendar.date(byAdding: .month, value: 3, to: latest.date) else { return false }
+        return revisit <= now
+    }
+}
+
 /// A place drawn from the player's journal, without coordinates or live location.
 public struct JournalLandmark: Equatable, Identifiable, Sendable {
     public let name: String

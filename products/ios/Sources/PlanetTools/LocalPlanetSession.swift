@@ -20,6 +20,7 @@ public struct LocalPlanetSession: Sendable {
     private static let outingQueryKey = "planet-journal/outing-query"
     private static let goalKey = "planet-journal/goal"
     private static let pageKey = "planet-journal/pages"
+    private static let placeStoryKey = "planet-journal/place-story-page"
     private static let pageSaveKey = "planet-journal/saved-at"
     private static let bookKey = "planet-journal/book"
     private static let sightingKey = "planet-journal/sighting"
@@ -169,6 +170,8 @@ public struct LocalPlanetSession: Sendable {
         public let goal: GoalLink?
         public let matchingBag: BagLink?
         public let pageIDs: [UUID]
+        /// A recalled pictured page that anchors an exact place in this journal.
+        public let placeStoryPageID: UUID?
         /// Local save receipt only. A search result or an ID in answer text cannot invite a picture.
         public let pageSavedAt: Date?
         public let book: JournalBookRequest?
@@ -487,6 +490,7 @@ public struct LocalPlanetSession: Sendable {
         var goal: GoalLink?
         var matchingBag: BagLink?
         var pageIDs: [UUID] = []
+        var placeStoryPageID: UUID?
         var pageSavedAt: Date?
         var book: JournalBookRequest?
         var savedSighting: CreatureGuide.Sighting?
@@ -508,6 +512,9 @@ public struct LocalPlanetSession: Sendable {
                 for case .string(let value) in ids {
                     if let id = UUID(uuidString: value) { pageIDs.append(id) }
                 }
+            }
+            if name == JournalSearch.tool.name, case .string(let value) = metadata?[Self.placeStoryKey] {
+                placeStoryPageID = UUID(uuidString: value)
             }
             if case .string(let value) = metadata?[Self.sightingKey] {
                 savedSighting = try JSONDecoder().decode(CreatureGuide.Sighting.self, from: Data(value.utf8))
@@ -561,7 +568,8 @@ public struct LocalPlanetSession: Sendable {
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
-                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, pageSavedAt: pageSavedAt, book: book)
+                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, placeStoryPageID: placeStoryPageID,
+                     pageSavedAt: pageSavedAt, book: book)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -900,8 +908,15 @@ public struct LocalPlanetSession: Sendable {
             if request.name == JournalSearch.tool.name, let memories {
                 let (lines, matches) = try await JournalSearch.run(request.arguments ?? [:], in: scope,
                                                                     memories: memories, goals: goals)
-                let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
-                return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
+                var fields: [String: Value] = [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })]
+                var result = lines
+                if request.arguments?["place"] != nil,
+                   let anchor = matches.first(where: { $0.place != nil && !$0.pictures.isEmpty }) {
+                    fields[Self.placeStoryKey] = .string(anchor.id.uuidString)
+                    result.append("The player can tap Open place through time to revisit this place’s pictures.")
+                }
+                return .init(content: [.text(text: result.joined(separator: "\n"), annotations: nil,
+                                             _meta: Metadata(additionalFields: fields))])
             }
             if let book = memories ?? pageWriter, JournalPageTools.all.contains(where: { $0.name == request.name }) {
                 let result = try await JournalPageTools.run(request.name, request.arguments ?? [:], in: scope,
@@ -2193,6 +2208,6 @@ extension LocalPlanetSession.Reply {
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
                   nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil,
-                  matchingBag: nil, pageIDs: [], pageSavedAt: nil, book: nil)
+                  matchingBag: nil, pageIDs: [], placeStoryPageID: nil, pageSavedAt: nil, book: nil)
     }
 }

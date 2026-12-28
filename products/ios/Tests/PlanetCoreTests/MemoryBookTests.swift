@@ -243,6 +243,63 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertNil(afterRemovingReference.referencePictureIndex)
     }
 
+    @MainActor
+    func testPlaceStoryOrdersPicturedPagesAndKeepsPrivatePicturesOutOfRecall() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let firstDate = try XCTUnwrap(PlanetReading.instant("2025-01-19T12:00:00Z"))
+        let laterDate = try XCTUnwrap(PlanetReading.instant("2025-06-22T12:00:00Z"))
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "The view before the move.",
+                                        pictures: [png], happenedAt: firstDate, place: "Bench")
+        let later = try await book.save(id: UUID(), in: .personal, playerText: "The bench after the move.",
+                                        pictures: [png], happenedAt: laterDate, place: "Bench")
+        let saved = try await book.save(id: UUID(), in: .personal, playerText: "The view I kept to myself.",
+                                        pictures: [png], allowsRecall: false, place: "Bench")
+        _ = try await book.revise(later, in: .personal, correction: "", allowsRecall: true,
+                                 referencePicture: .select(0))
+        _ = try await book.save(id: UUID(), in: .personal, playerText: "Words only.", place: "Bench")
+        _ = try await book.save(id: UUID(), in: .personal, pictures: [png], place: "Pond")
+        try await book.renamePlace("Bench", to: "River bench", in: .personal)
+
+        let pages = try await book.pages(in: .personal)
+        let story = try XCTUnwrap(JournalPlaceStory(named: "Bench", in: pages))
+        XCTAssertEqual(story.name, "River bench")
+        XCTAssertEqual(story.pictures.map(\.page.id), [first.id, later.id, saved.id])
+        XCTAssertEqual(story.pinnedIndex, 1)
+        XCTAssertNil(story.pictures.last?.page.happenedAt)
+        XCTAssertEqual(story.pictures.last?.page.date, saved.recordedAt)
+        XCTAssertFalse(story.suggestsAnotherPicture(at: saved.recordedAt))
+        XCTAssertTrue(story.suggestsAnotherPicture(at: saved.recordedAt.addingTimeInterval(120 * 86_400)))
+
+        let printable = try await book.album(in: .personal, name: story.name, matching: pages, includePrivate: false,
+                                             order: story.pages.filter(\.allowsRecall).map(\.id), voice: .player)
+        let html = String(decoding: printable, as: UTF8.self)
+        let earlier = try XCTUnwrap(html.range(of: first.playerText))
+        let after = try XCTUnwrap(html.range(of: later.playerText))
+        XCTAssertLessThan(earlier.lowerBound, after.lowerBound)
+        XCTAssertFalse(html.contains(saved.playerText))
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let arguments = #"{"place":"Bench","pictures_only":true}"#
+        let reply = try await tools.reply("search_journal_pages", argumentsJSON: arguments)
+        XCTAssertEqual(reply.placeStoryPageID, later.id)
+        XCTAssertEqual(reply.pageIDs, [later.id, first.id])
+        XCTAssertFalse(reply.text.contains("kept to myself"))
+        let recalled = try await book.recall("", in: .personal)
+        let recalledStory = try XCTUnwrap(JournalPlaceStory(named: "Bench", in: recalled))
+        XCTAssertEqual(recalledStory.pictures.map(\.page.id), [first.id, later.id])
+
+        for page in recalledStory.pages {
+            try await book.revise(page, in: .personal, correction: "", allowsRecall: false)
+        }
+        let withdrawn = try await tools.reply("search_journal_pages", argumentsJSON: arguments)
+        XCTAssertNil(withdrawn.placeStoryPageID)
+        await session.close()
+    }
+
     func testMoveKeepsBothVoicesAndPicturesAndFollowsTheGoalLink() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
