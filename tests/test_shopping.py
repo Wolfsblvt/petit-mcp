@@ -1,0 +1,132 @@
+"""Exercise player questions through MCP with synthetic whole tables and dated local readings."""
+
+from datetime import UTC, datetime, timedelta
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from petit_mcp import server
+
+PLANET = {"uid": "42", "server": "garden"}
+FOOTPRINT = "currency.200003"
+DATE = datetime(2026, 3, 5, tzinfo=UTC)
+
+
+def listing(name, price, ref=None, currency="Footprint", **terms):
+    item = {"name": {"eng": name}}
+    if ref:
+        item["ref"] = ref
+    return {"item": [item], "price": price, "currency": {"eng": currency}, **terms}
+
+
+def shelf(key, title, *rows):
+    return {"id": key, "title": {"eng": title}, "rows": list(rows)}
+
+
+def public_tables(path, **params):
+    assert params["langs"] in ("eng", "deu,eng") and len(params) == 1
+    skirt = listing("Summer Skirt", 200, "clothing.1", "Dough", limit=1, level=2,
+                    restocks={"eng": "Daily rotation", "deu": "Täglich"})
+    skirt["item"][0]["name"]["deu"] = "Sommerrock"
+    skirt["currency"]["deu"] = "Moneten"
+    shops = {"sections": [
+        shelf("loomix-trendy-picks", "Loomix Mart: Trendy Picks",
+              listing("Berry Chair", 800, "furniture.1"), listing("Berry Table", 500, "furniture.2"),
+              listing("Berry Lamp", 300, "furniture.3"), listing("No Currency", 1, currency=" ")),
+        shelf("loomix-hairstyles", "Loomix Mart: Hairstyles", listing("Lake Curls", 400, limit=1)),
+        shelf("loomix-event", "Loomix Mart: Festival", listing("Berry Hat", 150, "clothing.2",
+              restocks={"eng": "Limited time, event tab"})),
+        shelf("glenn-bottoms", "Glenn's Goods: Bottoms", skirt),
+        shelf("glenn-seeds", "Glenn's Goods: Seeds", listing("Bean Seeds", 2, currency="Dough", limit=20)),
+        shelf("glenn-offers", "Glenn's Goods: Special", listing("Summer Skirt", 100, "clothing.1", "Dough")),
+        shelf("wardrobe", "Neighbor Wardrobe", listing("Sleepy Robe", 500, "forage.1", "Neighbor Outfit Token")),
+        shelf("prize-kiosk-1", "Galactic Bazaar Prize Kiosk: Treasures", listing("Bird Box", 100, "item.1", "Bazaar Jelly")),
+        shelf("box-contents", "Gift boxes", listing("Box Surprise", 0)),
+    ]}
+    data = {"/datasets/shops": shops, "/currency": [{"id": FOOTPRINT, "name": {"eng": "Footprint"}}]}
+    return {"status": "ok", "source": "fixture", "data": data[path]}
+
+
+class Shopping(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        state = TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        self.root = Path(state.name)
+        for setting in (patch("petit_mcp.server.private_dir", return_value=self.root),
+                        patch("petit_mcp.catalogue.fetch", side_effect=public_tables)):
+            setting.start()
+            self.addCleanup(setting.stop)
+
+    async def ask(self, **args):
+        _, result = await server.mcp.call_tool("browse_shops", args)
+        return result
+
+    async def test_shop_to_shelf_to_cheapest_two(self):
+        self.assertIn("browse_shops", server.instructions[:2000])
+        shelves = await self.ask(shop="Loomix")
+        self.assertEqual([s["listings"] for s in shelves["shelves"]], [3, 1, 1])
+        self.assertEqual(shelves["shelves"][0]["cheapest"], [{"name": "Berry Lamp", "price": 300, "currency": "Footprint"}])
+        first = await self.ask(shop="Loomix Trendy Picks", limit=2)
+        self.assertEqual([r["price"] for r in first["entries"]], [300, 500])
+        second = await self.ask(shop=shelves["shelves"][0]["id"], offset=first["next_offset"])
+        self.assertEqual([r["price"] for r in second["entries"]], [800])
+        self.assertIsNone(second["next_offset"])
+        self.assertEqual((await self.ask(shop="Prize Kiosk"))["entries"][0]["currency"], "Bazaar Jelly")
+        self.assertEqual((await self.ask(shop="Glenn"))["status"], "shelves")
+        self.assertEqual((await self.ask(item="Box Surprise"))["status"], "no_listed_match")
+        self.assertEqual((await self.ask(item="No Currency"))["status"], "no_listed_match")
+
+    async def test_unavailable_table_cannot_claim_the_shop_sells_nothing(self):
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "30"}):
+            result = await self.ask(shop="Loomix")
+        self.assertEqual(result, {"status": "rate_limited", "retry_after": "30"})
+
+    async def test_prices_keep_terms_and_display_language_even_without_catalogue_ids(self):
+        skirt = await self.ask(item="Summer Skirt", language="de")
+        row, = skirt["entries"]
+        self.assertEqual((row["name"], row["price"], row["currency"]), ("Sommerrock", 200, "Moneten"))
+        self.assertEqual((row["shop_level"], row["limit_per_purchase"], row["restocks"]), (2, 1, "Täglich"))
+        self.assertEqual(skirt["conditional_offers"][0]["price"], 100)
+        self.assertEqual((await self.ask(item="Bean Seeds"))["entries"][0]["limit_per_purchase"], 20)
+        self.assertEqual((await self.ask(kind="hairstyles"))["entries"][0]["name"], "Lake Curls")
+        self.assertEqual((await self.ask(kind="neighbor outfits"))["entries"][0]["name"], "Sleepy Robe")
+
+    async def test_budget_is_per_item_and_never_borrows_a_different_currency(self):
+        result = await self.ask(currency="Footprints", budget=500, kind="furniture")
+        self.assertEqual([r["price"] for r in result["entries"]], [300, 500])
+        clothing = await self.ask(currency="Footprints", budget=500, kind="clothes")
+        self.assertEqual(clothing["entries"], [])
+        self.assertEqual(clothing["conditional_offers"][0]["name"], "Berry Hat")
+        self.assertEqual((await self.ask(budget=500))["status"], "choose_currency")
+        self.assertEqual((await self.ask(currency="Dough", budget=0))["status"], "nothing_within_budget")
+
+    async def test_saved_zero_future_and_manual_override(self):
+        args = {"currency": "Footprints", "affordable": True}
+        self.assertEqual((await self.ask(**args))["status"], "balance_unknown")
+        server.record_bag_counts(**PLANET, counts={FOOTPRINT: 500}, observed_at=DATE)
+        saved = await self.ask(**args)
+        self.assertEqual(saved["planet"], PLANET)
+        self.assertEqual(saved["budget"]["observed_at"], DATE.isoformat(timespec="microseconds"))
+        self.assertEqual(saved["budget"]["amount"], 500)
+        self.assertEqual((await self.ask(**args, budget=0))["status"], "nothing_within_budget")
+        self.assertEqual((await self.ask(**args))["budget"]["amount"], 500)
+        server.record_bag_counts(**PLANET, counts={FOOTPRINT: 0}, observed_at=DATE + timedelta(days=1))
+        self.assertEqual((await self.ask(**args))["budget"]["amount"], 0)
+        server.record_bag_counts(**PLANET, counts={FOOTPRINT: 900}, observed_at=datetime.now(UTC) + timedelta(days=1))
+        future = await self.ask(**args)
+        self.assertEqual(future["status"], "balance_unknown")
+        self.assertIn("future_counts", future["budget"])
+
+    async def test_home_display_only_supports_a_dated_sighting(self):
+        reading = {"kind": "shop", "source": "Starmigo", "observed_at": DATE.isoformat(),
+                   "facts": {"seeds": [{"name": "Bean Seeds", "id": 7}]}}
+        path = self.root / "shop.json"
+        path.write_text(json.dumps(reading))
+        row = (await self.ask(item="Bean Seeds"))["entries"][0]
+        self.assertEqual(row["home_sighting"]["observed_at"], DATE.isoformat())
+        self.assertEqual(row["price"], 2)
+        reading["facts"]["seed_refresh_end_unix"] = 1
+        path.write_text(json.dumps(reading))
+        self.assertNotIn("home_sighting", (await self.ask(item="Bean Seeds"))["entries"][0])
