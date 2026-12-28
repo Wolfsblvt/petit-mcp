@@ -3316,6 +3316,20 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.images["Picture 1 of 1 · One more visit"].waitForExistence(timeout: 8), app.debugDescription)
         capture("River bench — saved date only")
 
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let device = XCUIDevice.shared
+            defer { device.orientation = .portrait }
+            device.orientation = .landscapeLeft
+            let window = app.windows.firstMatch
+            let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.exists && window.frame.width > window.frame.height
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
+            XCTAssertEqual(position.label, "Picture 4 of 4")
+            XCTAssertTrue(app.images["Picture 1 of 1 · One more visit"].waitForExistence(timeout: 8), app.debugDescription)
+            capture("River bench — same picture in iPad landscape")
+        }
+
         openJournalSheetRow("Make a book of this place", in: app)
         openJournalSheetRow("Preview printable book", in: app)
         let bookText = app.webViews.descendants(matching: .staticText)
@@ -3346,6 +3360,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(filter.isHittable, app.debugDescription)
         filter.tap()
         app.buttons["River bench"].firstMatch.tap()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            openJournalSheetRow("journal-idea-row", in: app)
+            XCTAssertTrue(app.buttons["Edit idea"].waitForExistence(timeout: 8), app.debugDescription)
+            openJournalSheetRow("Edit idea", in: app)
+            let editor = app.navigationBars["Journal idea"]
+            XCTAssertTrue(editor.waitForExistence(timeout: 8), app.debugDescription)
+            editor.buttons["Done"].tap()
+            XCTAssertTrue(app.buttons["Edit idea"].waitForExistence(timeout: 8), app.debugDescription)
+            openJournalSheetRow("Back to journal pages", in: app)
+        }
         openJournalSheetRow("journal-place-story", in: app)
 
         func capture(_ name: String) {

@@ -303,8 +303,8 @@ struct DatedPages: View {
                                 .padding(.horizontal)
                             List {
                                 Section {
-                                    Button("Edit page") { editing = page }
-                                    if !page.pictures.isEmpty {
+                                    Button(page.isIdea ? "Edit idea" : "Edit page") { editing = page }
+                                    if !page.isIdea && !page.pictures.isEmpty {
                                         NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                                     }
                                 }
@@ -326,7 +326,7 @@ struct DatedPages: View {
         }
     }
 
-    /// The page list and its bar. The compiler needs this apart from the sheets and dialogs in body.
+    /// Keep the page list apart from the sheets and dialogs in body.
     @ViewBuilder private var pageList: some View {
         let memories = pages.filter { !$0.isIdea }
         let months = Set(memories.map(\.month)).sorted(by: >)
@@ -422,7 +422,9 @@ struct DatedPages: View {
             if !failure && !gallery && !ideas.isEmpty {
                 Section("Ideas") {
                     ForEach(ideas) { page in
-                        Button { editing = page } label: { IdeaPageLabel(page: page) }
+                        Button { openPage(page) } label: { IdeaPageLabel(page: page) }
+                            .listRowBackground(readingPageID == page.id ? Color.accentColor.opacity(0.18) : nil)
+                            .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
                             .accessibilityIdentifier("journal-idea-row")
                     }
                 }
@@ -545,6 +547,7 @@ struct DatedPages: View {
                         Text("Find saved pages and places from the Home Screen, on this device. Pages marked Just for you and unfinished drafts stay out. This switch applies to all journals.")
                     }
                 }
+                .tabletReadingWidth()
                 .navigationTitle("Journal settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -3225,6 +3228,9 @@ private struct PictureReunion: View {
                 }
             } else if let second {
                 comparison(second)
+            } else if story != nil, isTablet {
+                tabletStoryPicture
+                    .listRowSeparator(.hidden)
             } else if story != nil {
                 picture(page, first)
                     .frame(maxWidth: .infinity, maxHeight: 480)
@@ -3366,6 +3372,20 @@ private struct PictureReunion: View {
         VStack(alignment: .leading, spacing: 6) { pictureCaption(item) }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 4)
+    }
+
+    private var tabletStoryPicture: some View {
+        let spacing: CGFloat = 16
+        let canReadBesidePicture = comparisonWidth >= 3 * comparisonColumnWidth + spacing
+        let layout = canReadBesidePicture
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: spacing))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+        return layout {
+            picture(page, first)
+                .frame(maxWidth: .infinity, maxHeight: 480)
+            storyWords(page)
+                .frame(maxWidth: canReadBesidePicture ? comparisonColumnWidth : .infinity, alignment: .leading)
+        }
     }
 
     private func storyPosition(_ story: JournalPlaceStory) -> some View {

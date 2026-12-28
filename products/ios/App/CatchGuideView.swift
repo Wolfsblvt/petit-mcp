@@ -145,6 +145,7 @@ struct CatchGuideView: View {
                 ProgressView("Reading the creature list…")
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("What can I catch?")
         .task(id: asked) {
             failure = nil

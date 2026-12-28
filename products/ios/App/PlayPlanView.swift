@@ -498,6 +498,7 @@ struct PlayPlanFiles: View {
                 }
             }
         }
+        .tabletReadingWidth()
         .disabled(busy)
         .navigationTitle("Transfer play plan")
         .task {

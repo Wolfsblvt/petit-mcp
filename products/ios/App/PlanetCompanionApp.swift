@@ -49,7 +49,11 @@ struct TabletDetailColumns<Index: View, Detail: View>: View {
                     .disabled(!showsIndex)
                     .accessibilityHidden(!showsIndex)
                 if showsBoth {
-                    Divider().padding(.leading, indexWidth).accessibilityHidden(true)
+                    Rectangle()
+                        .fill(Color(uiColor: .separator))
+                        .frame(width: 1)
+                        .padding(.leading, indexWidth)
+                        .accessibilityHidden(true)
                 }
                 if hasSelection || showsBoth {
                     detail()

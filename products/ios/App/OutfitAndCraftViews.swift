@@ -90,6 +90,7 @@ struct OutfitPlanView: View {
                 }
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("Plan an outfit")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
@@ -303,6 +304,7 @@ struct BagCraftsView: View {
                 }
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("What can my bag craft?")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {

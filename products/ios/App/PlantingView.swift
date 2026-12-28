@@ -64,6 +64,7 @@ struct PlantingView: View {
                 ProgressView("Reading crops and featured weeks…")
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("What should I plant?")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
