@@ -5358,6 +5358,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testGameLanguageKeepsTodayAndReopensTheSavedPlanetOffline() throws {
         continueAfterFailure = false
+        // Two launches and three trips through the menu outlast the default allowance.
+        executionTimeAllowance = 420
         let app = isolatedPlayPlanApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
                                 "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
