@@ -10,7 +10,7 @@ enum DecoratingLookup {
     }
 
     static let tool = Tool(name: "plan_decorating", title: "What would suit my room or garden?",
-        description: "Suggest sets and pieces for a room or garden. Pass the player's own words in feel, adding English mood words for another language. Give colors, materials, kinds such as bed or lighting, max_size such as 2x2 and a budget with its currency only when specified. Open a set with set_name or choose pieces by game name with language or ID. Pass have for pieces already owned. Set home_rating when asked. Mood and placement are Sprout’s suggestions. Prices come from the public shop table. Nothing is saved.",
+        description: "Suggest sets and pieces for a room or garden. Pass the player's own words in feel, adding English mood words for another language. Give colors, materials, kinds such as bed or lighting, max_size such as 2x2 and a budget with its currency only when specified. For someone broke or wanting it cheap without an amount, use 300 Dough and say so. Open a set with set_name or choose pieces by game name with language or ID. Pass have for pieces already owned. Set home_rating when asked. Mood and placement are Sprout’s suggestions. Prices come from the public shop table. Nothing is saved.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "feel": ["type": "string", "minLength": 1, "maxLength": 2000],
             "place": ["type": "string", "enum": ["room", "garden"]],

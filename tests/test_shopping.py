@@ -78,6 +78,17 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.ask(item="Box Surprise"))["status"], "no_listed_match")
         self.assertEqual((await self.ask(item="No Currency"))["status"], "no_listed_match")
 
+    async def test_first_page_says_what_every_currency_buys(self):
+        first = await self.ask(kind="skirts", limit=1)
+        self.assertNotIn("other_prices", first)
+        mixed = await self.ask(kind="clothes", limit=1)
+        self.assertEqual([row["currency"] for row in mixed["entries"]], ["Dough"])
+        self.assertEqual(mixed["other_prices"]["cheapest_by_currency"], [
+            {"name": "Summer Skirt", "price": 200, "currency": "Dough", "listings": 1},
+            {"name": "Sleepy Robe", "price": 500, "currency": "Neighbor Outfit Token", "listings": 1}])
+        self.assertNotIn("other_prices", await self.ask(kind="clothes", currency="Dough"))
+        self.assertNotIn("other_prices", await self.ask(kind="clothes", limit=1, offset=1))
+
     async def test_unavailable_table_cannot_claim_the_shop_sells_nothing(self):
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "30"}):
             result = await self.ask(shop="Loomix")

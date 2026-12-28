@@ -1,6 +1,6 @@
 """Answer shop, price and budget questions from public listings and local player evidence."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 import re
 from typing import Annotated
@@ -165,6 +165,12 @@ async def browse(*, shop: str | None, item: str | None, kind: str | None, curren
     rows.sort(key=lambda row: (row.temporary or row.price == 0, row.currency, row.price, row.name, row.section))
     result = page(rows, limit, offset)
     visible = result.pop("entries")
+    # Rows sort by currency, so the first page alone can hide everything sold for another one.
+    regular = [row for row in rows if not row.temporary and row.price > 0]
+    if offset == 0 and len(cheapest := _cheapest(regular)) > 1:
+        counts = Counter(row.display_currency for row in regular)
+        result["other_prices"] = {"cheapest_by_currency": [{**row, "listings": counts[row["currency"]]} for row in cheapest],
+                                  "action": "Pass one of these as currency to see what it buys, cheapest first."}
     result["entries"] = [_entry(row, home) for row in visible if not row.temporary and row.price > 0]
     if conditional := [_entry(row, home) for row in visible if row.temporary or row.price == 0]:
         result["conditional_offers"] = conditional

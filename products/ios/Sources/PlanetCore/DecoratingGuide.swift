@@ -131,7 +131,7 @@ public struct DecoratingGuide: Sendable {
     private func ideas() -> [String] {
         let needsMatch = reading.understood || sets.keys.contains(where: reading.names)
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
-        guard needsMatch || question.place != nil || !kinds.isEmpty else {
+        guard needsMatch || question.place != nil || !kinds.isEmpty || question.budget != nil else {
             return ["How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."]
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
@@ -150,6 +150,18 @@ public struct DecoratingGuide: Sendable {
             if $0.fit.count != $1.fit.count { return $0.fit.count > $1.fit.count }
             return $0.theme < $1.theme
         }
+        if let budget = question.budget {
+            // Two sets the budget can start, then the best one it cannot, which the player may craft or earn instead.
+            let starts = ranked.filter { set in
+                set.fit.contains { ($0.standingPrice(in: budget.currency)?.amount ?? .max) <= budget.amount }
+            }
+            let themes = Set(starts.map(\.theme))
+            let others = ranked.filter { !themes.contains($0.theme) }
+            ranked = Array(starts.prefix(2))
+            ranked += others.prefix(1)
+            ranked += starts.dropFirst(2)
+            ranked += others.dropFirst(1)
+        }
         var lines: [String] = []
         let have = Set(owned.map(\.id))
         let shown = Set(ranked.prefix(3).map(\.theme))
@@ -165,17 +177,29 @@ public struct DecoratingGuide: Sendable {
             if missing.count != set.fit.count { lines.append("Missing · \(missing.count) of \(set.fit.count) fitting pieces") }
             lines += costs(missing)
         }
-        var suggestions: [(piece: FurniturePiece, match: DecoratingReading.Match)] = []
+        var suggestions: [(piece: FurniturePiece, match: DecoratingReading.Match, price: Int?)] = []
         for piece in pieces where exclusion(piece) == nil && !have.contains(piece.id) {
             if let theme = piece.theme, shown.contains(theme) { continue }
-            if let budget = question.budget, let price = piece.standingPrice(in: budget.currency), price.amount > budget.amount { continue }
+            let price = question.budget.flatMap { piece.standingPrice(in: $0.currency)?.amount }
+            if let budget = question.budget, let price, price > budget.amount { continue }
             let match = reading.match(piece)
-            if match.score > 0 || (!kinds.isEmpty && !reading.understood) { suggestions.append((piece, match)) }
+            if match.score > 0 || ((!kinds.isEmpty || price != nil) && !reading.understood) { suggestions.append((piece, match, price)) }
         }
-        suggestions.sort { $0.match.score != $1.match.score ? $0.match.score > $1.match.score : $0.piece.name < $1.piece.name }
+        suggestions.sort {
+            // With a budget, what the player can buy comes before what has no price in that currency.
+            if question.budget != nil, ($0.price == nil) != ($1.price == nil) { return $0.price != nil }
+            if $0.match.score != $1.match.score { return $0.match.score > $1.match.score }
+            return ($0.price ?? 0, $0.piece.name) < ($1.price ?? 0, $1.piece.name)
+        }
         var perSet: [String: Int] = [:]
+        var perKind: [String: Int] = [:]
         var count = 0
         for idea in suggestions where count < 5 {
+            // The cheapest pieces are often all fences. A small budget should still show more than one kind.
+            if question.budget != nil, kinds.isEmpty {
+                perKind[idea.piece.kind, default: 0] += 1
+                if perKind[idea.piece.kind, default: 0] > 2 { continue }
+            }
             if let theme = idea.piece.theme {
                 guard perSet[theme, default: 0] < 2 else { continue }
                 perSet[theme, default: 0] += 1

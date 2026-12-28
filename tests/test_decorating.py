@@ -180,6 +180,17 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(covered["beyond_budget"], ["Hearthside Table", "Hearthside Bed"])
         self.assertEqual(covered["not_priced_in_this_currency"], ["Hearthside Lamp"])
 
+    async def test_a_small_budget_starts_with_what_it_can_buy(self):
+        words = {"feel": "gray metal, a little brown"}
+        self.assertEqual([row["set"] for row in (await self.call("plan_decorating", words))["sets"]], ["Steel Loft", "Hearthside"])
+        cheap = await self.call("plan_decorating", {**words, "budget": {"amount": 360, "currency": "Dough"}})
+        self.assertEqual([(row["set"], row["budget_covers"]["pieces"]) for row in cheap["sets"]], [("Hearthside", 1), ("Steel Loft", 0)])
+        # Broke and no mood yet: still name pieces, only ones with a price they can pay.
+        for budget, expected in (({"amount": 360, "currency": "Dough"}, ["Mossy Stone Lantern"]),
+                                 ({"amount": 800, "currency": "Footprint"}, ["Wicker Armchair"])):
+            result = await self.call("plan_decorating", {"budget": budget})
+            self.assertEqual([row["name"] for row in result["pieces"]], expected)
+
     async def test_saying_what_they_have_shrinks_the_look_to_what_is_missing(self):
         result = await self.call("plan_decorating", {"set_name": "Hearthside",
                                                      "have": ["Hearthside Bed", "hearthside chair", "Lamp", "Steel Loft Sofa"]})
