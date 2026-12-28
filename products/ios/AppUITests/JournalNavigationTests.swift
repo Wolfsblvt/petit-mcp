@@ -2762,6 +2762,29 @@ final class JournalNavigationTests: XCTestCase {
         add(postcardScreen)
     }
 
+    func testWriteAGreetingCardWithoutAPicture() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalSheetRow("Write a greeting card", in: app)
+        let message = app.descendants(matching: .any)["greeting-message"].firstMatch
+        guard message.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(app.buttons["Share card"].exists)
+        message.tap()
+        message.typeText("Happy birthday, Mia!")
+        let preview = app.images["Greeting card preview"]
+        for _ in 0..<3 where !preview.waitForExistence(timeout: 4) { app.swipeUp() }
+        XCTAssertEqual(preview.value as? String, "Happy birthday, Mia!")
+        let share = app.buttons["Share card"]
+        for _ in 0..<3 where !share.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(share.isEnabled, app.debugDescription)
+        let screen = XCTAttachment(screenshot: app.screenshot())
+        screen.name = "Synthetic greeting card"
+        screen.lifetime = .keepAlways
+        add(screen)
+    }
+
     func testCreatePairedPostcardFromSavedPicture() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
