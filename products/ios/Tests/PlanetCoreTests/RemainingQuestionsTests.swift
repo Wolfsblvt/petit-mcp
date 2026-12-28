@@ -118,7 +118,7 @@ final class RemainingQuestionsTests: XCTestCase {
         XCTAssertEqual(retried.collectionNotes, saved.collectionNotes)
         _ = try await tools.perform("record_collection_entry", argumentsJSON:
             #"{"name":"Flussfisch","category":"creatures","state":"discovered","note":"Still here"}"#)
-        let receipt = try XCTUnwrap(first.components(separatedBy: "undo_id ").last)
+        let receipt = try XCTUnwrap(first.components(separatedBy: "undo_id ").last).prefix(36)
         _ = try await tools.perform("take_back_catch", argumentsJSON: #"{"undo_id":"\#(receipt)"}"#)
         let remaining = try await journal.read(planet)
         XCTAssertEqual(remaining.collectionNotes.map(\.note), ["Still here"])
@@ -147,7 +147,8 @@ final class RemainingQuestionsTests: XCTestCase {
         let date = Date.now.addingTimeInterval(-60)
         let end = Int(date.timeIntervalSince1970) + 600
         let home: [String: Any] = ["kind": "shop", "source": "Starmigo", "visit": "joint", "observed_at": date.ISO8601Format(),
-                                  "facts": ["seeds": [["id": "10", "name": "Sun seeds"]], "seed_refresh_end_unix": end] as [String: Any]]
+                                  "facts": ["crops": [["id": 41, "name": "Wheat", "unit_price": 17]],
+                                            "seeds": [["id": "10", "name": "Sun seeds"]], "seed_refresh_end_unix": end] as [String: Any]]
         let board: [String: Any] = ["kind": "seed_list", "source": "Starmigo", "visit": "joint", "observed_at": date.ISO8601Format(),
                                    "facts": ["entries": [["id": "11", "name": "Wheat Seeds", "visit_code": "Vale",
                                                           "stale_period": false] as [String: Any]], "board_refresh_end_unix": end] as [String: Any]]
