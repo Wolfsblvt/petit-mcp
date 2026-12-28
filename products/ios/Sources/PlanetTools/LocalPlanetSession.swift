@@ -786,7 +786,7 @@ public struct LocalPlanetSession: Sendable {
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, AchievementLookup.tool, NeighborGiftRoundLookup.wardrobe,
-                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FlowerBreedingLookup.tool,
+                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FlowerBreedingLookup.tool, HairDyeLookup.tool,
                       FarmingLookup.compareCrops,
                       FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
@@ -1108,6 +1108,11 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == FarmingLookup.tool.name {
                 let report = try await FarmingLookup.run(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == HairDyeLookup.tool.name {
+                let plan = scope.role == nil ? nil : try await goals.read(scope)
+                let report = try await HairDyeLookup.report(request.arguments ?? [:], reader: gradeReader, plan: plan)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FlowerBreedingLookup.tool.name {

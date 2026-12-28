@@ -331,6 +331,30 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((parent["quantity"], parent["short_by"]), (quantity, 2 - quantity))
                 self.assertTrue(all(call.kwargs == {"langs": "eng"} for call in source.await_args_list))
 
+    async def test_hosted_hair_dye_uses_only_the_callers_bag_or_this_questions_counts(self):
+        from test_hair_dye import SAID, SOURCE, TOOL
+
+        async def counts(journal, player, uid, server):
+            return [{"item_id": key, "quantity": 30 if player == "one" else 2,
+                     "observed_at": "2026-03-05T00:00:00Z"} for key in ("forage.2", "forage.3")]
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", return_value=SOURCE) as source, \
+                    patch.object(CommunityJournal, "ingredient_counts", counts), \
+                    patch.object(CommunityJournal, "list", return_value=[]), \
+                    patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({})):
+                for player, status in (("one", "ready"), ("two", "check_bag")):
+                    reader = self.token(player, READ)
+                    result = await self.call(reader, TOOL, {"planet": PLANET, "target": "lavender"})
+                    self.assertFalse(result["isError"], result["content"])
+                    answer = result["structuredContent"]
+                    self.assertEqual(answer["interpreted_family"], "Purple")
+                    self.assertEqual(answer["pairs"][0]["status"], status)
+                spoken = await self.call(reader, TOOL, {"said_counts": SAID})
+                self.assertEqual(spoken["structuredContent"]["pairs"][0]["status"], "if_confirmed")
+                self.assertEqual([(c.args, c.kwargs) for c in source.await_args_list],
+                                 [(("/datasets/hair-dye",), {"langs": "eng"})] * 3)
+
     async def test_hosted_shopping_uses_only_the_callers_wallet_and_selected_display(self):
         async def counts(journal, player, uid, server):
             self.assertEqual({"uid": uid, "server": server}, PLANET)
@@ -739,7 +763,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
         routes = {"list_planets", "plan_achievements", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
-                  "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
+                  "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}
         async with self.running():

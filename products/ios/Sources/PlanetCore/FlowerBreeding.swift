@@ -105,12 +105,12 @@ private struct FlowerGuide {
     }
 }
 
-private struct FlowerBag {
+struct FlowerBag {
     var counts: [String: Int] = [:]
     var evidence: [String: String] = [:]
     var owned = Set<String>()
 
-    init(_ plan: PlayGoals, guide: FlowerGuide) {
+    init(_ plan: PlayGoals, names: [(id: String, name: String)]) {
         var holds: [String: Int] = [:]
         for goal in plan.goals where goal.isOpen {
             for item in goal.setup?.items ?? [] {
@@ -124,7 +124,7 @@ private struct FlowerBag {
             return recipe.requirements?.isEmpty != false
         }
         let stacks = plan.latestCatalogueStacks
-        for flower in guide.flowers {
+        for flower in names {
             let id = flower.id
             guard let stack = stacks[id] else { continue }
             if stack.quantity > 0 { owned.insert(id) }
@@ -143,11 +143,11 @@ private struct FlowerBag {
         }
     }
 
-    func describe(_ flower: FlowerGuide.Flower) -> String {
+    fileprivate func describe(_ flower: FlowerGuide.Flower) -> String {
         "\(flower.name) [\(flower.id)] · " + (evidence[flower.id] ?? "Uncounted · check your bag")
     }
 
-    func possible(_ guide: FlowerGuide) -> [String] {
+    fileprivate func possible(_ guide: FlowerGuide) -> [String] {
         var parents = Set<String>(), lines: [String] = []
         for flower in guide.flowers where !owned.contains(flower.id) {
             for pair in guide.pairs[flower.id] ?? [] where pair.needs.allSatisfy({ counts[$0.key, default: 0] >= $0.value }) {
@@ -167,7 +167,7 @@ extension CatalogueReader {
         let table = try await read(CatalogueValue.self, path: "datasets/flower-breeding", route: "datasets",
                                    params: [], language: language, publicGuide: true)
         let guide = try FlowerGuide(table, language: language)
-        let bag = FlowerBag(plan ?? PlayGoals(), guide: guide)
+        let bag = FlowerBag(plan ?? PlayGoals(), names: guide.flowers.map { ($0.id, $0.name) })
         var lines = ["Miracle Parade community guide · https://miracleparade.com/data/flower-breeding",
                      "Breeding can take several tries. Check seed stock and unlocks in game."]
         guard let target else { return (lines + bag.possible(guide)).joined(separator: "\n") }

@@ -18,6 +18,8 @@ final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
                         SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes",
                         URL(string: "https://api.miracleparade.com/v1/datasets/islets?langs=eng")!: "sample-voyage-islets",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/hair-dye?langs=eng")!: "sample-hair-dye",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/hair-dye?langs=deu,eng")!: "sample-hair-dye",
                         URL(string: "https://api.miracleparade.com/v1/datasets/flower-breeding?langs=eng")!: "sample-flowers",
                         URL(string: "https://api.miracleparade.com/v1/datasets/flower-breeding?langs=deu,eng")!: "sample-flowers",
                         URL(string: "https://api.miracleparade.com/v1/datasets/shops?langs=eng")!: "sample-flower-shop",
@@ -249,6 +251,43 @@ final class PublicGuideTests: XCTestCase {
             try await journal.recordDough(1, replacing: nil, in: .personal)
             XCTFail("Stored a planet balance on the device plan")
         } catch PlayGoalJournal.InputError.invalidBagCount {}
+        await session.close()
+    }
+
+    func testHairDyeIsDiscoverableAndKeepsSpokenCountsForOneAnswer() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let name = "plan_hair_dye"
+        XCTAssertTrue(tools.selectionIndex.contains(name))
+        XCTAssertTrue(tools.index.contains("lavender hair"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains(name))
+        let lavender = try await tools.perform(name, argumentsJSON: #"{"target":"lavender","language":"eng"}"#)
+        XCTAssertTrue(lavender.contains("Purple") && lavender.contains("Red + Blue") && lavender.contains("Pink + Blue"), lavender)
+        XCTAssertTrue(lavender.contains("random") && lavender.contains("Spellbubbles") && lavender.contains("plan_flower_breeding"))
+        let spoken = try await tools.perform(name, argumentsJSON: #"{"language":"eng","said_counts":[{"name":"white lilies","quantity":40},{"name":"red roses","quantity":30}]}"#)
+        XCTAssertTrue(spoken.contains("White + Red → Pink") && spoken.contains("if confirmed"), spoken)
+        XCTAssertFalse(spoken.contains("ready with"))
+        let next = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
+        XCTAssertTrue(next.contains("Give flower names and counts"), next)
+        await session.close()
+    }
+
+    func testHairDyeUsesOpenPlanDatesAndKeepsUnknownFlowersDistinctFromZero() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let date = Date(timeIntervalSince1970: 0)
+        _ = try await journal.recordCrop(itemID: "forage.1", name: "White Lily", quantity: 40, in: scope, now: date)
+        _ = try await journal.recordCrop(itemID: "forage.2", name: "Red Sunflower", quantity: 30, in: scope, now: date)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let result = try await tools.perform("plan_hair_dye", argumentsJSON: #"{"language":"deu"}"#)
+        XCTAssertTrue(result.contains("Weiß + Rot → Rosatöne") && result.contains("30 × Weiße Lilie"), result)
+        XCTAssertTrue(result.contains("1970-01-01") && result.contains("unknown"), result)
+        let mixed = try await tools.perform("plan_hair_dye", argumentsJSON: #"{"language":"eng","said_counts":[{"name":"Twin Bell","quantity":4},{"name":"Ruby Bell","quantity":3}]}"#)
+        XCTAssertTrue(mixed.contains("check mixed rarities"), mixed)
+        XCTAssertFalse(mixed.contains("ready with"))
+        let saved = try await tools.perform("plan_hair_dye", argumentsJSON: #"{"language":"eng"}"#)
+        XCTAssertTrue(saved.contains("30 × Red Sunflower"), saved)
         await session.close()
     }
 

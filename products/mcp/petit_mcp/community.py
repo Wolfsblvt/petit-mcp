@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import catch_log, catch_up, crafting, flower_breeding, move_in, shopping, spare
+from . import catch_log, catch_up, crafting, flower_breeding, hair_dye, move_in, shopping, spare
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -1838,7 +1838,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Check future_reports in the cooking report or reward check. Ask about the capture times before using those readings. "
                       "Check future_recipe_marks before suggesting learned dishes. A pending mark needs a time check before it can establish an unlock. "
                       "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
-                      "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
+                      "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing rules. For hair colors use plan_hair_dye. Cite the dated sources and check the in-game Memo and item fit. "
                       "When the player asks to remember an actual gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
                       "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied choice and surplus-first choice. "
                       "Use plan_dish_discoveries for unlocking dishes and plan_recipe_from_journal for an exact recipe. Mention missing or stale player evidence. "
@@ -2059,7 +2059,7 @@ def application(settings: CommunitySettings, keys=None):
             "Use plan_neighbor_chats with the player's game reset, and list_neighbor_reports for confirmed request or conversation history. "
             "Use record_neighbor_report on request with the observed game status, source and known time. "
             "Use plan_neighbor_gift_round to pack gifts for that itinerary from the planet's recorded bag. "
-            "Use get_neighbor_wardrobe_guide to explain clothing gifts, outfit suggestions and dyeing with dated sources. "
+            "Use get_neighbor_wardrobe_guide to explain clothing gifts, outfit suggestions and dyeing rules with dated sources. For hair colors use plan_hair_dye. "
             "For birthdays, use plan_resident_birthdays with the date shown in game. "
             "Explain when each reading was observed. Planet Cards give aggregate progress. Individual discoveries, "
             "bag counts and Neighbor visits come from player reports. Catalogue entries describe possible items, "
@@ -2655,6 +2655,22 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_reports(player, uid, server)
         return await bag_names.label_counts(bag_observation(uid, server, records, item_ids, reports=gifts), language)
+
+    @app.tool(title=hair_dye.TITLE, description=hair_dye.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_hair_dye(target: Name | None = None, said_counts: bag_names.Readings | None = None,
+                            planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+        if said_counts:
+            return await hair_dye.plan(target, language, said_counts)
+        player = player_subject()
+        if planet is None:
+            planet, ask = week.resolve_planet(None, await journal.planning_roles(player))
+            if ask:
+                return ask
+        if not planet:
+            return await hair_dye.plan(target, language, None)
+        role = planet.model_dump()
+        return await hair_dye.plan(target, language, None, planet, await journal.ingredient_counts(player, **role),
+                                   await journal.list(player), await journal.gift_reports(player, **role))
 
     @app.tool(title=flower_breeding.TITLE, description=flower_breeding.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | None = None,

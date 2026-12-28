@@ -72,7 +72,7 @@ def _matches(target: str, flowers: dict[str, Flower]) -> list[str]:
     return exact or partial
 
 
-async def _bag(planet, records, goals, reports, flowers, language):
+async def flower_bag(planet, records, goals, reports, flowers, language, *, fetch_recipes=True):
     """Use the same open-goal allocation as the bag review, without sending any goal or stack IDs."""
     current, future = bag_counts_at(records, datetime.now(UTC))
     stock, evidence = {}, {}
@@ -97,7 +97,7 @@ async def _bag(planet, records, goals, reports, flowers, language):
     cards, slots = {}, {}
     if not counts:
         return counts, evidence
-    if any(goal.get("crafts") for goal in selected):
+    if fetch_recipes and any(goal.get("crafts") for goal in selected):
         items, _ = await neighbors.public_gift_corpus(language)
         cards, slots = spare.public_requirements(items, {row["item_id"] for row in current}, language)
     needs, unchecked = spare.commitments(selected, {}, cards, slots, {}, language)
@@ -157,7 +157,7 @@ async def plan(target, language, planet, records, goals, reports):
     except (KeyError, TypeError, ValueError, AttributeError):
         return reference_tables.source_changed()
 
-    counts, evidence = await _bag(planet, records, goals, reports, flowers, language)
+    counts, evidence = await flower_bag(planet, records, goals, reports, flowers, language)
     answer = {"source": GUIDE, "note": NOTE, "planet": planet.model_dump() if planet else None}
 
     def describe(key):

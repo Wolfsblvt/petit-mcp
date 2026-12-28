@@ -16,8 +16,8 @@ enum NeighborGiftRoundLookup {
             "keep_in_bag": reserveSchema
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static let wardrobe = Tool(name: "get_neighbor_wardrobe_guide", title: "Can I gift clothes, suggest outfits or dye them?",
-        description: "Read dated community guidance for wearable daily gifts, suggesting existing outfits, and dyeing hair or furniture. Check the in-game Memo and item compatibility. This does not inspect a player's wardrobe.",
+    static let wardrobe = Tool(name: "get_neighbor_wardrobe_guide", title: "Clothing gifts, outfit suggestions and dyeing rules",
+        description: "Read dated community guidance for wearable daily gifts, suggesting existing outfits, and dyeing rules. For hair colors from flowers use plan_hair_dye. Check the in-game Memo and item compatibility. This does not inspect a player's wardrobe.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["topic"], "properties": [
             "topic": ["type": "string", "enum": ["clothing_gifts", "outfit_suggestions", "dye"]]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
