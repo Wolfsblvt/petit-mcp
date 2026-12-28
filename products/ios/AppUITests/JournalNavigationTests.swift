@@ -1793,6 +1793,20 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testFindOptionalCompanionConnectionFromHome() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let connection = app.buttons["Connection"].firstMatch
+        guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        connection.tap()
+        app.buttons["Companion MCP"].tap()
+        XCTAssertTrue(app.navigationBars["Companion connection"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.textFields["Companion MCP address"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(connection.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testCompareSavedSetupWithUnknownBackpackCountAndConfirmBalance() {
         executionTimeAllowance = 420
         continueAfterFailure = false

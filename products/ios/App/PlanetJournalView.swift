@@ -26,6 +26,7 @@ struct PlanetJournalView: View {
     @State private var showingReadingSettings = false
     @State private var showingOrbitReadingStatus = false
     @State private var showingOrbitReadingSettings = false
+    @State private var managingCompanion = false
     @State private var confirmingSignOut = false
     private enum WebsiteReset { case idle, clearing, cleared }
     @State private var websiteReset = WebsiteReset.idle
@@ -154,7 +155,7 @@ struct PlanetJournalView: View {
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
-              !showingPlanetOverview, !clearingSignIn, !writingFirstPage, errorMessage == nil,
+              !managingCompanion, !showingPlanetOverview, !clearingSignIn, !writingFirstPage, errorMessage == nil,
               destination == nil, orbitDestination == nil, bookScreenshotReview == nil
         else { return nil }
         return requests.pending
@@ -306,6 +307,9 @@ struct PlanetJournalView: View {
             } message: { Text("This clears website data and the saved web check-in. Your saved planet readings, shop display and play plans stay on this device.") }
             .sheet(isPresented: Binding(get: { managingData && !showingPlanetOverview }, set: { managingData = $0 })) {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
+            }
+            .sheet(isPresented: Binding(get: { managingCompanion && !showingPlanetOverview }, set: { managingCompanion = $0 })) {
+                CompanionConnectionView()
             }
             .sheet(isPresented: Binding(get: { showingReadingSettings && !showingPlanetOverview }, set: { showingReadingSettings = $0 })) {
                 ReadingRefreshSettings(roles: savedCards)
@@ -489,6 +493,8 @@ struct PlanetJournalView: View {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                 }
                 Button("Manage saved data") { managingData = true }
+                    .disabled(loading || importing || clearingSignIn)
+                Button("Companion MCP") { managingCompanion = true }
                     .disabled(loading || importing || clearingSignIn)
                 Button("Reading refresh settings") { showingReadingSettings = true }
                     .disabled(loading || clearingSignIn)
