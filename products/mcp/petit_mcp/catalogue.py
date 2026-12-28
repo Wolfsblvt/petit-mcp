@@ -599,6 +599,11 @@ async def cooking_uses(item_id: str, language: str) -> dict:
                         "and grades in the recipe before setting anything aside."}
 
 
+COOK_OR_SELL = ("A successful dish usually sells for the normal prices of its ingredients added up, plus a proficiency bonus. "
+                "Cooking rarely loses Dough against a normal raw sale. A high Greenmarket or Starmigo bid for the raw item can still pay more. "
+                "For real numbers use find_dishes_from_my_bag with best_paid_first, and said_counts for amounts given in chat.")
+
+
 async def item_uses(item_id: str, language: str, relation: str | None, limit: int, offset: int) -> dict:
     """Look up gift recipients, recipes and other published links to one public inventory item."""
     identity = PUBLIC_ITEM.fullmatch(item_id)
@@ -640,6 +645,8 @@ async def item_uses(item_id: str, language: str, relation: str | None, limit: in
                          "entries": entries[offset:offset + limit], "coverage": dishes["coverage"],
                          "observed_at": dishes.get("observed_at"),
                          "next_offset": offset + limit if offset + limit < len(entries) else None})
+            if entries:
+                result["cook_or_sell"] = COOK_OR_SELL
             if "recipe_index_status" in dishes:
                 result.update(status="partial", recipe_index_status=dishes["recipe_index_status"])
     return {**result, "item_id": item_id, "uses": uses,
