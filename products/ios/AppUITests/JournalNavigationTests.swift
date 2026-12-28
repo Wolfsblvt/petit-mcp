@@ -3450,7 +3450,8 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Preview printable book", in: app)
         let bookText = app.webViews.descendants(matching: .staticText)
         let cover = bookText.matching(NSPredicate(format: "label == %@", "River bench")).firstMatch
-        XCTAssertTrue(cover.waitForExistence(timeout: 10), app.debugDescription)
+        // The printed page reaches the accessibility tree a little after it is drawn.
+        XCTAssertTrue(cover.waitForExistence(timeout: 30), app.debugDescription)
         capture("River bench — printable book")
     }
 
