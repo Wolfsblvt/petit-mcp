@@ -42,6 +42,8 @@ Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest
 
 Starting an outing saves nothing. To keep a memory afterwards, the assistant passes the outing’s place to `remember_journal_page`. Pages on this server can carry a `place`, which search matches, full backups preserve and phone packets carry into the journal on the phone.
 
+To keep a decorating plan or sketch, ask the assistant to save it as an idea. A private companion built from this source accepts `page_kind: "idea"` on `remember_journal_page`. When the phone copies a finished idea, it carries `"idea_done"`. Ask what you wanted to try at a place to search with `ideas_only: true` and the saved `place`. The history, book and outing tools use memories. Private pages remain outside assistant recall.
+
 ## Revisit a place
 
 Ask “How has my river bench changed?” `revisit_journal_place` lists the corners of the planet the player has named, or tells one corner’s story from its oldest page to its newest. With pictures on two pages it names the first and the latest, so the assistant can open both and compare what is visible. Open goals that mention the place come along. A correction replaces the words it corrects. Private pages are left out and not counted.

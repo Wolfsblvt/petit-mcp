@@ -25,7 +25,8 @@ from .server import books, journal, mcp, remember_journal_page
           annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
 def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "", player_text: str = "",
                                 agent_note: str = "", happened_at: AwareDatetime | None = None,
-                                planet: pages.PagePlanet = None, place: pages.Place | None = None) -> dict[str, Any]:
+                                planet: pages.PagePlanet = None, place: pages.Place | None = None,
+                                page_kind: pages.PageKind | None = None) -> dict[str, Any]:
     """Only on explicit request, save the original PNG or JPEG to the connected private MCP server's journal.
     Tell the player that the picture was saved on this server.
     Pass the actual file input. Use a new UUID per memory. If the reply was interrupted, first search_journal_pages
@@ -33,6 +34,7 @@ def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: 
     A taken_back result honors Undo. A private result honors withdrawn recall; never bypass it by resaving.
     Use a fresh UUID only on a new explicit keep request.
     Preserve exact player words separately from your agent note. Omit unknown event time and use no planet for the personal book.
+    Use page_kind=idea when the player asks to keep a sketch or inspiration as a plan.
     If saving fails, say so. Never silently substitute a caption for a picture."""
     key = pages.scope(planet), str(entry_id)
     with journal().open() as db:
@@ -41,7 +43,7 @@ def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: 
         if db.execute("SELECT 1 FROM journal_pages WHERE scope=? AND id=? AND recall=0", key).fetchone():
             return pages.private_receipt(*key, "single_player_journal")
     return remember_journal_page(entry_id, title, player_text, agent_note, happened_at, read_attachment(picture), planet,
-                                 place)
+                                 place=place, page_kind=page_kind)
 
 
 @mcp.tool(title="Open an attached traveling invitation", meta={"openai/fileParams": ["card"]},

@@ -2908,6 +2908,71 @@ final class JournalNavigationTests: XCTestCase {
         capture("River bench — printable book")
     }
 
+    @MainActor
+    func testIdeaBesideRiverBenchAtLargestText() {
+        keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+    }
+
+    func testIdeaBesideRiverBench() {
+        keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryL")
+    }
+
+    private func keepIdeaBesideRiverBench(textSize: String) {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPlaceStory", "-JournalPlaceIdeas",
+                                "-UIPreferredContentSizeCategoryName", textSize]
+        app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
+        for _ in 0..<4 where !filter.isHittable { app.swipeUp() }
+        XCTAssertTrue(filter.isHittable, app.debugDescription)
+        filter.tap()
+        app.buttons["River bench"].firstMatch.tap()
+        openJournalSheetRow("journal-place-story", in: app)
+
+        func capture(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        let position = app.buttons["place-picture-position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(position.label, "Picture 2 of 4")
+        capture("River bench — actual pictures")
+
+        let idea = app.buttons["place-idea-row"].firstMatch
+        for _ in 0..<5 where !idea.isHittable { app.swipeUp() }
+        XCTAssertTrue(idea.isHittable, app.debugDescription)
+        XCTAssertTrue(idea.label.contains("Lanterns under the willow"))
+        capture("River bench — ideas beside the place")
+        idea.tap()
+        XCTAssertTrue(app.navigationBars["Journal idea"].waitForExistence(timeout: 8), app.debugDescription)
+        capture("River bench — journal idea")
+
+        openJournalSheetRow("Plan from this idea", in: app)
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(title.value as? String, "Lanterns under the willow")
+        capture("River bench — plan from an idea")
+        app.buttons["Save"].tap()
+        openJournalSheetRow("Mark idea done", in: app)
+        XCTAssertTrue(app.buttons["Reopen idea"].waitForExistence(timeout: 8), app.debugDescription)
+        capture("River bench — idea marked done")
+
+        openJournalSheetRow("Write an outcome page", in: app)
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8), app.debugDescription)
+        words.tap()
+        words.typeText("One small lantern fit behind the bench and left the river in view.")
+        openJournalSheetRow("Save page", in: app)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 8), app.debugDescription)
+        capture("River bench — separate outcome page")
+    }
+
     func testCreatePairedPostcardFromSavedPicture() {
         continueAfterFailure = false
         let app = screenshotJournalApp()

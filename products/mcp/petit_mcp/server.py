@@ -238,7 +238,7 @@ def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict
 def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                           happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                           planet: pages.PagePlanet = None, pictures_base64: list[str] | None = None,
-                          place: pages.Place | None = None) -> dict[str, Any]:
+                          place: pages.Place | None = None, page_kind: pages.PageKind | None = None) -> dict[str, Any]:
     """Only on explicit request, save a dated memory or screenshot reference to this companion's single-player journal.
     Say where the memory was saved. Generate a UUID and reuse it for retries.
     Put exact player words in player_text and your interpretation in agent_note. Omit unknown event time.
@@ -246,9 +246,11 @@ def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = ""
     Keep any visible time remaining as written at capture. Use happened_at only when the capture time is known.
     Check the current quest screen for a live deadline or completion, and check unlocks and bag counts separately.
     do not create a replacement to bypass it. Use a fresh UUID only on a new explicit keep request.
-    Use place only for the corner of the planet the player names or the outing they kept a memory of."""
+    Use place only for the corner the player names. Use page_kind=idea for a sketch, inspiration, or future plan the player
+    explicitly asks to keep as an idea. Use idea_done only when copying a page the player already marked done.
+    Idea pictures do not document the player's planet or prove what was owned, built or done."""
     return pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64,
-                      place=place, pictures_base64=pictures_base64)
+                      place=place, pictures_base64=pictures_base64, page_kind=page_kind)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -256,17 +258,26 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
                          planet: PlanetRole | None = None, limit: Annotated[int, Field(ge=1, le=50)] = 10,
                          offset: Annotated[int, Field(ge=0)] = 0, since: AwareDatetime | None = None,
                          before: AwareDatetime | None = None, pictures_only: bool = False,
-                         oldest_first: bool = False) -> dict[str, Any]:
+                         oldest_first: bool = False, ideas_only: bool = False,
+                         place: pages.Place | None = None) -> dict[str, Any]:
     """Recall places, choices and reasons by words, page ID or recent history. Omit planet for personal pages.
     Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
     Set pictures_only for screenshots. Set oldest_first to find when something was first written down.
     matching_pages counts every match. All query terms must appear in the selected voices or page title, in any order.
     Search reads page text. Use open_journal_picture to see text inside a screenshot.
-    Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
-    filters = {"since": since, "before": before, "pictures_only": pictures_only}
-    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, oldest_first=oldest_first, **filters)
+    Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open.
+    Set ideas_only when asked what the player wanted to try. Use place for the exact saved name.
+    Describe idea and idea_done as plans, separate from what was really there or happened."""
+    filters = {"since": since, "before": before, "pictures_only": pictures_only, "place": pages.place_name(place)}
+    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, oldest_first=oldest_first,
+                          ideas_only=ideas_only, **filters)
     if entry_id is None and not offset:
-        answer |= pages.other_journals(pages.recallable_everywhere(journal()), planet, query, voice, **filters)
+        other = pages.recallable_everywhere(journal(), ideas_only=ideas_only)
+        answer |= pages.other_journals(other, planet, query, voice, **filters)
+        # Memories alone would sound as if the player never planned anything here.
+        if not ideas_only and not pictures_only:
+            if pages.search(journal(), planet, query, voice, None, 1, 0, ideas_only=True, **filters)["pages"]:
+                answer["ideas_also_match"] = "The player also kept ideas that match. They are plans, not memories. Set ideas_only=true to read them."
     return answer
 
 
