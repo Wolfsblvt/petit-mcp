@@ -3,6 +3,13 @@ import Foundation
 extension NeighborGuide {
     /// One shared stock allocation with separate provenance, delivery checks and actionable stops.
     public struct GiftRoundPlan: Sendable {
+        /// A catalogue suggestion for a counted stack when residence has not been established.
+        public struct BagIdea: Sendable {
+            public let item: String
+            public let neighbor: String
+            public let countedAt: Date
+        }
+
         public struct Stop: Identifiable, Sendable {
             public let name: String
             public let heading: String
@@ -17,6 +24,7 @@ extension NeighborGuide {
         public let stops: [Stop]
         public let needsGiftCheck: [Stop]
         public let notes: [String]
+        public let firstBagIdea: BagIdea?
         public var text: String {
             let details = (stops + needsGiftCheck).flatMap { ["\n" + $0.heading] + $0.lines }
             return (summary + alreadyReported + details + notes).joined(separator: "\n")
@@ -98,13 +106,17 @@ extension NeighborGuide {
         lines += stockChecks
         if !reserves.isEmpty { lines.append("Held outside this round: " + Self.countsLine(reserves, in: plan)) }
         guard !named.isEmpty || !pending.isEmpty else {
+            var firstIdea: GiftRoundPlan.BagIdea?
             if names.isEmpty {
-                lines += try await GiftFinder.bagIdeas(in: plan, reserving: reserves, using: reader, language: language, limit: limit)
+                let ideas = try await GiftFinder.bagIdeas(in: plan, reserving: reserves, using: reader, language: language, limit: limit)
+                lines += ideas.lines
+                firstIdea = ideas.first
                 lines.append("Who lives here? Refresh the Card or supply names for a partial round. Check gift eligibility in game.")
             } else if !reported.isEmpty {
                 lines.append("Everyone named already has a gift this round. Tomorrow’s gifts can be planned now.")
             }
-            return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [])
+            return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [],
+                                 firstBagIdea: firstIdea)
         }
 
         let (matched, hasBondReference) = try await giftStops(named + pending, roster: roster, planned: byName, in: plan, language: language)
@@ -136,7 +148,7 @@ extension NeighborGuide {
         if hasBondReference { notes.append("Bond reference: " + ReferenceTable.source("bond-levels").absoluteString) }
         notes.append("Confirm eligibility and actual task credit in game. Alternate gifts are swaps. No gifts, visits or counts were changed.")
         return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: planned.stops,
-                             needsGiftCheck: conditional.stops, notes: notes)
+                             needsGiftCheck: conditional.stops, notes: notes, firstBagIdea: nil)
     }
 
     private static func allocateStops(_ stops: [GiftRoundStop], using recipes: RecipeGuide, reference: inout GiftRecipeReference,

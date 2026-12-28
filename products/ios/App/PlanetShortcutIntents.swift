@@ -1,0 +1,410 @@
+import AppIntents
+import PlanetCore
+import SwiftUI
+import UIKit
+
+enum ShortcutCatchKind: String, AppEnum {
+    case fish, bugs, shore
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Catch kind"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .fish: "Fish", .bugs: "Bugs", .shore: "Shore creatures"
+    ]
+
+    var kind: CatchGuide.Kind {
+        switch self {
+        case .fish: return .fish
+        case .bugs: return .bug
+        case .shore: return .shore
+        }
+    }
+}
+
+struct CatchNowIntent: AppIntent {
+    static let title: LocalizedStringResource = "What Can I Catch?"
+    static let description = IntentDescription("Check the saved creature guide for this hour. You can ask for fish, bugs or shore creatures.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Kind") var kind: ShortcutCatchKind?
+    @Parameter(title: "Planet") var planet: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Check what I can catch") {
+            \.$kind
+            \.$planet
+        }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        try PlanetShortcut.requireUnlocked()
+        let now = Date.now
+        let selection: PlanetShortcut.Selection
+        do { selection = try await PlanetShortcut.select(planet) }
+        catch PlanetShortcut.Problem.choosePlanet { throw $planet.needsValueError("Which planet? You can also say Personal.") }
+        let plan = try await PlayGoalJournal.device.read(selection.scope)
+        let hour = Calendar.current.component(.hour, from: now)
+        var question = CatchGuide.Question(kind: kind?.kind, hour: hour)
+        question.language = GameLanguage.selected.rawValue
+        question.useHome(HomeGalaxy(plan: plan, readings: selection.readings, at: now))
+        let route = PlanetShortcutRoute(page: .catches, scope: selection.scope, hour: hour)
+        let text: String
+        if let saved = try? await CatchGuide.savedAnswer(question, plan: plan, limit: 3) {
+            let rows = saved.answer.rows.map { row in row.place.map { "\(row.name) at \($0)" } ?? row.name }
+            let matches = rows.isEmpty ? "No catches listed for this hour." : "You might find " + rows.joined(separator: ", ") + "."
+            let season = saved.answer.question.season == nil ? " Season unconfirmed." : ""
+            let area = question.region == nil ? " Galaxy unconfirmed." : ""
+            text = matches + " Saved guide\(PlanetShortcut.dated(saved.referenceDate)). Using your phone’s hour.\(season)\(area) Check conditions in game."
+        } else {
+            text = "No saved creature guide is available yet. Open the catch guide to read it."
+        }
+        try PlanetShortcut.requireUnlocked()
+        return try PlanetShortcut.reply(text, opening: route)
+    }
+}
+
+struct NextNeighborVisitIntent: AppIntent {
+    static let title: LocalizedStringResource = "Who Should I Visit?"
+    static let description = IntentDescription("Plan the next Neighbor stop and check whether there’s a gift in your recorded bag.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Planet") var planet: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Find my next Neighbor visit") { \.$planet }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        try PlanetShortcut.requireUnlocked()
+        let now = Date.now
+        let selection: PlanetShortcut.Selection
+        do { selection = try await PlanetShortcut.select(planet) }
+        catch PlanetShortcut.Problem.choosePlanet { throw $planet.needsValueError("Which planet? You can also say Personal.") }
+        let roster = PlanetReading.rosterForPlanning(in: selection.readings, at: now).card
+        let (plan, _) = await RecipeGuide.saved.naming(try await PlayGoalJournal.device.read(selection.scope),
+                                                      language: GameLanguage.selected.rawValue)
+        let language = GameLanguage.selected.rawValue
+        let clock = BeforeResetGuide(now: now, server: GameServerChoice.saved(for: selection.scope),
+                                     localZone: .current, reportedReset: nil)
+        let round = try await NeighborGuide.saved.planGiftRound(card: roster, in: plan, recipes: .saved,
+            since: clock.gameDayStart, at: now, language: language)
+        let text: String
+        if let stop = round.stops.first {
+            let name = stop.visit?.neighbor.title(in: language) ?? stop.name
+            let next = "Try visiting \(name)."
+            let gift = stop.suggestedGiftName.map { " You could bring \($0)." } ?? " I couldn’t confirm a gift from the saved bag."
+            let observed = (plan.recordedIngredients + plan.cropBag).map(\.observedAt).filter { $0 <= now }.min()
+            let evidence = " Roster\(PlanetShortcut.dated(roster?.observedAt))."
+            let bag = observed.map { " Oldest bag count\(PlanetShortcut.dated($0))." } ?? ""
+            text = next + gift + evidence + bag + " Check today’s gifts in game."
+        } else if let idea = round.firstBagIdea {
+            text = "If \(idea.neighbor) is on your planet, you could bring \(idea.item). Saved bag count"
+                + PlanetShortcut.dated(idea.countedAt) + ". Check in game first."
+        } else if roster != nil {
+            text = "No next stop in the saved gift round. Roster\(PlanetShortcut.dated(roster?.observedAt)). Check who’s around in game."
+        } else {
+            text = "No saved roster or confirmed gift idea for this plan. Open the gift round to check your bag or name a Neighbor."
+        }
+        try PlanetShortcut.requireUnlocked()
+        return try PlanetShortcut.reply(text, opening: .init(page: .neighbors, scope: selection.scope))
+    }
+}
+
+struct SavedCropPriceIntent: AppIntent {
+    static let title: LocalizedStringResource = "Check a Crop Price"
+    static let description = IntentDescription("Read the latest home crop bid saved on this device. The answer includes its date.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Crop or exact grade ID", requestValueDialog: "Which crop?")
+    var crop: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Check the saved price of \(\.$crop)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        try PlanetShortcut.requireUnlocked()
+        let text: String
+        if let reading = try await HomeShopJournal.appDisplay.read(), reading.observedAt <= .now {
+            let names = await PlanetShortcut.savedNames()
+            text = reading.savedPrice(crop: crop, names: names)
+                + " Saved Starmigo reading\(PlanetShortcut.dated(reading.observedAt)). \(reading.period(at: .now))."
+        } else {
+            text = "No saved home prices are available. Open Market to check Starmigo."
+        }
+        try PlanetShortcut.requireUnlocked()
+        return try PlanetShortcut.reply(text, opening: .init(page: .market))
+    }
+}
+
+struct SavePlanetNoteIntent: AppIntent {
+    static let title: LocalizedStringResource = "Save a Journal Note"
+    static let description = IntentDescription("Keep your words as a private page on this device. Leave Planet empty for your personal journal.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Note", requestValueDialog: "What would you like to keep?")
+    var note: String
+    @Parameter(title: "Planet") var planet: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Save \(\.$note) in my journal") { \.$planet }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        try PlanetShortcut.requireUnlocked()
+        let words = PlanetShortcut.trim(note)
+        guard !words.isEmpty else { throw $note.needsValueError("Say or type a few words to keep.") }
+        let selection: PlanetShortcut.Selection
+        do { selection = try await PlanetShortcut.select(planet, personalByDefault: true) }
+        catch PlanetShortcut.Problem.choosePlanet { throw $planet.needsValueError("Use the planet’s exact label, including its source.") }
+        try PlanetShortcut.requireUnlocked()
+        let page = try await MemoryBook.device.save(id: UUID(), in: selection.scope, playerText: words,
+                                                   allowsRecall: false, requireNew: true)
+        let book = selection.scope == .personal ? "your personal journal" : "the selected planet’s journal"
+        return try PlanetShortcut.reply("Just saved in \(book), for you only.",
+            opening: .init(page: .journal, scope: selection.scope, itemID: page.id))
+    }
+}
+
+struct FinishSavedGoalIntent: AppIntent {
+    static let title: LocalizedStringResource = "Finish a Saved Goal"
+    static let description = IntentDescription("Mark a matching goal as done in your play plan. Reopen it in the app to take it back.")
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Exact goal title", requestValueDialog: "Which saved goal did you finish?")
+    var goal: String
+    @Parameter(title: "Planet") var planet: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Finish \(\.$goal)") { \.$planet }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        try PlanetShortcut.requireUnlocked()
+        let title = PlanetShortcut.trim(goal)
+        guard !title.isEmpty else { throw $goal.needsValueError("Say or type the goal’s exact title.") }
+        let journal = PlayGoalJournal.device
+        let names = await PlanetShortcut.savedNames()
+        let scopes: [PlayGoalScope]
+        if PlanetShortcut.trim(planet).isEmpty {
+            scopes = [.personal] + (try await PlanetShortcut.planets()).map(\.scope)
+        } else {
+            do { scopes = [(try await PlanetShortcut.select(planet)).scope] }
+            catch PlanetShortcut.Problem.choosePlanet { throw $planet.needsValueError("Use the planet’s exact label, including its source.") }
+        }
+        var matches: [(scope: PlayGoalScope, goal: PlayGoal)] = []
+        for scope in scopes {
+            let plan = try await journal.read(scope)
+            matches += plan.goals.filter { $0.matchesTitle(title, names: names) }.map { (scope, $0) }
+        }
+        if Set(matches.map(\.scope)).count > 1 {
+            throw $planet.needsValueError("That title is in more than one plan. Which planet? You can also say Personal.")
+        }
+        guard matches.count == 1, let match = matches.first else {
+            let text = matches.isEmpty ? "No saved goal has that exact title."
+                : "More than one goal has that title. Specify a planet or choose the goal in the app."
+            return try PlanetShortcut.reply(text, opening: .init(page: .goals))
+        }
+        try PlanetShortcut.requireUnlocked()
+        _ = try await journal.change(.finish, title: title, id: match.goal.id, in: match.scope, names: names)
+        let receipt = match.goal.completed
+            ? "Already marked done\(PlanetShortcut.dated(match.goal.finishDate))."
+            : "Just marked done in your saved play plan."
+        return try PlanetShortcut.reply(receipt + " Open the goal and turn off Completed to take it back.",
+            opening: .init(page: .goals, scope: match.scope, itemID: match.goal.id))
+    }
+}
+
+/// Carries an app destination and record identifiers. The app reloads the record when opened.
+struct PlanetShortcutRoute: Codable, Equatable, Sendable {
+    enum Page: String, Codable, Sendable { case catches, neighbors, market, journal, goals }
+    let page: Page
+    var scope: PlayGoalScope?
+    var itemID: UUID?
+    var hour: Int?
+}
+
+struct OpenPlanetShortcutPageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open in Dear Little Planet"
+    static let isDiscoverable = false
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+    static var openAppWhenRun: Bool { true }
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Page") var routeData: String
+
+    init() {}
+    init(routeData: String) { self.routeData = routeData }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try PlanetShortcut.requireUnlocked()
+        guard let data = Data(base64Encoded: routeData),
+              let route = try? JSONDecoder().decode(PlanetShortcutRoute.self, from: data) else {
+            throw PlanetShortcut.Problem.missingPage
+        }
+        JournalRequest.shared.pending = .shortcut(route)
+        return .result()
+    }
+}
+
+@MainActor
+enum PlanetShortcut {
+    struct Selection {
+        var scope: PlayGoalScope = .personal
+        var readings: [PlanetReading] = []
+        var label: String?
+    }
+
+    enum Problem: LocalizedError {
+        case locked, choosePlanet, unknownPlanet, missingPage
+
+        var errorDescription: String? {
+            switch self {
+            case .locked: return "Unlock this iPhone to use that journal action."
+            case .choosePlanet: return "Choose a saved planet by its exact label, or enter Personal."
+            case .unknownPlanet: return "No saved planet matches. Check its label in the app."
+            case .missingPage: return "This journal page is no longer available."
+            }
+        }
+    }
+
+    static func requireUnlocked() throws {
+        // The system policy requires this device to unlock before perform. Recheck after asynchronous reads.
+        guard UIApplication.shared.isProtectedDataAvailable else { throw Problem.locked }
+    }
+
+    static func trim(_ text: String?) -> String {
+        (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func dated(_ date: Date?) -> String {
+        date.map { " from " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ", date unknown"
+    }
+
+    static func savedNames() async -> GameNames {
+        let language = GameLanguage.selected
+        return await CatalogueReader.shared.savedNames(language) ?? GameNames(language: language)
+    }
+
+    static func planets() async throws -> [Selection] {
+        var saved: [Selection] = []
+        for origin in [DeviceJournal.Origin.planetCard, .files] {
+            guard UserDefaults.standard.string(forKey: origin.rawValue).flatMap(UUID.init(uuidString:)) != nil else { continue }
+            let journal = origin == .planetCard ? DeviceJournal.connectedCards : DeviceJournal(.files)
+            let id = try await journal.journalID()
+            for role in try await journal.roles() {
+                let readings = try await journal.readings(for: role)
+                let planet = FirstMoveView.Planet(origin: origin, role: role)
+                saved.append(.init(scope: PlayGoalScope(journalID: id, role: role), readings: readings,
+                                   label: planet.displayTitle(named: readings.first?.planetName)))
+            }
+        }
+        return saved
+    }
+
+    static func select(_ planet: String?, personalByDefault: Bool = false) async throws -> Selection {
+        let label = trim(planet)
+        if label.caseInsensitiveCompare("Personal") == .orderedSame || (personalByDefault && label.isEmpty) { return .init() }
+        let saved = try await planets()
+        if label.isEmpty {
+            guard saved.count <= 1 else { throw Problem.choosePlanet }
+            return saved.first ?? .init()
+        }
+        let matches = saved.filter { choice in
+            choice.label?.caseInsensitiveCompare(label) == .orderedSame ||
+                choice.readings.first?.planetName?.caseInsensitiveCompare(label) == .orderedSame
+        }
+        guard matches.count <= 1 else { throw Problem.choosePlanet }
+        guard let selected = matches.first else { throw Problem.unknownPlanet }
+        return selected
+    }
+
+    static func reply(_ text: String, opening route: PlanetShortcutRoute) throws
+        -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        let path = try JSONEncoder().encode(route).base64EncodedString()
+        // An intent returned with opensIntent runs by itself, which would take the player out of the game.
+        return .result(value: text, dialog: "\(text)", view: PlanetShortcutAnswer(text: text, routeData: path))
+    }
+}
+
+/// The answer under Siri or a shortcut. Opening the app stays the player’s choice.
+struct PlanetShortcutAnswer: View {
+    let text: String
+    let routeData: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(text)
+            if #available(iOS 17.0, *) {
+                Button("Open in Dear Little Planet", intent: OpenPlanetShortcutPageIntent(routeData: routeData))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+    }
+}
+
+/// Opens the existing views after re-reading the selected scope and its current record.
+struct PlanetShortcutDestination: View {
+    let route: PlanetShortcutRoute
+    @State private var selection: PlanetShortcut.Selection?
+    @State private var journalPage: MemoryPage?
+    @State private var unavailable = false
+
+    var body: some View {
+        Group {
+            if unavailable {
+                Text("This saved page or planet is no longer available.")
+            } else if let selection {
+                let scope = selection.scope
+                switch route.page {
+                case .catches:
+                    CreatureOutingView(journal: .device, scope: scope, sample: false, conditions: .init(hour: route.hour))
+                case .neighbors:
+                    NeighborGiftRoundView(journal: .device, scope: scope,
+                        rosterCard: PlanetReading.rosterForPlanning(in: selection.readings, at: .now).card)
+                case .journal:
+                    if let journalPage {
+                        ReviewMemoryPage(scope: scope, page: journalPage)
+                    }
+                case .goals:
+                    PlayPlanView(journal: .device, scope: scope, readings: selection.readings, requestedGoalID: route.itemID)
+                case .market:
+                    HomeShopView()
+                }
+            } else {
+                ProgressView("Opening the journal…")
+            }
+        }
+        .task(id: route) {
+            do {
+                let scope = route.scope ?? .personal
+                let current: PlanetShortcut.Selection
+                if scope == .personal {
+                    current = .init()
+                } else {
+                    guard let saved = try await PlanetShortcut.planets().first(where: { $0.scope == scope }) else {
+                        throw PlanetShortcut.Problem.missingPage
+                    }
+                    current = saved
+                }
+                if route.page == .journal {
+                    guard let page = try await MemoryBook.device.pages(in: scope).first(where: { $0.id == route.itemID }) else {
+                        throw PlanetShortcut.Problem.missingPage
+                    }
+                    journalPage = page
+                }
+                try Task.checkCancellation()
+                selection = current
+            } catch {
+                if !Task.isCancelled { unavailable = true }
+            }
+        }
+    }
+}

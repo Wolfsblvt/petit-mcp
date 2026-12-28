@@ -8,6 +8,8 @@ extension CodingUserInfoKey {
 public actor CatalogueReader {
     public static let languageCodes = GameLanguage.allCases.map(\.rawValue)
     public static let shared = CatalogueReader(session: .shared, nameDirectory: deviceNameDirectory)
+    /// Read the same public responses as the in-app guides without initiating a request.
+    public static let saved = CatalogueReader(session: .shared, savedOnly: true)
 
     private static var deviceNameDirectory: URL? {
         #if targetEnvironment(simulator)
@@ -22,13 +24,15 @@ public actor CatalogueReader {
     /// The source refuses a larger page, which would look like an outage to the player.
     public static let searchLimit = 20
     private let session: URLSession
+    private let savedOnly: Bool
     var displayIndexes: [GameLanguage: GameNames] = [:]
     let nameDirectory: URL?
     private var resumeAt: [String: Date] = [:]
     private var pendingGuides: [URL: Task<Data, Error>] = [:]
-    public init(session: URLSession, nameDirectory: URL? = nil) {
+    public init(session: URLSession, nameDirectory: URL? = nil, savedOnly: Bool = false) {
         self.session = session
         self.nameDirectory = nameDirectory
+        self.savedOnly = savedOnly
     }
 
     public enum Failure: LocalizedError {
@@ -483,6 +487,10 @@ public actor CatalogueReader {
         let request = Self.request(address)
         let decoder = JSONDecoder()
         decoder.userInfo[.gameLanguage] = language
+        if savedOnly {
+            let (data, date) = try savedResponse(for: request)
+            return (try decoder.decode(type, from: data), date)
+        }
         do {
             let data = try await guideData(request, address: address, route: route)
             try Task.checkCancellation()
@@ -497,17 +505,23 @@ public actor CatalogueReader {
                 break
             default: throw error
             }
-            guard let cached = session.configuration.urlCache?.cachedResponse(for: request),
-                  let http = cached.response as? HTTPURLResponse, http.statusCode == 200,
-                  let header = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased(),
-                  header.split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == "public" }),
-                  !header.contains("no-cache"), !header.contains("no-store"),
-                  !header.contains("must-revalidate"),
-                  let stamp = http.value(forHTTPHeaderField: "Date").flatMap(Self.httpDate),
-                  stamp <= Date(),
-                  let table = try? decoder.decode(type, from: cached.data) else { throw error }
+            guard let (data, stamp) = try? savedResponse(for: request),
+                  let table = try? decoder.decode(type, from: data) else { throw error }
             return (table, stamp)
         }
+    }
+
+    private func savedResponse(for request: URLRequest) throws -> (Data, Date) {
+        try Task.checkCancellation()
+        guard let cached = session.configuration.urlCache?.cachedResponse(for: request),
+              let http = cached.response as? HTTPURLResponse, http.statusCode == 200,
+              let header = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased(),
+              header.split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == "public" }),
+              !header.contains("no-cache"), !header.contains("no-store"),
+              !header.contains("must-revalidate"),
+              let stamp = http.value(forHTTPHeaderField: "Date").flatMap(Self.httpDate),
+              stamp <= Date() else { throw Failure.unavailable }
+        return (cached.data, stamp)
     }
 
     private func guideData(_ request: URLRequest, address: URL, route: String) async throws -> Data {
@@ -543,6 +557,7 @@ public actor CatalogueReader {
     }
 
     private func fetch(_ request: URLRequest, route: String) async throws -> Data {
+        if savedOnly { return try savedResponse(for: request).0 }
         // All catalogue reads are GETs. Retry a transient failure once, never a missing entry or a requested pause.
         for attempt in 0...1 {
             try Task.checkCancellation()

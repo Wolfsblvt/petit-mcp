@@ -314,6 +314,24 @@ Ask Sprout what you need for that setup, or tap **Find stops for selected items*
 
 When planning a creature outing, choose **Check Vignettes for these creatures** to see published setups that may attract creatures on your wanted list. Open a match for the materials and placement rules, or use **Plan this setup** to keep it. The comparison stays on your device. Check the setup and catch conditions in game.
 
+## Ask or save from Shortcuts
+
+These actions are in the iOS source preview. Open **Dear Planet** in Shortcuts, or try the phrases below in Siri. Each action returns text you can use in another shortcut step. Nothing opens by itself. On iOS 17 or later, **Open in Dear Little Planet** under the answer takes you to the guide, reading, page or goal.
+
+| Action | Try saying |
+| --- | --- |
+| **What Can I Catch?** | “What can I catch in Dear Planet?” or “What fish can I catch in Dear Planet?” |
+| **Who Should I Visit?** | “Who should I visit in Dear Planet?” |
+| **Check a Crop Price** | “Check a crop price in Dear Planet,” then give a crop name or exact grade ID. |
+| **Save a Journal Note** | “Save a journal note in Dear Planet,” then say what you want to keep. |
+| **Finish a Saved Goal** | “Finish a saved goal in Dear Planet,” then give its exact title. |
+
+Questions use what this device already has. Visit the creature and Neighbor guides and save a Starmigo display when you want to have readings to hand. Catch answers use the phone’s hour and the saved catalogue. Gift answers use saved bag counts and any roster in the selected plan. Check current conditions, gifts and prices in game before acting.
+
+For catches or visits, leave **Planet** empty when you have one saved planet. Use **Personal** for the device plan, or give the saved planet name. If two names match, use the full label shown in the app, including **Files** or **Planet Card**. Notes go to your personal journal unless you choose a planet. They start as **Just for me**. Finishing a goal searches saved plans when **Planet** is empty and needs a unique title match. To undo, open the goal, turn off **Completed**, and save.
+
+The phone running the action has to be unlocked. Siri phrasing, lock-screen behavior and the button under the answer still need a device check.
+
 ## Plan the first move on your phone
 
 From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.

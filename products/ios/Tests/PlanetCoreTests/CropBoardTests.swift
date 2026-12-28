@@ -65,6 +65,13 @@ final class CropBoardTests: XCTestCase {
         await later.close()
     }
 
+    func testSavedPriceUsesOnlyExactGradesInTheHomeDisplay() throws {
+        let display = try HomeShopJournal.latestDisplay(in: packet())
+        XCTAssertEqual(display.savedPrice(crop: " wheat "), "Wheat. 17 Dough per unit.")
+        XCTAssertEqual(display.savedPrice(crop: "41"), "Wheat. 17 Dough per unit.")
+        XCTAssertEqual(display.savedPrice(crop: "042"), "No matching crop in the saved home bids.")
+    }
+
     func testEarlierBoardDeadlineEndsTripsWhileHomeTargetsAndSalesRemainAvailable() async throws {
         let boardEnd = Date(timeIntervalSince1970: floor(observed.timeIntervalSince1970) + 900)
         let display = try HomeShopJournal.latestDisplay(in: packet(boardEnd: boardEnd))

@@ -177,13 +177,7 @@ extension HomeShopReading {
     }
 
     public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil) -> String {
-        let key = crop.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bids = pricesByDate.flatMap(\.bids)
-        let matches = Set(bids.compactMap { bid -> String? in
-            guard let id = bid.itemID, !id.isEmpty,
-                  id == key || bid.name?.caseInsensitiveCompare(key) == .orderedSame else { return nil }
-            return id
-        })
+        let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids))
         guard let id = matches.first else { return "No saved home bid matches that crop name or grade ID." }
         guard matches.count == 1 else { return "Choose one grade ID: " + matches.sorted().joined(separator: ", ") }
         let points = priceHistory(itemID: id).filter { point in before.map { point.id < $0 } ?? true }
@@ -202,5 +196,25 @@ extension HomeShopReading {
         }
         if points.count > limit { lines.append("Use the first timestamp as before for earlier bids.") }
         return lines.joined(separator: "\n")
+    }
+
+    /// Quote the current saved display only. An old price cannot fill a gap in that display.
+    public func savedPrice(crop: String, names: GameNames = .init()) -> String {
+        let matches = Self.matchingGrades(crop, in: bids, names: names)
+        guard let id = matches.first else { return "No matching crop in the saved home bids." }
+        guard matches.count == 1 else { return "Several grades match. Open Market to choose the exact grade." }
+        guard let bid = bids.first(where: { $0.itemID == id }) else { return "No matching crop in the saved home bids." }
+        return "\(names.bid(bid)). \(HomePrices(self).quote(for: id).label)."
+    }
+
+    private static func matchingGrades(_ crop: String, in bids: [Bid], names: GameNames? = nil) -> Set<String> {
+        let key = crop.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return [] }
+        return Set(bids.compactMap { bid -> String? in
+            guard let id = bid.itemID, !id.isEmpty,
+                  id == key || bid.name?.caseInsensitiveCompare(key) == .orderedSame ||
+                  names?.bid(bid).caseInsensitiveCompare(key) == .orderedSame else { return nil }
+            return id
+        })
     }
 }
