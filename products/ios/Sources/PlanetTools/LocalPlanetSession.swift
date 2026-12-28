@@ -1408,10 +1408,11 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.catchTool.name {
-                // Marks belong to a planet. The personal plan and the public guides answer without them.
+                // Marks belong to a planet. The personal plan still knows the galaxy.
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await CatchAndGiveLookup.catchReport(request.arguments ?? [:], plan: plan,
-                                                                      reader: gradeReader, sample: samplePrices, readings: selected)
+                                                                      hasPlanet: scope.role != nil, reader: gradeReader,
+                                                                      sample: samplePrices, readings: selected)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FoundThingLookup.tool.name {

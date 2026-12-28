@@ -430,7 +430,7 @@ final class NativeToolParityTests: XCTestCase {
         // Stripes and striped agree. A place rules out creatures living elsewhere.
         let bug = try await tools.perform(name, argumentsJSON: #"{"looks":["stripes","glow"],"habitat":"trees","language":"deu"}"#)
         XCTAssertTrue(bug.contains("1 · Summer bug · matches stripes, glow · bug · Trees"), bug)
-        XCTAssertTrue(bug.contains("you: unknown · sells for 120 Teig"), bug)
+        XCTAssertTrue(bug.contains("you: unknown · sells for 120 Moneten"), bug)
 
         let nothing = try await tools.perform(name, argumentsJSON: #"{"looks":["turquoise"],"language":"deu"}"#)
         XCTAssertTrue(nothing.contains("Nothing matches these words."), nothing)
