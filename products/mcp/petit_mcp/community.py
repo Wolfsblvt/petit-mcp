@@ -26,7 +26,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
+from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import shopping
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
@@ -2223,6 +2223,21 @@ def application(settings: CommunitySettings, keys=None):
         if planet and affordable and budget is None:
             answer["planet"] = planet.model_dump()
         return answer
+
+    @app.tool(title="What should I wear?", description=outfits.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_outfit(feel: Note | None = None, styles: outfits.Traits | None = None, colors: outfits.Traits | None = None,
+                          materials: outfits.Traits | None = None, wearing: outfits.Names | None = None,
+                          have: outfits.Names | None = None, pieces: outfits.Names | None = None, set_name: Name | None = None,
+                          budget: outfits.Budget | None = None, planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+        records = gifts = None
+        if planet is not None:
+            records = await journal.ingredient_counts(player_subject(), planet.uid, planet.server)
+            gifts = await journal.gift_reports(player_subject(), planet.uid, planet.server)
+        answer = await outfits.plan(feel=feel, styles=styles, colors=colors, materials=materials, wearing=wearing,
+                                    have=have, pieces=pieces, set_name=set_name, budget=budget, language=language,
+                                    records=records, gifts=gifts)
+        return {**answer, "planet": planet.model_dump()} if planet else answer
+
 
     @app.tool(title="Help me decorate", description=decorating.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_decorating(feel: Note | None = None, place: decorating.Place | None = None,

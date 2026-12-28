@@ -58,7 +58,7 @@ def _kind(row: ShopListing, kind: str) -> bool:
                     row.english_title.partition(":")[2], category)
 
 
-def _currency_key(text: str) -> str:
+def currency_key(text: str) -> str:
     key = catalogue.name_key(text)
     return {"footprints": "footprint", "bazaar jellies": "bazaar jelly", "jelly": "bazaar jelly",
             "jellies": "bazaar jelly", "neighbor outfit tokens": "neighbor outfit token"}.get(key, key)
@@ -97,8 +97,8 @@ async def _balance(rows: list[ShopListing], budget: int | None, records: list[di
     current, future = bag_counts_at(records, datetime.now(UTC))
     funds = await wallet.balances(current + future, language)
     matches = [row for row in funds["balances"] if row["name"] and
-               _currency_key(row["name"]) in {_currency_key(english), _currency_key(currency)}]
-    if len(matches) != 1 or any(_currency_key(row["name"]) == _currency_key(currency)
+               currency_key(row["name"]) in {currency_key(english), currency_key(currency)}]
+    if len(matches) != 1 or any(currency_key(row["name"]) == currency_key(currency)
                                 for row in funds["uncounted_currencies"] if row["name"]):
         return {**unknown, "currency_reference": funds["reference"]}
     count = matches[0]
@@ -144,8 +144,8 @@ async def browse(*, shop: str | None, item: str | None, kind: str | None, curren
     if kind:
         rows = [row for row in rows if _kind(row, kind)]
     if currency:
-        key = _currency_key(currency)
-        rows = [row for row in rows if key in {_currency_key(row.currency), _currency_key(row.display_currency)}]
+        key = currency_key(currency)
+        rows = [row for row in rows if key in {currency_key(row.currency), currency_key(row.display_currency)}]
     if not rows:
         return {**answer, "status": "no_listed_match", "action": "Check the name or browse the published shelves."}
     if affordable or budget is not None:
