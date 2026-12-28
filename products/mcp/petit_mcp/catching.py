@@ -28,15 +28,15 @@ HABITAT_WORDS = {name.lower(): name for name in get_args(Habitat)} | {
 # Every listed window covers either the day, 6 to 18, or the night. One hour inside each stands for the player's word.
 HOUR_WORDS = dict.fromkeys(("day", "daytime", "morning", "noon", "midday", "afternoon"), 12) | dict.fromkeys(
     ("night", "tonight", "nighttime", "evening", "midnight"), 22)
+CREATURE_CHANGES = (6, 18)
 PAGE = 20
 DESCRIPTION = (
     "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
     "Set same_spot=true, kind=fish, planet_hour=tonight and give the planet if known. Rank by needed kinds, "
     "keep unknowns apart and name what leaves. Otherwise list fish, bugs or shore creatures by season, hour, weather, region "
     "(hexia, tafa, starsea) or habitat (river, sea, lake...). For planet_hour, “tonight” is 22 and “by day” is 12. "
-    "“now” uses the selected planet's server, the only saved planet, or game_server; when a server is known, omit planet_hour "
-    "to use its current hour. The result states the server time and next hour boundary. If “now” has no known server, ask "
-    "which game server they play on without assuming an hour. "
+    "“now” is the current hour on the planet's game server, or on game_server when no planet is known. "
+    "Say that server time and until when the list holds. Without an hour, rows with out_now=false are not out at the moment. "
     "Use it for “What can I fish in winter, and where?”, "
     "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
     "Use galaxy for a one-question choice. Otherwise use the saved galaxy or latest reading. Explain galaxy_basis. "
@@ -80,25 +80,30 @@ def hour_word(value):
     return HOUR_WORDS.get(value.strip().casefold(), value) if isinstance(value, str) else value
 
 
-def current_server_hour(server: str | None, now: datetime | None = None) -> dict | None:
-    """Give the published game's current whole hour and its next boundary, or None without a known server."""
-    server_name = next((name for name, region in before_reset.REGIONS.items() if server in (name, region)), None)
-    if server_name is None:
+def server_clock(server: str | None, now: datetime | None = None) -> dict | None:
+    """The hour on a named game server and until when the creatures listed for it stay, or None for an unknown server.
+
+    Creatures change at 06:00 and 18:00. The public listing does not say which side those two hours belong to."""
+    name = next((name for name in before_reset.SERVER_OFFSETS if server and server in (name, before_reset.REGIONS.get(name))), None)
+    if name is None:
         return None
-    instant = now or datetime.now(UTC)
-    zone = timezone(timedelta(hours=before_reset.SERVER_OFFSETS[server_name]))
-    game_now = instant.astimezone(zone)
-    valid_until = game_now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
-    return {"game_server": server_name, "planet_hour": game_now.hour,
-            "server_time": game_now.strftime("%H:%M"), "valid_until": valid_until.strftime("%Y-%m-%d %H:%M")}
+    game_now = (now or datetime.now(UTC)).astimezone(timezone(timedelta(hours=before_reset.SERVER_OFFSETS[name])))
+    changing = game_now.hour in CREATURE_CHANGES
+    until = before_reset.next_wall_time(game_now, tuple(hour + 1 for hour in CREATURE_CHANGES) if changing else CREATURE_CHANGES)
+    return {"game_server": name, "planet_hour": game_now.hour, "server_time": game_now.isoformat(timespec="minutes"),
+            "holds_until": until.isoformat(timespec="minutes")}
 
 
-def resolve_now(hour: Hour | str | None, server: str | None) -> tuple[Hour | None, dict | None]:
-    """Resolve an explicit “now” against one known game server without guessing an unknown server."""
+def resolve_now(hour: Hour | Literal["now"] | None, server: str | None) -> tuple[Hour | None, dict, dict | None]:
+    """Turn “now” into the server's hour. Returns the hour, what to add to the answer, and a question when no server is known."""
     if hour != "now":
-        return hour, None
-    current = current_server_hour(server)
-    return (current["planet_hour"], current) if current else (None, None)
+        return hour, {}, None
+    clock = server_clock(server)
+    if clock is None:
+        return None, {}, {"status": "needs_game_server",
+                          "action": "The player's game server is unknown, so no hour was assumed. Ask which game server they "
+                                    "play on, then call again with it."}
+    return clock["planet_hour"], {"server_clock": clock}, None
 
 
 HourWord = Annotated[Hour | Literal["now"], BeforeValidator(hour_word)]
@@ -447,7 +452,8 @@ async def leaving_with(season: str | None, language: str) -> dict:
 async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: SeasonChoice | None,
                     hour: int | None, weather: Weather | None, language: str, *, limit: int = PAGE, offset: int = 0,
                     skip_have: bool = False, best_paid_first: bool = False, collection: list[dict] | None = None,
-                    donations: list[dict] | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home()) -> dict[str, Any]:
+                    donations: list[dict] | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home(),
+                    current_hour: int | None = None) -> dict[str, Any]:
     """List catchable creatures for the asked conditions. Pass the player's saved rows to tell what is new to them.
 
     Only the public creature table is requested. Marks never leave this host. Catalogue descriptions and trivia can
@@ -470,13 +476,17 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
         return {**source, "status": "source_schema_changed"}
 
     return from_table(rows, source, asked, language, limit=limit, offset=offset, skip_have=skip_have,
-                      best_paid_first=best_paid_first, collection=collection, donations=donations, same_spot=same_spot, home=home)
+                      best_paid_first=best_paid_first, collection=collection, donations=donations, same_spot=same_spot, home=home,
+                      current_hour=current_hour)
 
 
 def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: int, offset: int = 0,
                skip_have: bool = False, best_paid_first: bool = False, collection: list | None = None,
-               donations: list | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home()) -> dict:
-    """Apply the same window and mark checks to a whole creature table already read for another plan."""
+               donations: list | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home(),
+               current_hour: int | None = None) -> dict:
+    """Apply the same window and mark checks to a whole creature table already read for another plan.
+
+    current_hour marks what is not out at the moment and leaves the list whole."""
     kind, habitat, region = asked.get("kind"), asked.get("habitat"), asked.get("region")
     season, hour, weather = asked.get("season"), asked.get("planet_hour"), asked.get("weather")
     creatures = [row for row in rows if isinstance(row, dict) and row.get("kind") == "critter"
@@ -512,6 +522,8 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
             candidates.append(row)
         else:
             found.append(_row(row, language, fit, rules, special_to(rules, season, hour, weather), marks))
+            if hour is None and current_hour is not None and creature_fit(rules, region, season, current_hour, weather) is None:
+                found[-1]["out_now"] = False
 
     if away:
         source["other_galaxy"] = home.elsewhere(away)

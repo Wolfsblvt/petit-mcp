@@ -52,9 +52,7 @@ Ask “How has my river bench changed?” `revisit_journal_place` lists the corn
 
 Ask “What can I fish in winter, and where?” `find_what_to_catch` lists the creatures by kind, season, in-game hour, weather, region or habitat, with where each can be found and its catch notes. With your planet it separates what you have discovered or donated from what is new to you. A creature you never marked stays unknown. The answer never includes catalogue descriptions, and a creature you saw and want a hint about goes to `narrow_creature_sighting` instead.
 
-Ask “What fish can I catch now?” to use the selected planet's server clock, or pass `game_server` (`america`, `europe`, `asia`, `tw_hk_mo` or `heart_of_luca`) when no planet is selected. With one saved planet its server is used automatically. The answer includes the server hour and the next hour boundary; if the server is unknown, it asks which server before assuming an hour. Exact 06:00 and 18:00 changeovers remain unconfirmed.
-
-`plan_earn_dough`, `plan_friend_visit`, `plan_creature_outing` and `plan_starsea_voyage` accept `planet_hour: "now"` too. They use the selected planet's server or an explicit server when no planet applies, and keep the hour evidence in the result.
+Ask “What can I catch right now?” with `planet_hour: "now"`. The hour comes from the planet's game server, from the only saved planet, or from `game_server` (`america`, `europe`, `asia`, `tw_hk_mo` or `heart_of_luca`). `server_clock` gives that hour and when the creatures change. If the server is unknown, the answer asks for it and assumes no hour. Without an hour the whole list comes back, and `out_now: false` marks what isn't out at the moment. The 06:00 and 18:00 hours stay unconfirmed. `plan_earn_dough`, `plan_friend_visit`, `plan_creature_outing` and `plan_starsea_voyage` take “now” too.
 
 Ask “Which fish am I missing that I can catch together tonight?” Use `same_spot: true` with `kind: "fish"`, `planet_hour: "tonight"` and the planet if known. The best spot comes first. The tool counts distinct wanted or undonated creatures with a shared published window. With no matching needs it ranks unmarked creatures separately.
 

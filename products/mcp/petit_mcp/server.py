@@ -977,14 +977,11 @@ async def plan_starsea_voyage(report: voyage.Report | None = None, planet: Plane
             book.list_museum_donations(uid, region, "not_donated")["entries"],
             goals_for_planet(book.list_goals(), uid, region, []),
             book.ingredient_counts(uid, region), book.gift_reports(uid, region))
-    request, current = voyage.resolve_current_hour(report or voyage.Report(), role.server if role else None)
-    if request.planet_hour == "now" and current is None:
-        return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
-    result = await voyage.plan(request, language=language, journal=records, planet=role, choice=choice,
-                               home=_home(book, role, galaxy))
-    if current:
-        result["current_game_hour"] = current
-    return result
+    request, clock, ask = voyage.at_server_hour(report or voyage.Report(), role.server if role else None)
+    if ask:
+        return ask
+    return {**await voyage.plan(request, language=language, journal=records, planet=role, choice=choice,
+                               home=_home(book, role, galaxy)), **clock}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1768,14 +1765,12 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
     returned name to compare requirements with the player's bag. Check actual catch conditions in game."""
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True, query=query)
     home = _home(journal(), PlanetRole(uid=uid, server=server), galaxy) if not biome else galaxies.Home()
-    hour, current = catching.resolve_now(planet_hour, server)
-    if planet_hour == "now" and current is None:
-        return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
+    hour, clock, ask = catching.resolve_now(planet_hour, server)
+    if ask:
+        return ask
     trip = await hunting.outing(page, biome, season, hour, language, weather,
                                 include_vignettes=include_vignettes, home=home)
-    if current:
-        trip["current_game_hour"] = current
-    return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
+    return {**trip, **clock, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
 
 @mcp.tool(title=finds.TITLE, description=finds.DESCRIPTION, annotations=READ_SOURCE)
@@ -1818,14 +1813,14 @@ async def find_what_to_catch(kind: catching.KindWord | None = None, season: catc
                              galaxy: galaxies.Galaxy | None = None,
                              game_server: before_reset.GameServer | None = None) -> dict[str, Any]:
     book = journal()
-    selected = planet
-    if not planet and not region and not galaxy and book.path.is_file():
-        selected, _ = week.resolve_planet(None, book.planning_roles())
-    server = planet.server if planet else selected.server if selected else game_server
-    current = catching.current_server_hour(server) if planet_hour == "now" or (planet_hour is None and server) else None
-    if planet_hour == "now" and current is None:
-        return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
-    hour = current["planet_hour"] if current else planet_hour
+    known, _ = week.resolve_planet(planet, book.planning_roles() if book.path.is_file() else [])
+    selected = planet or (known if not region and not galaxy else None)
+    server = known.server if known else game_server
+    hour, clock, ask = catching.resolve_now(planet_hour, server)
+    if ask:
+        return ask
+    if hour is None and (now := catching.server_clock(server)):
+        clock = {"server_clock": now}
     collection = donations = None
     if planet is not None:
         collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
@@ -1833,10 +1828,9 @@ async def find_what_to_catch(kind: catching.KindWord | None = None, season: catc
     result = await catching.catchable(kind, habitat, region, season, hour, weather, language, limit=limit,
                                       offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first,
                                       collection=collection, donations=donations, same_spot=same_spot,
-                                      home=_home(book, selected, galaxy) if not region else galaxies.Home())
-    if current:
-        result["current_game_hour"] = current
-    return {**result, "role": planet.model_dump()} if planet is not None else result
+                                      home=_home(book, selected, galaxy) if not region else galaxies.Home(),
+                                      current_hour=clock["server_clock"]["planet_hour"] if clock else None)
+    return {**result, **clock, **({"role": planet.model_dump()} if planet else {})}
 
 
 async def _museum_plan(reports: list[hunting.MuseumReport], language: Language,
@@ -1982,9 +1976,9 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
     planet, ask = week.resolve_planet(planet, book.planning_roles())
     if ask:
         return ask
-    hour, current = catching.resolve_now(planet_hour, planet.server if planet else game_server)
-    if planet_hour == "now" and current is None:
-        return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
+    hour, clock, ask = catching.resolve_now(planet_hour, planet.server if planet else game_server)
+    if ask:
+        return ask
     role = planet.model_dump() if planet else {}
     shop, board = get_market_observation("shop"), get_market_observation("crop_list")
     collection = donations = None
@@ -1998,8 +1992,7 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
                               language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
                               minutes=minutes, season=season, planet_hour=hour, weather=weather, region=region,
                               home=_home(book, planet, galaxy) if not region else galaxies.Home())
-    if current:
-        result["current_game_hour"] = current
+    result.update(clock)
     if missing_dough is not None:
         result["dough_outlook"] = wallet.dough_outlook(book.dough_counts(**role) if planet else [], missing=missing_dough)
     return {**with_market_warning(result, shop, board), **market_weeks.price_updates()}
@@ -2037,9 +2030,9 @@ async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Langu
     planet, ask = week.resolve_planet(planet, book.planning_roles())
     if ask:
         return ask
-    hour, current = catching.resolve_now(planet_hour, planet.server if planet else game_server)
-    if planet_hour == "now" and current is None:
-        return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
+    hour, clock, ask = catching.resolve_now(planet_hour, planet.server if planet else game_server)
+    if ask:
+        return ask
     role = planet.model_dump() if planet else {}
     goals, creatures = book.list_goals(), _creature_notes(book, planet)
     show = treasures.find(_treasure_journals(book, planet), goals, creatures) if part == "hosting" else []
@@ -2050,9 +2043,7 @@ async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Langu
                                      language=language, said_counts=said_counts, keep=keep_in_bag, season=season,
                                      planet_hour=hour, weather=weather,
                                      home=_home(book, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
-    if current:
-        result["current_game_hour"] = current
-    return result
+    return {**result, **clock}
 
 
 @mcp.tool(title=my_week.TITLE, description=my_week.DESCRIPTION, annotations=READ_SOURCE)

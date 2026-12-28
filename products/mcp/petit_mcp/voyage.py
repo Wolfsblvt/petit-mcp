@@ -75,12 +75,10 @@ class Journal:
     gifts: GiftReports | None = None
 
 
-def resolve_current_hour(report: Report, planet_server: str | None) -> tuple[Report, dict | None]:
-    """Resolve a voyage's explicit current-hour request from its report or selected planet."""
-    hour, current = catching.resolve_now(report.planet_hour, report.game_server or planet_server)
-    if report.planet_hour == "now" and current is None:
-        return report, None
-    return report.model_copy(update={"planet_hour": hour}), current
+def at_server_hour(report: Report, planet_server: str | None) -> tuple[Report, dict, dict | None]:
+    """Put the server's hour in place of a reported “now”. A game server named in the report comes first."""
+    hour, clock, ask = catching.resolve_now(report.planet_hour, report.game_server or planet_server)
+    return report.model_copy(update={"planet_hour": hour}), clock, ask
 
 
 def _islets(data: dict, report: Report, now: datetime) -> list[dict]:

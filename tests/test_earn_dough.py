@@ -74,11 +74,11 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
         self.assertIn("No catch or gathering rates", answer["coverage"])
 
     async def test_now_uses_the_named_server_clock(self):
-        current = {"game_server": "europe", "planet_hour": 22, "server_time": "22:15", "valid_until": "2026-12-28 23:00"}
-        with patch("petit_mcp.catching.current_server_hour", return_value=current):
+        current = {"game_server": "europe", "planet_hour": 22, "server_time": "2026-12-28T22:15+01:00", "holds_until": "2026-12-29T06:00+01:00"}
+        with patch("petit_mcp.catching.server_clock", return_value=current):
             answer = await call(TOOL, {"game_server": "europe", "planet_hour": "now", "season": "winter"})
         self.assertEqual(answer["conditions"]["planet_hour"], 22)
-        self.assertEqual(answer["current_game_hour"], current)
+        self.assertEqual(answer["server_clock"], current)
 
     async def test_an_empty_bag_starts_with_codes_that_pay_dough(self):
         answer = await call(TOOL, {"said_counts": []})
