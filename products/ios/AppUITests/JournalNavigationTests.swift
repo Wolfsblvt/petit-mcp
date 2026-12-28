@@ -5522,9 +5522,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Connection"].firstMatch.tap()
         openJournalSheetRow("open-planet-overview", in: app)
         openJournalSheetRow("planet-overview-home-screen", in: app)
-        let preview = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Craft Mondkuchen")).firstMatch
+        // The planet behind this sheet names the same goal, so ask for the widget's whole sentence.
+        let preview = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "Craft Mondkuchen", "Plan from today")).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(preview.label.contains("Plan from today"), preview.label)
         let widget = XCTAttachment(screenshot: app.screenshot())
         widget.name = "Home Screen plan · offline after relaunch"
         widget.lifetime = .keepAlways
@@ -6556,9 +6557,11 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
         goBack(in: app)
-        let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                           "Visit the pond", "7 min left")).firstMatch
-        XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
+        // The answer card names the goal and keeps the remaining minutes on their own line.
+        for words in ["First: Visit the pond", "7 min left"] {
+            let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
+        }
         app.buttons["Close answer"].tap()
         openJournalRow("What’s in my latest planet reading?", in: app)
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
