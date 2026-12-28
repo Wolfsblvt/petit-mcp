@@ -9,66 +9,96 @@ enum JournalAlbum {
         func append(_ text: String) throws { try write(Data(text.utf8)) }
         try append("""
         <!doctype html>
-        <html lang="en"><meta charset="utf-8">
+        <html lang="en"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-        <title>\(escape(name))</title>
-        <style>
-        body { margin: 0 auto; max-width: 46rem; padding: 2rem 1rem; color: #24211c; background: #faf6ea; font: 1.1rem Georgia, serif }
-        h1, h2 { overflow-wrap: anywhere }
-        .cover { padding: clamp(2rem, 10vw, 6rem) 0; border-top: 3px solid #8a9d8b }
-        .cover h1 { font-size: clamp(2.5rem, 10vw, 5rem); line-height: 1.04; font-weight: normal; margin: .25em 0 }
-        .cover p, time { color: #504c40 }
-        article { border-top: 1px solid #c8c0af; padding: 1.5rem 0 }
-        p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55 }
-        figure { margin: 0 }
-        img { display: block; max-width: 100%; max-height: 38rem; object-fit: contain; margin: 1rem auto }
-        a { color: #23546a }
-        @media print {
-            @page { margin: 18mm }
-            body { max-width: none; padding: 0; background: white; color: black }
-            .cover { break-after: page }
-            article + article { break-before: page }
-            article header, figure { break-inside: avoid }
-            img { max-height: 140mm }
-            figure a { display: none }
-        }
-        </style>
-        <main><header class="cover"><h1>\(escape(name))</h1>\(coverDates(pages))</header>
+        <meta name="referrer" content="no-referrer">
+        <title>\(escape(name))</title><style>\(style)</style></head><body>
+        <main><header class="cover"><div class="planet" aria-hidden="true"></div>
+        <h1>\(escape(name))</h1><p class="dates">\(coverDates(pages))</p></header>
         """)
-        for page in pages {
+        if pages.count > 3 {
+            try append("<nav class=\"contents\" aria-label=\"Contents\"><h2>Contents</h2><ol>")
+            for (index, page) in pages.enumerated() {
+                let label = page.title.isEmpty ? page.place ?? "A page" : page.title
+                try append("<li><a href=\"#page-\(index + 1)\">\(escape(label))</a>\(time(page))</li>")
+            }
+            try append("</ol></nav>")
+        }
+        for (index, page) in pages.enumerated() {
             try Task.checkCancellation()
-            let date = page.date.formatted(date: .long, time: .shortened)
-            try append("<article><header><time datetime=\"\(page.date.ISO8601Format())\">\(page.happenedAt == nil ? "Saved " : "")\(escape(date))</time>")
-            if let place = page.place { try append("<p>\(escape(place))</p>") }
+            let saved = page.happenedAt == nil ? "Saved " : ""
+            try append("<article id=\"page-\(index + 1)\"><header><p class=\"when\">\(saved)\(time(page))</p>")
+            if let place = page.place { try append("<p class=\"place\">\(escape(place))</p>") }
             if !page.title.isEmpty { try append("<h2>\(escape(page.title))</h2>") }
-            if !page.allowsRecall { try append("<small>Just for me</small>") }
+            if !page.allowsRecall { try append("<span class=\"just-for-me\">Just for me</span>") }
             try append("</header>")
-            for (index, key) in page.pictures.enumerated() {
+            for (number, key) in page.pictures.enumerated() {
                 try Task.checkCancellation()
-                let bytes = try picture(key)
-                try appendPicture(bytes, number: index + 1, write: write)
+                try autoreleasepool {
+                    let bytes = try picture(key)
+                    try appendPicture(bytes, number: number + 1, write: write)
+                }
             }
             if voice == .all, let card = page.keptCardText { try appendWords(card, by: "Kept card", append: append) }
             if voice != .agent { try appendWords(page.playerText, by: "Me", append: append) }
-            if voice != .player { try appendWords(page.agentNote, by: page.agentName ?? "Sprout", append: append) }
-            if voice != .agent { try appendWords(page.correction ?? "", by: "My correction", append: append) }
+            if voice != .player {
+                let author = page.agentName.map { "Assistant’s note · " + $0 } ?? "Assistant’s note"
+                try appendWords(page.agentNote, by: author, kind: "assistant", append: append)
+            }
+            if voice != .agent {
+                try appendWords(page.correction ?? "", by: "My correction", kind: "correction", append: append)
+            }
             try append("</article>")
         }
-        try append("</main></html>")
+        let voices: String
+        switch voice {
+        case .all: voices = "your words and the assistant’s notes"
+        case .player: voices = "your own words"
+        case .agent: voices = "the assistant’s notes"
+        }
+        let count = pages.count == 1 ? "1 page" : "\(pages.count) pages"
+        try append("<footer class=\"colophon\"><p>\(count) from your Dear Little Planet journal, with \(voices). Made \(longDate(.now)).</p>")
+        try append("<p>Words marked as an assistant’s were written by an assistant. Everything else is yours.</p>")
+        if pages.allSatisfy(\.allowsRecall) {
+            try append("<p>Pages you keep just for yourself never go into a book an assistant makes.</p>")
+        }
+        try append("<p>This file opens offline in any browser and prints from there. It needs no app, account or service.</p></footer></main></body></html>")
+    }
+
+    private static func longDate(_ date: Date) -> String {
+        escape(date.formatted(date: .long, time: .omitted))
+    }
+
+    private static func time(_ page: MemoryPage) -> String {
+        "<time datetime=\"\(page.date.ISO8601Format())\">\(longDate(page.date))</time>"
     }
 
     private static func coverDates(_ pages: [MemoryPage]) -> String {
         let dates = pages.map(\.date)
         guard let first = dates.min(), let last = dates.max() else { return "" }
-        let start = first.formatted(date: .long, time: .omitted)
-        let end = last.formatted(date: .long, time: .omitted)
-        return "<p>" + escape(start == end ? start : "\(start) – \(end)") + "</p>"
+        let start = longDate(first)
+        let end = longDate(last)
+        return start == end ? start : "\(start) – \(end)"
     }
 
-    private static func appendWords(_ words: String, by author: String, append: (String) throws -> Void) throws {
+    private static func appendWords(_ words: String, by author: String, kind: String = "",
+                                    append: (String) throws -> Void) throws {
         guard !words.isEmpty else { return }
-        try append("<p><strong>\(escape(author))</strong><br>\(escape(words))</p>")
+        try append("<section class=\"voice \(kind)\"><p class=\"who\">\(escape(author))</p>")
+        try append("<p class=\"words\">\(escape(words))</p></section>")
+    }
+
+    /// Keep the encoded working set small even for a large original. Only the last chunk may carry padding.
+    private static func writeBase64(_ bytes: Data, write: (Data) throws -> Void) throws {
+        let chunk = 3 * 64 * 1024
+        for start in stride(from: bytes.startIndex, to: bytes.endIndex, by: chunk) {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let end = min(start + chunk, bytes.endIndex)
+                try write(bytes[start..<end].base64EncodedData())
+            }
+        }
     }
 
     private static func appendPicture(_ bytes: Data, number: Int, write: (Data) throws -> Void) throws {
@@ -79,7 +109,7 @@ enum JournalAlbum {
         let webTypes = [UTType.jpeg, .png, .gif]
         if let type, webTypes.contains(type), let mime = type.preferredMIMEType {
             try append("<img alt=\"Picture \(number)\" src=\"data:\(mime);base64,")
-            try write(bytes.base64EncodedData())
+            try writeBase64(bytes, write: write)
             try append("\">")
         } else {
             let image = try MemoryBook.preview(bytes, pixels: 1200)
@@ -93,7 +123,7 @@ enum JournalAlbum {
             let suffix = type?.preferredFilenameExtension?.filter { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? ""
             let filename = "picture-\(number)" + (suffix.isEmpty ? "" : "." + suffix)
             try append("\"><a download=\"\(filename)\" href=\"data:application/octet-stream;base64,")
-            try write(bytes.base64EncodedData())
+            try writeBase64(bytes, write: write)
             try append("\">Save original picture \(number)</a>")
         }
         try append("</figure>")
@@ -104,4 +134,63 @@ enum JournalAlbum {
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
     }
+
+    // The print and screen rules are shared with petit_mcp/book.py.
+    private static let style = """
+    :root { --paper: #fbf7ec; --ink: #27231d; --soft: #6c6558; --rule: #d8cfbb; --leaf: #4f6f57; --ember: #b5543a;
+      --agent: #efe8d6; }
+    * { box-sizing: border-box; }
+    html { background: #ece5d3; }
+    body { margin: 0 auto; max-width: 44rem; padding: clamp(1rem, 4vw, 2.5rem); color: var(--ink); background: var(--paper);
+      font: 1.08rem/1.6 Georgia, "Iowan Old Style", "Palatino Linotype", serif; min-height: 100vh;
+      box-shadow: 0 0 0 1px var(--rule), 0 1.5rem 3rem -2rem rgb(60 45 20 / .35); }
+    h1, h2, h3 { font-weight: normal; overflow-wrap: anywhere; line-height: 1.15; }
+    p { overflow-wrap: anywhere; }
+    .cover { min-height: min(88vh, 46rem); display: flex; flex-direction: column; justify-content: center;
+      padding: 3rem 0; text-align: center; }
+    .planet { width: 4.5rem; height: 4.5rem; margin: 0 auto 2rem; border-radius: 50%; position: relative;
+      background: radial-gradient(circle at 35% 30%, #f3dfa2, #c9a25a 55%, #8d6b38); }
+    .planet::after { content: ""; position: absolute; inset: 42% -38%; border: 2px solid var(--leaf); border-radius: 50%;
+      transform: rotate(-14deg); }
+    .cover h1 { font-size: clamp(2.4rem, 9vw, 4.25rem); margin: 0 0 .75rem; letter-spacing: -.01em; }
+    .cover .dates { color: var(--soft); letter-spacing: .08em; text-transform: uppercase; font-size: .85rem; margin: 0; }
+    .opening { margin: 2.5rem auto 0; max-width: 32rem; font-size: 1.15rem; font-style: italic; white-space: pre-wrap; }
+    .from-assistant { margin: 2rem auto 0; max-width: 32rem; text-align: start; }
+    .contents { border-top: 1px solid var(--rule); padding: 1.5rem 0; }
+    .contents h2 { font-size: .85rem; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); margin: 0 0 .75rem; }
+    .contents ol { margin: 0; padding: 0; list-style: none; }
+    .contents li { display: flex; gap: 1rem; justify-content: space-between; padding: .2rem 0; border-bottom: 1px dotted var(--rule); }
+    .contents a { color: inherit; text-decoration: none; }
+    .contents time { color: var(--soft); white-space: nowrap; font-size: .9rem; }
+    article { border-top: 1px solid var(--rule); padding: 2.25rem 0 1.5rem; }
+    article header { margin-bottom: 1rem; }
+    .when { color: var(--soft); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; margin: 0; }
+    .place { color: var(--leaf); margin: .15rem 0 0; font-style: italic; }
+    article h2 { font-size: 1.7rem; margin: .4rem 0 0; }
+    .just-for-me { display: inline-block; margin-top: .4rem; font-size: .8rem; color: var(--ember); }
+    figure { margin: 1.25rem 0; }
+    img { display: block; max-width: 100%; max-height: 36rem; margin: 0 auto; object-fit: contain; border-radius: .2rem;
+      box-shadow: 0 .6rem 1.4rem -1rem rgb(40 30 10 / .6); }
+    .voice { margin: 1.1rem 0; }
+    .voice .who { margin: 0 0 .2rem; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+    .voice .words { margin: 0; white-space: pre-wrap; }
+    .voice.assistant { background: var(--agent); border-inline-start: 3px solid var(--leaf); padding: .7rem 1rem;
+      border-radius: 0 .4rem .4rem 0; }
+    .voice.assistant .words { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: .95rem; }
+    .voice.correction { border-inline-start: 3px solid var(--ember); padding-inline-start: 1rem; }
+    .colophon { border-top: 1px solid var(--rule); margin-top: 2rem; padding-top: 1.25rem; color: var(--soft); font-size: .85rem; }
+    .colophon p { margin: .3rem 0; }
+    @media print {
+      @page { margin: 18mm 16mm; }
+      html, body { background: white; box-shadow: none; }
+      body { max-width: none; padding: 0; color: black; }
+      .cover { min-height: 0; padding: 30vh 0 0; break-after: page; }
+      .contents { break-after: page; }
+      article { break-before: page; border-top: 0; padding-top: 0; }
+      article header, figure, .voice { break-inside: avoid; }
+      img { max-height: 150mm; box-shadow: none; }
+      .voice.assistant { background: none; border-inline-start-width: 2px; }
+      .colophon { break-before: page; }
+    }
+    """
 }

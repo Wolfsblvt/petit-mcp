@@ -221,13 +221,19 @@ On the other device, open the personal book or the same planet and region. If yo
 
 Before deleting the app, copy the backup out of its **On My iPhone** or **On My iPad** folder to a private location you can still reach, such as your computer or a private folder in iCloud Drive. To move a planet with its goals and readings, export those separately as well. [Move a planet or play plan](saved-data.md#move-a-planet-or-play-plan) · [How iOS handles app deletion](https://support.apple.com/en-us/108429)
 
-### Read or print an offline album
+### Make a book to keep or share
 
-Open **Make a keepsake** in your journal. Give it a title, choose whose words to include, and use **Choose dates** to collect a season or a year. The last day is included. Tap **Edit** beside the page list to reorder pages or leave some out. You can put a page back from **Left out**. Use **Include pages kept just for me** if those belong in the file.
+Open **Make a keepsake** in your journal. Give it a title, choose whose words to include, and use **Choose dates** to collect a season or a year. The last day is included.
+
+Or ask on-device Sprout “Make a book of this winter” and tap **Review book** under the answer. Winter starts on the most recent 1 December and runs through the end of February. Check the dates on the cover. You can ask for a different year or give your own dates. This review starts with the pages Sprout can recall in the open journal. It leaves your saved keepsake draft alone.
+
+Expand a page to check its words, correction and pictures. Tap **Edit** to reorder pages or leave some out. You can put a page back from **Left out**. Only **Make a keepsake** in the journal offers **Include pages kept just for me**. This choice starts off each time you open the editor.
 
 The editor keeps one draft per journal on your device. Reopen **Make a keepsake** to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
 
-Choose **Preview printable book** to look through the book in the app, then tap **Print** for the system print options. **Export printable album** saves one HTML file you can open or print in a browser, even offline. The file carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. Check the selection before sharing the file. To restore editable pages into Dear Little Planet, use the [JSON journal backup](#take-your-pages-to-another-device).
+Choose **Make book to share**, then **Share book or save to Files** to pick a destination in the system share sheet. For a year of pictures, this route lets you save the file without loading the entire book into the preview. **Preview printable book** opens the book in the app with **Print** and **Share**. **Export printable album** opens Files directly.
+
+The phone makes one HTML file offline. Open it in a browser to read or print it. It carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. To restore editable pages into Dear Little Planet, use the [JSON journal backup](#take-your-pages-to-another-device).
 
 ## Try a first visit offline
 

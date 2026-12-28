@@ -32,6 +32,12 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     fileprivate var screenshotDraft: Bool?
     public var date: Date { happenedAt ?? recordedAt }
 
+    /// Pictures belong to the moment regardless of the selected voice.
+    public func hasBookContent(_ voice: Voice) -> Bool {
+        !pictures.isEmpty || (voice != .agent && (!playerText.isEmpty || correction != nil))
+            || (voice != .player && !agentNote.isEmpty) || (voice == .all && keptCardText != nil)
+    }
+
     /// Keep a reference attached to the original, even when earlier pictures are removed.
     public var referencePictureIndex: Int? {
         guard place != nil, let referencePicture else { return nil }
@@ -730,7 +736,11 @@ public actor MemoryBook {
 
         func picture(_ key: String, in scope: PlayGoalScope) throws -> Data {
             try context.performAndWait {
-                guard let bytes = try row(scope, key)?.value(forKey: "payload") as? Data else { throw Problem.unavailable }
+                guard let record = try row(scope, key), let bytes = record.value(forKey: "payload") as? Data else {
+                    throw Problem.unavailable
+                }
+                // Release the managed copy before the next original, even during one long export.
+                if !record.hasChanges { context.refresh(record, mergeChanges: false) }
                 return bytes
             }
         }
@@ -862,7 +872,7 @@ extension MemoryBook {
     /// Write a self-contained album into a new staging file, retaining only one original at a time.
     public func writeAlbum(to destination: URL, in scope: PlayGoalScope, name: String, matching reviewed: [MemoryPage],
                            includePrivate: Bool, within dates: Range<Date>? = nil,
-                           order: [UUID]? = nil, voice: MemoryPage.Voice = .all) throws {
+                           order: [UUID]? = nil, voice: MemoryPage.Voice = .all, recallOnly: Bool = false) throws {
         var options: Data.WritingOptions = [.withoutOverwriting]
         #if os(iOS)
         options.insert(.completeFileProtection)
@@ -872,7 +882,8 @@ extension MemoryBook {
             let file = try FileHandle(forWritingTo: destination)
             do {
                 try renderAlbum(in: scope, name: name, matching: reviewed, includePrivate: includePrivate,
-                                within: dates, order: order, voice: voice) { try file.write(contentsOf: $0) }
+                                within: dates, order: order, voice: voice, recallOnly: recallOnly) { try file.write(contentsOf: $0) }
+                try Task.checkCancellation()
                 try file.close()
             } catch {
                 try? file.close()
@@ -886,8 +897,11 @@ extension MemoryBook {
 
     private func renderAlbum(in scope: PlayGoalScope, name: String, matching reviewed: [MemoryPage],
                              includePrivate: Bool, within dates: Range<Date>?,
-                             order: [UUID]?, voice: MemoryPage.Voice, write: (Data) throws -> Void) throws {
-        guard try pages(in: scope) == reviewed else { throw Problem.changed }
+                             order: [UUID]?, voice: MemoryPage.Voice, recallOnly: Bool = false,
+                             write: (Data) throws -> Void) throws {
+        guard !recallOnly || !includePrivate else { throw Problem.changed }
+        let current = recallOnly ? try recall("", in: scope) : try pages(in: scope)
+        guard current == reviewed else { throw Problem.changed }
         let available = Self.albumPages(from: reviewed, includePrivate: includePrivate, within: dates)
         let included: [MemoryPage]
         if let order {
