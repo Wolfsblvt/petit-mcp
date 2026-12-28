@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Check your crops and budget, then compare the home shop with a trip to one buyer. A saved price is a dated observation. Check the current bid in the game before you leave.
+Choose what to plant, check your seed budget and compare the home shop with a trip to one buyer. A saved price is a dated observation. Check the current bid in the game before you leave.
 
 ## Compare prices and plan a sale
 
@@ -111,6 +111,12 @@ Each check uses the saved home display and any paired buyer board within its rec
 If you’ve cleared the shop or restored a plan without prices, open **My play plan → Chat about this plan → Ask the journal → What price targets have I saved?** to see the grades and minimums. You can still remove a target in **Home crop bids → Price watches**.
 
 ## Crop care and seed shopping
+
+Ask Sprout “What should I plant if I only log in once a day?” Each seedling stage needs watering. A crop with fewer stages needs fewer waterings, but the public guide gives no growing hours. Check the timer on your plot before planning a harvest for a featured week.
+
+Tell Sprout which seeds you counted and what you already planted. `compare_crops_to_plant` compares every crop’s seed price and limit with the regular and Dreamcrown selling prices for one harvested crop. It also shows the regular Greenmarket range and current or next featured week. If the calendar is unavailable, you can still compare prices and stages. The phone reads the public tables and adds your reports on the device.
+
+Use your game’s currency names in chat. For example, “Wie viele Moneten bringt das?” uses the German name for Dough. In French it’s Sous. The tool’s `language` field accepts `deu` or `fra`.
 
 Open **Crop care** from the journal or a planet. Pick a crop and target grade, enter your Farming Skill if known and report watering and pests for this stage. Leave either condition on **Unsure** to get a check instead of assuming a problem. The phone requests the English farming and crop tables from Miracle Parade. Plot details stay on the phone for this lookup. **Plan a plot check** opens an editable goal in the current play plan. The goal keeps the target and growing conditions so you can check the plot again when you visit.
 

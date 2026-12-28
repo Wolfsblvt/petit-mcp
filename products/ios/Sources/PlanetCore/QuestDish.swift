@@ -162,9 +162,10 @@ extension RecipeGuide {
             lines.append(packing.report)
             if let reward {
                 if let value = detail.rawValue(for: packing) {
-                    lines.append("Reported order reward: \(reward) Dough. Listed raw sell value for allocated ingredients: \(value.formatted()) Dough. Difference before other costs: \((Double(reward) - value).formatted()) Dough.")
+                    let unit = GameMoney.name("Dough", language: language)
+                    lines.append("Reported order reward: \(reward) \(unit). Listed raw sell value for allocated ingredients: \(value.formatted()) \(unit). Difference before other costs: \((Double(reward) - value).formatted()) \(unit).")
                 } else {
-                    lines.append("Reported order reward: \(reward) Dough. Raw sell value stays unknown until the allocation and all its prices are known.")
+                    lines.append("Reported order reward: \(reward) \(GameMoney.name("Dough", language: language)). Raw sell value stays unknown until the allocation and all its prices are known.")
                 }
             }
             if (row.exact || row.memo), packing.canLookUpStops {

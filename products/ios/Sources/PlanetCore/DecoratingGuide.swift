@@ -83,7 +83,9 @@ public struct DecoratingGuide: Sendable {
         if !question.feel.isEmpty { lines.append("Your words · " + question.feel) }
         if let place = question.place { lines.append("For the " + place) }
         if let limit = question.maxSize { lines.append("Up to \(limit.label) either way round") }
-        if let budget = question.budget { lines.append("Budget · \(budget.amount) \(budget.currency)") }
+        if let budget = question.budget {
+            lines.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: question.language))")
+        }
         for kind in question.kinds {
             var key = RecipeGuide.catalogueNameKey(kind)
             while key.hasSuffix("s") { key.removeLast() }
@@ -290,10 +292,11 @@ public struct DecoratingGuide: Sendable {
             }
         }
         let other = pieces.filter { $0.standingPrice(in: budget.currency) == nil }
-        lines.append("Budget covers \(covered.count) of \(pieces.count) · \(budget.amount - left) \(budget.currency) spent · \(left) \(budget.currency) left")
+        let unit = GameMoney.name(budget.currency, language: question.language)
+        lines.append("Budget covers \(covered.count) of \(pieces.count) · \(budget.amount - left) \(unit) spent · \(left) \(unit) left")
         if !covered.isEmpty { lines.append("Cheapest first · " + covered.joined(separator: ", ")) }
         if !beyond.isEmpty { lines.append("Beyond budget · " + beyond.joined(separator: ", ")) }
-        if !other.isEmpty { lines.append("No standing price in \(budget.currency) · " + other.map(\.name).joined(separator: ", ")) }
+        if !other.isEmpty { lines.append("No standing price in \(unit) · " + other.map(\.name).joined(separator: ", ")) }
         return lines
     }
 }

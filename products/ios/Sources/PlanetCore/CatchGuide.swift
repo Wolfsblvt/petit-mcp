@@ -95,7 +95,7 @@ public enum CatchGuide {
         public let status: Status?
         public let marks: [Mark]
 
-        var line: String {
+        func line(currency: String) -> String {
             var head = [name]
             if let kind { head.append(kind == .shore ? "shore creature" : kind.rawValue) }
             if let habitat { head.append(CreatureGuide.habitatTitle(habitat)) }
@@ -107,7 +107,7 @@ public enum CatchGuide {
             var lines = [head.joined(separator: " · ")]
             // The list by stars starts with the one-star price.
             if let sellPriceByStars { lines.append("Sell price by stars · " + sellPriceByStars) }
-            else if let sellPrice { lines.append("Sells for · \(sellPrice.formatted()) Dough at one star") }
+            else if let sellPrice { lines.append("Sells for · \(sellPrice.formatted()) \(currency) at one star") }
             lines += windows.map { "Listed window · " + $0 }
             if !clues.isEmpty { lines.append(clues.map { "\($0.label) · \($0.value)" }.joined(separator: " · ")) }
             if !marks.isEmpty {
@@ -157,7 +157,8 @@ public enum CatchGuide {
             }
             if skipNeedsPlanet { lines.append("Open a planet to hide what the player already has. Nothing was hidden.") }
             if rows.isEmpty { lines.append("Nothing listed matches. Clear a condition to see more.") }
-            lines += rows.map(\.line)
+            let currency = GameMoney.name("Dough", language: question.language)
+            lines += rows.map { $0.line(currency: currency) }
             if let nextOffset { lines.append("Next offset · \(nextOffset)") }
             lines.append(Self.coverage(withMarks: youHave != nil))
             if let notice { lines.append(notice) }

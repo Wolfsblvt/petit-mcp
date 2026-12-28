@@ -90,7 +90,8 @@ extension CatalogueReader {
 
     func normalPriceReport(_ stacks: [PricedStack], unresolved: [String], language: String = "eng") async -> String {
         let positive = stacks.filter { $0.quantity > 0 }
-        var lines = ["Normal catalogue sell prices · Dough"]
+        let currency = GameMoney.name("Dough", language: language)
+        var lines = ["Normal catalogue sell prices · \(currency)"]
         lines.append(RecipeGuide.normalPriceCaveat)
         guard !positive.isEmpty else {
             return (lines + unresolved.map { "Not matched · " + $0 } + ["Nothing to price. Give a name and a count."]).joined(separator: "\n")
@@ -117,11 +118,11 @@ extension CatalogueReader {
                 total += row.unit * sell
                 var line = "\(row.name) [\(row.stack.id)] · \(row.stack.quantity) counted · \(row.unit) each"
                 if row.stack.keep > 0 { line += " · keep \(row.stack.keep)" }
-                line += " · \(sell) to sell · \(row.unit * sell) Dough"
+                line += " · \(sell) to sell · \(row.unit * sell) \(currency)"
                 if !row.stack.keepReasons.isEmpty { line += " · kept for " + row.stack.keepReasons.joined(separator: "; ") }
                 lines.append(line)
             }
-            lines.append("Normal total if the rest is sold · \(total) Dough")
+            lines.append("Normal total if the rest is sold · \(total) \(currency)")
             for stack in unpriced { lines.append("\(stack.name ?? stack.id) [\(stack.id)] · \(stack.quantity) counted · no normal price listed") }
         } catch {
             if Task.isCancelled { return "Stopped." }

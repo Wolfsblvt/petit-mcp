@@ -214,6 +214,12 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(trip.contains("Trip budget · 12 Dough"), trip)
         XCTAssertTrue(trip.contains("Keep 1 × Sunbean · 7 Dough total · 5 left"), trip)
         XCTAssertFalse(trip.contains("player count"))
+        let wallet = try await catalogue.perform("get_recorded_wallet", argumentsJSON: #"{"language":"fra"}"#)
+        XCTAssertTrue(wallet.contains("0 Sous · player count"), wallet)
+        let seeds = try await catalogue.perform("plan_seed_planting", argumentsJSON:
+            #"{"language":"deu","targets":{"Sunbean":2},"seed_counts":{"Sunbean":0},"available_dough":12}"#)
+        XCTAssertTrue(seeds.contains("14 Moneten") && seeds.contains("7 Moneten total · 5 left"), seeds)
+        XCTAssertFalse(seeds.contains("Dough"), seeds)
         let estimate = try await catalogue.perform("plan_seed_shopping", argumentsJSON: #"{"crops":{"Sunbean":2}}"#)
         XCTAssertTrue(estimate.contains("short by 14"), estimate)
         XCTAssertFalse(estimate.contains("plan_bag_sale"))

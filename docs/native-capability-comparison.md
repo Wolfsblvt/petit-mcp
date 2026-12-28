@@ -123,6 +123,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Price watches | `watch_crop_price`, `list_crop_watches`, `forget_crop_watch` | `change_price_watch`, `check_price_watches` | Same ability |
 | Price alert delivery history | `get_crop_alert_history` | None | No phone meaning while the phone delivers no price alerts |
 | Seed shopping | `plan_seed_shopping` | Same name | Same |
+| Decide what to plant | `compare_crops_to_plant` | Same name | Both compare seed costs, seedling stages, regular and Dreamcrown prices, Greenmarket ranges and featured weeks. The phone can also show the seeds you counted and crops you already planted alongside the comparison. Neither source gives growing hours |
 | Seed purchases for planting targets | `plan_seed_planting` | Same name | Differs: the phone prices shortages at catalogue reference prices and has no shop sightings or board routes. A stack the player did not count stays unknown on both sides. Without a trip budget the phone uses the planet’s last recorded Dough |
 | Crop grades, care and breeding | `plan_crop_care`, `plan_crop_breeding` | Same names, plus `lookup_crop_grade` | Same |
 | Crown bed reports | `record_crop_field_report`, `list_crop_field_reports`, `forget_crop_field_report` | Same names | Same |

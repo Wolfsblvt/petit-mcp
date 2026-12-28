@@ -82,9 +82,12 @@ public struct PantryMenu: Sendable {
         public var id: String { dish.id }
 
         /// Compare the listed minimum with the exact allocation, never a partial basket.
-        public var saleComparison: String {
+        public var saleComparison: String { saleComparison(language: "eng") }
+
+        public func saleComparison(language: String) -> String {
+            let unit = GameMoney.name("Dough", language: language)
             let price = dish.minimumPrice
-            let cooked = price.map { "Dish minimum · \($0.formatted()) Dough" } ?? "Dish minimum unknown"
+            let cooked = price.map { "Dish minimum · \($0.formatted()) \(unit)" } ?? "Dish minimum unknown"
             guard let raw = dish.detail?.rawValue(for: packing) else {
                 return cooked + " · Raw value unknown until all ingredients are allocated and priced."
             }
@@ -92,11 +95,11 @@ public struct PantryMenu: Sendable {
                 let name = dish.recipe.ingredientChoices.first { $0.id == id }?.name ?? id
                 return "\(packing.ingredientUses[id, default: 0]) × \(name)"
             }.joined(separator: ", ")
-            var line = cooked + " · Raw · \(raw.formatted()) Dough (\(basket))"
+            var line = cooked + " · Raw · \(raw.formatted()) \(unit) (\(basket))"
             if let price {
                 let difference = price - raw
                 let sign = difference > 0 ? "+" : ""
-                line += " · Difference at minimum · \(sign)\(difference.formatted()) Dough before other costs"
+                line += " · Difference at minimum · \(sign)\(difference.formatted()) \(unit) before other costs"
             }
             return line
         }

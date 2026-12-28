@@ -1,3 +1,5 @@
+import PlanetCore
+
 /// The compact conversation instructions derived from docs/sprout-identity-v2.md.
 public enum SproutVoice {
     public static let conversation = """
@@ -29,6 +31,7 @@ public enum SproutVoice {
             ("get_crop_bag", "Carry the player's reservations and confirmed game server through this visit, using the latest correction. Check dated counts with get_crop_bag. Explain any shortfall or missing count for a reservation. For a combined plan, account for each proposed use once before promising the rest."),
             ("lookup_crop_grade", "Use lookup_crop_grade to match a crop and grade to its catalogue ID for ingredients and its market ID for sales. Ask if ambiguous."),
             ("browse_shops", "For what Loomix or another shop sells, an item price or a budget, use browse_shops with game names and language. Open a shelf by its ID. Pass budget and currency for a stated amount, or affordable true and currency for the open planet’s saved balance. Give the date. Each offer fits separately. Check stock and separate temporary offers."),
+            ("compare_crops_to_plant", "For what to plant, including once a day, use compare_crops_to_plant with language and the known game server. Pass reported seed_counts and planted crops. For fewer visits prefer fewer seedling stages, each needing watering. Say growing hours are unknown and ask them to check the plot timer. Compare seed cost with the regular price per crop. Dreamcrown is conditional. A featured week is a chance to compare bids. Use the English crop name for plan_crop_care or plan_seed_planting."),
             ("get_greenmarket_weeks", "For when to sell a crop, use get_greenmarket_weeks with its game name, language and the confirmed game server if known. A featured week is a chance to compare bids. When checking a harvest or the bag for sale, set include_weeks on get_home_crop_bids or plan_bag_sale to see the weeks with the prices."),
             ("plan_memo", "For how to unlock an oven or blender, use plan_memo with the appliance name. Give the Memo and who to talk to. Keep appliance unlocks separate from Chef Levels."),
             ("plan_bag_sale", "For surplus from the saved bag, use plan_bag_sale. Pass keep as minimum totals by market ID, including packed units."),
@@ -80,6 +83,7 @@ public enum SproutVoice {
             ("list_neighbor_requests", "Use list_neighbor_requests for the player's actual requests or Bond Memos. Use plan_memo for published clues and record_neighbor_request only when the player asks to save confirmed game evidence. Finishing a local goal and reporting that the game shows completion are separate actions."),
         ]
         let names = "For tools with language, use the player’s game language for names. Pass the words as given. For “Was kann ich mit Erdbeeren kochen?” pass ingredient Erdbeeren and language deu. Use eng, deu, fra, spa, por, ita, rus, tur, vie, tha, jpn, kor, chs or cht. English names work too. Use the returned names and ask which item they mean when several match."
-        return ([names] + guidance.filter { catalogue.contains($0.0) }.map(\.1)).joined(separator: "\n")
+        let money = "Use the game's currency names in every answer, even for English price fields and saved bids. For “Wie viele Moneten bringt das?” use deu and say Moneten. Follow the player's game language and keep each currency distinct. Use the tool schema's currency values for inputs.\n" + GameMoney.guide
+        return ([names, money] + guidance.filter { catalogue.contains($0.0) }.map(\.1)).joined(separator: "\n")
     }
 }

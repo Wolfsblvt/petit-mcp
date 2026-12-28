@@ -62,9 +62,11 @@ public struct SeedEstimate: Sendable {
         public let total: Int
         public let remaining: Int
 
-        public var label: String {
+        public var label: String { label(currency: "Dough") }
+
+        func label(currency: String) -> String {
             let action = quantity == 0 ? "Skip \(crop)" : "Keep \(quantity) × \(crop)"
-            return "\(action) · \(total) Dough total · \(remaining) left"
+            return "\(action) · \(total) \(currency) total · \(remaining) left"
         }
     }
 
@@ -75,30 +77,34 @@ public struct SeedEstimate: Sendable {
         public let total: Int
         public let remaining: Int
 
-        public var summary: String {
+        public var summary: String { summary(currency: "Dough") }
+
+        func summary(currency: String) -> String {
             let items = crops.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }
             let omitted = skipped.isEmpty ? "" : "\nSkip " + skipped.joined(separator: ", ")
-            return items.joined(separator: ", ") + omitted + "\n\(total) Dough total · \(remaining) left"
+            return items.joined(separator: ", ") + omitted + "\n\(total) \(currency) total · \(remaining) left"
         }
     }
 
     public let lines: [String]
     public let options: [Change]
     public let mix: Mix?
+    private let currency: String
     /// Only a completely priced order within listed limits can set a sale target.
     public let fundingGap: Int?
 
-    public init(lines: [String], options: [Change] = [], mix: Mix? = nil, fundingGap: Int? = nil) {
+    public init(lines: [String], options: [Change] = [], mix: Mix? = nil, fundingGap: Int? = nil, currency: String = "Dough") {
         self.lines = lines
+        self.currency = currency
         self.options = options
         self.mix = mix
         self.fundingGap = fundingGap
     }
 
     public var report: [String] {
-        if let mix { return lines + ["Smaller list keeping the most crop types:", mix.summary] }
+        if let mix { return lines + ["Smaller list keeping the most crop types:", mix.summary(currency: currency)] }
         if options.isEmpty { return lines }
-        return lines + ["Change one quantity to fit the budget and listed limits:"] + options.map(\.label)
+        return lines + ["Change one quantity to fit the budget and listed limits:"] + options.map { $0.label(currency: currency) }
     }
 }
 
@@ -164,8 +170,8 @@ public struct HomeBidReference: Sendable {
 public struct CropTable: Decodable, Sendable {
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng")!
 
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        try await reader.read(Self.self, path: "datasets/crop-grades", route: "crop-grades", params: [])
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        try await reader.read(Self.self, path: "datasets/crop-grades", route: "crop-grades", params: [], language: language)
     }
 
     let sections: [Section]
@@ -175,7 +181,7 @@ public struct CropTable: Decodable, Sendable {
         let rows: [Row]
         struct Row: Decodable {
             let crop, grade: [String: String]?
-            let stages, seed_price, limit: Int?
+            let stages, seed_price, limit: MarketNumber?
             let item, seed: [Item]?
             let sell, market_low, market_high: MarketNumber?
             struct MarketNumber: Decodable {
@@ -201,7 +207,7 @@ public struct CropTable: Decodable, Sendable {
         }
     }
 
-    private var seeds: [Section.Row] { sections.first { $0.id == "crops" }?.rows ?? [] }
+    var seeds: [Section.Row] { sections.first { $0.id == "crops" }?.rows ?? [] }
     public var names: [String] { Array(Set(seeds.compactMap { $0.crop?["eng"] })).sorted() }
 
     /// Compare confirmed bids to the exact grade's catalogue range, independently of period validity.
@@ -257,11 +263,11 @@ public struct CropTable: Decodable, Sendable {
     }
 
     /// The native editor applies a chosen change by crop name without parsing the chat report.
-    public func seedEstimate(_ crops: [String: Int], availableDough: Int?) -> SeedEstimate {
+    public func seedEstimate(_ crops: [String: Int], availableDough: Int?, currency: String = "Dough") -> SeedEstimate {
         var lines: [String] = []
         var priced: [SeedOrderLine] = []
         guard !crops.isEmpty else { return .init(lines: ["Choose a crop first."]) }
-        if let availableDough, availableDough < 0 { return .init(lines: ["Use a nonnegative Dough budget."]) }
+        if let availableDough, availableDough < 0 { return .init(lines: ["Use a nonnegative \(currency) budget."]) }
         var used = Set<Int>()
         var total = 0
         var complete = true
@@ -280,23 +286,23 @@ public struct CropTable: Decodable, Sendable {
             let name = row.crop?["eng"] ?? term
             guard used.insert(index).inserted else { return .init(lines: ["Combine the quantities for \(name) into one entry."]) }
             var line = "\(count) × \(name)"
-            if let price = row.seed_price, price >= 0 {
+            if let price = row.seed_price?.value, price >= 0 {
                 let (cost, overflow) = price.multipliedReportingOverflow(by: count)
                 guard !overflow, cost <= Int.max - total else { return .init(lines: ["The total is too large. Check the quantities."]) }
                 priced.append(SeedOrderLine(crop: request, quantity: count, price: price,
-                                            limit: row.limit.flatMap { $0 >= 0 ? $0 : nil }))
+                                            limit: row.limit?.value.flatMap { $0 >= 0 ? $0 : nil }))
                 total += cost
-                line += " at \(price) each · \(cost) Dough"
+                line += " at \(price) each · \(cost) \(currency)"
             } else {
                 complete = false
                 line += " · price unknown"
             }
-            if let limit = row.limit, limit >= 0 {
+            if let limit = row.limit?.value, limit >= 0 {
                 line += count > limit ? " · exceeds listed limit of \(limit)" : " · listed limit \(limit)"
             } else { line += " · limit unknown" }
             lines.append(line)
         }
-        var summary = complete ? "Reference total · \(total) Dough" : "Known subtotal · \(total) Dough"
+        var summary = complete ? "Reference total · \(total) \(currency)" : "Known subtotal · \(total) \(currency)"
         if let availableDough {
             if total > availableDough {
                 summary += complete ? " · short by \(total - availableDough)" : " · short by at least \(total - availableDough)"
@@ -320,10 +326,10 @@ public struct CropTable: Decodable, Sendable {
             }
         }
         let note = "Reference prices for the requested quantities. Check stock and purchase limits in game."
-        return SeedEstimate(lines: [summary] + lines + [note], options: options, mix: mix, fundingGap: fundingGap)
+        return SeedEstimate(lines: [summary] + lines + [note], options: options, mix: mix, fundingGap: fundingGap, currency: currency)
     }
 
-    public func details(for crop: String, grade: FarmingGuide.Grade) -> [String] {
+    public func details(for crop: String, grade: FarmingGuide.Grade, currency: String = "Dough") -> [String] {
         let term = crop.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches = seeds.filter { $0.crop?["eng"]?.caseInsensitiveCompare(term) == .orderedSame }
         guard matches.count == 1, let row = matches.first, let name = row.crop?["eng"] else {
@@ -332,8 +338,8 @@ public struct CropTable: Decodable, Sendable {
         var result = [name]
         let seedNames = (row.seed ?? []).compactMap { $0.name?.eng }
         if !seedNames.isEmpty { result.append(seedNames.joined(separator: ", ")) }
-        if let price = row.seed_price { result.append("Seed price · \(price) Dough") }
-        if let stages = row.stages { result.append("Growth stages · \(stages)") }
+        if let price = row.seed_price?.value { result.append("Seed price · \(price) \(currency)") }
+        if let stages = row.stages?.value { result.append("Growth stages · \(stages)") }
         let variants = sections.filter { $0.id != "crops" && $0.title?["eng"] == name }
             .flatMap(\.rows).filter { $0.grade?["eng"] == grade.label }
             .flatMap { $0.item ?? [] }.compactMap { $0.name?.eng }

@@ -161,7 +161,9 @@ enum PantryLookup {
                 let key = idea.dish.slug.map { "slug: " + $0 } ?? idea.id
                 var line = [idea.title, idea.status, idea.dish.conditions, key].joined(separator: " · ")
                 if let kind = idea.dish.displayType { line += " · " + kind }
-                if let price = idea.dish.listedMinSellPrice { line += " · Listed minimum \(price.formatted()) Dough" }
+                if let price = idea.dish.listedMinSellPrice {
+                    line += " · Listed minimum \(price.formatted()) \(GameMoney.name("Dough", language: language))"
+                }
                 if let lead = idea.ingredientLead { line += " · " + lead + ". Check the listed options before cooking." }
                 if idea.conditionsUnknown { line += " · filter unconfirmed" }
                 if let check = evidence?.mark(required: idea.dish.level) { line += " · " + check }
@@ -209,7 +211,7 @@ enum PantryLookup {
             var line = parts.filter { !$0.isEmpty }.joined(separator: " · ")
             if let check = evidence?.mark(required: dish.level) { line += " · " + check }
             lines.append(line)
-            if paid { lines.append(choice.saleComparison) }
+            if paid { lines.append(choice.saleComparison(language: language)) }
             if knowledge == .conflicting { lines.append("Conflicting recipe book and collection reports. Check the recipe in game.") }
             if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
             if let legacy { lines.append("Collection report: " + legacy.description) }

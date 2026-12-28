@@ -79,6 +79,25 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             {"sections":[{"id":"neighbor-memos","rows":[
               {"memo":{"eng":"More New Kitchen Appliances"},"description":{"eng":"Visit the workshop."}}]}]}
             """#
+        case "/v1/datasets/crop-grades?langs=eng", "/v1/datasets/crop-grades?langs=deu,eng", "/v1/datasets/crop-grades?langs=fra,eng":
+            body = #"""
+            {"sections":[{"id":"crops","rows":[
+              {"crop":{"eng":"Wheat","deu":"Weizen"},"stages":1,"seed_price":2,"limit":20},
+              {"crop":{"eng":"Tomato","deu":"Tomate"},"stages":2,"seed_price":2},
+              {"crop":{"eng":"Moonberry","deu":"Mondbeere"},"stages":2},
+              {"crop":{"eng":"Sunbean"},"stages":"unknown"}]},
+              {"id":"wheat","title":{"eng":"Wheat"},"rows":[
+                {"grade":{"eng":"Regular"},"sell":10,"market_low":5,"market_high":20},
+                {"grade":{"eng":"Dreamcrown"},"sell":100}]},
+              {"id":"tomato","title":{"eng":"Tomato"},"rows":[
+                {"grade":{"eng":"Stunted"},"sell":1},{"grade":{"eng":"Regular"},"sell":20},
+                {"grade":{"eng":"Dreamcrown"},"sell":200}]},
+              {"id":"moonberry","title":{"eng":"Moonberry"},"rows":[{"grade":{"eng":"Regular"},"sell":20}]}]}
+            """#
+        case "/v1/datasets/calendar?langs=deu,eng":
+            body = #"""
+            {"market":[{"start":"2999-03-08T06:00:00","end":"2999-03-15T05:59:59","groups":[{"crops":[{"eng":"Moonberry"}]}]}]}
+            """#
         case "/v1/datasets/calendar?langs=eng":
             body = #"""
             {"seasons":[],"market":[
@@ -128,6 +147,48 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testWhatToPlantUsesTheGameLanguageAndKeepsReportsOnThePhone() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let tools = try await session.catalogue()
+        let name = "compare_crops_to_plant"
+        XCTAssertTrue(tools.contains(name))
+        let instructions = SproutVoice.gameplayInstructions(in: tools)
+        XCTAssertTrue(instructions.contains(name) && instructions.contains("Moneten") && instructions.contains("Sous"))
+        let answer = try await tools.perform(name, argumentsJSON:
+            #"{"language":"deu","game_server":"europe","seed_counts":{"Weizen":0,"Private crop":3},"planted":["Tomate"]}"#)
+        let crops = answer.components(separatedBy: "\n").filter { $0.contains(" · Seed ") }
+        XCTAssertEqual(crops.map { String($0.prefix(while: { $0 != " " })) }, ["Mondbeere", "Tomate", "Weizen", "Sunbean"])
+        XCTAssertTrue(answer.contains("Europe game time") && answer.contains("No public source gives growing hours"), answer)
+        XCTAssertTrue(answer.contains("Seed unlisted") && answer.contains("Seedling stages unknown"), answer)
+        XCTAssertTrue(answer.contains("Next featured · 2999-03-08T06:00:00 to 2999-03-15T05:59:59"), answer)
+        XCTAssertTrue(answer.contains("Tomate (Tomato) · Seed 2 Moneten") && answer.contains("You reported planting this"), answer)
+        XCTAssertTrue(answer.contains("Weizen (Wheat) · Seed 2 Moneten · listed limit 20 · Seedling stages 1"), answer)
+        XCTAssertTrue(answer.contains("Regular 10 Moneten · Greenmarket 5–20 Moneten · Dreamcrown 100 Moneten"), answer)
+        XCTAssertTrue(answer.contains("You counted 0 seeds") && answer.contains("Private crop"), answer)
+        XCTAssertFalse(answer.contains("Dough"), answer)
+
+        let french = try await tools.perform(name, argumentsJSON: #"{"language":"fra"}"#)
+        XCTAssertTrue(french.contains("Regular 10 Sous") && french.contains("Greenmarket calendar unavailable"), french)
+        XCTAssertFalse(french.contains("Private crop") || french.contains("You counted") || french.contains("You reported"), french)
+        for invalid in [#"{"language":"Private crop"}"#, #"{"seed_counts":{"Wheat":-1}}"#,
+                        #"{"planted":[" "]}"#, #"{"game_server":"somewhere"}"#, #"{"query":"Wheat"}"#] {
+            do {
+                _ = try await tools.perform(name, argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid)")
+            } catch {}
+        }
+        await session.close()
+    }
+
+    func testPlantingKeepsTheNextWeekWhenACropIsAlreadyFeatured() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-03-08T05:30:00Z"))
+        let america = try await reader().compareCropsToPlant(server: .america, at: now)
+        XCTAssertTrue(america.contains("Featured now · through 2026-03-08T05:59:59 · Next featured · 2026-05-01"), america)
+        let europe = try await reader().compareCropsToPlant(server: .europe, at: now)
+        XCTAssertFalse(europe.contains("through 2026-03-08T05:59:59"), europe)
+        XCTAssertTrue(europe.contains("Featured now · through 2026-03-15T05:59:59"), europe)
     }
 
     func testShopAndDecoratingNamesUseTheGameLanguage() async throws {
