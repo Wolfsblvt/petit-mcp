@@ -67,6 +67,7 @@ struct MemoGuideView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening Memo guide…") }
         }
+        .tabletReadingWidth()
         .navigationTitle("Memos and unlocks")
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil

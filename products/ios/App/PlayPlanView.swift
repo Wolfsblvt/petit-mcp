@@ -133,6 +133,7 @@ struct PlayPlanView: View {
                 }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
+        .tabletReadingWidth()
         .navigationTitle("Play plan")
         .searchable(text: $search, prompt: "Goal, ingredient, note or bookmark")
         .toolbar {

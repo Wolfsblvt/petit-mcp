@@ -157,6 +157,7 @@ struct PlanetChat: View {
     var body: some View {
         providerView
         .id(selectedEntry)
+        .tabletReadingWidth()
         .navigationTitle(selectedEntry.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

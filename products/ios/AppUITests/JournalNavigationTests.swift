@@ -164,6 +164,113 @@ final class JournalNavigationTests: XCTestCase {
             .waitForExistence(timeout: 30), app.debugDescription)
     }
 
+    func testIPadDetailScreensAcrossOrientations() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let device = XCUIDevice.shared
+        device.orientation = .portrait
+        defer { device.orientation = .portrait }
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_COMPANION_PREVIEW"] = app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"]
+        let window = app.windows.firstMatch
+
+        func rotate(landscape: Bool) {
+            device.orientation = landscape ? .landscapeLeft : .portrait
+            let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.exists && (landscape ? window.frame.width > window.frame.height : window.frame.height > window.frame.width)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 12), .completed, app.debugDescription)
+        }
+
+        func capture(_ name: String, showing element: XCUIElement, check: () -> Void = {}) {
+            for landscape in [false, true] {
+                rotate(landscape: landscape)
+                XCTAssertTrue(element.waitForExistence(timeout: 10), app.debugDescription)
+                check()
+                let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                picture.name = "iPad · \(name) · \(landscape ? "landscape" : "portrait")"
+                picture.lifetime = .keepAlways
+                add(picture)
+            }
+            rotate(landscape: false)
+        }
+
+        openSamplePlanet(in: app)
+        for (row, screen, content) in [
+            ("Plan this planet visit", "Play plan", app.buttons["Add goal"]),
+            ("Recipe guide for this planet", "Recipe guide", app.buttons["Try a sample cooking goal"]),
+            ("Memos and unlocks", "Memos and unlocks", app.buttons["Plan “Orchard ferry”"]),
+            ("Daily tasks", "Daily tasks", app.buttons["Add Footprints · Garden day · Set 1"])
+        ] {
+            openJournalRow(row, in: app)
+            XCTAssertTrue(app.navigationBars[screen].waitForExistence(timeout: 10), app.debugDescription)
+            capture(screen, showing: content)
+            goBack(in: app)
+        }
+
+        openJournalRow("Neighbor gift guide", in: app)
+        let neighbor = app.buttons["Try a gift for Cove Friend"]
+        XCTAssertTrue(neighbor.waitForExistence(timeout: 10), app.debugDescription)
+        neighbor.tap()
+        capture("Neighbor gift guide", showing: app.buttons["gift-choice"]) {
+            XCTAssertTrue(neighbor.isSelected && neighbor.isHittable, app.debugDescription)
+        }
+        goBack(in: app)
+        goBack(in: app)
+
+        // The editor and comparison remain reachable from the same selected journal page.
+        openJournalRow("Open my journal", in: app)
+        let harvest = app.buttons.matching(identifier: "journal-page-row")
+            .matching(NSPredicate(format: "label CONTAINS %@", "An afternoon harvest")).firstMatch
+        XCTAssertTrue(harvest.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !harvest.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        harvest.tap()
+        let first = app.images["Picture 1 of 2 · An afternoon harvest"]
+        capture("Journal pages and selected page", showing: first) {
+            XCTAssertTrue(harvest.isSelected, app.debugDescription)
+        }
+        openJournalSheetRow("Edit page", in: app)
+        let editor = app.navigationBars["Journal page"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), app.debugDescription)
+        let place = app.textFields["journal-page-place"]
+        revealAuditControl(place, in: app.collectionViews.containing(.textField, identifier: "journal-page-place").firstMatch)
+        place.tap()
+        place.typeText("Orchard bench")
+        capture("Journal page editor", showing: place) {
+            XCTAssertEqual(place.value as? String, "Orchard bench")
+        }
+        editor.buttons["Cancel"].tap()
+        openJournalSheetRow("Look again or compare pictures", in: app)
+        openJournalSheetRow("Compare with another picture", in: app)
+        let second = app.buttons["compare-view-11DAD241-39B5-4A67-86F8-E9D53AA3096C-1"]
+        XCTAssertTrue(second.waitForExistence(timeout: 10), app.debugDescription)
+        second.tap()
+        capture("Picture comparison", showing: app.images["Picture 2 of 2 · An afternoon harvest"]) {
+            XCTAssertTrue(first.exists, app.debugDescription)
+        }
+        goBack(in: app)
+
+        openJournalRow("Ask Sprout", in: app)
+        capture("Ask Sprout", showing: app.buttons["Ask the journal"].firstMatch)
+        goBack(in: app)
+
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["open-planet-overview"].tap()
+        let devicePlan = app.buttons["My device plan"]
+        XCTAssertTrue(devicePlan.waitForExistence(timeout: 10), app.debugDescription)
+        devicePlan.tap()
+        capture("Your planet with the device plan", showing: app.buttons["Add goal"]) {
+            XCTAssertTrue(devicePlan.isSelected, app.debugDescription)
+        }
+        app.buttons["Close Your planet"].tap()
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Reading refresh settings"].tap()
+        capture("Reading refresh settings", showing: app.switches["allow-opening-card"])
+        app.navigationBars["Reading refresh"].buttons["Done"].tap()
+    }
+
     func testIPadCountBatchKeepsReceiptAndUndoDuringRoomNavigation() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
         continueAfterFailure = false

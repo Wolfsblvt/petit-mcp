@@ -80,6 +80,7 @@ struct RecipeGuideView: View {
                 }
             }
         }
+        .tabletReadingWidth()
         .navigationTitle(choose == nil ? "Recipe guide" : "Choose a recipe")
         .task(id: searchID) {
             guard searchID != nil else { return }
