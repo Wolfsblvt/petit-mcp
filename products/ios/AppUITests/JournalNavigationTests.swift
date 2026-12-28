@@ -1696,7 +1696,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Transfer play plan", in: app)
         openJournalRow("Preview portable player export", in: app)
         XCTAssertTrue(app.staticTexts["1 collection note"].waitForExistence(timeout: 10), app.debugDescription)
-        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "original pictures remain in their native stores")).firstMatch
+        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "every other journal page with its original pictures")).firstMatch
         for _ in 0..<4 where !remainder.exists { app.swipeUp() }
         XCTAssertTrue(remainder.exists, app.debugDescription)
         openJournalRow("Cancel export", in: app)
@@ -1753,7 +1753,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Preview portable player export", in: app)
         XCTAssertTrue(app.staticTexts["1 recipe mark"].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(app.staticTexts["1 collection note"].exists, app.debugDescription)
-        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Journal take-back decisions stay in their original backups")).firstMatch
+        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Journal changes you took back")).firstMatch
         for _ in 0..<4 where !remainder.isHittable { app.swipeUp() }
         XCTAssertTrue(remainder.isHittable, app.debugDescription)
         openJournalRow("Export listed player records", in: app)
@@ -2772,7 +2772,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalSheetRow("Write a greeting card", in: app)
+        openJournalRow("Write a greeting card", in: app)
         let message = app.descendants(matching: .any)["greeting-message"].firstMatch
         guard message.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.buttons["Share card"].exists)
@@ -2959,6 +2959,8 @@ final class JournalNavigationTests: XCTestCase {
         if !file.isHittable && currentFolder.isHittable && backInFiles.isHittable {
             backInFiles.tap()
             if locations.isHittable && !locations.isSelected { locations.tap() }
+            // Browse can return to the same folder. Choosing it once more opens the list of locations.
+            if !file.waitForExistence(timeout: 2) && currentFolder.isHittable && locations.isHittable { locations.tap() }
         }
         let onDevice = app.descendants(matching: .any)["On My iPhone"].firstMatch
         if !file.isHittable && onDevice.isHittable { onDevice.tap() }
@@ -4738,10 +4740,11 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Market", in: app)
-        app.buttons["Explore a sample shop"].tap()
-        app.buttons["Price watches"].tap()
+        openJournalRow("Explore a sample shop", in: app)
+        XCTAssertTrue(app.buttons["Explore a sample shop"].waitForNonExistence(timeout: 5), app.debugDescription)
+        openJournalRow("Price watches", in: app)
         let minimum = app.textFields["Minimum Dough per unit"]
-        XCTAssertTrue(minimum.waitForExistence(timeout: 5))
+        XCTAssertTrue(minimum.waitForExistence(timeout: 5), app.debugDescription)
         minimum.tap()
         minimum.typeText("18")
         let history = app.staticTexts["Home bids at 18 Dough or more · 0 of 2 confirmed periods."]
@@ -5522,9 +5525,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Connection"].firstMatch.tap()
         openJournalSheetRow("open-planet-overview", in: app)
         openJournalSheetRow("planet-overview-home-screen", in: app)
-        let preview = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Craft Mondkuchen")).firstMatch
+        // The planet behind this sheet names the same goal, so ask for the widget's whole sentence.
+        let preview = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "Craft Mondkuchen", "Plan from today")).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(preview.label.contains("Plan from today"), preview.label)
         let widget = XCTAttachment(screenshot: app.screenshot())
         widget.name = "Home Screen plan · offline after relaunch"
         widget.lifetime = .keepAlways
@@ -6556,9 +6560,11 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
         goBack(in: app)
-        let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                           "Visit the pond", "7 min left")).firstMatch
-        XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
+        // The answer card names the goal and keeps the remaining minutes on their own line.
+        for words in ["First: Visit the pond", "7 min left"] {
+            let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
+        }
         app.buttons["Close answer"].tap()
         openJournalRow("What’s in my latest planet reading?", in: app)
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch

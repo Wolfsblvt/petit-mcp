@@ -250,6 +250,9 @@ private struct JournalPriceAdvice: View {
     let checks: [LocalPlanetSession.PriceCheck]
     let catalogue: LocalPlanetSession.Catalogue?
     let sample: Bool
+    let scope: PlayGoalScope
+    let readings: [PlanetReading]
+    let goals: PlayGoalJournal
     @State private var refreshed: [LocalPlanetSession.Reply] = []
     @State private var request: UUID?
     @State private var failed = false
@@ -275,7 +278,14 @@ private struct JournalPriceAdvice: View {
                 if !refreshed.isEmpty {
                     Text("From the saved shop · checked on this device").bold()
                     ForEach(refreshed.indices, id: \.self) { i in
-                        Text(refreshed[i].text).textSelection(.enabled)
+                        if refreshed[i].cards.isEmpty {
+                            Text(refreshed[i].text).textSelection(.enabled)
+                        } else {
+                            AnswerCards(cards: refreshed[i].cards, scope: scope, readings: readings, goals: goals, sample: sample)
+                            DisclosureGroup("Journal evidence") {
+                                Text(refreshed[i].text).textSelection(.enabled)
+                            }
+                        }
                     }
                     Divider()
                     Text("Original answer").bold()
@@ -350,6 +360,18 @@ struct JournalMessage: Identifiable {
         var seen = Set<CreatureOutingSelection>()
         return readings.compactMap(\.outing).filter { seen.insert($0).inserted }
     }
+
+    /// What the operations of this turn looked up, each shown once.
+    var answerCards: [AnswerCard] {
+        var seen = Set<AnswerCard>()
+        return readings.flatMap(\.cards).filter { seen.insert($0).inserted }
+    }
+
+    /// A saved page keeps the looked-up answer with the words about it.
+    var noteForJournal: String {
+        ([text] + answerCards.map { $0.plainText(date: AnswerCardView.readable) })
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
 }
 
 struct JournalMessageRow: View {
@@ -368,7 +390,8 @@ struct JournalMessageRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(message.speaker).font(.caption).foregroundStyle(.secondary)
             if !message.priceChecks.isEmpty {
-                JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample)
+                JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample,
+                                   scope: scope, readings: cards, goals: goals)
                     .disabled(busy)
             }
             if let picture = message.picturePreview {
@@ -376,6 +399,10 @@ struct JournalMessageRow: View {
                     .resizable().scaledToFit().frame(maxWidth: 240, maxHeight: 160)
                     .clipShape(.rect(cornerRadius: 12))
             }
+            // The looked-up answer leads. The words about it follow.
+            AnswerCards(cards: message.answerCards, scope: scope, readings: cards, goals: goals, sample: sample,
+                        showsActions: !guidesOnly)
+                .disabled(busy)
             if !message.text.isEmpty {
                 Text(message.text).textSelection(.enabled)
             } else if message.picturePreview == nil && (message.originalPicture != nil || message.savedPageID != nil) {
@@ -427,7 +454,8 @@ struct JournalMessageRow: View {
                                        collections: Set(message.readings.flatMap(\.collections)),
                                        outings: message.outings, searches: message.searches,
                                        observations: message.observations, goalLinks: message.goalLinks,
-                                       matchingBags: message.matchingBags)
+                                       matchingBags: message.matchingBags,
+                                       onCard: AnswerCards.offered(message.answerCards, scope: scope, sample: sample))
                         .disabled(busy)
                 }
             }
@@ -435,7 +463,7 @@ struct JournalMessageRow: View {
         .sheet(isPresented: $writingPage) {
             let mine = message.speaker == "You"
             WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
-                            agentNote: mine ? "" : message.text, agentName: message.speaker,
+                            agentNote: mine ? "" : message.noteForJournal, agentName: message.speaker,
                             startingPicture: message.originalPicture, sourceMessageID: message.id,
                             onSave: { page in savedFromMessage = page.id }, words: mine ? message.text : "")
         }

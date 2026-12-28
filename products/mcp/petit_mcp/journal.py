@@ -17,7 +17,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import DayGift, GiftReports, Visit, compare_rosters, days_begun, gifts_since, later_days, latest_gifts
-from . import bag_changes, catch_log, cooking_progress, crop_breeding, museum, neighbor_reports, omnidex_rewards, recipe_book
+from . import bag_changes, catch_log, cooking_progress, crop_breeding, museum, neighbor_reports, omnidex_rewards, recipe_book, wallet
 
 
 def utc_instant(stamp: str) -> str:
@@ -148,6 +148,12 @@ class Journal:
                         period_end INTEGER NOT NULL, crop TEXT NOT NULL, unit_bid INTEGER NOT NULL,
                         observed_at TEXT NOT NULL, attempted_at TEXT NOT NULL, status TEXT NOT NULL, retry_at REAL NOT NULL,
                         PRIMARY KEY(destination,crop_key,minimum_unit_bid,period_end)
+                    );
+                    CREATE TABLE IF NOT EXISTS dough_history (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, observed_at TEXT NOT NULL,
+                        quantity INTEGER NOT NULL CHECK(quantity >= 0),
+                        source TEXT NOT NULL CHECK(source IN ('player_report','screenshot')),
+                        PRIMARY KEY(uid,server,observed_at)
                     );
                     CREATE TABLE IF NOT EXISTS ingredient_counts (
                         uid TEXT NOT NULL, server TEXT NOT NULL, item_id TEXT NOT NULL,
@@ -556,6 +562,15 @@ class Journal:
             db.execute("BEGIN IMMEDIATE")
             for item_id, quantity in counts.items():
                 key = (uid, server, item_id)
+                if item_id == wallet.DOUGH:
+                    prior = db.execute("""SELECT quantity,utc_instant(observed_at) AS observed_at,source
+                        FROM dated_bag_counts WHERE uid=? AND server=? AND item_id=?""", key).fetchone()
+                    if prior and stamp < prior["observed_at"]:
+                        changed = self._archive_dough(db, uid, server, stamp, quantity, source)
+                        (recorded if changed else same_time).add(item_id)
+                        continue
+                    if prior and stamp > prior["observed_at"]:
+                        self._archive_dough(db, uid, server, prior["observed_at"], prior["quantity"], prior["source"])
                 if source == "screenshot":
                     existing = db.execute("""SELECT quantity,source FROM dated_bag_counts
                         WHERE uid=? AND server=? AND item_id=? AND utc_instant(observed_at)=?""", (*key, stamp)).fetchone()
@@ -579,10 +594,48 @@ class Journal:
             return [dict(row) for row in db.execute("""SELECT item_id,quantity,observed_at,source FROM dated_bag_counts
                 WHERE uid=? AND server=? ORDER BY item_id""", (uid, server))]
 
-    def forget_ingredient(self, uid: str, server: str, item_id: str):
+    @staticmethod
+    def _archive_dough(db, uid, server, stamp, quantity, source):
+        return db.execute("""INSERT INTO dough_history VALUES (?,?,?,?,?)
+            ON CONFLICT(uid,server,observed_at) DO UPDATE SET quantity=excluded.quantity,source=excluded.source
+            WHERE excluded.source='player_report' OR
+            (dough_history.source='screenshot' AND dough_history.quantity=excluded.quantity)""",
+                          (uid, server, stamp, quantity, source)).rowcount
+
+    def dough_counts(self, uid: str, server: str):
         with self.open() as db:
-            removed = db.execute("DELETE FROM ingredient_counts WHERE uid=? AND server=? AND item_id=?",
-                                 (uid, server, item_id)).rowcount
+            return [dict(row) for row in db.execute("""SELECT item_id,quantity,utc_instant(observed_at) AS observed_at,source FROM dated_bag_counts
+                WHERE uid=? AND server=? AND item_id='currency.200002' UNION ALL
+                SELECT 'currency.200002',quantity,observed_at,source FROM dough_history
+                WHERE uid=? AND server=? ORDER BY observed_at DESC""", (uid, server, uid, server))]
+
+    def forget_ingredient(self, uid: str, server: str, item_id: str, observed_at: datetime | None = None):
+        if observed_at is not None and (item_id != wallet.DOUGH or observed_at.utcoffset() is None):
+            raise ValueError("A dated removal needs Dough and a timestamp with timezone.")
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            key = (uid, server, item_id)
+            if observed_at is None:
+                removed = db.execute("DELETE FROM ingredient_counts WHERE uid=? AND server=? AND item_id=?", key).rowcount
+                if item_id == wallet.DOUGH:
+                    removed += db.execute("DELETE FROM dough_history WHERE uid=? AND server=?", key[:2]).rowcount
+            else:
+                stamp = observed_at.astimezone(UTC).isoformat(timespec="microseconds")
+                removed = db.execute("DELETE FROM dough_history WHERE uid=? AND server=? AND observed_at=?",
+                                     (uid, server, stamp)).rowcount
+                latest_removed = db.execute("""DELETE FROM ingredient_counts WHERE uid=? AND server=? AND item_id=?
+                    AND utc_instant(observed_at)=?""", (*key, stamp)).rowcount
+                removed += latest_removed
+                if latest_removed:
+                    prior = db.execute("""SELECT * FROM dough_history WHERE uid=? AND server=?
+                        ORDER BY observed_at DESC LIMIT 1""", key[:2]).fetchone()
+                    if prior:
+                        db.execute("INSERT INTO ingredient_counts VALUES (?,?,?,?,?)",
+                                   (*key, prior["quantity"], prior["observed_at"]))
+                        if prior["source"] == "screenshot":
+                            db.execute("INSERT INTO screenshot_stacks VALUES (?,?,?)", key)
+                        db.execute("DELETE FROM dough_history WHERE uid=? AND server=? AND observed_at=?",
+                                   (uid, server, prior["observed_at"]))
         return {"item_id": item_id, "removed": bool(removed)}
 
     @staticmethod
@@ -614,11 +667,19 @@ class Journal:
             for outcome in outcomes:
                 if outcome["status"] != "saved":
                     continue
-                written = bag_changes.dated(outcome, before[outcome["item_id"]]["observed_at"], now).astimezone(UTC)
+                previous = before[outcome["item_id"]]
+                written = bag_changes.dated(outcome, previous["observed_at"], now).astimezone(UTC)
                 stamp = written.isoformat(timespec="microseconds")
+                previous_at = utc_instant(previous["observed_at"])
+                archived = outcome["item_id"] == wallet.DOUGH and stamp > previous_at
+                if archived:
+                    self._archive_dough(db, uid, server, previous_at, previous["quantity"], previous["source"])
                 db.execute("UPDATE ingredient_counts SET quantity=?, observed_at=? WHERE uid=? AND server=? AND item_id=?",
                            (writes[outcome["item_id"]], stamp, uid, server, outcome["item_id"]))
-                stacks.append(bag_changes.stored_stack(outcome, stamp, before[outcome["item_id"]]))
+                stack = bag_changes.stored_stack(outcome, stamp, previous)
+                if archived:
+                    stack["archived_dough"] = True
+                stacks.append(stack)
             answer = bag_changes.receipt(change_id, now.isoformat(timespec="microseconds"), outcomes, unresolved)
             if stacks:
                 db.execute("INSERT INTO bag_changes VALUES (?,?,?,?,?,?,?,?)",
@@ -640,12 +701,20 @@ class Journal:
             current = {row["item_id"]: dict(row) for row in db.execute(
                 """SELECT item_id,quantity,observed_at FROM dated_bag_counts WHERE uid=? AND server=? AND item_id IN (SELECT value FROM json_each(?))""",
                 (uid, server, json.dumps([stack["item_id"] for stack in stored["stacks"]])))}
-            restore, kept = bag_changes.restorable(stored["stacks"], current)
+            prior = None
+            if any(stack.get("archived_dough") for stack in stored["stacks"]):
+                row = db.execute("""SELECT observed_at,quantity,source FROM dough_history WHERE uid=? AND server=?
+                    ORDER BY observed_at DESC LIMIT 1""", (uid, server)).fetchone()
+                prior = dict(row) if row else None
+            restore, kept = bag_changes.restorable(stored["stacks"], current, dough_history=prior)
             for stack in restore:
                 db.execute("UPDATE ingredient_counts SET quantity=?, observed_at=? WHERE uid=? AND server=? AND item_id=?",
                            (stack["was"], stack["was_counted_at"], uid, server, stack["item_id"]))
                 if stack["was_source"] == "screenshot":
                     db.execute("INSERT OR IGNORE INTO screenshot_stacks VALUES (?,?,?)", (uid, server, stack["item_id"]))
+                if stack["item_id"] == wallet.DOUGH:
+                    db.execute("DELETE FROM dough_history WHERE uid=? AND server=? AND observed_at=?",
+                               (uid, server, utc_instant(stack["was_counted_at"])))
             db.execute("UPDATE bag_changes SET status='taken_back' WHERE uid=? AND server=? AND change_id=?", (uid, server, str(change_id)))
         return bag_changes.take_back_receipt(change_id, restore, kept)
 

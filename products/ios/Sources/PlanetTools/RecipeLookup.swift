@@ -56,16 +56,23 @@ enum RecipeLookup {
 
     static func run(_ input: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
                     shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
+        try await answer(input, guide: guide, goals: goals, scope: scope, shop: shop, sampleDate: sampleDate).text
+    }
+
+    /// The lookup in words, with a card once one recipe is chosen. A name search stays a list to choose from.
+    static func answer(_ input: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
+                       shop: HomeShopReading?, sampleDate: Date?) async throws -> (text: String, cards: [AnswerCard]) {
         var arguments = input
         let language = try CatalogueLanguage.read(arguments.removeValue(forKey: "language"))
         if arguments.count == 1, case .string(let query) = arguments["query"] {
             let recipes = try await guide.localRecipeMatches(query, language: language)
-            if recipes.isEmpty { return "Miracle Parade returned no recipes for that name." }
+            if recipes.isEmpty { return ("Miracle Parade returned no recipes for that name.", []) }
             let heading = recipes.count > 1 ? "Which recipe do you mean?" : "Miracle Parade recipe matches:"
-            return ([heading] + recipes.map { "\($0.title) (slug: \($0.slug))" }).joined(separator: "\n")
+            return (([heading] + recipes.map { "\($0.title) (slug: \($0.slug))" }).joined(separator: "\n"), [])
         }
         if arguments.count == 1, case .string(let slug) = arguments["slug"] {
-            return SavedRecipe(try await guide.recipe(slug, language: language)).instructions.joined(separator: "\n")
+            let recipe = SavedRecipe(try await guide.recipe(slug, language: language))
+            return (recipe.instructions.joined(separator: "\n"), [AnswerCard.recipe(recipe)])
         }
 
         let check: BagCheck
@@ -124,6 +131,8 @@ enum RecipeLookup {
         let packing: RecipePacking
         var lines: [String]
         var nameNote: String?
+        var cardNotes: [String] = []
+        var savedGoal: UUID?
         switch check {
         case .preview(let previewSlug):
             guard !price else { throw MCPError.invalidParams("Use a saved planet recipe to price the surplus.") }
@@ -134,6 +143,7 @@ enum RecipeLookup {
             nameNote = named.note
             packing = plan.packRecipes(orders, giftGoals: visits, preview: (recipe, requestedCrafts ?? 1))
             lines = ["Preview only. Your goals, visit and counts stay unchanged."] + recipe.instructions
+            cardNotes.append(lines[0])
             if !recipe.ingredientChoices.isEmpty { lines.append(optionsLine(recipe, label: "Preview ingredients")) }
         case .saved(let id):
             let stored = try await goals.read(scope)
@@ -141,12 +151,13 @@ enum RecipeLookup {
             plan = named.plan
             nameNote = named.note
             guard let goal = plan.goals.first(where: { $0.id == id }), let saved = goal.recipe else {
-                return "This plan has no saved recipe for that goal."
+                return ("This plan has no saved recipe for that goal.", [])
             }
             recipe = saved
+            savedGoal = id
             lines = ["Saved on this device: " + recipe.savedAt.ISO8601Format()] + recipe.instructions
             if goal.batchSize > 1 { lines.append("Saved batch: \(goal.batchSize) crafts.") }
-            guard scope.role != nil else { return lines.joined(separator: "\n") }
+            guard scope.role != nil else { return (lines.joined(separator: "\n"), [AnswerCard.recipe(recipe, savedGoal: id)]) }
             orders.insert((id, requestedCrafts ?? goal.batchSize), at: 0)
             packing = plan.packRecipes(orders, giftGoals: visits)
         }
@@ -163,18 +174,28 @@ enum RecipeLookup {
             let unused = toldCounts.keys.filter { !relevant.contains($0) }.sorted()
             if !used.isEmpty {
                 lines.append("Counts for this check only, not saved: " + used.map { "\(plan.stackLabel($0)) × \(toldCounts[$0] ?? 0)" }.joined(separator: ", ") + ".")
+                cardNotes.append(lines[lines.count - 1])
             }
             if !unused.isEmpty { lines.append("Not part of this check: " + unused.map(plan.stackLabel).joined(separator: ", ") + ".") }
         }
         if price, sampleDate != nil { lines.append("Sample prices at the time of the reading.") }
-        lines.append(price ? packing.sale(in: plan, using: shop, at: sampleDate ?? .now) : packing.report)
+        var saleCard: AnswerCard?
+        if price {
+            let sale = packing.saleAdvice(in: plan, using: shop, at: sampleDate ?? .now)
+            lines.append(sale.text)
+            saleCard = sale.card(samplePrices: sampleDate != nil)
+        } else {
+            lines.append(packing.report)
+        }
         if !packing.smallerBatches.isEmpty || packing.smallerPreview != nil {
             lines.append("Try one change at a time. Keep the other recipes and gifts.")
             if let batch = packing.smallerPreview {
                 lines.append("Preview \(recipe.title): try \(batch) instead.")
+                cardNotes.append("To fit with the rest, try \(batch) of \(recipe.title) instead.")
             }
             for option in packing.smallerBatches {
                 lines.append("\(option.title) [\(option.goalID)]: try \(option.crafts) instead.")
+                cardNotes.append("To fit with the rest, try \(option.crafts) of \(option.title) instead.")
             }
         }
         if findStops && packing.canLookUpStops {
@@ -186,9 +207,12 @@ enum RecipeLookup {
                 lines.append("Gathering locations unavailable. Try Miracle Parade again later.")
             }
         }
+        var largestBatch: Int?
         if extra.isEmpty, visits.isEmpty, let batch = recipe.largestCountedBatch(in: plan) {
             let source = toldCounts.isEmpty ? "the recorded counts" : "these counts"
             lines.append("Largest batch from \(source): \(batch). Uncounted stacks may cover more.")
+            largestBatch = batch
+            cardNotes.append("Largest batch from \(source). Uncounted stacks may cover more.")
         }
         for (goalID, _) in orders {
             guard let saved = plan.goals.first(where: { $0.id == goalID })?.recipe,
@@ -196,7 +220,8 @@ enum RecipeLookup {
             let label = extra.isEmpty ? "Ingredient options" : "\(saved.title) [\(goalID)] · Ingredient options"
             lines.append(optionsLine(saved, label: label))
         }
-        return lines.joined(separator: "\n")
+        let card = AnswerCard.recipe(recipe, packing: packing, largestBatch: largestBatch, notes: cardNotes, savedGoal: savedGoal)
+        return (lines.joined(separator: "\n"), [card] + [saleCard].compactMap { $0 })
     }
 
     /// One-off counts follow the server's catalogue ID shape. A personal label cannot stand in for a recipe item.

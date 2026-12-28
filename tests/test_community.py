@@ -24,7 +24,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 
-from petit_mcp import galaxy, neighbor_reports, snowfall
+from petit_mcp import galaxy, neighbor_reports, snowfall, wallet
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
 from petit_mcp.owner_journal import OwnerJournal, OwnerOAuth
 from petit_mcp.journal import Journal
@@ -67,6 +67,47 @@ class WatchEvidence(unittest.TestCase):
 
 
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_dough_history_export_and_removal_stay_in_the_players_workspace(self):
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        player, neighbor = str(uuid4()), str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "garden"}
+        start = datetime.now(UTC) - timedelta(days=2, minutes=5)
+        end = start + timedelta(days=2)
+        catalogue = {"status": "ok", "data": [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}]}
+        async with self.running():
+            async def call(token, tool, args):
+                result = await self.call(token, tool, args)
+                self.assertFalse(result.get("isError"), result["content"])
+                return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+            old = await call(writer, "export_workspace_data", {})
+            self.assertEqual(old["format"], "petit-workspace-v1")
+            for date, amount in ((end, 200), (start, 100)):
+                await call(writer, "record_bag_counts", {**role, "counts": {wallet.DOUGH: amount},
+                                                        "observed_at": date.isoformat()})
+            with patch("petit_mcp.catalogue.fetch", return_value=catalogue):
+                view = await call(writer, "get_recorded_wallet", {**role, "target_dough": 300})
+                other = await call(self.token(neighbor, READ), "get_recorded_wallet", role)
+            self.assertEqual(view["dough_outlook"]["net_dough_per_day"], 50)
+            self.assertEqual(other["dough_counts"], [])
+            backup = await call(writer, "export_workspace_data", {})
+            self.assertEqual(backup["format"], "petit-workspace-v2")
+            self.assertEqual(backup["records"]["dough_history"][0]["quantity"], 100)
+            self.assertEqual(backup["dough_player_file"]["format"], "petit-player-v34")
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                file = root / "player.json"
+                file.write_text(json.dumps(backup["dough_player_file"]), encoding="utf-8")
+                restore_player(file, root / "restored")
+                records = Journal(root / "restored" / "companion.sqlite3").dough_counts(**role)
+                self.assertEqual([row["quantity"] for row in records], [200, 100])
+            await call(writer, "forget_ingredient_count", {**role, "item_id": wallet.DOUGH, "observed_at": end.isoformat()})
+            self.assertEqual([row["quantity"] for row in await journal.dough_counts(player, **role)], [100])
+            self.assertEqual((await call(writer, "export_workspace_data", {}))["format"], "petit-workspace-v1")
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_goal_pages_follow_workspace_visibility(self):
         self.enable_owner_recovery()
@@ -2592,7 +2633,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                      [{"type": "oauth2", "scopes": [READ]}])
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
                                  "plan_seed_shopping", "get_web_check_in_calendar", "plan_setup_requirements",
-                                 "show_neighbor_gift_comparison", "show_game_calendar"):
+                                 "show_neighbor_gift_comparison", "show_game_calendar", "find_what_to_catch",
+                                 "browse_shops", "plan_earn_dough", "plan_before_reset"):
                         tool = tools[name]
                         self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         uri = tool.meta["ui"]["resourceUri"]
@@ -2843,9 +2885,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["stock_status"], "needs_bag_counts")
         self.assertEqual(result["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
         aster = result["suggestions"][0]
-        self.assertEqual(aster["next_bond"]["requirements"], ["Aster’s first Memo"])
-        self.assertEqual(aster["next_bond"]["target_bond_level"], 3)
-        self.assertIn("Confirm current Bond", aster["next_bond"]["source_level"])
+        self.assertNotIn("next_bond", aster)
         self.assertNotIn("next_bond", result["suggestions"][1])
         self.assertEqual(len(limited["suggestions"]), 2)
         self.assertEqual(limited["eligible_count"], len(names) - 1)

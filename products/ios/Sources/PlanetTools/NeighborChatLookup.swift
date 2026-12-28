@@ -14,7 +14,7 @@ enum NeighborChatLookup {
     ]
 
     static let plan = Tool(name: "plan_neighbor_chats", title: "Who should I chat with before reset?",
-        description: "Check this planet’s dated or player-confirmed Neighbor names against confirmed chat reports. Supply game_server or the next_reset_at shown in game with an offset. With an unknown reset, ask for the clock and keep the saved report dates. A visit or gift alone does not confirm a chat.",
+        description: "Check this planet’s dated or player-confirmed Neighbor names against confirmed chat reports. The planet’s own game server sets the reset unless you supply game_server or the next_reset_at shown in game with an offset. With an unknown reset, ask for the clock and keep the saved report dates. A visit or gift alone does not confirm a chat.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "game_server": ["type": "string", "enum": .array(BeforeResetGuide.Server.allCases.map { .string($0.rawValue) })],
             "next_reset_at": time, "names": ["type": "array", "minItems": 1, "maxItems": 100, "items": name],
@@ -44,7 +44,7 @@ enum NeighborChatLookup {
         switch tool {
         case plan.name:
             let chats = try await journal.read(scope).neighborChats
-            return try planReport(args, card: card?.role == role ? card : nil, chats: chats, at: now)
+            return try planReport(args, card: card?.role == role ? card : nil, chats: chats, home: ShoppingLookup.gameServer(role), at: now)
         case history.name:
             guard args.keys.allSatisfy(["id", "name"].contains) else { throw MCPError.invalidParams("Use a Neighbor name or report ID.") }
             let id = try args["id"].map { try reportID($0) }
@@ -81,7 +81,8 @@ enum NeighborChatLookup {
         }
     }
 
-    private static func planReport(_ args: [String: Value], card: PlanetReading?, chats: [NeighborChatReport], at now: Date) throws -> String {
+    private static func planReport(_ args: [String: Value], card: PlanetReading?, chats: [NeighborChatReport],
+                                   home: BeforeResetGuide.Server?, at now: Date) throws -> String {
         guard args.keys.allSatisfy(["game_server", "next_reset_at", "names"].contains) else {
             throw MCPError.invalidParams("Supply the game server, next reset, or names of Neighbors you checked in game.")
         }
@@ -104,7 +105,7 @@ enum NeighborChatLookup {
             }
             return try rows.map(neighborName)
         }
-        let clock = BeforeResetGuide(now: now, server: server, localZone: .current, reportedReset: nextReset)
+        let clock = BeforeResetGuide(now: now, server: server ?? home, localZone: .current, reportedReset: nextReset)
         let round = NeighborChatRound(card: card, names: names, chats: chats, clock: clock)
         var lines: [String] = []
         if let reset = round.reset {

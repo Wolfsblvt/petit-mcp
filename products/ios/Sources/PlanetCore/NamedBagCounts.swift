@@ -36,12 +36,20 @@ extension PlayGoalJournal {
     /// Names that are unclear, conflict with another reading of the same item or cannot be kept in the bag record nothing.
     public func recordNamedCounts(_ readings: [(name: String, quantity: Int)], reader: CatalogueReader,
                                   in scope: PlayGoalScope, language: String = "eng", screenshotTakenAt: Date? = nil,
-                                  now: Date = .now) async throws -> NamedBagCounts {
+                                  now: Date = .now, doughObservedAt: Date? = nil) async throws -> NamedBagCounts {
         guard scope.role != nil, !readings.isEmpty, readings.allSatisfy({ $0.quantity >= 0 }) else {
             throw InputError.invalidBagCount
         }
-        let matching = try await reader.matchNames(readings.map { $0.name }, inventoryOnly: true, language: language)
-        var unresolved = matching.unresolved.map { open -> NamedBagCounts.Unresolved in
+        let dough = GameMoney.name("Dough", language: language)
+        let doughNames = Set(["dough", dough.lowercased(), PlayGoals.doughID])
+        let otherNames = readings.map { $0.name }.filter { !doughNames.contains($0.lowercased()) }
+        if let doughObservedAt, !otherNames.isEmpty || screenshotTakenAt != nil || doughObservedAt > now {
+            throw InputError.invalidBagCount
+        }
+        let matching: NameMatching?
+        if otherNames.isEmpty { matching = nil }
+        else { matching = try await reader.matchNames(otherNames, inventoryOnly: true, language: language) }
+        var unresolved = (matching?.unresolved ?? []).map { open -> NamedBagCounts.Unresolved in
             switch open.reason {
             case .noExactMatch: .init(name: open.name, reason: "no exact match in the catalogue")
             case .ambiguous:
@@ -51,11 +59,14 @@ extension PlayGoalJournal {
         // Two readings of one item must agree, whatever names the game gave them.
         var byItem: [(id: String, name: String, readings: [(name: String, quantity: Int)])] = []
         for reading in readings {
-            guard let entry = matching.matched[reading.name] else { continue }
-            if let index = byItem.firstIndex(where: { $0.id == entry.id }) {
+            let entry = matching?.matched[reading.name]
+            let isDough = doughNames.contains(reading.name.lowercased())
+            guard let id = isDough ? PlayGoals.doughID : entry?.id,
+                  let name = isDough ? dough : entry?.name else { continue }
+            if let index = byItem.firstIndex(where: { $0.id == id }) {
                 byItem[index].readings.append(reading)
             } else {
-                byItem.append((entry.id, entry.name, [reading]))
+                byItem.append((id, name, [reading]))
             }
         }
         var counts: [(id: String, name: String, quantity: Int)] = []
@@ -75,7 +86,7 @@ extension PlayGoalJournal {
             else { unresolved.append(.init(name: count.name, reason: "the backpack cannot keep this kind of entry")) }
         }
         guard !stacks.isEmpty else { return NamedBagCounts(saved: [], keptNewerCount: [], unresolved: unresolved) }
-        let result = try recordNamedStacks(stacks, in: scope, now: now, screenshotTakenAt: screenshotTakenAt)
+        let result = try recordNamedStacks(stacks, in: scope, now: doughObservedAt ?? now, screenshotTakenAt: screenshotTakenAt)
         let names = Dictionary(uniqueKeysWithValues: counts.map { ($0.id, $0.name) })
         let saved = result.recorded.map { stack in
             let id = stack.catalogueItemID ?? stack.itemID
