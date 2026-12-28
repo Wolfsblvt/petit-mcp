@@ -870,6 +870,15 @@ final class SproutPersonalEvidenceTests: XCTestCase {
             #"{"best_paid_first":true,"said_counts":[{"name":"Oats","quantity":1}]}"#)
         XCTAssertTrue(short.contains("Raw value unknown"), short)
         XCTAssertFalse(short.contains("Difference at minimum"), short)
+        let joined = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"best_paid_first":true,"said_counts":[{"name":"Potatoes","quantity":1}]}"#)
+        XCTAssertTrue(joined.contains("(2 × Oats)"), joined)
+        let only = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"best_paid_first":true,"said_counts":[{"name":"Potatoes","quantity":1}],"only_said_counts":true}"#)
+        XCTAssertTrue(only.contains("1 × Potato"), only)
+        XCTAssertFalse(only.contains("2 × Oats"), only)
+        let unnamed = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"only_said_counts":true}"#)
+        XCTAssertNil(unnamed)
         await local.close()
     }
 

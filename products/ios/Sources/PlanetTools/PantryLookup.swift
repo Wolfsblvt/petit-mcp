@@ -32,7 +32,9 @@ enum PantryLookup {
                                      "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
                                      "offset": ["type": "integer", "minimum": 0],
-                                     "said_counts": saidCountsSchema]],
+                                     "said_counts": saidCountsSchema,
+                                     "only_said_counts": ["type": "boolean",
+                                                          "description": "Leave the saved bag out, for “I only have wheat and eggs”. Without an amount, pass 4 and say so."]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let saidCountsSchema: Value = [
@@ -73,6 +75,10 @@ enum PantryLookup {
         let saidValue = filters.removeValue(forKey: "said_counts")
         guard saidValue == nil || !discoveries else { throw MCPError.invalidParams("Said counts belong to the bag check.") }
         let said = try saidValue.map(saidStacks)
+        guard case .bool(let onlySaid) = filters.removeValue(forKey: "only_said_counts") ?? .bool(false),
+              !onlySaid || said != nil else {
+            throw MCPError.invalidParams("Pass what the player has as said_counts with only_said_counts.")
+        }
         guard case .bool(let learnedOnly) = filters.removeValue(forKey: "learned_only") ?? .bool(false),
               !discoveries || !learnedOnly else { throw MCPError.invalidParams("Use learned_only with the cooking bag check.") }
         guard case .bool(let paid) = filters.removeValue(forKey: "best_paid_first") ?? .bool(false) else {
@@ -142,7 +148,7 @@ enum PantryLookup {
             }
         }
         let (named, nameNote) = await guide.naming(saved, language: language)
-        let plan = saidCounts.map { named.saying($0, at: now) } ?? named
+        let plan = saidCounts.map { named.saying($0, only: onlySaid, at: now) } ?? named
         let evidence = plan.chefLevelEvidence(stated: level, at: now)
         if discoveries {
             let table: DishGuide

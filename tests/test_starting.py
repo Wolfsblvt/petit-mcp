@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import httpx
+from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import ValidationError
 
 from petit_mcp import catalogue, server, starting
@@ -166,6 +167,16 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         dish, = menu["dishes"]
         self.assertEqual(dish["stock_status"], "covered_by_recorded_counts")
         self.assertEqual(server.dated_ingredient_counts(**role, item_ids=["forage.1"])["counts"][0]["quantity"], 1)
+
+    async def test_only_what_the_player_named_leaves_the_saved_bag_out(self):
+        role = {"uid": "7", "server": "os_euro"}
+        server.record_ingredient_count(**role, item_id="forage.3", quantity=2)
+        ask = {**role, "said_counts": [{"name": "Wheat", "quantity": 6}]}
+        for only, stock in ((False, "covered_by_recorded_counts"), (True, "check_unrecorded_counts")):
+            _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {**ask, "only_said_counts": only})
+            self.assertEqual([dish["stock_status"] for dish in menu["dishes"]], [stock])
+        with self.assertRaisesRegex(ToolError, "as said_counts"):
+            await server.mcp.call_tool("find_dishes_from_my_bag", {**role, "only_said_counts": True})
 
     async def test_an_unnamed_planet_means_the_only_saved_one_and_never_one_of_several(self):
         role = {"uid": "7", "server": "os_euro"}

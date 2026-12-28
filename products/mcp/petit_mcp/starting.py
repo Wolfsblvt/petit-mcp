@@ -126,6 +126,11 @@ async def said_counts(readings: bag_names.Readings, language: str) -> dict:
     return {"status": "ok", "source": reference.get("source"), "counts": counts, "matched": matched, "unresolved": unresolved}
 
 
+def check_only(only: bool, readings) -> None:
+    if only and readings is None:
+        raise ValueError("Pass what the player has as said_counts with only_said_counts.")
+
+
 def said_records(counts: dict[str, int], records: list[dict] | None = None, at: datetime | None = None) -> list[dict]:
     """Use counts said in this chat for this answer. They replace saved counts for the same item."""
     stamp = (at or datetime.now(UTC)).isoformat()

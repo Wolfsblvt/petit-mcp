@@ -141,7 +141,7 @@ public enum FoundThing {
         var parts = [row["name"]?.localized(language) ?? id, "matches " + match.words.joined(separator: ", ")]
         if let kind = kind(of: row) { parts.append(kind == .shore ? "shore creature" : kind.rawValue) }
         if isCreature(row) {
-            if let habitat = row["habitat"]?.string { parts.append(CreatureGuide.habitatTitle(habitat)) }
+            if let place = CreatureGuide.habitatTitle(of: row, language: language) { parts.append(place) }
             parts += CatchGuide.listedWindows(row["spawn"]?.array ?? []).prefix(2)
             if let exhibit = fact(row, "Exhibit") { parts.append("exhibit " + exhibit) }
             if let marks { parts.append("you: " + CatchGuide.status(marks[id] ?? []).rawValue) }

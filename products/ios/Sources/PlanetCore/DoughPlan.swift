@@ -29,7 +29,7 @@ extension BagReview {
                 guard let object = rule.object else { return false }
                 return CatchGuide.ruleFit(object, question) != nil
             })
-            let habitat = row.habitat.map(CreatureGuide.habitatTitle) ?? "check habitat"
+            let habitat = row.place ?? "check habitat"
             let status = result.holds[row.id].map { "keep first for " + $0 } ?? row.status?.rawValue ?? "unknown"
             let fit = row.unconfirmed.isEmpty ? row.fit?.rawValue ?? "check conditions" : "check " + row.unconfirmed.joined(separator: ", ")
             var line = "Catch \(row.name) · \(row.sellPrice?.formatted() ?? "?") \(currency) at one star · \(habitat) · \(fit) · \(status)"

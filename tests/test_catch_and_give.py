@@ -220,6 +220,19 @@ class WhatCanICatch(FixtureJournal):
         self.assertIn("Faraway", islets["spots"][0]["unknown"])
         self.assertIn("own list", islets["islets"])
 
+    async def test_places_keep_the_names_the_game_gives_them(self):
+        row = creature(30, "Peak", "fish", "Highlake", {"biomes": biome("hexia", "tafa", "starsea")})
+        row["extra"] = [{"label": {"eng": "Habitat", "deu": "Lebensraum"}, "value": {"eng": "Highland lake", "deu": "Gebirgssee"}}]
+        self.catalogue.tables["/critter"] = [row, creature(31, "Spray", "fish", "Falldown", {"biomes": biome("hexia")})]
+        ask = {"kind": "fish", "season": "winter"}
+        for language, lake in (("deu", "Gebirgssee"), ("eng", "Highland lake")):
+            answer = await self.call("find_what_to_catch", {**ask, "language": language})
+            self.assertEqual({r["name"]: r["habitat"] for r in answer["creatures"]}, {"Peak": lake, "Spray": "Waterfall"})
+            spots = (await self.call("find_what_to_catch", {**ask, "language": language, "same_spot": True}))["spots"]
+            self.assertEqual({spot["habitat"] for spot in spots}, {lake, "Waterfall"})
+        asked = await self.call("find_what_to_catch", {**ask, "habitat": "highland lake"})
+        self.assertEqual([r["name"] for r in asked["creatures"]], ["Peak"])
+
     async def test_winter_fish_show_where_and_what_only_comes_in_winter(self):
         answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter"})
         names = [row["name"] for row in answer["creatures"]]

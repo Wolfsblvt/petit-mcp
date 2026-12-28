@@ -27,7 +27,7 @@ STARSEA_ISLETS = "planetoid.starsea"
 # The game writes Taffeh where the catalogue says tafa.
 REGION_NAMES = {"hexia": "Hexia", "tafa": "Taffeh", "starsea": "Starsea"}
 HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
-                 "Highlake": "High lake", "Lowlake": "Low lake"}
+                 "Highlake": "Highland lake", "Lowlake": "Lowland lake", "Falldown": "Waterfall"}
 CATCH_FIELDS = {"Distribution": "distribution", "Islets": "islets", "Shadow size": "shadow_size",
                 "Catch difficulty": "catch_difficulty", "Exhibit": "exhibit"}
 
@@ -215,6 +215,14 @@ def catch_clues(ref: dict, language: str) -> dict:
         if key and isinstance(value, str) and value.strip():
             clues[key] = value
     return clues
+
+
+def place_name(row: dict, language: str = "eng") -> str | None:
+    """Where a creature lives in the game's own words. A guessed translation can send a player to the wrong water."""
+    line = next((entry for entry in row.get("extra") or [] if isinstance(entry, dict)
+                 and catalogue.localized(entry.get("label"), "eng") == "Habitat"), None)
+    named = line and language != "eng" and catalogue.localized(line.get("value"), language)
+    return named or HABITAT_NAMES.get(row.get("habitat"), row.get("habitat"))
 
 
 async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | None, season: Season | None,

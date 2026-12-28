@@ -32,7 +32,8 @@ public enum CatchGuide {
         var words = Dictionary(uniqueKeysWithValues: CreatureGuide.knownHabitats.map { ($0.lowercased(), $0) })
         let aliases = ["river": "InlandRiver", "rivers": "InlandRiver", "inland river": "InlandRiver", "ocean": "Sea",
                        "sea": "Sea", "intertidal": "IntertidalZone", "shore": "IntertidalZone", "high lake": "Highlake",
-                       "low lake": "Lowlake", "waterfall": "Falldown"]
+                       "low lake": "Lowlake", "highland lake": "Highlake",
+                       "mountain lake": "Highlake", "lowland lake": "Lowlake", "waterfall": "Falldown"]
         words.merge(aliases) { _, alias in alias }
         return words
     }()
@@ -121,6 +122,8 @@ public enum CatchGuide {
         public let name: String
         public let kind: Kind?
         public let habitat: String?
+        /// The habitat in the player's game language.
+        public let place: String?
         public let sellPrice: Double?
         public let sellPriceByStars: String?
         public let windows: [String]
@@ -140,7 +143,7 @@ public enum CatchGuide {
         func line(currency: String) -> String {
             var head = [name]
             if let kind { head.append(kind == .shore ? "shore creature" : kind.rawValue) }
-            if let habitat { head.append(CreatureGuide.habitatTitle(habitat)) }
+            if let place { head.append(place) }
             if let fit { head.append(unconfirmed.isEmpty ? fit.rawValue : "unconfirmed (" + unconfirmed.joined(separator: ", ") + ")") }
             if onlyInAskedSeason { head.append("only in the asked season") }
             if onlyAtAskedTime { head.append("only at the asked time") }
@@ -323,7 +326,7 @@ public enum CatchGuide {
             let price = creature["sellPrice"]?.listedPrice
             let stars = creature["extra"]?.array?.first { $0["label"]?.english == "Sell price by stars" }?["value"]?.english
             found.append(Row(id: id, name: creature["name"]?.localized(question.language) ?? id, kind: kind, habitat: creature["habitat"]?.string,
-                             sellPrice: price, sellPriceByStars: price == nil ? nil : stars,
+                             place: CreatureGuide.habitatTitle(of: creature, language: question.language), sellPrice: price, sellPriceByStars: price == nil ? nil : stars,
                              windows: listedWindows(rules), clues: clues(creature), fit: fit?.fit, unconfirmed: fit?.unclear ?? [],
                              onlyInAskedSeason: onlyIn(question.season, rules: rules),
                              onlyAtAskedTime: question.hour.map { hour in
@@ -462,6 +465,7 @@ public enum CatchGuide {
                                     limit: Int, offset: Int, notice: String?) -> String {
         var table: [Place: [CreatureGuide.Weather?: Hours]] = [:]
         var names: [String: String] = [:]
+        var waters: [String: String] = [:]
         var rules: [String: [CatalogueValue]] = [:]
         var needed: Set<String> = []
         var checks: Set<String> = []
@@ -470,6 +474,9 @@ public enum CatchGuide {
             guard let id = creature["id"]?.string else { continue }
             names[id] = creature["name"]?.localized(question.language) ?? id
             rules[id] = creature["spawn"]?.array ?? []
+            if let habitat = creature["habitat"]?.string, waters[habitat] == nil {
+                waters[habitat] = CreatureGuide.habitatTitle(of: creature, language: question.language)
+            }
             if needsCatch(marks[id] ?? []) { needed.insert(id) }
             var regions: Set<Region> = []
             for (place, weather, hours) in places(creature, question: question) {
@@ -550,7 +557,7 @@ public enum CatchGuide {
             let others = at(skies, [nil, stop.weather], only: Set(names.keys).subtracting(needed))
             var unmarked = others[stop.start] ?? []
             for hour in stop.hours { unmarked.formIntersection(others[hour] ?? []) }
-            let place = [CreatureGuide.habitatTitle(stop.habitat), regions.map(\.title).joined(separator: " or "),
+            let place = [waters[stop.habitat] ?? CreatureGuide.habitatTitle(stop.habitat), regions.map(\.title).joined(separator: " or "),
                          stop.season.rawValue.capitalized, stop.weather?.rawValue.capitalized ?? "Any weather"]
             let time = stop.length == 24 ? "all day" : "\(stop.start):00–\((stop.start + stop.length - 1) % 24):00"
             let count = stop.ids.intersection(needed).count

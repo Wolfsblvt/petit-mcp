@@ -182,10 +182,18 @@ public struct CreatureGuide: Decodable, Sendable {
         switch value {
         case "InlandRiver": "Inland river"
         case "IntertidalZone": "Intertidal zone"
-        case "Highlake": "High lake"
-        case "Lowlake": "Low lake"
+        case "Highlake": "Highland lake"
+        case "Lowlake": "Lowland lake"
+        case "Falldown": "Waterfall"
         default: value
         }
+    }
+
+    /// Where a creature lives in the game's own words. A guessed translation can send a player to the wrong water.
+    static func habitatTitle(of creature: CatalogueValue, language: String) -> String? {
+        let field = creature["extra"]?.array?.first { $0["label"]?.english == "Habitat" }
+        if language != "eng", let named = field?["value"]?.localized(language) { return named }
+        return creature["habitat"]?.string.map(habitatTitle)
     }
 
     public enum Shadow: String, Codable, CaseIterable, Sendable { case small = "Small", medium = "Medium", large = "Large" }

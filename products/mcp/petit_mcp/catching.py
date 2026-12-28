@@ -7,8 +7,8 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import BeforeValidator
 
 from . import catalogue, galaxy, hunting, ingredient_groups
-from .hunting import (HABITAT_NAMES, Outing, PUBLIC_ID, REGION_NAMES, Habitat, Hour, Season, Weather, catch_clues,
-                      hour_matches, weather_matches)
+from .hunting import (Outing, PUBLIC_ID, REGION_NAMES, Habitat, Hour, Season, Weather, catch_clues,
+                      hour_matches, place_name, weather_matches)
 
 Kind = Literal["fish", "bug", "shore"]
 SeasonChoice = Literal["spring", "summer", "autumn", "winter", "year"]
@@ -22,6 +22,7 @@ KIND_WORDS = {"fish": "fish", "fishes": "fish", "fishing": "fish", "bug": "bug",
 HABITAT_WORDS = {name.lower(): name for name in get_args(Habitat)} | {
     "river": "InlandRiver", "rivers": "InlandRiver", "inland river": "InlandRiver", "ocean": "Sea", "sea": "Sea",
     "intertidal": "IntertidalZone", "shore": "IntertidalZone", "high lake": "Highlake", "low lake": "Lowlake",
+    "highland lake": "Highlake", "lowland lake": "Lowlake", "mountain lake": "Highlake",
     "waterfall": "Falldown"}
 # Every listed window covers either the day, 6 to 18, or the night. One hour inside each stands for the player's word.
 HOUR_WORDS = dict.fromkeys(("day", "daytime", "morning", "noon", "midday", "afternoon"), 12) | dict.fromkeys(
@@ -217,7 +218,7 @@ def _row(row: dict, language: str, fit, rules, special: dict[str, bool], marks) 
     clues = catch_clues(row, language)
     kind = CATEGORY_KIND.get(row.get("category"))
     answer = {"id": row["id"], "name": catalogue.localized(row.get("name"), language), "slug": row.get("slug"),
-              "kind": kind, "habitat": HABITAT_NAMES.get(row.get("habitat"), row.get("habitat")),
+              "kind": kind, "habitat": place_name(row, language),
               "windows": listed_windows(rules), "clues": clues}
     if (price := ingredient_groups.listed_price(row.get("sellPrice"))) is not None:
         answer["sell_price"] = price
@@ -292,6 +293,7 @@ def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limi
     """Compare the whole table before paging names. Each creature counts once at any one place and hour."""
     places = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     names, rules, needed, checks, islets_only = {}, {}, set(), set(), set()
+    waters = {row.get("habitat"): place_name(row, language) for row in reversed(rows)}
     for row in rows:
         key = row["id"]
         status = _spot_status(marks.get(key))
@@ -354,7 +356,7 @@ def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limi
         page = ordered[offset:offset + min(limit, 20)]
         span = [(start + step) % 24 for step in range(length)]
         others = at(skies, (None, weather), names.keys() - needed)
-        spot = {"habitat": HABITAT_NAMES.get(habitat, habitat), "regions": [REGION_NAMES[r] for r in regions],
+        spot = {"habitat": waters[habitat], "regions": [REGION_NAMES[r] for r in regions],
                 "season": season, "weather": weather or "any", "first_hour": start, "last_hour": span[-1],
                 "needed_count": len(targets & needed),
                 "unknown_count": len(set.intersection(*(others.get(h, set()) for h in span))),
