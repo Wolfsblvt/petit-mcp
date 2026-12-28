@@ -77,10 +77,17 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 await call("edit_goal", id="pond", changes={"add_journal_page": later})
                 await call("edit_goal", id="pond", changes={"add_journal_page": later})
                 await call("correct_journal_page", entry_id=entry, planet=planet, player_correction="Faces east")
-                await call("finish_goal", id="pond")
+                moment = {"scope": "personal", "entry_id": str(uuid4())}
+                await call("remember_journal_page", entry_id=moment["entry_id"], title="Done", player_text="It fits")
+                lost = await client.call_tool("finish_goal", {"id": "pond", "journal_page": {**moment, "scope": "fixture/43"}})
+                self.assertTrue(lost.isError)
+                self.assertFalse((await goal())["done"])
+                for _ in range(2):
+                    await call("finish_goal", id="pond", journal_page=moment)
                 saved = await goal()
+                self.assertTrue(saved["done"])
                 self.assertEqual(saved["journal_page"]["correction"], "Faces east")
-                self.assertEqual([page["title"] for page in saved["supporting_journal_pages"]], ["Dusk"])
+                self.assertEqual([page["title"] for page in saved["supporting_journal_pages"]], ["Dusk", "Done"])
                 bad = {"scope": "fixture/43", "entry_id": entry}
                 self.assertTrue((await client.call_tool("edit_goal", {"id": "pond", "changes": {
                     "title": "Wrong", "journal_page": bad}})).isError)
@@ -95,7 +102,7 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 data = json.loads(packet.read_text())
                 self.assertEqual(data["format"], "petit-player-v31")
                 self.assertEqual(data["goals"][0]["journal_page"], source)
-                self.assertEqual(data["goals"][0]["supporting_journal_pages"], [later])
+                self.assertEqual(data["goals"][0]["supporting_journal_pages"], [later, moment])
                 transfer.restore_player(packet, root / "restored")
                 restored = Journal(root / "restored" / "companion.sqlite3")
                 self.assertEqual(restored.list_goals(recall=True)[0]["journal_page"], saved["journal_page"])
@@ -121,7 +128,7 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 result = await call("undo_goal_deletion", id="pond", undo_id=deleted["undo_id"])
                 self.assertEqual(result["pages_skipped"], 2)
                 self.assertNotIn("journal_page", await goal())
-                self.assertNotIn("supporting_journal_pages", await goal())
+                self.assertEqual([page["title"] for page in (await goal())["supporting_journal_pages"]], ["Done"])
                 self.assertEqual(len((await call("list_goals"))["goals"]), 1)
 
     def test_ordered_originals_survive_backup_and_phone_export(self):

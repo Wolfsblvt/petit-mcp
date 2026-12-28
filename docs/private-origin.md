@@ -26,7 +26,7 @@ In a compatible MCP App, the kept page opens the saved original beside the playe
 
 Ask “Save a goal to move the bench from that page about the pond.” Your assistant finds the page with `search_journal_pages` and passes its `scope` and `entry_id` as `journal_page` to `save_goal`. Give the goal its own title. The reason stays on the page.
 
-Later, ask “Add today’s page to my bench goal.” Use `edit_goal` with `add_journal_page` to keep it in the story. Asking “Why did I want this again?” brings back the original and later pages through `list_goals`, including corrections. Use `remove_journal_page` to take one out of the story while keeping it in the journal. Private, withdrawn and forgotten pages disappear from the goal’s answer, including their titles.
+Later, ask “Add today’s page to my bench goal.” Use `edit_goal` with `add_journal_page` to keep it in the story. When the goal is done, say “I finished the bench, keep this moment in my journal.” `finish_goal` takes the new page as `journal_page`, so the story ends with it. Asking “Why did I want this again?” brings back the original and later pages through `list_goals`, including corrections. Use `remove_journal_page` to take one out of the story while keeping it in the journal. Private, withdrawn and forgotten pages disappear from the goal’s answer, including their titles.
 
 ## Take back a deletion
 
