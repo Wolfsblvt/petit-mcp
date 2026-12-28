@@ -432,6 +432,13 @@ struct JournalMessageRow: View {
                 }
                 if !guidesOnly {
                     if !sample {
+                        let places = Set(message.readings.compactMap(\.placeStoryPageID))
+                        ForEach(places.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
+                            NavigationLink("Open place through time") {
+                                OpenPlaceStory(scope: scope, source: .recall(id))
+                            }
+                            .disabled(busy)
+                        }
                         ForEach(Array(message.readings.compactMap(\.book).enumerated()), id: \.offset) { _, book in
                             NavigationLink("Review book · " + book.title) {
                                 JournalKeepsakeView(scope: scope, request: book)
@@ -540,7 +547,7 @@ struct OpenJournalPicture: FoundationModels.Tool {
 @available(iOS 27, *)
 struct RecallForPicture: FoundationModels.Tool {
     let name = "search_journal_pages"
-    let description = "Read saved reasons, dates, and corrections in the current journal. Search by page words, place or calendar dates. For a legend, find the saved goal with list_play_goals and use goalID to read its linked pages. Pass a known page UUID to read it again before opening its picture. Follow an offset to check more pages."
+    let description = "Read saved reasons, dates, and corrections in the current journal. Search by page words, place or calendar dates. For a place through time, use its exact place name and picturesOnly. For a legend, find the saved goal with list_play_goals and use goalID to read its linked pages. Pass a known page UUID to read it again before opening its picture. Follow an offset to check more pages."
     let catalogue: LocalPlanetSession.Catalogue
     let evidence: JournalEvidence
 

@@ -2857,6 +2857,57 @@ final class JournalNavigationTests: XCTestCase {
         add(screen)
     }
 
+    @MainActor
+    func testRevisitPinnedPlaceThroughTimeAndReviewItsBook() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPlaceStory"]
+        app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
+        guard filter.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        filter.tap()
+        app.buttons["River bench"].firstMatch.tap()
+        openJournalSheetRow("journal-place-story", in: app)
+
+        func capture(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        let position = app.buttons["place-picture-position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(position.label, "Picture 2 of 4")
+        XCTAssertTrue(app.images["Picture 1 of 1 · The long evening"].waitForExistence(timeout: 8), app.debugDescription)
+        capture("River bench — pinned view")
+        app.buttons["Earlier picture"].tap()
+        XCTAssertEqual(position.label, "Picture 1 of 4")
+        XCTAssertFalse(app.buttons["Earlier picture"].isEnabled)
+        position.tap()
+        let pinned = app.buttons["Back to pinned view"].firstMatch
+        XCTAssertTrue(pinned.waitForExistence(timeout: 5), app.debugDescription)
+        capture("River bench — jump to a picture")
+        pinned.tap()
+        XCTAssertEqual(position.label, "Picture 2 of 4")
+        app.buttons["Later picture"].tap()
+        app.buttons["Later picture"].tap()
+        XCTAssertEqual(position.label, "Picture 4 of 4")
+        let savedDate = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Saved ")).firstMatch
+        XCTAssertTrue(savedDate.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.images["Picture 1 of 1 · One more visit"].waitForExistence(timeout: 8), app.debugDescription)
+        capture("River bench — saved date only")
+
+        openJournalSheetRow("Make a book of this place", in: app)
+        openJournalSheetRow("Preview printable book", in: app)
+        let bookText = app.webViews.descendants(matching: .staticText)
+        let cover = bookText.matching(NSPredicate(format: "label == %@", "River bench")).firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 10), app.debugDescription)
+        capture("River bench — printable book")
+    }
+
     func testCreatePairedPostcardFromSavedPicture() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
