@@ -292,10 +292,12 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
     answer = {"role": planet.model_dump() if planet else None, "language": language,
               "coverage": "Spare is what remains after this allocation, not proof of no other uses. "
                           "Check current counts, grades, unlocks and plans before using anything. "
-                          "Unrecorded stacks and unlisted uses are unknown. Never discard on this evidence.",
+                          "Unrecorded stacks and unlisted uses are unknown. "
+                          "No source says if bag space counts items or stacks, so do not promise freed slots. Never discard on this evidence.",
               "policy": "Keep open goals and one batch per learned recipe, counting planned batches once. "
                         "A summary ingredient line suggests one per slot. Check the actual recipe and quantities. "
-                        "Gifts and dishes are alternatives, not extra reservations. Prices are normal Dough, not live bids."}
+                        "Gifts and dishes are alternatives, not extra reservations. likely_gift_for is a trait match without a "
+                        "listed reaction. Prices are normal Dough, not live bids."}
     records, uncertain, said = await chat_counts(records, said_counts, language, now)
     if said:
         answer["said_counts"] = said
@@ -337,10 +339,12 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
         if key in gifts:
             stack["neighbor_preferences"] = gifts[key]
             if spare.get(key):
-                stack["gift_options"] = [gift["neighbor"] for gift in gifts[key]
-                                         if gift["reaction"] in ("loved", "liked")
-                                         and any(reason["basis"] in ("listed_loved", "listed_liked")
-                                                 for reason in gift["why"])]
+                wanted = {"gift_options": [], "likely_gift_for": []}
+                for gift in gifts[key]:
+                    if gift["reaction"] in ("loved", "liked"):
+                        listed = any(reason["basis"] in ("listed_loved", "listed_liked") for reason in gift["why"])
+                        wanted["gift_options" if listed else "likely_gift_for"].append(gift["neighbor"])
+                stack.update({field: names for field, names in wanted.items() if names})
         if spare.get(key):
             options = list(dishes[key])
             linked = {entry.get("id") for entry in item.get("cooksInto") or [] if isinstance(entry, dict)}
