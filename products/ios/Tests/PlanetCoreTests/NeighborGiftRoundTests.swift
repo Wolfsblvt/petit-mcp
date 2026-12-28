@@ -31,6 +31,8 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"neighbor.dyer","kind":"neighbor","slug":"dyer","name":{"eng":"Dyer"},"lovedGifts":[{"id":"recipe.21"}]},
               {"id":"neighbor.early","kind":"neighbor","slug":"early","name":{"eng":"Early"},
                "extra":[{"label":{"eng":"Also likes"},"value":{"eng":"Stews"}}]},
+              {"id":"neighbor.keeper","kind":"neighbor","slug":"keeper","name":{"eng":"Keeper"},"lovedGifts":[],
+               "role":"npc","giftProfile":{"game":"none","value":"none"}},
               {"id":"neighbor.tika","kind":"neighbor","slug":"tika","name":{"eng":"Tika"},
                "extra":[{"label":{"eng":"Also likes"},"value":{"eng":"Fruit Dishes"}}]},
               {"id":"neighbor.fern","kind":"neighbor","slug":"fern","name":{"eng":"Fern"},
@@ -212,9 +214,17 @@ final class NeighborGiftRoundTests: XCTestCase {
         let completed = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: arguments)
         let custom = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
             #"{"candidates":["Aster"],"gifted_since":"\#(start.ISO8601Format())"}"#)
+        try await journal.recordGift(.init(name: "Aster", gift: "Oats", timing: .instant(now.addingTimeInterval(-60))), in: scope, now: now)
+        let given = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: arguments)
+        let tomorrow = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
+            #"{"candidates":["Aster"],"for_tomorrow":true,"clock":{"next_reset_at":"\#(reset)","local_timezone":"UTC"}}"#)
         let saved = try await journal.read(scope)
         await local.close()
 
+        XCTAssertTrue(given.contains("Aster · Gift already reported this round."), given)
+        XCTAssertTrue(given.contains("Tomorrow’s gifts can be planned now."), given)
+        XCTAssertTrue(tomorrow.contains("Planned for after the next reset."), tomorrow)
+        XCTAssertFalse(tomorrow.contains("already reported") || tomorrow.contains("Footprints · Gifts"), tomorrow)
         XCTAssertTrue(stale.contains("Recheck Footprints · Gifts for Neighbors · Set 1"), stale)
         XCTAssertTrue(confirmed.contains("Reported open · Footprints · Gifts for Neighbors · Set 1"), confirmed)
         XCTAssertTrue(completed.contains("Reported done · Footprints · Gifts for Neighbors · Set 1"), completed)
@@ -585,6 +595,9 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(explicit.contains("Early\nPossible cook after confirming the gift: 1 × Oat Broth"), explicit)
         XCTAssertTrue(explicit.contains("Category clue (stews) · individual reaction unknown.\nCompetes for ingredients with the dish for Cook."), explicit)
         XCTAssertTrue(explicit.contains("Cook\nCook 1 × Oat Broth"), explicit)
+        let staff = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Keeper"]}"#)
+        XCTAssertTrue(staff.contains("Gift tastes: None in the game data."), staff)
+        XCTAssertFalse(staff.contains("No individual favorites listed."), staff)
         let category = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early"]}"#)
         XCTAssertTrue(category.contains("Possible cook after confirming the gift: 1 × Oat Broth"), category)
         XCTAssertTrue(category.contains("Category clue (stews) · individual reaction unknown"), category)

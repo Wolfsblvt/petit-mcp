@@ -11,6 +11,8 @@ from . import bag_names, catalogue, cooking_progress, ingredient_groups, recipe_
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock, reserve_checks
 
+NO_GIFT_TASTES = ("None in the game data. This character is not one of the residents with gift tastes. Say so, and do not guess a dish, "
+                  "color or material. A gift the player saw go well is the only lead.")
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
 HINT_CATEGORIES = {
     "color": {"black", "blue", "brown", "green", "multicolored items", "orange", "red", "teal", "white", "yellow"},
@@ -188,6 +190,8 @@ def neighbor_profile(entry: dict, language: str) -> dict:
                 facts[label.casefold()] = value
     if facts:
         profile["facts"] = facts
+    if catalogue.field_value(entry, "giftProfile") == "none":
+        profile["gift_tastes"] = NO_GIFT_TASTES
     return profile
 
 
@@ -591,6 +595,8 @@ def gift_round_itinerary(uid: str, server: str, latest: list[dict], roster: dict
                 stop["favor_level"] = level
     itinerary.update(gift_round_roster(roster, gifted_since or since))
     itinerary["role"] = {"uid": uid, "server": server}
+    if itinerary.get("already_gifted_count") and not itinerary["eligible_count"]:
+        itinerary["next_round"] = "Everyone named already has a gift this round. Set for_tomorrow to pack for after the reset."
     return itinerary
 
 

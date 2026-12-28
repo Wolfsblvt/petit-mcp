@@ -114,6 +114,8 @@ public struct NeighborGuide: Sendable {
         var syntheticExample = false
         public var candidates: [Candidate] = []
         public var profileFacts: [String] = []
+        /// Shopkeepers and other staff have a catalogue page without a gift profile. That differs from tastes nobody has published yet.
+        public static let noGiftTastes = "Gift tastes: None in the game data. This character is not one of the residents with gift tastes."
         public var hints: Hints? {
             syntheticExample ? nil : NeighborGuide.giftHints(for: neighbor.slug)
         }
@@ -279,6 +281,7 @@ public struct NeighborGuide: Sendable {
         let birthday: Birthday?
         private struct Galaxy: Decodable { let value: String? }
         private struct Unlock: Decodable { let value: [String: String]? }
+        private struct GiftProfile: Decodable { let value: String? }
         let profileFacts: [String]
 
         var preferences: (ids: [String], reactions: [String: Reaction]) {
@@ -309,7 +312,7 @@ public struct NeighborGuide: Sendable {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case id, kind, slug, name, lovedGifts, likedGifts, dislikedGifts, birthday, galaxy, unlock, extra
+            case id, kind, slug, name, lovedGifts, likedGifts, dislikedGifts, birthday, galaxy, unlock, giftProfile, extra
         }
 
         init(from decoder: Decoder) throws {
@@ -329,6 +332,7 @@ public struct NeighborGuide: Sendable {
             if let unlock = try? fields.decode(Unlock.self, forKey: .unlock), let value = unlock.value?["eng"] {
                 facts.append("Encounter: \(value)")
             }
+            if let tastes = try? fields.decode(GiftProfile.self, forKey: .giftProfile), tastes.value == "none" { facts.append(Visit.noGiftTastes) }
             let relevant = Set(["role", "also likes", "also dislikes", "bff outfit", "secret recipe",
                                 "voyage skills", "luca fruit", "seasonal neighbor", "favorite home style"])
             let extra = (try? fields.decode([Entity.Fact].self, forKey: .extra)) ?? []

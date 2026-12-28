@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, call, patch
 
-from petit_mcp import bag_names, neighbors, recipes, server
+from petit_mcp import bag_names, before_reset, neighbors, recipes, server
 from petit_mcp.journal import Journal
 from petit_mcp.visits import DayGift, Visit
 
@@ -564,6 +564,10 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 "galaxy": "sample-galaxy", "encounter": "Meet during the sample event",
                 "facts": {"also likes": "White", "voyage skills": "Expert: Harvesting"}})
             self.assertIsNone(visit["suggestion"])
+            entry["giftProfile"] = {"game": "none", "value": "none"}
+            staff = await server.plan_neighbor_visit("heyu")
+            self.assertIn("None in the game data", staff["neighbor_profile"]["gift_tastes"])
+            entry["giftProfile"] = {"game": "known", "value": "known"}
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
             self.assertEqual(journal["category_hints"], visit["category_hints"])
             self.assertEqual(journal["neighbor_profile"], visit["neighbor_profile"])
@@ -1212,6 +1216,19 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(daily["already_gifted_since"], [{"name": "Aster", "last_reported_gift_at": "2026-03-01T10:00:00.000000+00:00"}])
             self.assertEqual(daily["already_visited_since"], [])
             self.assertEqual(daily["already_gifted_count"], 1)
+
+            now = datetime.now(UTC)
+            clock = before_reset.ClockReport(next_reset_at=now + timedelta(hours=5))
+            server.record_neighbor_visit("42", "one", "Aster", now - timedelta(minutes=1), gift="forage.2")
+            today = await server.plan_neighbor_gift_round("42", "one", ["Aster"], clock=clock)
+            self.assertEqual(today["suggestions"], [])
+            self.assertIn("for_tomorrow", today["next_round"])
+            tomorrow = await server.plan_neighbor_gift_round("42", "one", ["Aster"], clock=clock, for_tomorrow=True)
+            self.assertEqual([stop["name"] for stop in tomorrow["suggestions"]], ["Aster"])
+            self.assertIn("after the next reset", tomorrow["planned_for"]["round"])
+            self.assertNotIn("next_round", tomorrow)
+            with self.assertRaises(ValueError):
+                await server.plan_neighbor_gift_round("42", "one", ["Aster"], gifted_since=at, for_tomorrow=True)
 
     async def test_use_a_spare_liked_gift_before_a_loved_one_that_needs_recounting(self):
         vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",

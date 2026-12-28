@@ -2246,14 +2246,15 @@ def application(settings: CommunitySettings, keys=None):
                                        language: Language = "eng", keep_order: bool = False,
                                        lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
                                        keep_in_bag: BagCounts | None = None, goal_ids: list[GoalId] | None = None,
-                                       clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+                                       clock: before_reset.ClockReport | None = None, for_tomorrow: StrictBool = False) -> dict[str, Any]:
         """Pack favorites from the recorded bag. For Gifts for Neighbors, give the game server or reported reset in clock.
+        Set for_tomorrow for a gift after the next reset, even to a Neighbor who already has today's.
         Use gifted_since for an explicit gift-round start, or since to skip visits. Use keep_order for a supplied route
         or lowest_favor_first to prioritize low shared Card levels when gifts are scarce. Supply keep_in_bag or goal_ids
         to reserve ingredients. Treat each gift_options alternative as a swap for one stop. Omit limit to include every
         named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
-        gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
+        gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since, for_tomorrow=for_tomorrow)
         now = datetime.now(UTC)
         latest = await journal.latest_visits(player, uid, server, at=now)
         roster = await journal.roster(player, uid, server)

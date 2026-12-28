@@ -1207,15 +1207,16 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
                                    lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
                                    keep_in_bag: dict[ItemId, ItemCount] | None = None,
                                    goal_ids: list[GoalId] | None = None,
-                                   clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+                                   clock: before_reset.ClockReport | None = None, for_tomorrow: StrictBool = False) -> dict[str, Any]:
     """Pack favorites from your dated bag. For Gifts for Neighbors, give the game server or reported reset in clock.
+    Set for_tomorrow for a gift after the next reset, even to a Neighbor who already has today's.
     Use gifted_since for an explicit gift-round start, or since to skip visits. Use keep_order for a supplied route
     or lowest_favor_first to prioritize low Card levels when gifts are scarce. Prefer varied, plentiful gifts.
     Omit limit to include every named stop. Check whether any dated Card favor level or listed Bond Memo still applies.
     Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
     the remaining bag; check cookware, stale counts and unknown recipes. When gift_options is present, offer the varied
     and surplus-first choices. The two options are alternatives for one stop, with the other allocations held."""
-    gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since)
+    gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since, for_tomorrow=for_tomorrow)
     book = journal()
     roster = _planning_roster(book, uid, server)
     now = datetime.now(UTC)

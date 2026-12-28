@@ -101,6 +101,8 @@ extension NeighborGuide {
             if names.isEmpty {
                 lines += try await GiftFinder.bagIdeas(in: plan, reserving: reserves, using: reader, language: language, limit: limit)
                 lines.append("Who lives here? Refresh the Card or supply names for a partial round. Check gift eligibility in game.")
+            } else if !reported.isEmpty {
+                lines.append("Everyone named already has a gift this round. Tomorrow’s gifts can be planned now.")
             }
             return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [])
         }
@@ -428,6 +430,7 @@ private struct GiftRoundStop {
         }
         if let gift = planned.first { return "Existing gift plan: \(gift.giftName). Check the bag, recipe or current eligibility." }
         if visit == nil { return "An exact public Neighbor guide could not be matched. Check the name in game." }
+        if let visit, visit.profileFacts.contains(NeighborGuide.Visit.noGiftTastes) { return NeighborGuide.Visit.noGiftTastes }
         let names = favorites.prefix(5).map { $0.gift.title }
         return names.isEmpty ? "No individual favorites listed." :
             "No gift confirmed from the remaining counted supplies. Check your bag for " + names.joined(separator: ", ") + "."

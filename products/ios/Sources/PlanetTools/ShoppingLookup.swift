@@ -5,7 +5,7 @@ import PlanetCore
 enum ShoppingLookup {
     private static let text: Value = ["type": "string", "minLength": 1, "maxLength": 160]
     static let tool = Tool(name: "browse_shops", title: "What does this shop sell and what can I afford?",
-        description: "Browse public shelves, find an item price or compare individual offers with a budget. Use shop, shelf, item and currency names with language. Use kind for clothes, furniture, seeds, hairstyles or a furniture type such as Lighting or Seating. A shop like Loomix shows shelves and their cheapest listings. Pass a shelf ID as shop to open it. For 500 Footprints use budget 500 and currency Footprints. To use the open planet’s dated count instead, set affordable true and name the currency. Keep temporary and introductory offers separate. Check stock in game.",
+        description: "Browse public shelves, find an item price or compare individual offers with a budget. Use shop, shelf, item and currency names with language. Use kind for clothes, furniture, seeds, hairstyles or a furniture type such as Lighting or Seating. A shop like Loomix shows shelves and their cheapest listings. Pass a shelf ID as shop to open it. For 500 Footprints use budget 500 and currency Footprints. Currency Omni-Voucher opens the Giftarium. To use the open planet’s dated count instead, set affordable true and name the currency. Keep temporary and introductory offers separate. Check stock in game.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "language": CatalogueLanguage.schema, "shop": text, "item": text, "kind": text, "currency": text,
             "budget": ["type": "integer", "minimum": 0], "affordable": ["type": "boolean"],

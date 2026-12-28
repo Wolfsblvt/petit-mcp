@@ -28,6 +28,7 @@ PRICE_UPDATE_HOURS = (6, 12, 20)
 DAILY_SNOWMEN = 3
 PLACED_SNOWMEN = 8
 VISITS_SHOWN = 5
+AFTER_RESET = "after the next reset. Today's gifts no longer count then. Bring these once it has passed."
 DAY = timedelta(days=1)
 
 
@@ -108,17 +109,22 @@ class VisitClock:
                 f"{end:%a %d %b %H:%M}, in {hours} h {minutes} min. Gifts, cooks and daily caps reported since it began still count for today.")
 
 
-def gift_round_timing(report: ClockReport | None, gifted_since: datetime | None,
-                      visits_since: datetime | None) -> tuple[datetime | None, dict]:
+def gift_round_timing(report: ClockReport | None, gifted_since: datetime | None, visits_since: datetime | None,
+                      *, for_tomorrow: bool = False) -> tuple[datetime | None, dict]:
     """Derive a gift cutoff from the game clock when requested, leaving explicit rounds intact."""
+    if for_tomorrow and (gifted_since is not None or visits_since is not None):
+        raise ValueError("Choose for_tomorrow or an explicit round start.")
     if report is None:
-        return gifted_since, {}
+        return gifted_since, {"planned_for": {"round": AFTER_RESET}} if for_tomorrow else {}
     if gifted_since is not None or visits_since is not None:
         raise ValueError("Choose a game clock or an explicit round start.")
     clock = VisitClock.from_report(report, datetime.now(UTC))
     if clock.day_start is None:
         raise ValueError("Choose the game server or give the next reset time shown in game with its time zone offset.")
-    return clock.day_start, {"gift_reset": clock.reset_evidence(report)}
+    evidence = {"gift_reset": clock.reset_evidence(report)}
+    if for_tomorrow:
+        return clock.reset, {**evidence, "planned_for": {"round": AFTER_RESET, "starts_local": clock.local(clock.reset)}}
+    return clock.day_start, evidence
 
 
 def next_wall_time(game_now: datetime, hours: tuple[int, ...]) -> datetime:

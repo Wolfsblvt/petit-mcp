@@ -6,12 +6,12 @@ enum NeighborGiftRoundLookup {
     static let reserveSchema: Value = ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]
 
     static let tool = Tool(name: "plan_neighbor_gift_round", title: "What gifts can I bring everyone today?",
-        description: "Who can I give something to today? Plan loved or liked gifts and learned dishes from one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Without saved residents, name spare stacks and who likes them, then ask who lives here. Use clock for the server or reset, or gifted_since for a custom round. Use candidates for named stops or lowest_favor_first to order by the Card. Check date-only reports, eligibility, counts and task credit in game. Alternatives are swaps.",
+        description: "Who can I give something to today? Plan loved or liked gifts and learned dishes from one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Without saved residents, name spare stacks and who likes them, then ask who lives here. Use clock for the server or reset, or gifted_since for a custom round. Set for_tomorrow for a gift after the next reset, even to someone who already has today’s. Use candidates for named stops or lowest_favor_first to order by the Card. Check date-only reports, eligibility, counts and task credit in game. Alternatives are swaps.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "gifted_since": ["type": "string", "format": "date-time"],
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
             "candidates": ["type": "array", "minItems": 1, "maxItems": 100, "items": ["type": "string", "minLength": 1, "maxLength": 300]],
-            "lowest_favor_first": ["type": "boolean"],
+            "lowest_favor_first": ["type": "boolean"], "for_tomorrow": ["type": "boolean"],
             "limit": ["type": "integer", "minimum": 1, "maximum": 100],
             "keep_in_bag": reserveSchema
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -24,8 +24,9 @@ enum NeighborGiftRoundLookup {
 
     static func report(_ arguments: [String: Value], guide: NeighborGuide, readings: [PlanetReading],
                        plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> String {
-        guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag"].contains($0) }),
+        guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag", "for_tomorrow"].contains($0) }),
               case .bool(let lowest) = arguments["lowest_favor_first"] ?? .bool(false),
+              case .bool(let tomorrow) = arguments["for_tomorrow"] ?? .bool(false), !tomorrow || arguments["gifted_since"] == nil,
               case .int(let limit) = arguments["limit"] ?? .int(100), (1...100).contains(limit) else {
             throw MCPError.invalidParams("Use an optional round start, Neighbor list, favor ordering, limit from 1 to 100 and exact stock reserves.")
         }
@@ -38,14 +39,14 @@ enum NeighborGiftRoundLookup {
                 throw MCPError.invalidParams("Choose a game clock or an explicit gift round start.")
             }
             let clock = try BeforeResetLookup.clockPlan(fields, at: now)
-            guard let start = clock.gameDayStart else {
+            guard let start = clock.gameDayStart, let reset = clock.reset else {
                 throw MCPError.invalidParams("Choose the game server or give the next reset time shown in game with its time zone offset.")
             }
-            cutoff = start
+            cutoff = tomorrow ? reset : start
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
             dateEvidence += "Game day started \(clock.local(start)) · \(basis).\n"
             if let words = clock.inWords { dateEvidence += words + "\n" }
-            if let counters = plan.checklist?.giftFootprints(since: start, through: now), !counters.isEmpty {
+            if !tomorrow, let counters = plan.checklist?.giftFootprints(since: start, through: now), !counters.isEmpty {
                 dateEvidence += counters.joined(separator: "\n") + "\nCheck task credit in game. Gift reports are separate.\n"
             }
         } else if let value = arguments["gifted_since"] {
@@ -54,6 +55,7 @@ enum NeighborGiftRoundLookup {
             }
             cutoff = date
         } else { cutoff = nil }
+        if tomorrow { dateEvidence += "Planned for after the next reset. Today’s gifts no longer count then. Bring these once it has passed.\n" }
         let candidates: [String]?
         if let value = arguments["candidates"] {
             guard case .array(let rows) = value, (1...100).contains(rows.count) else {

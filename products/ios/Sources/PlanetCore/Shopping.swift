@@ -35,6 +35,25 @@ struct ShopListing: Sendable {
         return listings
     }
 
+    static let giftarium = "giftarium"
+
+    /// The Giftarium keeps its Omni-Voucher prices in another public table. Here it is one more shelf.
+    static func readGiftarium(_ table: CatalogueValue, language: String = "eng") -> [Self] {
+        guard let section = table["sections"]?.array?.first(where: { $0["id"]?.label == giftarium }) else { return [] }
+        let shop = section["title"]?.localized(language) ?? "Giftarium"
+        return (section["rows"]?.array ?? []).compactMap { row in
+            guard let items = row["item"]?.array, items.count == 1, let item = items.first,
+                  let prices = row["price"]?.array, prices.count == 1, let listed = prices.first,
+                  let name = item["name"]?.localized(language) ?? item["ref"]?.label,
+                  let currency = listed["name"]?.label, let amount = listed["qty"]?.whole, amount > 0 else { return nil }
+            let display = listed["name"]?.localized(language) ?? currency
+            let price = FurniturePrice(shop: shop, currency: currency, displayCurrency: display, amount: amount, temporary: false,
+                                       restocks: row["stand"]?.localized(language), level: nil, limit: nil)
+            return Self(shelf: giftarium, englishShop: "Omni-Gallery: Giftarium souvenirs", name: name,
+                        english: item["name"]?.label ?? name, id: item["ref"]?.label, price: price, displayCurrency: display)
+        }
+    }
+
     static func matches(_ query: String, _ text: String) -> Bool {
         let wanted = ItemKind.words(query)
         let available = Set(ItemKind.words(text))
@@ -64,6 +83,7 @@ struct ShopListing: Sendable {
     static func currencyKey(_ text: String) -> String {
         let key = RecipeGuide.catalogueNameKey(text)
         if let currency = DecoratingReading.currency(key) { return currency }
+        if ["voucher", "vouchers", "omni voucher", "omni vouchers", "omni-vouchers"].contains(key) { return "omni-voucher" }
         return key == "neighbor outfit tokens" ? "neighbor outfit token" : key
     }
 
@@ -130,6 +150,12 @@ extension CatalogueReader {
         let table = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets", params: [], language: language)
         var rows = ShopListing.read(table, language: language)
         guard !rows.isEmpty else { throw Failure.unavailable }
+        var vouchers: [ShopListing] = []
+        do {
+            vouchers = ShopListing.readGiftarium(try await read(CatalogueValue.self, path: "datasets/neighbor-services", route: "datasets",
+                                                                params: [], language: language), language: language)
+        } catch { try Task.checkCancellation() }
+        rows += vouchers
         if let shop {
             // A shelf ID is copied as it stands. “Loomix” is the shop, even when one shelf has the ID “loomix”.
             let exact = rows.filter { $0.shelf == shop.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -171,7 +197,9 @@ extension CatalogueReader {
         if let currency {
             rows = rows.filter { [$0.price.currency, $0.displayCurrency].map(ShopListing.currencyKey).contains(ShopListing.currencyKey(currency)) }
         }
-        let source = "Miracle Parade · https://miracleparade.com/data/shops"
+        let source = "Miracle Parade · https://miracleparade.com/data/shops\n" + (vouchers.isEmpty
+            ? "The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty."
+            : "Giftarium · https://miracleparade.com/data/neighbor-services")
         guard !rows.isEmpty else {
             // An item filtered out by type or currency is on a shelf, so its name is fine.
             guard let item, !itemListed else { return "No matching public listing. Try a shop or shelf name.\n" + source }
