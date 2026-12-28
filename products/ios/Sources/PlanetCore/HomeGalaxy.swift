@@ -57,8 +57,14 @@ public struct HomeGalaxy: Equatable, Sendable {
 
     static let travel = "Visit friends’ planets or look in the Starsea."
 
-    public func elsewhere(_ names: [String]) -> String? {
+    public func elsewhere(_ names: [String], copy: AdviceLanguage = .tool) -> String? {
         guard let other, !names.isEmpty else { return nil }
+        if copy.usesLocalizedProse {
+            let sample = copy.names(Array(names.sorted().prefix(5)))
+            return names.count > 5
+                ? copy.core("Only in %@ among the two galaxies: %@ and %@ more. Visit friends’ planets or look in the Starsea.", other.title, sample, names.count - 5)
+                : copy.core("Only in %@ among the two galaxies: %@. Visit friends’ planets or look in the Starsea.", other.title, sample)
+        }
         let sample = names.sorted().prefix(5).joined(separator: ", ")
         let more = names.count > 5 ? " and \(names.count - 5) more" : ""
         return "Only in \(other.title) among the two galaxies: \(sample)\(more). " + Self.travel

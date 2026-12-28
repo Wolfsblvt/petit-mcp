@@ -37,9 +37,9 @@ enum NeighborGiftRoundLookup {
             throw MCPError.invalidParams("Use an optional round start, Neighbor list, favor ordering, limit from 1 to 100 and exact stock reserves.")
         }
         let reserves = try reserves(arguments["keep_in_bag"])
-        let (plan, nameNote) = await recipes.naming(plan, language: copy.usesLocalizedProse ? GameLanguage.selected.rawValue : "eng")
+        let (plan, nameNote) = await recipes.naming(plan, language: copy.usesLocalizedProse ? GameLanguage.selected.rawValue : "eng", copy: copy)
         let cutoff: Date?
-        var dateEvidence = nameNote.map { copy.tools($0) + "\n" } ?? ""
+        var dateEvidence = nameNote.map { $0 + "\n" } ?? ""
         if let value = arguments["clock"] {
             guard case .object(let fields) = value, arguments["gifted_since"] == nil else {
                 throw MCPError.invalidParams("Choose a game clock or an explicit gift round start.")

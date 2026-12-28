@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources include the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts. Today, the reset guide, Market, recipes, cooking, saved goals, Neighbor rounds and selected Sprout answers also have German wording, with remaining mixed-language details listed below. An Apple build, localization export and device check establish coverage in use.
+This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources cover the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts, along with player-facing advice and receipts in the Swift packages. An Apple build, localization export and device check establish coverage in use.
 
 ## Language on the phone
 
@@ -59,13 +59,12 @@ For recipes, check two dishes competing for a stack, an uncounted substitute and
 
 For Neighbor rounds, try a card with an unnamed entry, a saved gift with no bag count, and a conversation reported on the game day without a time. For Sprout, compare a catch list and a shared catch spot, a shop with an unknown balance, a dated zero and a positive Dough estimate, an unmarked gallery entry, and an outfit whose full cost is unknown. Use one answer with a display card to check that the screen, copied text and share sheet use the same presentation. Check the reading passed to a model and the saved card against their canonical versions separately. Repeat with the app in German and game names set to English.
 
-## Next copy passes
+## Original wording in player answers
 
-The counts below are distinct strings per file with at least three plain English words, after removing simple interpolations, URLs and strings already passed to a localization call. They include tool guidance and canonical English output as well as visible prose, so they show where to look, not how much a player sees in English.
+Tool schemas, identifiers, canonical tool results, model instructions, saved card files and exports keep their established formats. Text the player entered and quoted provider or community copy keep their original wording. Game names use the selected game-language tables. Keep an unverified spelling visible as such. Shelf terms can use the published translation for the app language. The [public shops table](https://api.miracleparade.com/v1/datasets/shops?langs=deu,eng) supplies both the German and English schedule wording where available.
 
-| Pass | Source candidates | First presentation seam |
-| --- | ---: | --- |
-| Neighbor rounds | 45 across 6 files, baseline 119 | `NeighborRound`, `NeighborGiftRound`, `NeighborChatRound`, `SavedGiftVisit`, `NeighborGiftRoundLookup` and `NeighborChatLookup`. Check nested recipe/packing reports, gift preferences and history receipts, and old roster reports. |
-| Other Sprout answers and cards | 230 across 5 files, baseline 245 | `EverydayAnswerCards`, `AnswerCardSources`, `LocalPlanetSession`, `ModelReply` and `OnDeviceChatContext`. Check catch and gallery source details, shelf schedules, suggested outfit/room pairing reasons, and replies outside the localized read routes. The model instructions and provider text stay as supplied. |
+Published calendar dates and wall times in the native answer pass through `PlayerLanguage.publishedTime`. That keeps the game server's clock and formats it for the player. A value that declares a time zone or comes as free-form source text keeps the published form. Saved observations use their own recorded time. A day-only gift or chat report retains its time-zone label and says that the exact time is unknown.
 
-Two carryovers affect the recipe and goal journey. Neighbor request and gift details still use the Neighbor renderers. Some catalogue captions inside recipe and Memo details still use the available source wording. The [public cooking table](https://api.miracleparade.com/v1/datasets/cooking?langs=deu,eng) supplies the selected-language milestone names and the published requirements where available.
+Gift and chat changes render their stored tool receipt and their German display receipt after the same journal operation. Check a save, a correction and a removal from the German display, then reopen the saved data to verify the result. For catalogue reads, exercise an empty calendar window, a shelf past its refresh time, an unmarked gallery entry and a pairing suggestion with English game names.
+
+Mixed-language carryovers still need live qualification. This includes provider excerpts, standalone Neighbor gift hints, Home Rating details, other direct tool replies and dynamically composed error text. A passing resource check establishes catalogue structure and placeholders. Use the actual German answer journey to establish which text the player sees.

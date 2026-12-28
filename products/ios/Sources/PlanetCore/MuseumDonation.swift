@@ -41,7 +41,7 @@ public struct MuseumDonation: Codable, Equatable, Identifiable, Sendable {
             let origin = source == .screenshot ? copy.core("Screenshot") : copy.core("Player report")
             return "\(item) [\(creatureID)] · \(status) · \(origin) · \(instant.map(copy.stamp) ?? observedAt)"
         }
-        "\(names.name(creatureID, fallback: name)) [\(creatureID)] · \(mark == .donated ? "Donated" : "Not donated") · \(source.rawValue) · \(observedAt)"
+        return "\(names.name(creatureID, fallback: name)) [\(creatureID)] · \(mark == .donated ? "Donated" : "Not donated") · \(source.rawValue) · \(observedAt)"
     }
 }
 

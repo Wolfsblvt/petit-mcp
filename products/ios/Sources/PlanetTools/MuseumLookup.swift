@@ -142,7 +142,7 @@ enum MuseumLookup {
             throw MCPError.invalidParams("Use true or false for name_unmarked.")
         }
         let filters = try CreatureOutingTool.selection(options)
-        let guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(using: reader, language: language)
+        let guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(using: reader, language: language, copy: copy)
         let gallery = GalleryProgress(directory: guide.directory, saved: saved.museumDonations,
                                       reports: reports, language: language, nameUnmarked: names, copy: copy)
         let targets = gallery.targets.filter {
@@ -158,19 +158,19 @@ enum MuseumLookup {
         }
         for creature in outing.targets {
             let stack = saved.recordedIngredients.first { $0.itemID == creature.id }
-            lines.append(creature.title + " · " + creature.clues)
+            lines.append(creature.title + " · " + creature.clues(copy: copy))
             if let stack {
-                let check = saved.countWarning(stack, ingredientID: creature.id, ingredientName: creature.title)
+                let check = saved.countWarning(stack, ingredientID: creature.id, ingredientName: creature.title, copy: copy)
                 lines.append(copy.tools("%@ counted · %@ · %@. ", stack.quantity, stack.sourceLabel(copy: copy), copy.stamp(stack.observedAt)) +
                              (check ?? copy.tools("Check bag before catching.")))
             } else { lines.append(copy.tools("No comparable bag count. Check in game.")) }
         }
-        for stop in outing.stops { lines.append(stop.title + " · " + stop.summary(for: filters.conditions)) }
-        if let later = outing.later { lines.append(later.suggestion) }
+        for stop in outing.stops { lines.append(stop.title + " · " + stop.summary(for: filters.conditions, copy: copy)) }
+        if let later = outing.later { lines.append(later.suggestion(copy: copy)) }
         if filters.includeVignettes && !sample && !outing.targets.isEmpty {
             do {
                 let table = try await reader.referenceTable("vignettes")
-                lines += table.vignetteLeads(for: outing.targets).map { $0.name + " · May attract " + $0.creatures.map(\.title).joined(separator: ", ") }
+                lines += table.vignetteLeads(for: outing.targets).map { copy.tools("%@ · May attract %@", $0.name, copy.names($0.creatures.map(\.title))) }
             } catch { try Task.checkCancellation(); lines.append(copy.tools("Vignette attraction reference unavailable.")) }
         }
         lines.append(copy.tools("Catch and donation remain separate. Verify access, bag and game conditions before visiting."))

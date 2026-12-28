@@ -29,7 +29,7 @@ public enum OutfitGuide {
         let priceLines: [String]
 
         func lines(copy: AdviceLanguage) -> [String] {
-            var lines = ["\(name) [\(id)] · \(slot) · " + (owned ? copy.core("owned") : copy.core("missing"))]
+            var lines = ["\(name) [\(id)] · \(copy.core(slot)) · " + (owned ? copy.core("owned") : copy.core("missing"))]
             if !evidence.isEmpty { lines.append(evidence) }
             if !traits.isEmpty { lines.append(copy.core("Catalogue · %@", traits.joined(separator: " · "))) }
             if let pairing { lines.append(copy.core("Pairing · %@", pairing)) }
@@ -65,7 +65,7 @@ public enum OutfitGuide {
 
         public func summary(copy: AdviceLanguage) -> [String] {
             var lines = [copy.core("Missing · %@", missing.isEmpty ? copy.core("none") : copy.names(missing))]
-            if !openSlots.isEmpty { lines.append(copy.core("Open slots · %@", copy.names(openSlots))) }
+            if !openSlots.isEmpty { lines.append(copy.core("Open slots · %@", copy.names(openSlots.map { copy.core($0) }))) }
             lines += totals.map { "\(partial ? copy.core("Listed pieces subtotal") : copy.core("Standing total")) · \($0.amount) \($0.currency)" }
             if !unpriced.isEmpty { lines.append(copy.core("Unpriced for this check · %@", copy.names(unpriced))) }
             if let budgetNote { lines.append(budgetNote) }
@@ -158,26 +158,28 @@ public enum OutfitGuide {
                 owned = true
                 evidence = copy.core("you named it")
             } else if let plan, let stack = plan.count(for: .init(id: id, name: name), marketID: nil) {
-                let warning = plan.countWarning(stack, ingredientID: id, ingredientName: english)
+                let warning = plan.countWarning(stack, ingredientID: id, ingredientName: english, copy: copy)
                 owned = stack.quantity > 0 && warning == nil
                 evidence = copy.core("%@ saved · %@", stack.quantity, copy.stamp(stack.observedAt))
                 if let warning { evidence += " · " + warning }
             }
-            for (label, values, weight) in [("style", styles, 3), ("color", colors, 4), ("material", materials, 2)] {
+            for (sentence, values, weight) in [("requested style %@", styles, 3),
+                                                ("requested color %@", colors, 4),
+                                                ("requested material %@", materials, 2)] {
                 let matches = words.intersection(values)
                 if !matches.isEmpty {
                     score += weight
-                    reasons.append("requested \(label) " + matches.sorted().joined(separator: ", "))
+                    reasons.append(copy.core(sentence, copy.names(matches.sorted().map { copy.core($0) })))
                 }
             }
             if words.contains("winter") {
                 let hints = OutfitGuide.words(english)
                 if !hints.isDisjoint(with: ["winter", "beanie", "scarf", "coat", "parka", "sweater", "cardigan"]) {
                     score += 4
-                    reasons.append("winter cue in the name")
+                    reasons.append(copy.core("winter cue in the name"))
                 } else if ["outerwear", "knitwear", "boots", "long-socks", "tights"].contains(kind) {
                     score += 2
-                    reasons.append("winter idea · " + kind)
+                    reasons.append(copy.core("winter idea · %@", copy.core(kind)))
                 } else if ["shorts", "sandals", "t-shirt", "short-skirt"].contains(kind)
                             || !hints.isDisjoint(with: ["shorts", "sandals"]) {
                     score -= 4
@@ -191,12 +193,12 @@ public enum OutfitGuide {
                 let shared = Set(styles).intersection(anchor.styles)
                 if !shared.isEmpty {
                     score += 3
-                    reasons.append("shares \(shared.sorted().joined(separator: ", ")) style with \(anchor.name)")
+                    reasons.append(copy.core("shares %@ style with %@", copy.names(shared.sorted().map { copy.core($0) }), anchor.name))
                 }
                 let repeated = Set(colors).intersection(anchor.colors)
                 if !repeated.isEmpty {
                     score += 2
-                    reasons.append("repeats \(repeated.sorted().joined(separator: ", ")) from \(anchor.name)")
+                    reasons.append(copy.core("repeats %@ from %@", copy.names(repeated.sorted().map { copy.core($0) }), anchor.name))
                 }
             }
             if reasons.isEmpty && !Set(colors).isDisjoint(with: ["white", "gray", "black"])
@@ -273,11 +275,13 @@ public enum OutfitGuide {
 
         func row(copy: AdviceLanguage) -> Look {
             let pieces = look.pieces.map { piece -> PieceRow in
-                let traits = [("style", piece.styles), ("color", piece.colors), ("material", piece.materials)]
-                    .compactMap { label, values in values.isEmpty ? nil : label + " " + values.joined(separator: ", ") }
+                let traits = [("style %@", piece.styles), ("color %@", piece.colors), ("material %@", piece.materials)]
+                    .compactMap { sentence, values in
+                        values.isEmpty ? nil : copy.core(sentence, copy.names(values.map { copy.core($0) }))
+                    }
                 var pairing: String?
                 if !piece.reasons.isEmpty {
-                    pairing = piece.reasons.joined(separator: ", ")
+                    pairing = copy.usesLocalizedProse ? piece.reasons.joined(separator: " · ") : piece.reasons.joined(separator: ", ")
                 } else if !look.english.isEmpty {
                     pairing = copy.core("part of the published set")
                 } else if piece.owned {
@@ -303,7 +307,7 @@ public enum OutfitGuide {
         }
     }
 
-    private static func resolve(_ names: [String], items: [Piece], notes: inout [String]) -> [Piece] {
+    private static func resolve(_ names: [String], items: [Piece], notes: inout [String], copy: AdviceLanguage) -> [Piece] {
         var found: [Piece] = []
         for name in names {
             let key = RecipeGuide.catalogueNameKey(name)
@@ -317,14 +321,14 @@ public enum OutfitGuide {
                     RecipeGuide.catalogueNameKey($0.name).contains(key) || RecipeGuide.catalogueNameKey($0.english).contains(key)
                 } : exact
                 let options = choices.prefix(6).map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
-                notes.append("Confirm \(name) · " + (options.isEmpty ? "no match" : options))
+                notes.append(copy.core("Confirm %@ · %@", name, options.isEmpty ? copy.core("no match") : options))
             }
         }
         return found
     }
 
     /// Keep enough for later core slots before choosing the strongest pairing.
-    private static func mix(_ items: [Piece], anchors: [Piece], winter: Bool, budget: Int?, currency: String?) -> Outfit {
+    private static func mix(_ items: [Piece], anchors: [Piece], winter: Bool, budget: Int?, currency: String?, copy: AdviceLanguage) -> Outfit {
         var slots = anchors.contains(where: { $0.slot == "one-piece" }) ? ["footwear"] : core
         if winter { slots.append("headwear") }
         slots.removeAll { slot in anchors.contains { $0.slot == slot } }
@@ -364,7 +368,7 @@ public enum OutfitGuide {
                 if let left = remaining { remaining = left - (pick.cost ?? 0) }
             }
         }
-        return Outfit(name: "Sprout’s mix", english: "", pieces: chosen)
+        return Outfit(name: copy.core("Sprout’s mix"), english: "", pieces: chosen)
     }
 
     private static func suggestions(_ looks: [Outfit], words: Set<String>, anchors: [Piece],
@@ -435,9 +439,9 @@ public enum OutfitGuide {
             notes.append(copy.core("Budget · %@ %@", budget.amount, GameMoney.name(budget.currency, language: language)))
         }
         var confirm: [String] = []
-        let anchors = resolve(question.wearing, items: items, notes: &confirm)
-        let owned = resolve(question.have, items: items, notes: &confirm)
-        let selected = resolve(question.pieces, items: items, notes: &confirm)
+        let anchors = resolve(question.wearing, items: items, notes: &confirm, copy: copy)
+        let owned = resolve(question.have, items: items, notes: &confirm, copy: copy)
+        let selected = resolve(question.pieces, items: items, notes: &confirm, copy: copy)
         if !confirm.isEmpty { return .asking(confirm.joined(separator: "\n")) }
         let starting = Set(anchors.map(\.id))
         let named = starting.union(owned.map(\.id))
@@ -445,11 +449,14 @@ public enum OutfitGuide {
         for index in items.indices { items[index].assess(requested, anchors: anchors, named: named, plan: plan, copy: copy) }
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         let chosen = starting.union(selected.map(\.id))
-        let custom = Outfit(name: "Your selection", english: "", pieces: items.filter { chosen.contains($0.id) })
+        let custom = Outfit(name: copy.core("Your selection"), english: "", pieces: items.filter { chosen.contains($0.id) })
         if custom.conflicts { return .asking(copy.core("Choose one piece per slot, or a one-piece instead of a top and bottoms.")) }
         let budget = question.budget?.amount
         func rows(_ quotes: [Quote], asking: String? = nil) -> Answer {
-            Answer(notes: notes, notice: CatalogueReader.savedNotice("Clothing and shops", dates: saved, check: "Check prices and stock in game."),
+            let notice = copy.usesLocalizedProse
+                ? saved.compactMap { $0 }.min().map { copy.core("Clothing and shops · Saved reference from %@. Check prices and stock in game.", copy.stamp($0)) }
+                : CatalogueReader.savedNotice("Clothing and shops", dates: saved, check: "Check prices and stock in game.")
+            return Answer(notes: notes, notice: notice,
                    question: asking, alone: false, looks: quotes.map { $0.row(copy: copy) })
         }
         if !selected.isEmpty { return rows([Quote(custom, currency: currency, budget: budget)]) }
@@ -476,7 +483,7 @@ public enum OutfitGuide {
         }
         var quotes = suggestions(possible, words: requested, anchors: anchors, budget: budget, currency: currency)
         let suggested = !quotes.isEmpty
-        let mixed = mix(items, anchors: custom.pieces, winter: requested.contains("winter"), budget: budget, currency: currency)
+        let mixed = mix(items, anchors: custom.pieces, winter: requested.contains("winter"), budget: budget, currency: currency, copy: copy)
         if mixed.pieces.count > anchors.count {
             quotes.append(Quote(mixed, currency: currency, budget: budget, suggestion: true))
         } else if !suggested {

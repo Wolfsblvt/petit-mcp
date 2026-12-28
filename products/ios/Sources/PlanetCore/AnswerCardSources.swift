@@ -35,7 +35,7 @@ extension MarketAdvice {
                 : language.core("Crop board read · %@ listings", String(sale.listings))
             evidence.append(.init(label, board))
         }
-        if let oldest = counts.values.map(\.observedAt).min() { evidence.append(.init(language.core(copy.core("Oldest bag count")), oldest)) }
+        if let oldest = counts.values.map(\.observedAt).min() { evidence.append(.init(language.core("Oldest bag count"), oldest)) }
         var actions: [AnswerCard.Action] = []
         if let code = sale.buyer { actions.append(.copyBuyerCode(code)) }
         if let code = sale.backupBuyer?.buyer { actions.append(.copyBackupCode(code)) }

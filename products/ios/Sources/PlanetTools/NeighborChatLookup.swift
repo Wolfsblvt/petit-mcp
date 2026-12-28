@@ -39,12 +39,22 @@ enum NeighborChatLookup {
     static let tools = [plan, history, record, forget]
 
     static func run(_ tool: String, _ args: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope, card: PlanetReading?, at now: Date = .now, copy: AdviceLanguage = .tool) async throws -> String {
+                    scope: PlayGoalScope, card: PlanetReading?, at now: Date = .now) async throws -> String {
+        try await reply(tool, args, journal: journal, scope: scope, card: card, at: now, showTranslation: false).text
+    }
+
+    static func reply(_ tool: String, _ args: [String: Value], journal: PlayGoalJournal,
+                      scope: PlayGoalScope, card: PlanetReading?, at now: Date,
+                      showTranslation: Bool) async throws -> (text: String, display: String?) {
         guard let role = scope.role else { throw MCPError.invalidParams("Open the planet you want to check first.") }
+        let player = AdviceLanguage.player
         switch tool {
         case plan.name:
             let chats = try await journal.read(scope).neighborChats
-            return try planReport(args, card: card?.role == role ? card : nil, chats: chats, home: ShoppingLookup.gameServer(role), at: now, copy: copy)
+            let roster = card?.role == role ? card : nil
+            let home = ShoppingLookup.gameServer(role)
+            return (try planReport(args, card: roster, chats: chats, home: home, at: now, copy: .tool),
+                    showTranslation ? try planReport(args, card: roster, chats: chats, home: home, at: now, copy: player) : nil)
         case history.name:
             guard args.keys.allSatisfy(["id", "name"].contains) else { throw MCPError.invalidParams("Use a Neighbor name or report ID.") }
             let id = try args["id"].map { try reportID($0) }
@@ -53,12 +63,19 @@ enum NeighborChatLookup {
             let matches = chats.reversed().filter { chat in
                 (id == nil || chat.id == id) && (name?.caseInsensitiveCompare(chat.name) ?? .orderedSame) == .orderedSame
             }
-            guard let first = matches.first else { return copy.tools("No matching confirmed chats on this planet.") }
+            guard let first = matches.first else {
+                let message = "No matching confirmed chats on this planet."
+                return (message, showTranslation ? player.tools(message) : nil)
+            }
             if id != nil {
                 let data = try JSONEncoder().encode(fields(first))
-                return first.summary(copy: copy) + "\n" + String(decoding: data, as: UTF8.self)
+                return (first.summary + "\n" + String(decoding: data, as: UTF8.self),
+                        showTranslation ? first.summary(copy: player) : nil)
             }
-            return matches.map { "\($0.summary(copy: copy)) · \($0.id.uuidString)" }.joined(separator: "\n")
+            func history(copy: AdviceLanguage) -> String {
+                matches.map { "\($0.summary(copy: copy)) · \($0.id.uuidString)" }.joined(separator: "\n")
+            }
+            return (history(copy: .tool), showTranslation ? history(copy: player) : nil)
         case record.name:
             guard args.keys.allSatisfy(["report", "replacing"].contains) else {
                 throw MCPError.invalidParams("Supply the confirmed chat and the exact previous report only for a correction.")
@@ -67,16 +84,18 @@ enum NeighborChatLookup {
             let previous = try args["replacing"].map { try decode($0) }
             do { _ = try await journal.recordNeighborChat(report, replacing: previous, in: scope, now: now) }
             catch let error as NeighborChatError { throw MCPError.invalidParams(error.localizedDescription) }
-            return "Chat saved · \(report.summary) · \(report.id.uuidString)"
+            return ("Chat saved · \(report.summary) · \(report.id.uuidString)",
+                    showTranslation ? player.tools("Chat saved · %@ · %@", report.summary(copy: player), report.id.uuidString) : nil)
         case forget.name:
             guard args.count == 1 else { throw MCPError.invalidParams("Supply the exact chat ID.") }
             let id = try reportID(args["id"])
             guard let report = try await journal.read(scope).neighborChats.first(where: { $0.id == id }) else {
-                return "That chat report is already absent."
+                return ("That chat report is already absent.", showTranslation ? player.tools("That chat report is already absent.") : nil)
             }
             do { _ = try await journal.forgetNeighborChat(report, in: scope) }
             catch let error as NeighborChatError { throw MCPError.invalidParams(error.localizedDescription) }
-            return "Forgot the chat with \(report.name) · \(id.uuidString)"
+            return ("Forgot the chat with \(report.name) · \(id.uuidString)",
+                    showTranslation ? player.tools("Forgot the chat with %@ · %@", report.name, id.uuidString) : nil)
         default: throw MCPError.invalidParams("Choose a Neighbor chat operation.")
         }
     }

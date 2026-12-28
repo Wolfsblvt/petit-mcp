@@ -26,7 +26,8 @@ struct ShopListing: Sendable {
                 let display = listed == currency ? GameMoney.name(currency, language: language) : listed ?? currency
                 let price = FurniturePrice(shop: shop, currency: currency, displayCurrency: display,
                                            amount: amount, temporary: temporary,
-                                           restocks: restocks, level: row["level"]?.whole, limit: row["limit"]?.whole)
+                                           restocks: restocks, localizedRestocks: row["restocks"]?.object?.compactMapValues(\.string),
+                                           level: row["level"]?.whole, limit: row["limit"]?.whole)
                 listings.append(Self(shelf: shelf, englishShop: section["title"]?.label ?? shop,
                                      name: name, english: item["name"]?.label ?? name, id: item["ref"]?.label, price: price,
                                      displayCurrency: display))
@@ -48,7 +49,8 @@ struct ShopListing: Sendable {
                   let currency = listed["name"]?.label, let amount = listed["qty"]?.whole, amount > 0 else { return nil }
             let display = listed["name"]?.localized(language) ?? currency
             let price = FurniturePrice(shop: shop, currency: currency, displayCurrency: display, amount: amount, temporary: false,
-                                       restocks: row["stand"]?.localized(language), level: nil, limit: nil)
+                                       restocks: row["stand"]?.localized(language), localizedRestocks: row["stand"]?.object?.compactMapValues(\.string),
+                                       level: nil, limit: nil)
             return Self(shelf: giftarium, englishShop: "Omni-Gallery: Giftarium souvenirs", name: name,
                         english: item["name"]?.label ?? name, id: item["ref"]?.label, price: price, displayCurrency: display)
         }
@@ -102,7 +104,7 @@ struct ShopListing: Sendable {
     }
 
     /// What a better Glenn’s Goods adds, counted from the shop level each offer needs.
-    static func levels(_ listings: [Self]) -> [String] {
+    static func levels(_ listings: [Self], copy: AdviceLanguage = .tool) -> [String] {
         let glenn = listings.compactMap { row -> (level: Int, row: Self)? in
             guard row.shelf.hasPrefix("glenn-"), let level = row.price.level else { return nil }
             return (level, row)
@@ -110,18 +112,18 @@ struct ShopListing: Sendable {
         let higher = Set(glenn.map { $0.level }.filter { $0 > 1 }).sorted()
         guard !higher.isEmpty else { return [] }
         let opensAt = Dictionary(glenn.map { ($0.row.shelf, $0.level) }, uniquingKeysWith: min)
-        var lines = ["What a higher shop level adds"]
+        var lines = [copy.core("What a higher shop level adds")]
         for level in higher {
             let added = glenn.filter { $0.level == level }.map { $0.row }
             let shelves = Dictionary(grouping: added, by: \.price.shop).map { (count: $0.value.count, shop: $0.key) }
                 .sorted { (-$0.count, $0.shop) < (-$1.count, $1.shop) }
-            lines.append("Shop level \(level) · \(added.count) more \(added.count == 1 ? "item" : "items") · "
-                + shelves.map { "\($0.shop) \($0.count)" }.joined(separator: ", "))
+            let breakdown = copy.names(shelves.map { "\($0.shop) \($0.count)" })
+            lines.append(added.count == 1 ? copy.core("Shop level %@ · 1 more item · %@", level, breakdown)
+                : copy.core("Shop level %@ · %@ more items · %@", level, added.count, breakdown))
             let fresh = Set(added.filter { opensAt[$0.shelf] == level }.map(\.price.shop)).sorted()
-            if !fresh.isEmpty { lines.append("  New shelves · " + fresh.joined(separator: ", ")) }
+            if !fresh.isEmpty { lines.append(copy.core("  New shelves · %@", copy.names(fresh))) }
         }
-        lines.append("Several shelves also show more items a day at a higher level. No table gives the cost of a level or how to reach it. "
-            + "Ask what the upgrade screen in game says. https://miracleparade.com/guides/glenns-goods")
+        lines.append(copy.core("Several shelves also show more items a day at a higher level. No table gives the cost of a level or how to reach it. Ask what the upgrade screen in game says. https://miracleparade.com/guides/glenns-goods"))
         return lines
     }
 
@@ -190,7 +192,7 @@ public struct ShopAnswer: Sendable {
 
         func line(copy: AdviceLanguage) -> String {
             guard let savedAt, let savedSource else { return copy.core("Your budget · %@ %@", amount, currency) }
-            return copy.core("Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game.", amount, currency, copy.stamp(savedAt), savedSource)
+            return copy.core("Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game.", amount, currency, copy.stamp(savedAt), copy.core(savedSource))
         }
     }
 
@@ -265,6 +267,7 @@ public struct ShopAnswer: Sendable {
     let savedReference: Date?
     /// What a higher Glenn’s Goods level adds to the shelves in this answer.
     public let shopLevels: [String]
+    var displayShopLevels: [String] = []
     /// The Giftarium keeps its prices in a second table, which can fail on its own.
     public internal(set) var giftariumRead = true
 
@@ -291,6 +294,9 @@ public struct ShopAnswer: Sendable {
     public var text: String { text(copy: .tool) }
 
     public func text(copy: AdviceLanguage, names: GameNames? = nil) -> String {
+        let visibleNotice = copy.usesLocalizedProse
+            ? savedReference.map { copy.core("Shops · Saved reference from %@. Check prices and stock in game.", copy.stamp($0)) }
+            : notice
         switch kind {
         case .chooseItem(let choices):
             return copy.core("Which item do you mean? %@", copy.names(choices.map(\.label)))
@@ -303,17 +309,18 @@ public struct ShopAnswer: Sendable {
         case .noBalance(let currency):
             return copy.core("No confirmed %@ balance for this planet. Give an amount or check the backpack.\n", currency) + sources(copy: copy)
         case .staleBalance(let currency, let date):
-            return copy.core("Check the %@ count dated %@ before shopping.\n", currency, date) + sources(copy: copy)
+            let stamp = copy.usesLocalizedProse ? PlanetReading.instant(date).map(copy.stamp) ?? date : date
+            return copy.core("Check the %@ count dated %@ before shopping.\n", currency, stamp) + sources(copy: copy)
         case .shelves(let shelves):
             var lines = [sources(copy: copy), copy.core(Self.caution)]
-            if let notice { lines.append(notice) }
+            if let visibleNotice { lines.append(visibleNotice) }
             lines += shelves.flatMap { $0.lines(copy: copy) }
-            lines += shopLevels
+            lines += copy.usesLocalizedProse ? displayShopLevels : shopLevels
             lines.append(copy.core("Use a shelf ID as shop to see its prices."))
             return lines.joined(separator: "\n")
         case .offers:
             var lines = [sources(copy: copy), copy.core(Self.caution)]
-            if let notice { lines.append(notice) }
+            if let visibleNotice { lines.append(visibleNotice) }
             if let budget {
                 lines += [budget.line(copy: copy), copy.core("Each offer is compared separately.")]
                 if matching == 0 { lines.append(copy.core("No matching offers within that amount.")) }
@@ -475,9 +482,11 @@ extension CatalogueReader {
             }
             rows = rows.filter { $0.price.amount <= amount }
         } else if item == nil, kind == nil, Set(rows.map(\.shelf)).count > 1 {
-            return ShopAnswer(.shelves(ShopListing.shelfRows(rows)), currencies: asked, notice: Self.shopNotice(saved),
+            var shelves = ShopAnswer(.shelves(ShopListing.shelfRows(rows)), currencies: asked, notice: Self.shopNotice(saved),
                               savedReference: saved.compactMap { $0 }.min(),
                               shopLevels: ShopListing.levels(rows))
+            shelves.displayShopLevels = ShopListing.levels(rows, copy: .player)
+            return shelves
         }
         rows.sort {
             ($0.conditional ? 1 : 0, $0.price.currency, $0.price.amount, $0.name, $0.shelf)

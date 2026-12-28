@@ -269,14 +269,14 @@ public struct DecoratingGuide: Sendable {
         for kind in question.kinds {
             let matching = ItemKind.pieces(kind, in: pieces)
             if matching.isEmpty {
-                warnings.append("No kind named “\(kind)”. Known kinds · " + available.sorted().joined(separator: ", "))
+                warnings.append(copy.core("No kind named “%@”. Known kinds · %@", kind, copy.names(available.sorted().map { copy.core($0) })))
             } else if !named.contains(where: { $0.word == kind }) {
                 named.append((kind, matching))
             }
         }
         if !table.pricesAvailable { warnings.append(copy.core("Couldn’t read the shop table. Prices and budget coverage are unknown.")) }
         if question.homeRating, rating == nil { warnings.append(copy.core("Couldn’t read the Home Rating table.")) }
-        let owned = resolve(question.have, in: pieces, warnings: &warnings)
+        let owned = resolve(question.have, in: pieces, warnings: &warnings, copy: copy)
         let isLook = question.setName != nil || !question.pieces.isEmpty
         var materials: CraftGuide.Materials?
         if isLook, pieces.contains(where: \.craftable) {
@@ -287,14 +287,16 @@ public struct DecoratingGuide: Sendable {
                          asked: named, askedPieces: named.reduce(into: Set<String>()) { $0.formUnion($1.pieces) }, rating: rating?.table,
                          houses: upgrades.map { BiggerProject.houseLines($0.table, language: question.language) } ?? [],
                          pricesAvailable: table.pricesAvailable, owned: owned, materials: materials)
-        let notice = CatalogueReader.savedNotice("Furniture and shops", dates: [table.savedAt, rating?.savedAt, upgrades?.savedAt],
-                                                 check: "Check prices and shelves in game.")
+        let saved = [table.savedAt, rating?.savedAt, upgrades?.savedAt]
+        let notice = copy.usesLocalizedProse
+            ? saved.compactMap { $0 }.min().map { copy.core("Furniture and shops · Saved reference from %@. Check prices and shelves in game.", copy.stamp($0)) }
+            : CatalogueReader.savedNotice("Furniture and shops", dates: saved, check: "Check prices and shelves in game.")
         if isLook {
-            let result = guide.look()
+            let result = guide.look(copy: copy)
             return Answer(asked: asked, warnings: warnings, notice: notice, question: result.question, sets: [], ideas: [],
                           look: result.look, rating: result.rating, hint: nil)
         }
-        let result = guide.ideas()
+        let result = guide.ideas(copy: copy)
         return Answer(asked: asked, warnings: warnings + result.unmet, notice: notice, question: result.question, sets: result.sets,
                       ideas: result.ideas, look: nil, rating: result.rating, hint: result.hint)
     }
@@ -304,21 +306,24 @@ public struct DecoratingGuide: Sendable {
         question.place ?? (question.homeRating && question.setName == nil && question.pieces.isEmpty ? "room" : nil)
     }
 
-    private func exclusion(_ piece: FurniturePiece, checkKind: Bool = true) -> String? {
-        if let place = wantedPlace, piece.place != place && piece.place != "either" { return "suits a " + piece.place }
-        if checkKind, !askedPieces.isEmpty && !askedPieces.contains(piece.id) { return "another kind" }
-        if let limit = question.maxSize, let size = piece.size, !size.fits(limit) { return "too big" }
+    private func exclusion(_ piece: FurniturePiece, checkKind: Bool = true, copy: AdviceLanguage = .tool) -> String? {
+        if let place = wantedPlace, piece.place != place && piece.place != "either" {
+            if copy.usesLocalizedProse { return piece.place == "room" ? copy.core("suits a room") : copy.core("suits a garden") }
+            return "suits a " + piece.place
+        }
+        if checkKind, !askedPieces.isEmpty && !askedPieces.contains(piece.id) { return copy.core("another kind") }
+        if let limit = question.maxSize, let size = piece.size, !size.fits(limit) { return copy.core("too big") }
         return nil
     }
 
-    private func row(_ piece: FurniturePiece) -> Piece {
+    private func row(_ piece: FurniturePiece, copy: AdviceLanguage) -> Piece {
         var facts = [piece.name + " [\(piece.id)]"]
-        if let theme = piece.theme { facts.append(theme) }
-        if !piece.kind.isEmpty { facts.append(piece.kind) }
-        facts.append(piece.place)
+        if let theme = (copy.usesLocalizedProse ? piece.displayTheme : nil) ?? piece.theme { facts.append(theme) }
+        if !piece.kind.isEmpty { facts.append(copy.core(piece.kind)) }
+        facts.append(copy.core(piece.place))
         if let size = piece.size { facts.append(size.label) }
-        else if question.maxSize != nil { facts.append("size unknown") }
-        facts += piece.colors + piece.materials
+        else if question.maxSize != nil { facts.append(copy.core("size unknown")) }
+        facts += (piece.colors + piece.materials).map { copy.core($0) }
         let craftingMaterials: String?
         if piece.craftable, let materials, let needs = materials.designs[piece.id] {
             craftingMaterials = materials.line(needs)
@@ -326,32 +331,41 @@ public struct DecoratingGuide: Sendable {
             craftingMaterials = nil
         }
         if piece.craftable {
-            facts.append(craftingMaterials.map { "craft from " + $0 } ?? "craftable · ask plan_furniture for materials")
+            facts.append(craftingMaterials.map { copy.core("craft from %@", $0) } ?? copy.core("craftable · ask plan_furniture for materials"))
         }
         if !piece.sources.isEmpty { facts.append(piece.sources.joined(separator: ", ")) }
         return Piece(id: piece.id, name: piece.name, set: piece.displayTheme ?? piece.theme, kind: piece.kind, place: piece.place,
                      size: piece.size?.label, colors: piece.colors, materials: piece.materials, sources: piece.sources,
                      craftable: piece.craftable, craftingMaterials: craftingMaterials, prices: piece.prices,
-                     lines: [facts.joined(separator: " · ")] + piece.prices.map { "  " + $0.line() })
+                     lines: [facts.joined(separator: " · ")] + piece.prices.map { price in
+                         "  " + (copy.usesLocalizedProse ? price.shop + " · " + price.presentation(copy: copy) : price.line())
+                     })
     }
 
-    private func ideas() -> (question: String?, sets: [SetIdea], ideas: [PieceIdea], rating: [String], hint: String?, unmet: [String]) {
+    private func ideas(copy: AdviceLanguage) -> (question: String?, sets: [SetIdea], ideas: [PieceIdea], rating: [String], hint: String?, unmet: [String]) {
         let needsMatch = reading.understood || sets.keys.contains(where: reading.names)
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
         guard needsMatch || question.place != nil || !askedPieces.isEmpty || question.budget != nil else {
-            return ("How should the room or garden feel? Try cozy cottage, or name a colour, material or piece.", [], [],
+            return (copy.core("How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."), [], [],
                     (rating.map(HomeRating.rules) ?? []) + houses, nil, [])
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
         for (theme, members) in sets {
             let fitting = members.filter { exclusion($0, checkKind: false) == nil }
             guard !fitting.isEmpty, askedPieces.isEmpty || members.contains(where: { askedPieces.contains($0.id) }) else { continue }
-            let match = reading.match(reading.names(theme) ? theme : members.first?.displayTheme ?? theme, pieces: members)
+            let match = reading.match(reading.names(theme) ? theme : members.first?.displayTheme ?? theme, pieces: members, copy: copy)
             guard !needsMatch || match.score > 0 else { continue }
             var reasons = match.reasons
-            if let place = wantedPlace { reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)") }
+            if let place = wantedPlace {
+                if copy.usesLocalizedProse {
+                    reasons.append(place == "room" ? copy.core("%@ of %@ pieces suit a room", fitting.count, members.count)
+                        : copy.core("%@ of %@ pieces suit a garden", fitting.count, members.count))
+                } else {
+                    reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)")
+                }
+            }
             let includes = fitting.filter { askedPieces.contains($0.id) }.map(\.name)
-            if !includes.isEmpty { reasons.append("includes " + includes.joined(separator: ", ")) }
+            if !includes.isEmpty { reasons.append(copy.core("includes %@", copy.names(includes))) }
             ranked.append((theme, fitting, match.score * Double(fitting.count) / Double(members.count), reasons))
         }
         ranked.sort {
@@ -379,8 +393,8 @@ public struct DecoratingGuide: Sendable {
             let missing = set.fit.filter { !have.contains($0.id) }
             suggested.append(SetIdea(id: set.theme, name: members.first?.displayTheme ?? set.theme, fitting: set.fit.count,
                                      pieces: members.count, reasons: set.reasons,
-                                     colors: palette(members.flatMap(\.colors), limit: 3),
-                                     materials: palette(members.flatMap(\.materials), limit: 3),
+                                     colors: palette(members.flatMap(\.colors), limit: 3, copy: copy),
+                                     materials: palette(members.flatMap(\.materials), limit: 3, copy: copy),
                                      sources: palette(members.flatMap(\.sources), limit: 4),
                                      missing: missing.count != set.fit.count ? missing.count : nil, costs: costs(missing)))
         }
@@ -389,7 +403,7 @@ public struct DecoratingGuide: Sendable {
             if let theme = piece.theme, shown.contains(theme) { continue }
             let price = question.budget.flatMap { piece.standingPrice(in: $0.currency)?.amount }
             if let budget = question.budget, let price, price > budget.amount { continue }
-            let match = reading.match(piece, asked: asked.map(\.word))
+            let match = reading.match(piece, asked: asked.map(\.word), copy: copy)
             if match.score > 0 || !askedPieces.isEmpty || (price != nil && !reading.understood) { suggestions.append((piece, match, price)) }
         }
         suggestions.sort {
@@ -409,9 +423,9 @@ public struct DecoratingGuide: Sendable {
             if let idea = fitting.first(where: { !taken.contains($0.piece.id) }) {
                 taken.insert(idea.piece.id)
                 if let theme = idea.piece.theme { perSet[theme, default: 0] += 1 }
-                let plain = reading.understood ? "the kind you asked for; nothing in the catalogue ties it to the mood"
-                    : "the kind you asked for"
-                chosen.append(PieceIdea(piece: row(idea.piece), reasons: idea.match.reasons.isEmpty ? [plain] : idea.match.reasons))
+                let plain = reading.understood ? copy.core("the kind you asked for; nothing in the catalogue ties it to the mood")
+                    : copy.core("the kind you asked for")
+                chosen.append(PieceIdea(piece: row(idea.piece, copy: copy), reasons: idea.match.reasons.isEmpty ? [plain] : idea.match.reasons))
             } else if fitting.isEmpty, !ranked.prefix(3).contains(where: { set in set.fit.contains { ids.contains($0.id) } }) {
                 unmet.append(word)
             }
@@ -426,27 +440,27 @@ public struct DecoratingGuide: Sendable {
                 guard perSet[theme, default: 0] < 2 else { continue }
                 perSet[theme, default: 0] += 1
             }
-            chosen.append(PieceIdea(piece: row(idea.piece),
-                                    reasons: idea.match.reasons.isEmpty ? [idea.piece.kind] : idea.match.reasons))
+            chosen.append(PieceIdea(piece: row(idea.piece, copy: copy),
+                                    reasons: idea.match.reasons.isEmpty ? [copy.core(idea.piece.kind)] : idea.match.reasons))
         }
         let rules = (rating.map(HomeRating.rules) ?? []) + houses
         if suggested.isEmpty && chosen.isEmpty && unmet.isEmpty {
-            return ("No match. Try another colour, material or kind, or open a set by name.", [], [], rules, nil, [])
+            return (copy.core("No match. Try another colour, material or kind, or open a set by name."), [], [], rules, nil, [])
         }
         return (nil, suggested, chosen, rules,
-                "Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing.",
-                unmet.isEmpty ? [] : ["Nothing fits the place, size or budget for " + unmet.joined(separator: ", ") + "."])
+                copy.core("Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing."),
+                unmet.isEmpty ? [] : [copy.core("Nothing fits the place, size or budget for %@.", copy.names(unmet))])
     }
 
-    private func palette(_ values: [String], limit: Int) -> String {
+    private func palette(_ values: [String], limit: Int, copy: AdviceLanguage = .tool) -> String {
         let counts = Dictionary(grouping: values, by: { $0 }).mapValues(\.count)
         let sorted = counts.keys.sorted { a, b in
             counts[a] != counts[b] ? counts[a, default: 0] > counts[b, default: 0] : a < b
         }
-        return sorted.prefix(limit).map { "\($0) (\(counts[$0, default: 0]))" }.joined(separator: ", ")
+        return copy.names(sorted.prefix(limit).map { "\(copy.core($0)) (\(counts[$0, default: 0]))" })
     }
 
-    private static func resolve(_ names: [String], in pieces: [FurniturePiece], warnings: inout [String]) -> [FurniturePiece] {
+    private static func resolve(_ names: [String], in pieces: [FurniturePiece], warnings: inout [String], copy: AdviceLanguage) -> [FurniturePiece] {
         var found: [FurniturePiece] = []
         for name in names {
             let key = RecipeGuide.catalogueNameKey(name)
@@ -456,13 +470,13 @@ public struct DecoratingGuide: Sendable {
             } else {
                 let choices = exact.isEmpty ? pieces.filter { [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains { $0.contains(key) } } : exact
                 let options = choices.prefix(6).map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
-                warnings.append("Which piece did you mean by “\(name)”? " + options)
+                warnings.append(copy.core("Which piece did you mean by “%@”? %@", name, options))
             }
         }
         return found
     }
 
-    private func look() -> (question: String?, look: Look?, rating: [String]) {
+    private func look(copy: AdviceLanguage) -> (question: String?, look: Look?, rating: [String]) {
         var chosen: [FurniturePiece] = []
         var title: String?
         var setPieces = 0
@@ -479,15 +493,15 @@ public struct DecoratingGuide: Sendable {
             let options = exact.isEmpty ? close : exact
             guard options.count == 1, let theme = options.first, let members = sets[theme] else {
                 let choices = options.isEmpty ? Array(sets.keys) : options
-                return ("Which set did you mean by “\(name)”? " + choices.sorted().joined(separator: ", "), nil, [])
+                return (copy.core("Which set did you mean by “%@”? %@", name, copy.names(choices.sorted())), nil, [])
             }
             chosen = members
             title = members.first?.displayTheme ?? theme
             setPieces = members.count
-            if !question.feel.isEmpty { reasons = reading.match(theme, pieces: members).reasons }
+            if !question.feel.isEmpty { reasons = reading.match(theme, pieces: members, copy: copy).reasons }
         }
         var questions: [String] = []
-        chosen += Self.resolve(question.pieces, in: pieces, warnings: &questions)
+        chosen += Self.resolve(question.pieces, in: pieces, warnings: &questions, copy: copy)
         guard !chosen.isEmpty else {
             return (nil, Look(set: title, setPieces: setPieces, reasons: reasons, questions: questions, entries: [],
                               outside: [], missing: 0, fitting: 0, costs: nil, craftingMaterials: []), [])
@@ -497,12 +511,12 @@ public struct DecoratingGuide: Sendable {
         var fitting: [FurniturePiece] = []
         var entries: [Look.Entry] = []
         for piece in chosen where seen.insert(piece.id).inserted {
-            if let reason = exclusion(piece) {
+            if let reason = exclusion(piece, copy: copy) {
                 entries.append(.leftOut(id: piece.id, name: piece.name, reason: reason))
                 continue
             }
             fitting.append(piece)
-            entries.append(.piece(row(piece), have: have.contains(piece.id)))
+            entries.append(.piece(row(piece, copy: copy), have: have.contains(piece.id)))
         }
         let outside = owned.filter { !seen.contains($0.id) }
         let missing = fitting.filter { !have.contains($0.id) }

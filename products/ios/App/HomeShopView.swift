@@ -175,7 +175,7 @@ private struct ShopShelvesView: View {
                         LabeledContent("Latest display", value: date.formatted())
                         if let end = shelf.endsAt { LabeledContent("Shelf refresh", value: end.formatted()) }
                         TimelineView(.explicit([Date.now, date, shelf.endsAt].compactMap { $0 }.sorted())) { context in
-                            Text(shelf.period(at: context.date, language: .player))
+                            Text(shelf.period(at: context.date, copy: .player))
                         }
                     }
                     if let date = shelf.previousDate {

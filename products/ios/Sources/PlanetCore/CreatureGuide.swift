@@ -145,6 +145,17 @@ public struct CreatureGuide: Decodable, Sendable {
             return parts.joined(separator: "\n")
         }
 
+        public func clues(copy: AdviceLanguage) -> String {
+            guard copy.usesLocalizedProse else { return clues }
+            var parts = CatchGuide.listedWindows((spawn ?? []).map(\.raw), localized: true)
+            for field in extra ?? [] {
+                guard let label = field.label["eng"], ["Habitat", "Distribution", "Shadow size", "Catch difficulty"].contains(label),
+                      let value = field.value.gameName(language) else { continue }
+                parts.append("\(copy.core(label)) · \(value)")
+            }
+            return parts.joined(separator: "\n")
+        }
+
         public func fit(_ conditions: Conditions) -> Fit {
             let results = (spawn ?? []).map { $0.fit(conditions) }
             if results.contains(.possible) { return .possible }
@@ -303,14 +314,14 @@ public struct CreatureGuide: Decodable, Sendable {
         public var names: [String] { matching + uncertain }
 
         /// A location alone says where a creature is listed, not when it appears.
-        public func summary(for conditions: Conditions) -> String {
+        public func summary(for conditions: Conditions, copy: AdviceLanguage = .tool) -> String {
             var lines: [String] = []
             if !matching.isEmpty {
-                let label = conditions.hasWindowFilters ? "Fits your report" : "Listed here"
-                lines.append(label + " · " + matching.joined(separator: ", "))
+                lines.append(conditions.hasWindowFilters ? copy.core("Fits your report · %@", copy.names(matching))
+                    : copy.core("Listed here · %@", copy.names(matching)))
             }
             if !uncertain.isEmpty {
-                lines.append("Check conditions · " + uncertain.joined(separator: ", "))
+                lines.append(copy.core("Check conditions · %@", copy.names(uncertain)))
             }
             return lines.joined(separator: "\n")
         }
@@ -325,6 +336,13 @@ public struct CreatureGuide: Decodable, Sendable {
         public var suggestion: String {
             let day = nextDay ? "tomorrow" : "today"
             return "Try \(stop.title) at \(hour):00 \(day) in game for " + stop.names.joined(separator: ", ") + "."
+        }
+
+        public func suggestion(copy: AdviceLanguage) -> String {
+            guard copy.usesLocalizedProse else { return suggestion }
+            return nextDay
+                ? copy.core("Try %@ at %@:00 tomorrow in game for %@.", stop.title, hour, copy.names(stop.names))
+                : copy.core("Try %@ at %@:00 today in game for %@.", stop.title, hour, copy.names(stop.names))
         }
     }
 
@@ -366,7 +384,8 @@ public struct CreatureGuide: Decodable, Sendable {
         self.islets = islets
     }
 
-    public static func loadDirectory(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Directory {
+    public static func loadDirectory(using reader: CatalogueReader = .shared, language: String = "eng",
+                                     copy: AdviceLanguage = .tool) async throws -> Directory {
         let (rows, date) = try await creatureRows(using: reader, language: language)
         let creatures = rows.compactMap { row -> Creature? in
             var creature = Creature(row)
@@ -374,7 +393,7 @@ public struct CreatureGuide: Decodable, Sendable {
             return creature
         }
         return Directory(creatures: creatures, offlineNotice: date.map {
-            "Creatures · Saved reference from \($0.ISO8601Format()). Check sightings in game."
+            copy.core("Creatures · Saved reference from %@. Check sightings in game.", copy.stamp($0))
         })
     }
 
@@ -393,18 +412,20 @@ public struct CreatureGuide: Decodable, Sendable {
         return try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
     }
 
-    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
-        let directory = try await loadDirectory(using: reader, language: language)
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng",
+                            copy: AdviceLanguage = .tool) async throws -> Self {
+        let directory = try await loadDirectory(using: reader, language: language, copy: copy)
         do {
             let (islets, date) = try await reader.guide([Islet].self, from: isletSource, route: "islet")
             var guide = Self(directory: directory, islets: islets)
-            guide.isletNotice = date.map { "Islets · Saved reference from \($0.ISO8601Format()). Check access in game." }
+            guide.isletNotice = date.map { copy.core("Islets · Saved reference from %@. Check access in game.", copy.stamp($0)) }
             return guide
         } catch {
             try Task.checkCancellation()
             var guide = Self(directory: directory, islets: [])
             guide.missingIslets = true
-            guide.isletNotice = "Islet routes unavailable. " + error.localizedDescription
+            guide.isletNotice = copy.usesLocalizedProse ? copy.core("Islet routes unavailable. Check access in game.")
+                : "Islet routes unavailable. " + error.localizedDescription
             return guide
         }
     }

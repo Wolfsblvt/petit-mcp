@@ -96,19 +96,19 @@ public struct SeedBoard: Codable, Equatable, Sendable {
         return observedAt <= now && now < endsAt
     }
 
-    public func report(query: String, at now: Date, names: GameNames = .init()) -> String {
-        var lines = ["Starmigo seed board · \(observedAt.ISO8601Format()) · \(rowsSeen) rows in one display."]
-        if let filterItemID { lines.append("Requested item filter \(filterItemID).") }
-        if let endsAt { lines.append("Board refresh · " + endsAt.ISO8601Format()) }
+    public func report(query: String, at now: Date, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
+        var lines = [copy.core("Starmigo seed board · %@ · %@ rows in one display.", copy.stamp(observedAt), rowsSeen)]
+        if let filterItemID { lines.append(copy.core("Requested item filter %@.", filterItemID)) }
+        if let endsAt { lines.append(copy.core("Board refresh · %@", copy.stamp(endsAt))) }
         let current = inPeriod(at: now)
-        if !current { lines.append("Read the seed board again before traveling. No confirmed current period.") }
+        if !current { lines.append(copy.core("Read the seed board again before traveling. No confirmed current period.")) }
         let rows = offers.filter { $0.matches(query, names: names) }
-        if rows.isEmpty { lines.append("No matching reachable listing in this display.") }
+        if rows.isEmpty { lines.append(copy.core("No matching reachable listing in this display.")) }
         for row in rows {
             let label = row.label(names: names)
-            lines.append(current ? "\(label) · listed code \(row.code)" : label)
+            lines.append(current ? copy.core("%@ · listed code %@", label, row.code) : label)
         }
-        lines.append("Check availability in game. Prices and quantities are unknown.")
+        lines.append(copy.core("Check availability in game. Prices and quantities are unknown."))
         return lines.joined(separator: "\n")
     }
 }
@@ -180,7 +180,8 @@ public struct ShopShelfComparison: Identifiable, Sendable {
     public let listed: [String]
     public let changes: [String]
 
-    init(_ section: ShopShelf.Section, readings: [ShopShelf], since: Date? = nil, names: GameNames = .init()) {
+    init(_ section: ShopShelf.Section, readings: [ShopShelf], since: Date? = nil, names: GameNames = .init(),
+         copy: AdviceLanguage = .tool) {
         id = section.rawValue.capitalized
         let displays = readings.filter { $0.section == section }
         let latest = displays.last
@@ -189,29 +190,29 @@ public struct ShopShelfComparison: Identifiable, Sendable {
         listed = latest?.items.map { $0.label(names: names) } ?? []
         guard let latest else {
             previousDate = nil
-            changes = ["No saved reading of this shelf."]
+            changes = [copy.core("No saved reading of this shelf.")]
             return
         }
         if let since, latest.observedAt <= since {
             previousDate = nil
-            changes = ["No saved display of this shelf after " + since.ISO8601Format() + "."]
+            changes = [copy.core("No saved display of this shelf after %@.", copy.stamp(since))]
             return
         }
         guard let before = displays.dropLast().last(where: { reading in
             since.map { reading.observedAt <= $0 } ?? true
         }) else {
             previousDate = nil
-            changes = [since.map { "No saved display of this shelf at or before " + $0.ISO8601Format() + "." }
-                       ?? "Save another display of this shelf to compare."]
+            changes = [since.map { copy.core("No saved display of this shelf at or before %@.", copy.stamp($0)) }
+                       ?? copy.core("Save another display of this shelf to compare.")]
             return
         }
         previousDate = before.observedAt
-        var lines = Self.difference(latest, from: before, confirmed: "Newly listed", uncertain: "Possibly new", names: names)
-        lines += Self.difference(before, from: latest, confirmed: "No longer listed", uncertain: "Possibly gone", names: names)
+        var lines = Self.difference(latest, from: before, confirmed: copy.core("Newly listed"), uncertain: copy.core("Possibly new"), names: names)
+        lines += Self.difference(before, from: latest, confirmed: copy.core("No longer listed"), uncertain: copy.core("Possibly gone"), names: names)
         if before.items.contains(where: { $0.id == nil }) || latest.items.contains(where: { $0.id == nil }) {
-            lines.append("Some items have no ID. Only changes between identifiable items are certain.")
+            lines.append(copy.core("Some items have no ID. Only changes between identifiable items are certain."))
         } else if lines.isEmpty {
-            lines.append("The same items were listed both times.")
+            lines.append(copy.core("The same items were listed both times."))
         }
         changes = lines
     }
@@ -225,27 +226,26 @@ public struct ShopShelfComparison: Identifiable, Sendable {
         }
     }
 
-    public func period(at now: Date, language: AdviceLanguage = .tool) -> String {
-        Self.period(observedAt: observedAt, endsAt: endsAt, at: now, language: language)
+    public func period(at now: Date, copy: AdviceLanguage = .tool) -> String {
+        Self.period(observedAt: observedAt, endsAt: endsAt, at: now, copy: copy)
     }
 
-    fileprivate static func period(observedAt: Date?, endsAt: Date?, at now: Date,
-                                  language: AdviceLanguage = .tool) -> String {
-        guard let observedAt, observedAt <= now, let endsAt else { return language.core("Shelf period unknown") }
-        return now < endsAt ? language.core("Within recorded shelf period") : language.core("Shelf period ended")
+    fileprivate static func period(observedAt: Date?, endsAt: Date?, at now: Date, copy: AdviceLanguage = .tool) -> String {
+        guard let observedAt, observedAt <= now, let endsAt else { return copy.core("Shelf period unknown") }
+        return now < endsAt ? copy.core("Within recorded shelf period") : copy.core("Shelf period ended")
     }
 
-    public func report(at now: Date) -> String {
-        var lines = [id]
+    public func report(at now: Date, copy: AdviceLanguage = .tool) -> String {
+        var lines = [copy.core(id)]
         if let observedAt {
-            lines.append("Latest display · " + observedAt.ISO8601Format())
-            lines.append(period(at: now))
-            if let endsAt { lines.append("Shelf refresh · " + endsAt.ISO8601Format()) }
+            lines.append(copy.core("Latest display · %@", copy.stamp(observedAt)))
+            lines.append(period(at: now, copy: copy))
+            if let endsAt { lines.append(copy.core("Shelf refresh · %@", copy.stamp(endsAt))) }
         }
-        if let previousDate { lines.append("Compared with " + previousDate.ISO8601Format()) }
+        if let previousDate { lines.append(copy.core("Compared with %@", copy.stamp(previousDate))) }
         lines += changes
         if observedAt != nil {
-            lines.append(listed.isEmpty ? "No items listed." : "Listed: " + listed.joined(separator: ", "))
+            lines.append(listed.isEmpty ? copy.core("No items listed.") : copy.core("Listed: %@", copy.names(listed)))
         }
         return lines.joined(separator: "\n")
     }
@@ -253,14 +253,16 @@ public struct ShopShelfComparison: Identifiable, Sendable {
 
 extension HomeShopReading {
     /// Keep a missing board separate from a display with no matching seeds.
-    public func seedReport(query: String, at now: Date, names: GameNames = .init()) -> String {
-        [shelfReport(.seeds, query: query, at: now, names: names), seedBoardReport(query: query, at: now, names: names)].joined(separator: "\n")
+    public func seedReport(query: String, at now: Date, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
+        [shelfReport(.seeds, query: query, at: now, names: names, copy: copy),
+         seedBoardReport(query: query, at: now, names: names, copy: copy)].joined(separator: "\n")
     }
 
     /// Search independent home shelves and the last paired seed board with their original dates.
-    public func stockReport(query: String, at now: Date, names: GameNames = .init()) -> String {
-        [shelfReport(.seeds, query: query, at: now, names: names), shelfReport(.goods, query: query, at: now, names: names),
-         seedBoardReport(query: query, at: now, names: names), Self.stockCoverage].joined(separator: "\n\n")
+    public func stockReport(query: String, at now: Date, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
+        [shelfReport(.seeds, query: query, at: now, names: names, copy: copy),
+         shelfReport(.goods, query: query, at: now, names: names, copy: copy),
+         seedBoardReport(query: query, at: now, names: names, copy: copy), Self.stockCoverage(copy: copy)].joined(separator: "\n\n")
     }
 
     /// Browsing the public price table and looking at a dated shelf answer different parts of a shopping question.
@@ -315,34 +317,34 @@ extension HomeShopReading {
         }
     }
 
-    private func shelfReport(_ section: ShopShelf.Section, query: String, at now: Date, names: GameNames) -> String {
-        let label = section == .seeds ? "seeds" : "goods"
+    private func shelfReport(_ section: ShopShelf.Section, query: String, at now: Date, names: GameNames, copy: AdviceLanguage) -> String {
         guard let shelf = shelves?.last(where: { $0.section == section }) else {
-            return "No saved home \(section == .seeds ? "seed" : "goods") shelf."
+            return section == .seeds ? copy.core("No saved home seed shelf.") : copy.core("No saved home goods shelf.")
         }
-        let period = ShopShelfComparison.period(observedAt: shelf.observedAt, endsAt: shelf.endsAt, at: now)
-        var lines = ["Starmigo home " + label, shelf.observedAt.ISO8601Format() + " · " + period]
-        if let end = shelf.endsAt { lines.append("Shelf refresh · " + end.ISO8601Format()) }
+        let period = ShopShelfComparison.period(observedAt: shelf.observedAt, endsAt: shelf.endsAt, at: now, copy: copy)
+        var lines = [section == .seeds ? copy.core("Starmigo home seeds") : copy.core("Starmigo home goods"),
+                     copy.stamp(shelf.observedAt) + " · " + period]
+        if let end = shelf.endsAt { lines.append(copy.core("Shelf refresh · %@", copy.stamp(end))) }
         if shelf.observedAt < observedAt {
-            lines.append("This shelf was last seen before the latest shop display. Check stock before traveling.")
+            lines.append(copy.core("This shelf was last seen before the latest shop display. Check stock before traveling."))
         }
         let matches = shelfMatches(shelf, query: query, names: names)
         if matches.isEmpty {
-            lines.append(shelf.items.isEmpty ? "No items listed." : "No match on this shelf.")
+            lines.append(shelf.items.isEmpty ? copy.core("No items listed.") : copy.core("No match on this shelf."))
         } else {
-            lines.append(matches.map { $0.label(names: names) }.joined(separator: ", "))
+            lines.append(copy.names(matches.map { $0.label(names: names) }))
         }
         return lines.joined(separator: "\n")
     }
 
-    private func seedBoardReport(query: String, at now: Date, names: GameNames) -> String {
+    private func seedBoardReport(query: String, at now: Date, names: GameNames, copy: AdviceLanguage) -> String {
         if let seedBoard {
-            return seedBoard.report(query: query, at: now, names: names)
+            return seedBoard.report(query: query, at: now, names: names, copy: copy)
         }
         if unavailableBoards?.contains(.seeds) == true {
-            return "The requested seed board was unavailable. Read the shop and seed board again before traveling."
+            return copy.core("The requested seed board was unavailable. Read the shop and seed board again before traveling.")
         }
-        return "No seed board from this shop visit. Include the seed board when reviewing the shop."
+        return copy.core("No seed board from this shop visit. Include the seed board when reviewing the shop.")
     }
 
     public var shopShelves: [ShopShelfComparison] {
@@ -350,8 +352,8 @@ extension HomeShopReading {
     }
 
     /// Use each shelf's own saved baseline. The shop and the two shelves may have different dates.
-    public func shelfChanges(since: Date?, names: GameNames = .init()) -> [ShopShelfComparison] {
-        ShopShelf.Section.allCases.map { ShopShelfComparison($0, readings: shelves ?? [], since: since, names: names) }
+    public func shelfChanges(since: Date?, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> [ShopShelfComparison] {
+        ShopShelf.Section.allCases.map { ShopShelfComparison($0, readings: shelves ?? [], since: since, names: names, copy: copy) }
     }
 
     public var hasOtherShelves: Bool {
@@ -359,4 +361,6 @@ extension HomeShopReading {
     }
 
     public static let stockCoverage = "Starmigo home shop. These displays have no planet ID. Quantities, prices and current availability are unknown."
+
+    public static func stockCoverage(copy: AdviceLanguage) -> String { copy.core(stockCoverage) }
 }

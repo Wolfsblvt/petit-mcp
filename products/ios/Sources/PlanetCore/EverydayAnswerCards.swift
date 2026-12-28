@@ -127,7 +127,7 @@ extension CreatureGuide.Weather {
 
 extension ShopAnswer {
     /// Budget fits apply to individual published offers. The catalogue does not establish current stock.
-    public func card(offset: Int, names: GameNames? = nil) -> AnswerCard {
+    public func card(offset: Int, names: GameNames? = nil, copy: AdviceLanguage = .tool) -> AnswerCard {
         let eyebrow = String(localized: "Where do I buy it?", bundle: .module)
         let actions: [AnswerCard.Action] = [.openShopGuide]
         var cautions = [String(localized: "Check stock, unlocks and purchase limits in game.", bundle: .module)]
@@ -152,9 +152,9 @@ extension ShopAnswer {
                 headline = String(localized: "Published shop prices", bundle: .module)
             }
             sections = [
-                .init(String(localized: "Regular listings", bundle: .module), rows: standing.prefix(5).map { offerRow($0, names: names) }),
+                .init(String(localized: "Regular listings", bundle: .module), rows: standing.prefix(5).map { offerRow($0, names: names, copy: copy) }),
                 .init(String(localized: "Temporary or introductory offers", bundle: .module),
-                      rows: conditional.prefix(3).map { offerRow($0, names: names) }),
+                      rows: conditional.prefix(3).map { offerRow($0, names: names, copy: copy) }),
             ]
         case .shelves(let shelves):
             headline = String(localized: "Published shelves", bundle: .module)
@@ -177,7 +177,8 @@ extension ShopAnswer {
             headline = String(localized: "No confirmed balance · \(currency)", bundle: .module)
         case .staleBalance(let currency, let date):
             headline = String(localized: "Recheck the saved balance · \(currency)", bundle: .module)
-            sections = [.init(rows: [.init(date, mark: .check)])]
+            let stamp = copy.usesLocalizedProse ? PlanetReading.instant(date).map(copy.stamp) ?? date : date
+            sections = [.init(rows: [.init(stamp, mark: .check)])]
         case .noListing:
             headline = String(localized: "No matching public listing", bundle: .module)
         case .missingItem(let item, let reason):
@@ -201,17 +202,17 @@ extension ShopAnswer {
                 : String(localized: "Saved balance · Check in game", bundle: .module)]
         } ?? []
         if let budget, let savedAt = budget.savedAt {
-            evidence.append(.init(budget.savedSource ?? String(localized: "Saved balance", bundle: .module), savedAt))
+            evidence.append(.init(budget.savedSource.map { copy.core($0) } ?? String(localized: "Saved balance", bundle: .module), savedAt))
         }
         return AnswerCard(kind: .shopping, eyebrow: eyebrow, headline: headline, figure: figure, summary: summary,
                           sections: sections, cautions: cautions, evidence: evidence, actions: actions)
     }
 
-    private func offerRow(_ offer: Offer, names: GameNames?) -> AnswerCard.Row {
+    private func offerRow(_ offer: Offer, names: GameNames?, copy: AdviceLanguage) -> AnswerCard.Row {
         let price = offer.price
         let amount = price.amount.formatted(.number.locale(PlayerLanguage.locale))
         var details = [AnswerCard.Detail(price.shop)]
-        if let terms = price.restocks { details.append(.init(terms)) }
+        if let terms = price.schedule(copy: copy) { details.append(.init(terms)) }
         // The shop table publishes terms as words. A rotating shelf or a temporary label is no confirmed deadline.
         if price.temporary {
             details.append(.init(String(localized: "Offer end unconfirmed · Check in game", bundle: .module)))
