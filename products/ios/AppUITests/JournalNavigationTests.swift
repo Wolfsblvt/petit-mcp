@@ -7677,7 +7677,7 @@ final class JournalNavigationTests: XCTestCase {
         try app.performAccessibilityAudit { issue in
             let element = issue.element.map { element in
                 let name = [element.identifier, element.label].filter { !$0.isEmpty }.joined(separator: " / ")
-                return "\(name.isEmpty ? "Unnamed \(element.elementType)" : name) · \(NSStringFromCGRect(element.frame))"
+                return "\(name.isEmpty ? "Unnamed \(element.elementType)" : name) · \(element.frame)"
             } ?? "unnamed element"
             let line = "\(screen) · \(issue.compactDescription) · \(element)"
             // Apple reports unsupported audit coverage as an issue. Keep that gap visible in the log.
