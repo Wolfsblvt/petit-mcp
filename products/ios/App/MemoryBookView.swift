@@ -731,7 +731,7 @@ private struct PictureGallery: View {
         }
     }
 
-    private func begin(_ label: String, work: @escaping @MainActor (MemoryBook.TransferProgress) async -> Void) {
+    private func begin(_ label: String, work: @escaping @MainActor (@escaping MemoryBook.TransferProgress) async -> Void) {
         let activity = TransferStatus(label: label)
         status = activity
         message = nil
