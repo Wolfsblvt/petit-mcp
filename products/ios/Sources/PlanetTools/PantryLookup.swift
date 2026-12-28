@@ -5,13 +5,30 @@ import PlanetCore
 enum PantryLookup {
     private static let ingredientSchema: Value = [
         "type": "string", "minLength": 1,
-        "description": "Use an English ingredient name or exact forage ID. Recipe links and label matches are leads, not proof of stock."
+        "description": "Use an English ingredient name such as strawberries or an exact crop, forage or critter ID. Check the recipe card for the exact option."
     ]
+    private static let types = ["Main Dish", "Drink", "Dessert", "Grilled Dish", "Stew", "Soup", "Stir-Fry", "Fried Food"]
+    private static let typeSchema: Value = ["type": "string", "enum": .array(types.map { .string($0) })]
+
+    private static func dishType(_ value: Value?) throws -> String? {
+        guard let value else { return nil }
+        if case .string(let label) = value {
+            let word = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let aliases = ["main": "Main Dish", "juice": "Drink", "sweet": "Dessert", "something sweet": "Dessert",
+                           "cake": "Dessert", "grilled": "Grilled Dish", "stir fry": "Stir-Fry", "stir fries": "Stir-Fry",
+                           "stir-fries": "Stir-Fry", "fried": "Fried Food"]
+            if let type = aliases[word] { return type }
+            if let type = types.first(where: { $0.lowercased() == word || $0.lowercased() + "s" == word }) { return type }
+        }
+        throw MCPError.invalidParams("Choose a dish type such as Dessert, Drink or Soup.")
+    }
+
     static let tool = Tool(name: "find_dishes_from_my_bag", title: "What can I cook from this bag?",
-        description: "Compare saved dishes offline by default, including completed goals. Set browse to true to check five public menu entries at a time with optional chef_level, cookware, ingredient, meal_effect and offset. Each dish independently uses this planet’s dated counts.",
+        description: "Compare saved dishes offline by default. For “What sweet thing can I cook?” set browse true and dish_type Dessert. For “Which dishes use strawberries or fish?” set browse true and pass the English ingredient name. For “What sells for most?” or “Cook or sell raw?” set best_paid_first true to compare listed dish minimums with the uncooked ingredients. Each dish uses this planet’s dated counts independently. Pass quantities given now as said_counts. Translate names from the player's language.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["browse": ["type": "boolean"], "learned_only": ["type": "boolean"], "chef_level": ["type": "integer", "minimum": 1],
-                                     "ingredient": ingredientSchema,
+                                     "ingredient": ingredientSchema, "dish_type": typeSchema,
+                                     "best_paid_first": ["type": "boolean"],
                                      "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
                                      "offset": ["type": "integer", "minimum": 0],
@@ -39,10 +56,11 @@ enum PantryLookup {
     }
 
     static let discover = Tool(name: "plan_dish_discoveries", title: "Which new dish should I try?",
-        description: "Suggest dishes without bag counts. Optionally filter by a listed meal effect name such as Power Spread. Rank wanted dishes within confirmed conditions and leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
+        description: "Suggest dishes without bag counts. Filter by dish_type (Dessert, Drink, Soup…) or an English ingredient name, or set best_paid_first to see higher listed prices first. Optionally filter by a listed meal effect name such as Power Spread. Rank wanted dishes within confirmed conditions and leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["chef_level": ["type": "integer", "minimum": 1],
-                                     "ingredient": ingredientSchema,
+                                     "ingredient": ingredientSchema, "dish_type": typeSchema,
+                                     "best_paid_first": ["type": "boolean"],
                                      "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
                                      "offset": ["type": "integer", "minimum": 0]]],
@@ -56,12 +74,17 @@ enum PantryLookup {
         let said = try saidValue.map(saidStacks)
         guard case .bool(let learnedOnly) = filters.removeValue(forKey: "learned_only") ?? .bool(false),
               !discoveries || !learnedOnly else { throw MCPError.invalidParams("Use learned_only with the cooking bag check.") }
-        // Counts said in chat compare against the public menu, so they imply browsing.
+        guard case .bool(let paid) = filters.removeValue(forKey: "best_paid_first") ?? .bool(false) else {
+            throw MCPError.invalidParams("Use true or false for best_paid_first.")
+        }
+        let type = try dishType(filters.removeValue(forKey: "dish_type"))
+        // These comparisons need the public menu, even when browse was omitted.
         let browsing: Value
         if discoveries { browsing = .bool(true) }
         else {
             let given = filters.removeValue(forKey: "browse") ?? .bool(false)
-            browsing = said == nil ? given : .bool(true)
+            guard case .bool(let requested) = given else { throw MCPError.invalidParams("Use true or false for browse.") }
+            browsing = .bool(requested || said != nil || paid || type != nil)
         }
         guard case .bool(let browse) = browsing,
               filters.keys.allSatisfy({ ["chef_level", "cookware", "ingredient", "meal_effect", "offset"].contains($0) }),
@@ -94,13 +117,16 @@ enum PantryLookup {
         var ingredient: CookingIngredient?
         if let value = arguments["ingredient"] {
             guard case .string(let query) = value, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw MCPError.invalidParams("Give an ingredient name or forage ID.")
+                throw MCPError.invalidParams("Give an ingredient name or a crop, forage or critter ID.")
             }
             let options: [CookingIngredient]
             if sample && discoveries { options = CookingIngredient.sample }
-            else { options = try await guide.cookingIngredients() }
+            else { options = try await guide.menuIngredients() }
             guard let match = CookingIngredient.resolve(query, among: options) else {
-                throw MCPError.invalidParams("Choose a unique English ingredient name or an exact forage ID.")
+                let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                let candidates = options.filter { $0.name.localizedCaseInsensitiveContains(term) }.prefix(8)
+                guard !candidates.isEmpty else { return "No exact ingredient match. Try its English in-game name or catalogue ID." }
+                return "Which ingredient did you mean? " + candidates.map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
             }
             ingredient = match
         }
@@ -120,7 +146,8 @@ enum PantryLookup {
             let table: DishGuide
             if sample { table = .sample }
             else { table = try await guide.dishGuide() }
-            let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient, mealEffect: mealEffect, at: now)
+            let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient,
+                                    mealEffect: mealEffect, dishType: type, bestPaidFirst: paid, at: now)
             let page = ideas.dropFirst(offset).prefix(8)
             let source = sample ? "Sample menu" : "Miracle Parade"
             var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
@@ -131,6 +158,8 @@ enum PantryLookup {
             for idea in page {
                 let key = idea.dish.slug.map { "slug: " + $0 } ?? idea.id
                 var line = [idea.title, idea.status, idea.dish.conditions, key].joined(separator: " · ")
+                if let kind = idea.dish.dishType { line += " · " + kind }
+                if let price = idea.dish.listedMinSellPrice { line += " · Listed minimum \(price.formatted()) Dough" }
                 if let lead = idea.ingredientLead { line += " · " + lead + ". Check the listed options before cooking." }
                 if idea.conditionsUnknown { line += " · filter unconfirmed" }
                 if let check = evidence?.mark(required: idea.dish.level) { line += " · " + check }
@@ -145,12 +174,16 @@ enum PantryLookup {
         let menu: PantryMenu
         if browse {
             menu = try await guide.menu(chefLevel: level, cookware: station, offset: offset, ingredient: ingredient,
-                                        mealEffect: mealEffect)
+                                        mealEffect: mealEffect, dishType: type, bestPaidFirst: paid,
+                                        plan: plan, learnedOnly: learnedOnly)
         }
         else { menu = .saved(in: plan) }
         var lines = [browse ? "Miracle Parade · \(menu.total) possible dishes across all pages."
                             : "Offline · \(menu.total) saved cooking goals, including completed ones."]
         lines.append("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed.")
+        if paid {
+            lines.append("The menu uses the short ingredient lists to find close fits. Within each group, dishes above your saved level follow. Compare the listed minimum with the raw value of the allocated stacks. Check the grade and today’s price in game.")
+        }
         if let nameNote { lines.append(nameNote) }
         if browse, let evidence { lines.append(evidence.line) }
         if let saidCounts { lines += Self.saidLines(saidCounts) }
@@ -159,7 +192,7 @@ enum PantryLookup {
             lines.append(browse ? "No dishes checked on this page." : "Save a cooking goal or use browse to check the public menu.")
         }
         var shown = 0
-        for choice in menu.choices(in: plan) {
+        for choice in menu.choices(in: plan, bestPaidFirst: paid) {
             let dish = choice.dish
             let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
             let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID,
@@ -172,6 +205,7 @@ enum PantryLookup {
             var line = parts.filter { !$0.isEmpty }.joined(separator: " · ")
             if let check = evidence?.mark(required: dish.level) { line += " · " + check }
             lines.append(line)
+            if paid { lines.append(choice.saleComparison) }
             if knowledge == .conflicting { lines.append("Conflicting recipe book and collection reports. Check the recipe in game.") }
             if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
             if let legacy { lines.append("Collection report: " + legacy.description) }

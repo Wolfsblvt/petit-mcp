@@ -152,15 +152,7 @@ extension RecipeGuide {
             let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)
             lines.append(packing.report)
             if let reward {
-                let slots = detail.dish?.slots ?? []
-                let prices = Dictionary(grouping: slots.flatMap(\.listedPrices), by: \.id)
-                let priced = packing.ingredientUses.compactMap { id, amount -> Double? in
-                    guard let options = prices[id], let first = options.first?.price,
-                          options.allSatisfy({ $0.price == first }) else { return nil }
-                    return first * Double(amount)
-                }
-                let value = priced.reduce(0, +)
-                if packing.covered, !priced.isEmpty, priced.count == packing.ingredientUses.count, value.isFinite {
+                if let value = detail.rawValue(for: packing) {
                     lines.append("Reported order reward: \(reward) Dough. Listed raw sell value for allocated ingredients: \(value.formatted()) Dough. Difference before other costs: \((Double(reward) - value).formatted()) Dough.")
                 } else {
                     lines.append("Reported order reward: \(reward) Dough. Raw sell value stays unknown until the allocation and all its prices are known.")

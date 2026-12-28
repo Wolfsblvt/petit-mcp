@@ -65,7 +65,7 @@ struct QuestPantry: Sendable {
         }
     }
 
-    private static func slots(_ line: String) -> [[String]] {
+    static func slots(_ line: String) -> [[String]] {
         line.components(separatedBy: " + ").map { part in
             part.replacingOccurrences(of: #"\s*[(（][^()（）]*[)）]$"#, with: "", options: .regularExpression)
                 .components(separatedBy: " / ")

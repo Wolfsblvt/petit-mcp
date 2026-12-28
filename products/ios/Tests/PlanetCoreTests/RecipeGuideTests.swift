@@ -43,6 +43,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
               "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Fruit + Pear"}}]}]
             """
             status = 200
+        } else if url.path == "/v1/crop", fields == ["langs": "eng"] {
+            body = #"[{"id":"crop.001","name":{"eng":"Pear"},"countsAs":[{"name":{"eng":"Fruit"}}]}]"#
+            status = 200
+        } else if url.path == "/v1/critter", fields == ["langs": "eng"] {
+            body = #"[{"id":"critter.1","name":{"eng":"Silver Trout"},"creatureClass":{"eng":"Freshwater Fish"},"cooksInto":[{"id":"recipe.1"}]}]"#
+            status = 200
         } else if url.path == "/v1/forage", fields == ["langs": "eng"] {
             body = """
             [{"id":"forage.77","name":{"eng":"Berry"},"countsAs":[{"name":{"eng":"Fruit"}}],
@@ -675,6 +681,13 @@ final class RecipeGuideTests: XCTestCase {
             #"{"browse":true,"ingredient":"forage.77"}"#)
         XCTAssertTrue(result.contains("Berry · Listed ingredient option"), result)
         XCTAssertTrue(result.contains("Berry · Check this ingredient in game"), result)
+        let pears = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"browse":true,"ingredient":"pears"}"#)
+        XCTAssertTrue(pears.contains("Pear · Listed ingredient option"), pears)
+        let fish = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"ingredient":"Silver Trout"}"#)
+        XCTAssertTrue(fish.contains("Silver Trout · Cooking link"), fish)
+        let ambiguous = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"ingredient":"Fig"}"#)
+        XCTAssertTrue(ambiguous.contains("forage.80") && ambiguous.contains("forage.81"), ambiguous)
         let offline = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"ingredient":"Berry"}"#)
         XCTAssertNil(offline)
         let after = try await book.read(scope)
