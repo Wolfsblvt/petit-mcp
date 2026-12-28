@@ -1367,7 +1367,7 @@ struct ScreenshotDetail: View {
                         .resizable()
                         .frame(width: image.size.width * scale, height: image.size.height * scale)
                         .accessibilityLabel("Original screenshot")
-                        .accessibilityValue(zoom == 1 ? "Fit to screen" : "\(zoom.formatted(.percent)) of fit size")
+                        .accessibilityValue(zoom == 1 ? "Fit to screen" : "\(Double(zoom).formatted(.percent.precision(.fractionLength(0)))) of fit size")
                         .frame(minWidth: viewport.width, minHeight: viewport.height)
                         .simultaneousGesture(MagnificationGesture()
                             .updating($pinch) { value, state, _ in state = value }
