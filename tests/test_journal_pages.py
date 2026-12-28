@@ -80,7 +80,7 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             board = saved_tasks.save(book, planet, checklist, None)["board"]
             packet = root / "private.json"
             transfer.export_player(root, packet)
-            self.assertEqual(json.loads(packet.read_text())["format"], "petit-player-v28")
+            self.assertEqual(json.loads(packet.read_text())["format"], "petit-player-v30")
             restored = root / "restored"
             transfer.restore_player(packet, restored)
             restored_book = Journal(restored / "companion.sqlite3")

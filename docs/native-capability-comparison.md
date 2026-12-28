@@ -1,0 +1,209 @@
+# Native capability comparison
+
+## Meaning
+
+This page compares what a player can do through the Python MCP servers with what the same player can do in Dear Little Planet on iPhone and iPad. It compares abilities, not tool names: the two products often name one ability differently, and one server tool can correspond to several phone tools or to an app screen. Each row says whether Sprout can reach the ability from chat, whether only the app screens offer it, whether the phone still lacks it, or whether it has no meaning on the phone. It exists so that a missing Swift operation stays visible instead of becoming an unrecorded product decision. Server tools live in `products/mcp/petit_mcp`, phone tools in `products/ios/Sources/PlanetTools`, and Sprout reaches phone tools through the local MCP session described in [Native companion](ios-companion.md).
+
+Standing terms used below:
+
+- **Same**: the phone offers the ability through Sprout with matching results for the same evidence.
+- **Differs**: the phone offers the ability through Sprout, with a named difference.
+- **App**: the phone offers the ability on an app screen, and Sprout cannot carry it from chat.
+- **Gap**: the phone does not offer the ability yet.
+- **No phone meaning**: the ability exists because of the hosted or desktop deployment and has nothing to stand for on a phone that reads and stores its own data.
+
+The phone keeps everything on the device. Where the servers distinguish a private single-player server from the hosted community server, the phone behaves like the private one.
+
+## Planner parity added with Sprout's planners
+
+The phone offers `plan_furniture`, `plan_decorating`, `plan_crafting_session`, `get_play_preferences` and `update_play_preferences`. The [native fixtures](../products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift) exercise shop currencies, temporary offers, owned pieces, Home Rating tiers and shared crafting counts.
+
+- **Furniture**. The phone matches exact names and IDs against the whole public furniture table. A shared name asks the player to choose. It uses currency-bearing shop rows and keeps temporary offers apart. The server in this checkout also returns a bare catalogue value.
+- **Decorating**. Sprout suggests sets and pieces from the player’s words and explains each match. Open a set or name pieces, tell Sprout what you have and ask for a budget in one currency or Home Rating. The phone uses English catalogue names and keeps this answer in the conversation.
+- **Crafting session**: same fit and the same smaller-batch or extra-craft suggestion. A saved recipe goal uses its saved batch size on both sides: `save_goal` crafts on the server, `change_play_goal` crafts or the goal editor’s Batch stepper on the phone. With one recipe, the phone says the largest batch the recorded counts cover where the server suggests trying that batch.
+- **Play preferences**: the server keeps one default visit length, collection focus and reward priority per player. The phone keeps them per play plan, because each planet already owns its usual visit length, collection focus and Omnidex rewards, and the personal plan has a visit length only. Omitting a field keeps it and null forgets it, as on the server. Every change reports the previous values and the exact call that restores them.
+
+## Shopping, selling weeks and cooking
+
+- **Shop prices**. Ask Sprout what Loomix sells, open a shelf by ID or ask what fits 500 Footprints. `browse_shops` gives the cheapest priced listing per currency on each shelf. A budget checks one offer at a time. With `affordable` and a currency it uses the open planet’s dated count. Check stock in game. The phone matches English names and reads the whole shops and currency tables on device.
+- **Selling**. `get_greenmarket_weeks` finds the current and next featured weeks for a crop across the whole calendar. Use `include_weeks` on a harvest or bag sale to add the dates to a saved price comparison. The phone uses the game server when known and labels the UTC fallback. Compare bids for the grade before selling.
+- **Cooking**. `plan_memo` links the oven and blender to Mobai’s Memos. A later gift report can put a recipe count in doubt. The bag check names the stack, its count and the gift. Give Sprout an updated count for this check or save a fresh count to reuse it.
+- **Rain**. Ask what comes out in the rain without a wanted list. `find_what_to_catch` names creatures and habitats using the conditions you give. With an empty list, `plan_creature_outing` can also answer a question about those conditions.
+
+## Everyday answers
+
+Five abilities players meet most were closed or corrected together. The offline parity tests also cover the saved batch and one-off counts.
+
+- **Saved batch size**: same evidence, same fit. A recipe goal saved with 3 crafts reserves three crafts in visit packing, bag checks, `plan_crafting_session` and `lookup_cooking_recipe` unless that check names its own crafts. One craft is stored as absent, so older goals and backups open unchanged.
+- **Counts for this check only**: same evidence, same result. `lookup_cooking_recipe` takes `counts_for_this_check` by catalogue item ID, as `plan_recipe_from_journal` does on the server. A given count replaces the saved count for that answer, including zero, is labelled as not saved and never triggers a recount reminder. Nothing is written to the journal. Personal labels and `price_surplus` cannot use one-off counts.
+- **Visit notes**: the phone keeps the player’s note with today’s visit (`set_neighbor_visited` note, or **Add a note to today’s visit** on a visited Neighbor in **Plan Neighbor visits**) and reads notes back with `list_neighbor_visits`. Notes travel in the portable player file both ways. The server can record a note for any visit time; the phone notes today’s visit, which is when a player reports it.
+- **Reward priority**: `plan_play_session` takes `prioritize_reward` and `subgroup_counts`, and `update_play_preferences` can remember `prioritize_reward` on a planet. Counts imply it and refusing it while giving counts is an error, as on the server. The phone opens the visit with the same “Open … in your Omnidex” move and the same closest-gap reason. For Dishes the server picks a candidate dish; the phone points to `plan_dish_discoveries` with the planet’s recipe notes instead.
+- **Private pages**: this was never a gap. Since the page editors gained “Just for you”, a private page has stayed out of Sprout’s recall, outings, landmarks, Sprout’s picture access and shared albums unless the player includes private pages. It stays readable in the journal and can be opened to Sprout again from the same switch. An earlier version of this page listed it as missing.
+
+## Questions Sprout can now answer
+
+`plan_seed_planting`, `compare_crop_bids`, `get_chef_level_requirements`, `get_catalogue_entry`, `match_catalogue_names` and `record_named_bag_counts` give Sprout the same answers the servers give for the same evidence, and `delete_play_goal`, `forget_collection_entry`, `remember_journal_page`, `correct_journal_page`, `forget_journal_page` and `undo_journal_save` let Sprout carry out those changes when the player asks. `tests/test_native_remaining_parity.py` and `products/ios/Tests/PlanetCoreTests/RemainingQuestionsTests.swift` feed the same synthetic evidence to each runtime.
+
+- **Reading answers** stay reading answers. Names the player typed or transcribed are matched against the downloaded catalogue index on the device, and only fixed public tables or entries are requested.
+- **A change names the exact thing.** Deleting or forgetting needs the goal’s ID and title, or the note’s category and name. A wrong or missing match changes nothing and says so.
+- **Undo exists where the phone already has it.** The phone has no undo for a deleted goal or a forgotten collection note, so those replies repeat what was held and how to save it again. A journal page saved in this conversation can be taken back while it is unchanged, as the chat’s own Undo does.
+- **Withdrawn pages stay out of reach.** A journal page the player kept away from assistant recall cannot be found, corrected or forgotten from chat.
+- **Evidence stays separate.** Catalogue entries and reference prices are reference data. A planting estimate prices only shortages the player counted. A name that matches several entries stays unresolved rather than guessed.
+
+## What to catch, who would like this, and varied gifts
+
+`find_what_to_catch` and `find_who_likes_item` exist on the phone with the servers' names and meaning. `products/ios/Tests/PlanetCoreTests/CatchAndGiveTests.swift` feeds the phone the same synthetic catalogue as `tests/test_catch_and_give.py` and checks the same answers.
+
+- **What can I catch**: the phone accepts “tonight” and “by day” and ranks time and weather matches alongside seasonal ones. Both support `best_paid_first` for listed one-star sell prices, with unconfirmed windows last. The time filter change is in [#330](https://github.com/Wolfsblvt/petit-mcp/pull/330). “Listed”, “open” and “unconfirmed” keep their server meaning, and a creature with no saved mark stays unknown. The question takes no description of a sighting and returns no descriptions, so a hint-first mystery stays unspoiled. The open planet's collection notes and gallery marks join on the device; there is no planet argument. Names are English.
+- **Who would like this**: same reactions and reasons for the same evidence. An exact gift listing and a liked or disliked trait stay labelled apart, a Neighbor with both is mixed, a Neighbor with no listed reaction is unknown, and shopkeepers are left out. The open planet's roster comes first with Card favor, and `clock` checks the gifts reported this game day. Item names are matched in English with plurals and close-name choices; Sprout translates the player's words. The phone reads the whole Neighbor list, name index and item table, so no item, Neighbor or roster name reaches the source.
+- **Varied gift dishes**: the phone's gift round already reserved each suggested dish's ingredients for the stops after it, so it never suggested one dish to everyone. It now also names a dish that only fits if an earlier stop's dish is dropped, as one the player could cook, with the stop it competes for ingredients with and nothing set aside for it.
+- **Cook a Dish Footprint**: this was never a gap. A task on the phone's board always carries its objective from the English public task table, so recognising an open “Cook a Dish” task never depends on a display language. Fish or seafood cooking tasks still get no dish.
+
+## Comparison by ability
+
+### Goals, plans and what to do next
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Save, edit, finish or reopen a goal | `save_goal`, `edit_goal`, `finish_goal` | `change_play_goal` | Same for saved batch sizes |
+| Delete a goal | `delete_goal` | `delete_play_goal`, Play plan screen | Differs: Sprout deletes one goal only when it is given the goal’s ID and exact title, and the two must agree. The reply repeats what the goal held, because the phone has no undo for a deleted goal. Pausing with `change_play_goal` keeps it |
+| Find goals and bookmarks | `list_goals` | `list_play_goals` | Same |
+| Which goals use this ingredient | `find_goals_by_ingredient` | `list_play_goals` with ingredient words or an exact item ID | Same ability |
+| Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Differs: with `prioritize_reward`, a Dishes reward points to `plan_dish_discoveries` instead of naming a dish. The First move screen has no reward switch; ask Sprout or save the preference |
+| Remember play preferences | `get_play_preferences`, `update_play_preferences` | Same names | Differs: per plan; `prioritize_reward` on planet plans only |
+| Before the next reset | `plan_before_reset` | Same name | Same |
+| Setup or blueprint checklist | `plan_setup_requirements`, `plan_saved_setup_goal` | Screenshot importer saves the checklist on a goal; `list_play_goals` with a goal ID compares it with the bag | App for capture, Sprout for the comparison |
+| Saved daily task board | `get_saved_task_checklist`, `save_task_checklist`, `set_saved_task_done` | `list_saved_tasks`, `save_daily_tasks`, `add_saved_task`, `set_saved_task_done` | Same |
+| Find daily tasks | `search_daily_tasks` | Same name, plus `plan_daily_tasks` for open tasks | Same |
+
+### Recipes, cooking and crafting
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Plan one recipe against the bag | `plan_recipe`, `plan_recipe_from_journal` | `lookup_cooking_recipe` | Same for `counts_for_this_check`; a saved goal also uses its saved batch |
+| Plan several crafts from one bag | `plan_crafting_session` | Same name | Same; see above |
+| Plan a furniture piece | `plan_furniture` | Same name | Differs. Phone prices come from currency-bearing shop rows |
+| Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Differs. English catalogue names and a read-only look |
+| Suggest or price a player outfit | `plan_outfit` | Same name | Both use published sets, named pieces and dated clothing counts. The phone uses `use_saved` for the open planet. Prices cover missing pieces in one currency at a time |
+| Find crafts from my materials | `find_crafts_from_my_bag` | Same name | Each design gets the same bag. The phone uses `use_saved` for the open planet and `said_counts` for this check only. An open amount leaves its shortfall and batch limit unknown |
+| What can I cook from my bag | `find_dishes_from_my_bag` | Same name | The phone uses `browse` for the public menu and `ingredient` for an English name or ID. Both support `dish_type` and `best_paid_first` with a raw value for a fully priced allocation |
+| Undiscovered dishes | `plan_dish_discoveries` | Same name | Both filter by dish type and can rank by listed minimum price. The phone matches English ingredient names |
+| Chef Level plan from saved progress | `plan_cooking_progress` | Same name | Same |
+| Published Chef Level milestones without a planet | `get_chef_level_requirements` | Same name | Same: the level is the player’s report, and a level the table skips stays unlisted |
+| Quest dishes by title, Memo or ingredients | `resolve_quest_dish` | Same name | Sprout accepts one ingredient or a list in any catalogue language. Each needs its own slot. The recipe screen still takes one ingredient |
+| Cooking screen reports | `record_cooking_report`, `list_cooking_reports`, `forget_cooking_report` | Same names | Same |
+| Recipe book marks | `compare_recipe_book`, `record_recipe_book`, `list_recipe_book`, `forget_recipe_book_entry` | Same names | Same |
+| Uses of one item | `find_item_uses` | Same name | Same |
+
+### Bag, gathering and Vignettes
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Read dated bag counts | `list_ingredient_counts` | `get_crop_bag` | Same ability |
+| Record or forget counts | `record_bag_counts`, `record_ingredient_count`, `forget_ingredient_count` | `change_crop_bag`, Backpack screen | Same ability |
+| Keep the bag up to date after gaining or using items | `change_bag_by_name`, `undo_bag_change` | Same names | Both use one change ID for the whole report. Uncounted stacks stay unknown. A gain preserves a pending gift recount. Undo leaves later edits alone. Receipts stay local to the journal and are omitted from exports |
+| Record counts by displayed name | `record_named_bag_counts` | Same name, plus the Backpack screenshot importer | Differs: English names only, and a count the player reports is recorded as of now, so a screenshot needs its capture time. A newer count already on the planet is kept and reported instead of failing the whole batch |
+| Gathering trip | `plan_gathering_trip` | Same name | Same |
+| Vignettes | `discover_vignettes`, `plan_vignette` | Same names, plus `save_vignette_goal` | Same; the phone can also keep the checklist as a goal |
+| Wallet | `get_recorded_wallet` | Same name | Same |
+
+### Market, shop and crops
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Read a dated Starmigo display | `get_market_observation` | `get_home_crop_bids` | Same ability; the phone’s display belongs to the device, not a planet |
+| Fresh Starmigo reading | `refresh_player_data` | `refresh_market` | Same ability |
+| Sell a harvest | `plan_harvest_sale`, `find_crop_buyers` | `get_home_crop_bids` with a harvest | Same ability |
+| Sell recorded surplus | `plan_recorded_harvest_sale` | `plan_bag_sale` | Same ability |
+| Compare two bids the player supplies | `compare_crop_bids` | Same name | Same: it only multiplies the two supplied bids |
+| Assess home bids and price history | `assess_home_crop_bids`, `get_crop_price_history` | Same names | Same |
+| Shop shelf changes | `get_shop_stock_changes` | Same name | Same |
+| Find a seed or good | `find_shop_stock` | Same name, plus `find_seed_listings` for the saved seed board | Same |
+| Price watches | `watch_crop_price`, `list_crop_watches`, `forget_crop_watch` | `change_price_watch`, `check_price_watches` | Same ability |
+| Price alert delivery history | `get_crop_alert_history` | None | No phone meaning while the phone delivers no price alerts |
+| Seed shopping | `plan_seed_shopping` | Same name | Same |
+| Seed purchases for planting targets | `plan_seed_planting` | Same name | Differs: the phone prices shortages at catalogue reference prices and has no shop sightings or board routes. A stack the player did not count stays unknown on both sides. Without a trip budget the phone uses the planet’s last recorded Dough |
+| Crop grades, care and breeding | `plan_crop_care`, `plan_crop_breeding` | Same names, plus `lookup_crop_grade` | Same |
+| Crown bed reports | `record_crop_field_report`, `list_crop_field_reports`, `forget_crop_field_report` | Same names | Same |
+| Seasons and featured crops | `get_game_calendar` | Same name | Same |
+| Interactive season calendar view | `show_game_calendar` | Calendar views in the app | App; the server view is an MCP App surface |
+
+### Planet readings and progress
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Latest saved planet or Planet Card | `get_saved_planet` | `latest_planet_reading` | Same ability |
+| Fresh Planet Card | `refresh_player_data` | `refresh_planet_card` | Same ability |
+| Battle Chronicle profile through the SDK | `get_planet_snapshot` | Planet Card and account readers | No phone meaning: the phone reads its own sources and does not ship the Python SDK |
+| Compare readings | `get_observed_changes` | `compare_planet_readings` | Same ability |
+| Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | Same |
+| Sources and refresh options | `get_connection_status` | `get_reading_coverage` and the account screen | Same ability |
+| Residents and favor | `get_observed_neighbors` | `get_resident_roster`, `compare_neighbor_rosters` | Same ability |
+| Omnidex progress and rewards | `get_collection_progress`, `plan_omnidex_rewards` | Same names, plus `next_collection_visit` | Same |
+| Luca Arbor | `plan_luca_arbor` | Same name | Same |
+| Web check-in | `get_web_check_in`, `get_web_check_in_calendar` | `check_web_check_in_now`, `get_saved_web_check_in`, `get_web_check_in_calendar` | Same ability |
+
+### Collections and the Omni-Gallery
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Find and record collection entries | `list_collection_entries`, `record_collection_entry`, `add_collection_names` | Same names | Same |
+| Mark a saved entry discovered or wanted | `set_collection_state` | `record_collection_entry` with a state | Same ability |
+| Record a page of named entries with catalogue IDs | `record_collection_page` | `add_collection_names` keeps names without IDs | Differs |
+| Forget a collection entry | `forget_collection_entry` | Same name, Collection notes screen | Differs: the phone names the note by category and exact name, because its notes have no catalogue entry ID. The reply repeats the note and the call that records it again |
+| Match transcribed Omnidex names to the catalogue | `match_catalogue_names` | Same name; `compare_recipe_book` matches recipe labels | Differs: English names. Matching runs on the device and saves nothing, as on the server |
+| Omni-Gallery marks and plans | `record_museum_donations`, `list_museum_donations`, `forget_museum_donation`, `plan_museum_donations`, `plan_saved_museum_donations` | Same names | Same |
+| Combine gallery observations and check progress | `compare_museum_reports`, `plan_saved_museum_donations` | `plan_saved_museum_donations` | Both count published creatures by hall and exhibit. Conflicting marks are separate. Unmarked creatures stay unknown and appear by name only on request |
+| Creature outings and sightings | `plan_creature_outing`, `narrow_creature_sighting` | Same names | Same |
+| What can I catch by season, hour, weather, region or habitat | `find_what_to_catch` | Same name | Differs: English names. The open planet stands for the `planet` argument |
+
+### Neighbors
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Chats, requests and Snowfall reports | `record_neighbor_report`, `list_neighbor_reports`, `forget_neighbor_report` | `record_neighbor_chat`, `list_neighbor_chats`, `forget_neighbor_chat`, `record_neighbor_request`, `list_neighbor_requests`, `record_snowfall_report`, `list_snowfall_reports`, `forget_snowfall_report` | Same ability, split by kind |
+| Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited`, `list_neighbor_visits` | Differs: the phone notes today’s visit rather than any visit time |
+| One Neighbor’s guide | `plan_neighbor_visit` | `lookup_neighbor_gifts` | Same ability |
+| Gift plans and rounds | `plan_neighbor_gift_from_journal`, `plan_neighbor_gift_round`, `plan_neighbor_round`, `plan_neighbor_chats`, `plan_resident_birthdays` | Same names, plus `plan_neighbor_gift` and `record_neighbor_gift_count` | Same, including a varied dish per stop and the Neighbor a competing dish is shared with |
+| Who would like an item | `find_who_likes_item` | Same name | Differs: English item names, which Sprout translates. The open planet stands for the `planet` argument |
+| Interactive gift comparison | `show_neighbor_gift_comparison` | Neighbor guide screen | App; the server view is an MCP App surface |
+| Wardrobe guide | `get_neighbor_wardrobe_guide` | Same name | Same |
+| Snowfall invitations and keepsakes | `plan_snowfall_invitation`, `plan_snowfall_keepsake` | Same names | Same |
+| Memos and Starsea | `plan_memo`, `plan_starsea_voyage` | Same names | Same |
+| Portable chat, request and Snowfall backup | `export_neighbor_reports`, `import_neighbor_reports` | Transfer play plan | App; the phone exports the whole plan |
+
+### Journal pages
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Save a page | `remember_journal_page` | Same name, Journal screen, screenshot importer, write-along | Differs: from chat the phone saves text only, and pictures are added on the journal screens |
+| Correct, forget or undo a saved page | `correct_journal_page`, `forget_journal_page`, `undo_journal_save` | Same names, Journal screen revise and forget | Differs: undo takes back only an unchanged page saved earlier in the same conversation, and a page taken back stays taken back if a retry reuses its ID. A page the player withdrew from assistant recall cannot be corrected or forgotten from chat |
+| Keep a page out of assistant recall | `keep_journal_page_private` | “Just for you” switch in the page editors | App: the player decides on the page |
+| Recall pages and suggest an outing | `search_journal_pages` | Same name, plus `suggest_journal_outing` | Same |
+| Recap a stretch of play | `what_did_i_do` | Same name, plus local calendar periods | The phone reads the open journal only. Pages require on-device recall. Both distinguish event dates from written records, omit private pages and flag undated finished goals |
+| Show an original picture | `open_journal_picture` | Same name in Sprout’s chat | Same |
+| Save an attached picture to the hosted workspace | `remember_journal_attachment` | None | No phone meaning |
+
+### Catalogue and public reference
+
+| Ability | Servers | Phone | Standing |
+| --- | --- | --- | --- |
+| Search the catalogue | `search_catalogue` | Same name | Same |
+| Read one full catalogue entry | `get_catalogue_entry` | Same name | Same: the entry as the catalogue publishes it, or a note that it lists none |
+| Game tables, guides, news, events, codes, launch rules | `lookup_game_reference`, `search_game_guides`, `get_game_news`, `get_event_calendar`, `list_redeem_codes`, `get_launch_reward_rules` | Same names | Same |
+
+### Hosted workspace and sharing
+
+These exist because the community server stores shared readings for authenticated players. The phone reads the planet, shop and boards itself and keeps them on the device, so they have no phone meaning: `get_workspace`, `get_connected_profile`, `list_planets` (the account screen picks the connected role), `share_planet_observation`, `remove_shared_planet`, `share_home_shop`, `get_shared_shop`, `list_shared_shops`, `remove_shared_shop`, `share_crop_board`, `list_crop_boards`, `remove_crop_board`, `share_seed_board`, `list_seed_boards`, `remove_seed_board`, `share_neighbor_roster`, `list_shared_neighbor_rosters`, `remove_shared_neighbor_roster` and `report_collector_failure`.
+
+Workspace-wide export, import and deletion (`export_workspace_data`, `export_crop_field_reports`, `import_crop_field_reports`, `clear_workspace_data`) correspond to the app’s Transfer play plan and Saved data screens. They stay in the app.
+
+## Phone-only abilities
+
+The phone offers some abilities with no server counterpart: saving a chosen catalogue gift for a Neighbor visit (`plan_neighbor_gift`), counting a stack of a loved gift (`record_neighbor_gift_count`), comparing two dated rosters (`compare_neighbor_rosters`), suggesting the next Omnidex category from the plan’s collection focus (`next_collection_visit`), a journal outing for the player’s mood (`suggest_journal_outing`) and a live web check-in read through the app’s signed-in page (`check_web_check_in_now`).
+
+## Remaining gaps
+
+These are the phone gaps recorded above, ordered by how often a player is likely to meet them:
+
+Sprout’s general name matcher and absolute bag counts use English. Relative bag changes and quest ingredients also accept catalogue language codes. Chat saves text-only pages. Deleting a goal or forgetting a collection entry has no undo.

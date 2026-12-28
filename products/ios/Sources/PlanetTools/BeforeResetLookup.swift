@@ -62,19 +62,33 @@ enum BeforeResetLookup {
                                 reportedReset: try time(fields["next_reset_at"], label: "next reset"))
     }
 
-    static func run(_ args: [String: Value], reader: CatalogueReader, shop: HomeShopReading?, playerPlan: PlayGoals? = nil,
-                    roster: PlanetReading? = nil, at now: Date) async throws -> Reply {
+    /// What an open cooking Footprint needs to name a dish: the saved plan, the recipe reference and the player's minimums.
+    private struct Kitchen {
+        let plan: PlayGoals
+        let recipes: RecipeGuide
+        let minimums: [String: Int]
+    }
+
+    static func run(_ args: [String: Value], reader: CatalogueReader, recipes: RecipeGuide, shop: HomeShopReading?,
+                    playerPlan: PlayGoals? = nil, roster: PlanetReading? = nil, at now: Date) async throws -> Reply {
         guard args.keys.allSatisfy({ ["clock", "minutes", "snow", "checklist", "harvest", "home_only", "keep", "use_saved_plan"].contains($0) }),
               case .object(let clock) = args["clock"] ?? .object([:]),
               case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true) else {
             throw MCPError.invalidParams("Choose the game clock, saved plan and reports you want to use.")
         }
-        let saved = useSaved ? playerPlan : nil
+        let saved: PlayGoals?
+        var nameNote: String?
+        if useSaved, let playerPlan {
+            let named = await reader.naming(playerPlan)
+            saved = named.plan
+            nameNote = named.note
+        } else { saved = nil }
         let keep = try CropBagTools.quantitiesToKeep(args["keep"])
         if !keep.isEmpty && (saved == nil || args["harvest"] != nil) {
             throw MCPError.invalidParams("Use keep for the selected planet’s saved bag, or report only quantities already available to sell.")
         }
         let plan = try clockPlan(clock, at: now)
+        let kitchen = saved.map { Kitchen(plan: $0, recipes: recipes, minimums: keep) }
         let local = plan.localZone
         let minutes = try LocalPlanetSession.visitMinutes(args["minutes"]) ?? saved?.minutes
         var gameDate = plan.gameDate
@@ -87,10 +101,12 @@ enum BeforeResetLookup {
         async let cropWindows = rotations(starting: gameDate, plan: plan, reader: reader)
 
         var details = ["Local time · \(local.identifier)"]
+        if let nameNote { details.append(nameNote) }
         var actions: [BeforeResetGuide.Action] = []
         if let reset = plan.reset {
             let basis = plan.usedReportedReset ? "player report" : "published server schedule"
             details.append("Next game reset · \(plan.local(reset)) · \(basis)")
+            if let words = plan.inWords { details.append(words) }
         } else {
             details.append("Next game reset unconfirmed.")
             actions.append(.init("Check the game server or give the next reset time shown in game.", by: nil, needsCheck: true))
@@ -113,11 +129,11 @@ enum BeforeResetLookup {
             if let action = snow.action { actions.append(action) }
         }
         if let value = args["checklist"] {
-            let result = try await footprints(value, plan: plan, reader: reader)
+            let result = try await footprints(value, plan: plan, reader: reader, kitchen: kitchen)
             details += result.details
             if let action = result.action { actions.append(action) }
         } else if let checklist = saved?.checklist {
-            let result = savedFootprints(checklist, plan: plan)
+            let result = try await savedFootprints(checklist, plan: plan, kitchen: kitchen)
             details += result.details
             if let action = result.action { actions.append(action) }
         }
@@ -217,7 +233,7 @@ enum BeforeResetLookup {
         return (details + [advice.text], advice.timedQuote)
     }
 
-    private static func savedFootprints(_ checklist: DailyGuide.Checklist, plan: BeforeResetGuide)
+    private static func savedFootprints(_ checklist: DailyGuide.Checklist, plan: BeforeResetGuide, kitchen: Kitchen?) async throws
         -> (details: [String], action: BeforeResetGuide.Action?) {
         let tasks = checklist.footprints(since: plan.gameDayStart, through: plan.now)
         var details = ["Saved Footprints · checklist first saved \(checklist.savedAt.ISO8601Format())."]
@@ -225,7 +241,8 @@ enum BeforeResetLookup {
         if tasks.needsRecheck {
             details.append("Recheck Footprints from another game day or screenshots with an unknown capture time.")
         }
-        let opportunity = footprintOpportunity(tasks.open, plan: plan, needsRecheck: tasks.needsRecheck, savedAt: checklist.savedAt)
+        let opportunity = try await footprintOpportunity(tasks.open, plan: plan, needsRecheck: tasks.needsRecheck,
+                                                         savedAt: checklist.savedAt, kitchen: kitchen)
         return (details + opportunity.details, opportunity.action)
     }
 
@@ -238,7 +255,7 @@ enum BeforeResetLookup {
         return instant
     }
 
-    private static func footprints(_ value: Value, plan: BeforeResetGuide, reader: CatalogueReader) async throws
+    private static func footprints(_ value: Value, plan: BeforeResetGuide, reader: CatalogueReader, kitchen: Kitchen?) async throws
         -> (details: [String], action: BeforeResetGuide.Action?) {
         guard case .object(let checklist) = value, checklist.keys.allSatisfy({ checklistFields[$0] != nil }),
               case .array(let tasks) = checklist["tasks"],
@@ -290,13 +307,13 @@ enum BeforeResetLookup {
                 recheck = true
             }
         }
-        let opportunity = footprintOpportunity(activities, plan: plan, needsRecheck: recheck)
+        let opportunity = try await footprintOpportunity(activities, plan: plan, needsRecheck: recheck, kitchen: kitchen)
         return (details + opportunity.details, opportunity.action)
     }
 
     /// Only the seasonal reward expires at season close. Confirmed daily tasks still follow the game reset.
     private static func footprintOpportunity(_ activities: [DailyGuide.Activity], plan: BeforeResetGuide,
-                                             needsRecheck: Bool, savedAt: Date? = nil)
+                                             needsRecheck: Bool, savedAt: Date? = nil, kitchen: Kitchen? = nil) async throws
         -> (details: [String], action: BeforeResetGuide.Action?) {
         let seasonActive = Snowfall.start <= plan.now && plan.now < Snowfall.end
         let seasonDeadline = min(plan.reset ?? Snowfall.end, Snowfall.end)
@@ -306,12 +323,22 @@ enum BeforeResetLookup {
         if let seasonal { details += [seasonal.summary, seasonal.details] }
         details += activities.flatMap(\.tasks).filter { seasonal == nil || ($0.archiboos ?? 0) <= 0 }
             .map { "Confirmed open · \($0.label) · \($0.action)" }
+        // An open cooking Footprint can name a learned dish that the saved bag covers.
+        var dish: RecipeGuide.FootprintDish?
+        if let kitchen, activities.contains(where: isCookingFootprint) {
+            dish = try await kitchen.recipes.footprintDish(in: kitchen.plan, clock: plan, keeping: kitchen.minimums)
+            if let dish { details.append("Dish for the cooking Footprint · " + dish.action) }
+        }
+        func step(_ activity: DailyGuide.Activity) -> String {
+            guard let dish, isCookingFootprint(activity) else { return activity.action }
+            return activity.action + ". " + dish.action
+        }
         if let rewarded = activities.first(where: { activity in activity.tasks.contains { ($0.archiboos ?? 0) > 0 } }),
            seasonal != nil {
-            return (details, .init("Do a confirmed open Snowfall Footprint · \(rewarded.action)", by: seasonDeadline))
+            return (details, .init("Do a confirmed open Snowfall Footprint · \(step(rewarded))", by: seasonDeadline))
         }
         if let first = activities.first {
-            return (details, .init("Do this confirmed open Footprint · \(first.action)", by: plan.reset))
+            return (details, .init("Do this confirmed open Footprint · \(step(first))", by: plan.reset))
         }
         if needsRecheck {
             let deadline = seasonActive ? seasonDeadline : plan.reset
@@ -319,6 +346,10 @@ enum BeforeResetLookup {
         }
         details.append("No Footprint was confirmed open for this game day.")
         return (details, nil)
+    }
+
+    private static func isCookingFootprint(_ activity: DailyGuide.Activity) -> Bool {
+        activity.action.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased() == "cook a dish"
     }
 
     private static func rotations(starting: String?, plan: BeforeResetGuide, reader: CatalogueReader) async throws -> [String] {

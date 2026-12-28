@@ -4,9 +4,24 @@ import Foundation
 public struct ReportedVisit: Codable, Equatable, Sendable {
     public let name: String
     public let reportedAt: Date
+    /// The player's own words about this visit. Absent in older plans.
+    public internal(set) var note: String? = nil
 
-    static func nameKey(_ name: String) -> String {
+    public static let noteLimit = 1500
+
+    public static func nameKey(_ name: String) -> String {
         name.folding(options: .caseInsensitive, locale: nil)
+    }
+
+    /// Trim the player's words. Empty text means no note; nil means the text is too long to keep.
+    static func normalizedNote(_ text: String) -> String?? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= noteLimit else { return nil }
+        return .some(trimmed.isEmpty ? nil : trimmed)
+    }
+
+    var validNote: Bool {
+        note.map { !$0.isEmpty && $0.count <= Self.noteLimit && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? true
     }
 }
 
@@ -16,6 +31,8 @@ public struct NeighborRound: Sendable {
         public let name: String
         public let lastReport: Date?
         public let visitedToday: Bool
+        /// The latest visit report that carries the player's note, which may be older than the last visit.
+        public let lastNote: ReportedVisit?
         public let requestGoals: [PlayGoal]
         public var id: String { name }
         fileprivate let gifts: [PlayGoal]
@@ -95,15 +112,17 @@ public struct NeighborRound: Sendable {
             }
         }
         var latest: [String: Date] = [:]
+        var notes: [String: ReportedVisit] = [:]
         for report in reports {
             let key = ReportedVisit.nameKey(report.name)
             latest[key] = max(latest[key] ?? report.reportedAt, report.reportedAt)
+            if report.note != nil, report.reportedAt >= notes[key]?.reportedAt ?? .distantPast { notes[key] = report }
         }
         return roster.names.map { name in
             let key = ReportedVisit.nameKey(name)
             let date = latest[key]
             return Stop(name: name, lastReport: date, visitedToday: date.map { calendar.isDate($0, inSameDayAs: now) } ?? false,
-                        requestGoals: requests[key] ?? [], gifts: gifts[key] ?? [])
+                        lastNote: notes[key], requestGoals: requests[key] ?? [], gifts: gifts[key] ?? [])
         }.sorted { lhs, rhs in
             if lhs.visitedToday != rhs.visitedToday { return !lhs.visitedToday }
             if lowestFavorFirst && !lhs.visitedToday {
