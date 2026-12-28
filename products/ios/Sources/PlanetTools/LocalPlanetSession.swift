@@ -1613,7 +1613,11 @@ public struct LocalPlanetSession: Sendable {
                 if target == nil, plan.doughCounts.count == 1, let last = plan.dough {
                     answer = FarmingLookup.balanceReport(last, currency: currency)
                 } else {
-                    answer = ([outlook.report] + plan.doughCounts.map { FarmingLookup.balanceReport($0, currency: currency) })
+                    // A long history would crowd the question out of a small model.
+                    let shown = plan.doughCounts.prefix(8)
+                    let older = plan.doughCounts.count - shown.count
+                    answer = ([outlook.report] + shown.map { FarmingLookup.balanceReport($0, currency: currency) }
+                        + (older > 0 ? ["\(older) older counts are in Dough history on this planet’s play plan."] : []))
                         .joined(separator: "\n")
                 }
             case "check_price_watches":

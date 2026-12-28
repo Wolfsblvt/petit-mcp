@@ -7,6 +7,7 @@ from . import catalogue
 
 DOUGH = "currency.200002"
 PACE_INTERVAL = timedelta(days=1)
+SHOWN_COUNTS = 60
 
 
 def dough_outlook(counts: list[dict], *, target: int | None = None, missing: int | None = None,
@@ -78,8 +79,12 @@ async def balances(records: list[dict], language: str) -> dict:
 async def recorded_wallet(records: list[dict], counts: list[dict], language: str, target: int | None) -> dict:
     """Keep the displayed Dough balance and dated outlook on the same saved history."""
     latest = [row for row in records if row["item_id"] != DOUGH] + counts[:1]
-    return {**await balances(sorted(latest, key=lambda row: row["item_id"]), language),
-            "dough_counts": counts, "dough_outlook": dough_outlook(counts, target=target)}
+    answer = {**await balances(sorted(latest, key=lambda row: row["item_id"]), language),
+              "dough_counts": counts[:SHOWN_COUNTS], "dough_outlook": dough_outlook(counts, target=target)}
+    if (older := len(counts) - SHOWN_COUNTS) > 0:
+        answer["older_dough_counts"] = {"not_shown": older, "first_count": counts[-1],
+                                        "note": "The newest counts are listed. Older ones stay saved and travel with an export."}
+    return answer
 
 
 def seed_budget(known_cost: int, total: int | None, available: int | None, records: list[dict], *,

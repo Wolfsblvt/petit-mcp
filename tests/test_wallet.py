@@ -73,6 +73,17 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
         outlook = wallet.dough_outlook([latest, count(20, timedelta(days=1, hours=12))], missing=81, at=now)
         self.assertEqual(outlook["days_from_latest_count"], 2)
 
+    async def test_a_long_history_stays_short_enough_for_a_chat(self):
+        now = datetime.now(UTC)
+        counts = [{"item_id": wallet.DOUGH, "quantity": 5000 - day, "observed_at": (now - timedelta(days=day)).isoformat(),
+                   "source": "player_report"} for day in range(400)]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}]}):
+            answer = await wallet.recorded_wallet(counts[:1], counts, "eng", 5100)
+        self.assertEqual(len(answer["dough_counts"]), wallet.SHOWN_COUNTS)
+        self.assertEqual(answer["older_dough_counts"]["not_shown"], 400 - wallet.SHOWN_COUNTS)
+        self.assertEqual(answer["older_dough_counts"]["first_count"]["quantity"], 4601)
+        self.assertEqual(answer["dough_outlook"]["status"], "estimated")
+
     def test_taking_back_a_bag_change_preserves_a_correction_to_its_earlier_dough_count(self):
         role = ("42", "garden")
         previous = datetime.now(UTC) - timedelta(days=2)
