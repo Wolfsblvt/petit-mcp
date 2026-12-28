@@ -217,8 +217,8 @@ async def candidates(records: list[dict], language: str, reports: GiftReports, *
             "Use plan_vignette with plan_arguments and include_crafting=true for acquisition, shopping and materials."}
 
 
-async def attractions(creature_ids: set[str], language: str) -> dict:
-    """Find published setups listing one or more exact targets without sending the target list upstream."""
+async def attractions(creature_ids: set[str] | None, language: str, *, include_details: bool = False) -> dict:
+    """Find published setups for exact targets, or all listed attractions when IDs are unspecified."""
     source, groups = await reference(language)
     if source["status"] != "ok":
         return source
@@ -230,14 +230,22 @@ async def attractions(creature_ids: set[str], language: str) -> dict:
             name = catalogue.localized(row.get("name"), language)
             if not isinstance(name, str) or not name:
                 continue
-            matches = sorted({ref for item in farming.named(row.get("attracts"), language)
-                              if isinstance(ref := item.get("ref"), str) and ref in creature_ids})
-            if matches:
-                setups.append({"name": name, "section": group.get("id"), "creature_ids": matches})
+            matches = {ref: item.get("name") or ref for item in farming.named(row.get("attracts"), language)
+                       if isinstance(ref := item.get("ref"), str)
+                       and (creature_ids is None or ref in creature_ids)}
+            if not matches:
+                continue
+            section = group.get("id")
+            ids = sorted(matches)
+            setup = {"name": name, "section": section, "creature_ids": ids}
+            if include_details:
+                setup.update(creatures=[matches[ref] for ref in ids],
+                             plan_arguments={"name": name, "section": section, "language": language})
+            setups.append(setup)
     setups.sort(key=lambda setup: (-len(setup["creature_ids"]), setup["name"].casefold()))
     return {**source, "setups": setups,
             "coverage": "Listed Vignette attractions are places to try. Check the setup and current catch conditions in game. "
-                        "An empty list means no attraction was listed for the matched creatures."}
+                        "An empty list means no attraction was listed in this selection."}
 
 
 async def plan(name: str, records: list[dict], language: str, reports: GiftReports | None = None, *,
