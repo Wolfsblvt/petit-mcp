@@ -1334,6 +1334,11 @@ class CommunityJournal:
                 del row["look"]
             if row["story_entries"] is None:
                 del row["story_entries"]
+            if "finished_at" in row:
+                if row["done"] and row["finished_at"] is not None:
+                    row["finished_at"] = row["finished_at"].astimezone(UTC).isoformat(timespec="microseconds")
+                else:
+                    del row["finished_at"]
             if row["bookmark"] is None:
                 del row["bookmark"], row["bookmarked_at"]
             else:
@@ -1435,7 +1440,7 @@ class CommunityJournal:
             if clear_revision is not None:
                 await community_pages.lock_journal(conn, owner, for_clear=True)
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup,look FROM petit_goals
+            goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup,look,finished_at FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)

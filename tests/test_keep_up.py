@@ -498,6 +498,12 @@ class HostedKeepUp(unittest.IsolatedAsyncioTestCase):
             today = await self.answer("what_did_i_do", {"since": (now - timedelta(minutes=5)).isoformat()}, access=self.reader)
             self.assertEqual(sorted(event["title"] for event in today["sections"]["goals_finished"]["events"]), ["Lanterns", "Move the bench"])
             self.assertIn("1 finished goal(s) have no saved finish date", today["sections"]["goals_finished"]["undated"])
+            exported = await self.answer("export_workspace_data", {}, access=self.reader)
+            goals = {goal["id"]: goal for goal in exported["records"]["goals"]}
+            for event in today["sections"]["goals_finished"]["events"]:
+                self.assertEqual(datetime.fromisoformat(goals[event["goal_id"]]["finished_at"]),
+                                 datetime.fromisoformat(event["when"]))
+            self.assertNotIn("finished_at", goals["roof"])
 
             week = await self.answer("what_did_i_do", {"since": WEEK[0].isoformat(), "before": WEEK[1].isoformat()}, access=self.reader)
             sections = week["sections"]

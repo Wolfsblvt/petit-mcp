@@ -16,6 +16,44 @@ from petit_mcp.transfer import export_player, ingest_readings, main, restore_pla
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_finish_date_survives_restore_for_the_original_week(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "source" / "companion.sqlite3")
+            book.save_goal("bench", "Move the bench", 3, 10, True)
+            book.save_goal("old", "Old garden", 2, None, True)
+            book.save_goal("open", "Water the orchard", 3, None, False)
+            stamp = "2026-03-01T00:15:00.123456+01:00"
+            with book.open() as db:
+                db.execute("UPDATE goal_finished SET finished_at=? WHERE id='bench'", (stamp,))
+                db.execute("DELETE FROM goal_finished WHERE id='old'")
+            file = root / "player.json"
+            export_player(book.path.parent, file)
+            packet = json.loads(file.read_text())
+            self.assertEqual(packet["format"], "petit-player-v29")
+            goals = {goal["id"]: goal for goal in packet["goals"]}
+            self.assertEqual(goals["bench"]["finished_at"], stamp)
+            self.assertNotIn("finished_at", goals["old"])
+            self.assertNotIn("finished_at", goals["open"])
+            restore_player(file, root / "restored")
+            restored = Journal(root / "restored" / "companion.sqlite3")
+            week = restored.week_records(None, None, datetime(2026, 2, 22, tzinfo=UTC), datetime(2026, 3, 1, tzinfo=UTC))
+            self.assertEqual(week["goals"], [{"id": "bench", "title": "Move the bench", "finished_at": stamp}])
+            self.assertEqual(week["goals_undated"], 1)
+            restored.edit_goal("bench", {"done": False})
+            export_player(restored.path.parent, root / "reopened.json")
+            self.assertEqual(json.loads((root / "reopened.json").read_text())["format"], "petit-player-v21")
+
+            for version, done, date in [(28, True, stamp), (29, False, stamp), (29, True, None),
+                                        (29, True, "2026-03-01T00:15:00"), (29, True, "invalid")]:
+                with self.subTest(version=version, done=done, date=date):
+                    packet["format"] = f"petit-player-v{version}"
+                    goals["bench"].update(done=done, finished_at=date)
+                    file.write_text(json.dumps(packet))
+                    with self.assertRaises(ValueError):
+                        restore_player(file, root / "invalid")
+                    self.assertFalse((root / "invalid").exists())
+
     def test_saved_setup_round_trips_in_full_backup_and_is_removed_with_goal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

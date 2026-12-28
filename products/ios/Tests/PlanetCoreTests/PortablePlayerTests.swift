@@ -3,6 +3,39 @@ import Foundation
 import XCTest
 
 final class PortablePlayerTests: XCTestCase {
+    func testPythonNativeGoalRoundTrip() async throws {
+        guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
+            throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let file = directory.appendingPathComponent("native-goals.json")
+        let source = try Data(contentsOf: directory.appendingPathComponent("python-v29.json"))
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal(file: file)
+        let preview = try await journal.previewPortablePlayer(source, in: scope)
+        XCTAssertTrue(preview.skipped.contains { $0.contains("Unscoped desktop goal") })
+        let restored = try await journal.restore(preview.plan)
+        XCTAssertEqual(restored.goals.filter { $0.portableID != nil }.count, 3)
+        let seat = try XCTUnwrap(restored.goals.first { $0.portableID == "river-seat" })
+        XCTAssertTrue(seat.completed)
+        XCTAssertEqual(seat.portableFinishedAt, "2026-01-02T03:04:05.123456+00:00")
+        XCTAssertEqual(seat.decoratingLook?.have, ["furniture.1"])
+        let reopened = PlayGoalJournal(file: file)
+        let retry = try await reopened.previewPortablePlayer(source, in: scope)
+        XCTAssertTrue(retry.added.isEmpty)
+        XCTAssertFalse(retry.skipped.contains { $0.contains("Move the seat") })
+        let export = try await reopened.exportPortablePlayer(in: scope)
+        try export.data.write(to: directory.appendingPathComponent("native-v29.json"), options: .withoutOverwriting)
+
+        _ = try await reopened.setCompleted(false, id: seat.id, in: scope)
+        let conflict = try await reopened.previewPortablePlayer(source, in: scope)
+        let local = try XCTUnwrap(conflict.plan.incoming.goals.first { $0.id == seat.id })
+        XCTAssertFalse(local.completed)
+        XCTAssertNil(local.portableFinishedAt)
+        XCTAssertEqual(local.decoratingLook, seat.decoratingLook)
+        XCTAssertTrue(conflict.skipped.contains { $0.contains("Move the seat") && $0.contains("different version") })
+    }
+
     func testPythonNativeCrownBedRoundTrip() async throws {
         guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
             throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")
@@ -65,6 +98,33 @@ final class PortablePlayerTests: XCTestCase {
             _ = try await journal.previewPortablePlayer(packet(27), in: scope)
             XCTFail("Version 27 cannot carry named planets.")
         } catch PortablePlayerError.invalidFile {}
+        var backup = try XCTUnwrap(JSONSerialization.jsonObject(with: packet(29)) as? [String: Any])
+        let goal: [String: Any] = ["id": "garden", "title": "Garden", "priority": 3, "minutes": NSNull(),
+                                   "done": true, "finished_at": "2026-12-24T11:15:00Z",
+                                   "look": ["pieces": ["furniture.1"]], "crafts": ["bench": 1]]
+        backup["goals"] = [goal]
+        let newer = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: backup), in: scope)
+        XCTAssertTrue(newer.skipped.contains { $0.contains("Planet names") })
+        XCTAssertTrue(newer.skipped.contains { $0.contains("Garden") && $0.contains("crafts") })
+        XCTAssertEqual(newer.plan.incoming.goals.first?.decoratingLook?.pieces, ["furniture.1"])
+        for version in [28, 30] {
+            backup["format"] = "petit-player-v\(version)"
+            do {
+                _ = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: backup), in: scope)
+                XCTFail("Version \(version) cannot carry this goal.")
+            } catch PortablePlayerError.invalidFile {}
+        }
+        backup["format"] = "petit-player-v29"
+        for (key, value) in [("done", false as Any), ("finished_at", "yesterday" as Any),
+                             ("look", ["pieces": []] as Any)] {
+            var damaged = goal
+            damaged[key] = value
+            backup["goals"] = [damaged]
+            do {
+                _ = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: backup), in: scope)
+                XCTFail("Invalid \(key) should refuse the file.")
+            } catch PortablePlayerError.invalidFile {}
+        }
     }
 
     func testPythonNativeSnowfallRoundTrip() async throws {
