@@ -21,6 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
+from . import creature_homes
 from . import starboat
 from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
@@ -54,10 +55,9 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "\"My sofa\" or garden means the game. "
-    "Nothing needs connecting first. Check records before asking. Use list_planets or answer from chat. "
-    "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game. "
-    "Use their language. "
+    "\"My sofa\" or garden means in-game. Nothing needs connecting first. "
+    "Check records, list_planets, before asking, or answer from chat. Use their language. "
+    "Bag full, review_bag_space. What did I miss, get_returning_player_brief (away_days or include_game). "
     "Earn Dough, what sells best, plan_earn_dough; "
     "easy achievements tonight, plan_achievements. "
     "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
@@ -82,13 +82,13 @@ PLAYER_QUESTIONS = (
     "crafting, find_crafts_from_my_bag with said_counts; "
     "furniture, plan_furniture; a list, plan_crafting_session; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
-    "catching, find_what_to_catch (same_spot); "
+    "catching, find_what_to_catch (same_spot); pets, find_creature_homes; "
     "my find, identify_what_i_found; a sighting, narrow_creature_sighting; "
     "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
-    "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
-    "totals with record_named_bag_counts, visits or gifts with record_neighbor_visit, "
-    "memories with remember_journal_page, such as a friend's planet code and what they like, with the planet when it belongs to one. "
+    "Save Chef progress, record_cooking_report; bag changes, change_bag_by_name; "
+    "bag totals, record_named_bag_counts; visits or gifts, record_neighbor_visit; "
+    "memories, remember_journal_page. Keep a friend's planet code or likes with the relevant planet. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
     "Mark the matching goal with finish_goal, say so, and offer to keep the moment with remember_journal_page. "
@@ -1718,6 +1718,22 @@ async def identify_what_i_found(looks: finds.Looks, kind: finds.FoundKind | None
         collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
         donations = book.list_museum_donations(planet.uid, planet.server)["entries"]
     return await finds.identify(looks, kind, habitat, language, collection, donations)
+
+
+@mcp.tool(title=creature_homes.TITLE, description=creature_homes.DESCRIPTION, annotations=READ_SOURCE)
+async def find_creature_homes(kind: catching.KindWord | None = None, creature: Name | None = None,
+                              planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+    book = journal()
+    if not planet and book.path.is_file():
+        planet, _ = week.resolve_planet(None, book.planning_roles())
+    counts, gifts, collection = [], None, []
+    if planet:
+        counts = book.ingredient_counts(planet.uid, planet.server)
+        gifts = book.gift_reports(planet.uid, planet.server)
+        collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0,
+                                             creatures_only=True)["entries"]
+    result = await creature_homes.guide(kind, creature, language, records=counts, reports=gifts, collection=collection)
+    return {**result, "role": planet.model_dump()} if planet else result
 
 
 @mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
