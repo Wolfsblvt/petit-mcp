@@ -263,7 +263,7 @@ The full private `export-readings --stdout` to `ingest-readings --stdin` pipe ca
 
 ### Crop price notifications
 
-Ask your assistant to watch a crop and a minimum bid per unit, for example “Tell me when Wheat reaches 8.” To receive alerts on a phone or desktop, subscribe to an access-controlled topic on an ntfy server you trust. Configure these values in the private environment of this player's collector.
+Ask your assistant to watch a crop and a minimum bid per unit, for example “Tell me when Wheat reaches 8.” Any game language works. The watch is saved under the English name your market readings carry. To receive alerts on a phone or desktop, subscribe to an access-controlled topic on an ntfy server you trust. Configure these values in the private environment of this player's collector.
 
 | Variable | Value |
 | --- | --- |
