@@ -133,6 +133,8 @@ public enum CatchGuide {
         public let onlyInAskedSeason: Bool
         public let onlyAtAskedTime: Bool
         public let onlyInAskedWeather: Bool
+        /// The creature's own tier. The stars on one catch show its size instead.
+        public let rarity: String?
 
         var specialCount: Int {
             [onlyInAskedSeason, onlyAtAskedTime, onlyInAskedWeather].filter { $0 }.count
@@ -144,6 +146,7 @@ public enum CatchGuide {
             var head = [name]
             if let kind { head.append(kind == .shore ? "shore creature" : kind.rawValue) }
             if let place { head.append(place) }
+            if let rarity { head.append(rarity) }
             if let fit { head.append(unconfirmed.isEmpty ? fit.rawValue : "unconfirmed (" + unconfirmed.joined(separator: ", ") + ")") }
             if onlyInAskedSeason { head.append("only in the asked season") }
             if onlyAtAskedTime { head.append("only at the asked time") }
@@ -391,7 +394,7 @@ public enum CatchGuide {
                                      onlyWeather(rule, weather: weather)
                                  }
                              } ?? false,
-                             status: joined.map { _ in status(evidence) }, marks: evidence))
+                             rarity: rarity(of: creature), status: joined.map { _ in status(evidence) }, marks: evidence))
         }
         let byKind = Dictionary(grouping: found.compactMap(\.kind), by: { $0 }).mapValues(\.count)
         let byFit = question.hasConditions ? Dictionary(grouping: found.compactMap(\.fit), by: { $0 }).mapValues(\.count) : [:]
@@ -732,6 +735,15 @@ public enum CatchGuide {
             if let fit,best == nil || fitOrder[fit.fit, default: 2] < fitOrder[best!.fit, default: 2] { best = fit }
         }
         return best
+    }
+
+    /// The game calls a tier 3 creature rare when it is first caught, and uses the same tier names for furniture.
+    static func rarity(of creature: CatalogueValue) -> String? {
+        switch creature["rarity"]?.listedPrice {
+        case 2: return "uncommon"
+        case 3: return "rare"
+        default: return nil
+        }
     }
 
     /// Show each window as listed. A condition the window does not mention has no listed limit.
