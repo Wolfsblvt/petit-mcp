@@ -90,9 +90,9 @@ public enum NeighborBonds {
                      "Planet Card favor and Bond may use different scales. Check Bond in Starcove."]
         if let card { lines.append("Card · " + card.observedAt.ISO8601Format() + " · " + (card.roster?.coverage ?? "")) }
         if let pending = roster.pending { lines.append("Later Card excluded · " + pending.ISO8601Format()) }
-        if names.isEmpty && neighbor == nil {
-            return (lines + ["Choose a planet with a roster or give a Neighbor name."]).joined(separator: "\n")
-        }
+        // Without a roster, compare the Neighbors the player gave a level for, or everyone the table lists gifts for.
+        let everyone = names.isEmpty && neighbor == nil
+        let told = Set(progress.map { key($0.neighbor) })
         let paths = ["neighbor", "datasets/bond-levels"]
         let (tables, sources) = try await NeighborTables.load(paths: paths, langs: CatalogueReader.languageCodes.joined(separator: ","), reader: reader)
         guard let people = tables["neighbor"]?.array, !people.isEmpty,
@@ -114,6 +114,11 @@ public enum NeighborBonds {
             let shown = names.filter { keys.contains(key($0)) }
             if let neighbor {
                 guard keys.contains(key(neighbor)) else { continue }
+            } else if everyone, told.isEmpty {
+                guard !facts.rows("bond-levels", "bff-gifts", id: id).isEmpty else { continue }
+            } else if everyone {
+                guard !keys.isDisjoint(with: told) else { continue }
+                used.formUnion(keys)
             } else if shown.isEmpty { continue }
             used.formUnion(shown)
             let favor = shown.count == 1 ? card?.roster?.favorLevel(for: shown[0]) : nil
@@ -158,6 +163,12 @@ public enum NeighborBonds {
         if neighbor != nil && rows.count != 1 {
             let choices = rows.map(\.name).joined(separator: ", ")
             lines.append(choices.isEmpty ? "Check the name against the Neighbor list." : "Which Neighbor? " + choices)
+        } else if everyone, told.isEmpty {
+            if !target.isEmpty { lines.append(suggestion(rows, target: target, neglected: false)) }
+            lines.append("No saved roster. These gifts come at Bond 8. No source rates anyone as harder to befriend: Bond grows from "
+                         + "chats, one gift a day and requests, and each level waits for that Neighbor’s own Bond Memo.")
+            lines += rows.map { row in ([row.name] + row.gifts.map(\.name)).joined(separator: " · ") }
+            lines.append("Pick by the outfit or dish you like. Bond levels you know can find the quickest one.")
         } else {
             lines.append(suggestion(rows, target: target, neglected: neglected))
             lines += rows.map(\.text)
@@ -165,6 +176,9 @@ public enum NeighborBonds {
                 for name in names where !used.contains(name) {
                     let favor = card?.roster?.favorLevel(for: name).map { String($0) } ?? "unknown"
                     lines.append("\(name) · Favor \(favor) · No matching catalogue name. Check the spelling in game.")
+                }
+                for item in progress where everyone && !used.contains(key(item.neighbor)) {
+                    lines.append("\(item.neighbor) · No matching catalogue name. Check the spelling in game.")
                 }
             }
         }

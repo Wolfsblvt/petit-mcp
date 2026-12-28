@@ -57,7 +57,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
+        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
