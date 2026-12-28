@@ -2643,6 +2643,7 @@ private struct SamplePlanetView: View {
 
 private struct PlanetTimeline: View {
     @Environment(\.gameNames) private var gameNames
+    @Environment(\.dynamicTypeSize) private var textSize
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let journalID: UUID
@@ -2659,7 +2660,9 @@ private struct PlanetTimeline: View {
             let agenda = plan?.agenda()
             if sample, let role = cards.first?.role {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 12) {
+                    let greeting = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    greeting {
                         Image("OrbitWorld").resizable().scaledToFit().frame(width: 76, height: 76)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
@@ -3434,6 +3437,7 @@ struct PlanetQuestions: View {
 }
 
 private struct JournalAnswer: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let question: LocalPlanetSession.Question
     let session: LocalPlanetSession
@@ -3499,12 +3503,11 @@ private struct JournalAnswer: View {
             .focused($editingAnswer)
             .submitLabel(.done)
             .onSubmit { editingAnswer = false }
-        Picker("Status", selection: $options.search.state) {
-            Text("All").tag(nil as CollectionNote.State?)
-            ForEach(CollectionNote.State.allCases, id: \.self) { state in
-                Text(state.rawValue.capitalized).tag(Optional(state))
-            }
-        }.pickerStyle(.segmented)
+        if textSize.isAccessibilitySize {
+            reportStatusPicker.pickerStyle(.navigationLink)
+        } else {
+            reportStatusPicker.pickerStyle(.segmented)
+        }
         Picker("Category", selection: $options.search.category) {
             Text("All categories").tag(nil as CollectionNote.Category?)
             ForEach(CollectionNote.Category.allCases, id: \.self) { category in
@@ -3512,6 +3515,15 @@ private struct JournalAnswer: View {
             }
         }
         CollectionReportFilter(after: $options.search.after)
+    }
+
+    private var reportStatusPicker: some View {
+        Picker("Status", selection: $options.search.state) {
+            Text("All").tag(nil as CollectionNote.State?)
+            ForEach(CollectionNote.State.allCases, id: \.self) { state in
+                Text(state.rawValue.capitalized).tag(Optional(state))
+            }
+        }
     }
 
     @ViewBuilder private var goalFilters: some View {
@@ -3639,7 +3651,9 @@ private struct JournalAnswer: View {
                 }
                 // The dated words stay in full under a card, for reading closely, copying and VoiceOver.
                 Section(answerCards.isEmpty ? "From your journal" : "In full") {
-                    if let answer { Text(answer).textSelection(.enabled) }
+                    if let answer {
+                        Text(answer).textSelection(.enabled).accessibilityIdentifier("journal-answer-text")
+                    }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
                         Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
