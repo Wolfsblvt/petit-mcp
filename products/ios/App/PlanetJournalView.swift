@@ -1681,6 +1681,8 @@ struct PlanetJournalView: View {
                             findingPlanetInBook: Bool = false, openingHeight: CGFloat? = nil) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
+        // At the largest text sizes this card is longer than the screen. A swipe there scrolls to its buttons.
+        let pullsOpen = openingHeight != nil && !dynamicTypeSize.isAccessibilitySize
         let reviewingPicture = switch bookScreenshotReview {
         case .picture, .shared: bookNavigation
         case .inbox, nil: false
@@ -1745,7 +1747,7 @@ struct PlanetJournalView: View {
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
                 } else if firstEvening {
                     VStack(alignment: .leading, spacing: 8) {
-                        if openingHeight != nil {
+                        if pullsOpen {
                             Capsule().fill(.white.opacity(todayPull >= phoneTodayOpenDistance ? 0.9 : 0.45))
                                 .frame(width: 32, height: 4)
                                 .frame(maxWidth: .infinity)
@@ -1779,7 +1781,7 @@ struct PlanetJournalView: View {
                     .padding(12)
                     .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
                     .contentShape(RoundedRectangle(cornerRadius: 18))
-                    .simultaneousGesture(pullOpenToday(enabled: openingHeight != nil), including: openingHeight == nil ? .none : .all)
+                    .simultaneousGesture(pullOpenToday(enabled: pullsOpen), including: pullsOpen ? .all : .subviews)
                 } else if let initial, !bookNavigation || bookRoom != .today {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
@@ -3737,7 +3739,10 @@ private struct JournalAnswer: View {
                             .accessibilityLabel("Read current Starmigo prices")
                             .accessibilityIdentifier("journal-answer-market")
                     }
-                    Button("Close answer") { dismiss() }
+                    Button { dismiss() } label: {
+                        if textSize.isAccessibilitySize { Text("Close") } else { Text("Close answer") }
+                    }
+                    .accessibilityLabel("Close answer")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     if question.id != "list_collection_entries" {

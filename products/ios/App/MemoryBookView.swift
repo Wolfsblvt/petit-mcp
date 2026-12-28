@@ -2103,6 +2103,7 @@ struct ReviewMemoryPage: View {
     @State private var moment: Date?
     @State private var initialized = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var correction = ""
     @State private var place = ""
     @State private var places: [String] = []
@@ -2246,10 +2247,14 @@ struct ReviewMemoryPage: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save changes") {
+                Button {
                     if removals.isEmpty { change(delete: false) }
                     else { confirmingRemoval = true }
+                } label: {
+                    // The page's name needs the room beside these buttons at the largest text sizes.
+                    if textSize.isAccessibilitySize { Text("Save") } else { Text("Save changes") }
                 }
+                .accessibilityLabel("Save changes")
                 .disabled(wouldBeEmpty)
                 .confirmationDialog(removals.count == 1 ? "Remove this picture?" : "Remove these \(removals.count) pictures?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
                     Button("Remove and save changes", role: .destructive) { change(delete: false) }
