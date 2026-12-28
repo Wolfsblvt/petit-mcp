@@ -656,6 +656,7 @@ public struct LocalPlanetSession: Sendable {
                             gradeReader: CatalogueReader = .shared, samplePrices: Bool = false, deviceMoveIn: Bool = true,
                             checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
                             shopJournal: HomeShopJournal? = nil,
+                            priceNoticeSettings: (@Sendable () async -> PriceNoticeSettings)? = nil,
                             marketRefresh: (@Sendable () async -> String)? = nil,
                             cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil,
                             checkInRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
@@ -664,6 +665,7 @@ public struct LocalPlanetSession: Sendable {
                           deviceMoveIn: deviceMoveIn && !samplePrices,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
                           memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal,
+                          priceNoticeSettings: samplePrices ? nil : priceNoticeSettings,
                           marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh,
                           checkInRefresh: scope == .personal && !samplePrices && checkIn != nil ? checkInRefresh : nil)
     }
@@ -679,6 +681,7 @@ public struct LocalPlanetSession: Sendable {
                                 samplePrices: Bool, guidesOnly: Bool, deviceMoveIn: Bool = false, webSession: URLSession = .shared,
                                 checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
                                 shopJournal: HomeShopJournal? = nil,
+                                priceNoticeSettings: (@Sendable () async -> PriceNoticeSettings)? = nil,
                                 marketRefresh: (@Sendable () async -> String)? = nil,
                                 cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil,
                                 checkInRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
@@ -799,13 +802,13 @@ public struct LocalPlanetSession: Sendable {
                  description: "Check saved Starmigo bids, comparison deadlines, shelves, boards and available web check-in dates. No planet ID, network refresh or sign-in check.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "check_price_watches", title: canReadShop ? "Which price targets have been met?" : "What price targets have I saved?",
-                 description: "List device price targets. With an open shop, check bids or try one unsaved target by supplying both an exact grade ID and minimum Dough per unit. Does not change watches.",
+                 description: "List device price targets and whether each will notify. With an open shop, check bids or try one unsaved target by supplying both an exact grade ID and minimum Dough per unit. Does not change watches.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                     "properties": ["item_id": ["type": "string", "minLength": 1],
                                    "minimum": ["type": "integer", "minimum": 1]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "change_price_watch", title: "Change a device price target",
-                 description: "Only when requested, set or remove a target using the exact grade ID from check_price_watches or get_home_crop_bids. Only setting requires an open shop and minimum Dough per unit. Does not enable notifications.",
+                 description: "Only when requested, set or remove a target using the exact grade ID from check_price_watches or get_home_crop_bids. Only setting requires an open shop and minimum Dough per unit. The player controls notifications on the saved watch in Market.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],
                     "properties": ["action": ["type": "string", "enum": ["set", "remove"]],
                                    "item_id": ["type": "string", "minLength": 1],
@@ -1501,7 +1504,7 @@ public struct LocalPlanetSession: Sendable {
                    "plan_neighbor_round", "set_neighbor_visited", "list_neighbor_visits", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
-            let answer: String
+            var answer: String
             var collection: CollectionVisit?
             var wantedCategory: CollectionNote.Category?
             var priceChange: Date?
@@ -1528,7 +1531,8 @@ public struct LocalPlanetSession: Sendable {
                     answer = prefix + "Preview only. Saved targets are unchanged.\n" + homeShop.watchReport([preview], at: priceTime, names: names)
                     priceChange = nextChange()
                 } else {
-                    let watches = try await goals.read(scope).watches
+                    let plan = try await goals.read(scope)
+                    let watches = plan.watches
                     if let homeShop {
                         answer = prefix + homeShop.watchReport(watches, at: priceTime, names: names)
                         if !watches.isEmpty { priceChange = nextChange() }
@@ -1536,6 +1540,14 @@ public struct LocalPlanetSession: Sendable {
                         answer = "No price watches saved on this device."
                     } else {
                         answer = "Open a shop display to check bids. Saved targets:\n" + watches.map(names.watch).joined(separator: "\n")
+                    }
+                    if !watches.isEmpty, let priceNoticeSettings {
+                        let settings = await priceNoticeSettings()
+                        let status = watches.map { watch in
+                            names.watch(watch) + " · " + settings.message(for: watch, in: plan)
+                        }
+                        answer += "\nPrice notifications\n" + status.joined(separator: "\n")
+                        if watches.contains(where: plan.notifies) { answer += "\n" + PriceNoticeSettings.timing }
                     }
                 }
             case "change_price_watch":
@@ -1547,8 +1559,12 @@ public struct LocalPlanetSession: Sendable {
                     guard let homeShop, homeShop.watchableCrops.contains(where: { $0.itemID == id }) else {
                         throw MCPError.invalidParams("Open a shop display listing this grade to set a target.")
                     }
-                    _ = try await goals.setWatch(itemID: id, minimum: amount, display: homeShop)
+                    let plan = try await goals.setWatch(itemID: id, minimum: amount, display: homeShop)
                     answer = "Watching \(id) at \(amount) Dough per unit or more. Check again with a fresh display."
+                    if let priceNoticeSettings, let watch = plan.watches.first(where: { $0.itemID == id }) {
+                        let settings = await priceNoticeSettings()
+                        answer += "\n" + settings.message(for: watch, in: plan)
+                    }
                 } else if action == "remove", args.count == 2 {
                     _ = try await goals.setWatch(itemID: id, minimum: nil, display: homeShop)
                     answer = "No price watch remains for \(id)."

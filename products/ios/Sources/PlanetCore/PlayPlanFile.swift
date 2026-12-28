@@ -68,6 +68,8 @@ extension PlayGoalJournal {
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
         var plan = try read(scope)
         plan.bagChanges = nil
+        plan.notifyingGrades = nil
+        plan.notifiedPeriods = nil
         // Older receivers must reject a backup containing reports they cannot restore.
         let format = if plan.hasMoveInRecords || plan.usesDatedReports { "petit-play-plan-v9" }
             else if plan.usesEverydayAnswers { "petit-play-plan-v8" }
@@ -94,6 +96,7 @@ extension PlayGoalJournal {
               (1...9).contains(version), file.format == "petit-play-plan-v\(version)",
               !file.plan.hasMoveInRecords || version >= 9,
               file.plan.bagChanges == nil,
+              file.plan.notifyingGrades == nil, file.plan.notifiedPeriods == nil,
               !file.plan.usesDatedReports || version >= 9,
               !file.plan.usesEverydayAnswers || version >= 8,
               file.plan.cropFields.isEmpty || version >= 7,

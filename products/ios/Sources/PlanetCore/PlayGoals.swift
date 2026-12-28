@@ -595,6 +595,18 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
+    // Permission and delivery history belong to this phone, even when a target travels in a backup.
+    var notifyingGrades: Set<String>?
+    var notifiedPeriods: [String: Date]?
+
+    public func notifies(_ watch: PriceWatch) -> Bool {
+        notifyingGrades?.contains(watch.itemID) == true
+    }
+
+    public func notifiedPeriod(for watch: PriceWatch) -> Date? {
+        notifiedPeriods?[watch.itemID]
+    }
+
     mutating func setPortableRecords(book: [RecipeBookEntry], collection: [CollectionNote],
                                      ingredients: [BagCrop], visits: [ReportedVisit], donations: [MuseumDonation],
                                      gifts: [ReportedGift], cooking: [CookingReport], chats: [NeighborChatReport],
@@ -949,9 +961,52 @@ public actor PlayGoalJournal {
                     throw InputError.invalidWatch
                 }
                 targets.append(watch)
+            } else {
+                plan.notifyingGrades?.remove(itemID)
+                // Removing and re-adding the same grade must not repeat a still-current alert.
+                if (plan.notifiedPeriods?[itemID] ?? .distantPast) <= Date.now {
+                    plan.notifiedPeriods?.removeValue(forKey: itemID)
+                }
             }
             plan.savedWatches = targets.isEmpty ? nil : targets.sorted { ($0.name, $0.itemID) < ($1.name, $1.itemID) }
         }
+    }
+
+    /// A permission prompt can outlast the watch the player chose.
+    public func setWatchNotifications(_ enabled: Bool, for watch: PriceWatch) throws -> PlayGoals {
+        try update(.personal) { plan in
+            guard plan.watches.contains(watch) else { throw InputError.invalidWatch }
+            if enabled {
+                var grades = plan.notifyingGrades ?? []
+                grades.insert(watch.itemID)
+                plan.notifyingGrades = grades
+            } else {
+                plan.notifyingGrades?.remove(watch.itemID)
+            }
+        }
+    }
+
+    /// Check the current target and reserve its home price period in one journal write.
+    /// A refreshed board may expire earlier, but cannot create a second alert for the same period.
+    public func claimPriceNotice(itemID: String, reading: HomeShopReading, at now: Date,
+                                 settings: PriceNoticeSettings) throws -> PriceNotice? {
+        guard settings.allowed else { return nil }
+        let plan = try read(.personal)
+        guard let watch = plan.watches.first(where: { $0.itemID == itemID }), plan.notifies(watch),
+              let notice = PriceNotice(watch: watch, reading: reading, at: now),
+              plan.notifiedPeriods?[itemID] != notice.periodEnd else { return nil }
+        _ = try update(.personal) { plan in
+            var periods = (plan.notifiedPeriods ?? [:]).filter { $0.value > now }
+            periods[itemID] = notice.periodEnd
+            plan.notifiedPeriods = periods
+        }
+        return notice
+    }
+
+    /// A failed submission may be retried on the next check, unless another period has since won.
+    public func releasePriceNotice(_ notice: PriceNotice) throws {
+        guard try read(.personal).notifiedPeriods?[notice.itemID] == notice.periodEnd else { return }
+        _ = try update(.personal) { $0.notifiedPeriods?.removeValue(forKey: notice.itemID) }
     }
 
     /// Apply only the replacement the player previewed. Other journals can change independently.

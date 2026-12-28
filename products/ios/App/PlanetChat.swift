@@ -1172,6 +1172,7 @@ private struct ApplePlanetChat: View {
                                                        samplePrices: sample, deviceMoveIn: !provider.isCloud, checkIn: .device,
                                                        memories: provider.isCloud || sample ? nil : .device,
                                                        shopJournal: sample ? nil : .appDisplay,
+                                                       priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                        marketRefresh: marketRefresh,
                                                        cardRefresh: cardRefresh,
                                                        checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))

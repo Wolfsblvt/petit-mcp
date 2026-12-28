@@ -34,6 +34,12 @@ In the newer source preview, Reading status shows age alongside the exact timest
 
 Choose **Refresh market now** to use the existing live-price connection after enabling it in Market. The status screen follows new saved market and Card readings as they arrive. **Reading refresh settings** opens the existing controls for background opportunities.
 
+In **Market → Price watches**, choose a crop grade, enter the minimum Dough per unit and tap **Watch this price**. On the saved target, turn on **Notify me when my price is met** and allow notifications if iOS asks. Each watch has its own switch. Ask Sprout from your device plan whether your watches will notify.
+
+The next saved Starmigo check can send one local notification per watch and home price period. Tap it for the crop, price and time the bid was observed. Check the latest display before travelling. Turning off the switch, removing the watch or turning off notifications in iOS Settings stops future alerts. Transferring a plan carries the targets with notifications off.
+
+For checks while you’re away, enable live price checks in **Market** and **Allow background reading checks** in **Reading refresh settings**. Background checks start off. iOS decides when the phone can check, so a price can come and go unseen.
+
 ## Take a little outing
 
 Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. Use **Set a different time** when the presets don’t fit. **Show the outing** reveals what to try and why a saved place or clue came up. From a revealed creature outing, **Check saved clues** opens the guide with the original conditions. You can try different conditions there without editing your report.

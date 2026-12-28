@@ -11,6 +11,13 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
     public struct Result: Sendable {
         public let reached: Bool
         public let advice: MarketAdvice
+        public let price: Int?
+
+        init(reached: Bool, advice: MarketAdvice, price: Int? = nil) {
+            self.reached = reached
+            self.advice = advice
+            self.price = price
+        }
     }
 
     public func evaluate(_ reading: HomeShopReading, at now: Date) -> Result {
@@ -49,7 +56,7 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         let status = reached ? "Target met" : below
         let buyer = code.map { "buyer " + $0 } ?? "home"
         var text = "\(status) · \(price) Dough per unit · \(buyer)" + coverage
-        guard reached, let code else { return Result(reached: reached, advice: MarketAdvice(text)) }
+        guard reached, let code else { return Result(reached: reached, advice: MarketAdvice(text), price: price) }
         let backup = buyers.dropFirst().first { $0.unitPrice >= minimum && $0.unitPrice > (home ?? -1) }
         if let backup { text += "\nBackup buyer \(backup.code) · \(backup.unitPrice) Dough per unit" }
         if let home {
@@ -58,8 +65,53 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         } else {
             text += "\nNo confirmed home bid for this grade."
         }
-        return Result(reached: true, advice: MarketAdvice(text, visitCode: code, backupVisitCode: backup?.code))
+        return Result(reached: true, advice: MarketAdvice(text, visitCode: code, backupVisitCode: backup?.code), price: price)
     }
+}
+
+/// A dated match survives a later refresh. Never put a buyer code or a player record in the alert.
+public struct PriceNotice: Codable, Equatable, Sendable {
+    public let itemID: String
+    public let price: Int
+    public let observedAt: Date
+    public let endsAt: Date
+    public let periodEnd: Date
+
+    init?(watch: PriceWatch, reading: HomeShopReading, at now: Date) {
+        let result = watch.evaluate(reading, at: now)
+        guard result.reached, let price = result.price, let periodEnd = reading.endsAt else { return nil }
+        let board = result.advice.visitCode == nil ? nil : reading.board
+        self.itemID = watch.itemID
+        self.price = price
+        self.observedAt = board?.observedAt ?? reading.observedAt
+        self.endsAt = min(periodEnd, board?.endsAt ?? periodEnd)
+        self.periodEnd = periodEnd
+    }
+}
+
+/// The watch screen and Sprout describe the same current device settings.
+public struct PriceNoticeSettings: Sendable {
+    public let allowed: Bool
+    public let liveChecks: Bool
+    public let backgroundChecks: Bool
+
+    public init(allowed: Bool, liveChecks: Bool, backgroundChecks: Bool) {
+        self.allowed = allowed
+        self.liveChecks = liveChecks
+        self.backgroundChecks = backgroundChecks
+    }
+
+    public func message(for watch: PriceWatch, in plan: PlayGoals, at now: Date = .now) -> String {
+        guard plan.notifies(watch) else { return "Notifications off for this watch." }
+        guard allowed else { return "Paused. Allow notifications in iOS Settings." }
+        if let end = plan.notifiedPeriod(for: watch), end > now {
+            return "Alert requested for the period ending " + end.formatted() + "."
+        }
+        guard liveChecks else { return "On for manual checks. Live price checks are off in Market." }
+        return backgroundChecks ? "On for live and background checks." : "On while using the app. Background checks are off."
+    }
+
+    public static let timing = "Once per price period, when a check finds your price. iOS decides when background checks run. A price can come and go unseen."
 }
 
 extension HomeShopReading {

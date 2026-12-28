@@ -622,14 +622,17 @@ private struct HomePriceHistoryView: View {
     }
 }
 
-private struct PriceWatchesView: View {
+struct PriceWatchesView: View {
     @Environment(\.gameNames) private var gameNames
+    @Environment(\.scenePhase) private var phase
     @State var reading: HomeShopReading?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     let journal: PlayGoalJournal
     let sample: Bool
     var initialGrade: String?
-    @State private var targets: [PriceWatch] = []
+    @State private var plan: PlayGoals?
+    @State private var settings: PriceNoticeSettings?
+    private var targets: [PriceWatch] { plan?.watches ?? [] }
     @State private var selected = ""
     @State private var minimum = ""
     @State private var busy = true
@@ -670,7 +673,7 @@ private struct PriceWatchesView: View {
                 if let failure { Text(failure) }
             } footer: {
                 Text(sample ? "Practice with sample prices at the time of this reading. These targets stay in the sample." :
-                     "Targets belong to the device plan. Open a new reading to check new prices. This screen doesn’t poll the market in the background.")
+                     "Targets belong to the device plan. " + PriceNoticeSettings.timing)
             }
             if let reading, preview != nil || !targets.isEmpty {
                 let boundaries = [Date.now] + reading.priceChanges()
@@ -707,26 +710,68 @@ private struct PriceWatchesView: View {
             guard !sample, let display, display.observedAt > (reading?.observedAt ?? .distantPast) else { return }
             reading = display
             if selected.isEmpty { selected = initialGrade ?? display.watchableCrops.first?.itemID ?? "" }
+            Task { await loadTargets() }
         }
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: selected) { id in
             minimum = targets.first { $0.itemID == id }.map { String($0.minimum) } ?? ""
         }
-        .task {
-            defer { busy = false }
-            do {
-                targets = try await journal.read(.personal).watches
-                selected = initialGrade ?? crops.first?.itemID ?? ""
-            } catch { failure = "Couldn’t open the device plan." }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            await loadTargets()
+            if selected.isEmpty { selected = initialGrade ?? crops.first?.itemID ?? "" }
+            if !sample {
+                let current = await PriceWatchAlerts.settings()
+                guard !Task.isCancelled else { return }
+                settings = current
+            }
+            busy = false
         }
+    }
+
+    private func loadTargets() async {
+        do {
+            let current = try await journal.read(.personal)
+            if !Task.isCancelled { plan = current }
+        } catch { failure = "Couldn’t open the device plan." }
     }
 
     private func targetRow(_ watch: PriceWatch, advice: MarketAdvice?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(gameNames.watch(watch)).font(.headline)
             if let advice { MarketAdviceView(advice: advice) }
+            if !sample, let settings, let plan {
+                let enabled = plan.notifies(watch)
+                Toggle("Notify me when my price is met", isOn: Binding(get: { enabled }, set: {
+                    changeNotifications($0, for: watch)
+                }))
+                .accessibilityHint(gameNames.market(watch.itemID, fallback: watch.name))
+                let boundaries = [Date.now, plan.notifiedPeriod(for: watch)].compactMap { $0 }
+                TimelineView(.explicit(boundaries.sorted())) { context in
+                    Text(settings.message(for: watch, in: plan, at: context.date))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if enabled && !settings.allowed, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                    Link("Open notification settings", destination: url)
+                }
+            }
             Button("Stop watching " + gameNames.market(watch.itemID, fallback: watch.name)) { change(watch.itemID, nil) }
                 .buttonStyle(.borderless)
+        }
+    }
+
+    private func changeNotifications(_ enabled: Bool, for watch: PriceWatch) {
+        typing = false
+        busy = true
+        failure = nil
+        Task {
+            defer { busy = false }
+            do {
+                if enabled { settings = try await PriceWatchAlerts.allowNotifications() }
+                plan = try await journal.setWatchNotifications(enabled, for: watch)
+            } catch {
+                failure = "Couldn’t change notifications. Check this watch and try again."
+            }
         }
     }
 
@@ -737,7 +782,7 @@ private struct PriceWatchesView: View {
         Task {
             defer { busy = false }
             do {
-                targets = try await journal.setWatch(itemID: id, minimum: amount, display: reading).watches
+                plan = try await journal.setWatch(itemID: id, minimum: amount, display: reading)
                 if selected == id { minimum = amount.map(String.init) ?? "" }
             } catch { failure = "Couldn’t change this target. Check the grade and try again." }
         }

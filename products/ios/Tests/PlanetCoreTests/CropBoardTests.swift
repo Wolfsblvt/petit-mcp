@@ -6,6 +6,7 @@ import XCTest
 final class CropBoardTests: XCTestCase {
     let observed = Date(timeIntervalSinceNow: -300)
     var end: Date { observed.addingTimeInterval(3600) }
+    let alerts = PriceNoticeSettings(allowed: true, liveChecks: true, backgroundChecks: false)
 
     func packet(boardVisit: String = "joint", newerHome: Bool = false, deadline: Date? = nil,
                 meadowPrice: Int = 21, boardEnd: Date? = nil, filter: String? = nil, boardTime: Date? = nil) throws -> Data {
@@ -118,6 +119,86 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(watch.evaluate(alone, at: observed).advice.text.contains("Home below target"))
         let boardOnly = try XCTUnwrap(shop.priceWatch(itemID: "042", minimum: 50))
         XCTAssertTrue(boardOnly.evaluate(shop, at: observed).advice.text.contains("Check the board observation time"))
+    }
+
+    func testNoticesUseTheWinningReadingAndOnlyOneClaimPerPeriodAcrossRelaunch() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("plan.json")
+        let journal = PlayGoalJournal(file: file)
+        let boardTime = observed.addingTimeInterval(30)
+        let boardEnd = observed.addingTimeInterval(120)
+        let shop = try HomeShopJournal.latestDisplay(in: packet(boardEnd: boardEnd, boardTime: boardTime))
+        let plan = try await journal.setWatch(itemID: "41", minimum: 20, display: shop)
+        let watch = try XCTUnwrap(plan.watches.first)
+        let off = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: boardTime, settings: alerts)
+        XCTAssertNil(off)
+        _ = try await journal.setWatchNotifications(true, for: watch)
+        let future = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: observed, settings: alerts)
+        let expired = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: boardEnd, settings: alerts)
+        XCTAssertNil(future)
+        XCTAssertNil(expired)
+        let match = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: boardTime, settings: alerts)
+        let notice = try XCTUnwrap(match)
+        XCTAssertEqual(notice.itemID, "41")
+        XCTAssertEqual(notice.price, 21)
+        XCTAssertEqual(notice.observedAt, shop.board?.observedAt)
+        XCTAssertEqual(notice.endsAt, shop.board?.endsAt)
+        XCTAssertEqual(notice.periodEnd, shop.endsAt)
+        let payload = try JSONEncoder().encode(notice)
+        XCTAssertEqual(try JSONDecoder().decode(PriceNotice.self, from: payload), notice)
+        XCTAssertFalse(String(decoding: payload, as: UTF8.self).contains("Garden"))
+
+        let reopened = PlayGoalJournal(file: file)
+        let changed = try await reopened.setWatch(itemID: "41", minimum: 17, display: shop)
+        XCTAssertTrue(changed.notifies(try XCTUnwrap(changed.watches.first)))
+        let repeatMatch = try await reopened.claimPriceNotice(itemID: "41", reading: shop, at: boardEnd, settings: alerts)
+        XCTAssertNil(repeatMatch)
+        let next = try HomeShopJournal.latestDisplay(in: packet(boardVisit: "other", deadline: end.addingTimeInterval(3600)))
+        let homeMatch = try await reopened.claimPriceNotice(itemID: "41", reading: next, at: end, settings: alerts)
+        let home = try XCTUnwrap(homeMatch)
+        XCTAssertEqual(home.price, 17)
+        XCTAssertEqual(home.observedAt, next.observedAt)
+        XCTAssertEqual(home.endsAt, next.endsAt)
+        try await reopened.releasePriceNotice(home)
+        let retry = try await reopened.claimPriceNotice(itemID: "41", reading: next, at: end, settings: alerts)
+        XCTAssertEqual(retry, home)
+        let afterEnd = try await reopened.claimPriceNotice(itemID: "41", reading: next, at: try XCTUnwrap(next.endsAt), settings: alerts)
+        XCTAssertNil(afterEnd)
+    }
+
+    func testWatchNotificationChoiceStaysLocalAndSproutReportsCurrentPermission() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let journal = PlayGoalJournal()
+        let plan = try await journal.setWatch(itemID: "41", minimum: 20, display: shop)
+        let watch = try XCTUnwrap(plan.watches.first)
+        _ = try await journal.setWatchNotifications(true, for: watch)
+        let denied = PriceNoticeSettings(allowed: false, liveChecks: true, backgroundChecks: false)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop,
+            priceNoticeSettings: { denied })
+        let paused = try await session.answer("check_price_watches")
+        XCTAssertTrue(paused.contains("Paused"), paused)
+        XCTAssertTrue(paused.contains("iOS decides"), paused)
+        let blocked = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: observed, settings: denied)
+        XCTAssertNil(blocked)
+        let match = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: observed, settings: alerts)
+        XCTAssertNotNil(match)
+        let data = try await journal.exportPlan(in: .personal)
+        let other = PlayGoalJournal()
+        let preview = try await other.previewPlan(data, in: .personal)
+        let restored = try await other.restore(preview)
+        XCTAssertEqual(restored.watches, [watch])
+        XCTAssertFalse(restored.notifies(watch))
+        XCTAssertNil(restored.notifiedPeriod(for: watch))
+        _ = try await session.catalogue().perform("change_price_watch", argumentsJSON: #"{"action":"remove","item_id":"41"}"#)
+        let removed = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: observed, settings: alerts)
+        XCTAssertNil(removed)
+        let added = try await journal.setWatch(itemID: "41", minimum: 20, display: shop)
+        XCTAssertFalse(added.notifies(watch))
+        _ = try await journal.setWatchNotifications(true, for: watch)
+        let repeated = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: observed, settings: alerts)
+        XCTAssertNil(repeated)
+        await session.close()
     }
 
     func testWatchUsesOnlyTheChosenGradeAndAConfirmedBuyerDuringThePricePeriod() async throws {
