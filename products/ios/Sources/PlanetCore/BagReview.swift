@@ -96,9 +96,15 @@ extension CatalogueReader {
                                  now: .now, earnings: nil, visit: FriendVisit(hosting: hosting, question: shared, show: show))
     }
 
+    /// The same protected remainder at normal sell prices. A minimum is a total, so a dish may use part of it.
+    func sellingReview(plan: PlayGoals, minimums: [String: Int], language: String, at now: Date) async throws -> String {
+        try await readBag(plan: plan, card: nil, said: [], keep: [:], language: language, offset: 0, now: now,
+                          earnings: nil, minimums: minimums)
+    }
+
     private func readBag(plan stored: PlayGoals?, card: PlanetReading?, said: SaidStacks, keep: [String: Int],
                          language: String, offset: Int, now: Date, earnings: Earnings?,
-                         visit: FriendVisit? = nil) async throws -> String {
+                         visit: FriendVisit? = nil, minimums: [String: Int]? = nil) async throws -> String {
         var earning = earnings
         // Both answers are still useful without a bag.
         let worksWithoutBag = earnings != nil || visit != nil
@@ -184,7 +190,7 @@ extension CatalogueReader {
                     missing.append("cooking")
                 }
             }
-        } else if visit == nil {
+        } else if visit == nil && minimums == nil {
             do {
                 let table = try await GiftFinder.neighbors(using: self, language: language)
                 if let roster = card?.roster {
@@ -233,7 +239,7 @@ extension CatalogueReader {
         return BagReview(plan: plan, stacks: stacks, items: items, dishes: dishes, recipes: recipes,
                          neighbors: neighbors, card: card, language: language, now: now)
             .report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset, earnings: earning,
-                    visit: visit, hasPlan: stored != nil)
+                    visit: visit, minimums: minimums, hasPlan: stored != nil)
     }
 }
 
@@ -267,9 +273,56 @@ struct BagReview {
         return label + options.prefix(3).joined(separator: ", ") + (options.count > 3 ? " +\(options.count - 3)" : "")
     }
 
+    /// A stack that may have changed since it was counted is named, and stays out of the total.
+    private func sellingReport(_ minimums: [String: Int], reasons: [String: [String: Int]], recount: [String: String],
+                               checks: [String]) -> String {
+        let currency = GameMoney.name("Dough", language: language)
+        let learned = Set(dishes.values.filter(\.learned).map(\.name))
+        var priced: [(id: String, unit: Double, worth: Double, line: String)] = []
+        var open: [String] = []
+        var seen = Set<String>()
+        for row in stacks.sorted(by: { $0.observedAt > $1.observedAt }) {
+            let id = row.catalogueItemID ?? row.itemID
+            guard RecipeGuide.isPublicItemID(id), seen.insert(id).inserted, row.quantity > 0 else { continue }
+            var line = "\(name(id) ?? row.label) [\(id)] · \(row.quantity) counted"
+            let price = items[id]?["sellPrice"] ?? items[id]?["sell_price"]
+            guard let unit = price?.listedPrice ?? price?["game"]?.listedPrice else {
+                open.append(line + " · no normal price listed")
+                continue
+            }
+            line += " · \(unit.formatted()) each"
+            if let warning = recount[id] {
+                open.append(line + " · " + warning)
+                continue
+            }
+            let holds = reasons[id] ?? [:]
+            let minimum = max(minimums[id] ?? 0, minimums[row.itemID] ?? 0)
+            let kept = min(row.quantity, max(holds.values.reduce(0, +), minimum))
+            let worth = unit * Double(row.quantity - kept)
+            if kept > 0 { line += " · keep \(kept)" }
+            line += " · \(row.quantity - kept) to sell · \(worth.formatted()) \(currency)"
+            var why = holds.keys.sorted().map { $0 + (learned.contains($0) ? " (learned dish)" : " (open goal)") }
+            if minimum > 0 { why.append("your minimum") }
+            if !why.isEmpty { line += " · kept for " + why.joined(separator: "; ") }
+            priced.append((id, unit, worth, line))
+        }
+        priced.sort { first, second in
+            if first.worth != second.worth { return first.worth > second.worth }
+            if first.unit != second.unit { return first.unit > second.unit }
+            return first.id < second.id
+        }
+        let total = priced.reduce(0.0) { $0 + $1.worth }
+        var lines = ["Normal catalogue sell prices · \(currency)", RecipeGuide.normalPriceCaveat]
+        lines += priced.map { $0.line }
+        lines.append("Normal total if the rest is sold · \(total.formatted()) \(currency)")
+        lines += open + checks.prefix(5)
+        if checks.count > 5 { lines.append("\(checks.count - 5) more checks · review your goals and recipe book.") }
+        return lines.joined(separator: "\n")
+    }
+
     /// One allocation for all commitments, before paging. Planned batches already cover a learned dish.
     func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int, earnings: Earnings?,
-                visit: FriendVisit? = nil, hasPlan: Bool = true) -> String {
+                visit: FriendVisit? = nil, minimums: [String: Int]? = nil, hasPlan: Bool = true) -> String {
         var checks = warnings
         var needs: [(slot: RecipeRequirement, amount: Int?, reason: String)] = []
         var planned = Set<String>()
@@ -361,6 +414,9 @@ struct BagReview {
         }
         if let visit {
             return visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks)
+        }
+        if let minimums {
+            return sellingReport(minimums, reasons: reasons, recount: recount, checks: checks)
         }
         let page = stacks.dropFirst(offset).prefix(12)
         let unit = GameMoney.name("Dough", language: language)

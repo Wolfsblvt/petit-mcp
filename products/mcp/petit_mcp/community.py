@@ -3495,8 +3495,8 @@ def application(settings: CommunitySettings, keys=None):
             result = await price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit,
                                      gift_times=gift_times, target_dough=target_dough, travel=travel)
         if result.get("status") in starting.NO_LIVE_PRICES:
-            reasons = await starting.keep_reasons(records, await journal.recipe_planning_evidence(player, uid, server),
-                                                  await journal.list(player), language)
+            reasons = await spare.set_aside(PlanetRole(**role), records, await journal.list(player),
+                                            await journal.recipe_planning_evidence(player, uid, server), gift_times, language)
             result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"], server),
                                        **{key: value for key, value in reasons.items() if key != "keep"}}
         if future_counts:

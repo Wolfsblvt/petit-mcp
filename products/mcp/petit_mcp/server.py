@@ -2679,7 +2679,8 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
                                    language, limit, gift_times=book.gift_reports(**role), target_dough=target_dough,
                                    travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
     if result.get("status") in starting.NO_LIVE_PRICES:
-        reasons = await starting.keep_reasons(records, book.recipe_planning_evidence(**role), book.list_goals(), language)
+        reasons = await spare.set_aside(PlanetRole(**role), records, book.list_goals(), book.recipe_planning_evidence(**role),
+                                        book.gift_reports(**role), language)
         result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"], server),
                                    **{key: value for key, value in reasons.items() if key != "keep"}}
     if future_counts:
