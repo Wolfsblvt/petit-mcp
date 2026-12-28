@@ -3843,7 +3843,9 @@ final class JournalNavigationTests: XCTestCase {
         skip.tap()
         XCTAssertTrue(home.waitForExistence(timeout: 5), app.debugDescription)
         let recount = app.buttons["Recount Wheat [sample-wheat]"]
-        for _ in 0..<3 where !recount.isHittable { app.swipeDown() }
+        // A row under the clear navigation bar counts as hittable, but the bar takes the tap.
+        let bar = app.navigationBars["Bag surplus"]
+        for _ in 0..<3 where !recount.isHittable || recount.frame.minY < bar.frame.maxY { app.swipeDown() }
         XCTAssertTrue(recount.isHittable, app.debugDescription)
         recount.tap()
         let correction = app.alerts["Update crop count"]
@@ -5551,8 +5553,11 @@ final class JournalNavigationTests: XCTestCase {
 
     private func revealVisitRow(_ row: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
         let list = app.collectionViews.firstMatch
-        for _ in 0..<4 where !row.isHittable {
-            if towardStart { list.swipeDown() } else { list.swipeUp() }
+        // The plan rearranges itself as goals change, so the row can be on the other side.
+        for start in [towardStart, !towardStart] {
+            for _ in 0..<(start == towardStart ? 4 : 8) where !row.isHittable {
+                if start { list.swipeDown() } else { list.swipeUp() }
+            }
         }
         XCTAssertTrue(row.isHittable, app.debugDescription)
     }
