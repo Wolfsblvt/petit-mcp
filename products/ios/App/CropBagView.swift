@@ -53,7 +53,7 @@ struct CropBagView: View {
                                 if plan.needsRecount(crop) {
                                     Text("Counted before a recipe or gift was finished. Tap to check the quantity.").font(.footnote)
                                 }
-                                Text("\(crop.itemID) · \(crop.sourceLabel) · \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
+                                Text("\(crop.itemID) · \(crop.sourceLabel(copy: .player)) · \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("bag-crop-\(crop.itemID)")
@@ -93,7 +93,7 @@ struct CropBagView: View {
                         ForEach(plan.namedStacks) { stack in
                             VStack(alignment: .leading) {
                                 LabeledContent(gameNames.playerStack(stack), value: "\(stack.quantity)")
-                                Text("\(stack.sourceLabel) · \(stack.observedAt.formatted())").font(.caption)
+                                Text("\(stack.sourceLabel(copy: .player)) · \(stack.observedAt.formatted())").font(.caption)
                             }.swipeActions {
                                 Button("Forget", role: .destructive) {
                                     Task {
@@ -158,7 +158,7 @@ struct CropBagView: View {
             if plan.needsRecount(stack, ingredientID: stack.itemID) {
                 Text("Counted before a recipe or gift was finished. Check how much is left.").font(.footnote)
             }
-            Text("\(stack.itemID) · \(stack.sourceLabel) · \(stack.observedAt.formatted())")
+            Text("\(stack.itemID) · \(stack.sourceLabel(copy: .player)) · \(stack.observedAt.formatted())")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -81,6 +81,42 @@ SCREEN_CALL = re.compile(
 )
 ARGUMENT_LABEL = re.compile(r'\s*(\w+)\s*:(?!:)')
 
+# These narrowly identified screen reads have a canonical default and a player rendering.
+PLAYER_COPY_READ = re.compile(
+    r'\b(?:CatchGuide\.leavingReport|CreatureGuide\.(?:loadDirectory|load)'
+    r'|CreatureHomes\.load|CraftGuide\.answer|GiftFinder\.(?:lookup|sampleLookup)'
+    r'|(?:reading|reviewed)\.shelfChanges)\s*\('
+)
+PLAYER_COPY_ARGUMENT = re.compile(r'\s*copy\s*:\s*\.player\s*$')
+
+
+def check_player_copy_reads(path: Path, source: str) -> list[str]:
+    """Check selected display-only reads without inferring the types of arbitrary Swift expressions."""
+    errors = []
+    cursor = 0
+    while cursor < len(source):
+        if skipped := skip_swift_comment_or_literal(source, cursor):
+            cursor = skipped
+            continue
+        if not (call := PLAYER_COPY_READ.match(source, cursor)):
+            cursor += 1
+            continue
+        start = call.end()
+        while True:
+            end = swift_expression_end(source, start, ',)')
+            if PLAYER_COPY_ARGUMENT.fullmatch(source[start:end]):
+                break
+            if end == len(source) or source[end] == ')':
+                line = source.count('\n', 0, cursor) + 1
+                line_end = source.find('\n', end)
+                tail = source[end:line_end if line_end != -1 else len(source)]
+                if not re.search(r'// localization-verbatim: \S', tail):
+                    errors.append(f'{path}:{line}: request copy: .player for this screen read.')
+                break
+            start = end + 1
+        cursor = call.end()
+    return errors
+
 
 def swift_literal(line: str, start: int, intent_metadata: bool = False) -> tuple[str, int, bool] | None:
     """Read an ordinary double-quoted Swift literal, replacing each interpolation with a slot."""
@@ -454,6 +490,7 @@ def check_static_copy() -> tuple[int, list[str]]:
                             f'to {table.relative_to(IOS)}, or use a verbatim initializer for an identifier.'
                         )
         errors.extend(check_plain_screen_copy(path.relative_to(IOS), source))
+        errors.extend(check_player_copy_reads(path.relative_to(IOS), source))
     return count, errors
 
 

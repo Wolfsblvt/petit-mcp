@@ -117,6 +117,10 @@ public struct MoveIn: Sendable {
     public static let route = "Check Starcove for Not Settled. Meet again in the Starsea for Bond 2. Chat, give a daily gift and finish the first Bond Memo for 3. After choosing, talk to them, collect the Building Kit from Mobai and place it."
     public static let shared = "Settling opens the Shared Diary. Homi Decor opens at Bond 6. Some perks also require residency, including Rebella’s stone guessing."
 
+    public static func warning(copy: AdviceLanguage) -> String { copy.core(warning) }
+    public static func route(copy: AdviceLanguage) -> String { copy.core(route) }
+    public static func shared(copy: AdviceLanguage) -> String { copy.core(shared) }
+
     public struct Candidate: Identifiable, Sendable {
         public let id, name: String
         public let english: String

@@ -335,7 +335,7 @@ struct BagCraftsView: View {
     private func design(_ row: CraftGuide.DesignRow) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.name).font(.headline)
-            let place = row.place == "either" ? "Room or garden" : row.place.capitalized
+            let place = row.displayPlace(copy: .player)
             Text(place + (row.outputPerCraft.map { String(localized: " · \($0) per craft", locale: PlayerLanguage.locale) } ?? "")).font(.subheadline)
             Text("Inspo Card · \((row.unlocks.isEmpty ? String(localized: "unlock unknown") : row.unlocks.joined(separator: " · ")))")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -384,7 +384,7 @@ struct BagCraftsView: View {
         question.said = asked.said.map { ($0.name, $0.quantity) }
         // Counts are compared on this device. Only whole public tables are requested.
         let plan = asked.saved && scope.role != nil ? try await journal.read(scope) : nil
-        return try await CraftGuide.answer(question, using: .shared, plan: plan)
+        return try await CraftGuide.answer(question, using: .shared, plan: plan, copy: .player)
     }
 
     private func apply() {

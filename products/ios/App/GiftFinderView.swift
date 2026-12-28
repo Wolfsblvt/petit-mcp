@@ -81,12 +81,12 @@ struct GiftFinderView: View {
             guard !Task.isCancelled, let request else { return }
             do {
                 let result = sample
-                    ? GiftFinder.sampleLookup(request, visits: try NeighborGuide.sampleVisits(from: sampleCalendar()), planet: planet)
-                    : try await GiftFinder.lookup(request, using: .shared, planet: planet, language: gameNames.code)
+                    ? GiftFinder.sampleLookup(request, visits: try NeighborGuide.sampleVisits(from: sampleCalendar()), planet: planet, copy: .player)
+                    : try await GiftFinder.lookup(request, using: .shared, planet: planet, language: gameNames.code, copy: .player)
                 try Task.checkCancellation()
                 answer = result
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
     }
@@ -172,7 +172,7 @@ struct GiftFinderView: View {
             }
             if !sample {
                 Section {
-                    DisclosureGroup("How reactions are compared") { Text(GiftFinder.coverage) }
+                    DisclosureGroup("How reactions are compared") { Text(GiftFinder.coverage(copy: .player)) }
                     Link("Miracle Parade · Neighbors", destination: GiftFinder.neighborSource)
                 }
             }
@@ -184,8 +184,9 @@ struct GiftFinderView: View {
             let row = rows[index]
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(row.name) · \(row.reaction.reviewTitle)").font(.headline)
-                if !row.details.isEmpty { Text(row.details.joined(separator: " · ")).font(.subheadline) }
-                ForEach(row.reasons.indices, id: \.self) { i in Text(row.reasons[i].text) }
+                let details = row.details(copy: .player)
+                if !details.isEmpty { Text(details.joined(separator: " · ")).font(.subheadline) }
+                ForEach(row.reasons.indices, id: \.self) { i in Text(row.reasons[i].text(copy: .player)) }
             }
         }
     }

@@ -22,10 +22,12 @@ public struct LaunchRewardGuide: Decodable, Sendable {
         }
 
         /// A known end changes the location to check, never the player's claim status.
-        public func nextStep(at date: Date) -> String {
-            if let endsExclusive, date >= endsExclusive, let after { return after }
-            return "Check the \(whereToCheck) in game."
+        public func nextStep(at date: Date, copy: AdviceLanguage = .tool) -> String {
+            if let endsExclusive, date >= endsExclusive, let after { return copy.core(after) }
+            return copy.core("Check the %@ in game.", copy.core(whereToCheck))
         }
+
+        public func description(copy: AdviceLanguage) -> String { copy.core(description) }
     }
 
     public let unlockMemo: String
@@ -33,6 +35,8 @@ public struct LaunchRewardGuide: Decodable, Sendable {
     public let events: [Event]
 
     public static let coverage = "Check your own counters and claims in the game. HoYoLAB web check-in is separate."
+
+    public static func coverage(copy: AdviceLanguage) -> String { copy.core(coverage) }
 
     public static func load() throws -> Self {
         guard let file = Bundle.module.url(forResource: "launch-rewards", withExtension: "json") else {

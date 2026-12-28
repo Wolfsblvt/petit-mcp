@@ -333,7 +333,7 @@ struct GoalSummary: View {
                 Text(bookmark.text).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
             }
             if let sighting = goal.sighting, sighting.clues != goal.bookmark?.text {
-                Text(sighting.clues).font(.footnote).foregroundStyle(.secondary)
+                Text(sighting.clues(copy: .player)).font(.footnote).foregroundStyle(.secondary)
             }
             if let note = goal.note {
                 Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
@@ -452,13 +452,13 @@ struct PlayPlanFiles: View {
                     }
                     if !preview.incoming.collectionNotes.isEmpty || !preview.current.collectionNotes.isEmpty {
                         DisclosureGroup("Collection notes in file (\(preview.incoming.collectionNotes.count))") {
-                            ForEach(preview.incoming.collectionNotes) { entry in Text(entry.description(names: gameNames)) }
+                            ForEach(preview.incoming.collectionNotes) { entry in Text(entry.description(names: gameNames, copy: .player)) }
                         }
                         Text("Restoring replaces all \(preview.current.collectionNotes.count) collection notes on this planet.")
                     }
                     if !preview.incoming.museumDonations.isEmpty || !preview.current.museumDonations.isEmpty {
                         DisclosureGroup("Donation marks in file (\(preview.incoming.museumDonations.count))") {
-                            ForEach(preview.incoming.museumDonations) { Text($0.report(names: gameNames)).font(.footnote) }
+                            ForEach(preview.incoming.museumDonations) { Text($0.report(names: gameNames, copy: .player)).font(.footnote) }
                         }
                         Text("Restoring replaces this planet’s \(preview.current.museumDonations.count) saved donation marks.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -938,7 +938,7 @@ struct PlayGoalEditor: View {
     @ViewBuilder private var sightingSection: some View {
         if let sighting = goal.sighting {
             Section("Saved sighting") {
-                Text(sighting.clues)
+                Text(sighting.clues(copy: .player))
                 if existing {
                     SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
                 }
@@ -989,7 +989,7 @@ struct PlayGoalEditor: View {
             Section {
                 Text(request.goalTitle).font(.headline)
                 Text(request.objective)
-                Text("\(request.status.label) · \(request.provenance)").font(.footnote).foregroundStyle(.secondary)
+                Text("\(request.status.label(copy: .player)) · \(request.provenance(copy: .player))").font(.footnote).foregroundStyle(.secondary)
                 if request.kind == .bondMemo, let title = request.title {
                     NavigationLink("Look up this Memo") {
                         MemoGuideView(journal: journal, scope: scope, sample: sample,
@@ -997,7 +997,7 @@ struct PlayGoalEditor: View {
                     }
                 }
             } header: {
-                Text(request.kind.label)
+                Text(request.kind.label(copy: .player))
             } footer: {
                 Text("The Completed switch applies to this play goal. Use Neighbor requests to update the game report.")
             }
@@ -1017,14 +1017,14 @@ struct PlayGoalEditor: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Saved \(report.savedAt.formatted())")
                             .font(.footnote).foregroundStyle(.secondary)
-                        Text(report.sighting.clues)
+                        Text(report.sighting.clues(copy: .player))
                     }
                     SavedSightingLink(sighting: report.sighting, scope: scope, sample: sample)
-                        .accessibilityLabel("Check clues for \(report.sighting.clues)")
+                        .accessibilityLabel("Check clues for \(report.sighting.clues(copy: .player))")
                     Button("Remove this sighting", role: .destructive) {
                         goal.removeSightingReport(report.id)
                     }
-                    .accessibilityLabel("Remove sighting for \(report.sighting.clues)")
+                    .accessibilityLabel("Remove sighting for \(report.sighting.clues(copy: .player))")
                 }
                 NavigationLink("Add a separate sighting") {
                     CreatureSightingView(journal: nil, scope: scope, sample: sample,

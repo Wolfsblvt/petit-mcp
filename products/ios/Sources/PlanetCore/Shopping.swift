@@ -190,6 +190,8 @@ public struct ShopAnswer: Sendable {
         public let savedAt: Date?
         public let savedSource: String?
 
+        public func savedSource(copy: AdviceLanguage) -> String? { savedSource.map { copy.core($0) } }
+
         func line(copy: AdviceLanguage) -> String {
             guard let savedAt, let savedSource else { return copy.core("Your budget · %@ %@", amount, currency) }
             return copy.core("Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game.", amount, currency, copy.stamp(savedAt), copy.core(savedSource))
@@ -250,6 +252,8 @@ public struct ShopAnswer: Sendable {
     static let source = "Miracle Parade · https://miracleparade.com/data/shops"
     public static let giftariumMissing = "The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty."
     public static let caution = "Check today’s stock, unlocks and purchase limits in game. Each price is for one item."
+    public static func giftariumMissing(copy: AdviceLanguage) -> String { copy.core(giftariumMissing) }
+    public static func caution(copy: AdviceLanguage) -> String { copy.core(caution) }
 
     public let kind: Kind
     public let budget: Budget?
@@ -268,6 +272,9 @@ public struct ShopAnswer: Sendable {
     /// What a higher Glenn’s Goods level adds to the shelves in this answer.
     public let shopLevels: [String]
     var displayShopLevels: [String] = []
+    public func shopLevels(copy: AdviceLanguage) -> [String] {
+        copy.usesLocalizedProse ? displayShopLevels : shopLevels
+    }
     /// The Giftarium keeps its prices in a second table, which can fail on its own.
     public internal(set) var giftariumRead = true
 
@@ -293,10 +300,14 @@ public struct ShopAnswer: Sendable {
 
     public var text: String { text(copy: .tool) }
 
-    public func text(copy: AdviceLanguage, names: GameNames? = nil) -> String {
-        let visibleNotice = copy.usesLocalizedProse
+    public func notice(copy: AdviceLanguage) -> String? {
+        copy.usesLocalizedProse
             ? savedReference.map { copy.core("Shops · Saved reference from %@. Check prices and stock in game.", copy.stamp($0)) }
             : notice
+    }
+
+    public func text(copy: AdviceLanguage, names: GameNames? = nil) -> String {
+        let visibleNotice = notice(copy: copy)
         switch kind {
         case .chooseItem(let choices):
             return copy.core("Which item do you mean? %@", copy.names(choices.map(\.label)))
@@ -315,7 +326,7 @@ public struct ShopAnswer: Sendable {
             var lines = [sources(copy: copy), copy.core(Self.caution)]
             if let visibleNotice { lines.append(visibleNotice) }
             lines += shelves.flatMap { $0.lines(copy: copy) }
-            lines += copy.usesLocalizedProse ? displayShopLevels : shopLevels
+            lines += shopLevels(copy: copy)
             lines.append(copy.core("Use a shelf ID as shop to see its prices."))
             return lines.joined(separator: "\n")
         case .offers:

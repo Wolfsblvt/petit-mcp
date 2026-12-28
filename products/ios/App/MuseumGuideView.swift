@@ -84,10 +84,10 @@ struct MuseumGuideView: View {
             notice = nil
             do {
                 plan = try await journal.read(scope)
-                let result = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(language: gameNames.code)
+                let result = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(language: gameNames.code, copy: .player)
                 try Task.checkCancellation()
                 guide = result
-            } catch { if !Task.isCancelled { notice = error.localizedDescription } }
+            } catch { if !Task.isCancelled { notice = CatalogueReader.Failure.display(error) } }
         }
         .sheet(item: $selected) { creature in
             NavigationStack {
@@ -166,10 +166,10 @@ private struct MuseumCatchTripView: View {
                 ForEach(outing.targets) { creature in
                     VStack(alignment: .leading) {
                         Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
-                        Text(creature.clues).font(.footnote)
+                        Text(creature.clues(copy: .player)).font(.footnote)
                         if let count = plan.recordedIngredients.first(where: { $0.itemID == creature.id }) {
-                            Text("\(count.quantity) counted · \(count.observedAt.formatted()) · \(count.sourceLabel)").font(.caption)
-                            if let warning = plan.countWarning(count, ingredientID: creature.id, ingredientName: creature.title) {
+                            Text("\(count.quantity) counted · \(count.observedAt.formatted()) · \(count.sourceLabel(copy: .player))").font(.caption)
+                            if let warning = plan.countWarning(count, ingredientID: creature.id, ingredientName: creature.title, copy: .player) {
                                 Text(warning).font(.footnote)
                             }
                         } else { Text("Bag count unknown").font(.caption) }
@@ -186,7 +186,7 @@ private struct MuseumCatchTripView: View {
                         if let unlock = stop.unlock { Text(unlock).font(.caption) }
                     }
                 }
-                if let later = outing.later { Text(later.suggestion) }
+                if let later = outing.later { Text(later.suggestion(copy: .player)) }
                 if let offline = guide.directory.offlineNotice { Text(offline).font(.footnote) }
                 if let offline = guide.isletNotice { Text(offline).font(.footnote) }
                 Text("Check current bag, access and catch conditions in game. Donation requires a separate confirmation.").font(.footnote)

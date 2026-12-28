@@ -455,7 +455,7 @@ struct JournalMessageRow: View {
                     }
                 }
                 ForEach(message.sightings, id: \.self) { sighting in
-                    NavigationLink(sighting.linkTitle) {
+                    NavigationLink(sighting.linkTitle(copy: .player)) {
                         CreatureSightingView(journal: guidesOnly ? nil : goals, scope: scope,
                                              sample: sample && !guidesOnly, initial: sighting)
                     }

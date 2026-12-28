@@ -169,8 +169,8 @@ private struct ShopShelvesView: View {
 
     var body: some View {
         GuideRoom {
-            ForEach(reading.shelfChanges(since: nil, names: gameNames)) { shelf in
-                GuideSection(shelf.id) {
+            ForEach(reading.shelfChanges(since: nil, names: gameNames, copy: .player)) { shelf in
+                GuideSection(shelf.title(copy: .player)) {
                     if let date = shelf.observedAt {
                         LabeledContent("Latest display", value: date.formatted())
                         if let end = shelf.endsAt { LabeledContent("Shelf refresh", value: end.formatted()) }
@@ -206,7 +206,7 @@ private struct ShopShelvesView: View {
                     Text("To save visit codes, open Starmigo and turn on Include seed board and listed visit codes.")
                 }
             }
-            Text(HomeShopReading.stockCoverage).font(.footnote).foregroundStyle(.secondary)
+            Text(HomeShopReading.stockCoverage(copy: .player)).font(.footnote).foregroundStyle(.secondary)
         }
         .navigationTitle("Seeds and goods")
     }
@@ -690,7 +690,8 @@ struct PriceWatchesView: View {
                     }
                     .disabled(preview == nil)
                     if let draft {
-                        Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected), minimum: draft.minimum, language: .player))
+                        Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected, language: .player),
+                                                          minimum: draft.minimum, language: .player))
                             .font(.subheadline)
                     } else if !minimum.isEmpty { Text("Enter a positive whole number.") }
                 } else if reading == nil {

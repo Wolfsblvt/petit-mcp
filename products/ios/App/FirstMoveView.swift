@@ -1652,7 +1652,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
         let counts = saved.plan.cropBag + saved.plan.ingredientBag
         if let oldest = counts.min(by: { $0.observedAt < $1.observedAt }) {
-            freshness(label: String(localized: "Bag"), source: String(localized: "Oldest bag count · \(oldest.sourceLabel)"),
+            freshness(label: String(localized: "Bag"), source: String(localized: "Oldest bag count · \(oldest.sourceLabel(copy: .player))"),
                       observed: oldest.observedAt, now: now)
         } else if saved.scope.role != nil {
             Text("○ Bag unknown")
@@ -1906,7 +1906,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     ForEach(Array(counts.prefix(3).enumerated()), id: \.offset) { _, count in
                         VStack(alignment: .leading, spacing: 3) {
                             LabeledContent(gameNames.stack(count), value: "\(count.quantity)")
-                            Text("\(count.sourceLabel) · \(count.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                            Text("\(count.sourceLabel(copy: .player)) · \(count.observedAt.formatted(date: .abbreviated, time: .shortened))")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }

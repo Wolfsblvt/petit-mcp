@@ -20,10 +20,10 @@ struct SnowfallView: View {
                 Text(Snowfall.period(at: Date(), language: .player))
                 DisclosureGroup("Travel Pass timing") {
                     Text(Snowfall.passSales(at: Date(), language: .player))
-                    Text(Snowfall.passRequirement)
+                    Text(Snowfall.passRequirement(copy: .player))
                 }
                 if let footprints {
-                    Text(footprints.summary)
+                    Text(footprints.summary(copy: .player))
                     Text(footprints.details).font(.footnote)
                 }
                 Link("Official event rules", destination: Snowfall.notice)
@@ -53,7 +53,7 @@ struct SnowfallView: View {
             }
             Section {
                 if let guide {
-                    if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
+                    if let notice = guide.offlineNotice(copy: .player) { Text(notice).font(.footnote) }
                     Picker("Neighbor", selection: $neighbor) {
                         Text("All").tag(String?.none)
                         ForEach(Snowfall.neighbors, id: \.self) { name in Text(guide.neighborName(name)).tag(Optional(name)) }
@@ -69,7 +69,7 @@ struct SnowfallView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(reward.title).font(.headline)
-                                Text(reward.label).foregroundStyle(.secondary)
+                                Text(reward.label(copy: .player)).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -97,7 +97,7 @@ struct SnowfallView: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
     }
@@ -160,7 +160,7 @@ private struct SnowfallPlan: View {
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(reportLabel(report))
-                                    Text(report.evidence.joined(separator: " · "))
+                                    Text(report.evidence(copy: .player).joined(separator: " · "))
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
@@ -171,11 +171,11 @@ private struct SnowfallPlan: View {
             }
             if let (guide, reward) = target {
                 let pass = travelPass.wrappedValue
-                let access = reward.access(hasTravelPass: pass, at: now)
+                let access = reward.access(hasTravelPass: pass, at: now, copy: .player)
                 Section {
                     Text(reward.title).font(.headline)
-                    Text(reward.details)
-                    if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
+                    Text(reward.details(copy: .player))
+                    if let notice = guide.offlineNotice(copy: .player) { Text(notice).font(.footnote) }
                     if reward.track == "Travel Pass", scope.role != nil || (Snowfall.start..<Snowfall.end).contains(now) {
                         passPicker
                     }
@@ -198,15 +198,21 @@ private struct SnowfallPlan: View {
                     Text("Include the last completed stage.")
                 } else if let (guide, reward) = target {
                     let access = reward.access(hasTravelPass: travelPass.wrappedValue, at: now)
-                    let result = guide.budget(for: reward, completed: Int(completed), remaining: Int(remaining),
-                                              balance: Int(balance), footprints: footprints, at: now)
+                    let completedStage = Int(completed)
+                    let remainingCost = Int(remaining)
+                    let available = Int(balance)
+                    let result = guide.budget(for: reward, completed: completedStage, remaining: remainingCost,
+                                              balance: available, footprints: footprints, at: now)
+                    let display = guide.budget(for: reward, completed: completedStage, remaining: remainingCost,
+                                               balance: available, footprints: footprints, at: now, copy: .player)
                     let source = sample ? "Sample Keepsakes" : "Miracle Parade"
                     let context = [reward.details, source, access, guide.offlineNotice, footprints?.summary,
                                    footprints?.details, selectedReport?.provenance].compactMap { $0 }
-                    resultSection(result, title: "Check \(reward.title) with \(neighbor)", context: context.joined(separator: "\n"), at: now)
+                    resultSection(result, display: display, title: "Check \(reward.title) with \(neighbor)",
+                                  context: context.joined(separator: "\n"), at: now)
                     if let footprints {
                         GuideSection("Selected Footprints") {
-                            Text(footprints.summary)
+                            Text(footprints.summary(copy: .player))
                             Text(footprints.details)
                         }
                     }
@@ -216,16 +222,19 @@ private struct SnowfallPlan: View {
                     progress(String(localized: "Starsea encounters"), value: $encounters)
                     progress(String(localized: "Bond level"), value: $bond)
                     observationTime(at: now)
-                } footer: { Text(Snowfall.requirements) }
+                } footer: { Text(Snowfall.requirements(copy: .player)) }
                 let reading = usingDatedReport ? observedAt : nil
                 let context = [Snowfall.requirements, reading.map { "\(source.title) · \($0.ISO8601Format())" }]
                     .compactMap { $0 }.joined(separator: "\n")
-                let result = if selectedReport != nil && reading == nil {
+                let needsTime = selectedReport != nil && reading == nil
+                let result = if needsTime {
                     String(localized: "Add the observation time or check your current counts. The saved observation time is unknown.")
                 } else {
                     Snowfall.invitation(neighbor, encounters: encounters, bond: bond, observedAt: reading, at: now)
                 }
-                resultSection(result,
+                let display = needsTime ? result : Snowfall.invitation(neighbor, encounters: encounters, bond: bond,
+                                                                      observedAt: reading, at: now, copy: .player)
+                resultSection(result, display: display,
                               title: "Check \(neighbor)’s move-in invitation", context: context, at: now)
             }
             if scope.role != nil { reportSection }
@@ -233,7 +242,7 @@ private struct SnowfallPlan: View {
         .scrollDismissesKeyboard(.immediately)
         .task(id: scope) {
             do { try await refreshReports() }
-            catch { reportProblem = error.localizedDescription }
+            catch { reportProblem = CatalogueReader.Failure.display(error) }
         }
         .confirmationDialog("Forget this report?", isPresented: $confirmingForget, titleVisibility: .visible) {
             Button("Forget saved report", role: .destructive) {
@@ -292,7 +301,7 @@ private struct SnowfallPlan: View {
         GuideSection("Snowfall report") {
             Picker("Source", selection: $source) {
                 ForEach(SnowfallReport.Source.allCases, id: \.self) { source in
-                    Text(source.title).tag(source)
+                    Text(source.title(copy: .player)).tag(source)
                 }
             }
             Button(selectedReport == nil ? String(localized: "Save progress report") : String(localized: "Update saved report")) {
@@ -313,7 +322,7 @@ private struct SnowfallPlan: View {
                         do {
                             try await refreshReports()
                             reportProblem = nil
-                        } catch { reportProblem = error.localizedDescription }
+                        } catch { reportProblem = CatalogueReader.Failure.display(error) }
                     }
                 }
             }
@@ -334,8 +343,8 @@ private struct SnowfallPlan: View {
     }
 
     private func reportLabel(_ report: SnowfallReport) -> String {
-        let date = report.instant?.formatted(date: .abbreviated, time: .shortened) ?? "Time unknown"
-        return "\(report.source.title) · \(date)"
+        let date = report.instant?.formatted(date: .abbreviated, time: .shortened) ?? String(localized: "Time unknown")
+        return "\(report.source.title(copy: .player)) · \(date)"
     }
 
     private func open(_ report: SnowfallReport?) {
@@ -370,7 +379,7 @@ private struct SnowfallPlan: View {
             open(report)
             reportStatus = String(localized: "Saved to this planet")
             try await refreshReports()
-        } catch { reportProblem = error.localizedDescription }
+        } catch { reportProblem = CatalogueReader.Failure.display(error) }
     }
 
     private func forgetReport(_ report: SnowfallReport) async {
@@ -382,7 +391,7 @@ private struct SnowfallPlan: View {
             open(nil)
             reportStatus = String(localized: "Report forgotten")
             try await refreshReports()
-        } catch { reportProblem = error.localizedDescription }
+        } catch { reportProblem = CatalogueReader.Failure.display(error) }
     }
 
     private func progress(_ title: String, value: Binding<Int?>) -> some View {
@@ -395,9 +404,9 @@ private struct SnowfallPlan: View {
         }
     }
 
-    private func resultSection(_ result: String, title: String, context: String, at now: Date) -> some View {
+    private func resultSection(_ result: String, display: String, title: String, context: String, at now: Date) -> some View {
         Section {
-            Text(result).font(.headline)
+            Text(display).font(.headline)
             Text(Snowfall.period(at: now, language: .player))
             if let selectedReport {
                 Text("Report opened · \(reportLabel(selectedReport)). Check whether these facts still apply.")

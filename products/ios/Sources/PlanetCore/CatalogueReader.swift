@@ -48,16 +48,27 @@ public actor CatalogueReader {
     public enum Failure: LocalizedError {
         case invalidQuery, invalidSlug, unavailable, missing, rateLimited(Date?)
 
-        public var errorDescription: String? {
+        public var errorDescription: String? { message(copy: .tool) }
+
+        public func message(copy: AdviceLanguage) -> String {
             switch self {
-            case .invalidQuery: return "Enter a name to search."
-            case .invalidSlug: return "Choose an entry from the search results."
-            case .missing: return "Miracle Parade no longer lists this entry."
-            case .unavailable: return "Couldn’t read the Miracle Parade catalogue. Try again when you’re online."
+            case .invalidQuery: return copy.core("Enter a name to search.")
+            case .invalidSlug: return copy.core("Choose an entry from the search results.")
+            case .missing: return copy.core("Miracle Parade no longer lists this entry.")
+            case .unavailable: return copy.core("Couldn’t read the Miracle Parade catalogue. Try again when you’re online.")
             case .rateLimited(let date):
-                if let date { return "Miracle Parade is busy. Try again after " + date.formatted(date: .omitted, time: .standard) + "." }
-                return "Miracle Parade is busy. Try again later."
+                if let date {
+                    let time = Date.FormatStyle(date: .omitted, time: .standard)
+                    let shown = copy.usesLocalizedProse ? date.formatted(time.locale(PlayerLanguage.locale)) : date.formatted(time)
+                    return copy.core("Miracle Parade is busy. Try again after %@.", shown)
+                }
+                return copy.core("Miracle Parade is busy. Try again later.")
             }
+        }
+
+        /// Display catalogue failures in the app language and let the system describe other errors.
+        public static func display(_ error: any Error) -> String {
+            (error as? Self)?.message(copy: .player) ?? error.localizedDescription
         }
     }
 

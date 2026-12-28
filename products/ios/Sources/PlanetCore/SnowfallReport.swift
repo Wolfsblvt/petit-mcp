@@ -11,6 +11,8 @@ public struct SnowfallReport: Codable, Equatable, Identifiable, Sendable {
             case .screenshot: "Screenshot"
             }
         }
+
+        public func title(copy: AdviceLanguage) -> String { copy.core(title) }
     }
 
     public let id: UUID
@@ -43,12 +45,15 @@ public struct SnowfallReport: Codable, Equatable, Identifiable, Sendable {
     public var hasInvitationFacts: Bool { starseaEncounters != nil || bondLevel != nil }
     public var provenance: String { "\(source.title) · \(observedAt ?? "Observation time unknown")" }
 
-    public var evidence: [String] {
-        [completedStage.map { "Last completed stage \($0)" },
-         remainingForNextStage.map { "\($0) Archiboos left on the next stage" },
-         availableArchiboos.map { "\($0) Archiboos on hand" },
-         hasTravelPass.map { $0 ? "Travel Pass reported" : "No Travel Pass reported" },
-         starseaEncounters.map { "Starsea encounters \($0)" }, bondLevel.map { "Bond Level \($0)" }].compactMap { $0 }
+    public var evidence: [String] { evidence(copy: .tool) }
+
+    public func evidence(copy: AdviceLanguage) -> [String] {
+        [completedStage.map { copy.core("Last completed stage %@", $0) },
+         remainingForNextStage.map { copy.core("%@ Archiboos left on the next stage", $0) },
+         availableArchiboos.map { copy.core("%@ Archiboos on hand", $0) },
+         hasTravelPass.map { $0 ? copy.core("Travel Pass reported") : copy.core("No Travel Pass reported") },
+         starseaEncounters.map { copy.core("Starsea encounters %@", $0) },
+         bondLevel.map { copy.core("Bond Level %@", $0) }].compactMap { $0 }
     }
 
     public var valid: Bool {

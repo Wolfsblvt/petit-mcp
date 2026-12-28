@@ -131,7 +131,7 @@ struct RewardVisit: View {
                 let counts = entered.compactMapValues { Int($0) }.filter { $0.value >= 0 }
                 let plan = guide.plan(role: scope.role, readings: readings, counts: counts, saved: playerPlan, prose: .player)
                 Section {
-                    if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
+                    if let notice = guide.offlineNotice(copy: .player) { Text(notice).font(.footnote) }
                     Text(advice(plan)).font(.headline)
                     ForEach(plan.nearest) { track in
                         trackRow(track)
@@ -194,7 +194,7 @@ struct RewardVisit: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
         .goalMomentOffer($goalMoment, in: scope)

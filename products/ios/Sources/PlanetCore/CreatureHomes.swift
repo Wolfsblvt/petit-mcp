@@ -42,14 +42,14 @@ public enum CreatureHomes {
     ]
 
     public static func load(kind: CatchGuide.Kind? = nil, creature: String? = nil, language: String = "eng",
-                            plan: PlayGoals? = nil, using reader: CatalogueReader = .shared) async throws -> Report {
+                            plan: PlayGoals? = nil, using reader: CatalogueReader = .shared, copy: AdviceLanguage = .tool) async throws -> Report {
         async let furniture = try? reader.furnitureTable(language: language)
         async let creatures = try? CatchGuide.loadTable(using: reader, language: language)
         async let vignettes = try? reader.referenceTable("vignettes", language: language)
         let furnitureTable = await furniture
         let creatureTable = await creatures
         let rows = creatureTable?.rows ?? []
-        let selected = selection(rows, kind: kind, creature: creature, language: language, plan: plan)
+        let selected = selection(rows, kind: kind, creature: creature, language: language, plan: plan, copy: copy)
         let homes = (furnitureTable?.pieces ?? []).filter { piece in
             guard piece.leafType == "furniture:eco-tank" else { return false }
             guard let kind = selected.kind, let specialty = specialties[piece.id] else { return true }
@@ -61,7 +61,7 @@ public enum CreatureHomes {
             var question = CraftGuide.Question()
             question.language = language
             question.limit = 12
-            crafting = try? await CraftGuide.report(question, using: reader, plan: plan, itemIDs: craftIDs)
+            crafting = try? await CraftGuide.report(question, using: reader, plan: plan, itemIDs: craftIDs, copy: copy)
         }
         let table = await vignettes
         let attractions = table?.vignetteAttractions(for: selected.ids, localizedNames: true).map {
@@ -73,22 +73,24 @@ public enum CreatureHomes {
         }
 
         var notes = selected.notes
-        if let notice = creatureTable?.notice { notes.append(notice) }
-        if furnitureTable == nil { notes.append("The furniture guide could not be read.") }
-        else if homes.isEmpty { notes.append("The furniture table returned no matching creature homes.") }
-        if furnitureTable?.pricesAvailable == false { notes.append("Shop listings could not be read.") }
-        if crafting == nil && !craftIDs.isEmpty { notes.append("Recipe materials could not be read.") }
-        if table == nil { notes.append("The Vignette guide could not be read.") }
-        else if attractions.isEmpty { notes.append("The Vignette guide lists no attractions for this selection.") }
-        notes.append(limits)
-        return Report(homes: homes.map(home), attractions: attractions, notes: notes,
+        if let date = creatureTable?.date {
+            notes.append(copy.core("Creatures · Saved reference from %@. Check catches in game.", copy.stamp(date)))
+        }
+        if furnitureTable == nil { notes.append(copy.core("The furniture guide could not be read.")) }
+        else if homes.isEmpty { notes.append(copy.core("The furniture table returned no matching creature homes.")) }
+        if furnitureTable?.pricesAvailable == false { notes.append(copy.core("Shop listings could not be read.")) }
+        if crafting == nil && !craftIDs.isEmpty { notes.append(copy.core("Recipe materials could not be read.")) }
+        if table == nil { notes.append(copy.core("The Vignette guide could not be read.")) }
+        else if attractions.isEmpty { notes.append(copy.core("The Vignette guide lists no attractions for this selection.")) }
+        notes.append(copy.core(limits))
+        return Report(homes: homes.map { home($0, copy: copy) }, attractions: attractions, notes: notes,
                       catchClues: selected.catchClues, crafting: crafting)
     }
 
     private static func selection(_ rows: [CatalogueValue], kind: CatchGuide.Kind?, creature: String?,
-                                  language: String, plan: PlayGoals?)
+                                  language: String, plan: PlayGoals?, copy: AdviceLanguage)
         -> (kind: CatchGuide.Kind?, ids: Set<String>?, notes: [String], catchClues: [String]) {
-        var notes = kind == nil && creature == nil ? [petNote] : []
+        var notes = kind == nil && creature == nil ? [copy.core(petNote)] : []
         if let creature {
             let query = RecipeGuide.catalogueNameKey(creature)
             let matches = rows.filter { row in
@@ -100,12 +102,12 @@ public enum CreatureHomes {
                 let name = row["name"]?.localized(language) ?? id
                 let marks = plan.map { CatchGuide.marks(for: rows, plan: $0, language: language).evidence[id] ?? [] } ?? []
                 if marks.contains(where: { $0.kind == "discovered" }) {
-                    notes.append("You saved a discovery for \(name). Check your bag to see if you still have one.")
+                    notes.append(copy.core("You saved a discovery for %@. Check your bag to see if you still have one.", name))
                 }
-                var clues = ["Where to find \(name)"]
-                if let habitat = CreatureGuide.habitatTitle(of: row, language: language) { clues.append(habitat) }
-                let windows = CatchGuide.listedWindows(row["spawn"]?.array ?? [])
-                clues += windows.isEmpty ? ["The catch guide has no listed windows."] : windows
+                var clues = [copy.core("Where to find %@", name)]
+                if let habitat = CreatureGuide.habitatTitle(of: row, language: language) { clues.append(copy.core(habitat)) }
+                let windows = CatchGuide.listedWindows(row["spawn"]?.array ?? [], localized: copy.usesLocalizedProse)
+                clues += windows.isEmpty ? [copy.core("The catch guide has no listed windows.")] : windows
                 return (group, [id], notes, clues)
             }
             if matches.count > 1 {
@@ -113,11 +115,11 @@ public enum CreatureHomes {
                     guard let id = row["id"]?.string else { return nil }
                     return (row["name"]?.localized(language) ?? id) + " [\(id)]"
                 }
-                notes.append("Which creature do you mean? " + choices.joined(separator: ", "))
+                notes.append(copy.core("Which creature do you mean? %@", copy.names(choices)))
             } else if rows.isEmpty {
-                notes.append("The public catch list could not be read.")
+                notes.append(copy.core("The public catch list could not be read."))
             } else {
-                notes += ["I couldn’t match that name in the public catch list.", petNote]
+                notes += [copy.core("I couldn’t match that name in the public catch list."), copy.core(petNote)]
             }
         }
         let ids = kind.flatMap { group -> Set<String>? in
@@ -129,14 +131,15 @@ public enum CreatureHomes {
         return (kind, ids, notes, [])
     }
 
-    private static func home(_ piece: FurniturePiece) -> Home {
+    private static func home(_ piece: FurniturePiece, copy: AdviceLanguage) -> Home {
         let purpose = switch specialties[piece.id] {
         case .fish: "Made for fish"
         case .bug: "Made for insects"
         case .shore: "Made for shore creatures"
         case nil: "The guide gives no specific creature group for this home."
         }
-        return Home(id: piece.id, name: piece.name, size: piece.size.map { $0.label + " tiles" } ?? "Size unlisted",
-                    purpose: purpose, acquisition: piece.sources, shopOffers: piece.prices.map { $0.line() })
+        return Home(id: piece.id, name: piece.name, size: piece.size.map { copy.core("%@ tiles", $0.label) } ?? copy.core("Size unlisted"),
+                    purpose: copy.core(purpose), acquisition: piece.sources,
+                    shopOffers: piece.prices.map { copy.usesLocalizedProse ? $0.shop + " · " + $0.presentation(copy: copy) : $0.line() })
     }
 }
