@@ -977,7 +977,11 @@ final class PublicGuideTests: XCTestCase {
         let answer = try await catalogue.perform("plan_omnidex_rewards", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
         XCTAssertTrue(answer.contains("Check Dishes or Flowers"))
         XCTAssertTrue(answer.contains("Your count for this visit"))
-        XCTAssertFalse(answer.contains("Glass float"))
+        // The fish prize is listed for a track without a count. It is never offered as a close reward.
+        let listed = answer.components(separatedBy: "No count yet.")
+        XCTAssertEqual(listed.count, 2, answer)
+        XCTAssertTrue(listed.last?.contains("Glass float") == true, answer)
+        XCTAssertFalse(listed[0].contains("Glass float"), answer)
         await session.close()
 
         let personal = try await LocalPlanetSession.open(in: .personal, readings: cards, goals: PlayGoalJournal(), gradeReader: reader)
