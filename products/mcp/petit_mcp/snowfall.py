@@ -10,8 +10,10 @@ from .farming import named, rows
 
 NOTICE = "https://planet.hoyoverse.com/en-us/news/168255"
 START = datetime(2026, 12, 10, 22, tzinfo=UTC)
+PASS_SALES_END = datetime(2027, 2, 21, 19, tzinfo=UTC)
 END = datetime(2027, 2, 21, 22, tzinfo=UTC)
 BOND_TABLE = "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng"
+Neighbor = Literal["Heyu", "Medowlyn", "Rebella"]
 
 
 class KeepsakePlan(TypedDict):
@@ -22,35 +24,41 @@ class KeepsakePlan(TypedDict):
     official_notice: str
     pass_period: Literal["upcoming", "active", "ended"]
     ends_exclusive_utc: str
+    pass_sales_period: Literal["upcoming", "active", "ended"]
+    pass_sales_end_exclusive_utc: str
     player_report: dict
     coverage: str
     neighbors: NotRequired[list[dict] | None]
     matches: NotRequired[list[dict] | None]
     footprints_outlook: NotRequired[dict | None]
     earning_activity: NotRequired[str | None]
+    saved_report: NotRequired[dict | None]
+    report_action: NotRequired[str | None]
 
 
 class Invitation(BaseModel):
     """Progress for one seasonal Neighbor. Use observed_at for a past in-game reading."""
 
     model_config = ConfigDict(extra="forbid")
-    neighbor: Literal["Heyu", "Medowlyn", "Rebella"]
+    neighbor: Neighbor
     starsea_encounters: Annotated[int, Field(ge=0, strict=True)] | None = None
     bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None
     observed_at: Annotated[AwareDatetime, PastDatetime] | None = None
 
 
-def invitation_move(report: Invitation, now: datetime) -> dict:
+def invitation_move(report: Invitation, now: datetime, *, live_report: bool = True) -> dict:
     """Choose the first move for the named Neighbor without inferring encounters from ordinary visits."""
     name = report.neighbor
-    at = report.observed_at or now
+    at = report.observed_at or (now if live_report else None)
     encounters = None if report.starsea_encounters is None else max(0, 2 - report.starsea_encounters)
     bond = None if report.bond_level is None else max(0, 2 - report.bond_level)
-    ready = encounters == 0 and bond == 0 and START <= at < END
+    ready = encounters == 0 and bond == 0 and at is not None and START <= at < END and at <= now
     if now < START:
         status, action = "upcoming", f"Look for {name} in the Starsea when the Season of Snowfall begins."
     elif ready:
         status, action = "requirements_reported_met", f"Check the move-in invitation for {name} in game."
+    elif at is None or at > now:
+        status, action = "check_progress", f"Confirm when you observed {name}'s progress to check whether it counts for the season."
     elif now >= END:
         status, action = "season_ended", f"Check whether you had two Starsea encounters and Bond Level 2 with {name} before the season ended."
     elif at < START:
@@ -65,7 +73,7 @@ def invitation_move(report: Invitation, now: datetime) -> dict:
     return {"action": action, "source": "official season rules and player report",
             "reason": f"To invite {name}, the season requires two Starsea encounters and Bond Level 2 before it ends.",
             "snowfall_invitation": {"status": status, "player_report": report.model_dump(mode="json", exclude_none=True),
-                "report_as_of": at.isoformat(), "season_ends_exclusive_utc": END.isoformat(),
+                "report_as_of": at.isoformat() if at is not None else None, "season_ends_exclusive_utc": END.isoformat(),
                 "encounters_missing_at_reading": encounters, "bond_levels_missing_at_reading": bond,
                 "official_notice": NOTICE, "bond_reference": BOND_TABLE}}
 
@@ -108,7 +116,8 @@ def stage_budget(track, target, completed, remaining_next, balance):
             "additional_archiboos_needed": max(0, amount - balance) if balance is not None else None}
 
 
-async def plan(neighbor, reward, completed_stage, remaining_next, available, has_pass, language, checklist=None):
+async def plan(neighbor, reward, completed_stage, remaining_next, available, has_pass, language, checklist=None, *,
+               game_day_start: datetime | None = None):
     if completed_stage is not None and not neighbor:
         raise ValueError("Name the Neighbor whose last completed stage you are reporting.")
     if remaining_next is not None and completed_stage is None:
@@ -117,10 +126,13 @@ async def plan(neighbor, reward, completed_stage, remaining_next, available, has
     table = guide.pop("data", {})
     now = datetime.now(UTC)
     period = "upcoming" if now < START else "ended" if now >= END else "active"
+    sales = "upcoming" if now < START else "ended" if now >= PASS_SALES_END else "active"
     answer = {"reference": guide, "official_notice": NOTICE, "pass_period": period,
+              "pass_sales_period": sales, "pass_sales_end_exclusive_utc": PASS_SALES_END.isoformat(),
               "ends_exclusive_utc": END.isoformat(), "player_report": {"neighbor": neighbor, "completed_stage": completed_stage,
                   "remaining_for_next_stage": remaining_next, "available_archiboos": available, "has_travel_pass": has_pass},
-              "coverage": "A stage cost is paid once for its listed tracks. The balance and progress belong to the "
+              "coverage": "A stage cost is paid once for its listed tracks. Travel Pass sales end before redemption. "
+                          "The pass feature opens after First Starsea Voyage. The balance and progress belong to the "
                           "player's report. Confirm the current redemption screen and whether a reward has been claimed."}
     if guide["status"] != "ok":
         return {**answer, "status": guide["status"]}
@@ -151,8 +163,11 @@ async def plan(neighbor, reward, completed_stage, remaining_next, available, has
                             "extra_copy_archiboos": row.get("repeat"),
                             "budget": stage_budget(track, row["stage"], completed_stage, remaining_next, available)})
     if checklist is not None and period == "active" and results:
-        daily = await daily_tasks.plan(checklist, language, now=now)
-        outlook = {"reference_status": daily["status"], "checklist_observation": daily["checklist_observation"]}
+        daily = await daily_tasks.plan(checklist, language, now=now, game_day_start=game_day_start)
+        outlook = {"reference_status": daily["status"], "checklist_observation": daily["checklist_observation"],
+                   "player_report": checklist.player_report()}
+        if game_day_start is not None:
+            outlook["game_day_start"] = game_day_start.isoformat()
         if daily["status"] == "ok":
             tasks = [task for activity in daily["activities"] for task in activity["tasks"] if task.get("snowfall_archiboos")]
             potential = sum(task["snowfall_archiboos"] for task in tasks)

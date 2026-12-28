@@ -250,8 +250,9 @@
       const list = element("ol", "", "inline-check-list");
       list.setAttribute("aria-label", title);
       const states = {discovered: "Learned", locked: "Recorded locked", wanted: "Wanted · unlock unknown",
-        conflicting: "Conflicting unlock records", unrecorded: "Unlock unknown"};
+        conflicting: "Conflicting unlock records", unrecorded: "Unlock unknown", pending: "Check recipe time"};
       const stock = {covered_by_recorded_counts: "Covered by dated counts", check_ingredient_grades: "Check ingredient grades",
+        check_cookware: "Ingredients covered · check cookware",
         check_recent_gifts: "Recount ingredients after gifts", check_unrecorded_counts: "Some counts unknown",
         need_more_ingredients: "Need more ingredients", incomplete_recipe: "Incomplete requirements", recipe_unavailable: "Recipe unavailable"};
       for (const dish of page.dishes ?? []) {
@@ -260,6 +261,10 @@
           ? (dish.plausible ? "Category clue · reaction unknown" : "Conflicting category clues · reaction unknown") : giftReactions[dish.reaction]));
         row.append(giftEvidence("Recipe", `${states[dish.journal_state] || "Unlock unknown"} · ${dish.cookware || "Cookware unknown"}`));
         row.append(giftEvidence("Stock", stock[dish.stock_status] || "Check ingredients"));
+        if (dish.cookware_action) {
+          row.append(element("p", dish.cookware_action, "source"));
+          if (dish.cookware_evidence?.observed_at) row.append(giftEvidence("Cookware report", seenAt(dish.cookware_evidence.observed_at)));
+        }
         for (const slot of dish.slots ?? []) row.append(giftEvidence(slot.ingredient || "Ingredient", `${slot.needed ?? "?"} needed · ${slot.unfilled ?? "?"} unfilled`));
         for (const count of dish.counts_used ?? []) row.append(giftEvidence(count.name || count.item_id, `${count.quantity} counted · ${seenAt(count.observed_at)}`));
         for (const check of dish.recount_before_cooking ?? []) row.append(element("p", check.action, "source"));
@@ -288,7 +293,12 @@
       byId("gift-neighbor").textContent = "Gifts for " + (report.neighbor?.name || args.slug);
       byId("gift-birthday").textContent = report.birthday?.month && report.birthday?.day ? `Birthday ${report.birthday.day}/${report.birthday.month}` : "";
       byId("gift-answer").textContent = "From your recorded bag and recipes";
-      byId("gift-date").textContent = "Check current quantities and cookware before gifting.";
+      const future = report.future_counts ?? [];
+      const stock = future.length
+        ? "Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + "."
+        : "Check current quantities and cookware before gifting.";
+      byId("gift-date").textContent = [stock, ...reserveWarnings(report.reserve_checks),
+        recipeDateWarning(report.cooking?.future_recipe_marks)].filter(Boolean).join(" ");
       const list = byId("gift-list");
       list.replaceChildren();
       for (const gift of [...(report.recorded_choices ?? []), ...(report.check_bag_for ?? []), ...(report.recorded_zero ?? [])]) {

@@ -19,6 +19,26 @@ enum CropBagTools {
     static let homeOnly: Value = ["type": "boolean", "description": "Use only home bids for this sale, without visiting buyers."]
     static let skipBuyers: Value = ["type": "array", "items": ["type": "string", "minLength": 1],
                                     "description": "Exact buyer Star Codes to ignore for this sale only."]
+    static let harvestSchema: Value = [
+        "type": "array", "minItems": 1, "maxItems": 100, "items": [
+            "type": "object", "additionalProperties": false, "required": ["crop", "quantity"],
+            "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]],
+        ],
+    ]
+
+    static func harvestStacks(_ value: Value) throws -> [HarvestStack] {
+        guard case .array(let rows) = value, (1...100).contains(rows.count) else {
+            throw MCPError.invalidParams("Supply 1 to 100 harvest stacks.")
+        }
+        return try rows.map { row in
+            guard case .object(let fields) = row, fields.count == 2, case .string(let crop) = fields["crop"],
+                  !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  case .int(let quantity) = fields["quantity"], quantity > 0 else {
+                throw MCPError.invalidParams("Each stack needs a crop and a positive whole quantity.")
+            }
+            return HarvestStack(crop: crop, quantity: quantity)
+        }
+    }
 
     static func travel(_ arguments: [String: Value]) throws -> SaleTravel {
         guard case .bool(let home) = arguments["home_only"] ?? .bool(false),
@@ -33,6 +53,18 @@ enum CropBagTools {
             skipped.insert(code)
         }
         return SaleTravel(homeOnly: home, skipped: skipped)
+    }
+
+    static let keepSchema: Value = ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]
+
+    static func quantitiesToKeep(_ value: Value?) throws -> [String: Int] {
+        guard case .object(let values) = value ?? .object([:]) else {
+            throw MCPError.invalidParams("Use keep quantities by exact market ID.")
+        }
+        return try values.mapValues { value in
+            guard case .int(let count) = value, count >= 0 else { throw MCPError.invalidParams("Use nonnegative whole quantities.") }
+            return count
+        }
     }
 
     static let list = Tool(name: "get_crop_bag", title: "What’s in my backpack?",
@@ -51,7 +83,7 @@ enum CropBagTools {
             "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
             "first_goal_id": LocalPlanetSession.firstGoalSchema,
             "visit_estimates": LocalPlanetSession.visitEstimatesSchema,
-            "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]]],
+            "keep": keepSchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let change = Tool(name: "change_crop_bag", title: "Record crop counts or forget a count",
@@ -67,27 +99,24 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: false, openWorldHint: false))
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                       scope: PlayGoalScope, shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
+                       scope: PlayGoalScope, shop: HomeShopReading?, reader: CatalogueReader,
+                       sampleDate: Date?) async throws -> String {
         switch operation {
         case list.name:
             guard arguments.isEmpty else { throw MCPError.invalidParams("This operation takes no arguments.") }
             return try await journal.read(scope).backpackReport
         case sale.name:
-            var keep: [String: Int] = [:]
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
                                                     "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",
                                                     "home_only", "skip_buyer_codes"]),
-                  case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
-                  case .object(let values) = arguments["keep"] ?? .object([:]) else {
+                  case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
             }
-            for (id, value) in values {
-                guard case .int(let count) = value, count >= 0 else { throw MCPError.invalidParams("Use nonnegative whole quantities.") }
-                keep[id] = count
-            }
+            let keep = try quantitiesToKeep(arguments["keep"])
             let target = try LocalPlanetSession.doughTarget(arguments["target_dough"])
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
-            let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
+            let visit = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
+            let plan = if shop != nil { try await reader.marketSalePlan(visit) } else { visit }
             let skipped = try LocalPlanetSession.openGoalIDs(arguments["skip_goal_ids"], in: plan)
             let extra = try reservations(arguments["reserve_goal_ids"], in: plan)
             let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)

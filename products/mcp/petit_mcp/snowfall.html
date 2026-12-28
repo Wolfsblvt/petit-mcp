@@ -1,6 +1,7 @@
     <section id="card" hidden>
       <p class="label">Season of Snowfall · Neighbor Keepsakes</p>
       <p id="season" class="source"></p>
+      <p id="saved-progress" class="source" hidden></p>
       <fieldset id="neighbor-picker" hidden>
         <legend>Choose a Neighbor</legend>
         <div class="options" id="neighbor-options"></div>
@@ -40,7 +41,9 @@
     const access = {free: "Free track", pass_owned: "Travel Pass · reported owned",
       pass_required: "Travel Pass required", confirm_pass: "Check that you have a Travel Pass"};
 
-    function budgetText(b) {
+    function budgetText(b, redemptionOpen) {
+      const gap = count => redemptionOpen ? count + " more Archiboos to earn."
+        : "Reported balance leaves a gap of " + count + " Archiboos against the listed stage cost.";
       switch (b.status) {
         case "stage_already_reached": return "Stage reached. Check whether you claimed the reward.";
         case "stage_cost_unconfirmed": return "Check the cost of stage " + b.stage + " in game.";
@@ -50,12 +53,12 @@
           if (b.additional_archiboos_at_most === 0) return "Your balance covers this stage even with no partial progress.";
           const needed = b.additional_archiboos_at_most == null
             ? b.archiboos_from_stage_boundary + " Archiboos from the last completed stage."
-            : b.additional_archiboos_at_least + "–" + b.additional_archiboos_at_most + " more Archiboos to earn.";
+            : gap(b.additional_archiboos_at_least + "–" + b.additional_archiboos_at_most);
           return needed + " Check the amount left on the next stage for an exact estimate.";
         case "calculated":
           if (b.additional_archiboos_needed == null) return b.archiboos_to_reach_stage + " Archiboos to reach this stage.";
           if (!b.additional_archiboos_needed) return "Your reported balance covers this stage.";
-          return b.additional_archiboos_needed + " more Archiboos to earn.";
+          return gap(b.additional_archiboos_needed);
         default: return "Check the stage cost in game.";
       }
     }
@@ -66,8 +69,13 @@
     function rewardKey(match) {
       return JSON.stringify([match.neighbor.ref, match.stage, match.track, rewardTitle(match)]);
     }
+    function manualProgress(neighbor, fields) {
+      const args = {neighbor, ...fields};
+      if (toolArguments?.saved_report_id) args.saved_report_id = null;
+      return args;
+    }
     let updateEstimate;
-    function editProgress(match, report) {
+    function editProgress(match, report, savedReport) {
       const progress = byId("progress");
       progress.hidden = !hostCapabilities.serverTools || !toolArguments;
       byId("progress-neighbor").textContent = "Progress with " + match.neighbor.name;
@@ -91,23 +99,26 @@
           stage.reportValidity();
           return;
         }
-        const args = {neighbor: match.neighbor.ref};
-        if (checklist) args.checklist = checklist;
-        for (const input of form.querySelectorAll("input")) args[input.name] = input.value ? input.valueAsNumber : null;
+        const fields = {};
+        for (const input of form.querySelectorAll("input")) fields[input.name] = input.value ? input.valueAsNumber : null;
         const pass = byId("pass").value;
-        args.has_travel_pass = pass ? pass === "yes" : null;
+        fields.has_travel_pass = pass ? pass === "yes" : null;
+        const stillSaved = savedReport && Object.entries(fields).every(([key, value]) => value === (report[key] ?? null));
+        const args = stillSaved ? {neighbor: savedReport.report.neighbor}
+          : manualProgress(match.neighbor.ref, fields);
+        if (checklist) args.checklist = checklist;
         choose(match.neighbor.name, args);
       };
       form.onsubmit = event => { event.preventDefault(); updateEstimate(); };
     }
-    function showReward(match, report) {
+    function showReward(match, report, redemptionOpen) {
       activeReward = rewardKey(match);
       const area = byId("estimate");
       const b = match.budget;
       area.replaceChildren(element("h1", rewardTitle(match)),
         element("p", match.neighbor.name + " · Stage " + match.stage + " · " +
           (access[match.access] || "Check track access"), "label"),
-        element("h2", budgetText(b)));
+        element("h2", budgetText(b, redemptionOpen)));
       const facts = [];
       if (report.completed_stage != null) facts.push("Last completed stage " + report.completed_stage);
       if (report.remaining_for_next_stage != null) facts.push(report.remaining_for_next_stage + " left on the next stage");
@@ -131,6 +142,14 @@
       const plan = result?.structuredContent;
       if (result?.isError || !plan) return status("Couldn’t open the Keepsake budget. Ask again with a Neighbor or reward.");
       planetStatus("");
+      const saved = byId("saved-progress");
+      saved.hidden = !plan.saved_report;
+      if (plan.saved_report) {
+        const report = plan.saved_report.report;
+        const source = report.source === "screenshot" ? "Saved screenshot report" : "Saved player report";
+        const time = report.observed_at ?? "Observation time unknown";
+        saved.textContent = [source, time, plan.report_action].filter(Boolean).join(" · ");
+      }
       byId("neighbor-picker").hidden = true;
       byId("task-search").hidden = true;
       if (!updated) byId("progress").open = false;
@@ -140,7 +159,7 @@
           for (const id of ["season", "estimate", "footprints"]) byId(id).replaceChildren();
           showChoices("neighbor", plan.neighbors.map(item => item.name), null, 1, name => {
             const neighbor = plan.neighbors.find(item => item.name === name);
-            choose(name, {neighbor: neighbor.ref, completed_stage: null, remaining_for_next_stage: null});
+            choose(name, manualProgress(neighbor.ref, {completed_stage: null, remaining_for_next_stage: null}));
           });
           activeReward = null;
           byId("status").hidden = true;
@@ -152,8 +171,15 @@
       if (plan.status === "reward_not_found") return status("No match. Check the reward name or try a catalogue ID.");
       if (!plan.matches?.length) return status("The reward table is unavailable. Check the event in game.");
       const end = new Date(plan.ends_exclusive_utc).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
-      byId("season").textContent = plan.pass_period === "ended" ? "Redemption closed " + end
+      const redemption = plan.pass_period === "ended" ? "Redemption closed " + end
         : plan.pass_period === "upcoming" ? "Season hasn’t started yet" : "Redeem before " + end;
+      const saleEnd = plan.pass_sales_end_exclusive_utc
+        ? new Date(plan.pass_sales_end_exclusive_utc).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})
+        : "";
+      const passSales = saleEnd && plan.pass_sales_period !== "upcoming"
+        ? (plan.pass_sales_period === "ended" ? "Travel Pass sales closed " : "Travel Pass sales close ") + saleEnd
+        : "";
+      byId("season").textContent = [redemption, passSales].filter(Boolean).join(" · ");
       const picker = byId("reward");
       byId("choices").hidden = plan.matches.length < 2;
       picker.replaceChildren(...plan.matches.map((match, i) =>
@@ -161,22 +187,25 @@
       const index = updated ? plan.matches.findIndex(m => rewardKey(m) === activeReward) : -1;
       picker.selectedIndex = Math.max(0, index);
       let current = plan.matches[picker.selectedIndex];
-      editProgress(current, plan.player_report);
-      showReward(current, plan.player_report);
+      editProgress(current, plan.player_report, plan.saved_report);
+      const redemptionOpen = plan.pass_period === "active";
+      showReward(current, plan.player_report, redemptionOpen);
       picker.onchange = () => {
         const next = plan.matches[picker.selectedIndex];
-        if (next.neighbor.ref !== current.neighbor.ref) editProgress(next, plan.player_report);
+        if (next.neighbor.ref !== current.neighbor.ref) editProgress(next, plan.player_report, plan.saved_report);
         current = next;
-        showReward(current, plan.player_report);
+        showReward(current, plan.player_report, redemptionOpen);
       };
       const tasks = byId("footprints");
       tasks.replaceChildren();
       const outlook = plan.footprints_outlook;
+      const report = toolArguments?.checklist ?? outlook?.player_report;
+      if (outlook?.saved_board) tasks.append(element("p", "Saved Footprints · Edits apply to this estimate.", "source"));
       const sourceLabel = checklistSource(outlook?.checklist_observation);
       if (sourceLabel) tasks.append(element("p", sourceLabel, "source"));
-      const editable = plan.pass_period === "active" && hostCapabilities.serverTools && toolArguments !== null;
+      const editable = redemptionOpen && hostCapabilities.serverTools && toolArguments !== null;
       const listed = [...(outlook?.open_tasks_with_listed_rewards ?? []), ...(outlook?.completed_footprints ?? [])];
-      presentTaskSearch(listed, editable, checklist => updateEstimate(checklist), true);
+      presentTaskSearch(listed, editable, checklist => updateEstimate(checklist), {onlyFootprints: true, checklist: report});
       if (outlook?.reference_status === "ok") {
         const details = document.createElement("details");
         details.append(element("summary", "Open Footprints · " + outlook.potential_archiboos + " possible Archiboos"));
@@ -184,7 +213,6 @@
         for (const task of outlook.open_tasks_with_listed_rewards) {
           const item = element("li", "", "options");
           item.append(element("span", task.title + " · " + task.snowfall_archiboos));
-          const report = toolArguments?.checklist;
           if (editable && report?.tasks && task.report_indices?.length) {
             const remove = element("button", "Remove");
             remove.type = "button";

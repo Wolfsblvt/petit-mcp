@@ -1,7 +1,7 @@
 """Use the player's account-free terminal commands against an isolated journal."""
 
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 import json
 import os
@@ -11,9 +11,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp import play, snowfall
+from petit_mcp import cooking_progress, play, recipe_book, snowfall
 from petit_mcp.journal import Journal
 from petit_mcp.server import record_collection_entry, record_neighbor_visit, watch_crop_price
+from test_neighbors import CookedGiftBudgetCatalogue
 
 
 class TerminalPlan(unittest.TestCase):
@@ -114,6 +115,12 @@ class TerminalPlan(unittest.TestCase):
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
                     "status": "ok", "data": {"sections": [{"id": "crops", "rows": table}]}}):
             output = self.run_plan(*role, "--interactive")
+            with patch("builtins.input", side_effect=["seeds wheat 2", ""]), patch(
+                    "petit_mcp.server.datetime", wraps=datetime) as planner_time:
+                planner_time.now.return_value = datetime.fromisoformat("2026-03-01T10:00:00Z")
+                early = self.run_plan(*role, "--interactive")
+            self.assertIn("Dough count is dated after this plan", early)
+            self.assertNotIn("Budget: 4 Dough", early)
         self.assertIn("Try 'seeds wheat 3", output)
         self.assertIn("Known subtotal: 6 Dough", output)
         self.assertIn("Short by at least 2 Dough", output)
@@ -192,11 +199,12 @@ class TerminalPlan(unittest.TestCase):
                 return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
             return {"status": "ok", "data": [{"id": "crop.1", "kind": "crop", "name": "Sweet Pear"}]}
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, dish_only=False):
+            recipe_id = slug.replace("soup-", "recipe.")
             if slug == "soup-3":
-                return {"status": "ok", "name": slug, "requirements": [
+                return {"status": "ok", "recipe_id": recipe_id, "name": slug, "requirements": [
                     {"label": "Fruit", "quantity": 1, "alternatives": [{"id": "crop.2"}]} for _ in range(2)]}
-            return {"status": "ok", "name": slug, "requirements": [
+            return {"status": "ok", "recipe_id": recipe_id, "name": slug, "requirements": [
                 {"label": "Pear", "quantity": 6 if slug == "soup-1" else 2,
                  "alternatives": [{"id": "crop.1", "name": "Sweet Pear"}]}]}
 
@@ -238,7 +246,8 @@ class TerminalPlan(unittest.TestCase):
                     {"label": "Ingredients", "value": "Pear"}]} for key, slug in [("recipe.9", "tea"), ("recipe.8", "tart")]]}
             self.assertIn(path, ["/recipe/tea", "/recipe/tart"])
             option = "forage.5" if path.endswith("tea") else "forage.6"
-            return {"status": "ok", "data": {"kind": "recipe", "dish": {"slots": [
+            recipe_id = "recipe.9" if path.endswith("tea") else "recipe.8"
+            return {"status": "ok", "data": {"kind": "recipe", "id": recipe_id, "dish": {"slots": [
                 {"label": "Pear", "qty": 1, "options": [{"fits": [{"id": option}]}]}]}}}
 
         commands = ["kitchen", "discover with Pear", "want 2", "id forage.5 1", "dishes with forage.5", "", ""]
@@ -1051,6 +1060,11 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Obst: 1 still unfilled", output)
         self.assertIn("Check uncounted stacks: Apfel", output)
         self.assertIn("5 x Birne | counted", output)
+        with patch("petit_mcp.recipes.plan", return_value=dish), patch("petit_mcp.ingredients.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = datetime.fromisoformat("2026-03-01T10:00:00Z")
+            early = self.run_plan("--server", "fixture", "recipe", "pear-tart", "--language", "deu")
+        self.assertIn("dated after the plan before cooking: crop.1", early)
+        self.assertIn("0 complete crafts", early)
 
     def test_bag_updates_keep_newer_counts_and_distinguish_zero_from_forgetting(self):
         role = ["--uid", "42", "--server", "fixture"]
@@ -1537,6 +1551,22 @@ class TerminalPlan(unittest.TestCase):
             output = self.run_plan("--interactive")
         preview, first, second = output.split("Gift preview |")
         self.assertIn("2026-03-01 | Vale | 1 x Pear (loved)", preview)
+        with patch("builtins.input", side_effect=["birthdays week 2026-03-01", ""]), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}), patch(
+                "petit_mcp.catalogue.describe_items", return_value={"item.1": {"id": "item.1", "name": "Pear"}}), patch(
+                "petit_mcp.server.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = datetime.fromisoformat("2026-03-01T09:59:00Z")
+            early = self.run_plan("--interactive")
+        self.assertIn("Check these counts dated after the plan before packing: item.1", early)
+        self.assertIn("Check the roster observation time", early)
+        self.assertNotIn("No confirmed birthdays", early)
+        with patch("petit_mcp.server.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = datetime.fromisoformat("2026-03-01T09:59:00Z")
+            waiting = self.run_plan("--visits-since", "2026-03-01T08:00:00Z")
+        self.assertIn("Neighbor round | Check roster time", waiting)
+        self.assertIn("Check the observation time of the later roster", waiting)
+        self.assertNotIn("0 left", waiting)
+        self.assertNotIn("1 x Pear (loved)", early)
         self.assertIn("2026-03-02 | Cove | The counted favorites are set aside", preview)
         self.assertIn("1. Vale (birthday)\n      1 x Pear (loved)", first)
         self.assertIn("2. Cove\n      The counted favorites are set aside", first)
@@ -1551,6 +1581,45 @@ class TerminalPlan(unittest.TestCase):
         offline.assert_awaited_once()
         self.assertIn("You can still record visits.", output)
         self.assertIn("Recorded a visit to Cove", output)
+
+    def test_round_gifts_previews_the_same_learned_dish_and_bond_memo_as_packing(self):
+        fixture = CookedGiftBudgetCatalogue()
+        book = play.journal()
+        book.remember({"role": fixture.role, "source": "card", "observed_at": fixture.stamp,
+                       "facts": {"neighbors": {"entries": [{"name": "Aster"}, {"name": "Brook", "favor_level": 2}]}}})
+        book.record_ingredient(**fixture.role, item_id="crop.8", quantity=3, observed_at=datetime.fromisoformat(fixture.stamp))
+        book.record_recipe_book([recipe_book.RecipeBookEntry.model_validate(fixture.learned)])
+
+        async def public_data(path, **params):
+            if path == "/datasets/bond-levels":
+                return {"status": "ok", "source": "fixture", "data": {"sections": [{"id": "bond-memos",
+                    "columns": [{"key": "neighbor", "type": "items"}, {"key": "level"}, {"key": "memo"}],
+                    "rows": [{"neighbor": [{"ref": "neighbor.2"}], "level": 3, "memo": {"eng": "The Orchard Bell"}}]}]}}
+            return await fixture.fetch(path, **params)
+
+        start = "2026-03-01T10:01:00Z"
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_data):
+            with patch("builtins.input", side_effect=["round gifts", "", "round pack", ""]):
+                result = self.run_plan("--interactive", "--visits-since", start)
+            preview, packed = result.split("Your Petit Planet play plan")[1:]
+            for step in (preview, packed):
+                self.assertIn("The saved roster predates this round", step)
+                self.assertIn("Some bag counts predate this round", step)
+                self.assertIn("1 x Wheat (loved)", step)
+                self.assertIn("Cook one Garden Soup", step)
+                self.assertIn("Set aside 2 x Wheat. Check the Oven before cooking.", step)
+                self.assertIn("Next listed Bond Memo at level 3 · The Orchard Bell", step)
+            self.assertNotIn("Recorded bag:", preview)
+            self.assertIn("3 recorded, keep 3, 0 available", packed)
+
+            book.record_cooking_report(cooking_progress.CookingReport(
+                **fixture.role, report_id="oven", observed_at=fixture.stamp, locked_cookware=["Oven"]))
+            with patch("builtins.input", side_effect=["round gifts", "", ""]):
+                locked = self.run_plan("--interactive", "--visits-since", start)
+            self.assertIn("Unlock it before cooking", locked)
+            self.assertNotIn("Cook one Garden Soup", locked)
+        self.assertEqual(book.ingredient_counts(**fixture.role)[0]["quantity"], 3)
+        self.assertEqual(book.latest_visits(**fixture.role), [])
 
     def test_pack_the_round_before_pricing_and_retry_without_losing_the_round(self):
         role = {"uid": "42", "server": "one"}
@@ -1576,6 +1645,11 @@ class TerminalPlan(unittest.TestCase):
             self.assertIn("Recorded this round: Cove", unpacked)
             self.assertNotIn("Packed for the Neighbor round", unpacked)
             self.assertNotIn("Recorded bag:", unpacked)
+            future = datetime.now(UTC) + timedelta(seconds=90)
+            play.journal().record_ingredient(**role, item_id="crop.1", quantity=2, observed_at=future)
+            waiting = self.run_plan(*args)
+            self.assertIn("dated after the plan before packing: crop.1", waiting)
+            self.assertNotIn("2 x Pear [crop.1]", waiting)
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
             with self.assertRaisesRegex(SystemExit, "check gifts"):
                 self.run_plan(*args)

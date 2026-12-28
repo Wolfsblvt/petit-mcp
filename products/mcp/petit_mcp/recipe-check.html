@@ -9,10 +9,24 @@
       recipe_unavailable: "Recipe unavailable"
     };
 
+    function countDateWarning(stock) {
+      if (!stock.future_counts?.length) return "";
+      return "Check the dates on counts recorded after this plan: " + stock.future_counts.map(row => row.item_id).join(", ") + ".";
+    }
+
     function showComparison(output, stock, heading = "h2") {
       const label = stock.recount_before_cooking && stock.status === "covered_by_recorded_counts"
         ? "check_recent_gifts" : stock.status;
       const summary = element("div", "", "recipe-evidence");
+      const warning = countDateWarning(stock);
+      if (warning) summary.append(element("p", warning, "source"));
+      const reserved = Object.entries(stock.set_aside ?? {}).filter(([, quantity]) => quantity > 0);
+      if (reserved.length) {
+        const names = new Map((stock.records_used ?? []).map(row => [row.item_id, row.name]));
+        summary.append(element("p", "Reserved for this visit · " +
+          reserved.map(([id, quantity]) => quantity + " × " + (names.get(id) || id)).join(", "), "source"));
+      }
+      for (const note of reserveWarnings(stock.reserve_checks)) summary.append(element("p", note, "source"));
       summary.append(element(heading, stockLabels[label] ?? "Check ingredients", "recipe-verdict"));
       for (const check of stock.recount_before_cooking ?? []) summary.append(element("p", check.action));
       output.replaceChildren(summary);
@@ -43,10 +57,12 @@
         unrecorded: "No recipe entry in your journal. Check the unlock in game."};
       const label = record?.source === "player collection journal" && labels[record.state];
       const evidence = recipe.recipe_evidence;
-      if (label && (record.state !== "unrecorded" || !evidence?.recipe_book)) {
+      const later = evidence?.future_sources ?? [];
+      if (later.length) output.append(element("p", recipeDateWarning(later.map(source => evidence[source])), "source"));
+      if (label && !later.includes("collection") && (record.state !== "unrecorded" || !evidence?.recipe_book)) {
         output.append(element("p", label + (record.observed_at ? " · " + seenAt(record.observed_at) : ""), "source"));
       }
-      if (evidence?.recipe_book) {
+      if (evidence?.recipe_book && !later.includes("recipe_book")) {
         output.append(element("p", "Recipe book · " + evidence.recipe_book.mark + " · " + seenAt(evidence.recipe_book.observed_at), "source"));
         if (evidence.state === "conflicting") output.append(element("p", "Conflicting marks at the same time. Review the recipe book before cooking.", "source"));
       }

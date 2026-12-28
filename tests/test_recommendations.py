@@ -1,6 +1,6 @@
 """Check recommendations against the facts available for this play session."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
 import tempfile
@@ -380,7 +380,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.market(visit="earlier")
         Journal(self.root / "companion.sqlite3").finish_refresh("market", "sign_in_required")
         shop = json.loads((self.root / "shop.json").read_text(encoding="utf-8"))
-        save(self.root / "shop.json", {**shop, "observed_at": "2099-01-02T00:00:00Z"})
+        save(self.root / "shop.json", {**shop, "observed_at": datetime.now(UTC).isoformat()})
 
         offer = find_crop_buyers("Test crop")
         self.assertEqual(offer["status"], "needs_joint_refresh")
@@ -393,6 +393,20 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(move["proceeds"], offer["home_estimate"]["proceeds"])
         self.assertEqual(move["expires_unix"], offer["home_estimate"]["period_ends_unix"])
         self.assertNotIn("visit_code", move)
+
+    async def test_future_home_reading_cannot_supply_a_sale_during_sign_in(self):
+        self.market(visit="earlier")
+        Journal(self.root / "companion.sqlite3").finish_refresh("market", "sign_in_required")
+        shop = json.loads((self.root / "shop.json").read_text(encoding="utf-8"))
+        later = (datetime.now(UTC) + timedelta(minutes=2)).isoformat()
+        save(self.root / "shop.json", {**shop, "observed_at": later})
+        offer = find_crop_buyers("Test crop")
+        self.assertNotIn("home_estimate", offer)
+        plan = await what_should_i_do_next(crop="Test crop")
+        self.assertIn("Starmigo", plan["recommendations"][0]["action"])
+        self.assertNotIn("sell_at", plan["recommendations"][0])
+        self.assertIsNone(plan["home_crop_period"]["period_expired"])
+        self.assertTrue(plan["home_crop_period"]["observation_pending"])
 
     async def test_conflicting_prices_cannot_choose_a_buyer_or_meet_a_watch(self):
         self.market()

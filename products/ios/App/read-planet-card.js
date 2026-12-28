@@ -1,6 +1,6 @@
 // Runs on request in WebKit's isolated client world on the official Planet Card.
 // Only return the fields shown in the review.
-async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn = null, readDeadline = Infinity) {
+async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn = null, readDeadline = Infinity, permitRequest = null) {
     if (Date.now() >= readDeadline) return {status: "reader_timed_out"};
     const origin = "https://act.hoyolab.com";
     const path = "/app/hyg-game-record/index.html";
@@ -93,9 +93,14 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
     // delayed event request long after the worker has moved on.
     const cardDeadline = Math.min(readDeadline, requireCurrentRoster ? Date.now() + 14000 : Infinity);
     for (const [section, target] of resources) {
+        if (permitRequest && !await permitRequest()) return {status: "interrupted"};
+        if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
         const remaining = cardDeadline - Date.now();
         if (remaining <= 0) break;
-        const signal = Number.isFinite(remaining) ? AbortSignal.timeout(remaining) : undefined;
+        // Older iOS WebKit has AbortController but may lack AbortSignal.timeout.
+        const controller = Number.isFinite(remaining) && typeof AbortSignal.timeout !== "function" ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), remaining) : null;
+        const signal = controller ? controller.signal : Number.isFinite(remaining) ? AbortSignal.timeout(remaining) : undefined;
         let data;
         try {
             const response = await fetch(target, {credentials: "include", redirect: "error", cache: "no-store", signal});
@@ -108,6 +113,7 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
             if (body.retcode !== 0 || !body.data) continue;
             data = body.data;
         } catch { continue; }
+        finally { if (timer !== null) clearTimeout(timer); }
         if (section === "profile" && typeof data.main_land_name === "string") {
             const label = value => typeof value === "string" && value.trim() && [...value.trim()].length <= 200 &&
                 !/[\u0000-\u001f\u007f]/u.test(value.trim()) ? value.trim() : undefined;
@@ -147,6 +153,8 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
     if (checkIn && expected && facts.profile && facts.omnidex) {
         // The account-level event read does not identify a planet. Use only a fresh,
         // matching Card in this same document, and recheck its selection after the GET.
+        if (permitRequest && !await permitRequest()) return {status: "interrupted"};
+        if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
         result.checkIn = await readEventStatus(checkIn);
         if (displayedUID() !== uid || cardRequests().server !== server) return {status: "card_changed"};
     }
@@ -186,4 +194,7 @@ async function readDisplayedCard(expected, requireCurrentRoster = false, checkIn
         }
     }
 }
-return JSON.stringify(await readDisplayedCard(expectedRole));
+const permitRequest = typeof permissionHandler === "string"
+    ? () => window.webkit.messageHandlers[permissionHandler].postMessage(null)
+    : null;
+return JSON.stringify(await readDisplayedCard(expectedRole, typeof retainedCard === "boolean" && retainedCard, null, Date.now() + 18000, permitRequest));

@@ -2,8 +2,10 @@
 
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import selectors
+import shutil
 import socket
 import subprocess
 import struct
@@ -114,6 +116,20 @@ class ChromeCollector(unittest.TestCase):
         self.assertEqual(manifest["host_permissions"], ["https://act.hoyolab.com/*", "https://act.hoyoverse.com/*"])
         self.assertTrue((output / "read-market.js").is_file())
         self.assertNotIn("externally_connectable", manifest)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed for the staged Chrome browser fixture")
+    def test_staged_extension_executes_the_joined_card_reader(self):
+        root = Path(__file__).resolve().parents[1]
+        output = self.state / "staged-chrome"
+        chrome_collector.stage_extension(root, output)
+        result = subprocess.run(
+            [shutil.which("node"), "--test", "--test-name-pattern=staged Chrome worker",
+             str(root / "products/chrome/collector.test.mjs")],
+            env={**os.environ, "PETIT_STAGED_CHROME": str(output)},
+            capture_output=True, text=True, timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_registration_allows_only_the_selected_extension_and_refuses_replacement(self):
         config = self.state / "chrome"

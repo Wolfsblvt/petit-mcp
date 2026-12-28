@@ -14,13 +14,13 @@ public enum PlayPlanFileError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadable: "Choose a Planet Journal play-plan file with valid goals and counts."
+        case .unreadable: "Choose a Dear Little Planet play-plan file with valid goals and counts."
         case .wrongPlan(let role):
             role.map { "Open the play plan for planet \($0.uid) on \($0.server) to import this file." }
                 ?? "Open My play plan on the journal home screen to import this device plan."
         case .planChanged: "This plan changed while the file was open. Import the file again to review the current plan."
         case .readingsOnly(let filename):
-            "Saved only \(filename) in Planet Journal. The plan could not be saved. Check free space and export the plan separately."
+            "Saved only \(filename) in this app’s Files folder. The plan could not be saved. Check free space and export the plan separately."
         }
     }
 }
@@ -54,7 +54,16 @@ extension PlayGoalJournal {
     }
 
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
-        let file = PlayPlanFile(format: "petit-play-plan-v1", exportedAt: date, role: scope.role, plan: try read(scope))
+        let plan = try read(scope)
+        // Older receivers must reject a backup containing reports they cannot restore.
+        let format = if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
+            else if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
+            else if !plan.neighborChats.isEmpty { "petit-play-plan-v5" }
+            else if !plan.snowfallReports.isEmpty { "petit-play-plan-v4" }
+            else if !plan.cookingReports.isEmpty { "petit-play-plan-v3" }
+            else if !plan.giftReports.isEmpty { "petit-play-plan-v2" }
+            else { "petit-play-plan-v1" }
+        let file = PlayPlanFile(format: format, exportedAt: date, role: scope.role, plan: plan)
         return try JSONEncoder().encode(file)
     }
 
@@ -66,11 +75,29 @@ extension PlayGoalJournal {
 
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
-              file.format == "petit-play-plan-v1", file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
+              let version = file.format.last?.wholeNumberValue,
+              (1...7).contains(version), file.format == "petit-play-plan-v\(version)",
+              file.plan.cropFields.isEmpty || version >= 7,
+              version >= 6 || !file.plan.goals.contains(where: { $0.neighborRequest != nil }),
+              file.plan.neighborChats.isEmpty || version >= 5,
+              file.plan.snowfallReports.isEmpty || version >= 4,
+              file.plan.cookingReports.isEmpty || version >= 3,
+              file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
         guard file.role == scope.role else { throw PlayPlanFileError.wrongPlan(file.role) }
+        if file.role == nil, file.plan.goals.contains(where: { $0.neighborRequest != nil }) { throw PlayPlanFileError.unreadable }
+        guard Set(file.plan.recipeBookEntries.map(\.recipeID)).count == file.plan.recipeBookEntries.count,
+              file.plan.recipeBookEntries.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
+            throw PlayPlanFileError.unreadable
+        }
+        guard Set(file.plan.museumDonations.map(\.id)).count == file.plan.museumDonations.count,
+              file.plan.museumDonations.allSatisfy({ entry in file.role.map { entry.valid(for: $0) } ?? false }) else {
+            throw PlayPlanFileError.unreadable
+        }
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
-            !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty {
+            !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty || !file.plan.giftReports.isEmpty ||
+            !file.plan.cookingReports.isEmpty || !file.plan.snowfallReports.isEmpty || !file.plan.neighborChats.isEmpty ||
+            !file.plan.cropFields.isEmpty {
             throw PlayPlanFileError.unreadable
         }
         return try PlayPlanRestore(scope: scope, current: read(scope), incoming: file.plan, exportedAt: file.exportedAt)
@@ -81,6 +108,18 @@ private extension PlayGoals {
     var hasValidRecords: Bool {
         guard checklist?.valid != false, minutes.map({ (1...1440).contains($0) }) != false,
               Set(goals.map(\.id)).count == goals.count else { return false }
+        guard Set(personalSteps.map(\.id)).count == personalSteps.count,
+              personalSteps.allSatisfy(\.valid) else { return false }
+        guard Set(giftReports.map(\.key)).count == giftReports.count,
+              giftReports.allSatisfy(\.valid) else { return false }
+        guard Set(cookingReports.map(\.reportID)).count == cookingReports.count,
+              cookingReports.allSatisfy(\.valid) else { return false }
+        guard Set(snowfallReports.map(\.id)).count == snowfallReports.count,
+              snowfallReports.allSatisfy(\.valid) else { return false }
+        guard Set(neighborChats.map(\.id)).count == neighborChats.count,
+              neighborChats.allSatisfy(\.valid) else { return false }
+        guard Set(cropFields.map(\.id)).count == cropFields.count,
+              cropFields.allSatisfy({ (try? $0.validate(at: .now)) != nil }) else { return false }
         guard Set(collectionNotes.map(\.id)).count == collectionNotes.count,
               collectionNotes.allSatisfy({ !$0.name.isEmpty && $0.name == $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }) else {
             return false
@@ -102,6 +141,7 @@ private extension PlayGoals {
                   goal.identifiedCreature.map({ !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }) != false,
                   goal.validSightings, goal.validStoryEntries, goal.validJournalPageLinks,
                   goal.setup?.valid != false,
+                  goal.neighborRequest?.valid != false,
                   !(goal.completed && goal.isPutAway),
                   (1...5).contains(goal.priority), goal.minutes.map({ (1...1440).contains($0) }) != false,
                   goal.recipe == nil || goal.giftVisit == nil else { return false }

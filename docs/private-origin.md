@@ -36,9 +36,9 @@ Ask “Compare these possible gifts for Heyu” and name the items. The assistan
 
 ### Plan today's Neighbor round
 
-Ask “I have Gifts for Neighbors open in Footprints. Check who I’ve already gifted since this morning and what I can pack for the others.” Give the planet and the start time with its time zone. The assistant counts a dated visit with a named gift as a reported gift. A chat or visit without a recorded gift still leaves that Neighbor on the gift round. For **Neighborly Chat**, ask for a visit round and confirm chat progress on the board.
+Ask “I have Gifts for Neighbors open in Footprints. Check who I’ve already gifted since this morning and what I can pack for the others.” Give the planet and the start time with its time zone. The assistant counts gifts recorded at or after that start. If you say “I gave Heyu a cherry yesterday,” it can save the local date and time zone with the gift. When that date overlaps the start of the round, check the gift in game before packing for that Neighbor. For **Neighborly Chat**, ask for a visit round and confirm chat progress on the board.
 
-When your play plan offers **Plan gift round**, it uses the start you already chose or local midnight. Choose **Check gifts for this round** to compare the remaining stops with your recorded bag. If a screenshot shows the task title but its completion mark is unclear, the play plan points you back to that counter for confirmation.
+When your play plan offers **Plan gift round**, choose your game server or enter the next reset shown in game. The card shows the start it used. Choose **Check gifts for this round** to compare the remaining stops with your recorded bag. **Pack gifts and price surplus** holds both ready gifts and the ingredients for planned cooked gifts before pricing the rest. If a screenshot shows the task title but its completion mark is unclear, the play plan points you back to that counter for confirmation.
 
 To keep the round useful in the next conversation, ask the assistant to record whom you visited, when, and what you gave. Confirm the task and reward in the game. Web check-in is a separate activity on [HoYoLAB](#find-a-web-reward).
 
@@ -289,6 +289,8 @@ If the buyer board is out of sync but the home bids are still current, a plan us
 A direct crop quote or first-move request can also show the current home price when the away board is unavailable. The quote uses the home shop’s own deadline. Check the crop grade before using it, and refresh the market before choosing a trip.
 
 For a quick comparison, ask “What would I earn selling three Wheat at home or away?” In the crop price card, use **Sell one fewer** or **Sell one more** to recalculate without writing a bag count. The card removes an expired visit code and falls back to the home bid while its separate period is open.
+
+The comparison ends when either display refreshes. If the home price expires first, recheck both displays before choosing a buyer. If the board is dated ahead of the plan, check its capture time. A current home price can still support a home sale.
 
 If the buyer board expires while your home bids are still current, the play card can offer **Stay home this time** for a typed harvest or recorded surplus. Choose it to price the same crops at home. If you want to travel after refreshing, choose **Compare all buyers** to include the new board. Your bag counts and reservations remain available for both comparisons.
 

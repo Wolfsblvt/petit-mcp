@@ -18,6 +18,36 @@ On a planet, choose **Recipe guide for this planet → What can I make?** to try
 
 For new ideas, **Check the menu** compares five public dishes at a time. Enter an optional Chef Level and choose cookware. Missing requirements stay unconfirmed. The phone requests Miracle Parade’s cooking table, recipe index, the selected page of recipe details and applicable crop grades. Bag quantities stay on the phone. The native `find_dishes_from_my_bag` tool uses saved recipes by default. For the public menu set `browse` to true and optionally pass `chef_level`, `cookware` and the previous page’s next `offset`.
 
+## Plan Chef progress or identify a quest dish
+
+Open **Plan Chef progress** from the planet’s Recipe guide or after saving [cooking progress from a screenshot](README.md#keep-track-of-learned-recipes). Pick a Chef Level and choose which ingredients to keep. Choose your game server or enter the next reset shown in game to use the Cookbook’s capture times. With an unknown server, you can still choose a confirmed saved game day label. The plan compares two ways to use the same bag, one for proficiency and one for discoveries. Check which dishes need the next reset, a cookware unlock, or a fresh count.
+
+If you set aside four Oats and counted three, the Chef and quest guides keep all three and show that you’re one short. If the count is missing or needs a recheck, check the bag before promising the rest.
+
+If a cooking report is dated ahead of the plan, check the capture time. The journal keeps it and the plan uses earlier readings until that time arrives. If that report is the only one mentioning a pot or other appliance, check it in game before cooking.
+
+The same applies to a recipe marked learned ahead of the plan. Check its time in the journal. If you have an earlier independent discovery for that recipe, the guide can still use it.
+
+For discoveries, the phone checks public cooking links for up to three of your largest unreserved crop or forage stacks before choosing the first page. With Pineapple and Carrot, for example, look for Pinecarrot Blaze and check the Blender. The recipe card and your counts decide whether the dish fits the rotation. The phone matches the public lists locally.
+
+If two readings from the same time disagree about a dish’s daily limit, check that dish in game. Both rotations leave it out and show the report IDs. A newer reading of the limit or a new game day lets you plan again.
+
+**More recipes** checks another group against the same pantry. If your server has reset, the guide starts with the first group for the new game day. If a reset you entered has passed, enter the next one shown in game or choose your game server.
+
+If a reported gift or finished goal may have used an ingredient the plan needs, it names the stack to recheck. Save a fresh count to include that stack in the rotations again.
+
+An imported count dated after the plan stays in the journal. Check its time before using it. The phone leaves it out of ingredient allocations, cooking rotations and quest reward estimates until that time arrives.
+
+The plan uses the newest report that names each appliance. A newly reported unlock can bring a dish back into the rotation. If reports from the same time disagree, check the appliance in game.
+
+In Sprout chat, ask for more recipes after a Chef progress plan. When Sprout continues that plan with the game clock, it can pick up where it left off within the same day or start the new day’s shortlist after reset.
+
+In **Identify a quest dish**, enter the name you heard and any Memo title, ingredient clue, ingredient grade or Dough reward you know. A grade such as Stellar can help order similar dishes. When you enter a name and a grade, the same ingredient slot must match both. Exact dish names and dishes named by the Memo keep their precedence. Sprout can use the same clues in chat. Set aside ingredients already promised elsewhere. Check the recipe ID, cookware, grades and reward estimate before deciding what to cook. Both checks use public catalogue references and the open planet’s saved evidence and leave those records untouched.
+
+You can also enter a feature title. If the feature explicitly requires a Memo, the guide checks that Memo’s title, instruction and story for dish names. Neighbor names and feature titles provide context. If your dish name and the Memo point to different recipes, check the objective in game before spending ingredients.
+
+The cooking table can name a teacher for an exact recipe even when the recipe card only mentions an activity. Check the Neighbor’s event and your own recipe book before cooking. A listed teacher gives you a place to look for the unlock.
+
 ## Save a recipe or a craft
 
 Already have a goal like “Reading corner by the pond”? Open it and tap **Choose a recipe**, search for the seat you want to make, then tap **Use this recipe** and **Save**. You can also ask chat to attach the recipe to that goal. Your title, notes, bookmark and estimate stay together. The same recipe on two goals counts as two crafts when you pack both.
@@ -50,7 +80,7 @@ In a planet’s play plan, open the saved cooking goal and choose **Check ingred
 
 The packing list assigns each recorded unit to one ingredient slot. When the bag covers the dish, **Price the remaining harvest** sets aside the required units before comparing the device’s saved home and board prices. An estimate leaves all counts intact. In on-device chat try “Can I make two of my saved dish, and what harvest could I sell afterward?” For older saved dishes, adding the recipe again fills in the ingredient IDs used for the comparison.
 
-Finishing a gift or recipe releases its reservation. An older count may include items you just used. The packing list and sale estimate flag those counts for a recheck, including possible ingredient alternatives. Tap the stack in **Crop bag** or the ingredient list and save what you see now. Until then, the estimate assumes the old count still holds. Reopening the goal undoes its warning. Older plans without finish times cannot flag earlier completions.
+Finishing a gift or recipe releases its reservation. An older count may include items you just used. The packing list and sale estimate flag those counts for a recheck, including possible ingredient alternatives. A reported gift can also trigger a recheck when you know only the date. The recipe uses its listed ingredient name to match the gift even if the imported bag lists only the item ID. The largest batch and smaller suggestions leave that stack out until you recount it. Tap the stack in **Crop bag** or the ingredient list and save what you see now. Until then, the sale estimate assumes the old count still holds. Reopening the goal undoes its completion warning. Older plans without finish times cannot flag earlier completions.
 
 To try it offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat for the Sample Garden Loaf, then tap **Price the remaining harvest**. Four wheat go into the loaf. Selling the remaining six at Sample Garden would earn 126 Dough at the sample reading time.
 

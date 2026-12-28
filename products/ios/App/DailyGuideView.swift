@@ -1,13 +1,12 @@
 import PlanetCore
+import PlanetTools
 import SwiftUI
 
 struct DailyTaskScreenshot {
     let lines: [String]
     let capturedAt: Date?
 
-    var evidence: String {
-        capturedAt.map { "Screenshot captured " + $0.ISO8601Format() + "." } ?? "Screenshot capture time unknown."
-    }
+    var observation: DailyGuide.Checklist.Observation { .screenshot(capturedAt: capturedAt) }
 
     func shows(_ entry: DailyGuide.Entry) -> Bool {
         lines.contains { line in
@@ -101,7 +100,7 @@ struct DailyGuideView: View {
                         }
                     }
                     TaskByNameButton(journal: journal, scope: scope, checklist: checklist,
-                                     evidence: screenshot?.evidence) { checklist = $0.checklist }
+                                     observation: screenshot?.observation) { checklist = $0.checklist }
                         .disabled(saving)
                 }
             }
@@ -112,7 +111,7 @@ struct DailyGuideView: View {
         List {
             if let screenshot {
                 Section {
-                    Text(screenshot.evidence).font(.footnote).foregroundStyle(.secondary)
+                    if let evidence = screenshot.observation.note { Text(evidence).font(.footnote).foregroundStyle(.secondary) }
                     Toggle("Show all guide tasks", isOn: $showAllTasks)
                 } footer: {
                     Text("Select only tasks you can confirm are still open. Matching text can appear on several boards or sets.")
@@ -120,6 +119,9 @@ struct DailyGuideView: View {
             }
             if openIDs.isEmpty {
                 NavigationLink("In-game launch rewards") { LaunchRewardsView() }
+                if scope.role != nil {
+                    NavigationLink("Plan before reset") { BeforeResetView(journal: journal, scope: scope, sample: sample) }
+                }
             }
             if openIDs.isEmpty, let checklist {
                 NavigationLink("Saved checklist") {
@@ -248,12 +250,12 @@ struct DailyGuideView: View {
                     SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
                 }
             }
-            let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs, evidence: screenshot?.evidence)
+            let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs, observation: screenshot?.observation)
             if selection.entries != checklist?.entries || checklist.map({ !Calendar.current.isDateInToday($0.savedAt) }) == true {
                 if let checklist {
                     Button(screenshot == nil ? "Add to saved checklist" : "Save confirmed tasks") {
                         let now = Date.now
-                        let next = checklist.addingMissing(from: guide, openIDs: openIDs, evidence: screenshot?.evidence,
+                        let next = checklist.addingMissing(from: guide, openIDs: openIDs, observation: screenshot?.observation,
                                                            confirmingOlderMatches: screenshot != nil, at: now)
                         if next == checklist {
                             openIDs.removeAll()
@@ -272,7 +274,7 @@ struct DailyGuideView: View {
                     .disabled(saving)
                     Text(screenshot == nil
                          ? "Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved."
-                         : "Adds new tasks and confirms older counters when the board, title and set match.")
+                         : "Adds new tasks. A newer dated screenshot can confirm a matching earlier counter.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if checklist == nil || screenshot == nil {
@@ -357,14 +359,14 @@ private struct TaskByNameButton: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
-    var evidence: String? = nil
+    var observation: DailyGuide.Checklist.Observation? = nil
     let updated: (PlayGoals) -> Void
     @State private var adding = false
 
     var body: some View {
         Button("Add by name") { adding = true }
             .sheet(isPresented: $adding) {
-                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, evidence: evidence, updated: updated)
+                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: observation, updated: updated)
             }
     }
 }
@@ -373,7 +375,7 @@ private struct TaskByNameForm: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
-    let evidence: String?
+    let observation: DailyGuide.Checklist.Observation?
     let updated: (PlayGoals) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var board = DailyGuide.Board.footprints
@@ -421,7 +423,7 @@ private struct TaskByNameForm: View {
                 let setNumber = Int(number)
                 if !number.isEmpty && setNumber == nil { throw DailyGuide.Checklist.ReportError.invalid }
                 let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist,
-                                                    evidence: evidence)
+                                                    observation: observation)
                 let plan = try await journal.saveChecklist(next, replacing: checklist, in: scope)
                 updated(plan)
                 dismiss()
@@ -519,6 +521,9 @@ struct SavedChecklistView: View {
                 Text(checklist.advice(at: now) ?? "All selected tasks are checked off.").font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
                 if let notice = checklist.offlineNotice { Text(notice).font(.footnote) }
+                if scope.role != nil {
+                    NavigationLink("Plan before reset") { BeforeResetView(journal: journal, scope: scope, sample: sample) }
+                }
                 if let footprints = Snowfall.Footprints(current, savedAt: checklist.savedAt) {
                     NavigationLink("Compare unchecked Footprints") {
                         SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
@@ -605,6 +610,256 @@ struct SavedChecklistView: View {
                 if let next { checklist = next } else { dismiss() }
                 updated(plan)
             } catch { failed = true }
+        }
+    }
+}
+
+/// Check the open planet’s next deadlines through the same local operation Sprout uses.
+private struct BeforeResetView: View {
+    private struct Options: Encodable, Equatable {
+        struct Clock: Encodable, Equatable {
+            let gameServer: String?
+            let nextResetAt: String?
+            let gameDate: String?
+        }
+
+        struct Snow: Encodable, Equatable {
+            let snowOnGround: Bool?
+            let buildingUnlocked: Bool?
+            let builtThisGameDay: Int?
+            let snowmenPlaced: Int?
+            let freePlacements: Int?
+        }
+
+        let clock: Clock
+        let minutes: Int?
+        let snow: Snow?
+        let homeOnly: Bool
+        let keep: [String: Int]
+
+        func json() throws -> String {
+            let encoder = JSONEncoder()
+            encoder.keyEncodingStrategy = .convertToSnakeCase
+            return String(decoding: try encoder.encode(self), as: UTF8.self)
+        }
+    }
+
+    private struct Check {
+        let id = UUID()
+        let options: Options
+    }
+
+    private struct Result {
+        let options: Options
+        let answer: LocalPlanetSession.Reply
+        let checkedAt: Date
+    }
+
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var server: BeforeResetGuide.Server?
+    @State private var overrideReset = false
+    @State private var reset = Date.now.addingTimeInterval(3600)
+    @State private var gameDate = ""
+    @State private var minutes = ""
+    @State private var includeSnow = false
+    @State private var snowOnGround: Bool?
+    @State private var snowUnlocked: Bool?
+    @State private var snowBuilt = ""
+    @State private var snowPlaced = ""
+    @State private var snowFree = ""
+    @State private var homeOnly = false
+    @State private var bag: [BagCrop] = []
+    @State private var keep: [String: String] = [:]
+    @State private var check: Check?
+    @State private var result: Result?
+    @State private var problem: String?
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool) {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+    }
+
+    private var date: String { gameDate.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var clockValid: Bool {
+        (server != nil || date.isEmpty || NeighborGuide.BirthdayCalendar.gameDate(date) != nil) &&
+        (minutes.isEmpty || Int(minutes).map { (1...1440).contains($0) } == true)
+    }
+    private var snowValid: Bool { !includeSnow || [snowBuilt, snowPlaced, snowFree].allSatisfy(Self.isOptionalCount) }
+    private var keepValid: Bool { keep.values.allSatisfy(Self.isOptionalCount) }
+
+    private var options: Options? {
+        guard clockValid, snowValid, keepValid else { return nil }
+        let clock = Options.Clock(gameServer: server?.rawValue, nextResetAt: overrideReset ? PlanetReading.exportTimestamp(reset) : nil,
+                                  gameDate: server == nil && !date.isEmpty ? date : nil)
+        let snow = includeSnow ? Options.Snow(snowOnGround: snowOnGround, buildingUnlocked: snowUnlocked,
+                                              builtThisGameDay: Int(snowBuilt), snowmenPlaced: Int(snowPlaced),
+                                              freePlacements: Int(snowFree)) : nil
+        let reserves = keep.compactMapValues { Int($0) }.filter { $0.value > 0 }
+        return Options(clock: clock, minutes: Int(minutes), snow: snow, homeOnly: homeOnly, keep: reserves)
+    }
+
+    var body: some View {
+        List {
+            Group {
+                clockOptions
+                snowOptions
+                marketOptions
+            }.disabled(check != nil)
+            if check != nil {
+                ProgressView("Checking the journal, bids and calendar…")
+                Button("Stop check") { check = nil }
+            } else {
+                Button("Check what to do before reset", action: start).disabled(options == nil)
+            }
+            if let problem { Text(problem) }
+            if let result, result.options == options {
+                Section("Before reset") {
+                    Text("Checked \(result.checkedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
+                    if let end = result.answer.nextPriceChange {
+                        TimelineView(.explicit([Date.now, end].sorted())) { context in
+                            if max(context.date, Date.now) >= end {
+                                Text("The quoted bid has expired. Check current bids before selling.").font(.headline)
+                            } else {
+                                Text("The quoted bid ends \(end.formatted()).")
+                            }
+                        }
+                    }
+                    ForEach(Array(result.answer.text.components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
+                        Text(paragraph).textSelection(.enabled)
+                    }
+                    if !sample {
+                        NavigationLink("Open Home crop bids") { HomeShopView(receivesReminders: false) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Plan before reset")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
+        .task {
+            guard let plan = try? await journal.read(scope), !Task.isCancelled else { return }
+            bag = plan.cropBag
+            if let sale = try? await CatalogueReader.shared.marketSalePlan(plan), !Task.isCancelled {
+                bag = sale.cropBag
+            }
+        }
+        .task(id: check?.id) { await run() }
+    }
+
+    private var clockOptions: some View {
+        Section {
+            Picker("Server", selection: $server) {
+                Text("Unknown").tag(BeforeResetGuide.Server?.none)
+                ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
+                    Text(server.displayName).tag(Optional(server))
+                }
+            }
+            Toggle("Use the reset time shown in game", isOn: $overrideReset)
+            if overrideReset { DatePicker("Next reset (local time)", selection: $reset) }
+            if server == nil {
+                TextField("Game date (YYYY-MM-DD, optional)", text: $gameDate).keyboardType(.numbersAndPunctuation)
+            }
+            TextField("Minutes available (optional)", text: $minutes).keyboardType(.numberPad)
+            if !clockValid {
+                Text("Use 1–1,440 minutes and a game date like 2026-12-27, or leave them blank.").font(.footnote)
+            }
+        } header: {
+            Text("Game clock")
+        } footer: {
+            if server == nil {
+                Text("Enter the date shown in game to see featured crops. To see the rotation in local time, choose your server.")
+            }
+        }
+    }
+
+    private var snowOptions: some View {
+        Section("Snowman rewards") {
+            Toggle("Check snowman rewards", isOn: $includeSnow)
+            if includeSnow {
+                reportedCondition("Snow on the ground", value: $snowOnGround)
+                reportedCondition("Building unlocked", value: $snowUnlocked)
+                TextField("Snowmen built this game day", text: $snowBuilt).keyboardType(.numberPad)
+                TextField("Snowmen already placed", text: $snowPlaced).keyboardType(.numberPad)
+                TextField("Free placement spaces (if known)", text: $snowFree).keyboardType(.numberPad)
+                Text("Use what you can confirm now. Built today and placed are separate counts.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if !snowValid {
+                    Text("Enter whole counts of zero or more, or leave them blank.").font(.footnote)
+                }
+            }
+        }
+    }
+
+    private var marketOptions: some View {
+        Section("Saved crop bids") {
+            Toggle("Home bids only", isOn: $homeOnly)
+            if !bag.isEmpty {
+                DisclosureGroup("Keep crops from my bag") {
+                    ForEach(bag) { stack in
+                        LabeledContent("\(stack.label) [\(stack.itemID)]") {
+                            TextField("Quantity to keep", text: Binding(get: { keep[stack.itemID, default: ""] },
+                                                                         set: { keep[stack.itemID] = $0 }))
+                                .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                                .accessibilityLabel("Quantity of \(stack.label) to keep")
+                        }
+                    }
+                    Text("Set a minimum to keep. The plan also protects open recipe and gift goals.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if !keepValid { Text("Enter whole crop counts of zero or more, or leave them blank.").font(.footnote) }
+                }
+            }
+        }
+    }
+
+    private func reportedCondition(_ label: String, value: Binding<Bool?>) -> some View {
+        Picker(label, selection: value) {
+            Text("Unknown").tag(nil as Bool?)
+            Text("Yes").tag(true as Bool?)
+            Text("No").tag(false as Bool?)
+        }
+    }
+
+    private static func isOptionalCount(_ text: String) -> Bool {
+        text.isEmpty || (Int(text) ?? -1) >= 0
+    }
+
+    private func start() {
+        guard let options else { return }
+        result = nil
+        problem = nil
+        check = Check(options: options)
+    }
+
+    private func run() async {
+        guard let current = check else { return }
+        defer { if check?.id == current.id { check = nil } }
+        do {
+            let answer = try await plan(using: current.options)
+            guard !Task.isCancelled, check?.id == current.id else { return }
+            result = Result(options: current.options, answer: answer, checkedAt: .now)
+        } catch {
+            guard !Task.isCancelled, check?.id == current.id else { return }
+            problem = "Couldn’t check the plan. Try again with the same details. " + error.localizedDescription
+        }
+    }
+
+    private func plan(using options: Options) async throws -> LocalPlanetSession.Reply {
+        let arguments = try options.json()
+        let shop = sample ? try HomeShopReading.bundledSample() : nil
+        let readings = sample ? [] : try await DeviceJournal.savedReadings(in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: readings, goals: journal, homeShop: shop,
+                                                       samplePrices: sample, shopJournal: sample ? nil : .appDisplay)
+        do {
+            let catalogue = try await session.catalogue()
+            let answer = try await catalogue.reply("plan_before_reset", argumentsJSON: arguments)
+            await session.close()
+            return answer
+        } catch {
+            await session.close()
+            throw error
         }
     }
 }

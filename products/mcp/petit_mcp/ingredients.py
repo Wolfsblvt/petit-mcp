@@ -4,7 +4,7 @@ from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field
 
 if TYPE_CHECKING:
     from .visits import GiftReports
@@ -49,6 +49,19 @@ def check_observation_time(stamp: datetime) -> None:
         raise ValueError("Check your device clock. A reading cannot be more than two minutes in the future.")
 
 
+def dated_observation(value: str) -> str:
+    """Validate an observation while retaining the original offset and precision for transfer."""
+    instant = datetime.fromisoformat(value)
+    if instant.utcoffset() is None:
+        raise ValueError("Give the confirmed time with its UTC offset.")
+    check_observation_time(instant)
+    return value
+
+
+ObservationTime = Annotated[str, Field(strict=True,
+    pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$"), AfterValidator(dated_observation)]
+
+
 def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_time: set[str] | None = None) -> dict:
     """Report exactly which stacks accepted this observation, including partial stale batches."""
     same_time = same_time or set()
@@ -59,10 +72,52 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_
     return result
 
 
+def reserve_checks(records: list[dict], requested: dict[str, int] | None, reports: "GiftReports | None" = None,
+                   names: dict[str, str] | None = None) -> dict:
+    """Compare explicit holds with usable counts. An absent count or a later gift leaves the shortfall unknown.
+
+    Gifts can be reported by title, so names let a held stack match them before its own recipe or price is known.
+    """
+    rows = {row["item_id"]: row for row in records}
+    checks = {}
+    for item, amount in (requested or {}).items():
+        if not amount:
+            continue
+        if item not in rows:
+            checks[item] = {"requested": amount}
+            continue
+        row = rows[item]
+        counted = row["quantity"]
+        name = row.get("name") or (names or {}).get(item)
+        gifted = reports.after_count(item, name, row["observed_at"]) if reports and counted and "observed_at" in row else None
+        if gifted:
+            # A gift can only lower the stack, so a counted gap is the least the player is missing.
+            gap = amount - counted
+            checks[item] = {"requested": amount, "counted": counted, **({"minimum_shortfall": gap} if gap > 0 else {}), "recount": {
+                **gifted, "counted_at": row["observed_at"],
+                "action": f"Recount {name or item} before relying on the {amount} set aside. "
+                          + (f"The last count was already {gap} short, and a" if gap > 0 else "A")
+                          + " reported gift may have used that stack."}}
+        elif counted < amount:
+            checks[item] = {"requested": amount, "counted": counted, "shortfall": amount - counted}
+    return checks
+
+
 def available_counts(records: list[dict], set_aside: dict[str, int] | None) -> dict[str, int]:
     """Keep counted zeroes distinct from uncounted stacks after reserving gifts."""
     reserved = set_aside or {}
     return {row["item_id"]: max(0, row["quantity"] - reserved.get(row["item_id"], 0)) for row in records}
+
+
+def bag_counts_at(records: list[dict], at: datetime) -> tuple[list[dict], list[dict]]:
+    """Keep later observations visible while excluding them from this plan's usable bag."""
+    current, future = [], []
+    for row in records:
+        if datetime.fromisoformat(row["observed_at"]) > at:
+            future.append(row)
+        else:
+            current.append(row)
+    return current, future
 
 
 def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[str] | None = None,
@@ -74,10 +129,9 @@ def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[s
         item = row["item_id"]
         if requested is not None and item not in requested:
             continue
-        gifted_at = reports.after_count(item, None, row["observed_at"]) if reports and row["quantity"] else None
-        if gifted_at:
-            row = {**row, "recount": {"gifted_at": gifted_at,
-                                      "action": "A gift after this count may have used this item. Check what is left."}}
+        gift = reports.after_count(item, None, row["observed_at"]) if reports and row["quantity"] else None
+        if gift:
+            row = {**row, "recount": {**gift, "action": "A reported gift may have used this counted item. Check what is left."}}
         counts.append(row)
     result = {"source": "player-recorded counts", "role": {"uid": uid, "server": server}, "counts": counts,
               "coverage": "Counts reflect the last observation of each stack. An unrecorded stack has unknown quantity."}
@@ -96,7 +150,10 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
         for item in slot["alternatives"]:
             item_id = item["id"]
             relevant[item_id] = item.get("name") or relevant.get(item_id)
-    selected_by_item = {row["item_id"]: row for row in records if row["item_id"] in relevant}
+    # A count supplied for this answer replaces the saved observation, even if it is zero.
+    saved = [row for row in records if row["item_id"] in relevant and row["item_id"] not in (counts_for_this_check or {})]
+    current, future_counts = bag_counts_at(saved, datetime.now(UTC))
+    selected_by_item = {row["item_id"]: row for row in current}
     for item_id, quantity in (counts_for_this_check or {}).items():
         if item_id in relevant:
             selected_by_item[item_id] = {"item_id": item_id, "quantity": quantity, "source": "this_check"}
@@ -104,7 +161,13 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
                 for item_id, row in selected_by_item.items()]
     counts = available_counts(selected, set_aside)
     comparison = compare_stock(slots, counts, batch_size=batch_size)
-    if reports and reports.latest:
+    if set_aside:
+        comparison["set_aside"] = {key: value for key, value in set_aside.items() if key in relevant}
+        if checks := reserve_checks(selected, comparison["set_aside"], reports):
+            comparison["reserve_checks"] = checks
+    if future_counts:
+        comparison["future_counts"] = future_counts
+    if reports:
         # A single-dish capacity can use alternatives outside the first batch's allocation.
         used = {item for slot in comparison["slots"] for item in slot["use"]}
         checks = []
@@ -114,8 +177,8 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
                 continue
             if gifted := reports.after_count(item, row.get("name"), row["observed_at"]):
                 label = f"{row['name']} [{item}]" if row.get("name") else item
-                checks.append({"item_id": item, "gifted_at": gifted, "counted_at": row["observed_at"],
-                               "action": f"Recount {label} before cooking. A later gift may have used this stack."})
+                checks.append({"item_id": item, **gifted, "counted_at": row["observed_at"],
+                               "action": f"Recount {label} before cooking. A reported gift may have used this stack."})
         if checks:
             comparison["recount_before_cooking"] = checks
     has_temporary_count = any(row.get("source") == "this_check" for row in selected)
@@ -125,8 +188,9 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
 
 
 def compare_stock(requirements: list[dict], counts: dict[str, int], *,
-                  batch_size: int | None = None, in_order: bool = False) -> dict:
-    """Find a maximum allocation, including recipes with overlapping substitutions."""
+                  batch_size: int | None = None, in_order: bool = False,
+                  deferred_items: frozenset[str] = frozenset()) -> dict:
+    """Find a maximum allocation, adding deferred stock after allocating the other stacks."""
     residual = defaultdict(dict)
     origin, finish = "bag", "recipe"
 
@@ -134,23 +198,39 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *,
         residual[left][right] = amount
         residual[right][left] = 0
 
+    def connect_options(index, options, quantity):
+        for item in options:
+            if item in counts:
+                connect(item, index, quantity)
+                if item not in residual[origin]:
+                    connect(origin, item, counts[item])
+
     choices = []
+    deferred_slots = []
     for index, slot in enumerate(requirements):
         options = list(dict.fromkeys(item["id"] for item in slot["alternatives"] if item.get("id")))
         choices.append(options)
-        if slot["quantity"] is None:
+        quantity = slot["quantity"]
+        if quantity is None:
             continue
-        connect(index, finish, slot["quantity"])
-        for item in options:
-            if item in counts:
-                connect(item, index, slot["quantity"])
-                if item not in residual[origin]:
-                    connect(origin, item, counts[item])
+        connect(index, finish, quantity)
+        connect_options(index, (item for item in options if item not in deferred_items), quantity)
+        if deferred := [item for item in options if item in deferred_items and item in counts]:
+            deferred_slots.append((index, deferred, quantity))
         # Fill each prefix of the route before admitting another stop. Later
         # stops can still swap earlier gifts, but cannot leave a filled stop empty.
         if in_order:
             _fill_available(residual, origin, finish)
     if not in_order:
+        _fill_available(residual, origin, finish)
+
+    # Fallbacks can open another stop by moving a confirmed gift between stops.
+    # The existing flow stays in the network, so this cannot spend fewer confirmed units.
+    for index, options, quantity in deferred_slots:
+        connect_options(index, options, quantity)
+        if in_order:
+            _fill_available(residual, origin, finish)
+    if deferred_slots and not in_order:
         _fill_available(residual, origin, finish)
 
     slots = []

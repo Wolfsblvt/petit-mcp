@@ -13,13 +13,28 @@ public actor RecipeGuide {
         private let name: LocalText
         private let extra: [Fact]?
         public let dish: Dish?
+        private let output: Output?
+        public let outputQty: Int?
+        public var outputID: String? { output?.id }
+        private struct Output: Decodable, Sendable { let id: String? }
         fileprivate let materials: [Material]?
         fileprivate var materialNames: [String: String] = [:]
         fileprivate(set) var marketIDs: [String: String]?
-        private enum CodingKeys: String, CodingKey { case id, slug, name, extra, dish, materials }
+        private enum CodingKeys: String, CodingKey { case id, slug, name, extra, dish, materials, output, outputQty }
         public var title: String { name.eng ?? slug }
         public var ingredients: String? { fact("Ingredients") }
-        public var station: String? { fact("Cooked in") }
+        public var station: String? { dish?.cookware?.eng ?? fact("Cooked in") }
+        public var neighborTeacher: String? { dish?.neighborTeacher }
+        var sourceType: String? { dish?.sourceType }
+        var sourceText: String? { dish?.sourceText }
+        public var cookwareMemo: String? {
+            // These Memos name an appliance explicitly. Recipe discovery levels are separate.
+            switch station?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "oven": "Try Out New Kitchen Appliances"
+            case "blender": "More New Kitchen Appliances"
+            default: nil
+            }
+        }
         public var quality: String? { fact("Quality") }
         public var isMaterialCraft: Bool { dish == nil && materials?.isEmpty == false }
         public var materialRequirements: [RecipeRequirement] {
@@ -40,11 +55,28 @@ public actor RecipeGuide {
         private struct Fact: Decodable, Sendable { let label, value: LocalText }
         public struct Dish: Decodable, Sendable {
             public let slots: [Slot]?
+            fileprivate let cookware: LocalText?
+            private let source: Source?
+            fileprivate var sourceType: String? { source?.type }
+            fileprivate var sourceText: String? { source?.text?.eng }
+            fileprivate var neighborTeacher: String? {
+                guard source?.type == "neighbor" else { return nil }
+                return source?.neighbor?.name?.eng
+            }
+
+            private struct Source: Decodable, Sendable {
+                let type: String?
+                let text: LocalText?
+                let neighbor: Neighbor?
+                struct Neighbor: Decodable, Sendable { let name: LocalText? }
+            }
+
             public struct Slot: Decodable, Sendable {
                 private let label: LocalText
                 public let qty: Int?
                 private let options: [Option]?
                 private let grade: Grade?
+                var gradeName: String? { grade?.name }
                 public var title: String {
                     let name = label.eng ?? "Ingredient"
                     guard let grade else { return name }
@@ -63,6 +95,12 @@ public actor RecipeGuide {
                     var seen = Set<String>()
                     return (options ?? []).flatMap { $0.fits ?? [] }.compactMap { $0.name.eng }.filter { seen.insert($0).inserted }
                 }
+                var listedPrices: [(id: String, price: Double)] {
+                    (options ?? []).flatMap { $0.fits ?? [] }.compactMap { item in
+                        guard let id = item.id, let price = item.sellPrice, price.isFinite, price >= 0 else { return nil }
+                        return (id, price)
+                    }
+                }
                 var requirement: RecipeRequirement {
                     let items = (options ?? []).flatMap { $0.fits ?? [] }
                     var seen = Set<String>()
@@ -78,10 +116,39 @@ public actor RecipeGuide {
                 private struct Option: Decodable, Sendable {
                     let partial: Bool?
                     let fits: [Item]?
-                    struct Item: Decodable, Sendable { let id: String?; let name: LocalText }
+                    struct Item: Decodable, Sendable {
+                        let id: String?
+                        let name: LocalText
+                        let sellPrice: Double?
+
+                        enum CodingKeys: String, CodingKey { case id, name, sellPrice }
+
+                        init(from decoder: Decoder) throws {
+                            let fields = try decoder.container(keyedBy: CodingKeys.self)
+                            id = try fields.decodeIfPresent(String.self, forKey: .id)
+                            name = try fields.decode(LocalText.self, forKey: .name)
+                            // A missing numeric price still leaves an exact usable ingredient option.
+                            sellPrice = try? fields.decode(Double.self, forKey: .sellPrice)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    public struct CraftLead: Decodable, Identifiable, Sendable {
+        public let id, slug: String
+        private let name: [String: String]?
+        private let output: Output?
+        private struct Output: Decodable, Sendable { let id: String? }
+        public var outputID: String? { output?.id }
+        public var title: String { name?["eng"] ?? slug }
+    }
+
+    /// Fetch the public recipe index once and match exact output IDs on-device.
+    public func craftingRecipes(for ids: Set<String>) async throws -> [CraftLead] {
+        let index = try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [])
+        return index.filter { $0.outputID.map(ids.contains) == true }
     }
 
     public func search(_ query: String) async throws -> [Recipe] {

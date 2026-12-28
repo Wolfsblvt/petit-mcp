@@ -9,6 +9,7 @@ struct SnowfallView: View {
     @State private var guide: SnowfallGuide?
     @State private var query = ""
     @State private var neighbor: String?
+    @State private var hasTravelPass: Bool?
     @State private var failure: String?
     @State private var attempt = 0
 
@@ -16,16 +17,36 @@ struct SnowfallView: View {
         List {
             Section {
                 Text(Snowfall.period(at: Date()))
+                DisclosureGroup("Travel Pass timing") {
+                    Text(Snowfall.passSales(at: Date()))
+                    Text(Snowfall.passRequirement)
+                }
                 if let footprints {
                     Text(footprints.summary)
                     Text(footprints.details).font(.footnote)
                 }
                 Link("Official event rules", destination: Snowfall.notice)
+                if scope.role == nil {
+                    Text("Open Season of Snowfall from a planet to save reports.").font(.footnote)
+                }
             }
             Section("Move-in invitations") {
                 ForEach(Snowfall.neighbors, id: \.self) { name in
                     NavigationLink(name) {
-                        SnowfallPlan(journal: journal, scope: scope, sample: sample, neighbor: name)
+                        SnowfallPlan(journal: journal, scope: scope, sample: sample, neighbor: name,
+                                     hasTravelPass: $hasTravelPass)
+                    }
+                }
+            }
+            if scope.role != nil {
+                Section("Keepsake progress") {
+                    DisclosureGroup("Reports by Neighbor") {
+                        ForEach(Snowfall.neighbors, id: \.self) { name in
+                            NavigationLink(name) {
+                                SnowfallPlan(journal: journal, scope: scope, sample: sample, neighbor: name,
+                                             keepsakeReportOnly: true, hasTravelPass: $hasTravelPass)
+                            }
+                        }
                     }
                 }
             }
@@ -42,7 +63,8 @@ struct SnowfallView: View {
                     ForEach(matches) { reward in
                         NavigationLink {
                             SnowfallPlan(journal: journal, scope: scope, sample: sample,
-                                         neighbor: reward.neighbor, target: (guide, reward), footprints: footprints)
+                                         neighbor: reward.neighbor, target: (guide, reward), footprints: footprints,
+                                         hasTravelPass: $hasTravelPass)
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(reward.title).font(.headline)
@@ -84,43 +106,99 @@ private struct SnowfallPlan: View {
     let neighbor: String
     var target: (SnowfallGuide, SnowfallGuide.Reward)?
     var footprints: Snowfall.Footprints?
+    var keepsakeReportOnly = false
+    @Binding var hasTravelPass: Bool?
     @State private var completed = ""
     @State private var remaining = ""
     @State private var balance = ""
     @State private var encounters: Int?
     @State private var bond: Int?
+    @State private var usingDatedReport = false
+    @State private var observedAt = Date()
+    @State private var source = SnowfallReport.Source.playerReport
+    @State private var reports: [SnowfallReport] = []
+    @State private var selectedReport: SnowfallReport?
+    @State private var savedPass: Bool?
+    @State private var changingReport = false
+    @State private var confirmingForget = false
+    @State private var reportStatus: String?
+    @State private var reportProblem: String?
     @State private var draft: PlayGoal?
     @State private var saved = false
 
+    private var travelPass: Binding<Bool?> {
+        selectedReport == nil ? $hasTravelPass : $savedPass
+    }
+
+    private var isKeepsake: Bool { keepsakeReportOnly || target != nil }
+
+    private var malformedKeepsakeCounts: Bool {
+        [completed, remaining, balance].contains { !$0.isEmpty && (Int($0) ?? -1) < 0 }
+    }
+
     var body: some View {
+        let now = Date()
         Form {
+            if !reports.isEmpty {
+                Section("Saved reports") {
+                    if let selectedReport {
+                        Text("Opened · \(reportLabel(selectedReport))")
+                        Button("Start a new report") {
+                            open(nil)
+                        }
+                        .disabled(changingReport)
+                    }
+                    DisclosureGroup("Choose a report") {
+                        ForEach(reports) { report in
+                            Button {
+                                open(report)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(reportLabel(report))
+                                    Text(report.evidence.joined(separator: " · "))
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                            .disabled(changingReport || selectedReport == report)
+                        }
+                    }
+                }
+            }
             if let (guide, reward) = target {
+                let pass = travelPass.wrappedValue
+                let access = reward.access(hasTravelPass: pass, at: now)
                 Section {
                     Text(reward.title).font(.headline)
                     Text(reward.details)
                     if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
-                    if reward.track == "Travel Pass" { Text("This reward requires a pass.") }
+                    if reward.track == "Travel Pass", scope.role != nil || (Snowfall.start..<Snowfall.end).contains(now) {
+                        passPicker
+                    }
+                    Text(access)
+                    if reward.track == "Travel Pass" {
+                        Text(Snowfall.passSales(at: now)).font(.footnote)
+                        if pass == false, (Snowfall.start..<Snowfall.end).contains(now) {
+                            let free = guide.freeAlternatives(for: reward).map(\.title)
+                            if !free.isEmpty { Text("Free rewards at this stage · " + free.joined(separator: ", ")) }
+                        }
+                    }
                 }
-                Section {
-                    TextField("Last completed stage", text: $completed)
-                    TextField("Still needed for next stage", text: $remaining)
-                    TextField("Archiboos on hand", text: $balance)
-                } header: {
-                    Text("Your progress with \(neighbor)")
-                } footer: {
-                    Text("Leave unknown amounts blank. Use 0 before completing stage one. Both reward tracks share one stage cost.")
-                }
-                .keyboardType(.numberPad)
-                if [completed, remaining, balance].contains(where: { !$0.isEmpty && (Int($0) ?? -1) < 0 }) {
+            }
+            if isKeepsake {
+                keepsakeProgress
+                if scope.role != nil { Section { observationTime(at: now) } }
+                if malformedKeepsakeCounts {
                     Text("Enter whole numbers starting at zero.")
                 } else if !remaining.isEmpty && completed.isEmpty {
                     Text("Include the last completed stage.")
-                } else {
+                } else if let (guide, reward) = target {
+                    let access = reward.access(hasTravelPass: travelPass.wrappedValue, at: now)
                     let result = guide.budget(for: reward, completed: Int(completed), remaining: Int(remaining),
-                                              balance: Int(balance), footprints: footprints)
+                                              balance: Int(balance), footprints: footprints, at: now)
                     let source = sample ? "Sample Keepsakes" : "Miracle Parade"
-                    let context = [reward.details, source, guide.offlineNotice, footprints?.summary, footprints?.details].compactMap { $0 }
-                    resultSection(result, title: "Check \(reward.title) with \(neighbor)", context: context.joined(separator: "\n"))
+                    let context = [reward.details, source, access, guide.offlineNotice, footprints?.summary,
+                                   footprints?.details, selectedReport?.provenance].compactMap { $0 }
+                    resultSection(result, title: "Check \(reward.title) with \(neighbor)", context: context.joined(separator: "\n"), at: now)
                     if let footprints {
                         Section("Selected Footprints") {
                             Text(footprints.summary)
@@ -132,13 +210,34 @@ private struct SnowfallPlan: View {
                 Section {
                     progress("Starsea encounters", value: $encounters)
                     progress("Bond level", value: $bond)
+                    observationTime(at: now)
                 } footer: { Text(Snowfall.requirements) }
-                resultSection(Snowfall.invitation(neighbor, encounters: encounters, bond: bond, at: Date()),
-                              title: "Invite \(neighbor)", context: Snowfall.requirements)
+                let reading = usingDatedReport ? observedAt : nil
+                let context = [Snowfall.requirements, reading.map { "\(source.title) · \($0.ISO8601Format())" }]
+                    .compactMap { $0 }.joined(separator: "\n")
+                let result = if selectedReport != nil && reading == nil {
+                    "Add the observation time or check your current counts. The saved observation time is unknown."
+                } else {
+                    Snowfall.invitation(neighbor, encounters: encounters, bond: bond, observedAt: reading, at: now)
+                }
+                resultSection(result,
+                              title: "Check \(neighbor)’s move-in invitation", context: context, at: now)
             }
+            if scope.role != nil { reportSection }
         }
         .navigationTitle(neighbor)
         .scrollDismissesKeyboard(.immediately)
+        .task(id: scope) {
+            do { try await refreshReports() }
+            catch { reportProblem = error.localizedDescription }
+        }
+        .confirmationDialog("Forget this report?", isPresented: $confirmingForget, titleVisibility: .visible) {
+            Button("Forget saved report", role: .destructive) {
+                if let selectedReport { Task { await forgetReport(selectedReport) } }
+            }
+        } message: {
+            if let selectedReport { Text(reportLabel(selectedReport)) }
+        }
         .sheet(item: $draft) { item in
             PlayGoalEditor(goal: item, existing: false, journal: journal, scope: scope, sample: sample,
                            save: { edited in
@@ -148,32 +247,169 @@ private struct SnowfallPlan: View {
         }
     }
 
+    private var keepsakeProgress: some View {
+        Section {
+            Group {
+                TextField("Last completed stage", text: $completed)
+                TextField("Still needed for next stage", text: $remaining)
+                TextField("Archiboos on hand", text: $balance)
+            }
+            .keyboardType(.numberPad)
+            if keepsakeReportOnly || (scope.role != nil && target?.1.track != "Travel Pass") {
+                passPicker
+            }
+        } header: {
+            Text("Your progress with \(neighbor)")
+        } footer: {
+            Text("Leave unknown amounts blank. Use 0 before completing stage one. Both reward tracks share one stage cost.")
+        }
+    }
+
+    private var passPicker: some View {
+        Picker("Travel Pass access", selection: travelPass) {
+            Text("Unknown").tag(Bool?.none)
+            Text("Travel or Wonder pass").tag(Optional(true))
+            Text("No pass").tag(Optional(false))
+        }
+    }
+
+    private func observationTime(at now: Date) -> some View {
+        Group {
+            Toggle("Use a dated report", isOn: $usingDatedReport)
+            if usingDatedReport {
+                DatePicker("Observed on", selection: $observedAt, in: ...now)
+            }
+        }
+    }
+
+    private var reportSection: some View {
+        Section("Snowfall report") {
+            Picker("Source", selection: $source) {
+                ForEach(SnowfallReport.Source.allCases, id: \.self) { source in
+                    Text(source.title).tag(source)
+                }
+            }
+            Button(selectedReport == nil ? "Save progress report" : "Update saved report") {
+                let report = proposedReport
+                let previous = selectedReport
+                Task { await saveReport(report, replacing: previous) }
+            }
+            .disabled(changingReport || !proposedReport.valid || (isKeepsake && malformedKeepsakeCounts))
+            if selectedReport != nil {
+                Button("Forget saved report", role: .destructive) { confirmingForget = true }
+                    .disabled(changingReport)
+            }
+            if let reportStatus { Text(reportStatus).foregroundStyle(.secondary) }
+            if let problem = reportProblem {
+                Text(problem)
+                Button("Reload saved reports") {
+                    Task {
+                        do {
+                            try await refreshReports()
+                            reportProblem = nil
+                        } catch { reportProblem = error.localizedDescription }
+                    }
+                }
+            }
+        }
+    }
+
+    private var proposedReport: SnowfallReport {
+        let previous = selectedReport
+        let timestamp = previous?.instant == observedAt ? previous?.observedAt : observedAt.ISO8601Format()
+        return SnowfallReport(id: previous?.id ?? UUID(), neighbor: neighbor, source: source,
+                              observedAt: usingDatedReport ? timestamp : nil,
+                              completedStage: isKeepsake ? Int(completed) : previous?.completedStage,
+                              remainingForNextStage: isKeepsake ? Int(remaining) : previous?.remainingForNextStage,
+                              availableArchiboos: isKeepsake ? Int(balance) : previous?.availableArchiboos,
+                              hasTravelPass: isKeepsake ? travelPass.wrappedValue : previous?.hasTravelPass,
+                              starseaEncounters: isKeepsake ? previous?.starseaEncounters : encounters,
+                              bondLevel: isKeepsake ? previous?.bondLevel : bond)
+    }
+
+    private func reportLabel(_ report: SnowfallReport) -> String {
+        let date = report.instant?.formatted(date: .abbreviated, time: .shortened) ?? "Time unknown"
+        return "\(report.source.title) · \(date)"
+    }
+
+    private func open(_ report: SnowfallReport?) {
+        selectedReport = report
+        completed = report?.completedStage.map { String($0) } ?? ""
+        remaining = report?.remainingForNextStage.map { String($0) } ?? ""
+        balance = report?.availableArchiboos.map { String($0) } ?? ""
+        encounters = report?.starseaEncounters
+        bond = report?.bondLevel
+        savedPass = report?.hasTravelPass
+        source = report?.source ?? .playerReport
+        usingDatedReport = report?.instant != nil
+        observedAt = report?.instant ?? Date()
+        reportStatus = nil
+        reportProblem = nil
+    }
+
+    private func refreshReports() async throws {
+        guard scope.role != nil else { return }
+        let plan = try await journal.read(scope)
+        reports = plan.snowfallReports.reversed().filter { report in
+            report.neighbor == neighbor && (isKeepsake ? report.hasKeepsakeFacts : report.hasInvitationFacts)
+        }
+    }
+
+    private func saveReport(_ report: SnowfallReport, replacing previous: SnowfallReport?) async {
+        guard !changingReport else { return }
+        changingReport = true
+        defer { changingReport = false }
+        do {
+            try await journal.saveSnowfall(report, replacing: previous, in: scope)
+            open(report)
+            reportStatus = "Saved to this planet"
+            try await refreshReports()
+        } catch { reportProblem = error.localizedDescription }
+    }
+
+    private func forgetReport(_ report: SnowfallReport) async {
+        guard !changingReport else { return }
+        changingReport = true
+        defer { changingReport = false }
+        do {
+            _ = try await journal.forgetSnowfall(report, in: scope)
+            open(nil)
+            reportStatus = "Report forgotten"
+            try await refreshReports()
+        } catch { reportProblem = error.localizedDescription }
+    }
+
     private func progress(_ title: String, value: Binding<Int?>) -> some View {
         Picker(title, selection: value) {
             Text("Unknown").tag(Int?.none)
             Text("0").tag(Optional(0))
             Text("1").tag(Optional(1))
             Text("2 or more").tag(Optional(2))
+            if let exact = value.wrappedValue, exact > 2 { Text(String(exact)).tag(Optional(exact)) }
         }
     }
 
-    private func resultSection(_ result: String, title: String, context: String) -> some View {
+    private func resultSection(_ result: String, title: String, context: String, at now: Date) -> some View {
         Section {
             Text(result).font(.headline)
-            Text(Snowfall.period(at: Date()))
+            Text(Snowfall.period(at: now))
+            if let selectedReport {
+                Text("Report opened · \(reportLabel(selectedReport)). Check whether these facts still apply.")
+                    .font(.footnote)
+            }
             if saved {
                 Text("Added to your play plan")
             } else {
                 Button("Add to play plan") {
                     var goal = PlayGoal(title: title)
-                    goal.setNote([context, result, Snowfall.period(at: Date()), Snowfall.notice.absoluteString].joined(separator: "\n"))
+                    goal.setNote([context, result, Snowfall.period(at: now), Snowfall.notice.absoluteString].joined(separator: "\n"))
                     draft = goal
                 }
             }
         } header: {
             Text(target == nil ? "Next step" : "Your estimate")
         } footer: {
-            Text("Check your progress in game. Only the goal and its note are saved.")
+            Text("Check your progress in game. Adding a goal saves this estimate as a note.")
         }
     }
 }

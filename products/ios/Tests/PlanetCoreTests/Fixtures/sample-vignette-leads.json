@@ -1,0 +1,32 @@
+{
+  "title": {"eng": "Sample Vignettes"},
+  "sections": [
+    {
+      "id": "eco",
+      "columns": [
+        {"key": "name", "label": {"eng": "Vignette"}},
+        {"key": "other", "label": {"eng": "Flexible requirements"}},
+        {"key": "attracts", "label": {"eng": "Attracts"}}
+      ],
+      "rows": [
+        {
+          "name": {"eng": "Sample Garden"},
+          "other": {"eng": "Shrub x3"},
+          "attracts": [{"ref": "critter.1", "name": {"eng": "Blue fin"}}]
+        },
+        {
+          "name": {"eng": "Sample Pool"},
+          "other": {"eng": "Flower x2"},
+          "attracts": [
+            {"ref": "critter.2", "name": {"eng": "Gold beetle"}},
+            {"ref": "critter.1", "name": {"eng": "Blue fin"}}
+          ]
+        },
+        {
+          "name": {"eng": "Same-named decoy"},
+          "attracts": [{"ref": "critter.999", "name": {"eng": "Blue fin"}}]
+        }
+      ]
+    }
+  ]
+}

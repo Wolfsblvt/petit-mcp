@@ -115,7 +115,8 @@ def crop_details(table: dict, crop: str, grade: str, language: str, *, care_tabl
                                  "greenmarket_low_dough": variant.get("market_low"),
                                  "greenmarket_high_dough": variant.get("market_high"),
                                  "mature_plants": named(variant.get("plant"), language)})
-    return {"status": "listed", "name": catalogue.localized(row.get("crop"), language), "seeds": named(row.get("seed"), language),
+    return {"status": "listed", "name": catalogue.localized(row.get("crop"), language), "canonical_name": name,
+            "seeds": named(row.get("seed"), language),
             "seed_price_dough": row.get("seed_price"), "listed_seed_purchase_limit": row.get("limit"),
             "growth_stages": row.get("stages"), "listed_target_variants": variants, "harvest_reference": harvests,
             **(crop_care_reference(care_table, name, language) if name else {})}

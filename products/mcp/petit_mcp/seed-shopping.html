@@ -63,11 +63,13 @@
       const partial = data.estimated_total_dough == null;
       byId("total").textContent = partial ? "At least " + data.known_subtotal_dough + " Dough · some prices unknown"
         : data.estimated_total_dough + " Dough in total";
-      let funds = budget.available_dough == null ? "No budget supplied or recorded." : budget.available_dough + " Dough available";
+      let funds = budget.available_dough == null
+        ? budget.action || "No budget supplied or recorded." : budget.available_dough + " Dough available";
       if (budget.short_by_at_least_dough) funds += " · short by " + (partial ? "at least " : "") + budget.short_by_at_least_dough;
       if (budget.estimated_remaining_dough != null) funds += " · " + budget.estimated_remaining_dough + " left";
       byId("funds").textContent = funds;
-      byId("wallet").textContent = [budget.source, budget.observed_at && seenAt(budget.observed_at),
+      const observed = budget.observed_at ?? budget.future_counts?.[0]?.observed_at;
+      byId("wallet").textContent = [budget.source, observed && seenAt(observed),
         data.shop_label && "Shop " + data.shop_label].filter(Boolean).join(" · ");
       byId("market-notices").replaceChildren(...refreshMessages(data));
       const order = data.seeds.map(seedLine);

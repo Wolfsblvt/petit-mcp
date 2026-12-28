@@ -1,0 +1,168 @@
+import Foundation
+
+/// The game day, local clock, and several independent opportunities in one visit.
+public struct BeforeResetGuide: Sendable {
+    public enum Server: String, CaseIterable, Sendable {
+        case america, europe, asia, twHKMO = "tw_hk_mo", heartOfLuca = "heart_of_luca"
+
+        public var displayName: String {
+            switch self {
+            case .america: "America"
+            case .europe: "Europe"
+            case .asia: "Asia"
+            case .twHKMO: "TW / HK / MO"
+            case .heartOfLuca: "Heart of Luca"
+            }
+        }
+
+        var zone: TimeZone {
+            let hours = switch self {
+            case .america: -5
+            case .europe: 1
+            case .asia, .twHKMO, .heartOfLuca: 8
+            }
+            return TimeZone(secondsFromGMT: hours * 3600)!
+        }
+    }
+
+    public struct Action: Sendable {
+        public let text: String
+        public let deadline: Date?
+        fileprivate let needsCheck: Bool
+
+        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false) {
+            self.text = text
+            self.deadline = deadline
+            self.needsCheck = needsCheck
+        }
+    }
+
+    private static let day: TimeInterval = 86_400
+    public static let resetSource = "https://miracleparade.com/guides/daily-reset-time"
+    public static let snowSource = "https://tooltip.gg/petit-planet/guides/snowman/"
+    public static let cleanupSource = "https://allthings.how/petit-planet-snowman/"
+    public let now: Date
+    public let server: Server?
+    public let localZone: TimeZone
+    public let reset: Date?
+    public let nextListedPriceUpdate: Date?
+    public let usedReportedReset: Bool
+
+    public init(now: Date, server: Server?, localZone: TimeZone, reportedReset: Date?) {
+        self.now = now
+        self.server = server
+        self.localZone = localZone
+        let reported = reportedReset.flatMap { now < $0 && $0 <= now.addingTimeInterval(Self.day) ? $0 : nil }
+        usedReportedReset = reported != nil
+        reset = reported ?? server.map { Self.nextWallTime(after: now, hours: [6], zone: $0.zone) }
+        nextListedPriceUpdate = server.map { Self.nextWallTime(after: now, hours: [6, 12, 20], zone: $0.zone) }
+    }
+
+    public var gameDayStart: Date? { reset?.addingTimeInterval(-Self.day) }
+
+    public func isCurrentReport(_ stamp: Date) -> Bool {
+        gameDayStart.map { $0 <= stamp && stamp <= now } ?? false
+    }
+
+    public var gameDate: String? {
+        server.map { Self.formatter("yyyy-MM-dd", zone: $0.zone).string(from: now) }
+    }
+
+    public func dateFromServerClock(_ value: String) -> Date? {
+        guard let server else { return nil }
+        let parser = Self.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: server.zone)
+        guard let instant = parser.date(from: value), parser.string(from: instant) == value else { return nil }
+        return instant
+    }
+
+    public func local(_ instant: Date) -> String {
+        Self.formatter("yyyy-MM-dd HH:mm:ss XXXXX", zone: localZone).string(from: instant)
+    }
+
+    public func ordered(_ actions: [Action], minutes: Int?) -> [String] {
+        let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
+        return actions.enumerated().sorted {
+            ($0.element.deadline ?? .distantFuture, $0.element.needsCheck ? 1 : 0, $0.offset)
+                < ($1.element.deadline ?? .distantFuture, $1.element.needsCheck ? 1 : 0, $1.offset)
+        }.map { _, action in
+            guard let deadline = action.deadline else { return action.text }
+            let within = visitEnd.map { deadline <= $0 } == true ? " · during this visit" : ""
+            return action.text + "\nBefore \(local(deadline))" + within
+        }
+    }
+
+    private static func nextWallTime(after now: Date, hours: [Int], zone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let dayStart = calendar.startOfDay(for: now)
+        let hoursToday = hours.map { dayStart.addingTimeInterval(TimeInterval($0) * 3600) }
+        return hoursToday.first { now < $0 } ?? hoursToday[0].addingTimeInterval(day)
+    }
+
+    private static func formatter(_ format: String, zone: TimeZone) -> DateFormatter {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.calendar = Calendar(identifier: .gregorian)
+        parser.timeZone = zone
+        parser.dateFormat = format
+        return parser
+    }
+
+    /// One reported snapshot of snow, daily builds and places that can hold another snowman.
+    public struct SnowReport: Decodable, Sendable {
+        public let observedAt: String?
+        public let source: Source?
+        public enum Source: String, Decodable, Sendable { case playerReport = "player_report", screenshot }
+        let snowOnGround, buildingUnlocked: Bool?
+        let builtThisGameDay, snowmenPlaced, freePlacements: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case observedAt = "observed_at", source
+            case snowOnGround = "snow_on_ground", buildingUnlocked = "building_unlocked"
+            case builtThisGameDay = "built_this_game_day", snowmenPlaced = "snowmen_placed", freePlacements = "free_placements"
+        }
+
+        public var countsAreNonnegative: Bool {
+            [builtThisGameDay, snowmenPlaced, freePlacements].compactMap { $0 }.allSatisfy { $0 >= 0 }
+        }
+    }
+
+    public func snow(_ report: SnowReport, observedAt: Date?) -> (detail: String, action: Action?) {
+        let current = observedAt.map(isCurrentReport) ?? (report.source != .screenshot)
+        if !current {
+            let step = "Check your planet’s snow, builds today and free placement space."
+            return ("Snowman report needs a current game-day check.", .init(step, by: reset, needsCheck: true))
+        }
+        let remaining = report.builtThisGameDay.map { max(0, 3 - $0) }
+        let free: Int?
+        if let placed = report.snowmenPlaced {
+            let capacity = 8 - placed
+            free = capacity < 0 ? nil : min(capacity, report.freePlacements ?? capacity)
+        } else {
+            free = report.freePlacements
+        }
+        let detail = "Snowman builds left today · \(remaining.map(String.init) ?? "unknown"). "
+            + "Free placement space · \(free.map(String.init) ?? "unknown")."
+        if remaining == 0 { return (detail + " Cleaning up a snowman does not restore a used build.", nil) }
+        if report.snowOnGround == false { return (detail + " No snow on the ground was reported.", nil) }
+        if report.buildingUnlocked == false {
+            return (detail, .init("Talk to Mobai about the snow before trying to build.", by: reset, needsCheck: true))
+        }
+        guard let remaining, report.snowOnGround == true,
+              report.buildingUnlocked == true || (report.builtThisGameDay ?? 0) > 0 else {
+            return (detail, .init("Check the snow, Mobai’s unlock and builds already used today.", by: reset, needsCheck: true))
+        }
+        guard let free else {
+            if let placed = report.snowmenPlaced, placed > 8 {
+                return (detail, .init("Recount the snowmen on your planet. The guide lists a limit of eight at once.", by: reset, needsCheck: true))
+            }
+            return (detail, .init("Check the open snowy space and available placements.", by: reset, needsCheck: true))
+        }
+        if free == 0 {
+            return (detail, .init("There are builds left today. If you want another Pure Snowflake, clear a place only if you’re willing to lose an old snowman.", by: reset, needsCheck: true))
+        }
+        let possible = min(remaining, free)
+        let label = possible == 1 ? "snowman" : "snowmen"
+        return (detail, .init("Try building up to \(possible) small \(label) for Pure Snowflakes if the open ground is snowy.", by: reset))
+    }
+}

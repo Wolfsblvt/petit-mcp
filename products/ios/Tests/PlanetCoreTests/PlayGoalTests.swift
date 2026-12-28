@@ -3,6 +3,41 @@ import PlanetCore
 import XCTest
 
 final class PlayGoalTests: XCTestCase {
+    func testPersonalStepsAreReservedFirstAndCompletionBelongsToOneOccurrence() async throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let day = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 10)))
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: day))
+        let nextWeek = try XCTUnwrap(calendar.date(byAdding: .day, value: 7, to: day))
+        let journal = PlayGoalJournal()
+        let step = PersonalVisitStep(title: "Rearrange the porch", minutes: 5, repeats: .weekly, at: day)
+        let untimed = PersonalVisitStep(title: "Take a picture", minutes: 0, at: day)
+        let goal = PlayGoal(title: "Check for seeds", minutes: 6)
+        try await journal.save(goal, in: .personal)
+        try await journal.savePersonalStep(step, in: .personal)
+        let plan = try await journal.savePersonalStep(untimed, in: .personal)
+
+        let limited = plan.agenda(availableMinutes: 10, on: day, calendar: calendar)
+        XCTAssertEqual(limited.personalSteps, [step, untimed])
+        XCTAssertEqual(limited.personalMinutes, 5)
+        XCTAssertEqual(limited.outsideBudget, [goal])
+        XCTAssertEqual(limited.longerVisit?.minutes, 11)
+        XCTAssertEqual(limited.remainingMinutes, 5)
+        XCTAssertEqual(plan.agenda(availableMinutes: 3, on: day, calendar: calendar).personalOverage, 2)
+
+        let completed = try await journal.setPersonalStepCompleted(true, id: step.id, in: .personal, at: day, calendar: calendar)
+        XCTAssertEqual(completed.agenda(availableMinutes: 10, on: day, calendar: calendar).selected, [goal])
+        XCTAssertEqual(completed.agenda(on: tomorrow, calendar: calendar).personalSteps, [])
+        XCTAssertEqual(completed.agenda(on: nextWeek, calendar: calendar).personalSteps.map(\.id), [step.id])
+
+        let copy = PlayGoalJournal()
+        let bytes = try await journal.exportPlan(in: .personal)
+        let preview = try await copy.previewPlan(bytes, in: .personal)
+        let restored = try await copy.restore(preview)
+        XCTAssertEqual(restored.personalSteps, completed.personalSteps)
+        let deleted = try await copy.removePersonalStep(step.id, in: .personal)
+        XCTAssertEqual(deleted.personalSteps, [untimed])
+    }
+
     func testSupportingJournalPagesSurvivePlanTransferIndependentlyOfTheOriginal() async throws {
         let journal = PlayGoalJournal()
         var goal = PlayGoal(title: "The fish under the bridge")

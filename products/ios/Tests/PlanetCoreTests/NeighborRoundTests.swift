@@ -182,6 +182,55 @@ final class NeighborRoundTests: XCTestCase {
         XCTAssertEqual(resolved.remainingGiftIDs, [cove.id, hill.id])
     }
 
+    func testMCPKeepsDateOnlyGiftReportsSeparateFromVisitsAfterReopening() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("goals.json")
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let card = PlanetReading(role: role, source: "Fixture roster", observedAt: Date(timeIntervalSince1970: 0), counters: [:],
+                                 roster: .init(names: ["Cove", "Hill"], unnamedCount: 0))
+        let journal = PlayGoalJournal(file: file)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+        let tools = try await session.catalogue()
+        let reported = try await tools.perform("record_neighbor_gift", argumentsJSON:
+            #"{"name":"Cove","gift":"forage.10","gifted_on":"2026-03-08","time_zone":"America/New_York","gift_source":"screenshot"}"#)
+        XCTAssertTrue(reported.contains("2026-03-08 (America/New_York, time unknown)"), reported)
+        _ = try await session.setNeighborVisited("Hill", visited: true)
+        await session.close()
+
+        let reopened = PlayGoalJournal(file: file)
+        let saved = try await reopened.read(scope)
+        XCTAssertEqual(saved.visits.map(\.name), ["Hill"])
+        let gift = try XCTUnwrap(saved.giftReports.first)
+        XCTAssertEqual(gift.source, .screenshot)
+        XCTAssertEqual(gift.timing.dayBounds?.duration, 23 * 60 * 60)
+        let countAt = try XCTUnwrap(PlanetReading.instant("2026-03-08T06:00:00Z"))
+        let laterAt = try XCTUnwrap(PlanetReading.instant("2026-03-09T04:00:00Z"))
+        XCTAssertTrue(saved.needsRecount(BagCrop(itemID: "forage.10", name: nil, quantity: 3, observedAt: countAt)))
+        XCTAssertFalse(saved.needsRecount(BagCrop(itemID: "forage.10", name: nil, quantity: 3, observedAt: laterAt)))
+
+        let fresh = try await LocalPlanetSession.open(in: scope, readings: [card], goals: reopened)
+        let resumed = try await fresh.catalogue()
+        let recall = try await resumed.perform("list_neighbor_gifts", argumentsJSON: #"{"name":"cove"}"#)
+        XCTAssertTrue(recall.contains("forage.10"), recall)
+        let ambiguous = try await resumed.perform("plan_neighbor_round", argumentsJSON: #"{"gifted_since":"2026-03-08T06:00:00Z"}"#)
+        XCTAssertTrue(ambiguous.contains("Cove · A date-only report overlaps"), ambiguous)
+        XCTAssertTrue(ambiguous.contains("Hill · No gift confirmed"), ambiguous)
+        let definite = try await resumed.perform("plan_neighbor_round", argumentsJSON: #"{"gifted_since":"2026-03-08T05:00:00Z"}"#)
+        XCTAssertTrue(definite.contains("Cove · Gift already reported"), definite)
+        _ = try await resumed.perform("record_neighbor_gift", argumentsJSON:
+            #"{"name":"COVE","gift":"forage.11","gifted_on":"2026-03-08","time_zone":"America/New_York"}"#)
+        let corrected = try await reopened.read(scope)
+        XCTAssertEqual(corrected.giftReports.map(\.gift), ["forage.11"])
+        _ = try await resumed.perform("forget_neighbor_gift", argumentsJSON:
+            #"{"name":"Cove","gifted_on":"2026-03-08","time_zone":"America/New_York"}"#)
+        let cleared = try await reopened.read(scope)
+        XCTAssertTrue(cleared.giftReports.isEmpty)
+        XCTAssertEqual(cleared.visits, saved.visits)
+        await fresh.close()
+    }
+
     func testMCPAndFirstMoveUseTheSameReopenedPlanetVisitReports() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

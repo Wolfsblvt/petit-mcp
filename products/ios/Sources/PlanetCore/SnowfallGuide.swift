@@ -4,9 +4,11 @@ import Foundation
 public enum Snowfall {
     public static let notice = URL(string: "https://planet.hoyoverse.com/en-us/news/168255")!
     public static let start = try! Date("2026-12-10T22:00:00Z", strategy: .iso8601)
+    public static let passSalesEnd = try! Date("2027-02-21T19:00:00Z", strategy: .iso8601)
     public static let end = try! Date("2027-02-21T22:00:00Z", strategy: .iso8601)
     public static let neighbors = ["Heyu", "Medowlyn", "Rebella"]
     public static let requirements = "Before the season ends, meet this Neighbor twice in the Starsea and reach Bond Level 2."
+    public static let passRequirement = "The Travel Pass feature opens after completing First Starsea Voyage."
 
     /// Only confirmed open Footprints contribute. A listed reward is never added to the player's balance.
     public struct Footprints: Sendable {
@@ -44,15 +46,31 @@ public enum Snowfall {
         return "Redeem before \(end.formatted()). Earn Archiboos through Daily Footprints."
     }
 
-    /// The inputs describe current readings. After the season, today's counts cannot prove eligibility.
-    public static func invitation(_ name: String, encounters: Int?, bond: Int?, at now: Date) -> String {
+    public static func passSales(at now: Date) -> String {
+        if now < start { return "Travel Pass sales open \(start.formatted())." }
+        if now >= passSalesEnd { return "Travel Pass sales closed \(passSalesEnd.formatted())." }
+        return "Travel Pass sales close \(passSalesEnd.formatted())."
+    }
+
+    /// A report can establish when the requirements were met. Claim status remains in the game.
+    public static func invitation(_ name: String, encounters: Int?, bond: Int?,
+                                  observedAt: Date? = nil, at now: Date) -> String {
+        let reading = observedAt ?? now
+        if reading > now { return "Check the observation time. Use a past report or enter what you see now." }
         if now < start { return "Look for \(name) in the Starsea when the season starts." }
+        if (encounters ?? 0) >= 2, (bond ?? 0) >= 2, (start..<end).contains(reading) {
+            let check = "Check the move-in invitation for \(name) in game."
+            if now >= end { return "Your dated report shows both requirements before the season ended. " + check }
+            return check
+        }
         if now >= end { return "Check whether you met both requirements with \(name) before the season ended." }
-        if let encounters, encounters < 2 { return "Look for \(name) in the Starsea · \(2 - encounters) more to reach two encounters." }
+        if reading < start { return "Check your Starsea encounters and Bond with \(name) since the season began." }
+        if let encounters, encounters == 0 || encounters == 1 {
+            return "Look for \(name) in the Starsea · \(2 - encounters) more to reach two encounters."
+        }
         if let bond, bond < 2 { return "Work toward Bond Level 2 with \(name)." }
-        if encounters == nil { return "Check your Starsea encounter count for \(name)." }
-        if bond == nil { return "Check your Bond level with \(name)." }
-        return "Check the move-in invitation for \(name) in game."
+        if (encounters ?? -1) < 0 { return "Check your Starsea encounter count for \(name)." }
+        return "Check your Bond level for \(name)."
     }
 }
 
@@ -84,6 +102,22 @@ public struct SnowfallGuide: Decodable, Sendable {
         public var label: String { "\(neighbor) · Stage \(stage) · \(track)" }
         public var details: String {
             label + (extra.map { "\nExtra copy · \($0) Archiboos" } ?? "")
+        }
+
+        /// A funded stage and an accessible reward track are separate facts.
+        public func access(hasTravelPass: Bool?, at now: Date) -> String {
+            if now < Snowfall.start { return "Keepsake redemption opens when the season starts." }
+            if now >= Snowfall.end { return "Keepsake redemption has closed." }
+            switch track {
+            case "Free": return "This reward is on the free track."
+            case "Travel Pass":
+                switch hasTravelPass {
+                case true?: return "Your reported Travel Pass covers this reward track. Check the stage and claim in game."
+                case false?: return "You reported no Travel Pass for this reward. You can compare free rewards."
+                case nil: return "Check whether you have a Travel Pass or Wonder Travel Pass for this reward."
+                }
+            default: return "Check this reward track and its access requirements in game."
+            }
         }
     }
 
@@ -136,6 +170,11 @@ public struct SnowfallGuide: Decodable, Sendable {
         }
     }
 
+    /// A free reward on the same stage uses the same Archiboo budget.
+    public func freeAlternatives(for reward: Reward) -> [Reward] {
+        rewards.filter { $0.neighbor == reward.neighbor && $0.stage == reward.stage && $0.track == "Free" }
+    }
+
     /// Report a range when the next stage is partially filled by an unknown amount.
     public func budget(for reward: Reward, completed: Int?, remaining: Int?, balance: Int?,
                        footprints: Snowfall.Footprints? = nil, at now: Date = Date()) -> String {
@@ -157,11 +196,18 @@ public struct SnowfallGuide: Decodable, Sendable {
         let high = later + (remaining ?? first)
         let minimum = max(0, low - (balance ?? 0))
         let maximum = max(0, high - (balance ?? 0))
-        if maximum == 0 && balance != nil { return "Your reported balance covers this stage. Check access and claim status in game." }
+        let open = (Snowfall.start..<Snowfall.end).contains(now)
+        if maximum == 0 && balance != nil {
+            return open ? "Your reported balance covers this stage. Check access and claim status in game."
+                        : "Your reported balance covers the listed stage cost."
+        }
         let count = minimum == maximum ? "\(maximum)" : "\(minimum)–\(maximum)"
-        let result = balance == nil ? "\(count) Archiboos to reach this stage." : "\(count) more Archiboos to earn."
+        let result: String
+        if balance == nil { result = "\(count) Archiboos to reach this stage." }
+        else if open { result = "\(count) more Archiboos to earn." }
+        else { result = "The reported balance leaves a gap of \(count) Archiboos against the listed stage cost." }
         let estimate = minimum == maximum ? result : result + " Enter the amount left on stage \(next) to narrow this down."
-        guard let footprints, balance != nil, (Snowfall.start..<Snowfall.end).contains(now) else { return estimate }
+        guard let footprints, balance != nil, open else { return estimate }
         let least = max(0, minimum - footprints.potential)
         let most = max(0, maximum - footprints.potential)
         let after = least == most ? "\(most)" : "\(least)–\(most)"

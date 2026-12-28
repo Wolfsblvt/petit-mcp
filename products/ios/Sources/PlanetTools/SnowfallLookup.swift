@@ -3,51 +3,122 @@ import MCP
 import PlanetCore
 
 enum SnowfallLookup {
-    static let keepsake = Tool(name: "plan_snowfall_keepsake", title: "Budget for a Snowfall Keepsake",
-        description: "Search English rewards by name or Neighbor. Supply the player's last completed stage (0 before the first), Archiboos still needed for the next stage and current balance when known. Use open for reported tasks or use_saved_checklist for unchecked tasks from this plan to estimate the gap after collecting their rewards. Travel Pass rewards require a pass.",
+    private static let neighbors: Value = ["type": "string", "enum": .array(Snowfall.neighbors.map { .string($0) })]
+    private static let countField: Value = ["type": "integer", "minimum": 0]
+    private static let timeField: Value = ["type": "string", "format": "date-time"]
+    private static let idField: Value = ["type": "string", "format": "uuid"]
+    private static let progressFields: [String: Value] = [
+        "completed_stage": countField, "remaining_for_next_stage": countField,
+        "available_archiboos": countField,
+        "has_travel_pass": ["type": "boolean", "description": "True for either Travel Pass or Wonder Travel Pass."],
+    ]
+    private static let invitationFields: [String: Value] = [
+        "starsea_encounters": countField, "bond_level": countField, "observed_at": timeField,
+    ]
+    private static let reportSchema: Value = [
+        "type": "object", "additionalProperties": false, "required": ["report_id", "neighbor", "source"],
+        "properties": .object(progressFields.merging(invitationFields) { _, rhs in rhs }.merging([
+            "report_id": idField, "neighbor": neighbors,
+            "source": ["type": "string", "enum": ["player_report", "screenshot"]],
+        ]) { _, rhs in rhs }),
+    ]
+
+    static let record = Tool(name: "record_snowfall_report", title: "Remember confirmed Snowfall progress",
+        description: "Save a confirmed report on the selected planet when the player asks. Use the actual observation time if known. Supply a stable report UUID and reuse it for retries. To correct a report, read it by exact ID and pass the returned object as replacing. Keep its ID, Neighbor and any facts that still apply. Leave unknown fields out.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["report"], "properties": [
+            "report": reportSchema, "replacing": reportSchema,
+        ]], annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    static let reports = Tool(name: "list_snowfall_reports", title: "Read this planet’s saved Snowfall reports",
+        description: "List confirmed reports and their IDs, source, observation time and known facts. Select an exact report ID to also read the complete object for a requested correction.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-            "neighbor": ["type": "string", "enum": ["Heyu", "Medowlyn", "Rebella"]],
+            "neighbor": neighbors, "report_id": idField,
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    static let forget = Tool(name: "forget_snowfall_report", title: "Forget a Snowfall report",
+        description: "Remove the exact saved report the player asks to forget from this planet.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["report_id"],
+                      "properties": ["report_id": idField]],
+        annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    static let journalTools = [record, reports, forget]
+
+    static let keepsake = Tool(name: "plan_snowfall_keepsake", title: "Budget for a Snowfall Keepsake",
+        description: "Search English rewards by name or Neighbor. Supply the player's last completed stage (0 before the first), Archiboos still needed for the next stage, current balance and Travel Pass access when known. Or select an exact saved_report_id and use its recorded facts. Use open for reported tasks or use_saved_checklist for unchecked tasks from this plan. A stage budget and reward access are separate.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": .object(progressFields.merging([
+            "neighbor": neighbors,
             "reward": ["type": "string", "minLength": 1],
             "open": DailyLookup.openTasks,
             "use_saved_checklist": ["type": "boolean"],
-            "completed_stage": ["type": "integer", "minimum": 0],
-            "remaining_for_next_stage": ["type": "integer", "minimum": 0],
-            "available_archiboos": ["type": "integer", "minimum": 0]]],
+            "saved_report_id": idField,
+        ]) { _, rhs in rhs })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let invitation = Tool(name: "plan_snowfall_invitation", title: "Invite a Snowfall Neighbor",
-        description: "Check current reported Starsea encounters and Bond level. Ordinary visits do not count as Starsea encounters.",
-        inputSchema: ["type": "object", "additionalProperties": false, "required": ["neighbor"], "properties": [
-            "neighbor": ["type": "string", "enum": ["Heyu", "Medowlyn", "Rebella"]],
-            "starsea_encounters": ["type": "integer", "minimum": 0],
-            "bond_level": ["type": "integer", "minimum": 0]]],
+        description: "Check reported Starsea encounters and Bond level, or select an exact saved_report_id. For earlier readings use observed_at with a UTC offset. A dated report can show both conditions were met before the season ended. Ordinary visits do not count as Starsea encounters.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": .object(invitationFields.merging([
+            "neighbor": neighbors, "saved_report_id": idField,
+        ]) { _, rhs in rhs })],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static func run(_ name: String, _ args: [String: Value], reader: CatalogueReader,
-                    journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+                    journal: PlayGoalJournal, scope: PlayGoalScope, at now: Date = .now) async throws -> String {
+        if journalTools.contains(where: { $0.name == name }) {
+            return try await useJournal(name, args, journal: journal, scope: scope, at: now)
+        }
         func count(_ key: String) throws -> Int? {
             guard let value = args[key] else { return nil }
             guard case .int(let n) = value, n >= 0 else { throw MCPError.invalidParams("Use a nonnegative integer for \(key).") }
             return n
         }
-        let now = Date()
         let source = Snowfall.period(at: now) + "\n" + Snowfall.notice.absoluteString
-        var neighbor: String?
-        if let value = args["neighbor"] {
-            guard case .string(let person) = value, Snowfall.neighbors.contains(person) else {
-                throw MCPError.invalidParams("Choose Heyu, Medowlyn or Rebella.")
+        let specifiedNeighbor = try Self.neighbor(args["neighbor"])
+        var saved: SnowfallReport?
+        if let value = args["saved_report_id"] {
+            let id = try reportID(value)
+            let fields = name == invitation.name ? invitationFields : progressFields
+            guard scope.role != nil, args.keys.allSatisfy({ fields[$0] == nil }) else {
+                throw MCPError.invalidParams("Use one saved report on the selected planet, or enter the observations for this estimate.")
             }
-            neighbor = person
+            guard let report = try await journal.read(scope).snowfallReports.first(where: { $0.id == id }),
+                  specifiedNeighbor.map({ $0 == report.neighbor }) != false,
+                  (name == invitation.name ? report.hasInvitationFacts : report.hasKeepsakeFacts) else {
+                throw MCPError.invalidParams("Choose a saved Snowfall report for this Neighbor and type of check.")
+            }
+            saved = report
         }
+        let neighbor = saved?.neighbor ?? specifiedNeighbor
+        let reportEvidence = saved.map { "Saved report \($0.id.uuidString) · \($0.provenance)\n" + $0.evidence.joined(separator: " · ") }
         if name == invitation.name {
-            guard let neighbor, args.keys.allSatisfy({ ["neighbor", "starsea_encounters", "bond_level"].contains($0) }) else {
-                throw MCPError.invalidParams("Name the Neighbor and include only current Starsea encounters and Bond level if known.")
+            guard let neighbor, args.keys.allSatisfy({ ["neighbor", "saved_report_id"].contains($0) || invitationFields[$0] != nil }) else {
+                throw MCPError.invalidParams("Name the Neighbor and include reported Starsea encounters, Bond and observation time if known.")
             }
-            let action = try Snowfall.invitation(neighbor, encounters: count("starsea_encounters"), bond: count("bond_level"), at: now)
-            return [action, Snowfall.requirements, source].joined(separator: "\n")
+            if saved != nil, saved?.instant == nil {
+                return ["Use a dated report or check the current counts for \(neighbor). The saved observation time is unknown.",
+                        reportEvidence ?? "", Snowfall.requirements, source].joined(separator: "\n")
+            }
+            var observedAt = saved?.instant
+            if let value = args["observed_at"] {
+                guard case .string(let stamp) = value, let date = PlanetReading.instant(stamp), date <= now else {
+                    throw MCPError.invalidParams("Use a past observation time with a UTC offset or leave it unknown.")
+                }
+                observedAt = date
+            }
+            let action = try Snowfall.invitation(neighbor, encounters: saved?.starseaEncounters ?? count("starsea_encounters"),
+                                                  bond: saved?.bondLevel ?? count("bond_level"),
+                                                  observedAt: observedAt, at: now)
+            let evidence = reportEvidence ?? observedAt.map { "Player report from \($0.ISO8601Format())." }
+            return [action, evidence, Snowfall.requirements, source].compactMap { $0 }.joined(separator: "\n")
         }
-        let keys = ["neighbor", "reward", "completed_stage", "remaining_for_next_stage", "available_archiboos", "open", "use_saved_checklist"]
-        guard args.keys.allSatisfy(keys.contains) else { throw MCPError.invalidParams("Use the listed Keepsake fields.") }
+        let keys = ["neighbor", "reward", "open", "use_saved_checklist", "saved_report_id"]
+        guard args.keys.allSatisfy({ keys.contains($0) || progressFields[$0] != nil }) else {
+            throw MCPError.invalidParams("Use the listed Keepsake fields.")
+        }
+        var hasTravelPass = saved?.hasTravelPass
+        if let value = args["has_travel_pass"] {
+            guard case .bool(let hasPass) = value else { throw MCPError.invalidParams("Use true or false for Travel Pass access or leave it unknown.") }
+            hasTravelPass = hasPass
+        }
         var query = ""
         if let value = args["reward"] {
             guard case .string(let text) = value, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -55,9 +126,9 @@ enum SnowfallLookup {
             }
             query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let stage = try count("completed_stage")
-        let remaining = try count("remaining_for_next_stage")
-        let balance = try count("available_archiboos")
+        let stage = try saved?.completedStage ?? count("completed_stage")
+        let remaining = try saved?.remainingForNextStage ?? count("remaining_for_next_stage")
+        let balance = try saved?.availableArchiboos ?? count("available_archiboos")
         guard neighbor != nil || (!query.isEmpty && stage == nil) else {
             throw MCPError.invalidParams("Name a Neighbor for progress, or search for a reward without progress.")
         }
@@ -77,7 +148,6 @@ enum SnowfallLookup {
             let plan = try await journal.read(scope)
             if let board = plan.checklist {
                 if let notice = board.offlineNotice { evidence.append(notice) }
-                let now = Date.now
                 footprints = Snowfall.Footprints(board.currentOpen(at: now), savedAt: board.savedAt)
                 if board.entries.contains(where: { $0.archiboos != nil && board.needsRecheck($0, at: now) }) {
                     evidence.append("Recheck older Footprints in game before counting their possible rewards.")
@@ -99,17 +169,95 @@ enum SnowfallLookup {
             }
             evidence.append("Miracle Parade · \(DailyGuide.source.absoluteString)")
         }
-        if let footprints { evidence.append(footprints.summary + "\n" + footprints.details) }
+        let active = (Snowfall.start..<Snowfall.end).contains(now)
+        if let footprints {
+            if !active { evidence.append("Footprints amounts are reference only outside the redemption window.") }
+            evidence.append(footprints.summary + "\n" + footprints.details)
+        }
         var lines = matches.map { reward in
-            reward.title + "\n" + reward.details + "\n" +
-                guide.budget(for: reward, completed: stage, remaining: remaining, balance: balance,
-                             footprints: footprints, at: now)
+            var facts = [reward.title, reward.details, reward.access(hasTravelPass: hasTravelPass, at: now),
+                         guide.budget(for: reward, completed: stage, remaining: remaining, balance: balance,
+                                      footprints: footprints, at: now)]
+            if active, reward.track == "Travel Pass", hasTravelPass == false {
+                let free = guide.freeAlternatives(for: reward).map(\.title)
+                if !free.isEmpty { facts.append("Free rewards at this stage · " + free.joined(separator: ", ")) }
+            }
+            return facts.joined(separator: "\n")
         }
         lines += evidence
+        if let reportEvidence { lines.insert(reportEvidence + "\nCheck whether these reported figures still apply.", at: 0) }
         if let notice = guide.offlineNotice { lines.insert(notice, at: 0) }
         if matches.isEmpty { lines.append("No matching Keepsakes. Try a shorter English name.") }
-        lines.append("Travel Pass rewards require a pass. Confirm redemption in game.\nMiracle Parade · \(SnowfallGuide.source.absoluteString)")
+        if matches.contains(where: { $0.track == "Travel Pass" }) {
+            lines.append([Snowfall.passRequirement, Snowfall.passSales(at: now)].joined(separator: "\n"))
+        }
+        if active { lines.append("Confirm redemption in game.") }
+        lines.append("Miracle Parade · \(SnowfallGuide.source.absoluteString)")
         lines.append(source)
         return lines.joined(separator: "\n\n")
+    }
+
+    private static func neighbor(_ value: Value?) throws -> String? {
+        guard let value else { return nil }
+        guard case .string(let name) = value, Snowfall.neighbors.contains(name) else {
+            throw MCPError.invalidParams("Choose Heyu, Medowlyn or Rebella.")
+        }
+        return name
+    }
+
+    private static func reportID(_ value: Value?) throws -> UUID {
+        guard case .string(let text) = value, let id = UUID(uuidString: text) else {
+            throw MCPError.invalidParams("Use the exact Snowfall report UUID.")
+        }
+        return id
+    }
+
+    private static func report(_ value: Value?) throws -> SnowfallReport {
+        guard case .object(let payload) = value, SnowfallReport.fields.isSuperset(of: payload.keys),
+              let report = try? JSONDecoder().decode(SnowfallReport.self, from: JSONEncoder().encode(payload)) else {
+            throw MCPError.invalidParams("Give a Snowfall report with its UUID, Neighbor, source and confirmed facts.")
+        }
+        return report
+    }
+
+    private static func useJournal(_ name: String, _ args: [String: Value], journal: PlayGoalJournal,
+                                   scope: PlayGoalScope, at now: Date) async throws -> String {
+        guard scope.role != nil else { throw MCPError.invalidParams("Open the plan for the selected planet first.") }
+        switch name {
+        case record.name:
+            guard args.keys.allSatisfy({ ["report", "replacing"].contains($0) }) else {
+                throw MCPError.invalidParams("Give one confirmed report and the exact previous report only for a correction.")
+            }
+            let report = try Self.report(args["report"])
+            let previous = try args["replacing"].map { try Self.report($0) }
+            do { try await journal.saveSnowfall(report, replacing: previous, in: scope, now: now) }
+            catch let error as SnowfallReportError { throw MCPError.invalidParams(error.localizedDescription) }
+            return "Saved Snowfall report \(report.id.uuidString) for \(report.neighbor).\n\(report.provenance)\n" +
+                report.evidence.joined(separator: " · ")
+        case reports.name:
+            guard args.keys.allSatisfy({ ["neighbor", "report_id"].contains($0) }) else {
+                throw MCPError.invalidParams("Use a Neighbor name or an exact report UUID.")
+            }
+            let neighbor = try Self.neighbor(args["neighbor"])
+            let id = try args["report_id"].map { try reportID($0) }
+            let saved = try await journal.read(scope).snowfallReports
+            let matches = saved.reversed().filter { (neighbor == nil || $0.neighbor == neighbor) && (id == nil || $0.id == id) }
+            guard !matches.isEmpty else { return "No saved Snowfall reports match in the selected planet." }
+            let descriptions = matches.map {
+                "\($0.neighbor) · \($0.id.uuidString)\n\($0.provenance)\n" + $0.evidence.joined(separator: " · ")
+            }.joined(separator: "\n\n")
+            guard id != nil, let match = matches.first else { return descriptions }
+            let snapshot = try JSONEncoder().encode(match)
+            return descriptions + "\n\n" + String(decoding: snapshot, as: UTF8.self)
+        case forget.name:
+            guard args.count == 1 else { throw MCPError.invalidParams("Give the exact Snowfall report UUID to forget.") }
+            let id = try reportID(args["report_id"])
+            let saved = try await journal.read(scope).snowfallReports
+            guard let report = saved.first(where: { $0.id == id }) else { return "That Snowfall report is already absent." }
+            do { _ = try await journal.forgetSnowfall(report, in: scope) }
+            catch let error as SnowfallReportError { throw MCPError.invalidParams(error.localizedDescription) }
+            return "Forgot Snowfall report \(id.uuidString) for \(report.neighbor)."
+        default: throw MCPError.invalidParams("Unknown Snowfall journal operation.")
+        }
     }
 }

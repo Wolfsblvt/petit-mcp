@@ -1,4 +1,5 @@
 import PlanetCore
+import PlanetTools
 import SwiftUI
 
 private func sampleCalendar() throws -> Data {
@@ -24,6 +25,7 @@ struct NeighborGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    let rosterCard: PlanetReading?
     @State private var draft: String
     @State private var query = ""
     @State private var request: UUID?
@@ -33,15 +35,24 @@ struct NeighborGuideView: View {
     @State private var notice: String?
 
     init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false,
-         initialName: String = "") {
+         initialName: String = "", rosterCard: PlanetReading? = nil) {
         self.journal = journal
         self.scope = scope
         self.sample = sample
+        self.rosterCard = rosterCard
         _draft = State(initialValue: initialName)
     }
 
     var body: some View {
         List {
+            if scope.role != nil, !sample {
+                NavigationLink("Plan gifts for the whole round") {
+                    NeighborGiftRoundView(journal: journal, scope: scope, rosterCard: rosterCard)
+                }
+            }
+            if !sample {
+                NavigationLink("Clothing gifts, outfits and dyeing") { NeighborWardrobeView() }
+            }
             if !examples.isEmpty {
                 Section {
                     ForEach(examples, id: \.neighbor.id) { example in
@@ -102,6 +113,342 @@ struct NeighborGuideView: View {
         notice = nil
         loading = true
         request = UUID()
+    }
+}
+
+private struct ReportNeighborGiftSheet: View {
+    let name: String
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let didSave: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var gift: String
+    @State private var dateOnly = false
+    @State private var time = Date.now
+    @State private var saving = false
+    @State private var failure: String?
+
+    init(name: String, initialGift: String?, journal: PlayGoalJournal, scope: PlayGoalScope, didSave: @escaping () -> Void) {
+        self.name = name
+        self.journal = journal
+        self.scope = scope
+        self.didSave = didSave
+        _gift = State(initialValue: initialGift ?? "")
+    }
+
+    private var report: ReportedGift? {
+        let label = gift.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...300).contains(label.count), time <= .now else { return nil }
+        let timing: ReportedGift.Timing = dateOnly ? .day(containing: time, in: .current) : .instant(time)
+        return ReportedGift(name: name, gift: label, timing: timing)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Gift I gave", text: $gift)
+                Toggle("I only know the date", isOn: $dateOnly)
+                DatePicker(dateOnly ? "Date given" : "When you gave it", selection: $time, in: ...Date.now,
+                           displayedComponents: dateOnly ? .date : [.date, .hourAndMinute])
+                Text("Report a gift only after giving it in game. This keeps a history for your next round.").font(.footnote)
+                if dateOnly { Text("A new date-only report for this Neighbor on the same day replaces the earlier date-only report.").font(.footnote) }
+                if let failure { Text(failure) }
+                if saving { ProgressView("Saving gift report…") }
+            }
+            .disabled(saving)
+            .navigationTitle("Gift for \(name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save gift report", action: save).disabled(saving || report == nil)
+                }
+            }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    @MainActor private func save() {
+        guard let report else { return }
+        saving = true
+        failure = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await journal.recordGift(report, in: scope)
+                didSave()
+                dismiss()
+            } catch {
+                failure = "Couldn’t save the gift. Check the date and try again."
+            }
+        }
+    }
+}
+
+private struct NeighborWardrobeView: View {
+    enum Topic: String, CaseIterable {
+        case clothing = "clothing_gifts", outfits = "outfit_suggestions", dye
+
+        var title: String {
+            switch self {
+            case .clothing: "Give clothing"
+            case .outfits: "Suggest an outfit"
+            case .dye: "Dye hair or furniture"
+            }
+        }
+    }
+
+    @State private var topic = Topic.clothing
+    @State private var answer: (Topic, String)?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            Picker("Topic", selection: $topic) {
+                ForEach(Topic.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if let answer, answer.0 == topic { Text(answer.1).textSelection(.enabled) }
+            else if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else { ProgressView("Reading the wardrobe guide…") }
+        }
+        .navigationTitle("Neighbor wardrobe")
+        .task(id: [topic.rawValue, String(attempt)]) { await load(topic) }
+    }
+
+    private func load(_ selected: Topic) async {
+        failure = nil
+        do {
+            let session = try await LocalPlanetSession.openGuides()
+            do {
+                let catalogue = try await session.catalogue()
+                let result = try await catalogue.perform("get_neighbor_wardrobe_guide", argumentsJSON: "{\"topic\":\"\(selected.rawValue)\"}")
+                await session.close()
+                guard !Task.isCancelled, topic == selected else { return }
+                answer = (selected, result)
+            } catch {
+                await session.close()
+                throw error
+            }
+        } catch {
+            if !Task.isCancelled { failure = "Couldn’t read this wardrobe guide. Try again." }
+        }
+    }
+}
+
+/// Plan one bag for the selected planet and report actual gifts afterward.
+struct NeighborGiftRoundView: View {
+    private struct Options: Equatable {
+        let cutoff: Date?
+        let names: [String]?
+        let lowestFavorFirst: Bool
+        let reserves: [String: Int]
+    }
+
+    private struct Check {
+        let id = UUID()
+        let options: Options
+    }
+
+    private struct GiftToReport: Identifiable {
+        let name: String
+        let suggestion: String?
+        var id: String { name }
+    }
+
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let rosterCard: PlanetReading?
+    @State private var savedCard: PlanetReading?
+    @State private var cardNotice: String?
+    @State private var gameServer: BeforeResetGuide.Server?
+    @State private var confirmStart = false
+    @State private var startAt = Date.now
+    @State private var names = ""
+    @State private var lowestFavorFirst = false
+    @State private var reserves: [PantryReserve] = []
+    @State private var check: Check?
+    @State private var result: (options: Options, plan: NeighborGuide.GiftRoundPlan)?
+    @State private var failure: String?
+    @State private var reportSelection: GiftToReport?
+    @State private var reported = false
+    @State private var giftNotice: String?
+    @State private var needsCheck = false
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, rosterCard: PlanetReading?) {
+        self.journal = journal
+        self.scope = scope
+        self.rosterCard = rosterCard
+        _savedCard = State(initialValue: rosterCard?.role == scope.role ? rosterCard : nil)
+    }
+
+    private var candidateNames: [String] {
+        names.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private var namesValid: Bool { candidateNames.count <= 100 && candidateNames.allSatisfy { $0.count <= 300 } }
+
+    private var gameClock: BeforeResetGuide {
+        BeforeResetGuide(now: .now, server: gameServer, localZone: .current, reportedReset: nil)
+    }
+
+    private var options: Options? {
+        guard namesValid, let counts = PantryReserve.quantities(reserves), !confirmStart || startAt <= .now else { return nil }
+        let names = candidateNames
+        return Options(cutoff: confirmStart ? startAt : gameClock.gameDayStart, names: names.isEmpty ? nil : names,
+                       lowestFavorFirst: lowestFavorFirst, reserves: counts)
+    }
+
+    var body: some View {
+        List {
+            Section("This planet") {
+                if let savedCard, savedCard.observedAt > Date.now {
+                    Text("Check the roster observation time · \(savedCard.observedAt.formatted()). You can enter names confirmed in game.")
+                } else if let savedCard, let roster = savedCard.roster {
+                    Text("\(roster.names.count) names on the saved roster · \(savedCard.observedAt.formatted())")
+                    if !roster.coverage.isEmpty { Text(roster.coverage).font(.footnote).foregroundStyle(.secondary) }
+                    Text("Check who is present and eligible in game.").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("No dated roster is available. You can enter the names you confirmed in game.")
+                }
+                if let cardNotice { Text(cardNotice).font(.footnote).foregroundStyle(.secondary) }
+            }
+            Group {
+                Section("Round options") {
+                    Toggle("Use a custom gift round start", isOn: $confirmStart)
+                    if confirmStart {
+                        DatePicker("Round start (local time)", selection: $startAt, in: ...Date.now)
+                    } else {
+                        Picker("Game server", selection: $gameServer) {
+                            Text("Unknown").tag(nil as BeforeResetGuide.Server?)
+                            ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
+                                Text(server.displayName).tag(Optional(server))
+                            }
+                        }
+                        if let start = gameClock.gameDayStart {
+                            Text("Game day started \(start.formatted()) · published server schedule.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            Text("Choose the server or enter a round start to use earlier gift reports.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    Toggle("Lowest favor first", isOn: $lowestFavorFirst)
+                    DisclosureGroup("Choose specific Neighbors") {
+                        TextField("One name per line", text: $names, axis: .vertical).lineLimit(2...5)
+                        Text("Leave empty to use this planet’s saved roster.").font(.footnote).foregroundStyle(.secondary)
+                        if !namesValid { Text("Use up to 100 names, with no more than 300 characters per name.").font(.footnote) }
+                    }
+                }
+                PantryReserveOptions(journal: journal, scope: scope, reserves: $reserves)
+            }.disabled(check != nil)
+            if check != nil {
+                ProgressView("Checking the roster, gifts and pantry…")
+                Button("Stop check") { check = nil }
+            } else {
+                Button("Check gifts for this round", action: start).disabled(options == nil)
+            }
+            if let failure { Text(failure) }
+            if let giftNotice { Text(giftNotice).font(.footnote) }
+            if needsCheck { Text("The journal changed. Check the round again before packing.").font(.footnote) }
+            if let result, result.options == options { round(result.plan) }
+        }
+        .navigationTitle("Neighbor gift round")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
+        .onAppear { if needsCheck { start() } }
+        .task(id: check?.id) { await run() }
+        .task { await loadCard() }
+        .sheet(item: $reportSelection, onDismiss: {
+            if reported {
+                reported = false
+                start()
+            }
+        }) { selection in
+            ReportNeighborGiftSheet(name: selection.name, initialGift: selection.suggestion,
+                                    journal: journal, scope: scope) {
+                giftNotice = "Recorded your gift to \(selection.name)."
+                reported = true
+            }
+        }
+    }
+
+    @ViewBuilder private func round(_ plan: NeighborGuide.GiftRoundPlan) -> some View {
+        Section("One bag for the round") {
+            ForEach(Array(plan.summary.dropFirst().enumerated()), id: \.offset) { _, line in Text(line) }
+        }
+        if !plan.alreadyReported.isEmpty {
+            Section("Gifts already reported") {
+                ForEach(Array(plan.alreadyReported.enumerated()), id: \.offset) { _, line in Text(line) }
+            }
+        }
+        ForEach(plan.stops) { stop in
+            Section(stop.heading) {
+                ForEach(Array(stop.lines.enumerated()), id: \.offset) { _, line in Text(line).textSelection(.enabled) }
+                if let visit = stop.visit {
+                    NavigationLink("Open gift guide for \(stop.name)") {
+                        NeighborGiftView(neighbor: visit.neighbor, journal: journal, scope: scope, sample: false,
+                                         initialVisit: visit, journalChanged: { needsCheck = true })
+                    }
+                }
+                Button("Record a gift I gave to \(stop.name)") {
+                    reportSelection = GiftToReport(name: stop.name, suggestion: stop.suggestedGiftName)
+                }
+            }
+        }
+        if !plan.needsGiftCheck.isEmpty {
+            Section("Check whether a gift is still needed") {
+                ForEach(plan.needsGiftCheck) { stop in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(stop.heading).font(.headline)
+                        ForEach(Array(stop.lines.enumerated()), id: \.offset) { _, line in Text(line).textSelection(.enabled) }
+                    }
+                }
+            }
+        }
+        ForEach(Array(plan.notes.enumerated()), id: \.offset) { _, line in Text(line).font(.footnote).textSelection(.enabled) }
+        NavigationLink("Clothing gifts, outfits and dyeing") { NeighborWardrobeView() }
+    }
+
+    private func start() {
+        guard let options else { return }
+        result = nil
+        failure = nil
+        needsCheck = false
+        check = Check(options: options)
+    }
+
+    private func loadCard() async {
+        do {
+            let cards = try await DeviceJournal.connectedCards.connectedReadings(in: scope)
+            guard !Task.isCancelled else { return }
+            let readings = (cards ?? []).filter { $0.role == scope.role } + [savedCard].compactMap { $0 }
+            let roster = PlanetReading.rosterForPlanning(in: readings, at: .now)
+            savedCard = roster.card ?? readings.first { $0.roster != nil }
+            cardNotice = roster.card != nil ? roster.pending.map { "Check the later roster’s observation time · \($0.formatted())." } : nil
+        } catch {
+            if !Task.isCancelled { cardNotice = "Couldn’t read this planet’s connected Card. Any saved roster shown here is a fallback." }
+        }
+    }
+
+    private func run() async {
+        guard let current = check else { return }
+        defer { if check?.id == current.id { check = nil } }
+        do {
+            await loadCard()
+            try Task.checkCancellation()
+            let plan = try await journal.read(scope)
+            let options = current.options
+            let report = try await NeighborGuide.shared.planGiftRound(card: savedCard, in: plan, recipes: .shared,
+                since: options.cutoff, candidates: options.names, lowestFavorFirst: options.lowestFavorFirst, keeping: options.reserves)
+            guard !Task.isCancelled, check?.id == current.id else { return }
+            result = (options, report)
+        } catch {
+            guard !Task.isCancelled, check?.id == current.id else { return }
+            failure = "Couldn’t finish checking the round. Try again with the same details. " + error.localizedDescription
+        }
     }
 }
 
@@ -220,23 +567,43 @@ struct NeighborGiftView: View {
     let scope: PlayGoalScope
     let sample: Bool
     var initialVisit: NeighborGuide.Visit?
+    var journalChanged: () -> Void = {}
     @State private var selectedGift: String?
     @State private var saving = false
     @State private var saveNotice: String?
     @State private var visit: NeighborGuide.Visit?
-    @State private var favorites: [NeighborGuide.Favorite] = []
+    @State private var bagPlan: PlayGoals?
     @State private var counting: NeighborGuide.Favorite?
     @State private var bagUnavailable = false
     @State private var failure: String?
     @State private var attempt = 0
+    @State private var reporting = false
+
+    private var favorites: [NeighborGuide.Favorite] {
+        guard let visit, let bagPlan else { return [] }
+        return visit.favorites(in: bagPlan)
+    }
 
     var body: some View {
         List {
+            if scope.role != nil {
+                Button("Record a gift I gave") { reporting = true }
+            }
+            if let recent = bagPlan?.possibleLastGifts(for: neighbor.title), !recent.isEmpty {
+                Section(recent.count == 1 ? "Last reported gift" : "Possible last gifts") {
+                    ForEach(Array(recent.enumerated()), id: \.offset) { row in Text(row.element.report) }
+                }
+            }
             if let visit {
                 if let birthday = visit.birthday { LabeledContent("Birthday (month-day)", value: birthday) }
                 if !visit.gifts.isEmpty {
                     Section {
-                        if let choice = favorites.first(where: \.canSuggest) {
+                        if let bagPlan, let choices = visit.giftOptions(in: bagPlan, favorites: favorites) {
+                            Button("Variety-first · \(choices.variety.gift.title)") { selectedGift = choices.variety.id }
+                            Text(choices.variety.detail(localTime: true)).font(.footnote)
+                            Button("Surplus-first · \(choices.surplus.gift.title)") { selectedGift = choices.surplus.id }
+                            Text("Possible repeat · \(choices.surplus.detail(localTime: true))").font(.footnote)
+                        } else if let choice = favorites.first(where: \.canSuggest) {
                             Button("Choose \(choice.gift.title) · \(choice.gift.reaction.rawValue)") {
                                 selectedGift = choice.id
                             }
@@ -262,6 +629,7 @@ struct NeighborGiftView: View {
                                 do {
                                     let goal = try await journal.planGiftVisit(visit, giftID: selectedGift, in: scope)
                                     saveNotice = goal.giftVisit.map { "Saved for this visit: " + $0.giftName }
+                                    journalChanged()
                                 } catch PlayGoalJournal.InputError.ambiguousGoal {
                                     saveNotice = "Several visits to this Neighbor are open. Finish the earlier visit first."
                                 } catch { saveNotice = "Couldn’t save the visit. Try again." }
@@ -282,6 +650,11 @@ struct NeighborGiftView: View {
                 if visit.gifts.isEmpty { Text("No individual gifts are listed for this Neighbor.") }
                 NavigationLink("Compare possible gifts") {
                     NeighborGiftComparisonView(visit: visit, sample: sample)
+                }
+                if !sample {
+                    NavigationLink("Explore cooking alternatives") {
+                        NeighborCookingView(visit: visit, journal: journal, scope: scope)
+                    }
                 }
                 if let hints = visit.hints { GiftClues(hints: hints) }
                 if !visit.profileFacts.isEmpty {
@@ -324,10 +697,19 @@ struct NeighborGiftView: View {
             } else { ProgressView("Reading gift preferences…") }
         }
         .navigationTitle(neighbor.title)
+        .sheet(isPresented: $reporting) {
+            ReportNeighborGiftSheet(name: neighbor.title,
+                initialGift: visit?.gifts.first(where: { $0.id == selectedGift })?.title,
+                journal: journal, scope: scope) {
+                    attempt += 1
+                    journalChanged()
+                }
+        }
         .sheet(item: $counting, onDismiss: { attempt += 1 }) { choice in
             IngredientCountSheet(name: choice.gift.title, record: choice.count, sample: sample) { quantity, takenAt in
                 let updated = try await journal.countFavorite(choice, quantity: quantity, in: scope, screenshotTakenAt: takenAt)
-                if let visit { favorites = visit.favorites(in: updated) }
+                bagPlan = updated
+                journalChanged()
             }
         }
         .task(id: attempt) {
@@ -335,15 +717,63 @@ struct NeighborGiftView: View {
             do {
                 if let initialVisit { visit = initialVisit }
                 else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
-                if let visit, scope.role != nil {
-                    do {
-                        favorites = visit.favorites(in: try await journal.read(scope))
-                        bagUnavailable = false
-                    } catch {
-                        favorites = []
-                        bagUnavailable = true
+            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+        .task(id: attempt) {
+            guard scope.role != nil else { return }
+            do {
+                let plan = try await journal.read(scope)
+                try Task.checkCancellation()
+                bagPlan = plan
+                bagUnavailable = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                bagPlan = nil
+                bagUnavailable = true
+            }
+        }
+    }
+}
+
+private struct NeighborCookingView: View {
+    let visit: NeighborGuide.Visit
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var choices: [NeighborGuide.CookingAlternative]?
+    @State private var learnedOnly = false
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            Text("These are category clues from public guides. The individual gift reaction remains unknown.").font(.footnote)
+            Toggle("Learned recipes only", isOn: $learnedOnly)
+            if let choices {
+                let filtered = choices.filter { !learnedOnly || $0.knowledge == .learned }
+                if filtered.isEmpty { Text("No matching alternatives with this recipe evidence.") }
+                ForEach(filtered) { choice in
+                    NavigationLink {
+                        CatalogueRecipeView(recipeID: choice.id, slug: choice.slug, journal: journal, scope: scope, requiresDish: true)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(choice.title).font(.headline)
+                            Text(choice.report).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
+            } else if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else { ProgressView("Comparing dishes…") }
+            if let hints = visit.hints { GiftClues(hints: hints) }
+        }
+        .navigationTitle("Cooking for \(visit.neighbor.title)")
+        .task(id: attempt) {
+            failure = nil
+            do {
+                let plan = try await journal.read(scope)
+                let book = try await RecipeGuide.shared.dishGuide()
+                choices = visit.cookingAlternatives(in: book, plan: plan)
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }

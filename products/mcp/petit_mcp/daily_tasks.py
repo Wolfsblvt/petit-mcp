@@ -15,10 +15,12 @@ FIRST_VISIT = "Look for one activity on two task boards."
 Board = Literal["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]
 BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
                "mingle": "Mingle", "bazaar-first-tasks": "First Bazaar"}
+FOOTPRINT_BOARDS = ("footprints", "footprints-starter")
 NEIGHBOR_TASK_FOLLOW_UP = {
     "give gifts to neighbors": {
         "tool": "plan_neighbor_gift_round",
-        "guidance": "Use the selected planet and the player's day or round start as gifted_since to skip reported gifts. "
+        "guidance": "Use the selected planet and the player's game server or exact reset in clock to skip reported gifts. "
+                    "Use gifted_since for an explicit custom round start. "
                     "Confirm the current counter in game.",
     },
     "chat with neighbors": {
@@ -71,13 +73,15 @@ class Checklist(BaseModel):
             return " Screenshot date unknown. Check the current counters in game."
         return ""
 
-    def needs_current_board(self, task: VisibleTask, now: datetime) -> bool:
-        """Use the counter's evidence date as a prompt to check, without assuming a game reset time."""
+    def needs_current_board(self, task: VisibleTask, now: datetime, game_day_start: datetime | None = None) -> bool:
+        """Use the game-day boundary when known, or use the evidence date as a prompt to check."""
         if self.source != "screenshot" and self.observed_at is None and task.confirmed_at is None:
             return False
         seen = task.confirmed_at or self.observed_at
         if seen is None:
             return True
+        if game_day_start is not None and task.board in FOOTPRINT_BOARDS:
+            return seen > now or seen < game_day_start
         return seen > now or seen.date() != now.astimezone(seen.tzinfo).date()
 
 
@@ -96,7 +100,7 @@ def _entries(table: dict, board: Board, language: str, set_number: int | None = 
             continue
         record = {"board": board, "title": title, "action": catalogue.localized(objective, language),
                   "note": catalogue.localized(row.get("note"), language), "listed_rewards": named(row.get("reward"), language)}
-        if board in ("footprints", "footprints-starter"):
+        if board in FOOTPRINT_BOARDS:
             amounts = [r.get("qty") for r in named(row.get("reward"), "eng") if r["name"] == "Snowspring Archiboo"]
             if len(amounts) == 1 and type(amounts[0]) is int and amounts[0] > 0:
                 record["snowfall_archiboos"] = amounts[0]
@@ -195,11 +199,11 @@ async def search(query: str | None, language: str, board: Board | None = None, *
                         "Check seasonal rewards in game."}
 
 
-async def plan(report: Checklist, language, *, now: datetime | None = None):
+async def plan(report: Checklist, language, *, now: datetime | None = None, game_day_start: datetime | None = None):
     """Resolve the reported board entries and group open tasks by their underlying activity."""
     observation = report.observation()
     at = now if now is not None else datetime.now(UTC)
-    recheck = {i for i, task in enumerate(report.tasks) if report.needs_current_board(task, at)}
+    recheck = {i for i, task in enumerate(report.tasks) if report.needs_current_board(task, at, game_day_start)}
     evidence = {"checklist_observation": observation, **({"recheck_indices": sorted(recheck)} if recheck else {})}
     if report.skip_guide:
         return {"status": "guide_skipped", "player_report": report.player_report(),
@@ -257,18 +261,21 @@ async def plan(report: Checklist, language, *, now: datetime | None = None):
     return result
 
 
-async def include(suggestions, report: Checklist, language):
+async def include(suggestions, report: Checklist, language, *, game_day_start: datetime | None = None):
     """Add the best action from the reported checklist to a play plan."""
-    result = await plan(report, language)
+    result = await plan(report, language, game_day_start=game_day_start)
     source = "screenshot checklist" if report.source == "screenshot" else "player checklist"
     evidence = report.evidence_note()
     recheck = set(result.get("recheck_indices", ()))
     pending = next((task for i, task in enumerate(report.tasks)
                     if i not in recheck and report.completion(task) is False), None)
     if recheck and any(report.completion(report.tasks[i]) is not None for i in recheck):
+        reason = "Confirm today’s task board before choosing an activity."
+        if game_day_start is not None and any(report.tasks[i].board in FOOTPRINT_BOARDS for i in recheck):
+            reason = f"Check your Footprints counters for the game day that started {game_day_start.isoformat(timespec='seconds')}."
         suggestions.append({"action": "Check which screenshot tasks are still open." if report.source == "screenshot"
                             else "Check which saved tasks are still open.",
-                            "reason": "Confirm today’s task board before choosing an activity." + evidence,
+                            "reason": reason + evidence,
                             "source": source})
     elif pending is None and (unknown := next((task for task in report.tasks if report.completion(task) is None), None)):
         board = BOARD_NAMES[unknown.board]

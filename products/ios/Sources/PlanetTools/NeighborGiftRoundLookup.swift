@@ -1,0 +1,113 @@
+import Foundation
+import MCP
+import PlanetCore
+
+enum NeighborGiftRoundLookup {
+    static let reserveSchema: Value = ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]
+
+    static let tool = Tool(name: "plan_neighbor_gift_round", title: "What gifts can I bring everyone today?",
+        description: "Use for today's Neighbor gifts or Gifts for Neighbors tasks. Plan loved or liked gifts and learned dishes for the selected planet's dated roster in one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Give the game server or reported reset in clock, or an exact round start in gifted_since. A visit alone does not count. Use candidates for an explicit list, or lowest_favor_first to order by the saved Card. Use single-stop alternatives as swaps. For a date-only report that overlaps the start, verify the gift counter before using its possible gift. Read the game's current eligibility, counts and task credit before acting.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "gifted_since": ["type": "string", "format": "date-time"],
+            "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
+            "candidates": ["type": "array", "minItems": 1, "maxItems": 100, "items": ["type": "string", "minLength": 1, "maxLength": 300]],
+            "lowest_favor_first": ["type": "boolean"],
+            "limit": ["type": "integer", "minimum": 1, "maximum": 100],
+            "keep_in_bag": reserveSchema
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let wardrobe = Tool(name: "get_neighbor_wardrobe_guide", title: "Can I gift clothes, suggest outfits or dye them?",
+        description: "Read dated community guidance for wearable daily gifts, suggesting existing outfits, and dyeing hair or furniture. Check the in-game Memo and item compatibility. This does not inspect a player's wardrobe.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["topic"], "properties": [
+            "topic": ["type": "string", "enum": ["clothing_gifts", "outfit_suggestions", "dye"]]
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    static func report(_ arguments: [String: Value], guide: NeighborGuide, readings: [PlanetReading],
+                       plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> String {
+        guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag"].contains($0) }),
+              case .bool(let lowest) = arguments["lowest_favor_first"] ?? .bool(false),
+              case .int(let limit) = arguments["limit"] ?? .int(100), (1...100).contains(limit) else {
+            throw MCPError.invalidParams("Use an optional round start, Neighbor list, favor ordering, limit from 1 to 100 and exact stock reserves.")
+        }
+        let reserves = try reserves(arguments["keep_in_bag"])
+        let cutoff: Date?
+        var dateEvidence = ""
+        if let value = arguments["clock"] {
+            guard case .object(let fields) = value, arguments["gifted_since"] == nil else {
+                throw MCPError.invalidParams("Choose a game clock or an explicit gift round start.")
+            }
+            let clock = try BeforeResetLookup.clockPlan(fields, at: now)
+            guard let start = clock.gameDayStart else {
+                throw MCPError.invalidParams("Choose the game server or give the next reset time shown in game with its time zone offset.")
+            }
+            cutoff = start
+            let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
+            dateEvidence = "Game day started \(clock.local(start)) · \(basis).\n"
+            if let counters = plan.checklist?.giftFootprints(since: start, through: now), !counters.isEmpty {
+                dateEvidence += counters.joined(separator: "\n") + "\nCheck task credit in game. Gift reports are separate.\n"
+            }
+        } else if let value = arguments["gifted_since"] {
+            guard case .string(let stamp) = value, let date = PlanetReading.instant(stamp) else {
+                throw MCPError.invalidParams("Give the gift round start with a time zone offset.")
+            }
+            cutoff = date
+        } else { cutoff = nil }
+        let candidates: [String]?
+        if let value = arguments["candidates"] {
+            guard case .array(let rows) = value, (1...100).contains(rows.count) else {
+                throw MCPError.invalidParams("Supply one to one hundred Neighbor names.")
+            }
+            candidates = try rows.map { row in
+                guard case .string(let input) = row, let name = trimmedName(input) else {
+                    throw MCPError.invalidParams("Supply nonempty Neighbor names.")
+                }
+                return name
+            }
+        } else { candidates = nil }
+        let roster = PlanetReading.rosterForPlanning(in: readings, at: now)
+        if let pending = roster.pending {
+            dateEvidence += "Check the roster observation time · \(pending.ISO8601Format()). The later Card is outside this plan.\n"
+        }
+        let round = try await guide.giftRound(card: roster.card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
+                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now)
+        return dateEvidence + round
+    }
+
+    static func reserves(_ value: Value?) throws -> [String: Int] {
+        guard case .object(let reserveCounts) = value ?? .object([:]) else {
+            throw MCPError.invalidParams("Use keep_in_bag with exact catalogue IDs and quantities.")
+        }
+        var reserves: [String: Int] = [:]
+        for (id, value) in reserveCounts {
+            guard RecipeGuide.isGatheringItemID(id), case .int(let count) = value, count >= 0 else {
+                throw MCPError.invalidParams("Keep whole nonnegative quantities by exact public ingredient or gift ID.")
+            }
+            if count > 0 { reserves[id] = count }
+        }
+        return reserves
+    }
+
+    private static func trimmedName(_ input: String) -> String? {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (1...300).contains(name.count) ? name : nil
+    }
+
+    static func wardrobeReport(_ arguments: [String: Value]) throws -> String {
+        guard arguments.count == 1, case .string(let topic) = arguments["topic"] else {
+            throw MCPError.invalidParams("Choose clothing_gifts, outfit_suggestions or dye.")
+        }
+        let wardrobeSource = "Neighbor Wardrobe guide, Dec 18 · https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide"
+        let footer = "\nCommunity guidance checked Dec 22. Check the current Memo, wardrobe and item compatibility in game."
+        switch topic {
+        case "clothing_gifts":
+            return "Unlock the wardrobe through Glenn’s bonfire outfit Memo and buy Neighbor-sized clothing with outfit tokens. Give a compatible item from the clothing tab in the daily gift interaction to add it to their wardrobe. Read the current gift counter in game.\n" +
+                wardrobeSource + "\nMiracle Parade gift guide, Dec 20 · https://miracleparade.com/guides/neighbor-gift-guide" + footer
+        case "outfit_suggestions":
+            return "At Bond 5, use the outfit suggestion interaction to choose clothes the Neighbor already owns. The daily gift interaction is the separate action for giving a new item.\n" + wardrobeSource + footer
+        case "dye":
+            return "Community guides describe dyeing hair with flowers or Spellbubbles at Nimue’s salon and dyeing furniture. Clothes come in fixed color variants. Dyeing does not give a new daily gift to a Neighbor.\n" +
+                "Miracle Parade · https://miracleparade.com/guides/change-clothes-hair-eyes\nGameta · https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/" + footer
+        default: throw MCPError.invalidParams("Choose clothing_gifts, outfit_suggestions or dye.")
+        }
+    }
+}

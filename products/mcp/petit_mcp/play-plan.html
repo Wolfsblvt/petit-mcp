@@ -173,14 +173,19 @@
     function roundToday(role) {
       choose("today’s Neighbor round", {...role, ...roundStartArgs(localMidnight().toISOString())}, byId("round"));
     }
-    function roundStartArgs(since, giftsOnly = Boolean(toolArguments?.gifted_since)) {
-      if (giftsOnly) return {visits_since: null, gifted_since: since};
-      return {...(toolArguments?.gifted_since ? {gifted_since: null} : {}), visits_since: since};
+    function roundStartArgs(since, giftsOnly = Boolean(toolArguments?.gifted_since || toolArguments?.gift_clock)) {
+      // Reuse the chosen game clock unless the player enters a custom start.
+      if (giftsOnly && toolArguments?.gift_clock && since && since === roundStart.dataset.start) {
+        return {visits_since: null, gifted_since: null};
+      }
+      const clearClock = toolArguments?.gift_clock ? {gift_clock: null} : {};
+      if (giftsOnly) return {visits_since: null, gifted_since: since, ...clearClock};
+      return {...(toolArguments?.gifted_since ? {gifted_since: null} : {}), visits_since: since, ...clearClock};
     }
     document.getElementById("apply-round").addEventListener("click", () => {
       if (!roundStart.reportValidity()) return;
       // Keep seconds and the original offset when reapplying a round supplied by the assistant.
-      const currentStart = toolArguments.gifted_since ?? toolArguments.visits_since;
+      const currentStart = roundStart.dataset.start;
       const unchanged = currentStart && roundStart.value === roundStart.defaultValue;
       const start = unchanged ? currentStart : new Date(roundStart.value).toISOString();
       choose("your Neighbor round", roundStartArgs(start), byId("round"));
@@ -196,15 +201,47 @@
       if (hints.caution) lines.push(hints.caution);
       return lines.join(" ");
     }
-    function giftHint(stop) {
+    function cookedGiftHint(dish, lead = "Cook one ") {
+      const ingredients = (dish.counts_used ?? []).map(row =>
+        `${dish.ingredients_used[row.item_id]} × ${row.name || row.item_id}`);
+      return [`${lead}${dish.name || dish.id} (${dish.reaction}).`,
+        ingredients.length ? `Set aside ${ingredients.join(", ")}.` : "",
+        dish.station ? `Check the ${dish.station} before cooking.` : "Check your cookware before cooking."].filter(Boolean).join(" ");
+    }
+
+    function giftTimingNote(timing) {
+      return `Gift reported on ${timing.gifted_on} (${timing.time_zone}). Check whether it counts for this round.`;
+    }
+
+    function giftHint(stop, showTiming = true) {
+      const gift = giftAdvice(stop, showTiming);
+      const bond = stop.next_bond;
+      if (bond?.status !== "listed" || !bond.requirements?.length) return gift;
+      const memo = `Next listed Bond Memo at level ${bond.target_bond_level} · ${bond.requirements.join(" / ")}. Check the current Memo in game.`;
+      return [gift, memo].filter(Boolean).join(" ");
+    }
+
+    function giftAdvice(stop, showTiming) {
+      const check = stop.cookware_check || stop.recipe_card_check;
+      const cookingCheck = check ? `${check.dish}: ${check.action}` : "";
+      if (stop.gift_timing_uncertain) {
+        const note = showTiming ? giftTimingNote(stop.gift_timing_uncertain) : "";
+        const gift = stop.gift_if_needed;
+        const dish = stop.cooking_gift_if_needed;
+        let option = gift ? "If a gift is still needed, consider one " + (gift.name || gift.id) + "." : "";
+        if (gift?.recount) option += " " + gift.recount;
+        if (dish) option = cookedGiftHint(dish, "If a gift is still needed, consider cooking one ");
+        return [note, option || cookingCheck, option ? "The bag and sale still include these supplies." : ""].filter(Boolean).join(" ");
+      }
       const gift = stop.gift;
       if (gift) {
         const label = (gift.name || gift.id) + " (" + gift.reaction + ")";
         const count = gift.counted_quantity + " counted " + seenAt(gift.counted_at);
         return (gift.recount || "Bring one " + label + ".") + " " + count + ".";
       }
-      const check = stop.check_bag_for?.[0];
-      const alternative = check ? "Check your bag for " + (check.name || check.id) + "." : "";
+      if (stop.cooking_gift) return cookedGiftHint(stop.cooking_gift);
+      const uncheckedGift = stop.check_bag_for?.[0];
+      const alternative = uncheckedGift ? "Check your bag for " + (uncheckedGift.name || uncheckedGift.id) + "." : "";
       const candidates = (stop.category_candidates || []).map(item => {
         const evidence = [["Catalogue", item.catalogue_category_matches], ["Community guide", item.category_hint_matches]];
         const matches = evidence.flatMap(([label, match]) => [
@@ -224,22 +261,22 @@
         stop.category_reference?.some(source => source.status !== "ok") ? "Some catalogue collections were unavailable." : ""
       ].filter(Boolean).join(" ");
       if (stop.gift_status === "recorded_stock_allocated_to_other_visits") {
-        return ["Other stops need the counted favorites.", alternative, clues].filter(Boolean).join(" ");
+        return ["Other stops need the counted favorites.", cookingCheck, alternative, clues].filter(Boolean).join(" ");
       }
       if (stop.gift_status === "recorded_favorites_empty") {
-        return ["The last counts for these favorites were zero.", clues].filter(Boolean).join(" ");
+        return ["The last counts for these favorites were zero.", cookingCheck, clues].filter(Boolean).join(" ");
       }
-      return [alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
+      return [cookingCheck, alternative, clues].filter(Boolean).join(" ") || "Check preferences in game.";
     }
 
-    function packRoundButton(role, since, packed, giftsOnly = Boolean(toolArguments?.gifted_since)) {
+    function packRoundButton(role, since, packed, giftsOnly = Boolean(toolArguments?.gifted_since || toolArguments?.gift_clock)) {
       const button = element("button", packed ? "Stop packing round gifts" : "Pack gifts and price surplus", "goal-choice");
       button.type = "button";
       button.onclick = () => choose("your bag", {...role, ...roundStartArgs(since, giftsOnly), pack_round_gifts: !packed});
       return button;
     }
 
-    function giftPreview(role, names, since, list) {
+    function giftPreview(role, names, since, list, stops) {
       const panel = element("fieldset", "");
       const button = element("button", "Check gifts for this round");
       button.type = "button";
@@ -253,15 +290,21 @@
       button.addEventListener("click", () => {
         pack.remove();
         feedback.textContent = "Checking gifts…";
-        const cutoff = toolArguments.gifted_since ? {gifted_since: since} : {since};
+        const cutoff = toolArguments.gifted_since || toolArguments.gift_clock ? {gifted_since: since} : {since};
         const args = {...role, candidates: names, ...cutoff, keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"};
         callCardTool("plan_neighbor_gift_round", args, data => {
+          if (!panel.isConnected) return;
           for (const hint of list.querySelectorAll(".gift-hint")) hint.remove();
           if (!data || !Array.isArray(data.suggestions)) {
             feedback.textContent = "Couldn’t check gifts. Try again.";
-          } else if (data.suggestions.length !== names.length || data.suggestions.some((stop, i) => stop.name !== names[i])) {
+            return;
+          }
+          if (data.suggestions.length !== names.length || data.suggestions.some((stop, i) => stop.name !== names[i])) {
             feedback.textContent = "The open stops changed. Update the round to check gifts.";
-          } else if (data.gift_status !== "planned") {
+            return;
+          }
+          if (data.stock_status) showRoundEvidence(data, stops);
+          if (data.gift_status !== "planned") {
             const hasHints = data.suggestions.some(stop => stop.category_hints);
             feedback.textContent = hasHints ? "Item preferences are unavailable. Check individual gifts in game."
               : "The gift guide is unavailable. Try again later.";
@@ -270,9 +313,15 @@
               if (clues) list.children[i].append(element("p", clues, "gift-hint source"));
             });
           } else {
-            data.suggestions.forEach((stop, i) => list.children[i].append(element("p", giftHint(stop), "gift-hint source")));
+            data.suggestions.forEach((stop, i) => {
+              const row = list.children[i];
+              row.querySelector(".gift-timing")?.remove();
+              if (stop.gift_timing_uncertain) row.append(element("p", giftTimingNote(stop.gift_timing_uncertain), "gift-timing source"));
+              const hint = giftHint(stop, false);
+              if (hint) row.append(element("p", hint, "gift-hint source"));
+            });
             feedback.textContent = "Check your counts and today’s gift eligibility in game.";
-            if (data.suggestions.some(stop => stop.gift) && !toolArguments.harvest && !toolArguments.crop) {
+            if (data.suggestions.some(stop => stop.gift || stop.cooking_gift) && !toolArguments.harvest && !toolArguments.crop) {
               actions.append(pack);
               feedback.textContent += " Packing rechecks all open stops and sets gifts aside before cooking and selling.";
             }
@@ -302,22 +351,27 @@
           const returnedNames = new Set(returned.map(row => row?.name));
           if (Date.parse(data?.gifted_since) !== cutoff || !Array.isArray(waiting) || !Array.isArray(given) ||
               returned.length !== names.length || names.some(name => !returnedNames.has(name)) ||
-              given.some(row => !(Date.parse(row.last_reported_gift_at) >= cutoff))) {
+              given.some(row => !(Date.parse(row.last_reported_gift_at ?? row.gift_day_start) >= cutoff))) {
             feedback.textContent = "Couldn’t confirm the gifts for this round. Try again.";
             return;
           }
-          result.replaceChildren(element("h3", waiting.length ? `${waiting.length} still without a gift report`
+          const uncertain = waiting.some(stop => stop.gift_timing_uncertain);
+          result.replaceChildren(element("h3", waiting.length ? (uncertain ? `${waiting.length} to check or visit`
+            : `${waiting.length} still without a gift report`)
             : "A gift is recorded for every named stop."));
+          showRoundEvidence(data, result);
           if (waiting.length) {
             const list = element("ul", "");
             for (const stop of waiting) {
               const row = element("li", stop.name);
-              const hint = data.gift_status === "planned" ? giftHint(stop) : categoryClues(stop.category_hints);
+              const hint = data.gift_status === "planned" ? giftHint(stop) : [
+                stop.gift_timing_uncertain && giftTimingNote(stop.gift_timing_uncertain), categoryClues(stop.category_hints)
+              ].filter(Boolean).join(" ");
               if (hint) row.append(element("p", hint, "source"));
               list.append(row);
             }
             result.append(list);
-            if (data.gift_status === "planned" && waiting.some(stop => stop.gift) && !toolArguments.harvest && !toolArguments.crop) {
+            if (data.gift_status === "planned" && waiting.some(stop => stop.gift || stop.cooking_gift) && !toolArguments.harvest && !toolArguments.crop) {
               const pack = packRoundButton(role, since, false, true);
               pack.textContent = "Pack remaining gifts and price surplus";
               result.append(pack);
@@ -332,6 +386,33 @@
       return panel;
     }
 
+    function showRoundEvidence(plan, stops) {
+      const evidence = reserveWarnings(plan.reserve_checks);
+      const refresh = plan.refresh_warnings?.planet_card;
+      if (refresh) {
+        const signIn = ["sign_in_required", "regular_chrome_sign_in_required"].includes(refresh.status);
+        const title = signIn ? "Planet Card refresh needs sign-in." : "The last Planet Card refresh failed.";
+        evidence.push([title, refresh.action].filter(Boolean).join(" "));
+      }
+      if (plan.roster_action) evidence.push(plan.roster_action);
+      else if (plan.pending_roster_at) evidence.push("Check the roster observation time · " + seenAt(plan.pending_roster_at) + ".");
+      const future = plan.future_counts ?? [];
+      if (plan.stock_status === "needs_bag_counts") {
+        evidence.push(future.length ? "No saved bag counts are usable at this plan’s time."
+          : "No bag counts are saved for this planet. Check what you have before packing gifts.");
+      } else if (plan.stock_status === "counts_precede_round") {
+        evidence.push("Some bag counts predate this round. Oldest saved count: " +
+          seenAt(plan.oldest_counted_at) + ". Recheck the stacks you plan to use.");
+      }
+      if (future.length) {
+        evidence.push("Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + ".");
+      }
+      const recipeWarning = recipeDateWarning(plan.future_recipe_marks);
+      if (recipeWarning) evidence.push(recipeWarning);
+      for (const prior of stops.querySelectorAll(":scope > .round-evidence")) prior.remove();
+      stops.prepend(...evidence.map(note => element("p", note, "round-evidence source")));
+    }
+
     function showRound(plan, editable, role) {
       const panel = byId("round");
       const stops = byId("round-stops");
@@ -344,26 +425,38 @@
       const since = toolArguments?.gifted_since ?? plan?.gifted_since ?? toolArguments?.visits_since ?? plan?.since;
       const start = since ? new Date(since) : new Date();
       const today = byId("round-today");
-      today.hidden = !editable || !role;
+      today.hidden = !editable || !role || giftsOnly;
       today.onclick = () => roundToday(role);
       const local = new Date(start.getTime() - start.getTimezoneOffset() * 60000);
       roundStart.defaultValue = Number.isFinite(local.getTime()) ? local.toISOString().slice(0, 16) : "";
       roundStart.value = roundStart.defaultValue;
+      roundStart.dataset.start = since ?? "";
       const summary = panel.querySelector("summary");
       if (!since) summary.textContent = "Plan a Neighbor round";
       else if (giftsOnly) summary.textContent = "Gift round";
       else if (start.getTime() === localMidnight().getTime()) summary.textContent = "Today’s round";
       else summary.textContent = "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
       if (plan) {
-        summary.textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
+        const toCheck = Object.keys(plan.gift_timing_uncertain ?? {}).length;
+        if (plan.roster_status === "roster_observation_pending") summary.textContent += " · Check roster time";
+        else summary.textContent += " · " + (plan.remaining.length - toCheck) + " left · " + plan.reported.length + " reported";
+        if (toCheck) summary.textContent += " · " + toCheck + " to check";
+        showRoundEvidence(plan, stops);
+        if (plan.gift_reset) {
+          const basis = plan.gift_reset.basis === "player_report" ? "the reset you entered" : "published server schedule";
+          stops.append(element("p", "Game day started " + seenAt(since) + " · " + basis + ".", "source"));
+        }
         const list = element("ol", "");
         for (const name of plan.remaining) {
           const level = plan.favor_levels?.[name];
           const favor = Number.isInteger(level) ? " · Favor " + level : plan.lowest_favor_first ? " · Favor unknown" : "";
-          list.append(element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "") + favor));
+          const row = element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "") + favor);
+          const timing = plan.gift_timing_uncertain?.[name];
+          if (timing && !plan.gift_stops) row.append(element("p", giftTimingNote(timing), "gift-timing source"));
+          list.append(row);
         }
         if (list.childElementCount) stops.append(list);
-        else stops.append(element("p", plan.reported.length
+        else if (plan.roster_status !== "roster_observation_pending") stops.append(element("p", plan.reported.length
           ? (giftsOnly ? "Every named stop has a gift report." : "Every named stop has a visit report.") : "No named stops yet."));
         if (plan.lowest_favor_first) {
           stops.append(element("p", (plan.birthdays.length ? "Birthdays first, then lowest favor." : "Lowest favor first.") +
@@ -376,15 +469,15 @@
             lowest_favor_first: !plan.lowest_favor_first}, byId("round"));
           stops.append(order);
         }
-        if (plan.gift_stops) {
+        if (plan.gift_stops && plan.roster_status !== "roster_observation_pending") {
           panel.open = true;
           const hints = new Map(plan.gift_stops.map(stop => [stop.name, stop]));
           plan.remaining.forEach((name, i) => {
             if (hints.has(name)) list.children[i].append(element("p", giftHint(hints.get(name)), "gift-hint source"));
           });
-          const count = plan.gift_stops.filter(stop => stop.gift).length;
+          const count = plan.gift_stops.filter(stop => stop.gift || stop.cooking_gift).length;
           stops.append(element("p", "Gifts planned for " + count + " of " + plan.remaining.length +
-            " stops before cooking and selling. Confirm eligibility in game.", "source"));
+            " stops. Their items and ingredients stay aside for this round. Confirm eligibility in game.", "source"));
           if (editable && role && since) {
             const actions = element("div", "", "options");
             actions.append(packRoundButton(role, since, true, giftsOnly));
@@ -392,7 +485,7 @@
             if (plan.birthdays.length) stops.append(element("p", "Birthday gifts stay in the birthday plan.", "source"));
           }
         } else if (editable && role && since && plan.remaining.length) {
-          if (plan.remaining.length <= 100) stops.append(giftPreview(role, plan.remaining, since, list));
+          if (plan.remaining.length <= 100) stops.append(giftPreview(role, plan.remaining, since, list, stops));
           else stops.append(element("p", "Ask your assistant to check gifts for up to 100 stops at a time.", "source"));
         }
         const namedStops = [...new Set([...plan.remaining, ...plan.reported])];
@@ -404,9 +497,9 @@
         const date = plan.roster_observed_at ? " · " + new Date(plan.roster_observed_at).toLocaleString() : "";
         stops.append(element("p", "Based on " + plan.candidate_source + date + ". Check who’s here in game.", "source"));
       }
-      byId("round-note").textContent = "Use " + Intl.DateTimeFormat().resolvedOptions().timeZone +
-        " time. Today starts at local midnight. Pick a different start to skip " +
-        (giftsOnly ? "gifts" : "visits") + " recorded since then, including birthdays. Your assistant receives the start time. Your journal stays unchanged.";
+      byId("round-note").textContent = "Use " + Intl.DateTimeFormat().resolvedOptions().timeZone + " time. " +
+        (giftsOnly ? "Choose a custom start to check another gift round. " : "Today’s visit round starts at local midnight. ") +
+        "Your assistant receives the start time. Your journal stays unchanged.";
       byId("clear-round").hidden = !since;
     }
     const birthdayDate = document.getElementById("birthday-date");
@@ -414,7 +507,7 @@
       if (!birthdayDate.reportValidity()) return;
       const options = {birthdays_on: birthdayDate.value};
       if (toolArguments?.birthdays_on && toolArguments.birthdays_on !== birthdayDate.value &&
-          (toolArguments.visits_since || toolArguments.gifted_since)) {
+          (toolArguments.visits_since || toolArguments.gifted_since || toolArguments.gift_clock)) {
         Object.assign(options, roundStartArgs(null));
       }
       choose("birthday visits", options);
@@ -433,10 +526,12 @@
         if (birthdayDate.value !== starting) return;
         if (data?.status !== "planned" || data.starting !== starting || data.days !== 7) {
           birthdayWeek.textContent = data?.action || "Couldn’t check this week. Check your resident list and try again.";
+          if (data?.pending_roster_at || data?.future_counts?.length) showRoundEvidence(data, birthdayWeek);
           return;
         }
         birthdayWeek.replaceChildren(element("h3", "Seven days from " + starting));
-        birthdayWeek.append(element("p", "Preview only · Uses the full bag. Your current round, cooking and sale plans stay the same.", "source"));
+        birthdayWeek.append(element("p", "Preview only · Uses the bag as of now. Your current round, cooking and sale plans stay the same.", "source"));
+        if (data.pending_roster_at || data.future_counts?.length) showRoundEvidence(data, birthdayWeek);
         if (data.suggestions.length) {
           const list = element("ol", "");
           for (const stop of data.suggestions) {
@@ -465,17 +560,23 @@
       const stops = byId("birthday-stops");
       stops.replaceChildren();
       const names = plan?.suggestions ?? [];
-      if ((toolArguments?.visits_since || toolArguments?.gifted_since) && editable) {
+      if (plan?.pending_roster_at || plan?.future_counts?.length) showRoundEvidence(plan, stops);
+      if ((toolArguments?.visits_since || toolArguments?.gifted_since || toolArguments?.gift_clock) && editable) {
         const note = toolArguments.birthdays_on ? " Changing the date removes this filter." : "";
-        const activity = toolArguments.gifted_since ? "gifts" : "visits";
-        const since = toolArguments.gifted_since ?? toolArguments.visits_since;
+        const activity = toolArguments.gifted_since || toolArguments.gift_clock ? "gifts" : "visits";
+        const since = toolArguments.gifted_since ?? toolArguments.visits_since ?? roundStart.dataset.start;
         stops.append(element("p", "Skipping " + activity + " recorded since " + since + "." + note, "source"));
       }
       if (names.length) {
         const list = element("ul", "");
         for (const stop of names) {
+          if (stop.gift_timing_uncertain) {
+            list.append(element("li", stop.name + " · " + giftHint(stop)));
+            continue;
+          }
           const gift = stop.gift;
-          const item = gift?.recount || (gift ? "Bring one " + (gift.name || gift.id) + " · " + gift.reaction : "Check your bag for a gift");
+          const item = gift?.recount || (gift ? "Bring one " + (gift.name || gift.id) + " · " + gift.reaction
+            : stop.cooking_gift || stop.cookware_check || stop.recipe_card_check ? giftHint(stop) : "Check your bag for a gift");
           list.append(element("li", stop.name + " · " + item));
         }
         stops.append(list);
@@ -825,7 +926,8 @@
       choose("this visit", {prioritize_reward: false, subgroup_counts: null});
     });
     const matchesPlanet = (plan, chosen) => (plan?.recommendations?.length || plan?.action) &&
-      plan.matching_planets?.some(role => samePlanet(role, chosen)) &&
+      (plan.matching_planets?.some(role => samePlanet(role, chosen)) ||
+        (!plan.matching_planets?.length && samePlanet(plan.daily_plan?.saved_board?.planet, chosen))) &&
       (!plan.recorded_harvest?.role || samePlanet(plan.recorded_harvest.role, chosen));
     function showHarvest(sale, editable) {
       const area = byId("harvest");
@@ -1123,7 +1225,9 @@
         }
         const parts = [];
         if (cooking?.quantities[id]) parts.push(cooking.quantities[id] + " for cooking");
-        if (gift) parts.push(gift.pack_quantity + (bag.round_reserve ? " for this round" : " for birthday visits"));
+        const giftQuantity = detail?.gift_quantity ?? gift?.pack_quantity;
+        if (giftQuantity) parts.push(giftQuantity + (bag.round_reserve ? " for this round"
+          : bag.birthday_reserve ? " for birthday visits" : " for gifts"));
         if (stack) {
           const keep = stack.keep_quantity ? "keep " + stack.keep_quantity + " of " : "";
           parts.push(keep + stack.quantity + " counted");
@@ -1175,7 +1279,7 @@
         return Number.isInteger(quantity) ? quantity + " × " + item.name : item.name;
       }).join(", ");
     }
-    function dailyChecklist(plan, multiplePlanets) {
+    function dailyChecklist(plan, multiplePlanets, writeAllowed, planet) {
       if (!plan) return [];
       const details = document.createElement("details");
       details.append(element("summary", "Your task boards"));
@@ -1186,12 +1290,52 @@
       if (sourceLabel) details.append(element("p", sourceLabel, "source"));
       const savedBoard = plan.saved_board;
       const report = toolArguments?.checklist ?? (savedBoard ? plan.player_report : null);
-      const editable = hostCapabilities.serverTools && !multiplePlanets && report;
+      const editable = hostCapabilities.serverTools && !multiplePlanets && report && (!savedBoard || writeAllowed);
       if (editable) {
         details.open = byId("task-search").open || Boolean(byId("checklist").querySelector("details[open]"));
         details.append(element("p", savedBoard
-          ? "Changes update your saved checklist. Nothing changes in game."
-          : "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
+          ? "Changes update your saved checklist."
+          : "Checklist edits apply to this visit.", "source"));
+      }
+      const target = savedBoard ? savedBoard.planet : planet;
+      const notice = element("p", "", "source");
+      notice.setAttribute("role", "status");
+      const openSaved = element("button", "Open saved checklist");
+      openSaved.type = "button";
+      openSaved.hidden = true;
+      const open = receipt => choose("your saved boards", {...target, checklist: null, use_saved_checklist: true}, null, receipt);
+      openSaved.onclick = () => open();
+      function savedForTarget(result) {
+        const board = result?.status === "saved" ? result.board : null;
+        return board?.revision && (target ? samePlanet(board.planet, target) : board.planet === null);
+      }
+      function saveChecklist(checklist) {
+        notice.textContent = "Saving checklist…";
+        openSaved.hidden = true;
+        const args = {planet: target, checklist};
+        if (savedBoard) args.expected_revision = savedBoard.revision;
+        callCardTool("save_task_checklist", args, result => {
+          if (savedForTarget(result)) {
+            open(savedBoard ? "Saved checklist updated." : "Checklist saved for future visits.");
+            return;
+          }
+          callCardTool("get_saved_task_checklist", {planet: target}, current => {
+            openSaved.hidden = !savedForTarget(current);
+            notice.textContent = openSaved.hidden ? "Couldn’t confirm the save. Try again."
+              : "A checklist is already saved. Open it or continue with this visit.";
+          });
+        });
+      }
+      if (editable && writeAllowed && (savedBoard || target)) {
+        const controls = element("div", "", "options");
+        if (!savedBoard && (report.tasks?.length || Number.isInteger(report.bazaar_first_completed))) {
+          const save = element("button", "Save checklist for " + planetLabel(target));
+          save.type = "button";
+          save.onclick = () => saveChecklist(report);
+          controls.append(save);
+        }
+        controls.append(openSaved);
+        details.append(controls, notice);
       }
       function action(row, task, label, changes) {
         const indices = task.report_indices;
@@ -1209,13 +1353,7 @@
             : report.tasks.filter((_, i) => !indices.includes(i));
           const checklist = {...report, tasks};
           if (savedBoard) {
-            callCardTool("save_task_checklist", {checklist, planet: savedBoard.planet, expected_revision: savedBoard.revision}, result => {
-              if (result?.status !== "saved" || !result.board?.revision) {
-                status("Couldn’t save that change. Reopen your plan to check the latest checklist.");
-                return;
-              }
-              choose("your saved boards", {checklist: null}, null, "Saved checklist updated.");
-            });
+            saveChecklist(checklist);
           } else {
             choose("your updated boards", {checklist});
           }
@@ -2092,7 +2230,7 @@
       if (pick?.status === "candidate") {
         block.append(element("p", pick.check));
         const detail = element("div", "", "dish-list");
-        appendDishes(detail, [pick], role, {language}, editable, cooking);
+        appendDishes(detail, [pick], role, {language, set_aside: pick.set_aside}, editable, cooking);
         block.append(detail);
       }
       if (!editable) return;
@@ -2131,6 +2269,42 @@
       block.append(controls, note, list);
     }
 
+    function startGiftRound(role) {
+      const panel = element("fieldset", "", "gift-round-start");
+      const label = element("label", "Game server");
+      const region = element("select", "");
+      for (const [value, name] of [["", "Choose a server"], ["america", "America"], ["europe", "Europe"],
+        ["asia", "Asia"], ["tw_hk_mo", "TW / HK / MO"], ["heart_of_luca", "Heart of Luca"],
+        ["reported", "Enter the reset shown in game"]]) {
+        const option = element("option", name);
+        option.value = value;
+        region.append(option);
+      }
+      region.required = true;
+      label.append(region);
+      const resetLabel = element("label", "Next reset in local time");
+      const reset = element("input", "");
+      reset.type = "datetime-local";
+      reset.required = true;
+      resetLabel.append(reset);
+      resetLabel.hidden = true;
+      region.onchange = () => { resetLabel.hidden = region.value !== "reported"; };
+      const button = element("button", "Plan gift round", "goal-choice");
+      button.type = "button";
+      button.onclick = () => {
+        if (!region.reportValidity() || (region.value === "reported" && !reset.reportValidity())) return;
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const clock = region.value === "reported" ? {next_reset_at: new Date(reset.value).toISOString()}
+          : {game_server: region.value};
+        choose("your gift round", {...role, visits_since: null, gifted_since: null,
+          gift_clock: {...clock, local_timezone: timeZone}}, byId("round"));
+      };
+      const actions = element("div", "", "options");
+      actions.append(button);
+      panel.append(label, resetLabel, actions, element("p", "Checks gifts recorded since the game reset.", "source"));
+      return panel;
+    }
+
     function recommendation(row, sale, plan, skipped, drafts) {
       const outing = plan.outing_plan;
       const result = element("div", "");
@@ -2142,15 +2316,7 @@
       if (row.follow_up?.tool === "plan_neighbor_gift_round" && !plan.neighbor_round?.gifted_since &&
           hostCapabilities.serverTools && toolArguments !== null) {
         const role = collectionPlanet(plan);
-        if (role) {
-          const button = element("button", "Plan gift round", "goal-choice");
-          button.type = "button";
-          const start = toolArguments.gifted_since ?? toolArguments.visits_since;
-          button.onclick = () => choose("your gift round",
-            {...role, ...roundStartArgs(start ?? localMidnight().toISOString(), true)}, byId("round"));
-          block.append(button, element("p", start ? "Skips gifts recorded since your round started."
-            : "Skips gifts recorded since local midnight.", "source"));
-        }
+        if (role) block.append(startGiftRound(role));
       }
       if (row.neighbor && !plan.neighbor_round && hostCapabilities.serverTools && toolArguments !== null) {
         const role = collectionPlanet(plan);
@@ -2168,8 +2334,9 @@
         for (const match of row.gift_matches) {
           const label = [match.grade, match.name, match.item_id].filter(Boolean).join(" · ");
           const item = element("li", label);
+          const gifted = match.gifted_on ? `on ${match.gifted_on} (${match.time_zone})` : local(match.gifted_at);
           item.append(element("div", "Counted " + local(match.counted_at), "source"),
-            element("div", "Gift reported " + local(match.gifted_at), "source"));
+            element("div", "Gift reported " + gifted, "source"));
           checks.append(item);
         }
         block.append(checks);
@@ -2266,6 +2433,8 @@
       const later = byId("later");
       const preview = byId("visit-preview");
       const rest = byId("rest");
+      const route = rest.parentElement;
+      const firstChoice = byId("first-choice");
       const outing = byId("outing-result");
       later.replaceChildren();
       preview.replaceChildren();
@@ -2347,7 +2516,11 @@
         if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
         rest.hidden = !count;
         preview.hidden = !count;
-        byId("rest-title").textContent = lead?.gift_matches?.length
+        const startsWithRecount = Boolean(lead?.gift_matches?.length);
+        // Keep the conditional sale beside its recount, ahead of unrelated goal controls.
+        if (startsWithRecount && firstChoice.nextElementSibling === route) firstChoice.before(route);
+        if (!startsWithRecount && route.nextElementSibling === firstChoice) firstChoice.after(route);
+        byId("rest-title").textContent = startsWithRecount
           ? "Check the sale and next steps" : "More in this plan (" + count + ")";
         if (movedFocus) {
           const next = count ? byId("rest-title") : primary.querySelector("h1");
@@ -2443,10 +2616,13 @@
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       if (plan.birthday_plan?.message) byId("first").append(element("p", plan.birthday_plan.message, "source"));
       const roles = plan.matching_planets ?? [];
-      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
       const editable = hostCapabilities.serverTools && toolArguments !== null && roles.length <= 1;
       const journal = byId("journal-notes");
       const planet = editable && collectionPlanet(plan);
+      const checklistPlanet = planet || (!roles.length && toolArguments?.uid && toolArguments?.server
+        ? {uid: toolArguments.uid, server: toolArguments.server} : null);
+      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1,
+        plan.write_allowed === true, checklistPlanet));
       journal.hidden = !hostCapabilities.serverTools || toolArguments === null;
       journal.open = false;
       const browser = byId("journal-browser");
@@ -2458,7 +2634,8 @@
       showOuting(plan.outing_plan, editable && roles.length === 1, plan.write_allowed === true);
       const daily = plan.daily_plan;
       const listed = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];
-      presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}));
+      presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}),
+        {checklist: toolArguments?.checklist ?? daily?.player_report});
       if (editable && plan.suggest_task_search) byId("task-search").open = true;
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
@@ -2466,6 +2643,9 @@
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,
         editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale, planet && plan.write_allowed === true,
         planet && findGoals));
+      if (plan.recorded_harvest && plan.neighbor_round?.gift_stops?.some(stop => stop.gift_if_needed || stop.cooking_gift_if_needed)) {
+        byId("bag").prepend(element("p", "Check possible gifts before cooking or selling. Their supplies are still in this bag plan.", "source"));
+      }
       showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);
       showSaleTravel(plan, sale);
       const budget = plan.session_plan;

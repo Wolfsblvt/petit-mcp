@@ -34,15 +34,25 @@ Ask the local assistant for a partial name like “wheel” or a set like “Set
 
 Ask **What’s left on my checklist?** for the saved date, unchecked objectives, completed counters, individual confirmation times and rows to recheck. In chat, name the board and counter you confirmed in game. The assistant can use `list_saved_tasks` and `set_saved_task_done` to record its status. Replacing the list gives its counters fresh IDs, even when the same objective appears again. Ask what a Keepsake would cost after the rewards from your current open Footprints. **Compare unchecked Footprints** opens the same estimate from the saved checklist. Older and completed counters stay outside the estimate, and your balance changes only when you enter it.
 
+If you check the same counter again after reset, tell Sprout when you checked it. `set_saved_task_done` accepts that time with a UTC offset in `confirmed_at`. A later confirmation updates just that counter even if it is still open. Repeating the same report keeps the saved time.
+
 The local `plan_daily_tasks` tool takes an array named `open` of board and title pairs, an optional set number per entry, and an optional `bazaar_first_completed` count. The English Miracle Parade table is fetched in full. Matching stays on the device. Verify active tasks, seasonal rewards and progress counters in game.
 
 ## Season of Snowfall
 
-Open **Season of Snowfall** to look up a Neighbor Keepsake or check a move-in invitation. The phone loads the English reward table from Miracle Parade. Enter your last completed stage, the amount still needed for the next stage and your Archiboo balance. Blank means unknown. The calculator counts a shared stage once and keeps extra copies separate. Travel Pass items require a pass. Check your redemption status in game.
+Open **Season of Snowfall** to look up a Neighbor Keepsake or check a move-in invitation. The phone loads the English reward table from Miracle Parade. Enter your last completed stage, the amount still needed for the next stage and your Archiboo balance. Blank means unknown. The calculator counts a shared stage once and keeps extra copies separate. For a Travel Pass reward, report whether you have a Travel Pass or Wonder Travel Pass. If you have neither, you can compare free rewards at the same stage. **Travel Pass timing** shows the earlier sales cutoff separately from the Keepsake redemption window.
 
 To see whether today’s tasks could cover the gap, start in **Daily tasks**. Add the open Footprints you see, tap **Selected**, then **Compare Snowfall Keepsakes**. Choose a reward and enter your progress and balance. During the season the estimate shows how much you need now and what would remain if you collected the listed rewards. The on-phone tool `plan_snowfall_keepsake` accepts the same `open` list as `plan_daily_tasks`. A shared objective on a Mingle board adds no Archiboos.
 
-The [official invitation conditions](https://planet.hoyoverse.com/en-us/news/168255) work offline. Report current Starsea encounters and Bond level for one Neighbor. The local assistant has the same two operations through `plan_snowfall_keepsake` and `plan_snowfall_invitation`. Only a saved goal and its editable note persist. For an offline example, choose **Frost sail** on the sample planet. With stage 0 complete, 2 left on the first stage and 3 on hand, the shortfall is 7.
+Report Starsea encounters and Bond level for one Neighbor. Turn on **Use a dated report** when the counts come from a known earlier time. A report showing two encounters and Bond Level 2 before the season ended can help you check the move-in invitation afterward. The invitation rules work offline. Sprout can check the same eligibility, including known dates from on-device picture chat. [Official Snowfall rules](https://planet.hoyoverse.com/en-us/news/168255)
+
+Use **Export listed player records** to copy saved Snowfall reports for the selected planet. The version 26 player file keeps the report ID, source, exact time when known, and confirmed progress. Import the file into the plan for the matching UID and server, then open a saved report to budget a Keepsake or check an invitation. [Desktop transfer](../DEVELOPMENT.md#export-or-restore-a-player)
+
+Open the guide from your planet to save a report. Confirm the progress you saw, choose **Player report** or **Screenshot**, and enter the observation time if you know it. Tap **Save progress report**. Next time, open **Saved reports** on that Neighbor’s Keepsake or invitation check. **Reports by Neighbor** also opens Keepsake progress when the reward table is unavailable. Update a correction in place, start a new report for a later observation, or forget the opened report. Recheck older balances and pass access in game. An unknown observation time leaves past invitation eligibility unknown.
+
+Ask Sprout to save the confirmed facts or to use one of that planet’s saved reports. The native play-plan export in Files includes these reports. The desktop transfer preview lists them among the records that stay on the phone.
+
+For an offline example, choose **Frost sail** on the sample planet. With stage 0 complete, 2 left on the first stage and 3 on hand, the shortfall is 7.
 
 ## Plan a Neighbor visit
 
@@ -66,6 +76,26 @@ When two dated cards for that planet include rosters, the roster also shows newl
 
 On your planet or in **What should I do first?**, tap **Mark visited today** beside a suggested Neighbor. You can undo that visit right there, even after the last stop. To correct another visit, open **Plan Neighbor visits** from the roster or the first-move screen. The round suggests a listed Neighbor with no recorded visit first, then the least recently visited. A Neighbor you mark today leaves today’s suggestions. Undoing that mark restores any earlier visit history. Today follows the device calendar. Visit marks stay on this planet in this journal. On-device chat can read the round and record or correct a visit when you ask.
 
+Open **Neighbor chats** from your planet or **Check daily chats** from the visit round. Choose your game server or enter the next reset shown in game. Use the dated roster or type the names you checked in game. The list shows who has a confirmed conversation since reset and where the timing needs checking. Record a chat when you’ve had it. You can give a time or just a date and choose **Screenshot** for facts you read on a picture. A date which spans the reset leaves that chat’s timing uncertain. Visit marks and gifts are separate from chats. [Daily chats and Bond](https://miracleparade.com/guides/neighbor-gift-guide)
+
+Tap a report under **Chat history** to correct it or forget it. Ask Sprout “Who should I chat with before reset?” to check the same reports. Chat history travels in both the native play-plan backup and the version 25 desktop transfer.
+
+Open **Neighbor requests** from your planet or visit round. Record the objective, status and any title you saw, then open the saved play goal to set a priority and time estimate. From a published Neighbor Memo, **Report my current objective** fills in the reference title and an unambiguous Neighbor. Enter what the game actually asks you to do. The saved report keeps its source and any known observation time. You can reopen a named Memo for its prerequisites, and Sprout can surface the saved objective in your visit. [Published Neighbor requests](https://api.miracleparade.com/v1/datasets/neighbor-requests?langs=eng)
+
+Finishing a play goal checks it off in the companion. To report a change in game, use **Update report** and choose the status you confirmed. If the in-game Bond bar is full, check the open Bond Memo before spending a gift to gain more Bond. The native play-plan backup preserves request reports and their local goals. Version 25 desktop transfer carries the game report. Importing it into a matching planet creates a goal for a new request and preserves an existing goal’s local status and estimates. [Bond and gifting reference](https://miracleparade.com/guides/neighbor-gift-guide)
+
+Choose **Plan gifts for the whole round** from the planet’s Neighbor gift guide or its resident visits. Confirm when the gift round started if you know it. Use the saved roster or enter the names you checked in game, then set aside items needed for other plans. The guide uses one bag for every stop and shows swaps, cooking options and gifts you already reported. If only a date is known and it overlaps the round start, check that gift in game before packing.
+
+If a Card is dated ahead of your plan, check its observation time. For a gift round, the guide uses the latest available roster for this planet. You can enter names you confirmed in game even if the only roster is dated ahead. The later Card’s favor levels stay out of the order until its time arrives.
+
+If a later gift may have used a counted stack, the round can suggest a learned dish whose ingredients still fit. For a stop without a ready gift, the guide can specify which favorite to recount. The old count limits how many stops can share those possible gifts. Recount suggestions stay out of the packing list and the cooking budget until you check the bag.
+
+Under **Check whether a gift is still needed**, the guide can suggest what to bring or cook from the bag left after planning the other stops. These are possible gifts. The packing list covers the stops already in the round.
+
+When the catalogue leaves the choices incomplete for a graded gift ingredient, the round shows the recipe and the grade to check in game. Its ingredients stay available for confirmed gifts. A counted item from a complete list of qualifying ingredients can still cover the recipe.
+
+After giving a gift in game, tap **Record a gift I gave** in the Neighbor’s guide or record it from their stop in the round. Choose **I only know the date** when the time is unknown. A gift report leaves the bag counts and visit checkmarks untouched. It can flag a count for recheck. You can also ask Sprout to record, recall, correct or forget a gift. For clothes, open **Clothing gifts, outfits and dyeing** to see how the daily gift differs from suggesting an outfit or changing a color.
+
 Open **Resident birthdays** from **First move** or **Resident roster** and choose the in-game date. A birthday on that date offers a visit stop. Marking or undoing it updates the same device-day report as **Plan Neighbor visits**. A visit leaves any gift goal open until you finish it. The next seven days include that date. The phone matches the dated names locally against the English Miracle Parade calendar. Missing birthdays and uncertain names appear separately. The local assistant can use **plan_resident_birthdays** with the same starting date.
 
 Tap a birthday to choose a gift, then return to **Resident birthdays → Check birthday gifts in my bag**. The week counts one item for each open birthday gift, earliest birthday first. If two friends want Wheat and you have one, the later gift needs another. Marking a visit keeps the gift in this check until you finish the goal. The check leaves counts unchanged. Other recipes and gifts are separate unless you add them in the bag view.
@@ -74,6 +104,10 @@ Try it offline on the sample planet. Open **Resident roster → Resident birthda
 
 ### Pack a round
 
+In Sprout chat, try “What can I bring everyone for Gifts for Neighbors? Keep two oats for tomorrow.” Give your game-day or round start and its time zone. Sprout compares the saved roster, gifts you reported giving and one shared bag. It can suggest an individually listed favorite or a dish you’ve marked learned, with ingredients kept for other open goals. A suggestion based on dish type remains a possibility to check in game. If you ask for a different gift, treat it as a swap for one stop, then check the in-game task counter after giving it.
+
+Give the game server or the next reset shown in game to check saved **Gifts for Neighbors** counters against that game day. Sprout shows the individual Footprints or Starter Footprints sets you reported open or done. It asks you to recheck older screenshots and those without a capture time. A custom round start only filters gifts.
+
 In **Plan Neighbor visits**, tap **Check gifts for this round** to compare the remaining stops with one bag. If two Neighbors need the same gift and you counted only one, the first stop gets it in the preview. You can update your counts there. Marking a visit takes it out of the round without deducting an item or finishing the gift goal. Undo brings it back.
 
 The round matches a displayed name to one open gift goal, ignoring letter case. If several goals match, it flags the stop and leaves those gifts out of the check. **What should I do first?** keeps gift visits in your timed plan so a skipped visit or one that won’t fit can’t come back as an extra suggestion. If you’ve already reported a visit today, the scheduled gift still appears with a reminder that it’s open.
@@ -81,6 +115,12 @@ The round matches a displayed name to one open gift goal, ignoring letter case. 
 ### Choose a gift
 
 Open **Neighbor gift guide**, enter a Neighbor’s name and select a match to see their listed birthday and gift reactions. You can also ask on-device chat what to bring them. The app looks up public catalogue entries and resolves the listed gift IDs to names. Conflicting reactions appear together. A gift missing from the catalogue has an unknown reaction. Check your bag before setting out.
+
+Choose **Variety-first** for a stocked favorite that differs from your last gift, or **Surplus-first** when you’d prefer to use the bigger stack. Both choices appear when the saved counts and gift history support them. The guide keeps the supplies already needed by other open gift visits and known recipes in the comparison.
+
+**Explore cooking alternatives** compares published dish types and required ingredient labels with Neighbor category clues. Filter to learned recipes if you want to use your dated recipe book evidence. Category matches keep the individual reaction unknown, and any matching avoidance clues remain visible. Open a dish for its recipe and packing plan.
+
+Ask Sprout what you can cook for one Neighbor. Tell it what to keep for dinner or another visit. If you’ve promised more than you counted, the gift check shows how many are missing. If the count is unknown, it asks you to check the bag. Sprout compares ready gifts and cooking options against the same bag after those reserves and the supplies needed by open gifts and recipes. It checks your saved cookware reports for both listed favorites and category clues. If you reported a locked appliance or your reports disagree, Sprout shows the warning alongside the ingredient counts. A later report can confirm that you have the appliance.
 
 When you open the guide from a planet, the phone compares loved and liked gifts with that planet’s dated counts. It allows one item for each other open gift visit, including visits outside today’s schedule. It suggests a spare loved gift first, then a liked one. Replacing a gift for the same visit only needs one item. The guide also tries one craft per open recipe using known ingredient quantities. With four Pears for a tart that needs two Pears and two of any fruit, keep all four. Count a Berry that can fill a fruit slot and you can give away one Pear. Check grades, missing ingredients and larger batches separately. A stack you may have used for a completed goal needs a recount before it can lead the suggestions. A zero count and a missing count appear separately. You can also ask the local assistant “Which of their favorites have I already counted?” Neither lookup reserves anything.
 
@@ -98,6 +138,22 @@ Open **Memos and unlocks** to browse feature requirements or search by title, Ne
 
 To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
 
+## Before the daily reset
+
+Open **Daily tasks → Plan before reset** or start from your **Saved checklist**. Choose the game server or enter the reset time shown in your game. You can add the snowman figures you know and set minimum crop counts to keep before considering a sale. The plan reads the selected planet’s saved checklist and bag, then puts the earliest deadlines first. On a planet with a saved roster, it also names the Neighbors with no gift reported since reset. Check who is there and who can still take a gift. At the same deadline, a confirmed action comes before a check, such as counting free snowman spaces. If a saved bid has expired, open **Home crop bids** to check the display and run the plan again.
+
+The [snowman guide](https://tooltip.gg/petit-planet/guides/snowman/) lists three builds per day and eight snowmen on the planet at once. If you have seven standing and two open snowy spots, there’s room for one more. Cleaning up an old snowman frees a place while today’s used builds stay spent.
+
+If you enter a reset time with an unknown server, the plan can still show your local reset deadline. Enter the date shown in game to see the featured crops and their published times. Choose a server to see which rotation is current and when it changes in your local time.
+
+An imported crop count can enter the sale estimate as soon as the public catalogue identifies its exact market grade. The estimate uses its original date and keeps supplies for selected recipes and gifts. Counts whose grade is unresolved get a check before pricing. They stay in your bag as recorded.
+
+If a count is dated after the plan, check its time before packing gifts or selling. The gift round and both sale checks leave that stack out of the estimate until its observation time arrives. A gift dated ahead stays in your history with a note to check its time. Until then, that Neighbor stays in the round.
+
+If a Footprint offers Archiboos, the planner uses the earlier of reset and the end of Snowfall. Confirmed daily tasks stay in the plan after the season closes, with reset as their deadline. Check any counters from another game day, including those you marked done. Sprout shows the title and set for a supplied counter that needs a fresh check.
+
+Ask Sprout what to do before reset, and give the game server or the time shown in your game. It uses this device’s local time unless you ask for another time zone. On an open planet it reads your saved Footprints, bag counts, dated roster and gift reports. Footprints need a confirmation from the current game day. Sprout keeps supplies for open recipes and gifts and flags stacks that need a recount before pricing the surplus. Tell it which crops to keep, or give your own checklist and the quantities already free to sell. Also share today’s snowman builds and placement space if you want to check snowman rewards. The local tool `plan_before_reset` orders the actions by their deadlines. The saved Starmigo bid, featured-crop rotation and daily reset each have their own clock. Snowman space is separate from today’s used builds. The answer keeps possible Pure Snowflakes separate from Footprints’ Archiboos. [Game clock and market schedules](https://miracleparade.com/guides/daily-reset-time) · [Snowman limits](https://tooltip.gg/petit-planet/guides/snowman/)
+
 ## Web check-in rewards
 
 For your account, open **Web check-in rewards → Check my HoYoLAB status**. Use the Planet Card page to sign in, then tap **Review check-in**. Check the time, status and number of rewards claimed. **Save and check next reward** replaces the previous reading on this device and loads the public sequence. The estimate uses the saved count only when the month matches. Around a month boundary, check the event directly. The journal never claims rewards.
@@ -106,7 +162,7 @@ If you already [exported readings from a collector](../DEVELOPMENT.md), choose *
 
 Single-planet exports leave out account data. Importing progress or a shop never changes the check-in. Keep the full file private. Forgetting the saved check-in leaves the original file in Files.
 
-On the device plan, ask **Did I check in on HoYoLAB?** for the saved result offline. The answer describes the time of the reading. Review again after claiming a reward. For a particular item, ask “How many web check-ins until the next tea?” The assistant can use the saved count or one you supply. Sample plans, individual planet plans and guide-only chat have no access to the saved account reading.
+On the device plan, ask **Did I check in on HoYoLAB?** for the saved result offline. The answer describes the time of the reading. In personal Sprout chat, ask “Check whether I’ve checked in today.” The live operation reads the currently signed-in HoYoLAB account and can use the returned claim count to estimate a reward. It leaves the last reviewed saved reading available for offline use. Review again to save a new account reading. For a particular item, ask “How many web check-ins until the next tea?” The assistant can use the current count or one you supply. Sample plans, individual planet plans and guide-only chat have no access to the private account reading or live status.
 
 HoYoLAB supplies no planet ID with this status. Before switching accounts, use **Forget saved check-in** or **Connection → Clear game website sign-ins**. Earlier chat answers are separate.
 

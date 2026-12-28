@@ -1,0 +1,163 @@
+import Foundation
+import MCP
+import PlanetCore
+
+enum CookingLookup {
+    private static let count: Value = ["type": "integer", "minimum": 0]
+    private static let label: Value = ["type": "string", "minLength": 1, "maxLength": 300]
+    private static let id: Value = ["type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"]
+    private static let flag: Value = ["type": "boolean"]
+    private static let cookware: Value = ["type": "array", "items": ["type": "string", "minLength": 1, "maxLength": 100]]
+    private static let dish: Value = ["type": "object", "additionalProperties": false, "properties": [
+        "proficiency_percent": ["type": "integer", "minimum": 0, "maximum": 100],
+        "proficiency_tier": ["type": "integer", "minimum": 1, "maximum": 4],
+        "cooked_today": count, "daily_cap_reached": flag, "remaining_today": count
+    ]]
+
+    private static let record = Tool(name: "record_cooking_report", title: "Remember a cooking report",
+        description: "Save a confirmed screenshot transcription or typed cooking report for this planet. Use the actual capture time with UTC offset, a stable report ID, and exact recipe IDs in dishes. Omit unreadable fields. Supply game_day only if the player confirmed the game day. Use correct only to replace that exact earlier report after confirmation. Save learned cookbook marks separately.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["report"], "properties": [
+            "correct": flag,
+            "report": ["type": "object", "additionalProperties": false, "required": ["report_id", "observed_at"], "properties": [
+                "report_id": id, "observed_at": ["type": "string", "format": "date-time"],
+                "source": ["type": "string", "enum": ["player_report", "screenshot"]],
+                "chef_level": ["type": "integer", "minimum": 1], "chef_xp": count, "chef_xp_target": count,
+                "chef_xp_basis": ["type": "string", "enum": ["into_level", "cumulative", "displayed_unknown"]],
+                "learned_total": count, "cooked_total": count, "proficient_total": count, "game_day": label,
+                "repeat_xp_cap_reached": flag, "cookware": cookware, "locked_cookware": cookware, "milestone_notes": label,
+                "dishes": ["type": "object", "maxProperties": 200, "propertyNames": ["pattern": "^recipe\\.[0-9]+$"],
+                           "additionalProperties": dish]
+            ]]
+        ]], annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    private static let list = Tool(name: "list_cooking_reports", title: "Read saved cooking reports",
+        description: "Return this planet’s dated reports, including historical or unknown-day counters. This works offline.",
+        inputSchema: ["type": "object", "additionalProperties": false],
+        annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    private static let forget = Tool(name: "forget_cooking_report", title: "Forget a cooking report",
+        description: "Remove the exact saved report ID from this planet on request.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["report_id"], "properties": ["report_id": id]],
+        annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    private static let reservesSchema: Value = ["type": "object", "additionalProperties": count]
+
+    private static let plan = Tool(name: "plan_cooking_progress", title: "What should I cook to reach my next Chef Level?",
+        description: "Use the planet’s Chef XP, proficiency, learned marks and bag counts for a plan to Banquets or another Chef Level. To apply daily counters, give the confirmed game server or reported reset in clock, or pass a confirmed game_day label. Reserve scarce or promised supplies with set_aside by exact ingredient ID. Each rotation uses one budget. For more recipes, reuse the returned continuation fields with the same plan inputs. With a clock, keep previous_game_day_start to restart the shortlist when the game day changes.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "game_day": label, "target_level": ["type": "integer", "minimum": 1, "maximum": 10],
+            "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
+            "set_aside": reservesSchema, "offset": count,
+            "previous_game_day_start": ["type": "string", "format": "date-time"]
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    private static let quest = Tool(name: "resolve_quest_dish", title: "Which cooking recipe does this quest mean?",
+        description: "Compare a remembered dish name with recipe cards. Use memo_query for a Memo title or a feature that explicitly requires one. Add an ingredient clue or a visible slot grade such as stellar. If both are given, look for a slot that matches both. Exact title and Memo evidence keep precedence. Include the reported Dough reward and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["dish_clue"], "properties": [
+            "dish_clue": label, "memo_query": label, "ingredient_clue": label, "ingredient_grade": label, "set_aside": reservesSchema,
+            "order_reward_dough": count
+        ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let tools = [record, list, forget, plan, quest]
+
+    static func run(_ name: String, args: [String: Value], journal: PlayGoalJournal,
+                    scope: PlayGoalScope, recipes: RecipeGuide) async throws -> String {
+        guard scope.role != nil else { throw MCPError.invalidParams("Open the planet whose cooking progress you want to use.") }
+        switch name {
+        case record.name:
+            guard args.keys.allSatisfy({ ["report", "correct"].contains($0) }),
+                  case .object(let payload) = args["report"], case .bool(let correct) = args["correct"] ?? .bool(false),
+                  let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(payload)) as? [String: Any],
+                  let report = try? CookingReport.decodeReport(object), report.valid else {
+                throw MCPError.invalidParams("Provide a confirmed dated cooking report, exact recipe IDs and consistent counters.")
+            }
+            do {
+                let accepted = try await journal.recordCooking(report, correct: correct, in: scope)
+                return accepted ? "Saved cooking report \(report.reportID) · \(report.observedAt)." :
+                    "A different report has ID \(report.reportID). Read it first, then use correct after confirmation to replace it."
+            } catch let error as CookingReportError { throw MCPError.invalidParams(error.localizedDescription) }
+        case list.name:
+            guard args.isEmpty else { throw MCPError.invalidParams("Open this planet to list its saved reports.") }
+            let reports = try await journal.read(scope).cookingReports.sorted { $0.reportID < $1.reportID }
+            if reports.isEmpty { return "No cooking reports saved for this planet." }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            return String(decoding: try encoder.encode(reports), as: UTF8.self)
+        case forget.name:
+            guard args.count == 1, case .string(let id) = args["report_id"], CookingReport.validID(id) else {
+                throw MCPError.invalidParams("Supply the saved cooking report ID.")
+            }
+            return try await journal.forgetCooking(id, in: scope) ? "Forgot cooking report \(id)." : "No cooking report has ID \(id)."
+        case plan.name:
+            guard args.keys.allSatisfy({ ["game_day", "clock", "target_level", "set_aside", "offset",
+                                          "previous_game_day_start"].contains($0) }),
+                  case .int(let target) = args["target_level"] ?? .int(8), (1...10).contains(target),
+                  case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
+                throw MCPError.invalidParams("Choose a target Chef Level from 1 to 10 and a nonnegative offset.")
+            }
+            let day = try optionalLabel(args, "game_day")
+            let clock: BeforeResetGuide?
+            if let value = args["clock"] {
+                guard case .object(let fields) = value, day == nil else {
+                    throw MCPError.invalidParams("Choose a game clock or a confirmed game-day label.")
+                }
+                let selected = try BeforeResetLookup.clockPlan(fields, at: .now)
+                guard selected.gameDayStart != nil else {
+                    throw MCPError.invalidParams("Choose the game server or give the next reset time shown in game with its time zone offset.")
+                }
+                clock = selected
+            } else { clock = nil }
+            let previousDay = try BeforeResetLookup.time(args["previous_game_day_start"], label: "previous game-day start")
+            guard previousDay == nil || (clock != nil && offset > 0) else {
+                throw MCPError.invalidParams("Use the returned continuation fields with a game clock, or start a fresh cooking plan.")
+            }
+            let page = try await recipes.cookingProgressPage(in: journal.read(scope), gameDay: day, target: target,
+                                                           reserving: reserves(args), offset: offset, clock: clock,
+                                                           previousGameDayStart: previousDay)
+            guard let next = page.nextOffset else { return page.text }
+            var continuation: [String: Value] = ["offset": .int(next)]
+            if let dayStart = page.gameDayStart {
+                continuation["previous_game_day_start"] = .string(PlanetReading.exportTimestamp(dayStart))
+            }
+            let fields = String(decoding: try JSONEncoder().encode(continuation), as: UTF8.self)
+            return page.text + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields
+        case quest.name:
+            guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "ingredient_grade", "set_aside", "order_reward_dough"].contains($0) }),
+                  let clue = try optionalLabel(args, "dish_clue") else {
+                throw MCPError.invalidParams("Supply the quest dish clue.")
+            }
+            let reward: Int?
+            if let value = args["order_reward_dough"] {
+                guard case .int(let amount) = value, amount >= 0 else { throw MCPError.invalidParams("Use a nonnegative Dough reward.") }
+                reward = amount
+            } else { reward = nil }
+            return try await recipes.questDish(clue, memoQuery: optionalLabel(args, "memo_query"),
+                                              ingredientClue: optionalLabel(args, "ingredient_clue"),
+                                              ingredientGrade: optionalLabel(args, "ingredient_grade"), reward: reward,
+                                              in: journal.read(scope), reserving: reserves(args))
+        default: throw MCPError.invalidParams("Unknown cooking operation.")
+        }
+    }
+
+    private static func optionalLabel(_ args: [String: Value], _ field: String) throws -> String? {
+        guard let value = args[field] else { return nil }
+        guard case .string(let label) = value, CookingReport.validLabel(label) else {
+            throw MCPError.invalidParams("Use a nonempty label for \(field).")
+        }
+        return label
+    }
+
+    private static func reserves(_ args: [String: Value]) throws -> [String: Int] {
+        guard case .object(let rows) = args["set_aside"] ?? .object([:]) else {
+            throw MCPError.invalidParams("Set aside ingredients by exact public ingredient ID and quantity.")
+        }
+        var counts: [String: Int] = [:]
+        for (id, value) in rows {
+            guard RecipeGuide.isGatheringItemID(id), case .int(let count) = value, count >= 0 else {
+                throw MCPError.invalidParams("Set aside ingredients by exact public ingredient ID and nonnegative quantity.")
+            }
+            counts[id] = count
+        }
+        return counts
+    }
+}

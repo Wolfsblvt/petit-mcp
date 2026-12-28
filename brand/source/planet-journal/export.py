@@ -1,4 +1,4 @@
-"""Package the approved Sprout artwork for Planet Journal and its install page."""
+"""Package the approved Sprout artwork for Dear Little Planet and its install page."""
 
 import hashlib
 import json
@@ -21,15 +21,17 @@ def deliver(original: str, path: str) -> dict:
     return {"path": path, "byteCount": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def paired_artwork(role: str, height: int, minimum_width: int, evidence: str) -> dict:
-    """Deliver approved lettering in both background appearances."""
+def paired_artwork(role: str, height: int, minimum_width: int, evidence: str, *,
+                   width: int = 2400, label: str = "Dear Little Planet") -> dict:
+    """Deliver approved artwork in both background appearances."""
     directory = role.replace(".", "-")
     variants = []
     for background in ("light", "dark"):
         appearance = f"on-{background}"
         stem = f"{directory}/{appearance}"
         svg = deliver(f"{stem}.svg", f"assets/{stem}.svg")
-        png = deliver(f"{stem}-2400x{height}.png", f"assets/{stem}-2400x{height}.png")
+        raster = f"{stem}-{width}x{height}.png"
+        png = deliver(raster, f"assets/{raster}")
         variants.append({
             "appearance": appearance,
             "colorMode": "full-color",
@@ -38,10 +40,10 @@ def paired_artwork(role: str, height: int, minimum_width: int, evidence: str) ->
             "qualificationEvidence": {"sourcePath": evidence},
             "representations": [
                 {"format": "svg", "motion": "static", "file": svg},
-                {"format": "png", "motion": "static", "file": png, "width": 2400, "height": height, "pixelDensity": 1},
+                {"format": "png", "motion": "static", "file": png, "width": width, "height": height, "pixelDensity": 1},
             ],
         })
-    return {"role": role, "label": "Dear Little Planet", "variants": variants}
+    return {"role": role, "label": label, "variants": variants}
 
 
 def site_icon(role: str, sizes: tuple[int, ...], source: str) -> dict:
@@ -104,6 +106,7 @@ def export() -> None:
         },
         "assets": [
             {"role": "icon.application", "label": "Sprout", "variants": [variant]},
+            paired_artwork("mark.primary", 1581, 29, f"{source}/mark-primary/qualification.png", width=2048, label="Sprout"),
             site_icon("icon.favicon", (16, 32, 48), source),
             site_icon("icon.touch", (180,), source),
             paired_artwork("wordmark", 267, 180, f"{source}/wordmark/qualification.png"),

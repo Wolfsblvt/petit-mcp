@@ -68,6 +68,7 @@ def receipt(entry: RecipeBookEntry, changed: bool, previous=None) -> dict:
 def planning_evidence(rows) -> dict[str, dict]:
     """Keep both observations and derive availability without rewriting the collection."""
     evidence = {}
+    now = datetime.now(UTC)
     for row in rows:
         fact = evidence.setdefault(row["recipe_id"], {})
         field = "state" if row["source"] == "collection" else "mark"
@@ -76,6 +77,14 @@ def planning_evidence(rows) -> dict[str, dict]:
     for fact in evidence.values():
         book = fact.get("recipe_book")
         collection = fact.get("collection")
+        # A later observation cannot establish an unlock or displace an independent earlier one.
+        future = [source for source, row in fact.items() if instant(row["observed_at"]) > now]
+        if future:
+            fact["future_sources"] = future
+            if "recipe_book" in future:
+                book = None
+            if "collection" in future:
+                collection = None
         state = collection["state"] if collection else "unrecorded"
         if book:
             if book["mark"] == "learned":
@@ -87,8 +96,15 @@ def planning_evidence(rows) -> dict[str, dict]:
                     state = "locked" if book_at > collection_at else "conflicting"
             else:
                 state = "locked"
-        fact["state"] = state
+        fact["state"] = "pending" if future and state in {"unrecorded", "wanted"} else state
     return evidence
+
+
+def future_recipe_marks(states) -> list[dict]:
+    """Explain a missing learned dish even when the learned-only filter has hidden its row."""
+    return [{"recipe_id": key, "name": fact[source]["name"], "source": source, "observed_at": fact[source]["observed_at"]}
+            for key, fact in states.items() if isinstance(fact, dict)
+            for source in fact.get("future_sources", ())]
 
 
 def state_of(value: str | dict) -> str:

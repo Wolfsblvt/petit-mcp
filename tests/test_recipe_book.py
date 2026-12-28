@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import server
+from petit_mcp import recipe_book, server
 from petit_mcp.journal import Journal
 from petit_mcp.recipe_book import RecipeBookEntry
 from petit_mcp.transfer import export_player, ingest_readings, restore_player
@@ -19,6 +19,24 @@ ENTRY = {**ROLE, "recipe_id": "recipe.1", "name": "Sample Pie", "mark": "learned
 
 
 class RecipeBookJournal(unittest.IsolatedAsyncioTestCase):
+    def test_future_recipe_observation_preserves_independent_earlier_evidence(self):
+        now = datetime.now(UTC)
+        later = now + timedelta(seconds=90)
+        rows = [
+            {**ENTRY, "source": "collection", "mark": "discovered"},
+            {**ENTRY, "source": "recipe_book", "mark": "locked", "observed_at": later},
+            {**ENTRY, "source": "collection", "recipe_id": "recipe.2", "mark": "discovered", "observed_at": later},
+        ]
+        with patch.object(recipe_book, "datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = now
+            before = recipe_book.planning_evidence(rows)
+            planner_time.now.return_value = later
+            after = recipe_book.planning_evidence(rows)
+        self.assertEqual(before["recipe.1"]["state"], "discovered")
+        self.assertEqual(before["recipe.2"]["state"], "pending")
+        self.assertEqual(after["recipe.1"]["state"], "locked")
+        self.assertEqual(after["recipe.2"]["state"], "discovered")
+
     def test_future_recipe_book_batch_cannot_lock_out_a_current_observation(self):
         now = datetime.now(UTC)
         learned = RecipeBookEntry.model_validate({**ENTRY, "observed_at": now.isoformat()})

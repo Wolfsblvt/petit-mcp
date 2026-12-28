@@ -14,6 +14,7 @@ dependencies = [
   "genshin @ https://github.com/seriaati/genshin.py/archive/002cb7b676c8121b48ff23d85c5fb244e6d92581.zip",
   "httpx>=0.27,<1",
   "PyJWT[crypto]>=2.10,<3",
+  "tzdata; sys_platform == 'win32'",
   "uvicorn>=0.31,<1",
 ]
 

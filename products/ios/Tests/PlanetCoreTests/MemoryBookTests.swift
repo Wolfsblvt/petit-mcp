@@ -144,6 +144,24 @@ final class MemoryBookTests: XCTestCase {
                                         argumentsJSON: #"{"mood":"discover","minutes":3,"reveal_outing":true}"#)
         XCTAssertEqual(clue.sighting, sighting)
         XCTAssertTrue(clue.pageIDs.isEmpty)
+
+        let changed = expectation(forNotification: MemoryBook.recallDidChange, object: nil) {
+            $0.object as? PlayGoalScope == .personal
+        }
+        changed.expectedFulfillmentCount = 2
+        let corrected = try await book.revise(bench, in: .personal, correction: "I moved it out of the glare.",
+                                               allowsRecall: true)
+        let updated = try await tools.reply("suggest_journal_outing",
+                                           argumentsJSON: #"{"mood":"unwind","minutes":5,"reveal_outing":true}"#)
+        XCTAssertTrue(updated.text.contains("out of the glare"))
+        XCTAssertFalse(updated.text.contains("I moved the bench for the view."))
+        _ = try await book.revise(corrected, in: .personal, correction: "Keep it private.", allowsRecall: false)
+        let hidden = try await tools.reply("suggest_journal_outing",
+                                          argumentsJSON: #"{"mood":"unwind","minutes":5,"reveal_outing":true}"#)
+        XCTAssertTrue(hidden.pageIDs.isEmpty)
+        XCTAssertFalse(hidden.text.contains("River bench"))
+        XCTAssertFalse(hidden.text.contains("out of the glare"))
+        await fulfillment(of: [changed], timeout: 1)
         await session.close()
     }
 
@@ -446,6 +464,27 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertEqual(hidden.goalDraft(for: other).title, "")
         let visible = try await book.recall("", in: .personal)
         XCTAssertFalse(visible.contains { $0.id == draft.journalPageID })
+    }
+
+    func testPlanFromScreenshotUsesPlayerWordsInPlaceOfAGeneratedTitle() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let image = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let page = try await book.save(id: UUID(), in: .personal, title: "Blueprint · Screenshot",
+            playerText: "Make the lantern arch\nCollect two pieces of wood", pictures: [image])
+        let goal = page.goalDraft()
+        XCTAssertEqual(goal.title, "Make the lantern arch")
+        XCTAssertTrue(try XCTUnwrap(goal.note).hasSuffix("\nCollect two pieces of wood"))
+        XCTAssertTrue(goal.isOpen)
+        XCTAssertEqual(goal.journalPageID, page.id)
+        XCTAssertNil(goal.recipe)
+
+        let named = try await book.save(id: UUID(), in: .personal, title: "Lantern plans",
+            playerText: "Collect wood", pictures: [image])
+        XCTAssertEqual(named.goalDraft().title, "Lantern plans")
+        let withoutWords = try await book.save(id: UUID(), in: .personal, title: "Blueprint · Screenshot", pictures: [image])
+        XCTAssertEqual(withoutWords.goalDraft().title, "Blueprint · Screenshot")
     }
 
     func testRenamingAPlaceKeepsItsHistoryAndRespectsEachPageVisibility() async throws {

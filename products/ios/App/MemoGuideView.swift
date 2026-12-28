@@ -2,19 +2,40 @@ import PlanetCore
 import SwiftUI
 
 struct MemoGuideView: View {
+    private enum Draft: Identifiable {
+        case goal(MemoGuide.Entry), request(MemoGuide.Entry)
+
+        var id: String {
+            switch self {
+            case .goal(let entry): "goal-" + entry.id
+            case .request(let entry): "request-" + entry.id
+            }
+        }
+    }
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
     @State private var guide: MemoGuide?
-    @State private var query = ""
-    @State private var neighbor = ""
+    @State private var query: String
+    @State private var neighbor: String
     @State private var failure: String?
     @State private var attempt = 0
-    @State private var draft: MemoGuide.Entry?
+    @State private var draft: Draft?
     @State private var saved = Set<String>()
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, initialQuery: String = "", initialNeighbor: String = "") {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+        _query = State(initialValue: initialQuery)
+        _neighbor = State(initialValue: initialNeighbor)
+    }
 
     var body: some View {
         List {
+            if scope.role != nil {
+                NavigationLink("Neighbor requests") { NeighborRequestsView(journal: journal, scope: scope, sample: sample) }
+            }
             Section {
                 TextField("Memo or feature title", text: $query)
                 TextField("Neighbor name or ID", text: $neighbor)
@@ -32,7 +53,10 @@ struct MemoGuideView: View {
                         if saved.contains(item.id) {
                             Text("Added to your play plan").foregroundStyle(.secondary)
                         } else {
-                            Button("Plan “\(item.title)”") { draft = item }
+                            Button("Plan “\(item.title)”") { draft = .goal(item) }
+                        }
+                        if scope.role != nil, item.category == "Neighbor Memo" {
+                            Button("Report my current objective") { draft = .request(item) }
                         }
                     }
                 }
@@ -56,12 +80,18 @@ struct MemoGuideView: View {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
-        .sheet(item: $draft) { item in
-            PlayGoalEditor(goal: item.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
-                           save: { edited in
-                               _ = try await journal.save(edited, in: scope)
-                               saved.insert(item.id)
-                           }, delete: {})
+        .sheet(item: $draft) { draft in
+            switch draft {
+            case .goal(let item):
+                PlayGoalEditor(goal: item.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
+                               save: { edited in
+                                   _ = try await journal.save(edited, in: scope)
+                                   saved.insert(item.id)
+                               }, delete: {})
+            case .request(let item):
+                NeighborRequestEditor(journal: journal, scope: scope, memoTitle: item.title,
+                                      neighbor: item.neighborNames.count == 1 ? item.neighborNames[0] : "")
+            }
         }
     }
 }
@@ -293,9 +323,15 @@ struct GameEventCalendarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 DatePicker("In-game date", selection: $day, displayedComponents: .date)
-                Text("Current published deadlines appear first. Check the game for your eligibility and claims.")
-                    .font(.footnote).foregroundStyle(.secondary)
                 if let calendar, let loadedDay {
+                    if calendar.weekDeadlineCount == 0 {
+                        Text("No published deadlines in the next 7 game days.").font(.title3.weight(.semibold))
+                    } else {
+                        let count = calendar.weekDeadlineCount
+                        Text(count == 1 ? "1 published deadline in the next 7 game days."
+                             : "\(count) published deadlines in the next 7 game days.")
+                            .font(.title3.weight(.semibold))
+                    }
                     Text("From \(loadedDay)").font(.subheadline).foregroundStyle(.secondary)
                     if calendar.events.isEmpty { Text("No published event windows from this date.") }
                     ForEach(calendar.events) { event in
@@ -322,7 +358,7 @@ struct GameEventCalendarView: View {
                     ProgressView("Reading event dates…")
                 }
                 Link("Miracle Parade · Published events", destination: ReferenceTable.source("events"))
-                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone.")
+                Text("Date-only endings have no exact cutoff time. Confirm the announcement for the correct server and time zone. Check the game for your eligibility and claims.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -412,6 +448,83 @@ struct GameNewsView: View {
 }
 
 /// The same public data index available to Sprout is browsable without a model.
+/// Inspect dated public code reports, then open a code on the official site.
+struct RedeemCodesView: View {
+    @State private var table: RedeemCodes?
+    @State private var query = ""
+    @State private var includeClosed = false
+    @State private var issue: String?
+
+    var body: some View {
+        List {
+            Section {
+                TextField("Find a code", text: $query)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                Toggle("Show expired and fully claimed", isOn: $includeClosed)
+            }
+            if let table {
+                let search = query.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                let entries = table.entries(includeClosed: includeClosed || !search.isEmpty)
+                    .filter { search.isEmpty || $0.code.contains(search) }
+                if let cachedAt = table.cachedAt {
+                    Text("Saved reference from \(cachedAt.formatted()).").foregroundStyle(.secondary)
+                }
+                if entries.isEmpty { Text("No matching codes in the catalogue.") }
+                ForEach(RedeemCodes.Status.allCases, id: \.self) { status in
+                    let group = entries.filter { $0.status == status }
+                    if !group.isEmpty {
+                        Section(status.title) {
+                            ForEach(group) { entry in codeRow(entry) }
+                        }
+                    }
+                }
+            } else if let issue {
+                Section {
+                    Text(issue)
+                    Button("Try again") { Task { await load() } }
+                }
+            } else {
+                ProgressView("Opening redeem codes…")
+            }
+            Section {
+                Text(RedeemCodes.coverage)
+                Link("Miracle Parade · Code list", destination: RedeemCodes.guide)
+                Link("Official redemption page", destination: RedeemCodes.official)
+            }
+        }
+        .navigationTitle("Redeem codes")
+        .scrollDismissesKeyboard(.immediately)
+        .task { if table == nil { await load() } }
+        .refreshable { await load() }
+    }
+
+    private func codeRow(_ entry: RedeemCodes.Entry) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(entry.code).font(.headline.monospaced()).textSelection(.enabled)
+            if let reward = entry.reward { Text(reward) }
+            Text(entry.deadlineLabel)
+            if let checked = entry.checkedOn { Text("Last checked \(checked)") }
+            if let verified = entry.verifiedOn { Text("Last worked \(verified)") }
+            if let url = entry.redeemURL { Link("Open official redemption", destination: url) }
+        }
+    }
+
+    private func load() async {
+        issue = nil
+        do {
+            let result = try await RedeemCodes.load()
+            guard !Task.isCancelled else { return }
+            table = result
+        } catch {
+            if !Task.isCancelled {
+                table = nil
+                issue = "Couldn’t load the code list. You can still open the official redemption page."
+            }
+        }
+    }
+}
+
 struct ReferenceTablesView: View {
     @State private var listings: [ReferenceTable.Listing]?
     @State private var query = ""
@@ -430,6 +543,11 @@ struct ReferenceTablesView: View {
 
     var body: some View {
         List {
+            if scope.role != nil {
+                NavigationLink("Omni-Gallery donation progress") {
+                    MuseumGuideView(journal: journal, scope: scope, sample: sample)
+                }
+            }
             if let listings {
                 let results = ReferenceTable.filter(listings, query: query)
                 if results.isEmpty { Text("No matching reference tables.").foregroundStyle(.secondary) }
@@ -478,6 +596,8 @@ private struct ReferenceRowsView: View {
     @State private var readAt: Date?
     @State private var draft: SetupDraft?
     @State private var saved: Set<String> = []
+    @State private var playerPlan: PlayGoals?
+    @State private var compareBag = true
 
     var body: some View {
         ScrollView {
@@ -490,11 +610,22 @@ private struct ReferenceRowsView: View {
                             ForEach(table.sectionIDs, id: \.self) { id in Text(id.replacingOccurrences(of: "-", with: " ").capitalized).tag(Optional(id)) }
                         }
                     }
-                    let matches = table.matches(query: query, section: section)
+                    if listing.key == "vignettes" {
+                        Toggle("Rank by my saved bag", isOn: $compareBag)
+                        if playerPlan == nil { Text("Saved bag unavailable. Showing the public reference.").foregroundStyle(.secondary) }
+                        else { Text("Counts are dated. Check flexible categories, placement and progress in game.").font(.footnote) }
+                    }
+                    let ranked = listing.key == "vignettes" && compareBag ? playerPlan.map { table.vignetteCandidates(in: $0, query: query) } : nil
+                    let candidates = ranked?.filter { section == nil || $0.match.section == section }
+                    let matches = candidates?.map(\.match) ?? table.matches(query: query, section: section)
                     Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
                     ForEach(matches.prefix(visible)) { match in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
+                            if let candidate = candidates?.first(where: { $0.id == match.id }) {
+                                Text(candidate.summary).font(.headline)
+                                ForEach(candidate.evidence, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+                            }
                             ForEach(match.fields) { field in
                                 if field.id == match.fields.first?.id {
                                     Text(field.value).font(.headline)
@@ -504,6 +635,11 @@ private struct ReferenceRowsView: View {
                             }
                             if listing.key == "vignettes", !sample, let readAt,
                                let goal = match.vignetteGoal(readAt: readAt) {
+                                if let setup = goal.setup, !setup.gatheringTargets.isEmpty {
+                                    NavigationLink("Acquisition and crafting") {
+                                        VignetteAcquisitionView(setup: setup, journal: journal, scope: scope)
+                                    }
+                                }
                                 if saved.contains(match.id) {
                                     Text("Added to your play plan").font(.footnote).foregroundStyle(.secondary)
                                 } else {
@@ -534,6 +670,7 @@ private struct ReferenceRowsView: View {
         .onChange(of: section) { _ in visible = 12 }
         .task(id: attempt) {
             failure = nil
+            if listing.key == "vignettes" { playerPlan = try? await journal.read(scope) }
             do {
                 let result = try await CatalogueReader.shared.referenceTable(listing.key)
                 try Task.checkCancellation()
@@ -548,6 +685,53 @@ private struct ReferenceRowsView: View {
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(entry.matchID)
                            }, delete: {})
+        }
+    }
+}
+
+private struct VignetteAcquisitionView: View {
+    let setup: SavedSetup
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var comparison: String?
+    @State private var crafts: [RecipeGuide.CraftLead]?
+    @State private var comparisonError: String?
+    @State private var craftError: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            Section("Gather or buy") {
+                if let comparison { Text(comparison).textSelection(.enabled) }
+                else if let comparisonError { Text(comparisonError) }
+                else { ProgressView("Checking the recorded bag…") }
+            }
+            Section("Published crafting recipes") {
+                if let crafts {
+                    if crafts.isEmpty { Text("No matching recipe outputs listed.") }
+                    ForEach(crafts) { recipe in
+                        NavigationLink(recipe.title) {
+                            CatalogueRecipeView(recipeID: recipe.id, slug: recipe.slug, journal: journal, scope: scope)
+                        }
+                    }
+                    Text("Open a recipe to compare its materials. Check unlocks and current bag before crafting.").font(.footnote)
+                } else if let craftError { Text(craftError) }
+                else { ProgressView("Finding public recipe outputs…") }
+            }
+            if comparisonError != nil || craftError != nil { Button("Try again") { attempt += 1 } }
+            Text("Flexible categories need a player-confirmed choice. No counts or progress changed.").font(.footnote)
+        }
+        .navigationTitle(setup.referenceName ?? "Acquisition")
+        .task(id: attempt) {
+            comparisonError = nil
+            craftError = nil
+            do {
+                let plan = try await journal.read(scope)
+                comparison = try await RecipeGuide.shared.gathering(targets: setup.gatheringTargets, in: plan)
+            } catch { if !Task.isCancelled { comparisonError = error.localizedDescription } }
+            do {
+                crafts = try await RecipeGuide.shared.craftingRecipes(for: Set(setup.gatheringTargets.keys))
+            } catch { if !Task.isCancelled { craftError = error.localizedDescription } }
         }
     }
 }

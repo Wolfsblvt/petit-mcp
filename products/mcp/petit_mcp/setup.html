@@ -79,6 +79,8 @@
       let message;
       if (match?.recount) {
         message = "Recount this item · a gift was reported after the last count.";
+      } else if (match?.future_count) {
+        message = "Check this count’s date · " + seenAt(match.future_count.observed_at) + " is after this plan.";
       } else if (remaining && counted && Number.isSafeInteger(requirement.quantity)) {
         const meter = document.createElement("meter");
         meter.min = 0;
@@ -134,7 +136,7 @@
     }
 
     function setupPriority({match}) {
-      if (match?.recount) return 0;
+      if (match?.recount || match?.future_count) return 0;
       if (match?.needed > 0) return 1;
       return match?.needed === 0 ? 3 : 2;
     }
@@ -143,6 +145,7 @@
       if (catalogueUnavailable) return "Check the requirements in game";
       const {requirement, match} = rows[0];
       if (match?.recount) return "Recount " + requirement.name + " before gathering";
+      if (match?.future_count) return "Check the count date for " + requirement.name;
       if (match?.needed > 0) return "Gather " + match.needed + " × " + requirement.name;
       if (match?.needed === 0) return "Recorded counts cover this setup";
       return "Check " + requirement.name + " first";

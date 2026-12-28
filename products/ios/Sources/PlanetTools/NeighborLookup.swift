@@ -1,3 +1,4 @@
+import Foundation
 import MCP
 import PlanetCore
 
@@ -43,20 +44,47 @@ enum NeighborLookup {
     }
 
     static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",
-        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Does not reserve or save anything.",
+        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Use keep_in_bag for extra quantities to protect by catalogue ID. Set include_cooking for matching dishes, or learned_only for dishes the player's dated book or collection reports identify as learned. Use gift_effect for effects when gifted. Continue named and category dishes with cooking_offset and category_cooking_offset independently. Does not reserve or save anything.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug"],
-                      "properties": ["slug": ["type": "string", "minLength": 1]]],
+                      "properties": ["slug": ["type": "string", "minLength": 1], "include_cooking": ["type": "boolean"],
+                                     "learned_only": ["type": "boolean"], "gift_effect": ["type": "string", "minLength": 1],
+                                     "cooking_offset": ["type": "integer", "minimum": 0],
+                                     "category_cooking_offset": ["type": "integer", "minimum": 0],
+                                     "keep_in_bag": NeighborGiftRoundLookup.reserveSchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func bagReport(_ arguments: [String: Value], guide: NeighborGuide, journal: PlayGoalJournal,
-                          scope: PlayGoalScope) async throws -> String {
-        guard arguments.count == 1, case .string(let slug) = arguments["slug"] else {
-            throw MCPError.invalidParams("Use a returned Neighbor slug.")
+                          scope: PlayGoalScope, recipes: RecipeGuide = .shared) async throws -> String {
+        guard arguments.keys.allSatisfy(["slug", "include_cooking", "learned_only", "gift_effect",
+                                          "cooking_offset", "category_cooking_offset", "keep_in_bag"].contains),
+              case .string(let slug) = arguments["slug"],
+              case .bool(let includeCooking) = arguments["include_cooking"] ?? .bool(false),
+              case .bool(let learnedOnly) = arguments["learned_only"] ?? .bool(false),
+              case .int(let offset) = arguments["cooking_offset"] ?? .int(0), offset >= 0,
+              case .int(let categoryOffset) = arguments["category_cooking_offset"] ?? .int(0), categoryOffset >= 0,
+              case .string(let rawEffect) = arguments["gift_effect"] ?? .string("") else {
+            throw MCPError.invalidParams("Use a returned Neighbor slug and nonnegative cooking offsets.")
         }
+        let requested = try NeighborGiftRoundLookup.reserves(arguments["keep_in_bag"])
+        let effect = rawEffect.trimmingCharacters(in: .whitespacesAndNewlines)
         let visit = try await guide.visit(slug)
-        let favorites = visit.favorites(in: try await journal.read(scope))
+        let playerPlan = try await journal.read(scope)
+        let (favorites, reserves, checks) = visit.giftComparison(in: playerPlan, keeping: requested)
         var lines = [visit.neighbor.title + " · " + (visit.source?.absoluteString ?? "Sample planet")]
-        if let match = favorites.first(where: \.canSuggest) {
+        if !reserves.isEmpty {
+            lines.append("Held outside this visit: " + reserves.sorted { $0.key < $1.key }
+                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+        }
+        lines += checks
+        let history = playerPlan.possibleLastGifts(for: visit.neighbor.title)
+        if !history.isEmpty {
+            lines.append(history.count == 1 ? "Last reported gift" : "Possible last gifts · order uncertain")
+            lines += history.map(\.report)
+        }
+        if let options = visit.giftOptions(in: playerPlan, favorites: favorites) {
+            lines.append("Variety-first · \(options.variety.gift.title) · \(options.variety.usableSurplus) spare. \(options.variety.detail())")
+            lines.append("Surplus-first · \(options.surplus.gift.title) · \(options.surplus.usableSurplus) spare, possible repeat. \(options.surplus.detail())")
+        } else if let match = favorites.first(where: \.canSuggest) {
             lines.append("Check \(match.gift.title) first. Confirm your bag and today’s gift eligibility in game.")
         } else {
             lines.append(favorites.isEmpty ? "No unambiguous loved or liked gifts listed."
@@ -66,9 +94,78 @@ enum NeighborLookup {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
         }
         if let hints = visit.hints { lines.append(hints.report) }
+        if includeCooking || learnedOnly || !effect.isEmpty || arguments["cooking_offset"] != nil || arguments["category_cooking_offset"] != nil {
+            let now = Date.now
+            if let warning = playerPlan.recipeTimeWarning(at: now) { lines.append(warning) }
+            let book = try await recipes.dishGuide()
+            func effects(_ dish: DishGuide.Dish) -> [DishGuide.MealEffect] {
+                dish.mealEffects.filter { $0.whenGifted && (effect.isEmpty || $0.name.localizedCaseInsensitiveContains(effect)) }
+            }
+            let named = favorites.compactMap { favorite -> NamedCookingGift? in
+                guard let dish = book.recipeBookDish(id: favorite.id) ?? book.recipeBookMatches([favorite.gift.title]).first,
+                      let slug = dish.slug, effect.isEmpty || !effects(dish).isEmpty else { return nil }
+                let mark = playerPlan.recipeBookEntries.first { $0.recipeID == dish.id }
+                let legacy = playerPlan.recipeCollectionEntry(named: favorite.gift.title, recipeID: dish.id,
+                                                             uniqueName: book.uniquelyIdentifies(favorite.gift.title, as: dish.id))
+                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
+                guard !learnedOnly || knowledge == .learned else { return nil }
+                return NamedCookingGift(favorite: favorite, dish: dish, slug: slug, knowledge: knowledge, mark: mark, legacy: legacy)
+            }
+            let namedPage = named.dropFirst(offset).prefix(5)
+            lines.append("Cooking options from listed favorites · \(named.count) matches")
+            for entry in namedPage {
+                lines.append("\(entry.favorite.gift.title) · \(entry.favorite.gift.reaction.rawValue) · recipe \(entry.dish.id) · "
+                             + (entry.knowledge == .conflicting ? "conflicting reports; check in game" : entry.knowledge.rawValue))
+                if let mark = entry.mark { lines.append("Recipe book: \(mark.mark.rawValue) · \(mark.observedAt)") }
+                if let legacy = entry.legacy { lines.append("Collection report: " + legacy.description) }
+                lines += effects(entry.dish).map(\.report)
+                lines.append(try await cookingStock(entry.slug, id: entry.dish.id, station: entry.dish.cookware,
+                                                    recipes: recipes, plan: playerPlan, reserves: reserves))
+            }
+            if namedPage.isEmpty { lines.append("No matching named favorites on this page.") }
+            if offset < named.count - namedPage.count { lines.append("Next named favorites: cooking_offset=\(offset + namedPage.count).") }
+            let alternatives = visit.cookingAlternatives(in: book, plan: playerPlan, learnedOnly: learnedOnly, at: now).filter { entry in
+                effect.isEmpty || book.recipeBookDish(id: entry.id).map { !effects($0).isEmpty } == true
+            }
+            let categoryPage = alternatives.dropFirst(categoryOffset).prefix(5)
+            lines.append("Category-based alternatives · \(alternatives.count) matches · individual reactions unknown. Check the gift in game.")
+            for entry in categoryPage {
+                lines.append(entry.report)
+                let dish = book.recipeBookDish(id: entry.id)
+                if let dish { lines += effects(dish).map(\.report) }
+                lines.append(try await cookingStock(entry.slug, id: entry.id, station: dish?.cookware,
+                                                    recipes: recipes, plan: playerPlan, reserves: reserves))
+            }
+            if categoryPage.isEmpty { lines.append("No matching category alternatives on this page.") }
+            if categoryOffset < alternatives.count - categoryPage.count {
+                lines.append("Next category alternatives: category_cooking_offset=\(categoryOffset + categoryPage.count).")
+            }
+        }
         if !visit.profileFacts.isEmpty { lines += visit.profileFacts }
         lines.append("Allow one per other open gift visit and one craft per open recipe with known ingredients. Check grades and larger batches in game. No counts changed.")
         return lines.joined(separator: "\n")
+    }
+
+    private struct NamedCookingGift {
+        let favorite: NeighborGuide.Favorite
+        let dish: DishGuide.Dish
+        let slug: String
+        let knowledge: PlayGoals.RecipeKnowledge
+        let mark: RecipeBookEntry?
+        let legacy: CollectionNote?
+    }
+
+    private static func cookingStock(_ slug: String, id: String, station: String?, recipes: RecipeGuide,
+                                     plan: PlayGoals, reserves: [String: Int]) async throws -> String {
+        if let recipe = try? await recipes.recipe(slug), recipe.id == id {
+            let stock = RecipePacking.cooking([(SavedRecipe(recipe), 1)], in: plan, reserving: reserves).nextAction
+            if let check = plan.cookwareCheck(for: recipe.station ?? station) {
+                return check + "\n" + stock
+            }
+            return stock
+        }
+        try Task.checkCancellation()
+        return "Ingredient details unavailable. Check the recipe in game."
     }
 
     static let count = Tool(name: "record_neighbor_gift_count", title: "Count a favorite in my bag",

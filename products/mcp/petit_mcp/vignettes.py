@@ -1,6 +1,7 @@
 """Plan published Vignette requirements using the player's dated bag counts."""
 
 from collections import Counter
+from datetime import UTC, datetime
 from fractions import Fraction
 import re
 from typing import Annotated, Literal
@@ -99,10 +100,10 @@ def _interest_matches(value, interest: str | None, language: str) -> list[dict]:
 
 
 def _candidate(row: dict, section: str | None, counts: dict[str, dict], language: str, reports: GiftReports,
-               planet: dict, observed: list[ObservedSetupStatus], aliases: dict[str, set[str]]) -> dict:
+               planet: dict, observed: list[ObservedSetupStatus], aliases: dict[str, set[str]], as_of: datetime) -> dict:
     items, targets, unresolved = specific_requirements(row, language)
     names = _names(items)
-    compared = gathering.compare_counts(targets, counts, reports=reports, aliases=aliases)
+    compared = gathering.compare_counts(targets, counts, reports=reports, aliases=aliases, as_of=as_of)
     known = [item for item in compared.values() if item["needed"] is not None]
     uncertain = [item for item in compared.values() if item["needed"] is None]
     flexible = _flexible_requirement(row, language, unresolved)
@@ -181,6 +182,7 @@ async def candidates(records: list[dict], language: str, reports: GiftReports, *
             unresolved_observations.append({**observation.model_dump(mode="json"), "matches": len(matches)})
 
     counts = {row["item_id"]: row for row in records}
+    as_of = datetime.now(UTC)
     aliases = _item_aliases(groups, language)
     ranked = []
     excluded_completed = 0
@@ -193,7 +195,7 @@ async def candidates(records: list[dict], language: str, reports: GiftReports, *
         if {observation.status for observation in observed} == {"completed"}:
             excluded_completed += 1
             continue
-        summary = _candidate(row, section, counts, language, reports, planet, observed, aliases)
+        summary = _candidate(row, section, counts, language, reports, planet, observed, aliases, as_of)
         ranked.append({**summary, "matching_creatures": creature_matches, "matching_rewards": reward_matches})
 
     ranked.sort(key=_rank)

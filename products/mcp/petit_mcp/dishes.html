@@ -1,6 +1,7 @@
     <section id="card" hidden>
       <p class="label" id="kitchen-source"></p>
       <h1 id="menu-title" tabindex="-1"></h1>
+      <p class="source" id="menu-count-check" hidden></p>
       <p id="menu-summary"></p>
       <div class="options">
         <button id="mode" class="goal-choice" type="button"></button>
@@ -201,7 +202,10 @@
         header.append(element("p", "Miracle Parade", "source"));
         const answer = element("h1", stock.recount_before_cooking?.length ? "Recount ingredients used for recent gifts."
           : headline[stock.status] ?? "Check the ingredients in game.");
-        output.replaceChildren(header, answer);
+        output.replaceChildren(header);
+        const warning = countDateWarning(stock);
+        if (warning) output.append(element("p", warning, "source"));
+        output.append(answer);
         appendRecipeEvidence(output, data, input?.language ?? "eng");
         const requirements = data.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
         const toCheck = requirements.filter(row => row.stock.unfilled !== 0);
@@ -281,6 +285,9 @@
       const filters = [menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level,
         menu.cookware, menu.meal_effect].filter(Boolean);
       if (menu.learned_only) filters.unshift("Learned recipes from your journal");
+      const countCheck = byId("menu-count-check");
+      countCheck.textContent = [bag && countDateWarning(data), recipeDateWarning(data.future_recipe_marks)].filter(Boolean).join(" ");
+      countCheck.hidden = !countCheck.textContent;
       byId("menu-summary").textContent = [...filters, bag ? "Compare each dish separately with your bag."
         : "Wanted dishes come first among confirmed matches."].join(" · ");
       const mode = byId("mode");

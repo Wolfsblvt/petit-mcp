@@ -32,12 +32,14 @@ final class ModelTurnTests: XCTestCase {
             switch provider {
             case .responses:
                 XCTAssertTrue(try XCTUnwrap(request["instructions"] as? String).hasPrefix(SproutVoice.conversation))
+                XCTAssertTrue(try XCTUnwrap(request["instructions"] as? String).contains("plan_before_reset"))
                 let input = try XCTUnwrap(request["input"] as? [[String: Any]])
                 let output = try XCTUnwrap(input.last)
                 XCTAssertEqual(Set(output.keys), ["type", "call_id", "output"])
                 XCTAssertEqual(output["output"] as? String, result.text)
             case .claude:
                 XCTAssertTrue(try XCTUnwrap(request["system"] as? String).hasPrefix(SproutVoice.conversation))
+                XCTAssertTrue(try XCTUnwrap(request["system"] as? String).contains("plan_before_reset"))
                 let messages = try XCTUnwrap(request["messages"] as? [[String: Any]])
                 let content = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
                 let output = try XCTUnwrap(content.last)
@@ -54,6 +56,7 @@ final class ModelTurnTests: XCTestCase {
                              catalogue: try await session.catalogue())
         let request = try await body(turn)
         XCTAssertTrue((request["instructions"] as? String)?.contains("Public guides only") == true)
+        XCTAssertFalse((request["instructions"] as? String)?.contains("record_cooking_report") == true)
         let tools = try XCTUnwrap(request["tools"] as? [[String: Any]])
         XCTAssertFalse(tools.contains { $0["name"] as? String == "list_play_goals" })
         let reply = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","call_id":"c","name":"list_play_goals","arguments":"{}"}]}}"#

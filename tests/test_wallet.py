@@ -1,6 +1,6 @@
 """Verify that seed budgets retain the source and uncertainty of game-currency counts."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -13,6 +13,30 @@ from petit_mcp.seed_shopping import Order
 
 
 class PlayerWallet(unittest.IsolatedAsyncioTestCase):
+    async def test_future_balance_cannot_fund_the_seed_order_or_trigger_a_sale(self):
+        role = PlanetRole(uid="42", server="garden")
+        order = Order(crops={"Wheat": 3})
+        table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "seed_price": 2}]}]}
+        later = datetime.now(UTC) + timedelta(seconds=90)
+        with TemporaryDirectory() as tmp, patch("petit_mcp.server.private_dir", return_value=Path(tmp)), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"data": table, "status": "ok"}):
+            server.record_bag_counts(**role.model_dump(), counts={wallet.DOUGH: 2}, observed_at=later)
+            direct = await server.plan_seed_shopping(order.crops, planet=role)
+            visit = await server.what_should_i_do_next(**role.model_dump(), seed_order=order)
+            override = await server.plan_seed_shopping(order.crops, planet=role, available_dough=0)
+            self.assertEqual(server.list_ingredient_counts(**role.model_dump())["counts"][0]["quantity"], 2)
+
+        budget = direct["budget"]
+        self.assertEqual(budget["status"], "balance_unknown")
+        self.assertEqual(budget, visit["seed_plan"]["budget"])
+        self.assertEqual(budget["future_counts"][0]["item_id"], wallet.DOUGH)
+        self.assertNotIn("short_by_at_least_dough", budget)
+        self.assertNotIn("after_sale", visit["seed_plan"])
+        self.assertEqual(direct["single_change_options"], [])
+        self.assertIn("Dough", visit["recommendations"][0]["action"])
+        self.assertEqual(override["budget"]["short_by_at_least_dough"], 6)
+        self.assertNotIn("future_counts", override["budget"])
+
     async def test_saved_zero_dated_funds_and_session_budget(self):
         date = datetime(2026, 3, 5, tzinfo=UTC)
         first, second = (PlanetRole(uid="42", server=region) for region in ("one", "two"))

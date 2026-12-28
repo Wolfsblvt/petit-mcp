@@ -24,6 +24,8 @@ def resident_guide(slug: str | None = None) -> dict:
         key = "sample-" + name.lower()
         residents.append({"kind": "neighbor", "id": key, "slug": key, "name": {"eng": name},
                           "birthday": {"value": birthday}, "lovedGifts": [wheat]})
+        if name == "Cove":
+            residents[-1]["likedGifts"] = [{"id": "crop.2", "name": {"eng": "Sample beans"}}]
     if slug is None:
         return {**guide, "status": "ok", "data": residents}
     for resident in residents:
