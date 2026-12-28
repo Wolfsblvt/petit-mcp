@@ -151,6 +151,33 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({key: (row["memo_query"], row["talk_to"]) for key, row in found["cookware_unlock"].items()},
                          {"blender": ("More New Kitchen Appliances", "Mobai")})
 
+    async def test_an_appliance_memo_carries_the_title_in_the_players_game(self):
+        from petit_mcp.server import search_game_guides
+        memo = {"memo": {"eng": "Try Out New Kitchen Appliances", "deu": "Probiere Neues aus"}}
+
+        def source(path, **params):
+            if path == "/datasets/quests":
+                self.assertEqual(params, {"langs": "deu,eng"})
+                return quests
+            return {"status": "ok", "data": {"chunks": []}}
+
+        with patch.object(catalogue, "fetch", side_effect=source):
+            table = {"sections": [{"id": "planet-memos", "rows": [memo]}]}
+            for quests, expected in (({"status": "ok", "data": table}, "Probiere Neues aus"), ({"status": "source_unavailable"}, None)):
+                found = await search_game_guides("get the oven", language="deu")
+                self.assertEqual(found["cookware_unlock"]["oven"].get("memo_name"), expected)
+                self.assertEqual(found["cookware_unlock"]["oven"]["memo_query"], "Try Out New Kitchen Appliances")
+
+    async def test_an_appliance_is_found_by_its_game_name_or_an_everyday_word(self):
+        for query, language, expected in (
+                ("Mixer", "deu", {"blender": "Entsafter"}), ("Wo kaufe ich den Entsafter?", "deu", {"blender": "Entsafter"}),
+                ("comment avoir le four", "fra", {"oven": "Four"}), ("four potatoes", "eng", {}),
+                ("オーブンの入手方法", "jpn", {"oven": "オーブン"}), ("オーブン", "eng", {}), ("Ofenkartoffel", "deu", {})):
+            with self.subTest(query=query), patch.object(catalogue, "fetch", side_effect=lambda path, **_: {
+                    "status": "ok", "data": {"groups": []} if path == "/search" else {}}):
+                found = await server.search_catalogue(query, language=language)
+                self.assertEqual({key: row["name"] for key, row in found.get("cookware_unlock", {}).items()}, expected)
+
     async def test_calendars_start_today_when_no_date_is_given(self):
         from petit_mcp.server import get_event_calendar, get_game_calendar
         with patch.object(catalogue, "game_calendar", return_value={"status": "unavailable"}) as game, \

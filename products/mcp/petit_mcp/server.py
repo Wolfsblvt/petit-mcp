@@ -774,8 +774,9 @@ async def search_daily_tasks(query: Name | None = None, board: daily_tasks.Board
 async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=100)],
                            limit: Annotated[int, Field(ge=1, le=catalogue.SEARCH_LIMIT)] = 8,
                            language: Language = "eng") -> dict[str, Any]:
-    """Find reference entries by name or text. Return stable source IDs, kinds and slugs."""
-    return await catalogue.search(query, limit, language)
+    """Find reference entries by name or text. Return stable source IDs, kinds and slugs.
+    Asked about the oven or blender, cookware_unlock names the Memo that brings it."""
+    return {**await catalogue.search(query, limit, language), **await recipes.cookware_asked_about(query, language)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -785,7 +786,7 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
     """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
-    return {**await catalogue.search_guides(query, limit, language), **recipes.cookware_asked_about(query)}
+    return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language)}
 
 
 @mcp.tool(annotations=READ_SOURCE)

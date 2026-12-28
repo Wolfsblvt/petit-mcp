@@ -117,12 +117,15 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
     async def test_recipe_plan_finds_a_localized_appliance_without_guessing_an_unlock_level(self):
         dish = {"kind": "recipe", "name": {"deu": "Beispielgericht"},
                 "dish": {"cookware": {"deu": "Entsafter", "eng": "Blender"}}}
-        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": dish}) as fetch:
+        memos = {"sections": [{"id": "planet-memos", "rows": [
+            {"memo": {"eng": "More New Kitchen Appliances", "deu": "Beispielmemo"}}]}]}
+        sources = {"/recipe/sample-dish": dish, "/datasets/quests": memos}
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {"status": "ok", "data": sources[path]}) as fetch:
             answer = await server.plan_recipe("sample-dish", language="deu")
-        fetch.assert_awaited_once_with("/recipe/sample-dish", langs="deu,eng")
+        self.assertEqual({call.args[0]: call.kwargs for call in fetch.await_args_list}, dict.fromkeys(sources, {"langs": "deu,eng"}))
         self.assertEqual(answer["station"], "Entsafter")
         unlock = answer["cookware_unlock"]
-        self.assertEqual(unlock["memo_query"], "More New Kitchen Appliances")
+        self.assertEqual((unlock["memo_query"], unlock["memo_name"]), ("More New Kitchen Appliances", "Beispielmemo"))
         self.assertEqual(unlock["talk_to"], "Mobai")
         self.assertNotIn("chef_level", unlock)
 
