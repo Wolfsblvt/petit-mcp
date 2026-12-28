@@ -36,6 +36,10 @@ def fingerprint(title: str, player_text: str, agent_note: str, event: str | None
 
 MAX_PLACE_LENGTH = 120
 Place = Annotated[str, Field(max_length=MAX_PLACE_LENGTH, description="A corner of the planet the player named")]
+# A Neighbor's words kept in the personal book would be missing when the player plans that planet.
+PagePlanet = Annotated[PlanetRole | None, Field(description=(
+    "The planet this belongs to. Use the one from list_planets for anything that happened on it, and for what a Neighbor "
+    "said, likes or fears, whichever pronoun the player uses for them. Omit it only for the player's personal book."))]
 
 
 def place_name(place: str | None) -> str | None:
