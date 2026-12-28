@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from . import catalogue, giftarium, item_kinds, seed_shopping, wallet
+from . import catalogue, decorating, giftarium, item_kinds, seed_shopping, wallet
 from .ingredients import bag_counts_at
 from .item_kinds import words
 from .reference_tables import ShopListing, page, read_shops
@@ -201,6 +201,8 @@ async def _unlisted(item: str, language: str) -> dict:
     if exact:
         return {"in_catalogue": known, "action": "The item exists, but no published shop lists it. Say both, and look for where it comes from "
                                                  "in get_catalogue_entry and search_game_guides. If neither says, it is unknown."}
+    if house := await decorating.houses_asked_about(item, language):
+        return {**house, "action": "A house is no shop item. The player orders it from Housing Services, so answer with its cost and Home Rating."}
     if known:
         return {"in_catalogue": known, "action": "No item has exactly this name. Ask whether the player means one of these."}
     return {"in_catalogue": [], "action": "No published item has this name. Say that first, and ask which item the player means or what the "

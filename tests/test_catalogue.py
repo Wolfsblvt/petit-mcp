@@ -191,6 +191,27 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 found = await server.search_catalogue(query, language=language)
                 self.assertEqual({key: row["name"] for key, row in found.get("cookware_unlock", {}).items()}, expected)
 
+    async def test_a_house_is_found_by_name_with_its_price(self):
+        def house(english, german, dough, unlock):
+            return {"house": {"eng": english, "deu": german}, "cost": [{"qty": dough, "name": {"eng": "Dough", "deu": "Moneten"}}],
+                    "days": 1, "unlock": {"eng": unlock}, "storage": 100}
+        rows = [{"house": {"eng": "Sample Grotto"}, "unlock": {"eng": "Your starter home"}},
+                house("Small Sample", "Kleines Muster", 1200, "No Home Rating needed"),
+                house("Charming Sample", "Charmantes Muster", 5000, "Reach a Home Rating of 350")]
+        tables = {"/search": {"groups": [{"results": [{"name": "Pear", "kind": "crop"}]}]},
+                  "/datasets/upgrades": {"sections": [{"id": "my-house", "rows": rows}]}}
+        with patch.object(catalogue, "fetch", side_effect=lambda path, **_: {"status": "ok", "data": tables.get(path, {})}) as lookup:
+            for query, language, expected in (("Charming Sample", "eng", [("Charming Sample", 5000, 350)]),
+                                              ("Was kostet das charmantes muster?", "deu", [("Charmantes Muster", 5000, 350)]),
+                                              ("house upgrade", "eng", [("Small Sample", 1200, 0), ("Charming Sample", 5000, 350)]),
+                                              ("Wheat", "eng", [])):
+                with self.subTest(query=query):
+                    found = await server.search_catalogue(query, language=language)
+                    self.assertEqual([(row["house"], row["cost"][0]["quantity"], row["home_rating"]) for row in found.get("houses", [])], expected)
+            lookup.reset_mock()
+            await server.search_catalogue("pear")
+            self.assertNotIn("/datasets/upgrades", [call.args[0] for call in lookup.await_args_list])
+
     async def test_calendars_start_today_when_no_date_is_given(self):
         from petit_mcp.server import get_event_calendar, get_game_calendar
         with patch.object(catalogue, "game_calendar", return_value={"status": "unavailable"}) as game, \
