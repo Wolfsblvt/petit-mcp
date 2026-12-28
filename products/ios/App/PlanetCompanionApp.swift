@@ -51,6 +51,8 @@ struct PlanetCompanionApp: App {
         WindowGroup {
             PlanetJournalView()
                 .environment(\.gameNames, names)
+                // A number pad has no Return key. Every form inherits this way to close it.
+                .scrollDismissesKeyboard(.interactively)
                 .task(id: language) {
                     let choice = language
                     let reader = CatalogueReader.shared
