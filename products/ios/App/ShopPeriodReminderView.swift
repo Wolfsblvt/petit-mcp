@@ -172,8 +172,9 @@ struct ShopPeriodReminderView: View {
 
     private func request(for reminder: Scheduled) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = "Home crop bids are ending"
-        content.body = "The price period in your saved shop reading ends at " + reminder.periodEnd.formatted() + "."
+        let end = reminder.periodEnd.formatted(Date.FormatStyle(date: .numeric, time: .shortened).locale(PlayerLanguage.locale))
+        content.title = String(localized: "Home crop bids are ending")
+        content.body = String(localized: "The price period in your saved shop reading ends at \(end).")
         content.sound = .default
         content.userInfo = ["periodEnd": reminder.periodEnd.timeIntervalSince1970]
         var calendar = Calendar(identifier: .gregorian)

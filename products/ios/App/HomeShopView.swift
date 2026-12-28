@@ -91,7 +91,8 @@ struct MarketAdviceView: View {
                         .animation(receipt && !reduceMotion ? .easeOut(duration: 0.18) : nil, value: total)
                 }
                 Text(sale.headline).font(.headline).textSelection(.enabled)
-                Text("Period ends \(sale.endsAt.formatted(date: .abbreviated, time: .standard))").font(.subheadline)
+                Text("Period ends \(sale.endsAt, format: .dateTime.day().month(.abbreviated).year().hour().minute().second())")
+                    .font(.subheadline)
             } else {
                 Text(advice.text).textSelection(.enabled)
             }
@@ -135,7 +136,10 @@ struct MarketAdviceView: View {
                             .buttonStyle(.borderless)
                     }
                     if !travel.wrappedValue.skipped.isEmpty {
-                        Text("Skipped · " + travel.wrappedValue.skipped.sorted().joined(separator: ", "))
+                        let skipped = travel.wrappedValue.skipped.sorted()
+                        let list = PlayerLanguage.locale.language.languageCode?.identifier == "en"
+                            ? skipped.joined(separator: ", ") : skipped.formatted(.list(type: .and).locale(PlayerLanguage.locale))
+                        Text("Skipped · \(list)")
                             .font(.footnote).foregroundStyle(.secondary)
                         Button("Compare all buyers") { travel.wrappedValue.skipped.removeAll() }
                             .buttonStyle(.borderless)
@@ -245,7 +249,11 @@ struct HomeShopView: View {
             if let reminderEnd, !loadingDisplay {
                 Section("Your price reminder") {
                     TimelineView(.explicit([Date.now, reminderEnd].sorted())) { context in
-                        Text((context.date < reminderEnd ? "Saved period ends " : "Saved period ended ") + reminderEnd.formatted())
+                        if context.date < reminderEnd {
+                            Text("Saved period ends \(reminderEnd, format: .dateTime)")
+                        } else {
+                            Text("Saved period ended \(reminderEnd, format: .dateTime)")
+                        }
                     }
                     if let reading {
                         if reading.endsAt != reminderEnd {
@@ -688,11 +696,11 @@ struct PriceWatchesView: View {
             if let reading, preview != nil || !targets.isEmpty {
                 let boundaries = [Date.now] + reading.priceChanges()
                 Section("Selected display") {
-                    Text("Shop observed " + reading.observedAt.formatted())
-                    if let board = reading.board { Text("Board observed " + board.observedAt.formatted()) }
+                    Text("Shop observed \(reading.observedAt, format: .dateTime)")
+                    if let board = reading.board { Text("Board observed \(board.observedAt, format: .dateTime)") }
                     else { Text("Home bids only. No buyer board saved with this display.") }
-                    if let end = reading.endsAt { Text("Home period ends " + end.formatted()) }
-                    if let end = reading.board?.endsAt { Text("Board ends " + end.formatted()) }
+                    if let end = reading.endsAt { Text("Home period ends \(end, format: .dateTime)") }
+                    if let end = reading.board?.endsAt { Text("Board ends \(end, format: .dateTime)") }
                     TimelineView(.explicit(boundaries.sorted())) { context in
                         let time = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
                         if let preview {
@@ -755,7 +763,7 @@ struct PriceWatchesView: View {
                 Toggle("Notify me when my price is met", isOn: Binding(get: { enabled }, set: {
                     changeNotifications($0, for: watch)
                 }))
-                .accessibilityLabel("Notify me when my price is met for " + gameNames.market(watch.itemID, fallback: watch.name))
+                .accessibilityLabel("Notify me when my price is met for \(gameNames.market(watch.itemID, fallback: watch.name))")
                 .accessibilityIdentifier("Notify me when my price is met")
                 let boundaries = [Date.now, plan.notifiedPeriod(for: watch)].compactMap { $0 }
                 TimelineView(.explicit(boundaries.sorted())) { context in
@@ -766,7 +774,7 @@ struct PriceWatchesView: View {
                     Link("Open notification settings", destination: url)
                 }
             }
-            Button("Stop watching " + gameNames.market(watch.itemID, fallback: watch.name)) { change(watch.itemID, nil) }
+            Button("Stop watching \(gameNames.market(watch.itemID, fallback: watch.name))") { change(watch.itemID, nil) }
                 .buttonStyle(.borderless)
         }
     }

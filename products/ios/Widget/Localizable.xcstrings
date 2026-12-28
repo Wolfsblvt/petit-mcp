@@ -12,6 +12,61 @@
         }
       }
     },
+    "Add Screenshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshots hinzufügen"
+          }
+        }
+      }
+    },
+    "Catch Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt fangen"
+          }
+        }
+      }
+    },
+    "Journal page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuchseite"
+          }
+        }
+      }
+    },
+    "Open Journal Page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuchseite öffnen"
+          }
+        }
+      }
+    },
+    "Page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite"
+          }
+        }
+      }
+    },
     "Pick the ripe pears": {
       "extractionState": "manual",
       "localizations": {
@@ -52,6 +107,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Birnbäume gießen"
+          }
+        }
+      }
+    },
+    "Write a Page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Seite schreiben"
           }
         }
       }

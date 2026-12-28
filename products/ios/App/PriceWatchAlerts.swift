@@ -60,8 +60,10 @@ enum PriceWatchAlerts {
             do {
                 let content = UNMutableNotificationContent()
                 let crop = reading.watchableCrops.first { $0.itemID == notice.itemID }
-                content.title = names.market(notice.itemID, fallback: crop?.label ?? "Crop " + notice.itemID)
-                content.body = "Your price was met · \(notice.price) Dough per unit"
+                let fallback = crop?.label ?? String(localized: "Crop \(notice.itemID)")
+                content.title = names.playerMarket(notice.itemID, fallback: fallback)
+                let price = notice.price.formatted(.number.locale(PlayerLanguage.locale))
+                content.body = String(localized: "Your price was met · \(price) Dough per unit")
                 content.userInfo = ["priceNotice": try JSONEncoder().encode(notice)]
                 let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
                 // The board can expire during the journal write. Recheck before handing it to iOS.

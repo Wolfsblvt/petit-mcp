@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German starts with Home, the sample visit and the main Today controls, composing and saving a journal page, and selected Sprout reminders and replies. Everything else still appears in English when the phone is set to German. Apple build and device checks establish which surfaces work in use.
+This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German covers the first visit and has additional text for the journal, plan, Market, sign-in and Shortcuts. Some screens still contain English, including planner and assistant prose. Apple build and device checks establish which surfaces work in use.
 
 ## Language on the phone
 
@@ -26,7 +26,7 @@ xcodebuild -exportLocalizations \
   -exportLanguage de SWIFT_EMIT_LOC_STRINGS=YES
 ```
 
-Read the English source and targets in the `.xcloc` and bring back the entries for the next screen. Inspect accessibility labels, strings passed dynamically and text composed in Swift packages alongside the export. App Intent system metadata may appear in its own extracted table. Verify Siri and Shortcuts both pick up the translated label. Keep checked-in English keys in the ordinary catalogs and keep the export as a temporary translation work product.
+Pass the language's XLIFF file from `Localized Contents` to `python3 products/ios/check-localizations.py --language de --xliff <path-to-xliff>`. This also checks the units Xcode extracted for missing or unfinished translations. Run it on a fresh export after adding the translations. Inspect accessibility labels, strings passed dynamically and text composed in Swift packages alongside the export. App Intent system metadata may appear in its own extracted table. Verify Siri and Shortcuts both pick up the translated label. Keep checked-in English keys in the ordinary catalogs and keep the export as a temporary translation work product.
 
 ## Sentences, saved data and Sprout
 
@@ -35,6 +35,8 @@ For planning and answers, keep each fact or observation in its existing typed fi
 An English instruction asks Sprout to answer in the app language and to address German players as **du**. The on-device route includes it in the measured instructions before allocating room for the question, selected schemas, evidence and answer. Keep tool schemas and the selector instructions in English. Leave player quotes and attached evidence intact. German “Welche Erinnerungen habe ich?” uses the existing local reminder-list path without a model. German reminder scheduling language and broader authored answers still need their own pass. This work adds no translation service or transmission of player text.
 
 Localize at the point of display. Keep stored goal IDs, dates, types, play plans, page text, exported payloads and card files in their existing formats. Widgets read the existing small Home Screen snapshot of the plan. It can contain the player’s own words and catalogue labels from the last app refresh. Notification content is rendered as it is scheduled. A pending notification keeps its scheduled wording after a language change.
+
+The printable journal preview uses the app language for book headings, image labels and the colophon. The shared or saved HTML album uses the established export text. Both editions preserve page text, source attribution and original pictures.
 
 ## Check a translation in use
 

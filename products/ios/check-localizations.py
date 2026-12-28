@@ -1,10 +1,11 @@
-"""Check the native English source and the German translations admitted to the app."""
+"""Check native string resources and, optionally, the translations in an Xcode export."""
 
 import argparse
 from collections import Counter
 import json
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 
 
 IOS = Path(__file__).resolve().parent
@@ -109,9 +110,38 @@ def check_package(path: Path, language: str) -> tuple[int, list[str]]:
     return len(source), errors
 
 
+def check_xliff(path: Path, language: str) -> tuple[int, list[str]]:
+    """Use Xcode's extraction to find player-facing keys missing from the checked-in tables."""
+    namespace = {'x': 'urn:oasis:names:tc:xliff:document:1.2'}
+    files = ET.parse(path).findall('x:file', namespace)
+    if not files:
+        raise ValueError('Pass the XLIFF 1.2 file from the Xcode localization export.')
+    errors = []
+    count = 0
+    for file in files:
+        source_file = file.get('original', str(path))
+        if file.get('target-language') != language:
+            errors.append(f'{source_file}: export Xcode localization data for {language}.')
+            continue
+        for unit in file.findall('.//x:trans-unit', namespace):
+            source = unit.find('x:source', namespace)
+            if unit.get('translate') == 'no' or source is None or not ''.join(source.itertext()).strip():
+                continue
+            count += 1
+            key = unit.get('id', ''.join(source.itertext()))
+            target = unit.find('x:target', namespace)
+            if (target is None or not ''.join(target.itertext()).strip()
+                    or target.get('state', '').startswith('needs-') or target.get('state') == 'new'):
+                errors.append(f'{source_file}: {key!r}: add or finish the {language} translation in Xcode.')
+    if not count and not errors:
+        raise ValueError('The Xcode export contains no translatable units.')
+    return count, errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--language', default='de', help='language to check against English (default: de)')
+    parser.add_argument('--xliff', type=Path, help='also check the .xliff file inside a fresh Xcode .xcloc export')
     args = parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*', args.language):
         parser.error('use a language tag such as de, fr or zh-Hant')
@@ -131,6 +161,17 @@ def main() -> int:
                 print(f'{label}: {error}')
         else:
             print(f'{label}: {count} keys checked for {args.language}.')
+    if args.xliff:
+        try:
+            count, errors = check_xliff(args.xliff, args.language)
+        except (OSError, ValueError, ET.ParseError) as error:
+            count, errors = 0, [str(error)]
+        if errors:
+            failed = True
+            for error in errors:
+                print(f'{args.xliff}: {error}')
+        else:
+            print(f'{args.xliff}: {count} Xcode export units checked for {args.language}.')
     return int(failed)
 
 
