@@ -1775,6 +1775,7 @@ public struct LocalPlanetSession: Sendable {
                 } else { answer = "No saved reading of this planet includes a resident roster. Import a Planet Card with a Neighbor list." }
             case "get_collection_progress":
                 let plan = try await goals.read(scope)
+                var text: String
                 if let progress {
                     let focus = plan.collectionFocus ?? .nearestFinish
                     var lines = ["\(progress.source) · \(progress.observedAt.ISO8601Format())", "Focus: " + focus.title]
@@ -1782,12 +1783,13 @@ public struct LocalPlanetSession: Sendable {
                     lines += progress.unfinished(focus).map { "\($0.category.capitalized): \($0.collected) of \($0.total) · \($0.remaining) remaining" }
                     lines += progress.categories.filter { $0.remaining == 0 }.map { "\($0.id.capitalized): \($0.counts) · complete" }
                     lines += progress.categories.filter { $0.remaining == nil }.map { "\($0.id.capitalized): \($0.counts) · cannot rank" }
-                    answer = lines.joined(separator: "\n")
-                } else { answer = "No saved reading of this planet reports Omnidex categories." }
+                    text = lines.joined(separator: "\n")
+                } else { text = "No saved reading of this planet reports Omnidex categories." }
                 if !plan.omnidexCounts.isEmpty {
-                    answer += "\nYour reports · Official counts take precedence for the same track.\n"
-                    answer += plan.omnidexCounts.map(\.line).joined(separator: "\n")
+                    text += "\nYour reports · Official counts take precedence for the same track.\n"
+                    text += plan.omnidexCounts.map(\.line).joined(separator: "\n")
                 }
+                answer = text
             case "compare_neighbor_rosters":
                 let since = try Self.comparisonStart(request.arguments ?? [:])
                 if let role = scope.role, let change = RosterComparison(for: role, in: selected, since: since?.instant) {
