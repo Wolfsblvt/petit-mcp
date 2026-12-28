@@ -1,0 +1,148 @@
+"""The same evening question through local MCP and an authenticated hosted workspace."""
+
+import unittest
+from datetime import datetime
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from petit_mcp import server
+from petit_mcp.community import CommunityJournal, READ
+from petit_mcp.submitted import SubmittedBoard
+from petit_mcp.visits import GiftReports
+from test_catch_and_give import CREATURES, extra
+import test_community
+from test_personal_answers import call
+from test_spare_and_catch_up import ROLE, STAMP, TABLES
+
+
+TOOL = "plan_earn_dough"
+QUESTION = {"minutes": 45, "season": "winter", "planet_hour": "tonight", "weather": "snow",
+            "region": "hexia", "language": "de", "keep_in_bag": {"crop.1": 1}}
+PUBLIC = {
+    **TABLES,
+    "/furniture": [], "/clothing": [], "/item": [],
+    "/critter": [{**row, "sellPrice": {"value": price}}
+                 for row, price in zip(CREATURES, [100, 90, 30, 200, 80, 300, 500], strict=True)],
+    "/forage": [
+        {"id": "forage.5", "kind": "forage", "name": {"eng": "Ore", "deu": "Erz"},
+         "sellPrice": {"value": 40}, "extra": extra(Dropped_by="Black rock")},
+        {"id": "forage.6", "kind": "forage", "name": "Summer bloom", "seasons": ["summer"],
+         "sellPrice": {"value": 140}, "extra": extra(Picked_from="Tree")},
+        {"id": "forage.7", "kind": "forage", "name": "Crown crop", "sellPrice": {"value": 240},
+         "extra": extra(Crop="Potato", Grown_from="Seed")},
+        {"id": "forage.8", "kind": "forage", "name": "Bred bellflower", "sellPrice": {"value": 240},
+         "extra": extra(Picked_from="Bellflower Plant", Growth="Bud to Plant")},
+    ],
+    "/datasets/cooking": {"sections": [{"id": "dishes", "rows": [
+        {"dish": [{"ref": "recipe.1"}], "priceLow": 18},
+        {"dish": [{"ref": "recipe.2"}], "priceLow": 500},
+    ]}]},
+    "/datasets/crop-grades": {"sections": [{"rows": [{"item": [{"ref": "crop.1", "name": "Berry"}]}]}]},
+}
+
+
+class DoughTonight(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        state = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict("os.environ", {"PETIT_STATE_DIR": state}))
+        self.requests = []
+
+        async def public(path, **params):
+            self.requests.append((path, params))
+            return {"status": "ok", "source": "fixture", "data": PUBLIC[path]}
+
+        self.enterContext(patch("petit_mcp.catalogue.fetch", side_effect=public))
+
+    async def test_no_planet_and_no_conditions_still_gives_prices_and_questions(self):
+        tool = next(t for t in await server.mcp.list_tools() if t.name == TOOL)
+        self.assertTrue(tool.annotations.readOnlyHint)
+        self.assertIn("What sells best right now?", tool.description)
+        answer = await call(TOOL, {})
+        self.assertEqual(len(answer["check"]), 4)
+        self.assertEqual(answer["catch"][0]["one_star_dough"], 500)
+        self.assertEqual(answer["catch"][0]["fit"], "check_conditions")
+        self.assertEqual(answer["sell"], [])
+        self.assertEqual(answer["source"], "Miracle Parade")
+        self.assertIn("No catch or gathering rates", answer["coverage"])
+
+    async def test_one_bag_held_once_and_one_cook_instead_of_selling(self):
+        book = server.journal()
+        book.record_bag_counts(**ROLE, counts={"crop.1": 9, "critter.2": 1, "critter.5": 1},
+                               observed_at=datetime.fromisoformat(STAMP))
+        await call("save_goal", {"id": "pie", "title": "Private picnic", "crafts": {"berry-pie": 2}})
+        await call("record_recipe_book", {"entries": [
+            {**ROLE, "recipe_id": "recipe.1", "mark": "learned", "name": "Pie", "observed_at": STAMP}]})
+        await call("record_collection_entry", {**ROLE, "entry_id": "critter.2", "name": "Winter Eel",
+                                               "state": "wanted", "category": "creatures"})
+        await call("record_museum_donations", {"entries": [
+            {**ROLE, "creature_id": "critter.5", "name": "Snow Beetle", "mark": "not_donated", "source": "player_report"}]})
+        answer = await call(TOOL, QUESTION)
+        self.assertEqual(answer["conditions"]["planet_hour"], 22)
+        self.assertEqual([row["one_star_dough"] for row in answer["catch"]], [90, 80, 30])
+        self.assertEqual([row.get("keep_first_for") for row in answer["catch"]], [["Omnidex"], ["Omni-Gallery"], None])
+        self.assertEqual([row["name"] for row in answer["gather"]], ["Erz"])
+        self.assertEqual([(row["name"], row["quantity"], datetime.fromisoformat(row["observed_at"])) for row in answer["sell"]],
+                         [("Beere", 4, datetime.fromisoformat(STAMP))])
+        dish, = answer["cook_instead"]
+        self.assertEqual((dish["name"], dish["raw_dough"], dish["minimum_dough"], dish["extra_dough"]),
+                         ("Kuchen", 12, 18, 6))
+        self.assertFalse(dish["check_card"])
+        self.assertEqual(dish["ingredients"][0]["quantity"], 2)
+        self.assertTrue(all(set(params) <= {"langs", "lang"} for _, params in self.requests))
+        self.assertNotIn("Private picnic", str(self.requests))
+
+    async def test_temporary_counts_replace_saved_and_live_bids_can_reverse_a_cook(self):
+        book = server.journal()
+        book.record_bag_counts(**ROLE, counts={"crop.1": 1}, observed_at=datetime.fromisoformat(STAMP))
+        shop = {"observed_at": STAMP, "crop_period_expired": False, "visit": "one",
+                "facts": {"crops": [{"id": 1, "unit_price": 10, "name": "Berry"}], "crop_refresh_end_unix": 4102444800}}
+        args = {**QUESTION, "said_counts": [{"name": "Beere", "quantity": 4}]}
+        with patch.object(server, "get_market_observation", side_effect=[shop, {}]):
+            answer = await call(TOOL, args)
+        self.assertEqual(answer["market"]["status"], "home_only")
+        self.assertEqual(answer["sell"][0]["unit_dough"], 10)
+        self.assertEqual(answer["sell"][0]["quantity"], 3)
+        self.assertEqual(answer["cook_instead"], [])
+        self.assertFalse(answer["said_counts"]["saved"])
+        self.assertEqual(book.ingredient_counts(**ROLE)[0]["quantity"], 1)
+
+    async def test_hosted_read_scope_and_unavailable_tables(self):
+        hosted = test_community.HostedPlayerJourney()
+        hosted.setUp()
+        self.addCleanup(hosted.doCleanups)
+
+        async def counts(journal, player, uid, server):
+            return [{"item_id": "crop.1", "quantity": 5, "observed_at": STAMP}] if player == "one" else []
+
+        async def board(journal, player, label):
+            if player == "one" and label == "garden":
+                bid = {"id": 1, "name": "Berry", "unit_price": 5}
+                return SubmittedBoard(label=label, home_observed_at=STAMP, board_observed_at=STAMP,
+                                      crop_refresh_end_unix=4102444800, home_bids=[bid],
+                                      listings=[{**bid, "unit_price": 10, "stale_period": False, "visit_code": "North"}])
+
+        with (patch.object(CommunityJournal, "ingredient_counts", counts),
+              patch.object(CommunityJournal, "board", board),
+              patch.object(CommunityJournal, "shop_readings", return_value=[]),
+              patch.object(CommunityJournal, "list", return_value=[]),
+              patch.object(CommunityJournal, "recipe_planning_evidence", return_value={}),
+              patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({})),
+              patch.object(CommunityJournal, "collection_entries", return_value={"entries": []}),
+              patch.object(CommunityJournal, "list_museum_donations", return_value={"entries": []}),
+              patch.object(CommunityJournal, "cooking_reports", return_value=[]),
+              patch.dict(PUBLIC, {"/forage": None})):
+            async with hosted.running():
+                for player, quantity in (("one", 4), ("two", 0)):
+                    result = await hosted.call(hosted.token(player, READ), TOOL, {**QUESTION, "planet": ROLE, "label": "garden"})
+                    self.assertFalse(result["isError"], result)
+                    answer = result["structuredContent"]
+                    self.assertEqual(sum(row["quantity"] for row in answer["sell"]), quantity)
+                    self.assertEqual(answer["catch"][0]["one_star_dough"], 90)
+                    self.assertIn("forage", answer["unavailable"])
+                    self.assertIn("Missing is not zero", answer["incomplete"])
+                    if player == "one":
+                        self.assertEqual(answer["market"]["visit_code"], "North")
+                        self.assertEqual(answer["sell"][0]["unit_dough"], 10)
+                        self.assertFalse(answer["cook_instead"])
+                    else:
+                        self.assertNotIn("North", str(answer))

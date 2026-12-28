@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
-from . import catch_log, catch_up, flower_breeding, hair_dye, move_in, neighbor_bonds, spare
+from . import catch_log, catch_up, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -55,6 +55,7 @@ PLAYER_QUESTIONS = (
     "Nothing needs connecting first. Check dated records before asking. Use list_planets or answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
     "Use their language. "
+    "Earn Dough tonight or what sells best, plan_earn_dough. "
     "For easy achievements tonight, plan_achievements. "
     "Whose friendship to raise first or Glenn's next unlock, plan_neighbor_bonds. "
     "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
@@ -64,13 +65,13 @@ PLAYER_QUESTIONS = (
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets, proficiency or next dish, plan_cooking_progress; "
-    "what to cook or eat, find_dishes_from_my_bag with said_counts; "
+    "what to cook, find_dishes_from_my_bag with said_counts; "
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
     "one visit, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flower parents, plan_flower_breeding; "
     "before reset, plan_before_reset and plan_neighbor_chats; "
-    "selling or Dough, plan_recorded_harvest_sale or plan_harvest_sale for named stacks; "
+    "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
     "crafting, find_crafts_from_my_bag with said_counts or planet; "
     "furniture, plan_furniture per piece, plan_crafting_session for the list; "
@@ -79,8 +80,8 @@ PLAYER_QUESTIONS = (
     "unknown creature, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
-    "Save Chef Level, XP or proficiency with record_cooking_report, gains or uses with change_bag_by_name, "
-    "totals with record_named_bag_counts, gifts or visits with record_neighbor_visit, "
+    "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
+    "totals with record_named_bag_counts, visits or gifts with record_neighbor_visit, "
     "memories with remember_journal_page, such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
@@ -1768,6 +1769,31 @@ async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | 
     return await flower_breeding.plan(target, language, planet, book.ingredient_counts(**role) if planet else [],
                                       book.list_goals() if planet else [],
                                       book.gift_reports(**role) if planet else visits.GiftReports({}))
+
+
+@mcp.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_earn_dough(minutes: Minutes | None = None, season: hunting.Season | None = None,
+                          planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
+                          region: catching.Region | None = None, language: Language = "eng",
+                          said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
+                          planet: PlanetRole | None = None) -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    role = planet.model_dump() if planet else {}
+    shop, board = get_market_observation("shop"), get_market_observation("crop_list")
+    collection = donations = None
+    if planet:
+        collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
+        donations = book.list_museum_donations(**role)["entries"]
+    result = await dough.plan(planet, book.ingredient_counts(**role) if planet else [], book.list_goals(),
+                              book.recipe_planning_evidence(**role) if planet else {},
+                              book.gift_reports(**role) if planet else visits.GiftReports({}),
+                              collection, donations, book.cooking_reports(**role) if planet else [],
+                              language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
+                              minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region)
+    return with_market_warning(result, shop, board)
 
 
 @mcp.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)

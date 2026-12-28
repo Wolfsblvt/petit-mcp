@@ -57,7 +57,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "How do I earn more Dough? Start with this planet’s counted bag and what to keep, then read Miracle Parade tips. Use query Dough even in another language. Also find guides for Bond, progression and events. Ask other questions in English with plain game words. Only those words go to the catalogue. Summarize and link the original pages.",
+        description: "Find Miracle Parade guides for Bond, progression, events or general Dough tips. For what sells best now use plan_earn_dough. Ask guide questions in English with plain game words. Only those words go to the catalogue. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],

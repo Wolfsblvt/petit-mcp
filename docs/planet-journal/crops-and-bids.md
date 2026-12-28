@@ -66,6 +66,12 @@ In a planet chat you can also report several counts together. Try “Record eigh
 
 Without a saved Starmigo display, ask “What are these worth?” and name a harvest, or ask about your recorded bag. Sprout’s `get_normal_sell_prices` ranks the stacks by the catalogue’s normal sell prices and says that today’s shop or a visiting buyer may pay differently. For a typed harvest, give in-game names or exact IDs with the quantities. For the recorded bag, it keeps enough for one cook of each learned dish, what your open goals use and any minimum you pass in `keep`, and says why each stack is kept. Names that match no item are listed and left out of the total. With a saved display, home and buyer bids still come first.
 
+## Earn Dough tonight
+
+Ask Sprout “I have 45 minutes tonight. What sells best right now?” Tell her the game season, hour, weather and where you can go. `plan_earn_dough` starts with dated spare stacks after your goals, learned dishes, gifts and extra holds. Counts you give for this answer stay temporary. The phone uses current saved bids where it can match the grade and Miracle Parade’s normal prices elsewhere.
+
+Check the first catch against your Omnidex and Omni-Gallery before selling. Sprout compares one-star catches with gathering clues and shows when a dish’s listed minimum beats selling its ingredients. Choose one use for those units. Check the card, grade and unlock in game. The catalogue gives prices per item and leaves the evening’s yield unknown.
+
 ## Check prices and stock over time
 
 Choose **Home crop bids → Home price history** to compare one grade across saved home displays, including earlier observations in the file. The sample shop shows wheat at 13 and then 17 Dough per unit. **Across saved displays** counts confirmed quotes, shows the observed range and compares earlier bids with the newest one. The period comparison counts repeated checks of the same bid window once. It uses only consistently priced windows with a known end after each included observation. Personal chat uses just the page of bids it returns. Use **Watch this grade** to open the target editor with the grade selected when it is on the current display. A gap or conflicting quote breaks the comparison. The selected display still drives sale estimates and price watches, even when you deliberately open an older file. In personal chat, ask “How has my wheat price changed?” and choose an item ID if more than one grade matches.

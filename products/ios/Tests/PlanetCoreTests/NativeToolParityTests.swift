@@ -63,7 +63,18 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"recipe.2","slug":"drink","name":{"eng":"Juice","deu":"Saft"},
               "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Pear"}}]}]
             """#
-        case "/v1/forage?langs=deu,eng", "/v1/critter?langs=deu,eng", "/v1/item?langs=deu,eng":
+        case "/v1/datasets/cooking?langs=deu,eng":
+            body = #"{"sections":[{"id":"dishes","rows":[{"dish":[{"ref":"recipe.1","name":{"eng":"Pie","deu":"Kuchen"}}],"priceLow":18}]}]}"#
+        case "/v1/critter?langs=deu,eng":
+            body = #"""
+            [{"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Eel","deu":"Aal"},"habitat":"Sea",
+              "sellPrice":{"value":90},"spawn":[{"seasons":["winter"],"hours":[[20,24]]}]},
+             {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Summer bug"},"habitat":"Trees",
+              "sellPrice":{"value":120},"spawn":[{"seasons":["summer"]}]}]
+            """#
+        case "/v1/forage?langs=deu,eng":
+            body = #"[{"id":"forage.5","name":{"eng":"Ore","deu":"Erz"},"sellPrice":{"value":40},"extra":[{"label":{"eng":"Dropped by"},"value":{"eng":"Rock"}}]}]"#
+        case "/v1/item?langs=deu,eng":
             body = "[]"
         case "/v1/clothing?langs=eng", "/v1/clothing?langs=deu,eng":
             body = #"[{"id":"clothing.5","name":{"eng":"Berry Hat"},"category":"hat"}]"#
@@ -266,6 +277,30 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertFalse(answer.contains("Your changes"), answer)
         let plain = try await tools.perform("get_returning_player_brief", argumentsJSON: "{}")
         XCTAssertTrue(plain.contains("TRYME"), plain)
+        await session.close()
+    }
+
+    func testDoughUsesOneBagForTheEveningAndLeavesItUnsaved() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let name = "plan_earn_dough"
+        XCTAssertTrue(tools.selectionIndex.contains("plan_earn_dough · Earn the most Dough tonight"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("what sells best right now"))
+        let answer = try await tools.perform(name, argumentsJSON:
+            #"{"minutes":45,"language":"deu","season":"winter","planet_hour":"tonight","said_counts":[{"name":"Birne","quantity":4}],"keep_in_bag":{"crop.1":1}}"#)
+        for expected in ["45 min", "Miracle Parade", "Sell 3 spare Birne", "unsaved", "Catch Aal", "90 Moneten",
+                         "Gather Erz", "Cook instead · Kuchen", "10 raw", "18 minimum", "check card", "weather"] {
+            XCTAssertTrue(answer.contains(expected), answer)
+        }
+        XCTAssertFalse(answer.contains("Summer bug"), answer)
+        let saved = try await journal.read(scope)
+        XCTAssertTrue(saved.ingredientBag.isEmpty)
+        let next = try await tools.perform(name, argumentsJSON: #"{"language":"deu"}"#)
+        XCTAssertTrue(next.contains("Tell me your counts"), next)
+        XCTAssertTrue(next.contains("unlocked places"), next)
+        XCTAssertFalse(next.contains("Sell 3 spare"), next)
         await session.close()
     }
 
