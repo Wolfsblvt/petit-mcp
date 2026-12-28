@@ -21,6 +21,8 @@ SNOWMAN_CLEANUP_GUIDE = "https://allthings.how/petit-planet-snowman/"
 REFERENCE_CHECKED_ON = "2026-12-26"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo", "heart_of_luca"]
 SERVER_OFFSETS = {"america": -5, "europe": 1, "asia": 8, "tw_hk_mo": 8, "heart_of_luca": 8}
+# HoYoLAB region IDs, as collector readings record them for each game server.
+REGIONS: dict[str, str] = {"america": "os_usa", "europe": "os_euro", "asia": "os_asia", "tw_hk_mo": "os_cht"}
 RESET_HOUR = 6
 PRICE_UPDATE_HOURS = (6, 12, 20)
 DAILY_SNOWMEN = 3

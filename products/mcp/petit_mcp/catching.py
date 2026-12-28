@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import BeforeValidator
 
 from . import catalogue
-from .hunting import HABITAT_NAMES, PUBLIC_ID, Habitat, Hour, Season, Weather, catch_clues, hour_matches, weather_matches
+from .hunting import HABITAT_NAMES, Outing, PUBLIC_ID, Habitat, Hour, Season, Weather, catch_clues, hour_matches, weather_matches
 
 Kind = Literal["fish", "bug", "shore"]
 Region = Literal["hexia", "tafa", "starsea"]
@@ -34,7 +34,8 @@ DESCRIPTION = (
     "Not for a creature the player saw and wants to identify: use narrow_creature_sighting, which gives hints before names.")
 # Evidence strength of a creature's listed window, best first. A window that is listed beats one that is merely absent.
 FIT_ORDER = {"listed": 0, "open": 1, "unconfirmed": 2}
-SPECIAL = ("only_in_asked_season", "only_at_asked_time", "only_in_asked_weather")
+# The rarer the chance, the earlier a creature is named: weather passes in hours, a season lasts months.
+SPECIAL = {"only_in_asked_weather": 4, "only_at_asked_time": 2, "only_in_asked_season": 1}
 STATUS_ORDER = {"new_to_you": 0, "unknown": 1, "discovered": 2, "donated": 3}
 
 
@@ -258,7 +259,7 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
         result["skip_ones_i_have"] = "Name a planet to hide what the player already has. Nothing was hidden."
     found.sort(key=lambda row: (FIT_ORDER[row["fit"]] if "fit" in row else 0,
                                 STATUS_ORDER[row["you"]["status"]] if "you" in row else 0,
-                                -sum(name in row for name in SPECIAL), row["name"] or row["id"]))
+                                -sum(weight for name, weight in SPECIAL.items() if name in row), row["name"] or row["id"]))
     page = found[offset:offset + limit]
     end = offset + len(page)
     result.update(creatures=page, next_offset=end if end < len(found) else None)
@@ -272,3 +273,34 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
         + "This answers what can be caught. To identify a creature the player saw and wants a hint about, use "
           "narrow_creature_sighting, which gives hints before any names.")
     return result
+
+
+OPEN_HUNT = 5
+CHANCES = {"only_in_asked_weather": "come out only in this weather", "only_at_asked_time": "come out only at this time",
+           "only_in_asked_season": "come out only in this season"}
+
+
+async def open_hunt(suggestions: list[dict], report: Outing, language: str, collection: list[dict], donations: list[dict]) -> dict:
+    """Name creatures worth looking for right now when the player wants none in particular.
+
+    A reported rain or hour passes, so an empty wanted list must not end the answer."""
+    if all(value is None for value in (report.season, report.weather, report.planet_hour)):
+        return {}
+    region = (report.biome or "").removeprefix("planetoid.")
+    found = await catchable(None, None, region if region in get_args(Region) else None,
+                            report.season or await catalogue.current_season(), report.planet_hour, report.weather, language,
+                            limit=OPEN_HUNT, skip_have=True, collection=collection, donations=donations)
+    creatures = found.get("creatures")
+    if not creatures:
+        return {}
+    best = next((name for name in SPECIAL if name in creatures[0]), None)
+    chosen = [row for row in creatures if best is None or best in row]
+    move = {"action": f"Look for {', '.join(row['name'] or row['id'] for row in chosen)}.",
+            "reason": (f"They {CHANCES[best]}. " if best else "They can appear now. ")
+                      + "You have no wanted creatures here, so these are ideas. Confirm the conditions in game.",
+            "source": "Miracle Parade", "creature_outing": True}
+    index = next((i for i, row in enumerate(suggestions) if row.get("creature_outing")), len(suggestions))
+    suggestions[index:index + 1] = []
+    suggestions.insert(0 if best else index, move)
+    return {"open_hunt": {**{key: found[key] for key in ("asked", "observed_at", "matching", "coverage") if key in found},
+                          "creatures": creatures, "more": "find_what_to_catch"}}
