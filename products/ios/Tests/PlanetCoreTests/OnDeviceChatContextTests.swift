@@ -1,0 +1,85 @@
+import Foundation
+import PlanetCore
+import PlanetTools
+import XCTest
+
+final class OnDeviceChatContextTests: XCTestCase {
+    func testTwoQuestionsOnAFullSyntheticPlanetFitEstimatedContext() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let role = PlanetReading.Role(uid: "fixture-planet", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let goals = PlayGoalJournal()
+        for index in 1...12 {
+            _ = try await goals.change(.save, title: "Check lantern path \(index)", priority: 3,
+                                       minutes: 10, in: scope)
+        }
+        _ = try await goals.recordCrops((1...12).map { ("\($0 + 100)", "Fixture Pear \($0)", 4) }, in: scope)
+        let reading = PlanetReading(role: role, source: "Fixture Planet Card",
+                                    observedAt: Date(timeIntervalSince1970: 1_767_268_800),
+                                    counters: ["profile.level": 3])
+        let session = try await LocalPlanetSession.open(
+            in: scope, readings: [reading], goals: goals, memories: MemoryBook(directory: directory),
+            shopJournal: HomeShopJournal(file: directory.appendingPathComponent("shop.json")),
+            marketRefresh: { "Fixture market only" }, cardRefresh: { .init(receipt: "Fixture Card", readings: [reading]) })
+        defer { Task { await session.close() } }
+        let catalogue = try await session.catalogue()
+        let entries = catalogue.selectionIndex.split(separator: "\n")
+        XCTAssertGreaterThan(entries.count, 100)
+
+        let count: @Sendable (String) -> Int = OnDeviceChatContext.estimatedTokens
+        let window = OnDeviceChatContext.legacyWindow
+        let plan = "plan_play_session"
+        let counter = "latest_planet_reading"
+        let first = try await catalogue.reply(plan, argumentsJSON: #"{"available_minutes":25}"#)
+        let second = try await catalogue.reply(counter, argumentsJSON: "{}")
+        XCTAssertTrue(first.text.contains("10 min"))
+        XCTAssertTrue(second.text.contains("Fixture Planet Card"))
+
+        let firstRequest = "Selected planet\nPlayer request: What should I do next? I have 25 minutes."
+        let secondRequest = "Selected planet\nYou: What should I do next? I have 25 minutes.\nSprout: Start with the lantern path.\nPlayer request: What level was my planet on the last Card?"
+        let selectionReserve = OnDeviceChatContext.selectorReply + OnDeviceChatContext.framing + 96
+        let answerReserve = OnDeviceChatContext.answerReply + OnDeviceChatContext.framing + 320
+        let base = OnDeviceChatContext.answerInstructions(guidesOnly: false)
+        var priorTurn = 0
+        for (request, ids, replies) in [(firstRequest, [plan], [first]), (secondRequest, [counter], [second])] {
+            let pages = await OnDeviceChatContext.selectorPages(entries[...],
+                allowance: window - count(request) - selectionReserve, count: count)
+            let recovered = pages.flatMap {
+                $0.dropFirst(OnDeviceChatContext.selectorInstructions.count + 1).split(separator: "\n")
+            }
+            XCTAssertEqual(recovered, entries, "Every operation must have its original cue on a selector page.")
+            let peakSelector = pages.map(count).max() ?? window
+            XCTAssertLessThanOrEqual(peakSelector + count(request) + selectionReserve, window)
+
+            let instructions = try await OnDeviceChatContext.answerInstructions(base: base, catalogue: catalogue,
+                ids: ids, allowance: window - count(request) - answerReserve - OnDeviceChatContext.toolRoom, count: count)
+            let schemas = try catalogue.schemas(for: ids)
+            XCTAssertTrue(instructions.contains(schemas), "The selected operations need their complete schemas.")
+            let replyCost = replies.map { count($0.text) }.reduce(0, +)
+            // Counted text sections before/after, with the old turn's text charged again on the follow-up.
+            let olderAnswer = count(SproutVoice.conversation) + count(SproutVoice.gameplayInstructions(in: catalogue, selected: Set(ids)))
+                + count(schemas) + count(request) + replyCost + priorTurn
+            let answerCost = count(instructions) + count(request) + replyCost
+            print("Estimated tokens (not Apple tokenizer): \(entries.count) tools, unpaged index \(count(catalogue.selectionIndex)), selector peak instructions \(peakSelector), prior/new answer text \(olderAnswer)/\(answerCost), replies \(replyCost)")
+            XCTAssertLessThanOrEqual(answerCost + answerReserve + 128, window,
+                                     "Leave room for the tool call and answer as well as the entire observed reply.")
+            priorTurn = olderAnswer + OnDeviceChatContext.answerReply
+        }
+    }
+
+    func testOversizedEvidenceRemainsWholeAndAffordableEvidenceStillFits() async {
+        let budget = OnDeviceChatContext.ToolBudget(160)
+        let first = "Fixture Planet Card, 2026-01-01. 12 of 20 fish. The missing species are unknown."
+        let large = String(repeating: first + "\n", count: 40) + "Check the actual count before selling. Full source: Fixture Planet Card."
+        let firstAdmitted = await budget.admit(OnDeviceChatContext.estimatedTokens(first))
+        let largeAdmitted = await budget.admit(OnDeviceChatContext.estimatedTokens(large))
+        let notice = OnDeviceChatContext.evidenceNotice(for: "get_progress_timeline")
+        let noticeAdmitted = await budget.admit(OnDeviceChatContext.estimatedTokens(notice))
+        XCTAssertTrue(firstAdmitted)
+        XCTAssertFalse(largeAdmitted)
+        XCTAssertTrue(noticeAdmitted)
+        XCTAssertTrue(notice.contains("Journal evidence"))
+        XCTAssertTrue(large.hasSuffix("Full source: Fixture Planet Card."))
+    }
+}

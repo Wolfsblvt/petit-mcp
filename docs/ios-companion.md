@@ -118,7 +118,7 @@ Widgets and App Intents can expose selected cached facts, saved plans and useful
 
 ## Complete tools with model-directed selection
 
-On iOS 26, Planet chat reads the operations that the open journal advertises through MCP. For each question, an on-device selection call sees their names and descriptions, the type of plan open and recent conversation. The answering call receives the selected input schemas and can ask for more operations during its response. For example, it can read the goal list, use a returned goal ID to open a saved recipe, and price the bag after reserving that recipe's ingredients. Both the ingredient allocation and the sale estimate come from the same journal operations used by the app. Choosing operations alone leaves the journal untouched.
+On iOS 26 and later, Planet chat reads the operations that the open journal advertises through MCP. The on-device selector sees their names and short cues, the type of plan open and recent conversation. When the index exceeds the context allowance, the selector reads it in pages. The answering call starts a fresh model session with recent text and the selected schemas that fit. It can discover more operations and ask for their full schemas. For example, it can read the goal list, use a returned goal ID to open a saved recipe, and price the bag after reserving that recipe’s ingredients. Choosing operations alone leaves the journal untouched.
 
 Keep every implemented tool reachable. There is no product-wide limit of five tools, twenty tools or one fixed domain per conversation. Apple’s small-toolset recommendation is context/performance guidance, not a documented five-tool API ceiling. The catalogue grows when useful capabilities exist.
 
@@ -127,7 +127,7 @@ Wolf’s proposed selection step is the default strategy where a complete set of
 1. Build a compact catalogue of stable tool IDs and short descriptions from the full local registry.
 2. Give the on-device model the request, relevant recent context, current screen/selection and that catalogue.
 3. Have it return a typed list of tool IDs.
-4. Validate the IDs and load their complete schemas for the main model call.
+4. Validate the IDs and load their complete schemas for the main model call, leaving room for calls, evidence and the answer.
 5. Execute requested tools locally and continue the conversation with their results.
 6. Let the main call discover or request additional tools and expand the active set during the same turn.
 
@@ -135,7 +135,7 @@ The selector is an optimization, not an authority that permanently withholds cap
 
 Apple documents dynamic instructions/profiles and a planner tool that activates skills by ID. That is a supported mechanism for adapting tool availability between model requests. Our exact registry, selector output and discovery behavior are product implementation choices, not a requirement to copy Apple’s example. See [dynamic sessions](https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles) and [context management](https://developer.apple.com/documentation/foundationmodels/managing-the-context-window).
 
-A provider with sufficient context can receive the entire useful catalogue directly. Decide by the model’s actual context capacity, schema size and measured behavior, rather than a hard tool count. Preserve the full local transcript while selecting or summarizing what a particular inference call needs. Use paging and structured summaries for large source results; do not dump a whole database into every prompt.
+The installed model supplies its context limit where the SDK exposes it. The on-device path uses Apple’s token counts from iOS 26.4 where available and uses an estimate on older systems. Apple’s [device and model reference](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models) describes the 4,096-token starting point and model differences. Previous messages remain visible. If a reading would crowd out the answer, its full text stays under **Journal evidence**, including its dates, figures, sources and uncertainties. The model receives a pointer to that reading. If the question itself is too long and no change was attempted, the draft stays available to edit. If a change may have started, the chat reports that and keeps any confirmed receipt visible.
 
 The agent loop belongs to the phone for every provider. Cloud models return function calls; the app invokes its local tools and sends the required results back. Do not select a cloud “remote MCP” feature that requires making the phone’s server publicly reachable.
 
