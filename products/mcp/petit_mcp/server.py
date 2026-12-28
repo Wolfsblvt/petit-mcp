@@ -882,8 +882,12 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
                            limit: Annotated[int, Field(ge=1, le=catalogue.SEARCH_LIMIT)] = 8,
                            language: Language = "eng") -> dict[str, Any]:
     """Find reference entries by name or text. Return stable source IDs, kinds and slugs.
-    Asked about the oven or blender, cookware_unlock names the Memo that brings it."""
-    return {**await catalogue.search(query, limit, language), **await recipes.cookware_asked_about(query, language)}
+    Asked about the oven or blender, cookware_unlock names the Memo that brings it.
+    A house the player can order comes back in houses with its Dough cost and the Home Rating it needs."""
+    found = await catalogue.search(query, limit, language)
+    exact = any(catalogue.name_key(row.get("name")) == catalogue.name_key(query) for row in found.get("matches", []))
+    return {**found, **await recipes.cookware_asked_about(query, language),
+            **({} if exact else await decorating.houses_asked_about(query, language))}
 
 
 @mcp.tool(annotations=READ_SOURCE)

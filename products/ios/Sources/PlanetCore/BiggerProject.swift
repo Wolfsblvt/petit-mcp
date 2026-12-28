@@ -89,6 +89,20 @@ public struct BiggerProject: Sendable {
         }
     }
 
+    /// Houses are upgrades, not catalogue entries, so a name search finds nothing without this table.
+    static func houseLines(_ table: CatalogueValue, asked query: String, language: String) -> [String] {
+        let said = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        func named(_ name: String) -> Bool {
+            said.range(of: name, options: .caseInsensitive) != nil || (said.count > 4 && name.range(of: said, options: .caseInsensitive) != nil)
+        }
+        let all = houseLines(table, language: language)
+        let bigger = #"\b(bigger|larger|next|new|upgrade\w*( \w+)?) (house|home)\b|\bhouse upgrades?\b"#
+        let chosen = zip(houses(table, language: language), houses(table, language: "eng")).enumerated()
+            .filter { named($0.element.0.name) || named($0.element.1.name) }.map { all[$0.offset + 1] }
+        if !chosen.isEmpty { return all.prefix(1) + chosen }
+        return said.range(of: bigger, options: [.regularExpression, .caseInsensitive]) == nil ? [] : all
+    }
+
     private static func home(_ evidence: AchievementGuide.Evidence?, table: CatalogueValue?, question: Question) -> String? {
         guard let evidence, let table,
               let next = houses(table, language: question.language).first(where: { $0.rating > evidence.count }) else { return nil }
@@ -209,5 +223,20 @@ public struct BiggerProject: Sendable {
         if !missing.isEmpty { lines.append("Unavailable now · \(missing.joined(separator: ", ")). Missing is not zero.") }
         lines.append("Miracle Parade · " + ReferenceTable.source("upgrades").absoluteString)
         return lines.joined(separator: "\n")
+    }
+}
+
+extension CatalogueReader {
+    /// Nil when the name is no house. The search keeps its other results when only this table can't be read.
+    public func houseAnswer(_ query: String, language: String) async throws -> String? {
+        do {
+            let table = try await read(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", params: [],
+                                       language: language, publicGuide: true)
+            let lines = BiggerProject.houseLines(table, asked: query, language: language)
+            return lines.isEmpty ? nil : (lines + ["Source: https://miracleparade.com/data/upgrades"]).joined(separator: "\n")
+        } catch {
+            try Task.checkCancellation()
+            return nil
+        }
     }
 }
