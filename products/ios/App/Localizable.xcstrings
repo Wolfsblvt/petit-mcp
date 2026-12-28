@@ -823,6 +823,12 @@
         "en": {
           "variations": {
             "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld picture"
+                }
+              },
               "other": {
                 "stringUnit": {
                   "state": "translated",
@@ -1672,6 +1678,12 @@
         "en": {
           "variations": {
             "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld page."
+                }
+              },
               "other": {
                 "stringUnit": {
                   "state": "translated",
@@ -6448,6 +6460,12 @@
         "en": {
           "variations": {
             "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn’t check %lld picture."
+                }
+              },
               "other": {
                 "stringUnit": {
                   "state": "translated",
