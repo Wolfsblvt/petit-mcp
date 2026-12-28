@@ -316,7 +316,7 @@ When planning a creature outing, choose **Check Vignettes for these creatures** 
 
 ## Ask or save from Shortcuts
 
-These actions are in the iOS source preview. Open **Dear Planet** in Shortcuts, or try the phrases below in Siri. Each action returns text you can use in another shortcut step. When iOS offers **Open in Dear Little Planet**, it takes you to the guide, reading, page or goal.
+These actions are in the iOS source preview. Open **Dear Planet** in Shortcuts, or try the phrases below in Siri. Each action returns text you can use in another shortcut step. Nothing opens by itself. On iOS 17 or later, **Open in Dear Little Planet** under the answer takes you to the guide, reading, page or goal.
 
 | Action | Try saying |
 | --- | --- |
@@ -330,7 +330,7 @@ Questions use what this device already has. Visit the creature and Neighbor guid
 
 For catches or visits, leave **Planet** empty when you have one saved planet. Use **Personal** for the device plan, or give the saved planet name. If two names match, use the full label shown in the app, including **Files** or **Planet Card**. Notes go to your personal journal unless you choose a planet. They start as **Just for me**. Finishing a goal searches saved plans when **Planet** is empty and needs a unique title match. To undo, open the goal, turn off **Completed**, and save.
 
-The phone running the action has to be unlocked. Siri phrasing, lock-screen behavior and the system’s open-page offer still need a device check.
+The phone running the action has to be unlocked. Siri phrasing, lock-screen behavior and the button under the answer still need a device check.
 
 ## Plan the first move on your phone
 

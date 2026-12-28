@@ -36,7 +36,7 @@ struct CatchNowIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & OpensIntent & ShowsSnippetView {
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         try PlanetShortcut.requireUnlocked()
         let now = Date.now
         let selection: PlanetShortcut.Selection
@@ -75,7 +75,7 @@ struct NextNeighborVisitIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & OpensIntent & ShowsSnippetView {
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         try PlanetShortcut.requireUnlocked()
         let now = Date.now
         let selection: PlanetShortcut.Selection
@@ -124,7 +124,7 @@ struct SavedCropPriceIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & OpensIntent & ShowsSnippetView {
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         try PlanetShortcut.requireUnlocked()
         let text: String
         if let reading = try await HomeShopJournal.appDisplay.read(), reading.observedAt <= .now {
@@ -153,7 +153,7 @@ struct SavePlanetNoteIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & OpensIntent & ShowsSnippetView {
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         try PlanetShortcut.requireUnlocked()
         let words = PlanetShortcut.trim(note)
         guard !words.isEmpty else { throw $note.needsValueError("Say or type a few words to keep.") }
@@ -183,7 +183,7 @@ struct FinishSavedGoalIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & OpensIntent & ShowsSnippetView {
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         try PlanetShortcut.requireUnlocked()
         let title = PlanetShortcut.trim(goal)
         guard !title.isEmpty else { throw $goal.needsValueError("Say or type the goal’s exact title.") }
@@ -326,10 +326,27 @@ enum PlanetShortcut {
     }
 
     static func reply(_ text: String, opening route: PlanetShortcutRoute) throws
-        -> some IntentResult & ReturnsValue<String> & ProvidesDialog & OpensIntent & ShowsSnippetView {
+        -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         let path = try JSONEncoder().encode(route).base64EncodedString()
-        return .result(value: text, opensIntent: OpenPlanetShortcutPageIntent(routeData: path), dialog: "\(text)",
-                       view: Text(text))
+        // An intent returned with opensIntent runs by itself, which would take the player out of the game.
+        return .result(value: text, dialog: "\(text)", view: PlanetShortcutAnswer(text: text, routeData: path))
+    }
+}
+
+/// The answer under Siri or a shortcut. Opening the app stays the player’s choice.
+struct PlanetShortcutAnswer: View {
+    let text: String
+    let routeData: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(text)
+            if #available(iOS 17.0, *) {
+                Button("Open in Dear Little Planet", intent: OpenPlanetShortcutPageIntent(routeData: routeData))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
     }
 }
 
