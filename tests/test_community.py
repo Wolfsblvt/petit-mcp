@@ -2568,6 +2568,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
                     tools = {t.name: t for t in (await session.list_tools()).tools}
+                    sale_uri = "ui://petit-planet/harvest-sale-v1.html"
+                    for name in ("plan_harvest_sale", "plan_recorded_harvest_sale"):
+                        self.assertEqual(tools[name].meta["ui"]["resourceUri"], sale_uri)
+                        self.assertEqual(tools[name].meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
+                    sale, = (await session.read_resource(resources[sale_uri].uri)).contents
+                    self.assertEqual(sale.mimeType, "text/html;profile=mcp-app")
+                    self.assertIn("Where to sell", sale.text)
                     with patch("petit_mcp.catalogue.search", return_value={"status": "ok", "matches": [{"id": "furniture.2", "name": "Sample Stool"}]}):
                         found = await session.call_tool("search_catalogue", {"query": "Sample Stool"})
                         self.assertEqual(found.structuredContent["matches"][0]["id"], "furniture.2")
