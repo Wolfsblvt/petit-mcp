@@ -625,4 +625,10 @@ actor DeviceJournal {
         try store.remember(readings)
         return (try store.roles(), Set(readings.map(\.role)))
     }
+
+    func matchingObservations(_ readings: [PlanetReading]) throws -> [PlanetHistory.Observation] {
+        if let history { return try history.matchingObservations(readings) }
+        guard UserDefaults.standard.string(forKey: origin.rawValue).flatMap(UUID.init(uuidString:)) != nil else { return [] }
+        return try open().matchingObservations(readings)
+    }
 }

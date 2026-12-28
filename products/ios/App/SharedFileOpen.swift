@@ -41,17 +41,16 @@ private enum OpenedFile: Sendable {
 
     static func read(_ url: URL, extensionHint: String) throws -> Self {
         if try SharedFileFormat.isStreamedJournal(at: url) { return .journal }
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let kind = try SharedFileFormat.json(data, hintedBy: extensionHint)
+        let (kind, payload) = try SharedFileFormat.readJSON(at: url, hintedBy: extensionHint)
+        if kind == .journal { return .journal }
+        guard let data = payload else { throw SharedFileFormat.Problem.damaged(kind) }
         do {
             switch kind {
             case .recipe: return .recipe(try TravelingRecipe(file: data))
             case .postcard: return .postcard(try TravelingPostcard(file: data))
             case .invitation: return .invitation(try TravelingInvitation(file: data))
             case .journal: return .journal
-            case .plan:
-                // The provider may replace the original after coordinated access ends.
-                return .plan(data.withUnsafeBytes { Data($0) })
+            case .plan: return .plan(data)
             case .readings: return .readings(try PlanetHistory.readProgress(data))
             }
         } catch {
@@ -182,7 +181,7 @@ private struct SharedFilePreview: View {
                     case .plan(let data):
                         if let destination {
                             PlayPlanFiles(journal: .device, scope: destination.scope, readings: [],
-                                          sample: false, incomingPlan: data) { _ in }
+                                          sample: false, incomingPlan: data, destinationTitle: destination.title) { _ in }
                         } else {
                             destinationPicker("Choose a play plan", personal: "My device plan")
                         }
@@ -275,6 +274,8 @@ private struct SharedReadingsPreview: View {
     @State private var saving = false
     @State private var saved = false
     @State private var failed = false
+    @State private var matches: [PlanetHistory.Observation]?
+    @State private var checkingMatches = true
 
     var body: some View {
         let groups = Dictionary(grouping: readings, by: \.role)
@@ -287,6 +288,24 @@ private struct SharedReadingsPreview: View {
             if saved {
                 Text("Readings saved under Imported planets.")
             } else {
+                Section {
+                    Text("Import saves readings under Imported planets. Where planet, source and observation time match, values in this file can replace saved values.")
+                    if checkingMatches {
+                        ProgressView("Checking saved readings…")
+                    } else if let matches {
+                        if !matches.isEmpty {
+                            DisclosureGroup("Matching saved observations (\(matches.count))") {
+                                ForEach(matches, id: \.self) { match in
+                                    LabeledContent("Planet \(match.role.uid) · \(match.role.server)") {
+                                        Text("\(match.source) · \(match.observedAt.formatted())")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Couldn’t check for matching saved observations.")
+                    }
+                }
                 Button("Import these readings") {
                     saving = true
                     Task {
@@ -298,10 +317,14 @@ private struct SharedReadingsPreview: View {
                         } catch { failed = true }
                     }
                 }
-                .disabled(saving)
+                .disabled(saving || checkingMatches)
                 if failed { Text("Couldn’t save these readings, so try importing them again.") }
             }
         }
         .navigationTitle("Review saved readings")
+        .task {
+            matches = try? await files.matchingObservations(readings)
+            checkingMatches = false
+        }
     }
 }

@@ -274,6 +274,7 @@ struct PlayPlanFiles: View {
     let readings: [PlanetReading]
     let sample: Bool
     var incomingPlan: Data? = nil
+    var destinationTitle: String? = nil
     let didRestore: (PlayGoals) -> Void
     @State private var document: JournalExportDocument?
     @State private var filename = ""
@@ -330,7 +331,7 @@ struct PlayPlanFiles: View {
                 Section("Review import") {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
-                    Text("On this device: " + summary(preview.current))
+                    Text((destinationTitle == nil ? "On this device: " : "Current plan: ") + summary(preview.current))
                     if !preview.incoming.personalSteps.isEmpty {
                         DisclosureGroup("Your steps in this file") {
                             ForEach(preview.incoming.personalSteps) { step in
@@ -397,6 +398,9 @@ struct PlayPlanFiles: View {
                                 Text(goal.isPutAway ? gameNames.goal(goal) + " · Put away" : gameNames.goal(goal))
                             }
                         }
+                    }
+                    if let destinationTitle {
+                        LabeledContent("Plan to replace", value: destinationTitle)
                     }
                     Text("Restoring replaces this plan with the saved version, including its time budget and collection focus.")
                     Button("Restore this plan", role: .destructive) {

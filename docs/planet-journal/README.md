@@ -243,7 +243,7 @@ Open **Back up or restore pages** in the book you want to keep. Check the page a
 
 In the newer source preview, tap a card or backup attachment in Files, Messages or Mail. If it opens as a preview, use **Open in Dear Little Planet** when offered, or save it to Files. Recipes, postcards and invitations open to the card and its reply controls. Choose a journal if you want to keep a private copy. For a backup or single page, choose the book here and review the pages before adding them. Closing the preview leaves the journal as it was.
 
-The in-app import buttons still take older JSON files. If an earlier app can read the contents but doesn’t recognize a new recipe, postcard, invitation, play-plan or readings filename, duplicate the file in Files, change the copy’s extension to `.json`, and use the matching in-app import button. Keep the `.petitjournal` extension on full streamed backups and use a version that supports them.
+The in-app import buttons still take older JSON files. If an earlier app can read the contents but doesn’t recognize a new recipe, postcard, invitation, single journal page, play-plan or readings filename, duplicate the file in Files, change the copy’s extension to `.json`, and use the matching in-app import button. Keep the `.petitjournal` extension on full streamed backups and use a version that supports them. If a large older JSON journal backup can’t be opened, export a streamed backup from the original book if it’s still available.
 
 To move just one entry, open it and choose **Export this page to Files**. The resulting JSON file and older whole-book JSON backups still open through the same restore screen. A page kept just for you keeps that choice when restored.
 
