@@ -156,6 +156,8 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(preview.firstBagIdea?.item, "Oats")
         XCTAssertEqual(preview.firstBagIdea?.neighbor, "Aster")
         XCTAssertEqual(preview.firstBagIdea?.countedAt, plan.recordedIngredients.first?.observedAt)
+        // Without a named stop there is no round to lay out, so the words stand alone.
+        XCTAssertNil(preview.card)
         let held = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"keep_in_bag":{"material.3":2}}"#)
         XCTAssertFalse(held.contains("Loved by Aster"), held)
         let after = try await journal.read(scope)
@@ -528,6 +530,8 @@ final class NeighborGiftRoundTests: XCTestCase {
         let memo = NeighborRequest(neighbor: "Brook", title: "The borrowed bell", objective: "Bring the bell back to Brook",
                                    kind: .bondMemo, status: .open, source: .playerReport)
         _ = try await journal.recordNeighborRequest(memo, goalID: UUID(), in: scope, now: now)
+        try await journal.saveBond(.init(neighbor: "Brook", bondLevel: 2, source: .playerReport,
+                                         observedAt: "2026-03-07T08:00:00Z"), in: scope)
         let bag = #"""
         {"format":"petit-player-v3","exported_at":"2026-03-07T08:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],
          "ingredient_counts":[{"uid":"7","server":"fixture","item_id":"material.1","quantity":1,"observed_at":"2026-03-07T08:00:00Z"}]}
@@ -588,7 +592,7 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(report.contains("Overlap\nA date-only report overlaps"), report)
         XCTAssertTrue(report.contains("Recount before using: Dried Pear"), report)
         XCTAssertTrue(report.contains("Brook · Card favor 2\nBring Shared Button"), report)
-        XCTAssertTrue(report.contains("Next listed Bond Memo: Ring the garden bell"), report)
+        XCTAssertFalse(report.contains("Next listed Bond Memo: Ring the garden bell"), report)
         XCTAssertFalse(report.contains("Not Brook's Memo"), report)
         XCTAssertTrue(report.contains("Bring Pocket Bell"), report)
         XCTAssertTrue(report.contains("Cook\nCook 1 × Oat Broth"), report)
@@ -605,6 +609,27 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(native.stops.first?.suggestedGiftName, "Shared Button")
         XCTAssertEqual(native.alreadyReported.count, 1)
         XCTAssertEqual(native.needsGiftCheck.map(\.name), ["Overlap"])
+        // The card carries the same allocation as rows. It is never read back out of the words.
+        let slip = try XCTUnwrap(native.card)
+        let stopRows = try XCTUnwrap(slip.sections.first { $0.heading == "Stops" }).rows
+        XCTAssertEqual(stopRows.first?.title, "Brook · Card favor 2")
+        XCTAssertEqual(stopRows.first?.mark, AnswerCard.Mark.ready)
+        XCTAssertTrue(stopRows.first?.details.first?.text.hasPrefix("Bring Shared Button") == true, "\(stopRows)")
+        let cook = try XCTUnwrap(stopRows.first { $0.title == "Cook" })
+        XCTAssertEqual(cook.mark, AnswerCard.Mark.ready)
+        XCTAssertTrue(cook.details.first?.text.hasPrefix("Cook 1 × Oat Broth") == true, "\(cook)")
+        XCTAssertEqual(slip.sections.first { $0.heading == "Check these reports first" }?.rows.map(\.title), ["Overlap"])
+        XCTAssertEqual(slip.sections.first { $0.heading == "Check these reports first" }?.rows.map(\.mark), [AnswerCard.Mark.check])
+        XCTAssertEqual(slip.sections.first { $0.heading == "Already given this round" }?.rows.map(\.title), ["Done"])
+        XCTAssertTrue(slip.cautions.contains { $0.contains("The roster predates this gift round") }, "\(slip.cautions)")
+        XCTAssertTrue(slip.cautions.contains { $0.hasPrefix("Recount before using: Dried Pear") }, "\(slip.cautions)")
+        XCTAssertEqual(slip.evidence.first, AnswerCard.Evidence("Roster · Fixture Planet Card", card.observedAt))
+        XCTAssertTrue(slip.evidence.contains(AnswerCard.Evidence("Gift reports checked since", cutoff)))
+        XCTAssertEqual(slip.actions, [.openGifts, .countBag])
+        let reply = try await tools.reply("plan_neighbor_gift_round", argumentsJSON:
+            #"{"gifted_since":"2026-03-08T08:00:00Z","keep_in_bag":{"material.1":1,"material.3":1},"lowest_favor_first":true}"#)
+        XCTAssertEqual(reply.text, report)
+        XCTAssertEqual(reply.cards, [slip])
         let explicit = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early","Cook"]}"#)
         // Early has only a category clue. Its dish keeps that caution and names the stop it competes with.
         XCTAssertTrue(explicit.contains("Early\nPossible cook after confirming the gift: 1 × Oat Broth"), explicit)

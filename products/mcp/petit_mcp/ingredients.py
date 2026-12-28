@@ -122,6 +122,17 @@ def bag_counts_at(records: list[dict], at: datetime) -> tuple[list[dict], list[d
     return current, future
 
 
+def saved_bag(records: list[dict]) -> dict:
+    """Say that a plan's planet has bag counts, so nobody asks the player to list them again."""
+    if not records:
+        return {}
+    newest = max((row["observed_at"] for row in records), key=datetime.fromisoformat)
+    return {"saved_bag": {"stacks": len(records), "last_counted_at": newest,
+                          "use": "Cook with find_dishes_from_my_bag, craft with find_crafts_from_my_bag (for_dough to compare "
+                                 "listed furniture and material prices) or choose gifts "
+                                 "with plan_neighbor_gift_round."}}
+
+
 def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[str] | None = None,
                     *, reports: "GiftReports | None" = None) -> dict:
     """Report dated counts for a whole bag or the exact items in a player's question."""

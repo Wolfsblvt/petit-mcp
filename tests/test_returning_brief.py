@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import play, price_history, shop_stock
+from petit_mcp import play, price_history, server, shop_stock
 from petit_mcp.server import (get_returning_player_brief, get_shop_stock_changes, journal, list_collection_entries,
                               record_collection_entry, record_collection_page)
 
@@ -38,6 +38,10 @@ class ReturningBrief(unittest.TestCase):
         self.assertEqual(set(get_returning_player_brief(**role)["refresh_warnings"]), {"planet_card"})
         self.book.remember({**card, "observed_at": "2099-01-01T11:00:00Z"})
         self.assertEqual(get_returning_player_brief(**role)["refresh_warnings"], {})
+        # An assistant that sees no counted bag asks the player to list it again.
+        self.assertNotIn("saved_bag", get_returning_player_brief(**role))
+        server.record_bag_counts(**role, counts={"crop.8": 4}, observed_at=datetime.fromisoformat("2026-02-01T10:00:00Z"))
+        self.assertEqual(get_returning_player_brief(**role)["saved_bag"]["stacks"], 1)
 
     def test_new_crop_bids_do_not_hide_a_failed_refresh_for_older_shelves(self):
         shop = {"kind": "shop", "source": "Starmigo", "observed_at": "2026-03-01T10:00:00Z",

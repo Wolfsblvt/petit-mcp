@@ -34,6 +34,13 @@ public final class PlanetHistory {
     /// Return the planets in this file, including unchanged readings, only after the whole import succeeds.
     @discardableResult
     public func importProgress(_ data: Data) throws -> Set<PlanetReading.Role> {
+        let readings = try Self.readProgress(data)
+        try remember(readings)
+        return Set(readings.map(\.role))
+    }
+
+    /// Validate the complete packet for a read-only import preview.
+    public static func readProgress(_ data: Data) throws -> [PlanetReading] {
         struct Packet: Decodable {
             let format: String
             let observations: [PlanetReading]
@@ -42,8 +49,37 @@ public final class PlanetHistory {
         guard ["petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4"].contains(packet.format)
         else { throw ImportError.unsupportedFormat }
         guard !packet.observations.isEmpty else { throw ImportError.noPlanetReadings }
-        try remember(packet.observations)
-        return Set(packet.observations.map(\.role))
+        return packet.observations
+    }
+
+    /// Identity of a saved observation that an import can merge into.
+    public struct Observation: Hashable, Sendable {
+        public let role: PlanetReading.Role
+        public let source: String
+        public let observedAt: Date
+    }
+
+    /// Match the same planet, source and time as the write path, without loading saved reading payloads.
+    public func matchingObservations(_ readings: [PlanetReading]) throws -> [Observation] {
+        let groups = Dictionary(grouping: readings, by: \.role)
+        return try context.performAndWait {
+            var matches: Set<Observation> = []
+            for (role, readings) in groups {
+                let incoming = Set(readings.map { Observation(role: role, source: $0.source, observedAt: $0.observedAt) })
+                let request = NSFetchRequest<NSDictionary>(entityName: "Reading")
+                request.predicate = NSPredicate(format: "uid == %@ AND server == %@", role.uid, role.server)
+                request.resultType = .dictionaryResultType
+                request.propertiesToFetch = ["source", "observedAt"]
+                for row in try context.fetch(request) {
+                    guard let source = row["source"] as? String, let observedAt = row["observedAt"] as? Date else { continue }
+                    let observation = Observation(role: role, source: source, observedAt: observedAt)
+                    if incoming.contains(observation) { matches.insert(observation) }
+                }
+            }
+            return matches.sorted {
+                ($0.role.server, $0.role.uid, $0.observedAt, $0.source) < ($1.role.server, $1.role.uid, $1.observedAt, $1.source)
+            }
+        }
     }
 
     /// Save a group from one source visit or import together. A failed save commits none of it.

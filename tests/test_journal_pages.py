@@ -3,7 +3,7 @@
 import base64
 import asyncio
 from contextlib import redirect_stdout
-from datetime import datetime
+from datetime import UTC, datetime
 from hashlib import sha256
 from io import StringIO
 import json
@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from mcp import ClientSession, StdioServerParameters
@@ -27,6 +28,87 @@ GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAG
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_asking_about_a_neighbor_finds_the_pages_that_mention_them(self):
+        from petit_mcp import server
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)):
+            book, home, other = Journal(Path(state) / "companion.sqlite3"), PlanetRole(uid="42", server="garden"), PlanetRole(uid="7", server="garden")
+            def keep(planet, title, player="", agent="", day=1, **kept):
+                entry = uuid4()
+                pages.save(book, planet, entry, title, player, agent, datetime(2026, 3, day, tzinfo=UTC), None, **kept)
+                return str(entry)
+            keep(home, "Tea by the river", "Vale laughed at my hat. " + "It was windy. " * 40, day=2)
+            newest = keep(None, "A birthday plan", agent="Vale likes pears", day=3)
+            keep(home, "Valentine flowers", "Nothing to do with a neighbor", day=4)
+            keep(other, "Another planet", "Vale lives here too", day=5)
+            keep(home, "Secret", "Vale must not see this", day=6, recall=False)
+            found = server.list_neighbor_visits(uid="42", server="garden", name="vale")["journal_pages"]
+            self.assertEqual((found["matching_pages"], found["newest"][0]["entry_id"]), (2, newest))
+            self.assertEqual(found["newest"][0]["agent_note"], "Vale likes pears")
+            self.assertTrue(found["newest"][1]["player_text"].endswith("…"))
+            pages.correct(book, home, UUID(found["newest"][1]["entry_id"]), "It was Orchard, and Vale only watched")
+            corrected = server.list_neighbor_visits(uid="42", server="garden", name="Vale")["journal_pages"]["newest"][1]
+            self.assertIn("only watched", corrected["correction"])
+            self.assertNotIn("player_text", corrected)
+            self.assertEqual(server.list_neighbor_visits(uid="42", server="garden", name="Orla")["journal_pages"],
+                             {"matching_pages": 0, "newest": []})
+            self.assertNotIn("journal_pages", server.list_neighbor_visits(uid="42", server="garden"))
+
+    async def test_private_companion_keeps_ideas_out_of_memories_and_restores_their_kind(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state})
+            idea = {"entry_id": str(uuid4()), "title": "Willow lanterns", "player_text": "Try amber lights.",
+                    "place": "River bench", "image_base64": PNG, "page_kind": "idea_done"}
+            memory = {"entry_id": str(uuid4()), "title": "Dusk", "player_text": "The water was quiet.",
+                      "place": "River bench", "image_base64": PNG}
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+
+                async def call(name, arguments):
+                    result = await client.call_tool(name, arguments)
+                    self.assertFalse(result.isError, result.content)
+                    return result.structuredContent
+
+                receipt = await call("remember_journal_page", idea)
+                self.assertEqual(receipt["page_kind"], "idea_done")
+                self.assertEqual((await call("remember_journal_page", idea))["status"], "already_saved")
+                changed = await client.call_tool("remember_journal_page", {**idea, "page_kind": None})
+                self.assertTrue(changed.isError)
+                await call("remember_journal_page", memory)
+
+                found = await call("search_journal_pages", {"place": "river bench", "ideas_only": True})
+                self.assertEqual([(page["entry_id"], page["page_kind"]) for page in found["pages"]],
+                                 [(idea["entry_id"], "idea_done")])
+                self.assertIn("describe plans", found["coverage"])
+                plain = await call("search_journal_pages", {"query": "lanterns"})
+                self.assertEqual(plain["pages"], [])
+                self.assertIn("ideas_only", plain["ideas_also_match"])
+                self.assertNotIn("ideas_also_match", await call("search_journal_pages", {"query": "nothing like it"}))
+                past = await call("search_journal_pages", {"place": "River bench", "pictures_only": True})
+                self.assertEqual([page["entry_id"] for page in past["pages"]], [memory["entry_id"]])
+
+            book = Journal(root / "companion.sqlite3")
+            self.assertEqual([page["entry_id"] for page in pages.recallable(book, None)], [memory["entry_id"]])
+            self.assertEqual([page["entry_id"] for page in pages.book_rows(book, None)], [memory["entry_id"]])
+            entry = UUID(idea["entry_id"])
+            pages.set_recall(book, None, entry, False)
+            self.assertEqual(pages.search(book, None, "", "all", None, 10, 0, ideas_only=True)["pages"], [])
+
+            packet = root / "player.json"
+            transfer.export_player(root, packet)
+            restored = root / "restored"
+            transfer.restore_player(packet, restored)
+            copied = Journal(restored / "companion.sqlite3")
+            phone = root / "idea.json"
+            pages.export_phone_page(copied, None, entry, phone)
+            file = json.loads(phone.read_bytes())
+            restored_page, = json.loads(base64.b64decode(file["index"]))["pages"]
+            self.assertEqual(restored_page["idea"], "idea_done")
+            self.assertFalse(restored_page["allowsRecall"])
+            self.assertEqual(restored_page["place"], "River bench")
+            self.assertEqual(list(file["pictures"].values()), [PNG])
+
     def test_v31_preserves_an_older_phone_correction_without_inventing_a_date(self):
         with TemporaryDirectory() as state:
             root = Path(state)
@@ -77,10 +159,17 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 await call("edit_goal", id="pond", changes={"add_journal_page": later})
                 await call("edit_goal", id="pond", changes={"add_journal_page": later})
                 await call("correct_journal_page", entry_id=entry, planet=planet, player_correction="Faces east")
-                await call("finish_goal", id="pond")
+                moment = {"scope": "personal", "entry_id": str(uuid4())}
+                await call("remember_journal_page", entry_id=moment["entry_id"], title="Done", player_text="It fits")
+                lost = await client.call_tool("finish_goal", {"id": "pond", "journal_page": {**moment, "scope": "fixture/43"}})
+                self.assertTrue(lost.isError)
+                self.assertFalse((await goal())["done"])
+                for _ in range(2):
+                    await call("finish_goal", id="pond", journal_page=moment)
                 saved = await goal()
+                self.assertTrue(saved["done"])
                 self.assertEqual(saved["journal_page"]["correction"], "Faces east")
-                self.assertEqual([page["title"] for page in saved["supporting_journal_pages"]], ["Dusk"])
+                self.assertEqual([page["title"] for page in saved["supporting_journal_pages"]], ["Dusk", "Done"])
                 bad = {"scope": "fixture/43", "entry_id": entry}
                 self.assertTrue((await client.call_tool("edit_goal", {"id": "pond", "changes": {
                     "title": "Wrong", "journal_page": bad}})).isError)
@@ -95,7 +184,7 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 data = json.loads(packet.read_text())
                 self.assertEqual(data["format"], "petit-player-v31")
                 self.assertEqual(data["goals"][0]["journal_page"], source)
-                self.assertEqual(data["goals"][0]["supporting_journal_pages"], [later])
+                self.assertEqual(data["goals"][0]["supporting_journal_pages"], [later, moment])
                 transfer.restore_player(packet, root / "restored")
                 restored = Journal(root / "restored" / "companion.sqlite3")
                 self.assertEqual(restored.list_goals(recall=True)[0]["journal_page"], saved["journal_page"])
@@ -121,7 +210,7 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 result = await call("undo_goal_deletion", id="pond", undo_id=deleted["undo_id"])
                 self.assertEqual(result["pages_skipped"], 2)
                 self.assertNotIn("journal_page", await goal())
-                self.assertNotIn("supporting_journal_pages", await goal())
+                self.assertEqual([page["title"] for page in (await goal())["supporting_journal_pages"]], ["Done"])
                 self.assertEqual(len((await call("list_goals"))["goals"]), 1)
 
     def test_ordered_originals_survive_backup_and_phone_export(self):
@@ -272,6 +361,21 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                                       pictures_only=True, since=start, before=end)
                 self.assertEqual([p["entry_id"] for p in result["pages"]], [str(expected)])
                 self.assertEqual(result["has_more"], offset == 0)
+
+    def test_the_first_page_about_a_place_and_how_many_there_are(self):
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "companion.sqlite3")
+            for day in range(1, 8):
+                pages.save(book, None, uuid4(), f"Bridge {day}", "Moved the lamp.", "", datetime(2026, 4, day, 12, tzinfo=UTC), None)
+            pages.save(book, None, uuid4(), "Pond", "Moved the lamp.", "", datetime(2026, 3, 1, tzinfo=UTC), None)
+            pages.save(book, None, uuid4(), "Bridge, kept private", "Moved the lamp.", "", datetime(2026, 2, 1, tzinfo=UTC), None, recall=False)
+
+            def found(limit, offset, **order):
+                result = pages.search(book, None, "bridge", "all", None, limit, offset, **order)
+                return [page["title"][-1] for page in result["pages"]], result["matching_pages"], result["has_more"]
+            self.assertEqual(found(2, 0, oldest_first=True), (["1", "2"], 7, True))
+            self.assertEqual(found(2, 6, oldest_first=True), (["7"], 7, False))
+            self.assertEqual(found(2, 0), (["7", "6"], 7, True))
 
     def test_export_one_selected_page_for_the_phone(self):
         with TemporaryDirectory() as state:

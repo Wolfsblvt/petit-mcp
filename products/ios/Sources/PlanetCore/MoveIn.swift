@@ -60,13 +60,33 @@ extension PlayGoalJournal {
             if let report {
                 let key = RecipeGuide.catalogueNameKey(report.neighbor)
                 var records = plan.moveInReports ?? []
-                if let index = records.firstIndex(where: { RecipeGuide.catalogueNameKey($0.neighbor) == key }) {
-                    guard report.observedAt >= records[index].observedAt else { throw InputError.changedPlan }
-                    records[index] = report
-                } else {
-                    records.append(report)
+                let stamp = PlanetReading.exportTimestamp(report.observedAt)
+                let at = PlanetReading.instant(stamp) ?? report.observedAt
+                if scope.role != nil, let level = report.bond {
+                    let reading = NeighborBondReport(neighbor: report.neighbor, bondLevel: level,
+                                                     source: .playerReport, observedAt: stamp)
+                    guard reading.valid else { throw NeighborBondError.invalidReport }
+                    var bonds = plan.bondReports
+                    // This older entry point had no report ID. A retry of the same reading should still be safe.
+                    if !bonds.contains(where: {
+                        RecipeGuide.catalogueNameKey($0.neighbor) == key && $0.bondLevel == level &&
+                            $0.instant == at && $0.source == .playerReport
+                    }) {
+                        bonds.append(reading)
+                    }
+                    plan.savedBondReports = bonds
                 }
-                plan.moveInReports = records
+                if scope.role == nil || report.encounters != nil {
+                    let stored = scope.role == nil ? report :
+                        MoveInProgress(neighbor: report.neighbor, bond: nil, encounters: report.encounters, observedAt: at)
+                    if let index = records.firstIndex(where: { RecipeGuide.catalogueNameKey($0.neighbor) == key }) {
+                        guard stored.observedAt >= records[index].observedAt else { throw InputError.changedPlan }
+                        records[index] = stored
+                    } else {
+                        records.append(stored)
+                    }
+                    plan.moveInReports = records
+                }
             }
             if let galaxy {
                 guard plan.moveInGalaxy.map({ $0.observedAt <= galaxy.observedAt }) != false else {
@@ -108,15 +128,18 @@ public struct MoveIn: Sendable {
         let residence: String
         let visit: Date?
         public let progress: MoveInProgress?
+        let bond: NeighborBondReading?
         let seasonal: String?
         let seasonalBlocked: Bool
         public let goal: PlayGoal?
 
-        public var gap: Int? { progress?.gap }
+        public var gap: Int? { bond?.level.map { max(0, 3 - $0) } }
 
         public var next: String {
             if seen { return "Seen on the Card. Check residency in Starcove before choosing." }
-            return progress?.next ?? "Check Bond in Starcove. The usual invitation needs Bond 3."
+            guard let gap else { return "Check Bond in Starcove. The usual invitation needs Bond 3." }
+            if gap == 0 { return "Bond 3 reached at the last report. Check the invitation and a free slot in game." }
+            return "\(gap) more Bond \(gap == 1 ? "level" : "levels") to reach 3."
         }
 
         public var details: String {
@@ -125,7 +148,10 @@ public struct MoveIn: Sendable {
                 lines.append("Goal saved \(wish.savedAt.ISO8601Format()) · \(goal.title)")
             }
             if let visit { lines.append("Last visit · " + visit.ISO8601Format()) }
-            if let progress { lines.append("Reported · " + progress.evidence) }
+            if let bond { lines.append(bond.report) }
+            if let progress, let encounters = progress.encounters {
+                lines.append("\(encounters) reported Starsea encounters · \(progress.observedAt.ISO8601Format())")
+            }
             if let seasonal { lines.append(seasonal) }
             lines.append(next)
             if let starter { lines.append("Reported starter · " + starter) }
@@ -139,7 +165,8 @@ public struct MoveIn: Sendable {
         /// Enough to compare at a glance. Ask about one Neighbor for everything known.
         var brief: String {
             let standing = seen ? "Seen on Card" : gap.map { $0 == 0 ? "Bond 3 reached" : "\($0) Bond to go" } ?? "Bond unknown"
-            let facts: [String?] = [standing, goal == nil ? nil : "Saved wish", galaxy, letter ? "PuffPost letter" : nil, benefits.first]
+            let facts: [String?] = [standing, bond?.report, goal == nil ? nil : "Saved wish", galaxy,
+                                    letter ? "PuffPost letter" : nil, benefits.first]
             return "\(name) [\(id)] · " + facts.compactMap { $0 }.joined(separator: " · ")
         }
 

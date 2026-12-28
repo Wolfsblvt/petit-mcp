@@ -26,7 +26,7 @@ In a compatible MCP App, the kept page opens the saved original beside the playe
 
 Ask “Save a goal to move the bench from that page about the pond.” Your assistant finds the page with `search_journal_pages` and passes its `scope` and `entry_id` as `journal_page` to `save_goal`. Give the goal its own title. The reason stays on the page.
 
-Later, ask “Add today’s page to my bench goal.” Use `edit_goal` with `add_journal_page` to keep it in the story. Asking “Why did I want this again?” brings back the original and later pages through `list_goals`, including corrections. Use `remove_journal_page` to take one out of the story while keeping it in the journal. Private, withdrawn and forgotten pages disappear from the goal’s answer, including their titles.
+Later, ask “Add today’s page to my bench goal.” Use `edit_goal` with `add_journal_page` to keep it in the story. When the goal is done, say “I finished the bench, keep this moment in my journal.” `finish_goal` takes the new page as `journal_page`, so the story ends with it. Asking “Why did I want this again?” brings back the original and later pages through `list_goals`, including corrections. Use `remove_journal_page` to take one out of the story while keeping it in the journal. Private, withdrawn and forgotten pages disappear from the goal’s answer, including their titles.
 
 ## Take back a deletion
 
@@ -38,9 +38,11 @@ Each receipt works once in the same journal. Saving a new record under that iden
 
 ## Take me somewhere
 
-Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest_journal_outing` returns a hint first. Ask to see the outing for the idea, the page or open saved clue behind it and why it came up. `next_reroll` tries another idea with the same mood and time. The suggestion reads only recallable pages for the chosen planet or the personal journal, plus open goals with a `hint` clue. It never reads prices or bag counts, so “No farming tonight” holds even when prices are excellent. An empty journal still works.
+Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest_journal_outing` returns a hint first. Ask to see the outing for the idea, the page or open saved clue behind it and why it came up. `next_reroll` tries another idea with the same mood and time. “Somewhere I haven’t thought about in a while” starts with the place your pages have been quiet about longest, or an old page when none names a place, and says when you last wrote about it. The suggestion reads only recallable pages for the chosen planet or the personal journal, plus open goals with a `hint` clue. It never reads prices or bag counts, so “No farming tonight” holds even when prices are excellent. An empty journal still works.
 
 Starting an outing saves nothing. To keep a memory afterwards, the assistant passes the outing’s place to `remember_journal_page`. Pages on this server can carry a `place`, which search matches, full backups preserve and phone packets carry into the journal on the phone.
+
+To keep a decorating plan or sketch, ask the assistant to save it as an idea. A private companion built from this source accepts `page_kind: "idea"` on `remember_journal_page`. When the phone copies a finished idea, it carries `"idea_done"`. Ask what you wanted to try at a place to search with `ideas_only: true` and the saved `place`. The history, book and outing tools use memories. Private pages remain outside assistant recall.
 
 ## Revisit a place
 
@@ -72,7 +74,7 @@ A stack with no saved count stays unknown, because there is nothing to add to. T
 
 ## Tell me my week
 
-Ask “What did I do on my planet last week?” `what_did_i_do` answers for any stretch the player names, from `since` up to but not including `before`. When no dates are named, it covers the last seven days. The answer includes journal pages and the places they name, gifts and Neighbor visits, cooking reports and learned recipes, museum donations, discoveries, goals marked finished, and how the profile moved between the last saved readings at each end of the stretch. It uses the planet's journal and the personal one, and the player's only planet when none is named.
+Ask “What did I do on my planet last week?” `what_did_i_do` answers for any stretch the player names, from `since` up to but not including `before`. When no dates are named, it covers the last seven days. The answer includes journal pages and the places they name, gifts and Neighbor visits, cooking reports and learned recipes, museum donations, discoveries, goals marked finished, and how the profile moved between the last saved readings at each end of the stretch. It uses the planet's journal and the personal one, and the player's only planet when none is named. For a busy season, the answer shows a few entries from its first day to its last and counts the rest by month. Ask for everything from one month to hear it in full.
 
 Each entry says whether its date is **when it happened** (the player said so) or **only when it was written down**: a saved mark or reading says the state was seen then, not when the thing took place. What was never saved appears under `nothing_saved` in plain words, and the assistant is told not to fill it in. Private pages are left out and not counted. Goals carry a finish date from the moment this version first saw them finish; earlier finished goals are counted as undated and are never placed in a stretch. A busy stretch shows the first entries of each section with `see_more`. Call again with that `section` and `offset` to read the rest.
 

@@ -766,7 +766,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     /// Offer live refresh only for the connected journal, never an imported planet with the same UID.
     static func refreshAction(in scope: PlayGoalScope, includeNames: Bool, sample: Bool) async -> (@Sendable () async -> LocalPlanetSession.CardRefreshResult)? {
-        guard !sample, let saved = try? await DeviceJournal.connectedCards.connectedReadings(in: scope), !saved.isEmpty else { return nil }
+        guard !sample, let saved = try? await DeviceJournal.connectedCards.connectedReadings(in: scope, limit: 1),
+              !saved.isEmpty else { return nil }
         return { await refreshNow(in: scope, includeNames: includeNames) }
     }
 
@@ -780,7 +781,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let switchedOff = "Card checks while using Dear Planet are off. Use the saved reading or tap Refresh Planet Card to check it yourself."
         guard allowed() else { return .init(receipt: switchedOff) }
         do {
-            guard let saved = try await journal.connectedReadings(in: scope), !saved.isEmpty else {
+            guard let saved = try await journal.connectedReadings(in: scope, limit: 1), !saved.isEmpty else {
                 return .init(receipt: "This Card is no longer connected to the selected journal.")
             }
             guard let generation = try await journal.beginAutomaticCardCheck(for: role, interval: 15 * 60, force: true) else {

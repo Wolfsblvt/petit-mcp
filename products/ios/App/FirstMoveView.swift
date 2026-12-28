@@ -297,8 +297,8 @@ struct FirstMoveView: View {
                             Text("Plan").foregroundStyle(.secondary)
                             Text(planet.map { planetNames[$0] ?? "Planet \($0.role.uid)" } ?? "My device plan")
                                 .fontWeight(.semibold)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                                .lineLimit(timeTextSize.isAccessibilitySize ? nil : 1)
+                            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
                         }
                         .font(.caption)
                         .frame(minHeight: 44)
@@ -868,9 +868,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text((offer.needsTime ? "Try a time for “" : "Resume “") + gameNames.goal(offer.goal) + "”")
-                    Text(offer.bookmark.text).foregroundStyle(.primary).lineLimit(3)
+                    Text(offer.bookmark.text).foregroundStyle(.primary).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     if let note = offer.goal.note {
-                        Text(note).lineLimit(2).foregroundStyle(.secondary)
+                        Text(note).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
                     }
                     Text("Bookmarked \(offer.bookmark.savedAt.formatted(date: .abbreviated, time: .omitted))")
                         .font(.caption).foregroundStyle(.secondary)
@@ -1376,6 +1376,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                   let role = update.scope.role, cardJournal != nil else { return }
             applyCardReadings(update.readings, scope: update.scope, role: role)
         }
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored).receive(on: RunLoop.main)) { change in
+            if let scope = change.object as? PlayGoalScope, scope == saved?.scope { attempt += 1 }
+        }
         .task(id: phase == .active ? saved.map { BackgroundReadings.ForegroundCheckKey(scope: $0.scope, revision: foregroundCardRevision) } : nil) {
             guard phase == .active, let scope = saved?.scope else { return }
             await keepCardCurrent(in: scope)
@@ -1425,13 +1428,16 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                 }
                 if inBook {
-                    HStack(spacing: 8) {
+                    let planActions = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout(spacing: 8))
+                    planActions {
                         planControl()
                         if saved != nil {
-                            Spacer(minLength: 0)
+                            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                             Button { editing = PlayGoal(title: "") } label: {
                                 Label("Add goal", systemImage: "plus")
                                     .font(.caption.weight(.semibold))
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .frame(minHeight: 44)
                             }
                             .buttonStyle(.borderless)

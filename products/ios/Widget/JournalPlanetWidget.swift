@@ -60,7 +60,7 @@ struct NextStepWidget: Widget {
         }
         .configurationDisplayName("Your next step")
         .description("The first steps of your play plan, as you last left it.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -69,6 +69,22 @@ private struct NextStepView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
+        if family == .accessoryRectangular || family == .accessoryInline { lockScreen } else { homeScreen }
+    }
+
+    /// Goal names can be personal, so they follow the player's choice to hide Lock Screen details.
+    @ViewBuilder private var lockScreen: some View {
+        let line = LockScreenPlanLine(plan: entry.plan, date: entry.date, inline: family == .accessoryInline)
+            .privacySensitive()
+            .widgetURL(JournalWidgetRoute.today)
+        if #available(iOS 17, *) {
+            line.containerBackground(for: .widget) { Color.clear }
+        } else {
+            line
+        }
+    }
+
+    @ViewBuilder private var homeScreen: some View {
         let wide = family != .systemSmall
         let card = HomeScreenPlanCard(plan: entry.plan, date: entry.date, wide: wide)
             .widgetURL(JournalWidgetRoute.today)

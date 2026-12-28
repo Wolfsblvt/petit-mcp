@@ -1,6 +1,8 @@
 """Crafting questions through both MCP servers, with synthetic public tables and private bags."""
 
 from datetime import UTC, datetime, timedelta
+import json
+from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -17,6 +19,8 @@ TOOL = "find_crafts_from_my_bag"
 PLANET = {"uid": "42", "server": "test"}
 WOOD = {"name": "Broken Wood", "quantity": 30}
 STONE = {"name": "Stone"}
+SALE_TABLES = (Path(__file__).resolve().parents[1] /
+               "products/ios/Tests/PlanetCoreTests/Fixtures/craft-sale-tables.json")
 
 
 def extra(label, english, german):
@@ -147,6 +151,52 @@ class Crafting(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["covered"], [])
         self.assertEqual(result["unresolved"][0]["reason"], "conflicting_quantities")
 
+    async def test_crafts_for_dough_compare_listed_prices_with_and_without_a_bag(self):
+        prices = {"/furniture": [80, 12, 9, 50, None, 30, 200], "/forage": [2, 3, 40], "/critter": [10]}
+        priced = {path: [{**row, **({"sellPrice": {"value": price}} if (price := dict(enumerate(prices.get(path, []))).get(i))
+                                     is not None else {})} for i, row in enumerate(rows)] for path, rows in TABLES.items()}
+        with patch.dict(TABLES, priced):
+            table = await call(TOOL, {"for_dough": True})
+            bag = await call(TOOL, {"for_dough": True, "said_counts": [WOOD, {"name": "Stone", "quantity": 4}]})
+            plain = await call(TOOL, {"said_counts": [WOOD, STONE]})
+        # The chair and the table pay what their wood does. Two benches have no price or no materials listed.
+        self.assertEqual([row["name"] for row in table["to_check"]], ["Bed", "Garden Bench", "Stone Bench"])
+        self.assertEqual(table["to_check"][1]["sale"], {"furniture_dough": 80, "materials_dough": 22, "gain": 58})
+        # Thirty wood makes thirty beds, so the bag puts them before one dearer bench.
+        self.assertEqual([(row["name"], row["max_crafts"]) for row in bag["covered"]],
+                         [("Bed", 30), ("Garden Bench", 1), ("Stone Bench", 1)])
+        self.assertIn("sell one piece", bag["sale_note"])
+        self.assertNotIn("sale_note", plain)
+        self.assertFalse(any("sale" in row for row in plain["covered"] + plain["to_check"]))
+
+    async def test_craft_sale_uses_the_same_public_fixture_as_the_phone(self):
+        tables = json.loads(SALE_TABLES.read_text(encoding="utf-8"))
+        await call("record_bag_counts", {**PLANET, "counts": {"forage.1": 30, "forage.2": 4}})
+        args = {**PLANET, "for_dough": True}
+        with patch.dict(TABLES, tables):
+            full = await call(TOOL, args)
+            self.assertEqual([(row["name"], row["max_crafts"]) for row in full["covered"]],
+                             [("Bed", 30), ("Garden Bench", 1)])
+            self.assertEqual(full["covered"][1]["sale"], {"furniture_dough": 80, "materials_dough": 22, "gain": 58})
+            chair, = full["sell_materials"]
+            self.assertEqual(chair["sale"], {"furniture_dough": 8, "materials_dough": 12, "gain": -4})
+            self.assertIn("sell one piece", full["sale_note"])
+
+            held = await call(TOOL, {**args, "keep_in_bag": {"forage.1": 25}, "said_counts": [STONE]})
+            bed, = held["covered"]
+            self.assertEqual(bed["max_crafts"], 5)
+            self.assertEqual(bed["materials"][0]["set_aside"], 25)
+            bench, = held["to_check"]
+            self.assertIsNone(bench["max_crafts"])
+            self.assertIsNone(bench["materials"][1]["quantity"])
+            self.assertEqual(held["sell_materials"][0]["status"], "short")
+
+            await call("save_goal", {"id": "chair", "title": "Keep wood for my chair", "crafts": {"fixture-chair": 1}})
+            planned = await call(TOOL, args)
+            self.assertEqual(planned["covered"][0]["max_crafts"], 24)
+            self.assertEqual(planned["covered"][0]["materials"][0]["set_aside"], 6)
+        self.assertEqual(self.calls, [(path, {"langs": "eng"}) for path in TABLES] * 3)
+
     async def test_tool_discovery(self):
         self.assertIn(TOOL, server.instructions[:2000])
         tool = next(t for t in await server.mcp.list_tools() if t.name == TOOL)
@@ -184,3 +234,12 @@ class Crafting(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("recount", other["structuredContent"]["to_check"][0]["materials"][0])
                 said = await hosted.call(reader, TOOL, {"said_counts": [WOOD], "item": "Garden Chair"})
                 self.assertEqual(said["structuredContent"]["covered"][0]["max_crafts"], 5)
+                tables = json.loads(SALE_TABLES.read_text(encoding="utf-8"))
+                with patch.dict(TABLES, tables), patch.object(CommunityJournal, "list", return_value=[
+                    {"id": "chair", "title": "Keep wood for my chair", "crafts": {"fixture-chair": 1}, "done": False}
+                ]):
+                    sale = await hosted.call(reader, TOOL, {**PLANET, "for_dough": True,
+                                                           "said_counts": [{"name": "Wood", "quantity": 30}]})
+                    result = sale["structuredContent"]
+                    self.assertEqual(result["covered"][0]["max_crafts"], 24)
+                    self.assertEqual(result["sell_materials"][0]["sale"]["gain"], -4)
