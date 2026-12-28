@@ -31,6 +31,7 @@ from test_before_reset import public_reference as reset_reference
 from test_catch_and_give import Catalogue as CatchCatalogue
 from test_decorating import Catalogue as FurnitureCatalogue
 from test_shopping import FOOTPRINT, PLANET, public_tables as shop_tables
+from test_outfits import public_tables as outfit_tables
 from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
 from test_personal_answers import BERRY, GRAIN, ROLE as PERSONAL_ROLE, call as private_call, public as personal_catalogue
@@ -173,6 +174,26 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 for player in ("one", "two"):
                     seed, = (await ask(player, item="Bean Seeds", shop_label="home"))["entries"]
                     self.assertEqual("home_sighting" in seed, player == "one")
+
+    async def test_hosted_outfit_keeps_wardrobes_local_to_the_caller(self):
+        async def counts(journal, player, uid, server):
+            self.assertEqual({"uid": uid, "server": server}, PLANET)
+            return [{"item_id": "clothing.1", "quantity": 1, "observed_at": "2026-03-05T00:00:00Z"}] if player == "one" else []
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=outfit_tables), \
+                    patch.object(CommunityJournal, "ingredient_counts", counts), \
+                    patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({})):
+                async def ask(player, **args):
+                    result = await self.call(self.token(player, READ), "plan_outfit", args)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                ideas = await ask("one", feel="cool winter in blue")
+                self.assertEqual(ideas["sets"][0]["published_set"], "Lake")
+                args = {"planet": PLANET, "pieces": ["Lake Jeans", "Lake Coat"], "budget": {"amount": 200, "currency": "Dough"}}
+                self.assertTrue((await ask("one", **args))["outfit"]["within_budget"])
+                self.assertFalse((await ask("two", **args))["outfit"]["within_budget"])
 
     async def test_hosted_decorating_reads_only_the_callers_own_kept_look(self):
         """The goal read is replaced, so this proves the hosted wiring and not the PostgreSQL query."""
@@ -361,7 +382,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
-                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops"}
+                  "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):

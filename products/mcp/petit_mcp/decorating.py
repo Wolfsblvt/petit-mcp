@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field, StringConstraints
 
 from . import catalogue
+from .catalogue import field_value as _value, resolve_pieces as resolve, tags as _tags
 from .collection import Name, Note
 from .ingredients import ItemId
 from .reference_tables import read_shops, regular_price, shop_offers
@@ -87,7 +88,6 @@ COVERAGE = (
     "catalogue lists no style for any piece. Owned pieces are only the ones the player named.")
 SETS_SHOWN = 3
 PIECES_SHOWN = 5
-CLOSE = 6
 
 # The companion's reading of common mood words. It suggests; it never stands in for what the catalogue lists.
 # A name word counts whole or as a plural. One that ends in * also counts as the start of a longer word, such as snow* in
@@ -139,16 +139,6 @@ ROOM_KINDS = {"Beds", "Cabinets", "Racks & Shelves", "Storage Containers", "Rugs
               "Bathroom", "Home Appliances", "Kitchen Appliances", "Hanging Plants"}
 GARDEN_KINDS = {"Street Decor", "Playground Decor", "Farm Decor", "Landscape Plants", "Paths & Bridges"}
 TIER = re.compile(r"^(\d+) or more")
-
-
-def _value(row: dict, key: str):
-    value = row.get(key)
-    return value.get("value") if isinstance(value, dict) else value
-
-
-def _tags(row: dict, key: str) -> list[str]:
-    values = _value(row, key)
-    return [tag.split(":", 1)[1] for tag in values if isinstance(tag, str) and ":" in tag] if isinstance(values, list) else []
 
 
 def _footprint(row: dict) -> tuple[float, float] | None:
@@ -390,25 +380,6 @@ def _palette(pieces: list[dict], field: str) -> list[str]:
 def _how_to_get(pieces: list[dict]) -> list[str]:
     counts = Counter(label for p in pieces for label in p["how_to_get"])
     return [f"{label} ({n})" for label, n in counts.most_common(4)]
-
-
-def resolve(names: list[str], entries: list[dict], names_by_key: dict[str, set[str]]) -> tuple[list[str], list[dict]]:
-    """Exact names or IDs to piece IDs. An unclear name returns close choices instead of a guess."""
-    by_id = {entry["id"]: entry for entry in entries}
-    found, unclear = [], []
-    for said in names:
-        if said in by_id:
-            found.append(said)
-            continue
-        key = catalogue.name_key(said)
-        ids = names_by_key.get(key, set())
-        if len(ids) == 1:
-            found.append(next(iter(ids)))
-            continue
-        close = [e for e in entries if key and key in catalogue.name_key(e["name"] or "")] if not ids else [by_id[i] for i in ids]
-        unclear.append({"said": said, "reason": "ambiguous" if ids else "no_exact_match",
-                        "candidates": [{"id": e["id"], "name": e["name"], "set": e["set"]} for e in close[:CLOSE]]})
-    return list(dict.fromkeys(found)), unclear
 
 
 def rating_tiers(table: dict, language: str) -> dict[str, dict]:

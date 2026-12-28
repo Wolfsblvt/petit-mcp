@@ -315,6 +315,37 @@ def localized(value, language: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def field_value(row: dict, key: str):
+    """Read the catalogue's public value, which can be wrapped alongside a game value."""
+    value = row.get(key)
+    return value.get("value") if isinstance(value, dict) else value
+
+
+def tags(row: dict, key: str) -> list[str]:
+    """Read namespaced tags such as color:blue from the public value."""
+    values = field_value(row, key)
+    return [tag.split(":", 1)[1] for tag in values if isinstance(tag, str) and ":" in tag] if isinstance(values, list) else []
+
+
+def resolve_pieces(names: list[str], entries: list[dict], names_by_key: dict[str, set[str]]) -> tuple[list[str], list[dict]]:
+    """Exact names or IDs to piece IDs. An unclear name returns close choices instead of a guess."""
+    by_id = {entry["id"]: entry for entry in entries}
+    found, unclear = [], []
+    for said in names:
+        if said in by_id:
+            found.append(said)
+            continue
+        key = name_key(said)
+        ids = names_by_key.get(key, set())
+        if len(ids) == 1:
+            found.append(next(iter(ids)))
+            continue
+        close = [e for e in entries if key and key in name_key(e["name"] or "")] if not ids else [by_id[i] for i in ids]
+        unclear.append({"said": said, "reason": "ambiguous" if ids else "no_exact_match",
+                        "candidates": [{"id": e["id"], "name": e["name"], "set": e["set"]} for e in close[:6]]})
+    return list(dict.fromkeys(found)), unclear
+
+
 def name_key(text):
     """Compare catalogue names in player input, including typographic apostrophes."""
     return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")

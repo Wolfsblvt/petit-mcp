@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -51,9 +51,10 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "Use dated planet records before general game facts. Check saved levels, counts and rosters before asking. "
-    "Nothing needs connecting first. Find the planet with list_planets. With none, answer from conversation alone. Choose by question: "
-    "shops, prices or what I can buy, browse_shops with currency and budget or affordable=true for saved funds; "
+    "Nothing needs connecting first. Check dated levels, counts and rosters before asking. "
+    "Find a planet with list_planets. Without one, answer from chat. "
+    "Shops and prices, browse_shops with currency and budget or affordable=true for saved funds; "
+    "what to wear, plan_outfit with feel, wearing and have; "
     "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
@@ -70,9 +71,9 @@ PLAYER_QUESTIONS = (
     "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
     "what they did over any stretch, \"last week\", what_did_i_do. "
-    "To keep what the player tells you, use record_cooking_report for Chef Level, XP or proficiency, "
-    "change_bag_by_name for what they just gained or used (\"3 pumpkins from a friend\"), record_named_bag_counts for counted totals, "
-    "record_neighbor_visit for a gift or visit, and remember_journal_page for a moment or anything else worth remembering, "
+    "To save reports, use record_cooking_report for Chef Level, XP or proficiency, "
+    "change_bag_by_name for gains or uses (\"3 pumpkins from a friend\"), record_named_bag_counts for totals, "
+    "record_neighbor_visit for a gift or visit, and remember_journal_page for a moment or detail, "
     "such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
@@ -1226,6 +1227,21 @@ async def browse_shops(shop: Name | None = None, item: Name | None = None, kind:
     if planet and affordable and budget is None:
         answer["planet"] = planet.model_dump()
     return answer
+
+
+@mcp.tool(title="What should I wear?", description=outfits.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_outfit(feel: Note | None = None, styles: outfits.Traits | None = None, colors: outfits.Traits | None = None,
+                      materials: outfits.Traits | None = None, wearing: outfits.Names | None = None,
+                      have: outfits.Names | None = None, pieces: outfits.Names | None = None, set_name: Name | None = None,
+                      budget: outfits.Budget | None = None, planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+    records = gifts = None
+    if planet is not None:
+        records = journal().ingredient_counts(planet.uid, planet.server)
+        gifts = journal().gift_reports(planet.uid, planet.server)
+    answer = await outfits.plan(feel=feel, styles=styles, colors=colors, materials=materials, wearing=wearing,
+                                have=have, pieces=pieces, set_name=set_name, budget=budget, language=language,
+                                records=records, gifts=gifts)
+    return {**answer, "planet": planet.model_dump()} if planet else answer
 
 
 @mcp.tool(title="Help me decorate", description=decorating.DESCRIPTION, annotations=READ_SOURCE)
