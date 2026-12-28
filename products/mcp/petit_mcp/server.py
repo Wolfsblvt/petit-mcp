@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
 from .journal import Journal
-from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet
+from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -72,7 +72,7 @@ PLAYER_QUESTIONS = (
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a recap or keepsake, use search_journal_pages for that planet and again without a planet, led by the player's own words, "
-    "then get_progress_timeline. For a recipe dare to a friend, use make_traveling_recipe. "
+    "then get_progress_timeline. For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
 )
@@ -278,6 +278,19 @@ def suggest_journal_outing(mood: outings.Mood = "surprise", minutes: Minutes = 1
     book = journal()
     return outings.reply(mood, minutes, reroll, pages.recallable(book, planet), book.list_goals(),
                          reveal=reveal_outing, journal_scope=pages.scope(planet))
+
+
+@mcp.tool(title="Revisit a place", annotations=READ_LOCAL)
+def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole | None = None,
+                          offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+    """Remember a corner of the planet the player named. Omit place to list their named places with page counts and dates.
+    With place, read its pages from oldest to newest, open goals that mention it, and then_and_now when it has two pictures.
+    Use it for “how has my river corner changed” or “what did I want to do there”. Pass the player's planet for its journal,
+    or omit planet for the personal one. If a place is missing in one, try the other. Describe a picture only after opening it.
+    A page shows the past, so ask before calling it current. To plan the next change, use save_goal with the place in its title."""
+    book = journal()
+    return places.revisit(pages.recallable(book, planet), book.list_goals(), place, planet=planet,
+                          journal_scope=pages.scope(planet), offset=offset)
 
 
 @mcp.tool(title="Make a traveling invitation",

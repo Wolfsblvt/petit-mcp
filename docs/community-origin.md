@@ -28,6 +28,8 @@ Provision the separate owner client and scope with the authorization server befo
 
 Ask “Take me somewhere” with a mood and how many minutes you have. The workspace gives a hint first and the outing on request, with the page or saved clue behind it. It reads only your own recallable pages for the chosen planet or the personal book, plus your open goals with a `hint` clue. Pages you kept private never shape a suggestion. Another player’s pages never appear, even for the same planet number. A read-only connection can ask for outings. Keeping a memory afterwards needs write access and saves the outing’s place with the page.
 
+Ask “How has my river bench changed?” to revisit a place you named on your pages. The workspace puts its pages in order and names the first and latest picture, so the assistant can open both beside each other. Pages kept just for you stay out.
+
 Traveling invitations and **Pass the Bowl** recipes work the same as on the [private origin](private-origin.md#take-me-somewhere). Making or opening a card stores nothing in the workspace.
 
 ## Look up a web check-in reward

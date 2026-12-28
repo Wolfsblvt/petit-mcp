@@ -31,7 +31,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
 from .compact import CompactMCP
-from . import before_reset, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, recipe_book, saved_tasks, starting, transfer, traveling_recipes
+from . import before_reset, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -1598,6 +1598,20 @@ def application(settings: CommunitySettings, keys=None):
             rows = await community_pages.records(conn, (journal.settings.issuer, player), pages.scope(planet))
         goals = await journal.list(player)
         return outings.reply(mood, minutes, reroll, rows, goals, reveal=reveal_outing, journal_scope=pages.scope(planet))
+
+    @app.tool(title="Revisit a place", annotations=READ_LOCAL)
+    async def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole | None = None,
+                                    offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+        """Remember a corner of the planet the player named. Omit place to list their named places with page counts and dates.
+        With place, read its pages from oldest to newest, open goals that mention it, and then_and_now when it has two pictures.
+        Use it for “how has my river corner changed” or “what did I want to do there”. Pass the player's planet for its journal,
+        or omit planet for the personal one. If a place is missing in one, try the other. Describe a picture only after opening it.
+        A page shows the past, so ask before calling it current. To plan the next change, use save_goal with the place in its title."""
+        player = player_subject()
+        async with journal.connect() as conn:
+            rows = await community_pages.records(conn, (journal.settings.issuer, player), pages.scope(planet))
+        return places.revisit(rows, await journal.list(player), place, planet=planet,
+                              journal_scope=pages.scope(planet), offset=offset)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
     community_pages.register(app, journal, player_subject)

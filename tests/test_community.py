@@ -840,6 +840,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("Neighbor's garden", text)
             empty = await answer(newcomer, "suggest_journal_outing", {"mood": "discover", "reveal_outing": True})
             self.assertNotIn("clue", empty["outing"])
+            corners = await answer(player, "revisit_journal_place", {"planet": planet})
+            self.assertEqual([row["place"] for row in corners["places"]], ["River bench"])
+            corner = await answer(player, "revisit_journal_place", {"place": "river bench", "planet": planet})
+            self.assertEqual(corner["memories"][0]["player_words"], "I moved the bench for the view.")
+            self.assertEqual((await answer(newcomer, "revisit_journal_place", {"place": "River bench", "planet": planet}))["places"], [])
             reader = self.token(str(uuid4()), READ)
             self.assertTrue((await answer(reader, "suggest_journal_outing", {}))["hint"])
 
