@@ -441,7 +441,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
 
     /// The visit is a working surface in both the room and a standalone goal link.
     private var glassFill: Color {
-        reduceTransparency ? OrbitPalette.night : .white.opacity(0.10)
+        reduceTransparency ? OrbitPalette.night : OrbitPalette.panel
     }
 
     private var compactVisit: Bool { inBook || sample }

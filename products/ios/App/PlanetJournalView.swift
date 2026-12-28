@@ -573,7 +573,7 @@ struct PlanetJournalView: View {
     private func tabletBookPages(cardInBook: Bool, planets: [FirstMoveView.Planet],
                                  initial: FirstMoveView.Planet?, marketScreenshots: ScreenshotButton) -> some View {
         let edge = RoundedRectangle(cornerRadius: 28)
-        let fill = reduceTransparency ? OrbitPalette.night : Color.white.opacity(0.10)
+        let fill = reduceTransparency ? OrbitPalette.night : OrbitPalette.panel
         return VStack(spacing: 6) {
             bookNavigation
             if cardInBook && showingCard {
@@ -1509,7 +1509,7 @@ struct PlanetJournalView: View {
 
     private func phoneBook(room: BookRoom, planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let edge = RoundedRectangle(cornerRadius: 28)
-        let fill = reduceTransparency ? OrbitPalette.night : Color.white.opacity(0.10)
+        let fill = reduceTransparency ? OrbitPalette.night : OrbitPalette.panel
         return VStack(spacing: 0) {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: { phoneRoom = $0 })) {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
@@ -2642,7 +2642,7 @@ private struct PlanetTimeline: View {
                     .buttonStyle(.plain)
                 }
                 .padding(14)
-                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
+                .background(OrbitPalette.panel, in: RoundedRectangle(cornerRadius: 18))
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
@@ -2805,7 +2805,7 @@ private struct PlanetTimeline: View {
             }
         }
         .scrollContentBackground(sample ? .hidden : .automatic)
-        .background { if sample { OrbitPalette.sky.ignoresSafeArea() } }
+        .background { if sample { OrbitPalette.sky.overlay(OrbitPalette.panel).ignoresSafeArea() } }
         .tint(sample ? OrbitPalette.paper : nil)
         .sheet(isPresented: $showingCatchUp) {
             if let role = cards.first?.role {
