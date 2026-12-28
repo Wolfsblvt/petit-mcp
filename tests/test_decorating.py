@@ -284,8 +284,12 @@ class KeptLooks(unittest.TestCase):
             restore_player(full, root / "restored")
             restored = Journal(root / "restored" / "companion.sqlite3")
             self.assertEqual(restored.list_goals(), book.list_goals())
-            restored.delete_goal("bedroom")
+            receipt = restored.delete_goal("bedroom")
+            restored.undo_goal_deletion("bedroom", receipt["undo_id"])
+            self.assertEqual(restored.list_goals(), book.list_goals())
+            receipt = restored.delete_goal("bedroom")
             restored.save_goal("bedroom", "Something else", 3, None, False)
+            self.assertEqual(restored.undo_goal_deletion("bedroom", receipt["undo_id"])["status"], "not_undoable")
             self.assertNotIn("look", next(g for g in restored.list_goals() if g["id"] == "bedroom"))
             packet["format"] = "petit-player-v28"
             full.write_text(json.dumps(packet))

@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import json
 from pathlib import Path
 import sqlite3
+from uuid import uuid4
 
 from .progress import ReadingSource, check_comparison_dates, compare_readings, count, progress_timeline, reading_coverage
 from .collection import (CollectionAdditions, CollectionEntry, CollectionPage, EntryState,
@@ -201,6 +202,30 @@ class Journal:
                         PRIMARY KEY(goal_id,scope,entry_id), UNIQUE(goal_id,position),
                         FOREIGN KEY(scope,entry_id) REFERENCES journal_pages(scope,id) ON DELETE CASCADE
                     );
+                    CREATE TABLE IF NOT EXISTS deleted_goals (
+                        id TEXT PRIMARY KEY, undo_id TEXT NOT NULL, snapshot TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS deleted_goal_pages (
+                        goal_id TEXT NOT NULL REFERENCES deleted_goals(id) ON DELETE CASCADE,
+                        scope TEXT NOT NULL, entry_id TEXT NOT NULL, position INTEGER NOT NULL,
+                        PRIMARY KEY(goal_id,position),
+                        FOREIGN KEY(scope,entry_id) REFERENCES journal_pages(scope,id) ON DELETE CASCADE
+                    );
+                    CREATE TABLE IF NOT EXISTS deleted_collection_entries (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, entry_id TEXT NOT NULL,
+                        undo_id TEXT NOT NULL, snapshot TEXT NOT NULL, PRIMARY KEY(uid,server,entry_id)
+                    );
+                    CREATE TRIGGER IF NOT EXISTS supersede_deleted_goal AFTER INSERT ON goals BEGIN
+                        DELETE FROM deleted_goals WHERE id=NEW.id;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS supersede_deleted_entry AFTER INSERT ON collection_entries BEGIN
+                        DELETE FROM deleted_collection_entries
+                            WHERE uid=NEW.uid AND server=NEW.server AND entry_id=NEW.entry_id;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS withdraw_deleted_goal_link AFTER UPDATE OF recall ON journal_pages
+                    WHEN NOT NEW.recall BEGIN
+                        DELETE FROM deleted_goal_pages WHERE scope=NEW.scope AND entry_id=NEW.id;
+                    END;
                     CREATE TABLE IF NOT EXISTS journal_page_pictures (
                         scope TEXT NOT NULL, entry_id TEXT NOT NULL, position INTEGER NOT NULL,
                         image BLOB NOT NULL, image_format TEXT NOT NULL, image_sha256 TEXT NOT NULL,
@@ -398,17 +423,24 @@ class Journal:
         return {"id": key, "status": "updated"}
 
     @staticmethod
+    def _goal_rows(db, key=None):
+        """Read stored values before projecting optional fields or decoding JSON."""
+        return db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, setup, look,
+                             story_entries, finished_at, goal_pauses.id AS paused FROM goals
+                             LEFT JOIN goal_pauses USING (id)
+                             LEFT JOIN goal_notes USING (id) LEFT JOIN goal_bookmarks USING (id)
+                             LEFT JOIN goal_crafts USING (id) LEFT JOIN goal_stories USING (id) LEFT JOIN goal_setups USING (id)
+                             LEFT JOIN goal_looks USING (id) LEFT JOIN goal_finished USING (id)
+                             WHERE ? IS NULL OR goals.id=?
+                             ORDER BY done, priority DESC, goals.id""", (key, key))
+
+    @staticmethod
     def read_goals(db, *, recall: bool = False) -> list[dict]:
         """Read player goals and optional instructions in a single journal snapshot."""
         if not db.in_transaction:
             db.execute("BEGIN")
-        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, setup, look, story_entries, goal_pauses.id AS paused FROM goals
-                             LEFT JOIN goal_pauses USING (id)
-                             LEFT JOIN goal_notes USING (id) LEFT JOIN goal_bookmarks USING (id)
-                             LEFT JOIN goal_crafts USING (id) LEFT JOIN goal_stories USING (id) LEFT JOIN goal_setups USING (id)
-                             LEFT JOIN goal_looks USING (id)
-                             ORDER BY done, priority DESC, goals.id""")
-        goals = [{key: row[key] for key in row.keys() if key == "minutes" or row[key] is not None} for row in rows]
+        goals = [{key: row[key] for key in row.keys() if key != "finished_at" and
+                  (key == "minutes" or row[key] is not None)} for row in Journal._goal_rows(db)]
         for goal in goals:
             if "paused" in goal:
                 goal["paused"] = True
@@ -438,8 +470,43 @@ class Journal:
 
     def delete_goal(self, key: str):
         with self.open() as db:
-            removed = db.execute("DELETE FROM goals WHERE id=?", (key,)).rowcount
-        return {"id": key, "deleted": bool(removed)}
+            db.execute("BEGIN IMMEDIATE")
+            row = self._goal_rows(db, key).fetchone()
+            if row is None:
+                return {"id": key, "deleted": False}
+            undo_id = str(uuid4())
+            snapshot = {**row, "links": db.execute(
+                "SELECT count(*) FROM goal_pages WHERE goal_id=?", (key,)).fetchone()[0]}
+            db.execute("INSERT INTO deleted_goals VALUES (?,?,?)", (key, undo_id, json.dumps(snapshot)))
+            db.execute("""INSERT INTO deleted_goal_pages SELECT link.* FROM goal_pages AS link
+                JOIN journal_pages AS page ON page.scope=link.scope AND page.id=link.entry_id
+                WHERE link.goal_id=? AND page.recall=1""", (key,))
+            db.execute("DELETE FROM goals WHERE id=?", (key,))
+        return {"id": key, "deleted": True, "title": row["title"], "undo_id": undo_id}
+
+    def undo_goal_deletion(self, key: str, undo_id: str) -> dict:
+        """Restore the stored values verbatim, including dates that a fresh save would change."""
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT snapshot FROM deleted_goals WHERE id=? AND undo_id=?",
+                             (key, undo_id)).fetchone()
+            if row is None:
+                return {"id": key, "status": "not_undoable"}
+            goal = json.loads(row["snapshot"])
+            # The insert consumes the receipt and cascades to its links.
+            links = db.execute("SELECT * FROM deleted_goal_pages WHERE goal_id=?", (key,)).fetchall()
+            db.execute("INSERT INTO goals VALUES (:id,:title,:priority,:minutes,:done)", goal)
+            if goal["paused"]:
+                db.execute("INSERT INTO goal_pauses VALUES (?)", (key,))
+            if goal["bookmark"] is not None:
+                db.execute("INSERT INTO goal_bookmarks VALUES (:id,:bookmark,:bookmarked_at)", goal)
+            for table, field in (("goal_notes", "note"), ("goal_crafts", "crafts"), ("goal_setups", "setup"),
+                                 ("goal_looks", "look"), ("goal_stories", "story_entries"),
+                                 ("goal_finished", "finished_at")):
+                if goal[field] is not None:
+                    db.execute(f"INSERT INTO {table} VALUES (?,?)", (key, goal[field]))
+            db.executemany("INSERT INTO goal_pages VALUES (?,?,?,?)", links)
+        return {"id": key, "status": "restored", "title": goal["title"], "pages_skipped": goal["links"] - len(links)}
 
     def watch_crop(self, crop: str, minimum: int):
         crop = crop.strip()
@@ -726,9 +793,25 @@ class Journal:
 
     def forget_collection(self, uid: str, server: str, entry_id: str):
         with self.open() as db:
-            removed = db.execute("DELETE FROM collection_entries WHERE uid=? AND server=? AND entry_id=?",
-                                 (uid, server, entry_id)).rowcount
-        return {"entry_id": entry_id, "removed": bool(removed)}
+            row = db.execute("""DELETE FROM collection_entries WHERE uid=? AND server=? AND entry_id=?
+                RETURNING *""", (uid, server, entry_id)).fetchone()
+            if row is None:
+                return {"entry_id": entry_id, "removed": False}
+            undo_id = str(uuid4())
+            db.execute("INSERT INTO deleted_collection_entries VALUES (?,?,?,?,?)",
+                       (uid, server, entry_id, undo_id, json.dumps(dict(row))))
+        return {"entry_id": entry_id, "removed": True, "name": row["name"], "undo_id": undo_id}
+
+    def undo_collection_forget(self, uid: str, server: str, entry_id: str, undo_id: str) -> dict:
+        with self.open() as db:
+            row = db.execute("""DELETE FROM deleted_collection_entries WHERE uid=? AND server=? AND entry_id=?
+                AND undo_id=? RETURNING snapshot""", (uid, server, entry_id, undo_id)).fetchone()
+            if row is None:
+                return {"entry_id": entry_id, "status": "not_undoable"}
+            entry = json.loads(row["snapshot"])
+            db.execute("""INSERT INTO collection_entries VALUES
+                (:uid,:server,:entry_id,:name,:state,:category,:note,:observed_at)""", entry)
+        return {"entry_id": entry_id, "status": "restored", "name": entry["name"]}
 
     def record_visit(self, visit: Visit):
         with self.open() as db:

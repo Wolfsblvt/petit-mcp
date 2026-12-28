@@ -180,9 +180,19 @@ class PlayerCollection(unittest.IsolatedAsyncioTestCase):
             last = server.list_collection_entries("42", "one", "discovered", "furniture", 1, page["next_offset"])
             self.assertEqual(last["entries"][0]["note"], "Made one")
             self.assertIsNone(last["next_offset"])
-            self.assertTrue(server.forget_collection_entry("42", "one", "local.lantern")["removed"])
+            receipt = server.forget_collection_entry("42", "one", "local.lantern")
+            self.assertTrue(receipt["removed"])
             self.assertFalse(server.forget_collection_entry("42", "one", "local.lantern")["removed"])
             self.assertEqual(server.list_collection_entries("42", "two")["entries"][0]["name"], "Other lantern")
+            undo = (*args[:3], receipt["undo_id"])
+            self.assertEqual(server.undo_collection_forget("42", "two", *undo[2:])["status"], "not_undoable")
+            self.assertEqual(server.undo_collection_forget(*undo)["status"], "restored")
+            self.assertEqual(server.list_collection_entries("42", "one", "discovered", "furniture", 1,
+                                                             page["next_offset"]), last)
+            receipt = server.forget_collection_entry(*args[:3])
+            server.record_collection_entry(*args, "wanted", note="New clue")
+            self.assertEqual(server.undo_collection_forget(*args[:3], receipt["undo_id"])["status"], "not_undoable")
+            self.assertEqual(server.list_collection_entries("42", "one", "wanted")["entries"][0]["note"], "New clue")
 
     def test_full_export_keeps_collection_and_reading_ingest_never_copies_it(self):
         with tempfile.TemporaryDirectory() as work:

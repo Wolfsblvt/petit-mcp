@@ -795,6 +795,9 @@ public actor PlayGoalJournal {
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
+    // Keep chat undo in the shared writer, outside the Codable plan and device backups.
+    private var deletedGoals: [UUID: (scope: PlayGoalScope, goal: PlayGoal, index: Int, pages: [UUID: Date])] = [:]
+    private var forgottenNotes: [UUID: (scope: PlayGoalScope, note: CollectionNote, index: Int)] = [:]
 
     public init(file: URL? = nil) { self.file = file }
 
@@ -1486,6 +1489,44 @@ public actor PlayGoalJournal {
         try update(scope) { $0.goals.removeAll { $0.id == id } }
     }
 
+    /// Delete only the version Sprout named. Keep page identities and dates, never page contents.
+    public func deleteForUndo(_ goal: PlayGoal, in scope: PlayGoalScope, memories: MemoryBook?) async throws -> UUID {
+        var pages: [UUID: Date] = [:]
+        for id in goal.supportingJournalPageIDs + [goal.journalPageID].compactMap({ $0 }) {
+            pages[id] = try await memories?.linkedPage(id, from: scope)?.page.recordedAt
+        }
+        guard let index = try read(scope).goals.firstIndex(of: goal) else { throw InputError.changedPlan }
+        try delete(goal.id, in: scope)
+        let receipt = UUID()
+        deletedGoals[receipt] = (scope, goal, index, pages)
+        return receipt
+    }
+
+    /// Check the receipt again after reading the book. Another window may have saved or cleared the plan.
+    public func undoGoalDeletion(_ receipt: UUID, in scope: PlayGoalScope, memories: MemoryBook?) async throws
+        -> (goal: PlayGoal, skipped: Int)? {
+        guard let saved = deletedGoals[receipt], saved.scope == scope else { return nil }
+        var visible = Set<UUID>()
+        for (id, date) in saved.pages {
+            if try await memories?.linkedPage(id, from: scope)?.page.recordedAt == date {
+                visible.insert(id)
+            }
+        }
+        guard deletedGoals[receipt] != nil else { return nil }
+        var goal = saved.goal
+        var skipped = 0
+        if let original = goal.journalPageID, !visible.contains(original) {
+            goal.journalPageID = nil
+            skipped += 1
+        }
+        for id in goal.supportingJournalPageIDs where !visible.contains(id) {
+            goal.removeSupportingJournalPage(id)
+            skipped += 1
+        }
+        try update(scope) { $0.goals.insert(goal, at: min(saved.index, $0.goals.count)) }
+        return (goal, skipped)
+    }
+
     /// Omit the note when marking a discovery to keep the player's existing clue.
     @discardableResult
     public func recordCollection(_ name: String, category: CollectionNote.Category, state: CollectionNote.State,
@@ -1556,6 +1597,27 @@ public actor PlayGoalJournal {
         }
     }
 
+    /// Keep the original report time, screenshot date and portable identity for a single reversal.
+    public func forgetForUndo(_ entry: CollectionNote, in scope: PlayGoalScope) throws -> UUID {
+        guard let index = try read(scope).collectionNotes.firstIndex(of: entry) else {
+            throw InputError.invalidCollectionNote
+        }
+        try removeCollectionNote(entry, in: scope)
+        let receipt = UUID()
+        forgottenNotes[receipt] = (scope, entry, index)
+        return receipt
+    }
+
+    public func undoCollectionForget(_ receipt: UUID, in scope: PlayGoalScope) throws -> CollectionNote? {
+        guard let saved = forgottenNotes[receipt], saved.scope == scope else { return nil }
+        try update(scope) { plan in
+            var notes = plan.collectionNotes
+            notes.insert(saved.note, at: min(saved.index, notes.count))
+            plan.namedEntries = notes
+        }
+        return saved.note
+    }
+
     /// Remove the whole entry so a later import of this planet starts with an empty plan.
     public func clear(_ scope: PlayGoalScope, matching reviewed: PlayGoals) throws {
         guard try read(scope) == reviewed else { throw InputError.changedPlan }
@@ -1563,6 +1625,8 @@ public actor PlayGoalJournal {
         guard all.contains(where: { $0.scope == scope }) else { return }
         all.removeAll { $0.scope == scope }
         try persist(all)
+        deletedGoals = deletedGoals.filter { $0.value.scope != scope }
+        forgottenNotes = forgottenNotes.filter { $0.value.scope != scope }
     }
 
     /// Remember a selected public item or a personal label for this icon.
@@ -1858,6 +1922,17 @@ public actor PlayGoalJournal {
         try change(&plan)
         if let index { all[index].plan = plan } else { all.append(Entry(scope: scope, plan: plan)) }
         try persist(all)
+        // All saves, including imports and undo itself, retire receipts for the same identity.
+        deletedGoals = deletedGoals.filter { _, saved in
+            saved.scope != scope || !plan.goals.contains { goal in
+                goal.id == saved.goal.id || (goal.portableID != nil && goal.portableID == saved.goal.portableID)
+            }
+        }
+        forgottenNotes = forgottenNotes.filter { _, saved in
+            saved.scope != scope || !plan.collectionNotes.contains { note in
+                note.id == saved.note.id || (note.portableEntryID != nil && note.portableEntryID == saved.note.portableEntryID)
+            }
+        }
         return plan
     }
 

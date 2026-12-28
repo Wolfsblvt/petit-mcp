@@ -301,6 +301,9 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             result = await conn.execute("""UPDATE petit_journal_pages SET recall=false,undo_id=NULL
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recorded_at=%s""",
                 (*key, expected_saved_at))
+            if result.rowcount:
+                await conn.execute("""DELETE FROM petit_deleted_goal_pages
+                    WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
         if result.rowcount:
             shelf.drop(key[:2], [key[3]])
             return pages.private_receipt(key[2], key[3], "hosted_workspace")

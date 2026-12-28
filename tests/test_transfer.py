@@ -12,10 +12,33 @@ from petit_mcp.connection_status import refresh_warnings
 from petit_mcp import checkin
 from petit_mcp.market import latest_market
 from petit_mcp.planning import PlayPreferences, find_goals
-from petit_mcp.transfer import export_player, ingest_readings, main, restore_player
+from petit_mcp.transfer import export_player, ingest_readings, main, player_packet, restore_player
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_backup_omits_deleted_words_and_receipts_without_consuming_undo(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "companion.sqlite3")
+            book.save_goal("bench", "Bench", 3, 10, True, note="Hidden behind the mill", bookmark="Check at dusk")
+            book.save_goal("stay", "Keep this", 2, None, False)
+            before, _ = player_packet(root, readings_only=False)
+            receipt = book.delete_goal("bench")
+            backup = root / "backup" / "companion.sqlite3"
+            backup.parent.mkdir()
+            main(["backup-journal", "--state-dir", str(root), "--file", str(backup)])
+            packet = root / "player.json"
+            export_player(root, packet)
+            for path in (backup, packet):
+                for text in ("Hidden behind the mill", "Check at dusk", receipt["undo_id"]):
+                    self.assertNotIn(text.encode(), path.read_bytes())
+            copy = Journal(backup)
+            self.assertEqual(copy.list_goals(), book.list_goals())
+            self.assertEqual(copy.undo_goal_deletion("bench", receipt["undo_id"])["status"], "not_undoable")
+            self.assertEqual(book.undo_goal_deletion("bench", receipt["undo_id"])["status"], "restored")
+            after, _ = player_packet(root, readings_only=False)
+            self.assertEqual(after["goals"], before["goals"])
+
     def test_finish_date_survives_restore_for_the_original_week(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

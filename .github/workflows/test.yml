@@ -59,7 +59,7 @@ jobs:
           PETIT_TEST_RECOVERY_PHASE=capture PETIT_TEST_DATABASE_URL="$dbroot/petit_before" \
             uv run --locked --extra community python -m unittest test_community.HostedPlayerJourney.test_workspace_recovery
           archive="$RUNNER_TEMP/player-journals.dump"
-          docker exec "$PG_CONTAINER" pg_dump -U postgres -Fc petit_before > "$archive"
+          docker exec "$PG_CONTAINER" pg_dump -U postgres -Fc --no-unlogged-table-data petit_before > "$archive"
           docker exec -i "$PG_CONTAINER" pg_restore --list < "$archive" > /dev/null
           docker exec "$PG_CONTAINER" createdb -U postgres -T template0 petit_restored
           docker exec -i "$PG_CONTAINER" pg_restore -U postgres --single-transaction --no-owner --no-acl \

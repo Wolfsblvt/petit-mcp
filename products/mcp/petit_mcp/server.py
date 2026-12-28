@@ -1590,8 +1590,16 @@ async def plan_saved_museum_donations(planet: PlanetRole, language: Language = "
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict[str, Any]:
-    """Forget one collection record on the chosen planet. Its discovery status returns to unknown."""
+    """Forget one collection record on the chosen planet. Its discovery status returns to unknown.
+    Keep the undo_id from the reply for undo_collection_forget."""
     return journal().forget_collection(uid, server, entry_id)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def undo_collection_forget(uid: PlanetUid, server: Region, entry_id: ItemId, undo_id: UUID) -> dict[str, Any]:
+    """On request bring back a forgotten collection entry with its original note and date.
+    Use the same planet, entry_id and undo_id from forget_collection_entry. A new save wins."""
+    return journal().undo_collection_forget(uid, server, entry_id, str(undo_id))
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
@@ -1835,8 +1843,15 @@ def finish_goal(id: GoalId) -> dict[str, Any]:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def delete_goal(id: GoalId) -> dict[str, Any]:
-    """Remove one local player goal by its stable ID."""
+    """Remove one local player goal by its stable ID. Keep the undo_id for undo_goal_deletion."""
     return journal().delete_goal(id)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def undo_goal_deletion(id: GoalId, undo_id: UUID) -> dict[str, Any]:
+    """On request bring back a deleted goal with its original details and available page links.
+    Use the id and undo_id from delete_goal. A new save wins. Tell the player if pages were skipped."""
+    return journal().undo_goal_deletion(id, str(undo_id))
 
 
 @mcp.tool(annotations=READ_LOCAL)

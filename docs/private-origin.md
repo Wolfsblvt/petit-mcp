@@ -28,6 +28,14 @@ Ask “Save a goal to move the bench from that page about the pond.” Your assi
 
 Later, ask “Add today’s page to my bench goal.” Use `edit_goal` with `add_journal_page` to keep it in the story. Asking “Why did I want this again?” brings back the original and later pages through `list_goals`, including corrections. Use `remove_journal_page` to take one out of the story while keeping it in the journal. Private, withdrawn and forgotten pages disappear from the goal’s answer, including their titles.
 
+## Take back a deletion
+
+“No, bring that goal back” uses `undo_goal_deletion` with the goal’s `id` and the `undo_id` from `delete_goal`. The original note, bookmark, finish date, look and other saved details return. The journal reconnects available pages in order and reports how many links it skipped. A withdrawn or forgotten page stays out.
+
+For a forgotten collection entry, use `undo_collection_forget` with the original planet’s `uid` and `server`, the `entry_id` and the `undo_id` from `forget_collection_entry`. The original observation time and note return with it.
+
+Each receipt works once in the same journal. Saving a new record under that identity retires the receipt. A stale or missing receipt returns `not_undoable` and leaves the journal alone. Player exports and journal backups omit the deleted records and their receipts.
+
 ## Take me somewhere
 
 Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest_journal_outing` returns a hint first. Ask to see the outing for the idea, the page or open saved clue behind it and why it came up. `next_reroll` tries another idea with the same mood and time. The suggestion reads only recallable pages for the chosen planet or the personal journal, plus open goals with a `hint` clue. It never reads prices or bag counts, so “No farming tonight” holds even when prices are excellent. An empty journal still works.
@@ -378,7 +386,7 @@ Under `market_views`, use `shop.crops.period_ends_unix` for the home crop deadli
 
 ## State and recovery
 
-The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private and back up the journal through SQLite's backup API or with all writers stopped. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.
+The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private. For a database backup, use `petit-data backup-journal --state-dir PATH --file NEW-COPY.sqlite3`. It takes a consistent SQLite snapshot, removes undo records and rebuilds the copy before writing it. A raw file copy includes undo data. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.
 
 ## Optional OpenAI private tunnel
 
