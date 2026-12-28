@@ -177,6 +177,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             await fixture.seed(call)
             first, second = await fixture.pages(call)
             self.assertEqual(first["role"], fixture.role)
+            plain = {key: value for key, value in fixture.request.items() if key != "learned_only"}
+            offered = (await call("plan_neighbor_gift_from_journal", plain))["dishes_to_cook"]["dishes"]
+            self.assertEqual(len(offered), 3)
+            self.assertTrue(all((dish["journal_state"], dish["reaction"]) == ("discovered", "unknown") for dish in offered))
+            self.assertEqual(offered[0]["because_they_like"], ["Desserts"])
+            self.assertEqual([(row["item_id"], row["count"]) for row in offered[0]["uses"]], [("forage.1", 2)])
             cooking = first["cooking"]
             self.assertEqual(cooking["matching_or_unconfirmed"], 3)
             self.assertIsNone(cooking["next_offset"])
@@ -230,6 +236,13 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertIn("disagree", conflict["dishes"][0]["cookware_action"])
             usable = await report("cookware", 4)
             self.assertEqual(usable["suggested_recipe_id"], "recipe.10")
+            # A favorite in the bag answers the question without a cooking lookup.
+            await call("record_bag_counts", {**fixture.role, "counts": {"recipe.12": 1}, "observed_at": "2026-03-05T10:00:00Z"})
+            fixture.calls.clear()
+            in_hand = await call("plan_neighbor_gift_from_journal", plain)
+            self.assertEqual(in_hand["suggestion"]["id"], "recipe.12")
+            self.assertNotIn("dishes_to_cook", in_hand)
+            self.assertNotIn("/datasets/cooking", {path for path, _ in fixture.calls})
 
     async def test_gift_comparison_checks_required_fish_and_seafood_slots(self):
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
@@ -360,8 +373,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             server.record_collection_entry(**role, entry_id="recipe.1", name="Dish 1", state="discovered")
             request = {**role, "slug": "aster"}
             _, basic = await server.mcp.call_tool("plan_neighbor_gift_from_journal", request)
-            lookup.assert_not_awaited()
+            self.assertNotIn("cooking", basic)
+            self.assertEqual([(dish["name"], dish["uses"][0]["count"]) for dish in basic["dishes_to_cook"]["dishes"]], [("Dish 1", 2)])
             _, included = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "include_cooking": True})
+            with patch.object(Journal, "recipe_planning_evidence", return_value={"recipe.1": "locked"}):
+                _, locked = await server.mcp.call_tool("plan_neighbor_gift_from_journal", request)
+            self.assertNotIn("dishes_to_cook", locked)
             _, learned = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
             _, effect = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {
                 **request, "gift_effect": "Sample Effect"})

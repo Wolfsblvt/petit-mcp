@@ -44,7 +44,7 @@ enum NeighborLookup {
     }
 
     static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",
-        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Use keep_in_bag for extra quantities to protect by catalogue ID. Set include_cooking for matching dishes, or learned_only for dishes the player's dated book or collection reports identify as learned. Use gift_effect for effects when gifted. Continue named and category dishes with cooking_offset and category_cooking_offset independently. Does not reserve or save anything.",
+        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Use keep_in_bag for extra quantities to protect by catalogue ID. Without a free favorite it names dishes the counted ingredients can make. Set include_cooking for every matching dish, or learned_only for dishes the player's dated book or collection reports identify as learned. Use gift_effect for effects when gifted. Continue named and category dishes with cooking_offset and category_cooking_offset independently. Does not reserve or save anything.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug"],
                       "properties": ["slug": ["type": "string", "minLength": 1], "include_cooking": ["type": "boolean"],
                                      "learned_only": ["type": "boolean"], "gift_effect": ["type": "string", "minLength": 1],
@@ -103,15 +103,8 @@ enum NeighborLookup {
             func effects(_ dish: DishGuide.Dish) -> [DishGuide.MealEffect] {
                 dish.mealEffects.filter { $0.whenGifted && (effect.isEmpty || $0.name.localizedCaseInsensitiveContains(effect)) }
             }
-            let named = favorites.compactMap { favorite -> NamedCookingGift? in
-                guard let dish = book.recipeBookDish(id: favorite.id) ?? book.recipeBookMatches([favorite.gift.title]).first,
-                      let slug = dish.slug, effect.isEmpty || !effects(dish).isEmpty else { return nil }
-                let mark = playerPlan.recipeBookEntries.first { $0.recipeID == dish.id }
-                let legacy = playerPlan.recipeCollectionEntry(named: favorite.gift.title, recipeID: dish.id,
-                                                             uniqueName: book.uniquelyIdentifies(favorite.gift.title, as: dish.id))
-                let knowledge = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
-                guard !learnedOnly || knowledge == .learned else { return nil }
-                return NamedCookingGift(favorite: favorite, dish: dish, slug: slug, knowledge: knowledge, mark: mark, legacy: legacy)
+            let named = namedDishes(favorites, in: book, plan: playerPlan, at: now).filter {
+                (effect.isEmpty || !effects($0.dish).isEmpty) && (!learnedOnly || $0.knowledge == .learned)
             }
             let namedPage = named.dropFirst(offset).prefix(5)
             lines.append("Cooking options from listed favorites · \(named.count) matches")
@@ -142,6 +135,8 @@ enum NeighborLookup {
             if categoryOffset < alternatives.count - categoryPage.count {
                 lines.append("Next category alternatives: category_cooking_offset=\(categoryOffset + categoryPage.count).")
             }
+        } else if !favorites.contains(where: \.canSuggest) {
+            lines += try await dishesToCook(visit, favorites: favorites, plan: playerPlan, reserves: reserves, recipes: recipes)
         }
         if !visit.profileFacts.isEmpty { lines += visit.profileFacts }
         lines.append("Allow one per other open gift visit and each open recipe’s saved batch with known ingredients. Check grades in game. No counts changed.")
@@ -155,6 +150,51 @@ enum NeighborLookup {
         let knowledge: PlayGoals.RecipeKnowledge
         let mark: RecipeBookEntry?
         let legacy: CollectionNote?
+    }
+
+    private static func namedDishes(_ favorites: [NeighborGuide.Favorite], in book: DishGuide, plan: PlayGoals,
+                                    at now: Date) -> [NamedCookingGift] {
+        favorites.compactMap { favorite in
+            guard let dish = book.recipeBookDish(id: favorite.id) ?? book.recipeBookMatches([favorite.gift.title]).first,
+                  let slug = dish.slug else { return nil }
+            let mark = plan.recipeBookEntries.first { $0.recipeID == dish.id }
+            let legacy = plan.recipeCollectionEntry(named: favorite.gift.title, recipeID: dish.id,
+                                                    uniqueName: book.uniquelyIdentifies(favorite.gift.title, as: dish.id))
+            return NamedCookingGift(favorite: favorite, dish: dish, slug: slug,
+                                    knowledge: PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now), mark: mark, legacy: legacy)
+        }
+    }
+
+    /// When no counted favorite is free, name up to three dishes the counted ingredients can make.
+    private static func dishesToCook(_ visit: NeighborGuide.Visit, favorites: [NeighborGuide.Favorite], plan: PlayGoals,
+                                     reserves: [String: Int], recipes: RecipeGuide) async throws -> [String] {
+        guard !plan.cropBag.isEmpty || !plan.recordedIngredients.isEmpty else { return [] }
+        let language = GameLanguage.selected.rawValue
+        guard let book = try? await recipes.dishGuide(language: language) else {
+            try Task.checkCancellation()
+            return []
+        }
+        let now = Date.now
+        let named = namedDishes(favorites, in: book, plan: plan, at: now).filter { $0.knowledge != .locked }
+        let similar = visit.cookingAlternatives(in: book, plan: plan, at: now).filter { $0.avoidClues.isEmpty && $0.knowledge != .locked }
+        var candidates = named.map { (id: $0.dish.id, slug: $0.slug, title: $0.favorite.gift.title, known: $0.knowledge == .learned,
+                                      why: $0.favorite.gift.reaction.rawValue) }
+        candidates += similar.map { (id: $0.id, slug: $0.slug, title: $0.title, known: $0.knowledge == .learned,
+                                     why: "may like \($0.clues.joined(separator: ", ")), reaction unknown") }
+        // With a recorded recipe book, suggest only what it says the player can cook.
+        if candidates.contains(where: \.known) { candidates.removeAll { !$0.known } }
+        var ready: [String] = []
+        for dish in candidates.prefix(8) where ready.count < 3 {
+            guard let recipe = try? await recipes.recipe(dish.slug, language: language), recipe.id == dish.id else {
+                try Task.checkCancellation()
+                continue
+            }
+            let packing = RecipePacking.cooking([(SavedRecipe(recipe), 1)], in: plan, reserving: reserves)
+            guard packing.covered, plan.cookwareCheck(for: recipe.station) == nil else { continue }
+            ready.append("\(dish.title) [\(dish.id)] · \(dish.why)\(dish.known ? "" : " · check that you know the recipe") · \(packing.nextAction)")
+        }
+        guard !ready.isEmpty else { return [] }
+        return ["You could cook one of these · your counted ingredients cover one of each, compared separately"] + ready
     }
 
     private static func cookingStock(_ slug: String, id: String, station: String?, recipes: RecipeGuide,

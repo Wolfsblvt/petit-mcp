@@ -248,6 +248,13 @@ final class NeighborGiftRoundTests: XCTestCase {
         let short = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","learned_only":true,"keep_in_bag":{"material.3":2}}"#)
         let category = try await tools.perform(name, argumentsJSON: #"{"slug":"early","gift_effect":"Joyful Steam","keep_in_bag":{"material.3":2}}"#)
         let spare = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","learned_only":true,"keep_in_bag":{"material.3":1}}"#)
+        let offered = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","keep_in_bag":{"material.3":1}}"#)
+        XCTAssertTrue(offered.contains("You could cook one of these"), offered)
+        XCTAssertTrue(offered.contains("Oat Broth [recipe.19] · loved · "), offered)
+        XCTAssertFalse(offered.contains("check that you know the recipe"), offered)
+        let kept = try await tools.perform(name, argumentsJSON: #"{"slug":"cook","keep_in_bag":{"material.3":2}}"#)
+        XCTAssertFalse(kept.contains("You could cook"), kept)
+        XCTAssertFalse(one.contains("You could cook"), "A free favorite already answers the question. " + one)
         let guidance = SproutVoice.gameplayInstructions(in: tools)
         XCTAssertTrue(guidance.contains("use plan_neighbor_gift_from_journal. Pass extra reserves in keep_in_bag"))
         for invalid in [#"{"slug":"aster","keep_in_bag":{"material.3":-1}}"#,

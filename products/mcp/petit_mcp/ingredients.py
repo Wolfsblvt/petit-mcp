@@ -139,6 +139,8 @@ def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[s
               "coverage": "Counts reflect the last observation of each stack. An unrecorded stack has unknown quantity."}
     if requested is not None:
         result["unrecorded_item_ids"] = sorted(requested - {row["item_id"] for row in counts})
+        if others := len(records) - len(counts):
+            result["other_counted_items"] = others
     return result
 
 

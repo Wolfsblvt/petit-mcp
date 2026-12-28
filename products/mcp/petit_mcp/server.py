@@ -1215,6 +1215,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     or goal_ids to reserve ingredients for competing open recipe goals.
     When gift_options is present, offer both the varied choice and the repeat with greater recorded surplus.
     Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
+    If no counted item suits them, dishes_to_cook names dishes the counted ingredients can make. Offer those too.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
     Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
     If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
@@ -1238,12 +1239,16 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     result = await neighbors.gift_from_records(slug, language, records, gift_times,
                                                history=book.latest_neighbor_gifts(uid, server, at=datetime.now(UTC)), reserves=reserves)
     result["role"] = {"uid": uid, "server": server}
-    if (include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None) and result["status"] == "ok":
+    if result["status"] == "ok":
+        role, states = result["role"], book.recipe_planning_evidence(uid, server)
+        cookware = cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"]
         usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
-        result["cooking"] = await neighbors.cooking_gifts(result, {"uid": uid, "server": server},
-            book.recipe_planning_evidence(uid, server), usable_records, gift_times, language, cooking_offset,
-            learned_only=learned_only, gift_effect=gift_effect, category_offset=category_cooking_offset,
-            cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
+        if include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None:
+            result["cooking"] = await neighbors.cooking_gifts(result, role, states, usable_records, gift_times, language,
+                cooking_offset, learned_only=learned_only, gift_effect=gift_effect,
+                category_offset=category_cooking_offset, cookware=cookware)
+        else:
+            result.update(await neighbors.dishes_to_give(result, role, states, usable_records, gift_times, language, cookware))
     result.update(budget)
     return result
 
