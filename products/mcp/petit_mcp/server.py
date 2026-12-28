@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
-from . import catch_log, catch_up, flower_breeding, move_in, spare
+from . import catch_log, catch_up, flower_breeding, hair_dye, move_in, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -55,7 +55,7 @@ PLAYER_QUESTIONS = (
     "Nothing needs connecting first. Check dated records before asking. Use list_planets or answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
     "Use their language. "
-    "For easy achievements tonight or a next tier, use plan_achievements. "
+    "For easy achievements tonight, plan_achievements. "
     "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
     "On request record_catch by name, undo with take_back_catch. "
     "Shops, browse_shops with currency and budget or affordable=true for saved funds; "
@@ -67,7 +67,7 @@ PLAYER_QUESTIONS = (
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
     "Neighbor or shopkeeper, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
-    "Crown crops, plan_crop_breeding; flower colors and parents, plan_flower_breeding; "
+    "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flower parents, plan_flower_breeding; "
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
     "selling or Dough, plan_recorded_harvest_sale for saved or plan_harvest_sale for named stacks; "
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
@@ -112,7 +112,7 @@ instructions = (
     "Check future_recipe_marks before suggesting learned dishes. A pending mark needs a time check before it can establish an unlock. "
     "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
     "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
-    "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing. Cite the dated sources and check the in-game Memo and item fit. "
+    "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing rules. For hair colors use plan_hair_dye. Cite the dated sources and check the in-game Memo and item fit. "
     "Use search_game_guides for public gameplay questions that need guide context, such as Neighbor Bond, unlocks or events. "
     "Use get_game_calendar for published season and featured crop windows. Check the game's date before using calendar boundaries. "
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
@@ -718,7 +718,7 @@ class WardrobeGuide(TypedDict):
 
 @mcp.tool(title="Clothing gifts, outfit suggestions and dyeing", annotations=READ_LOCAL)
 def get_neighbor_wardrobe_guide(topic: WardrobeTopic) -> WardrobeGuide:
-    """Explain whether clothes, outfit suggestions or dyeing use a daily gift, with dated community guide links.
+    """Explain whether clothes, outfit suggestions or dyeing use a daily gift, with dated community guide links. For hair colors use plan_hair_dye.
     Check personal eligibility and task progress in game."""
     wardrobe = ("GameWith Neighbor Wardrobe", "2026-12-18",
                 "https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide")
@@ -1718,6 +1718,22 @@ async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagIt
     """Read dated bag counts for one planet, with public item names. For an exact recipe or gift, pass its catalogue
     item IDs to check missing counts."""
     return await bag_names.label_counts(dated_ingredient_counts(uid, server, item_ids), language)
+
+
+@mcp.tool(title=hair_dye.TITLE, description=hair_dye.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_hair_dye(target: Name | None = None, said_counts: bag_names.Readings | None = None,
+                        planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+    if said_counts:
+        return await hair_dye.plan(target, language, said_counts)
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    if not planet:
+        return await hair_dye.plan(target, language, None)
+    role = planet.model_dump()
+    return await hair_dye.plan(target, language, None, planet, book.ingredient_counts(**role),
+                               book.list_goals(), book.gift_reports(**role))
 
 
 @mcp.tool(title=flower_breeding.TITLE, description=flower_breeding.DESCRIPTION, annotations=READ_SOURCE)

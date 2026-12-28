@@ -79,7 +79,7 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 offered = {tool.name for tool in (await client.list_tools()).tools}
         opening = hello.instructions[:2000]
         for tool in ("list_planets", "plan_achievements", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
-                     "find_dishes_from_my_bag", "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_before_reset",
+                     "find_dishes_from_my_bag", "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset",
                      "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                      "suggest_journal_outing", "plan_crafting_session", "browse_shops"):
             with self.subTest(tool=tool):

@@ -1,0 +1,21 @@
+{
+  "sections": [
+    {"id":"rules","rows":[
+      {"fact":{"eng":"Flowers per dye"},"value":{"eng":"Up to two types. Per matching color: 30 Common, 3 Uncommon, 2 Rare or 1 Stellar.","deu":"Pro Farbe 30 gewöhnliche, 3 ungewöhnliche, 2 seltene oder 1 stellare Blume."}}
+    ]},
+    {"id":"combinations","rows":[
+      {"flowerA":{"eng":"White","deu":"Weiß"},"flowerB":{"eng":"Red","deu":"Rot"},"dye":{"eng":"Pink","deu":"Rosatöne"}},
+      {"flowerA":{"eng":"Red","deu":"Rot"},"flowerB":{"eng":"Blue","deu":"Blau"},"dye":{"eng":"Purple","deu":"Lilatöne"}},
+      {"flowerA":{"eng":"Pink","deu":"Rosa"},"flowerB":{"eng":"Blue","deu":"Blau"},"dye":{"eng":"Purple","deu":"Lilatöne"}},
+      {"flowerA":{"eng":"Purple","deu":"Lila"},"flowerB":{"eng":"Blue","deu":"Blau"},"dye":{"eng":"Red","deu":"Rottöne"}}
+    ]},
+    {"id":"flowers","rows":[
+      {"colour":[{"ref":"forage.1","name":{"eng":"White Lily","deu":"Weiße Lilie"}}],"tier":{"eng":"Common"},"countsAs":{"eng":"White"}},
+      {"colour":[{"ref":"forage.2","name":{"eng":"Red Sunflower","deu":"Rote Sonnenblume"}}],"tier":{"eng":"Common"},"countsAs":{"eng":"Red"}},
+      {"colour":[{"ref":"forage.3","name":{"eng":"Blue Bell","deu":"Blaue Glocke"}}],"tier":{"eng":"Common"},"countsAs":{"eng":"Blue"}},
+      {"colour":[{"ref":"forage.4","name":{"eng":"Ruby Bell"}}],"tier":{"eng":"Uncommon"},"countsAs":{"eng":"Red"}},
+      {"colour":[{"ref":"forage.5","name":{"eng":"Twin Bell"}}],"tier":{"eng":"Rare"},"countsAs":{"eng":"Red, Blue"}},
+      {"colour":[{"ref":"forage.6","name":{"eng":"Star Bell"}}],"tier":{"eng":"Stellar"},"countsAs":{"eng":"Pink"}}
+    ]}
+  ]
+}
