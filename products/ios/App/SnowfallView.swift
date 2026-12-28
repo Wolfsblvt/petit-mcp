@@ -56,7 +56,7 @@ struct SnowfallView: View {
                     if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                     Picker("Neighbor", selection: $neighbor) {
                         Text("All").tag(String?.none)
-                        ForEach(Snowfall.neighbors, id: \.self) { name in Text(guide?.neighborName(name) ?? name).tag(Optional(name)) }
+                        ForEach(Snowfall.neighbors, id: \.self) { name in Text(guide.neighborName(name)).tag(Optional(name)) }
                     }
                     TextField("Find a reward", text: $query)
                     let matches = guide.search(query, neighbor: neighbor)
