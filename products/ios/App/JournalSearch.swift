@@ -303,7 +303,7 @@ private actor JournalSearchIndex {
             attributes.contentDescription = "Place in your journal"
         }
         attributes.contentCreationDate = page.date
-            if !page.isIdea, let key = page.pictures.first {
+        if !page.isIdea, let key = page.pictures.first {
             attributes.thumbnailData = await thumbnail(key, entry: entry)
         }
         let item = CSSearchableItem(uniqueIdentifier: identifier, domainIdentifier: Self.domain, attributeSet: attributes)

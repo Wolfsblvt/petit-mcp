@@ -174,6 +174,19 @@ enum JournalSearch {
             if !page.agentNote.isEmpty { lines.append("\(page.isIdea ? "Agent note" : "Agent observation"): \(page.agentNote)") }
             if let correction = page.correction { lines.append("Player correction takes precedence: \(correction)") }
         }
+        // An answer from memories alone would sound as if the player never planned anything here.
+        if !ideasOnly && !picturesOnly && entryID == nil && pictureText == nil && offset == 0 {
+            let ideas = try await memories.recall("", in: scope, ideasOnly: true).filter { page in
+                if let linkedPages, !linkedPages.contains(page.id) { return false }
+                if let since, page.date < since { return false }
+                if let before, page.date >= before { return false }
+                if let place, !page.hasPlace(named: place) { return false }
+                return page.matches(terms: terms, voice: .all)
+            }
+            if !ideas.isEmpty {
+                lines.append("Matching ideas the player also kept: \(ideas.count). They are plans, not memories. Set ideas_only=true to read them.")
+            }
+        }
         guard await memories.revision(in: scope) == revision else {
             throw MCPError.invalidParams("The journal changed. Search again for current pages.")
         }

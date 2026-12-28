@@ -55,6 +55,10 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([(page["entry_id"], page["page_kind"]) for page in found["pages"]],
                                  [(idea["entry_id"], "idea_done")])
                 self.assertIn("describe plans", found["coverage"])
+                plain = await call("search_journal_pages", {"query": "lanterns"})
+                self.assertEqual(plain["pages"], [])
+                self.assertIn("ideas_only", plain["ideas_also_match"])
+                self.assertNotIn("ideas_also_match", await call("search_journal_pages", {"query": "nothing like it"}))
                 past = await call("search_journal_pages", {"place": "River bench", "pictures_only": True})
                 self.assertEqual([page["entry_id"] for page in past["pages"]], [memory["entry_id"]])
 

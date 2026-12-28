@@ -265,6 +265,10 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
     if entry_id is None and not offset:
         other = pages.recallable_everywhere(journal(), ideas_only=ideas_only)
         answer |= pages.other_journals(other, planet, query, voice, **filters)
+        # Memories alone would sound as if the player never planned anything here.
+        if not ideas_only and not pictures_only:
+            if pages.search(journal(), planet, query, voice, None, 1, 0, ideas_only=True, **filters)["pages"]:
+                answer["ideas_also_match"] = "The player also kept ideas that match. They are plans, not memories. Set ideas_only=true to read them."
     return answer
 
 
