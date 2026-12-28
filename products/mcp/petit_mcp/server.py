@@ -2257,7 +2257,10 @@ def market_observation_and_times(kind: Literal["shop", "crop_list", "seed_list"]
     """Read one dated Starmigo view. Check its own periods before using prices or visit codes.
     A board is one displayed result set. Use refresh_player_data for current market answers.
     price_updates says at what time of day crop prices change, even with no saved reading."""
-    return {**get_market_observation(kind), **({} if kind == "seed_list" else market_weeks.price_updates())}
+    view = get_market_observation(kind)
+    if kind == "seed_list":
+        return view
+    return {**view, **({} if "facts" in view else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
 
 def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
@@ -2291,7 +2294,8 @@ def crop_price_history_and_times(crop: Annotated[str, Field(min_length=1, max_le
     Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
     Pass the oldest timestamp as before to see earlier readings. These prices cannot predict the next bid.
     price_updates says at what time of day the bids change."""
-    return {**get_crop_price_history(crop, limit, before, minimum_unit_bid), **market_weeks.price_updates()}
+    history = get_crop_price_history(crop, limit, before, minimum_unit_bid)
+    return {**history, **({} if history["timeline"] else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -2536,10 +2540,12 @@ def forget_crop_field_report(uid: PlanetUid, server: Region, report: crop_breedi
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def assess_home_crop_bids(language: Language = "eng") -> dict:
-    """Compare your saved home bids with published prices for each crop grade. Check price_period before selling."""
+async def assess_home_crop_bids(language: Language = "eng", crop: crop_prices.AskedCrop | None = None) -> dict:
+    """Is this a good bid? Compare your saved home bids with published prices for each crop grade. Check price_period
+    before selling. Name the crop the player asks about to get its normal price and Greenmarket range in published_price,
+    even with no saved reading. A bid near the top of that range is a good one."""
     shop = get_market_observation("shop")
-    return with_market_warning(await crop_prices.home_bids(shop, language), shop)
+    return {**with_market_warning(await crop_prices.judge(shop, language, crop), shop), **market_weeks.price_updates()}
 
 
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,

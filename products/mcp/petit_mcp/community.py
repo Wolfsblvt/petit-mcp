@@ -3621,10 +3621,14 @@ def application(settings: CommunitySettings, keys=None):
         return {**shop_stock.changes(rows, section, since), "source": "player-shared Starmigo shop", "label": label}
 
     @app.tool(annotations=READ_SOURCE)
-    async def assess_home_crop_bids(label: ShopLabel, language: Language = "eng") -> dict:
-        """Compare bids from this shared shop with published prices for each harvest grade."""
-        comparison = await crop_prices.home_bids(await get_shared_shop(label), language)
-        return {**comparison, "label": label}
+    async def assess_home_crop_bids(label: ShopLabel | None = None, language: Language = "eng",
+                                    crop: crop_prices.AskedCrop | None = None) -> dict:
+        """Is this a good bid? Compare bids from a shared shop with published prices for each harvest grade.
+        Name the crop the player asks about to get its normal price and Greenmarket range in published_price, even with
+        no shared shop. A bid near the top of that range is a good one."""
+        shop = await get_shared_shop(label) if label else None
+        return {**await crop_prices.judge(shop, language, crop), **({"label": label} if label else {}),
+                **market_weeks.price_updates()}
 
     @app.tool(annotations=READ_LOCAL)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
@@ -3642,7 +3646,7 @@ def application(settings: CommunitySettings, keys=None):
             result["oldest_reading_at"] = rows[-1]["observed_at"]
         elif before:
             result["status"] = "no_earlier_readings"
-        return {**result, **market_weeks.price_updates()}
+        return {**result, **({} if result["timeline"] else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def remove_shared_shop(label: ShopLabel) -> dict:

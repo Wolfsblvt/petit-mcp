@@ -67,7 +67,9 @@ class FeaturedWeeks(unittest.IsolatedAsyncioTestCase):
             for tool, arguments in (("get_market_observation", {}), ("get_market_observation", {"kind": "crop_list"}),
                                     ("get_crop_price_history", {"crop": "wheat"})):
                 with self.subTest(tool, **arguments):
-                    self.assertEqual((await ask(tool, arguments))["price_updates"]["server_time"], ["12:00", "20:00"])
+                    answer = await ask(tool, arguments)
+                    self.assertEqual(answer["price_updates"]["server_time"], ["12:00", "20:00"])
+                    self.assertIn("assess_home_crop_bids", answer["judge_a_price"])
             self.assertNotIn("price_updates", await ask("get_market_observation", {"kind": "seed_list"}))
 
     async def test_an_unreadable_calendar_leaves_the_rest_of_the_answer_alone(self):
