@@ -34,27 +34,34 @@ enum PantryLookup {
                                      "offset": ["type": "integer", "minimum": 0],
                                      "said_counts": saidCountsSchema,
                                      "only_said_counts": ["type": "boolean",
-                                                          "description": "Leave the saved bag out, for “I only have wheat and eggs”. Without an amount, pass 4 and say so."]]],
+                                                          "description": "Leave the saved bag out, for “I only have wheat and eggs”. An item without an amount uses its saved count, or an assumed 4. Say so."]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let saidCountsSchema: Value = [
-        "type": "array", "minItems": 1, "maxItems": 100,
-        "description": "Counts the player said in chat, by in-game name. They answer now and replace saved counts for the same items. Nothing is saved.",
-        "items": ["type": "object", "additionalProperties": false, "required": ["name", "quantity"],
+        "type": "array", "maxItems": 100,
+        "description": "Items the player named in this chat, by in-game name, with the amounts they gave. Leave quantity out for “my wheat”: the saved count is used. 0 means they said none is left. Nothing is saved.",
+        "items": ["type": "object", "additionalProperties": false, "required": ["name"],
                   "properties": ["name": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 0]]]]
 
-    static func saidStacks(_ value: Value) throws -> [HarvestStack] {
-        guard case .array(let rows) = value, (1...100).contains(rows.count) else {
-            throw MCPError.invalidParams("Give 1 to 100 said counts, each with a name and a whole quantity.")
+    static func saidStacks(_ value: Value) throws -> SaidStacks {
+        guard case .array(let rows) = value, rows.count <= 100 else {
+            throw MCPError.invalidParams("Give up to 100 said counts, each with a name and a whole quantity.")
         }
-        return try rows.map { row in
-            guard case .object(let fields) = row, fields.count == 2, case .string(let name) = fields["name"],
-                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  case .int(let quantity) = fields["quantity"], quantity >= 0 else {
-                throw MCPError.invalidParams("Each said count needs a name and a whole quantity.")
+        var said = SaidStacks(counted: [])
+        for row in rows {
+            guard case .object(let fields) = row, fields.keys.allSatisfy(["name", "quantity"].contains),
+                  case .string(let given)? = fields["name"] else {
+                throw MCPError.invalidParams("Each said count needs a name and, if they gave one, a whole quantity.")
             }
-            return HarvestStack(crop: name.trimmingCharacters(in: .whitespacesAndNewlines), quantity: quantity)
+            let name = given.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch fields["quantity"] {
+            case nil, .null?: said.named.append(name)
+            case .int(let quantity)? where quantity >= 0: said.counted.append(HarvestStack(crop: name, quantity: quantity))
+            default: throw MCPError.invalidParams("Each said count needs a name and, if they gave one, a whole quantity.")
+            }
+            guard !name.isEmpty else { throw MCPError.invalidParams("Give each item’s in-game name.") }
         }
+        return said
     }
 
     static let discover = Tool(name: "plan_dish_discoveries", title: "Which new dish should I try?",
@@ -74,7 +81,7 @@ enum PantryLookup {
         let language = try CatalogueLanguage.read(filters.removeValue(forKey: "language"))
         let saidValue = filters.removeValue(forKey: "said_counts")
         guard saidValue == nil || !discoveries else { throw MCPError.invalidParams("Said counts belong to the bag check.") }
-        let said = try saidValue.map(saidStacks)
+        let said = try saidValue.map(saidStacks).flatMap { $0.isEmpty ? nil : $0 }
         guard case .bool(let onlySaid) = filters.removeValue(forKey: "only_said_counts") ?? .bool(false),
               !onlySaid || said != nil else {
             throw MCPError.invalidParams("Pass what the player has as said_counts with only_said_counts.")
@@ -141,7 +148,7 @@ enum PantryLookup {
         let now = Date.now
         var saidCounts: SaidCounts?
         if let said {
-            do { saidCounts = try await guide.saidCounts(said, language: language) }
+            do { saidCounts = try await guide.saidCounts(said, language: language).enoughForADish(in: saved) }
             catch {
                 try Task.checkCancellation()
                 return "The public catalogue is unavailable. Try again shortly, or name a dish to check by hand."
@@ -244,6 +251,12 @@ enum PantryLookup {
     private static func saidLines(_ said: SaidCounts) -> [String] {
         var lines = ["Counts you said, used for this answer only · " + (said.counts.isEmpty ? "none matched" :
             said.counts.sorted { $0.key < $1.key }.map { "\($0.value) × \(said.names[$0.key] ?? $0.key) [\($0.key)]" }.joined(separator: ", "))]
+        if !said.assumed.isEmpty {
+            lines.append("No amount given or saved, so \(SaidCounts.enoughForOneDish) each is assumed · "
+                + said.assumed.map { said.names[$0] ?? $0 }.sorted().joined(separator: ", ") + ". Say so and ask.")
+        }
+        let kept = said.named.subtracting(said.assumed)
+        if !kept.isEmpty { lines.append("Saved count used · " + kept.map { said.names[$0] ?? $0 }.sorted().joined(separator: ", ")) }
         if !said.unresolved.isEmpty {
             lines.append("Not matched · " + said.unresolved.joined(separator: "; ") + ". Ask which item each means, or use its exact in-game name.")
         }

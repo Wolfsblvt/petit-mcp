@@ -106,6 +106,20 @@ public struct RedeemCodes: Decodable, Sendable {
         code.range(of: #"^[A-Z0-9]+\z"#, options: .regularExpression) != nil
     }
 
+    /// A new player has no other money before the first sale, so these come with every question about earning.
+    public func doughLine(currency: String, at now: Date = .now) -> String? {
+        let paying = entries(at: now).compactMap { entry -> (code: String, dough: Int)? in
+            guard let reward = entry.reward,
+                  let paid = reward.range(of: #"\bDough\s*[×x]\s*[\d,]+"#, options: .regularExpression),
+                  let dough = Int(reward[paid].filter(\.isNumber)) else { return nil }
+            return (entry.code, dough)
+        }
+        guard !paying.isEmpty else { return nil }
+        let total = paying.reduce(0) { $0 + $1.dough }
+        return "Codes to try · up to \(total) \(currency) in all · " + paying.map { "\($0.code) \($0.dough)" }.joined(separator: ", ")
+            + " · Community reports. Any of them may have run out or already be used. Redeem in game or at \(Self.official.absoluteString)"
+    }
+
     /// Exact searches show a source result even after the code closes.
     public func entries(code: String? = nil, includeClosed: Bool = false, at now: Date = .now) -> [Entry] {
         rows.filter { code == nil || $0.code == code }

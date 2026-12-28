@@ -2501,12 +2501,12 @@ def application(settings: CommunitySettings, keys=None):
                                       dish_type: recipes.DishType | None = None,
                                       learned_only: bool = False, best_paid_first: bool = False,
                                       meal_effect: Name | None = None,
-                                      said_counts: bag_names.Readings | None = None,
+                                      said_counts: bag_names.SaidCounts | None = None,
                                       only_said_counts: bool = False) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
         When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
         a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
-        Without an amount, pass 4, enough for any one dish, and say so.
+        An item named without a quantity uses its saved count, or an assumed 4, enough for any one dish. Say so.
         Omit uid and server to use the player's only saved planet. Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
@@ -2525,7 +2525,7 @@ def application(settings: CommunitySettings, keys=None):
             raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
         starting.check_only(only_said_counts, said_counts)
         states = await journal.recipe_planning_evidence(player, uid, server) if uid else {}
-        records = await journal.ingredient_counts(player, uid, server) if uid and not only_said_counts else None
+        records = await journal.ingredient_counts(player, uid, server) if uid else None
         reports = await journal.gift_reports(player, uid, server) if uid else None
         cooking_reports = await journal.cooking_reports(player, uid, server) if uid else []
         chef_evidence = cooking_progress.chef_level_evidence(chef_level, cooking_reports)
@@ -2537,7 +2537,7 @@ def application(settings: CommunitySettings, keys=None):
                                            learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
                                            asked_about=asked_about, dish_reports=dish_reports)
         if said_counts is not None:
-            return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page), **used}
+            return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page, only_said_counts), **used}
         return {**await page(states, records, uid, server), **used}
 
     @app.tool(annotations=READ_SOURCE)
@@ -2761,7 +2761,7 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_earn_dough(minutes: Minutes | None = None, season: catching.SeasonChoice | None = None,
                               planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                               region: catching.Region | None = None, language: Language = "eng",
-                              said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
+                              said_counts: bag_names.SaidCounts | None = None, keep_in_bag: BagCounts | None = None,
                               planet: PlanetRole | None = None, label: ShopLabel | None = None,
                               galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
         player = player_subject()
@@ -2814,7 +2814,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(title=friend_visit.TITLE, description=friend_visit.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Language = "eng",
-                                said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
+                                said_counts: bag_names.SaidCounts | None = None, keep_in_bag: BagCounts | None = None,
                                 season: catching.SeasonChoice | None = None, planet_hour: catching.HourWord | None = None,
                                 weather: hunting.Weather | None = None, galaxy: galaxies.Galaxy | None = None,
                                 planet: PlanetRole | None = None) -> dict[str, Any]:
@@ -2868,7 +2868,7 @@ def application(settings: CommunitySettings, keys=None):
                                    language, said)
 
     @app.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)
-    async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.Readings | None = None,
+    async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.SaidCounts | None = None,
                                keep_in_bag: BagCounts | None = None, language: Language = "eng") -> dict[str, Any]:
         player = player_subject()
         if planet is None:

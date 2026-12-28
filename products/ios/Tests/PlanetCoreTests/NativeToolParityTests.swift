@@ -58,7 +58,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"d","name":{"eng":"Future event"},"start":"2026-03-11","end":"2026-03-12"}]}]}
             """#
         case "/v1/datasets/redeem-codes?langs=eng":
-            body = #"{"sections":[{"id":"codes","rows":[{"code":"TRYME"},{"code":"CLOSED","state":"expired"}]}]}"#
+            body = #"{"sections":[{"id":"codes","rows":[{"code":"TRYME"},{"code":"COINS","reward":{"eng":"Stone ×10, Dough ×100"}},{"code":"CLOSED","reward":{"eng":"Dough ×50"},"state":"expired"}]}]}"#
         case "/v1/search-index?lang=deu&langs=deu,eng":
             body = #"[{"id":"crop.1","kind":"crop","name":"Birne"},{"id":"forage.50000","kind":"forage","name":"Unkraut"},{"id":"forage.9","kind":"forage","name":"Veilchen"}]"#
         case "/v1/search-index?lang=eng&langs=eng":
@@ -330,6 +330,11 @@ final class NativeToolParityTests: XCTestCase {
         let known = try await tools.perform(name, argumentsJSON:
             #"{"language":"deu","said_counts":[{"name":"Birne","quantity":4}],"keep_in_bag":{"crop.1":1}}"#)
         XCTAssertTrue(known.contains("Cook instead · Kuchen"), known)
+        XCTAssertTrue(known.contains("Codes to try · up to 100 Moneten in all · COINS 100"), known)
+        XCTAssertFalse(known.contains("TRYME") || known.contains("CLOSED"), known)
+        let empty = try await tools.perform(name, argumentsJSON: #"{"language":"deu","said_counts":[{"name":"Birne"}]}"#)
+        XCTAssertTrue(empty.contains("With an empty bag, start with the codes"), empty)
+        XCTAssertTrue(empty.contains("No saved count for Birne. Ask how many they have."), empty)
         XCTAssertTrue(known.contains("Cooked ≈ 12 Moneten · Difference ≈ +2 Moneten"), known)
         let saved = try await journal.read(scope)
         XCTAssertTrue(saved.ingredientBag.isEmpty)

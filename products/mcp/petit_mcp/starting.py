@@ -19,6 +19,8 @@ from .ingredients import PlanetRole, PlanetUid, plan_from_records
 from .planning import is_open_goal, known_planets
 
 TOLD = "told by the player"
+# No listed dish has more than four ingredient slots.
+ENOUGH_FOR_ONE_DISH = 4
 SAID = "said in this chat"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo"]
 NO_PLANET_YET = ("No planet is known yet. Answer from what the player tells you; nothing needs connecting first. "
@@ -99,7 +101,7 @@ def _singular(name: str) -> str | None:
     return None
 
 
-async def said_counts(readings: bag_names.Readings, language: str) -> dict:
+async def said_counts(readings: bag_names.Readings | bag_names.SaidCounts, language: str) -> dict:
     """Resolve the names a player says in chat against the public index. Nothing is saved or sent as player text."""
     reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)
     if reference["status"] != "ok":
@@ -113,17 +115,21 @@ async def said_counts(readings: bag_names.Readings, language: str) -> dict:
             if singular in second.get("matched", {}):
                 matched[name] = second["matched"][singular]
     unresolved = [row for row in reference["unresolved"] if row["name"] not in matched]
-    by_item: dict[str, set[int]] = {}
+    by_item: dict[str, set[int | None]] = {}
     for reading in readings:
         if reading.name in matched:
             by_item.setdefault(matched[reading.name]["id"], set()).add(reading.quantity)
-    counts = {}
+    counts, named = {}, []
     for item_id, quantities in by_item.items():
-        if len(quantities) == 1:
+        quantities.discard(None)
+        if not quantities:
+            named.append(item_id)
+        elif len(quantities) == 1:
             counts[item_id] = quantities.pop()
         else:
             unresolved.append({"item_id": item_id, "reason": "conflicting_quantities", "quantities": sorted(quantities)})
-    return {"status": "ok", "source": reference.get("source"), "counts": counts, "matched": matched, "unresolved": unresolved}
+    return {"status": "ok", "source": reference.get("source"), "counts": counts, "matched": matched, "unresolved": unresolved,
+            **({"named": named} if named else {})}
 
 
 def check_only(only: bool, readings) -> None:
@@ -139,16 +145,22 @@ def said_records(counts: dict[str, int], records: list[dict] | None = None, at: 
                    for item_id, quantity in counts.items()]
 
 
-async def dishes_from_said_counts(readings: bag_names.Readings, states: dict, records: list[dict] | None,
-                                  uid: str | None, server: str | None, language: str, page) -> dict:
+async def dishes_from_said_counts(readings: bag_names.SaidCounts, states: dict, records: list[dict] | None,
+                                  uid: str | None, server: str | None, language: str, page, only: bool = False) -> dict:
     """Compare dishes with counts the player just said, plus any saved counts for a chosen planet."""
     resolved = await said_counts(readings, language)
     if resolved.get("status") != "ok":
         return {**resolved, "said_counts": "unresolved",
                 "action": "The public catalogue is unavailable. Try again shortly, or name a dish to check by hand."}
-    counts = resolved["counts"]
-    result = await page(states, said_records(counts, records), uid, server, set(counts))
+    named = resolved.get("named", [])
+    if only:
+        records = [row for row in records or [] if row["item_id"] in named]
+    assumed = [key for key in named if key not in {row["item_id"] for row in records or []}]
+    counts = {**resolved["counts"], **dict.fromkeys(assumed, ENOUGH_FOR_ONE_DISH)}
+    result = await page(states, said_records(counts, records), uid, server, {*counts, *named})
     said = {"source": SAID, "saved": False, "counts": counts, "matched": resolved["matched"]}
+    if assumed:
+        said["assumed_amounts"] = {"items": assumed, "quantity": ENOUGH_FOR_ONE_DISH, "why": "No amount was given. Say so and ask."}
     if resolved["unresolved"]:
         said["unresolved"] = resolved["unresolved"]
         said["action"] = "Ask which item each unresolved name means, or use its exact in-game name."

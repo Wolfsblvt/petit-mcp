@@ -42,6 +42,9 @@ PUBLIC = {
         {"dish": [{"ref": "recipe.1"}], "priceLow": 18, "priceHigh": 30},
         {"dish": [{"ref": "recipe.2"}], "priceLow": 500},
     ]}, SALE_STEPS]},
+    "/datasets/redeem-codes": {"sections": [{"id": "codes", "rows": [
+        {"code": "FLOWER", "reward": {"eng": "Flower ×2"}}, {"code": "COINS", "reward": {"eng": "Stone ×10, Dough ×100"}},
+        {"code": "MORE", "reward": {"eng": "Dough ×1,000"}}, {"code": "OLD", "reward": {"eng": "Dough ×50"}, "state": "expired"}]}]},
     "/datasets/crop-grades": {"sections": [{"rows": [{"item": [{"ref": "crop.1", "name": "Berry"}]}]}]},
 }
 
@@ -69,6 +72,16 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["sell"], [])
         self.assertEqual(answer["source"], "Miracle Parade")
         self.assertIn("No catch or gathering rates", answer["coverage"])
+
+    async def test_an_empty_bag_starts_with_codes_that_pay_dough(self):
+        answer = await call(TOOL, {"said_counts": []})
+        self.assertIn("the codes come first", answer["bag"])
+        self.assertEqual({row["code"]: row["dough"] for row in answer["codes"]["codes"]}, {"COINS": 100, "MORE": 1000})
+        self.assertEqual(answer["codes"]["up_to_dough"], 1100)
+        with patch.dict(PUBLIC, {"/datasets/redeem-codes": {}}):
+            answer = await call(TOOL, {})
+        self.assertNotEqual(answer["codes"]["status"], "ok")
+        self.assertTrue(answer["catch"])
 
     async def test_home_changes_the_shortlist_but_preserves_the_bag(self):
         server.journal().tell_planet(**ROLE, name=None, galaxy="Hexia")
@@ -159,6 +172,11 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dish["cooking_sale"]["dish_dough"], [12, 14.4])
         self.assertEqual(dish["cooking_sale"]["difference_dough"], [-8, -5.6])
         self.assertFalse(answer["said_counts"]["saved"])
+        # "My berries" names no amount, so the saved stack counts and an unsaved item is asked about.
+        with patch.dict(PUBLIC, {"/search-index": [*PUBLIC["/search-index"], {"id": "forage.3", "name": "Weizen", "kind": "forage"}]}):
+            named = await call(TOOL, {**QUESTION, "keep_in_bag": None, "said_counts": [{"name": "Beere"}, {"name": "Weizen"}]})
+        self.assertEqual([(row["name"], row["quantity"]) for row in named["sell"]], [("Beere", 1)])
+        self.assertEqual([row["reason"] for row in named["said_counts"]["unresolved"]], ["no_amount_known"])
         self.assertEqual(book.ingredient_counts(**ROLE)[0]["quantity"], 1)
 
     async def test_hosted_read_scope_and_unavailable_tables(self):

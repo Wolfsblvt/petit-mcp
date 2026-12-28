@@ -9,6 +9,7 @@ DATASET = "/datasets/redeem-codes"
 SOURCE = "https://miracleparade.com/redeemable-codes"
 OFFICIAL = "https://planet.hoyoverse.com/en-us/redeem"
 CODE = re.compile(r"[A-Z0-9]+", re.ASCII)
+PAYS_DOUGH = re.compile(r"\bDough\s*[×x]\s*([\d,]+)")
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -56,6 +57,20 @@ def _report(row: dict, moment: datetime, language: str) -> dict:
         "expiry_evidence": "published" if expiry else "unclear" if row.get("until") else "unlisted",
         "redemption_url": f"{OFFICIAL}?code={code}" if status in {"previously_verified", "unconfirmed"} else None,
     }
+
+
+async def for_dough() -> dict:
+    """Codes still worth trying that pay Dough. A new player has no other money before the first sale."""
+    listed = await list_codes(None, False, "eng")
+    if listed["status"] != "ok":
+        return {"status": listed["status"], "source_url": SOURCE}
+    codes = [{"code": entry["code"], "dough": int(paid[1].replace(",", "")), "status": entry["status"],
+              "last_checked_on": entry["last_checked_on"], "expires_at": entry["expires_at"]}
+             for entry in listed["entries"] if (paid := PAYS_DOUGH.search(entry["reward"] or ""))]
+    return {"status": "ok", "up_to_dough": sum(row["dough"] for row in codes), "codes": codes,
+            "redeem_at": OFFICIAL, "source_url": SOURCE,
+            "coverage": "Community reports. Any code may have run out or already be used on this account. "
+                        "list_redeem_codes has the other rewards."}
 
 
 async def list_codes(code: str | None, include_closed: bool, language: str,

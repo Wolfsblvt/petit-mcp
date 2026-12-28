@@ -19,6 +19,7 @@ async def balances(records: list[dict], language: str) -> dict:
                if r["item_id"].startswith("currency.") and catalogue.PUBLIC_ITEM.fullmatch(r["item_id"])]
     seen = {r["item_id"] for r in counted}
     return {"source": "player-recorded balances", "balances": counted, "reference": reference,
+            **({} if counted else {"next": "No balance is saved for this planet. Ask what the wallet shows. To earn Dough, use plan_earn_dough."}),
             "uncounted_currencies": [{"item_id": key, "name": name} for key, name in currencies.items() if key not in seen],
             "coverage": "Each balance is the amount the player counted at its observation time. "
                         "A currency without a recorded count has an unknown balance."}

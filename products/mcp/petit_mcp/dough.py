@@ -4,7 +4,7 @@ import asyncio
 from collections import Counter
 from datetime import UTC, datetime
 
-from . import catalogue, catching, cooking_progress, cooking_value, farming, galaxy, harvest, ingredient_groups, neighbors, recipe_book, spare, starting
+from . import catalogue, catching, cooking_progress, cooking_value, farming, galaxy, harvest, ingredient_groups, neighbors, recipe_book, redeem_codes, spare, starting
 from .ingredients import PlanetRole, compare_stock
 from .visits import GiftReports
 
@@ -14,6 +14,7 @@ DESCRIPTION = (
     "answer only. Season defaults to the current calendar. Use year for all seasons. Keep collection needs. "
     "Use galaxy for a one-question choice or region for an islet. Explain galaxy_basis. "
     "Use keep_in_bag for extra holds by ID, including gifts. "
+    "codes lists redeem codes that pay Dough, the quickest start with none. "
     "Give dated prices per item, not an hourly rate or evening total. Use cooking_sale for a successful cook estimate. "
     "Only cook_instead beats the raw sale across the estimate; cooking_comparisons may be uncertain or pay less."
 )
@@ -116,8 +117,10 @@ def sale_route(quote: dict) -> tuple[dict, dict]:
 
 
 def cooking(bag: spare.Allocation, stock: dict, items: dict, table: dict, states: dict,
-            reports: list, language: str) -> tuple[list, list]:
-    """Compare one feasible allocation per dish with selling those same units on the chosen route."""
+            reports: list, language: str, named: set[str] = frozenset()) -> tuple[list, list]:
+    """Compare one feasible allocation per dish with selling those same units on the chosen route.
+
+    Dishes that use an item the player named come first."""
     menu = {ref["ref"]: row for row in farming.rows(table, "dishes") for ref in row.get("dish") or []
             if isinstance(ref, dict) and isinstance(ref.get("ref"), str)}
     view = cooking_progress.report_view(reports, None)
@@ -168,7 +171,8 @@ def cooking(bag: spare.Allocation, stock: dict, items: dict, table: dict, states
     def rank(row):
         difference = row["cooking_sale"].get("difference_dough")
         low, high = difference if difference else (float("-inf"), float("-inf"))
-        return low <= 0, row["unlock"] != "discovered", row["check_card"], -high, -low, row["recipe_id"]
+        about = named.isdisjoint(ingredient["item_id"] for ingredient in row["ingredients"])
+        return bool(named) and about, low <= 0, row["unlock"] != "discovered", row["check_card"], -high, -low, row["recipe_id"]
 
     choices.sort(key=rank)
     better = [row for row in choices if row["cooking_sale"].get("difference_dough", [0])[0] > 0]
@@ -206,6 +210,7 @@ async def plan(planet: PlanetRole | None, records: list, goals: list, states: di
         answer["galaxy_basis"] = home.note()
     if planet:
         answer["role"] = planet.model_dump()
+    named = set(said.get("named", []))
     if said:
         answer["said_counts"] = {"saved": False, "status": said["status"], "unresolved": said.get("unresolved", [])}
     langs = language if language == "eng" else f"{language},eng"
@@ -219,10 +224,12 @@ async def plan(planet: PlanetRole | None, records: list, goals: list, states: di
     if answer["unavailable"]:
         answer = {"incomplete": "Some Miracle Parade tables did not load, so prices or whole choices are missing here. "
                                 "Missing is not zero. Ask again in a moment before deciding.", **answer}
+    answer["codes"] = await redeem_codes.for_dough()
     outside, holds = outings(items, asked, language, collection, donations, home)
     answer.update(outside)
     if not records:
-        answer["bag"] = "Tell me your counted stacks and any gifts to keep."
+        answer["bag"] = ("Tell me your counted stacks and any gifts to keep. With an empty bag, the codes come first. The best-paid catches "
+                         "may be rare. Any catch sells, and the first of each kind is worth giving to Mors before that.")
         return answer
 
     reserve = Counter(keep or {})
@@ -253,12 +260,12 @@ async def plan(planet: PlanetRole | None, records: list, goals: list, states: di
                           "quantity": bag.spare[key], "unit_dough": price, "price": bid["sell_at"] if bid else "normal",
                           "observed_at": row["observed_at"], "source": row.get("source")}
     answer["sell"] = sorted((row for row in stock.values() if row["unit_dough"] > 0),
-                            key=lambda row: (-row["unit_dough"], row["item_id"]))[:SHORTLIST]
+                            key=lambda row: (row["item_id"] not in named, -row["unit_dough"], row["item_id"]))[:max(SHORTLIST, len(named))]
     if any(row["price"] == "normal" for row in stock.values()):
         answer["normal_price_note"] = starting.NORMAL_PRICE_CAVEAT
     if any(row["item_id"].startswith("critter.") for row in stock.values()):
         answer["catch_price_note"] = "One-star prices. Check the actual stars and any unmarked discoveries or donations."
-    better, comparisons = cooking(bag, stock, items, menu.get("data"), states, reports, language)
+    better, comparisons = cooking(bag, stock, items, menu.get("data"), states, reports, language, named)
     answer["cook_instead"] = better
     if comparisons:
         answer["cooking_comparisons"] = comparisons

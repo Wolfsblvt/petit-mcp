@@ -892,6 +892,10 @@ final class SproutPersonalEvidenceTests: XCTestCase {
             #"{"best_paid_first":true,"said_counts":[{"name":"Potatoes","quantity":1}],"only_said_counts":true}"#)
         XCTAssertTrue(only.contains("1 × Potato"), only)
         XCTAssertFalse(only.contains("2 × Oats"), only)
+        let mine = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"best_paid_first":true,"said_counts":[{"name":"Oats"}],"only_said_counts":true}"#)
+        XCTAssertTrue(mine.contains("Saved count used · Oats"), mine)
+        XCTAssertTrue(mine.contains("(2 × Oats)"), mine)
         let unnamed = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"only_said_counts":true}"#)
         XCTAssertNil(unnamed)
         await local.close()
@@ -911,7 +915,10 @@ final class SproutPersonalEvidenceTests: XCTestCase {
         XCTAssertTrue(answer.contains("Nothing was saved"), answer)
         let after = try await journal.read(scope)
         XCTAssertTrue(after.ingredientBag.isEmpty)
-        let invalid = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"said_counts":[{"name":"Oats"}]}"#)
+        let unsaid = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"said_counts":[{"name":"Oats"}]}"#)
+        XCTAssertTrue(unsaid.contains("so 4 each is assumed · Oats"), unsaid)
+        XCTAssertTrue(unsaid.contains("4 × Oats [item.101]"), unsaid)
+        let invalid = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"said_counts":[{"name":"Oats","quantity":-1}]}"#)
         XCTAssertNil(invalid)
         await local.close()
     }

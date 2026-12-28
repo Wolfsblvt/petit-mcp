@@ -178,6 +178,21 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ToolError, "as said_counts"):
             await server.mcp.call_tool("find_dishes_from_my_bag", {**role, "only_said_counts": True})
 
+    async def test_an_item_named_without_an_amount_uses_its_saved_count_or_an_assumed_one(self):
+        role = {"uid": "7", "server": "os_euro"}
+        server.record_ingredient_count(**role, item_id="forage.1", quantity=6)
+        ask = {"said_counts": [{"name": "Wheat"}], "only_said_counts": True}
+        _, saved = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, **ask})
+        self.assertEqual(saved["said_counts"]["counts"], {})
+        self.assertNotIn("assumed_amounts", saved["said_counts"])
+        server.record_ingredient_count(**role, item_id="forage.1", quantity=0)
+        _, none_left = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, **ask})
+        self.assertEqual(none_left["said_counts"]["counts"], {})
+        server.forget_ingredient_count(**role, item_id="forage.1")
+        _, assumed = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, **ask})
+        self.assertEqual(assumed["said_counts"]["assumed_amounts"]["items"], ["forage.1"])
+        self.assertEqual(assumed["said_counts"]["counts"], {"forage.1": 4})
+
     async def test_an_unnamed_planet_means_the_only_saved_one_and_never_one_of_several(self):
         role = {"uid": "7", "server": "os_euro"}
         now = datetime.now(UTC).isoformat()
