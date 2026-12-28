@@ -2016,11 +2016,11 @@ def application(settings: CommunitySettings, keys=None):
                               journal_scope=pages.scope(planet), offset=offset)
 
     @app.tool(title="What did I do on my planet?", description=week.TOOL, annotations=READ_LOCAL)
-    async def what_did_i_do(since: AwareDatetime, before: AwareDatetime | None = None, planet: PlanetRole | None = None,
+    async def what_did_i_do(since: AwareDatetime | None = None, before: AwareDatetime | None = None, planet: PlanetRole | None = None,
                             section: week.Section | None = None, offset: Annotated[int, Field(ge=0)] = 0,
                             limit: Annotated[int, Field(ge=1, le=25)] | None = None) -> dict[str, Any]:
         player = player_subject()
-        end = week.check_stretch(since, before)
+        since, end = week.check_stretch(since, before)
         chosen, ask = week.resolve_planet(planet, await journal.planning_roles(player))
         if ask:
             return ask

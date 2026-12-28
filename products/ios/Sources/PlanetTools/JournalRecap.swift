@@ -21,7 +21,7 @@ enum JournalRecap {
     }
 
     static let tool = Tool(name: "what_did_i_do", title: "What did I do this week?",
-        description: "Recap the open journal for any stretch, including pages and places when available, gifts and visits, cooking, donations, discoveries, finished goals and profile changes. Use period for this week or other local calendar dates, or since inclusive and before exclusive with UTC offsets (end defaults to now). Distinguish what happened from what was only written down. Say what was missing. Follow see_more with the same window, section and offset.",
+        description: "Recap the open journal for any stretch, including pages and places when available, gifts and visits, cooking, donations, discoveries, finished goals and profile changes. Use period for this week or other local calendar dates, or since inclusive and before exclusive with UTC offsets (end defaults to now, start to seven days before it). Distinguish what happened from what was only written down. Say what was missing. Follow see_more with the same window, section and offset.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "period": ["type": "string", "enum": .array(JournalPeriod.allCases.map { .string($0.rawValue) })],
             "since": ["type": "string", "format": "date-time"], "before": ["type": "string", "format": "date-time"],
@@ -47,10 +47,12 @@ enum JournalRecap {
             }
             return interval
         }
-        guard case .string(let start) = args["since"], let since = PlanetReading.instant(start),
-              case .string(let end) = args["before"] ?? .string(PlanetReading.exportTimestamp(.now)),
-              let before = PlanetReading.instant(end), since < before else {
-            throw MCPError.invalidParams("Give since and, optionally, a later before time. Include time zones.")
+        guard case .string(let end) = args["before"] ?? .string(PlanetReading.exportTimestamp(.now)),
+              let before = PlanetReading.instant(end),
+              // With no start named, tell the seven days before the end.
+              case .string(let start) = args["since"] ?? .string(PlanetReading.exportTimestamp(before.addingTimeInterval(-7 * 86_400))),
+              let since = PlanetReading.instant(start), since < before else {
+            throw MCPError.invalidParams("Give since and before as times with time zones, since earlier than before.")
         }
         return DateInterval(start: since, end: before)
     }

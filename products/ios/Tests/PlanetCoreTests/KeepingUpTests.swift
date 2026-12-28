@@ -205,6 +205,9 @@ final class KeepingUpTests: XCTestCase {
         XCTAssertTrue(recap.contains("time unknown"), recap)
         XCTAssertTrue(recap.contains("1 → 2"), recap)
         for hidden in ["Old words", "Secret", "Outside", "2 → 3"] { XCTAssertFalse(recap.contains(hidden), recap) }
+        let undated = try await tools.perform("what_did_i_do", argumentsJSON: #"{"before":"\#(end.ISO8601Format())"}"#)
+        XCTAssertTrue(undated.contains("Moved the bench"), undated)
+        XCTAssertFalse(undated.contains("Outside"), undated)
         _ = try await journal.save(PlayGoal(title: "Earlier goal", completed: true), in: scope)
         let goal = try await journal.change(.save, title: "Gift", in: scope)
         _ = try await journal.setCompleted(true, id: goal.id, in: scope)
