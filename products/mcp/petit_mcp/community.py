@@ -2215,10 +2215,11 @@ def application(settings: CommunitySettings, keys=None):
 
     async def museum_plan(reports: list[hunting.MuseumReport], language: Language,
                           planet: PlanetRole | None, islet_outing: hunting.MuseumOuting | None,
-                          *, use_saved: bool = False, include_vignettes: bool = False) -> dict:
+                          *, use_saved: bool = False, include_vignettes: bool = False,
+                          name_unmarked: bool = False) -> dict:
         player = player_subject() if planet is not None else None
         saved = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"] if use_saved else None
-        plan = await hunting.museum_donations(reports, language, saved=saved)
+        plan = await hunting.museum_donations(reports, language, saved=saved, name_unmarked=name_unmarked)
         if planet is not None:
             records = await journal.ingredient_counts(player, planet.uid, planet.server)
             gifts = await journal.gift_reports(player, planet.uid, planet.server)
@@ -2256,13 +2257,16 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_saved_museum_donations(planet: PlanetRole, language: Language = "eng",
                                           reports: hunting.MuseumReports | None = None,
                                           islet_outing: hunting.MuseumOuting | None = None,
-                                          include_vignettes: bool = False) -> dict[str, Any]:
+                                          include_vignettes: bool = False,
+                                          name_unmarked: bool = False) -> dict[str, Any]:
         """Plan from the selected planet's remembered donations and dated bag, with optional additional reports.
         Omitted creatures remain unknown. Equally dated and undated conflicts need checking.
+        gallery_progress counts the marks in each published exhibit. When the player asks what is still missing and has few
+        marks, offer name_unmarked. It names the rest, including creatures they may not have met, so they can answer “all except”.
         Use islet_outing={} or known game conditions for Starsea stops and include_vignettes for attraction leads.
         This comparison writes nothing."""
         return await museum_plan(reports or [], language, planet, islet_outing, use_saved=True,
-                                 include_vignettes=include_vignettes)
+                                 include_vignettes=include_vignettes, name_unmarked=name_unmarked)
 
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
