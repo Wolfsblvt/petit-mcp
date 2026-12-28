@@ -41,7 +41,8 @@ from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, Collection
                          collection_search_role, recent_reports, target_suggestion)
 from .attachments import ChatAttachment, read_card_attachment
 from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_counts_at,
-                          bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records)
+                          bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records,
+                          saved_bag)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target,
                       visit_crafts)
@@ -51,7 +52,9 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
-from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
+from .server import (CALENDAR_VIEW, CATCH_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, DOUGH_VIEW, GIFT_VIEW,
+                     HARVEST_SALE_VIEW, PLAY_PLAN_VIEW, RESET_VIEW, SEED_VIEW, SETUP_VIEW, SHOP_VIEW, SNOWFALL_VIEW,
+                     VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
                      get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
@@ -172,6 +175,7 @@ class WorkspaceBrief(TypedDict):
     home_crop_bids: NotRequired[dict | None]
     home_shelves: NotRequired[dict | None]
     coverage: str
+    saved_bag: NotRequired[dict | None]
     game: NotRequired[dict | None]
 
 
@@ -1758,11 +1762,13 @@ class CommunityJournal:
                                    (*owner, *changes["remove_journal_page"].key))
             return {"id": key, "status": "updated"}
 
-    async def finish(self, player: str, key: str) -> dict:
+    async def finish(self, player: str, key: str, page: GoalPage | None = None) -> dict:
+        goal = (self.settings.issuer, player, key)
         async with self.connect() as conn:
             result = await conn.execute("""UPDATE petit_goals SET done=true,paused=false,
-                finished_at=CASE WHEN done THEN finished_at ELSE now() END WHERE issuer=%s AND player=%s AND id=%s""",
-                                        (self.settings.issuer, player, key))
+                finished_at=CASE WHEN done THEN finished_at ELSE now() END WHERE issuer=%s AND player=%s AND id=%s""", goal)
+            if result.rowcount and page:
+                await self._write_goal_page(conn, goal, page, original=False)
             return {"id": key, "status": "completed" if result.rowcount else "not_found"}
 
     async def delete(self, player, key):
@@ -2265,8 +2271,15 @@ def application(settings: CommunitySettings, keys=None):
     async def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
                                    limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
         """Read visit notes and date-only gifts for this planet, optionally for one Neighbor.
+        With a name, journal_pages also lists the newest pages that mention them.
         Follow next_offset for visits or next_gift_day_offset for gift days using the offset argument."""
-        return await journal.visit_history(player_subject(), uid, server, name, limit, offset)
+        player = player_subject()
+        history = await journal.visit_history(player, uid, server, name, limit, offset)
+        if not name or offset:
+            return history
+        async with journal.connect() as conn:
+            rows = await community_pages.records(conn, (journal.settings.issuer, player))
+        return history | pages.naming(rows, PlanetRole(uid=uid, server=server), name)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime | None = None, *,
@@ -2596,13 +2609,17 @@ def application(settings: CommunitySettings, keys=None):
     async def find_crafts_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
                                       said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
                                       place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
-                                      language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0) -> dict[str, Any]:
-        crafting.check_inputs(uid, server, said_counts, item)
+                                      language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0,
+                                      for_dough: bool = False, keep_in_bag: BagCounts | None = None) -> dict[str, Any]:
+        crafting.check_inputs(uid, server, said_counts, item, for_dough)
+        if keep_in_bag is not None and not for_dough:
+            raise ValueError("Set for_dough to compare crafts while keeping extra materials.")
         player = player_subject()
         return await crafting.find(records=await journal.ingredient_counts(player, uid, server) if uid else [],
                                    reports=await journal.gift_reports(player, uid, server) if uid else None,
                                    said_counts=said_counts, item=item, place=place, crafts=crafts,
-                                   language=language, limit=limit, offset=offset)
+                                   language=language, limit=limit, offset=offset, for_dough=for_dough, keep=keep_in_bag,
+                                   goals=goals_for_planet(await journal.list(player), uid, server, []) if uid and for_dough else None)
 
     @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
@@ -2699,7 +2716,8 @@ def application(settings: CommunitySettings, keys=None):
         result = await creature_homes.guide(kind, creature, language, records=counts, reports=gifts, collection=collection)
         return {**result, "role": planet.model_dump()} if planet else result
 
-    @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
+    @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE,
+              meta={"ui": {"resourceUri": CATCH_VIEW}})
     async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                                  planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                                  region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
@@ -2723,7 +2741,8 @@ def application(settings: CommunitySettings, keys=None):
         return {**result, "role": planet.model_dump()} if planet is not None else result
 
     @app.tool(title="Browse shops and check prices", annotations=READ_SOURCE,
-              description=shopping.GUIDE + " Give shop_label for dated home sightings from a shared Starmigo display.")
+              description=shopping.GUIDE + " Give shop_label for dated home sightings from a shared Starmigo display.",
+              meta={"ui": {"resourceUri": SHOP_VIEW}})
     async def browse_shops(shop: Name | None = None, item: Name | None = None, kind: Name | None = None,
                            currency: Name | None = None, budget: ItemCount | None = None, affordable: StrictBool = False,
                            planet: PlanetRole | None = None, language: Language = "eng", shop_label: ShopLabel | None = None,
@@ -2889,7 +2908,8 @@ def application(settings: CommunitySettings, keys=None):
                                           await journal.list(player) if planet else [],
                                           await journal.gift_reports(player, **role) if planet else visits.GiftReports({}))
 
-    @app.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
+    @app.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE,
+              meta={"ui": {"resourceUri": DOUGH_VIEW}})
     async def plan_earn_dough(minutes: Minutes | None = None, season: catching.SeasonChoice | None = None,
                               planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                               region: catching.Region | None = None, language: Language = "eng",
@@ -3375,9 +3395,11 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-    async def finish_goal(id: GoalId) -> dict[str, Any]:
-        """Mark a goal the player finished and keep its title, priority and estimated minutes. Requires planet.write."""
-        return await journal.finish(player_subject(write=True), id)
+    async def finish_goal(id: GoalId, journal_page: GoalPage | None = None) -> dict[str, Any]:
+        """Mark a goal the player finished. Preserve its title, priority and estimated minutes in their journal. Requires planet.write.
+        When they also want to remember the moment, save that page first with remember_journal_page. Then pass its
+        scope and entry_id as journal_page, so the page joins the goal's story."""
+        return await journal.finish(player_subject(write=True), id, journal_page)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def delete_goal(id: GoalId) -> dict[str, Any]:
@@ -3503,7 +3525,7 @@ def application(settings: CommunitySettings, keys=None):
             raise PermissionError("The signed-in workspace changed.")
         return await journal.share_board(player, board)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
     async def plan_harvest_sale(harvest: Harvest, label: ShopLabel | None = None, limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                 target_dough: DoughTarget | None = None,
                                 home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
@@ -3548,7 +3570,7 @@ def application(settings: CommunitySettings, keys=None):
                                                       if r.get("id") is not None and (home_only or str(r["id"]) in paired_ids))]
         return shop, board, None
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": RESET_VIEW}})
     async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
                                 snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                                 harvest: Harvest | None = None, label: ShopLabel | None = None,
@@ -3618,7 +3640,7 @@ def application(settings: CommunitySettings, keys=None):
             result["saved_board"] = saved_board.reference()
         return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel | None = None, keep: BagCounts | None = None,
                                          language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                          crafts_by_recipe: recipes.CraftingList | None = None,
@@ -3906,6 +3928,9 @@ def application(settings: CommunitySettings, keys=None):
         now = datetime.now(UTC)
         since = catch_up.visit_start(since, away_days, now)
         reports = None
+        # A player can count their bag without ever sharing a Planet Card.
+        planets = [r for r in await journal.planning_roles(player) if uid in (None, r["uid"]) and server in (None, r["server"])]
+        bag = saved_bag(await journal.ingredient_counts(player, planets[0]["uid"], planets[0]["server"])) if len(planets) == 1 else {}
         roles = await journal.planets(player)
         matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
         if len(matches) == 1:
@@ -3919,7 +3944,7 @@ def application(settings: CommunitySettings, keys=None):
         else:
             progress = {"status": "choose_role" if matches else "no_matching_shared_planet", "roles": matches or roles}
         result = {"requested_since": since.isoformat() if since else None, "planet_progress": progress,
-                  "collection_reports": reports,
+                  "collection_reports": reports, **bag,
                   "coverage": "Each section compares its own dated player-shared readings. "
                               "A shop label has no inferred connection to a planet. Events between readings are unknown."}
         if include_game or away_days or game_date:
@@ -4016,6 +4041,7 @@ def application(settings: CommunitySettings, keys=None):
         Use home_only or skip_buyer_codes (exact Star Codes) for this visit’s sales and price watches only.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
         Set find_stops to look up gathering places for recipe shortages before selling.
+        saved_bag means bag counts are already saved. Use them instead of asking for the bag.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
         recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
@@ -4064,11 +4090,10 @@ def application(settings: CommunitySettings, keys=None):
             daily["player_report"] = checklist.player_report()
             daily["saved_board"] = saved_board.reference()
         outing_plan = None
-        records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
         has_round = visits_since is not None or gifted_since is not None
-        if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet or has_round):
-            records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
+        counted = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"]) if len(roles) == 1 else []
+        records = counted if birthdays_on is not None or pricing_bag or needs_wallet or has_round else []
         records, future_counts = bag_counts_at(records, datetime.now(UTC))
         gift_times = {}
         if records and (pricing_bag or birthdays_on is not None):
@@ -4251,7 +4276,7 @@ def application(settings: CommunitySettings, keys=None):
                 **({"plot_plan": plot_plan} if plot_plan is not None else {}),
                 **({"outing_plan": outing_plan} if outing_plan is not None else {}),
                 **reward_info,
-                "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
+                "matching_planets": roles, **saved_bag(counted), **({"harvest_comparison": sale} if sale is not None else {}),
                 **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
                 "action": action,
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}

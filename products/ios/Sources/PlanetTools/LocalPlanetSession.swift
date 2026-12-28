@@ -210,8 +210,11 @@ public struct LocalPlanetSession: Sendable {
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
                 case "search_game_guides": cue = "Guide tips, a new player’s first days, mistakes to avoid, how to raise Bond, progression and events"
+                case "get_greenmarket_weeks": cue = "When to sell a crop, when today’s prices change and its featured weeks"
+                case "lookup_crop_grade": cue = "Is this a good price for a crop? What it is worth, and its grades"
                 case "browse_shops": cue = "What a shop sells, prices, what I can afford, whether to upgrade Glenn’s stall"
                 case "find_dishes_from_my_bag": cue = "What can I cook, recipes one ingredient away, one thing to get for the most dishes, what to eat before fishing, Chef Level"
+                case "find_crafts_from_my_bag": cue = "What can I craft, furniture for the garden, best crafts to sell for Dough, sell materials or craft"
                 case "plan_neighbor_gift_round": cue = "Who can I give something to today, even without a roster?"
                 default: cue = tool.title ?? tool.description?.components(separatedBy: ". ").first ?? ""
                 }
@@ -702,7 +705,7 @@ public struct LocalPlanetSession: Sendable {
         let planSchema: Value = ["type": "object", "additionalProperties": false, "properties": .object(planProperties)]
         let planTool =
             Tool(name: "plan_play_session", title: "What should I do next?",
-                 description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals. Set prioritize_reward when the player wants a nearly finished Omnidex reward first; reported discovery counts in subgroup_counts count for this visit only and imply it.",
+                 description: "Fit the current plan’s open goals into the available minutes. A planet can add collection advice and say what to do with its counted bag. Use available_minutes for a one-time budget. Includes the time to fit each extra goal. Set prioritize_reward for a nearly complete Omnidex reward. One-visit subgroup_counts imply it.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: true))
         let planetTools = NeighborChatLookup.tools + [NeighborRequestLookup.list, NeighborRequestLookup.record,
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
@@ -1238,7 +1241,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborGiftRoundLookup.tool.name {
-                let report = try await NeighborGiftRoundLookup.report(request.arguments ?? [:], guide: neighbors, readings: selected,
+                let report = try await NeighborGiftRoundLookup.report(BeforeResetLookup.homeClock(request.arguments, role: scope.role),
+                                                                      guide: neighbors, readings: selected,
                                                                       plan: goals.read(scope), recipes: recipes)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
@@ -1311,7 +1315,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == BeforeResetLookup.tool.name {
-                let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, recipes: recipes, shop: homeShop,
+                let report = try await BeforeResetLookup.run(BeforeResetLookup.homeClock(request.arguments, role: scope.role),
+                                                            reader: gradeReader, recipes: recipes, shop: homeShop,
                                                             playerPlan: resetPlan,
                                                             roster: PlanetReading.rosterForPlanning(in: selected, at: priceTime).card,
                                                             at: priceTime)
@@ -1414,7 +1419,7 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.giftTool.name {
-                let report = try await CatchAndGiveLookup.giftReport(request.arguments ?? [:], role: scope.role,
+                let report = try await CatchAndGiveLookup.giftReport(BeforeResetLookup.homeClock(request.arguments, role: scope.role), role: scope.role,
                                                                      plan: try await goals.read(scope), card: rosterCard,
                                                                      reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
@@ -1537,7 +1542,9 @@ public struct LocalPlanetSession: Sendable {
                     minimum = amount
                 }
                 let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum)
-                return .init(content: [.text(text: marketContext + prefix + report, annotations: nil, _meta: nil)])
+                let changes = "\nLook up the crop’s grade for its normal price and usual range, even without a saved bid.\n"
+                    + BeforeResetGuide.priceChanges(server: nil, at: priceTime)
+                return .init(content: [.text(text: marketContext + prefix + report + changes, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals,
@@ -1613,11 +1620,7 @@ public struct LocalPlanetSession: Sendable {
                 if target == nil, plan.doughCounts.count == 1, let last = plan.dough {
                     answer = FarmingLookup.balanceReport(last, currency: currency)
                 } else {
-                    // A long history would crowd the question out of a small model.
-                    let shown = plan.doughCounts.prefix(8)
-                    let older = plan.doughCounts.count - shown.count
-                    answer = ([outlook.report] + shown.map { FarmingLookup.balanceReport($0, currency: currency) }
-                        + (older > 0 ? ["\(older) older counts are in Dough history on this planet’s play plan."] : []))
+                    answer = ([outlook.report] + plan.doughCounts.map { FarmingLookup.balanceReport($0, currency: currency) })
                         .joined(separator: "\n")
                 }
             case "check_price_watches":
@@ -1837,6 +1840,13 @@ public struct LocalPlanetSession: Sendable {
                 }
                 if shopUnavailable {
                     moves.append("Couldn’t read the saved Starmigo display. Open Home crop bids to check it.")
+                }
+                if scope.role != nil,
+                   let counted = (plan.recordedIngredients.filter { !$0.itemID.hasPrefix("currency.") } + plan.cropBag)
+                       .filter({ $0.observedAt <= priceTime }).map(\.observedAt).max() {
+                    let bag = "Counted bag saved · \(counted.ISO8601Format()). I can check what you can cook, "
+                        + "which furniture is worth crafting for Dough, or what gifts you can bring."
+                    moves.insert(bag, at: min(1, moves.count))
                 }
                 answer = moves.joined(separator: "\n")
             case "set_neighbor_visited":

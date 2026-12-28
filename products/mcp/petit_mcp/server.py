@@ -24,7 +24,7 @@ from . import galaxy as galaxies
 from . import creature_homes
 from . import starboat
 from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
-from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
+from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, popularity, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -34,7 +34,8 @@ from .compact import CompactMCP
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region,
-                          bag_counts_at, bag_observation, compare_stock, observation_time, plan_from_records)
+                          bag_counts_at, bag_observation, compare_stock, observation_time, plan_from_records,
+                          saved_bag)
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits, GoalPage
@@ -172,8 +173,13 @@ READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorld
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
+CATCH_VIEW = "ui://petit-planet/catches-v1.html"
+SHOP_VIEW = "ui://petit-planet/shops-v1.html"
+DOUGH_VIEW = "ui://petit-planet/dough-v1.html"
+RESET_VIEW = "ui://petit-planet/before-reset-v1.html"
 SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 CROP_QUOTE_VIEW = "ui://petit-planet/crop-quote-v1.html"
+HARVEST_SALE_VIEW = "ui://petit-planet/harvest-sale-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
@@ -249,14 +255,16 @@ def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = ""
 def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: UUID | None = None,
                          planet: PlanetRole | None = None, limit: Annotated[int, Field(ge=1, le=50)] = 10,
                          offset: Annotated[int, Field(ge=0)] = 0, since: AwareDatetime | None = None,
-                         before: AwareDatetime | None = None, pictures_only: bool = False) -> dict[str, Any]:
+                         before: AwareDatetime | None = None, pictures_only: bool = False,
+                         oldest_first: bool = False) -> dict[str, Any]:
     """Recall places, choices and reasons by words, page ID or recent history. Omit planet for personal pages.
     Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
-    Set pictures_only for screenshots. All query terms must appear in the selected voices or page title, in any order.
+    Set pictures_only for screenshots. Set oldest_first to find when something was first written down.
+    matching_pages counts every match. All query terms must appear in the selected voices or page title, in any order.
     Search reads page text. Use open_journal_picture to see text inside a screenshot.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
     filters = {"since": since, "before": before, "pictures_only": pictures_only}
-    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, **filters)
+    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, oldest_first=oldest_first, **filters)
     if entry_id is None and not offset:
         answer |= pages.other_journals(pages.recallable_everywhere(journal()), planet, query, voice, **filters)
     return answer
@@ -881,8 +889,12 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
                            limit: Annotated[int, Field(ge=1, le=catalogue.SEARCH_LIMIT)] = 8,
                            language: Language = "eng") -> dict[str, Any]:
     """Find reference entries by name or text. Return stable source IDs, kinds and slugs.
-    Asked about the oven or blender, cookware_unlock names the Memo that brings it."""
-    return {**await catalogue.search(query, limit, language), **await recipes.cookware_asked_about(query, language)}
+    Asked about the oven or blender, cookware_unlock names the Memo that brings it.
+    A house the player can order comes back in houses with its Dough cost and the Home Rating it needs."""
+    found = await catalogue.search(query, limit, language)
+    exact = any(catalogue.name_key(row.get("name")) == catalogue.name_key(query) for row in found.get("matches", []))
+    return {**found, **await recipes.cookware_asked_about(query, language),
+            **({} if exact else await decorating.houses_asked_about(query, language))}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -891,13 +903,16 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
                              language: Language = "eng") -> dict[str, Any]:
     """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
     For boat range, boosts or Wandering Stars, return the Starboat upgrade table and how to earn stars.
+    For more visitors or Popularity, answer from vibe_beacon.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
     if starboat.asked_about(query):
         upgrade = await starboat.guide(language)
         return {"status": upgrade["status"], "source": catalogue.SOURCE, "passages": [], "starboat_upgrades": upgrade}
     return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language),
-            **await dyeing.asked_about(query, language), **friend_visit.server_asked_about(query)}
+            **await dyeing.asked_about(query, language), **await popularity.asked_about(query, language),
+            **await shopping.spending_asked_about(query, language),
+            **friend_visit.server_asked_about(query)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1195,8 +1210,13 @@ def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
                          limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
     """Read visit notes and date-only gift reports for this planet, optionally for one Neighbor.
+    With a name, journal_pages also lists the newest pages that mention them.
     Follow next_offset for visits or next_gift_day_offset for gift days using the offset argument."""
-    return journal().visits(uid, server, name, limit, offset)
+    book = journal()
+    history = book.visits(uid, server, name, limit, offset)
+    if not name or offset:
+        return history
+    return history | pages.naming(pages.recallable_everywhere(book), PlanetRole(uid=uid, server=server), name)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -1402,7 +1422,8 @@ async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
     return await dyeing.with_dyeing(await recipes.furniture_acquisition(item, quantity, language), language)
 
 
-@mcp.tool(title="Browse shops and check prices", description=shopping.GUIDE, annotations=READ_SOURCE)
+@mcp.tool(title="Browse shops and check prices", description=shopping.GUIDE, annotations=READ_SOURCE,
+          meta={"ui": {"resourceUri": SHOP_VIEW}})
 async def browse_shops(shop: Name | None = None, item: Name | None = None, kind: Name | None = None,
                        currency: Name | None = None, budget: ItemCount | None = None, affordable: StrictBool = False,
                        planet: PlanetRole | None = None, language: Language = "eng",
@@ -1639,13 +1660,17 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
 async def find_crafts_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
                                   said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
                                   place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
-                                  language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0) -> dict[str, Any]:
-    crafting.check_inputs(uid, server, said_counts, item)
+                                  language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0,
+                                  for_dough: bool = False, keep_in_bag: BagCounts | None = None) -> dict[str, Any]:
+    crafting.check_inputs(uid, server, said_counts, item, for_dough)
+    if keep_in_bag is not None and not for_dough:
+        raise ValueError("Set for_dough to compare crafts while keeping extra materials.")
     book = journal() if uid else None
     return await crafting.find(records=book.ingredient_counts(uid, server) if book else [],
                                reports=book.gift_reports(uid, server) if book else None,
                                said_counts=said_counts, item=item, place=place, crafts=crafts,
-                               language=language, limit=limit, offset=offset)
+                               language=language, limit=limit, offset=offset, for_dough=for_dough, keep=keep_in_bag,
+                               goals=goals_for_planet(book.list_goals(), uid, server, []) if book and for_dough else None)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -1758,7 +1783,8 @@ async def find_creature_homes(kind: catching.KindWord | None = None, creature: N
     return {**result, "role": planet.model_dump()} if planet else result
 
 
-@mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
+@mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE,
+          meta={"ui": {"resourceUri": CATCH_VIEW}})
 async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                              planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                              region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
@@ -1911,7 +1937,8 @@ async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | 
                                       book.gift_reports(**role) if planet else visits.GiftReports({}))
 
 
-@mcp.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
+@mcp.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE,
+          meta={"ui": {"resourceUri": DOUGH_VIEW}})
 async def plan_earn_dough(minutes: Minutes | None = None, season: catching.SeasonChoice | None = None,
                           planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                           region: catching.Region | None = None, language: Language = "eng",
@@ -2246,9 +2273,11 @@ def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-def finish_goal(id: GoalId) -> dict[str, Any]:
-    """Mark a goal the player finished. Preserve its title, priority and estimated minutes in their journal."""
-    return {"id": id, "status": "completed" if journal().finish_goal(id) else "not_found"}
+def finish_goal(id: GoalId, journal_page: GoalPage | None = None) -> dict[str, Any]:
+    """Mark a goal the player finished. Preserve its title, priority and estimated minutes in their journal.
+    When they also want to remember the moment, save that page first with remember_journal_page. Then pass its
+    scope and entry_id as journal_page, so the page joins the goal's story."""
+    return {"id": id, "status": "completed" if journal().finish_goal(id, journal_page) else "not_found"}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -2355,6 +2384,7 @@ class ReturningBrief(TypedDict):
     market_refresh_available: bool
     planet_card_refresh_available: bool
     coverage: str
+    saved_bag: NotRequired[dict | None]
     game: NotRequired[dict | None]
 
 
@@ -2376,6 +2406,9 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
     else:
         progress = card
         roster = card
+    # A player can count their bag without ever connecting a Planet Card.
+    planets = [r for r in book.planning_roles() if uid in (None, r["uid"]) and server in (None, r["server"])]
+    bag = saved_bag(book.ingredient_counts(**planets[0])) if len(planets) == 1 else {}
     with book.open() as db:
         bids = price_history.saved(db, 2)
         if since is not None:
@@ -2397,7 +2430,7 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
             "market_refresh_available": refresh_available,
             "planet_card_refresh_available": refresh_available,
             "collection_reports": reports,
-            "home_crop_bids": home_bids, "home_shelves": shelves,
+            "home_crop_bids": home_bids, "home_shelves": shelves, **bag,
             "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "
                         "collector and has no planet identifier. Events between readings are unknown."}
 
@@ -2681,7 +2714,7 @@ def compare_harvest_sale(harvest: Harvest, limit: int = 5, target_dough: DoughTa
     return with_market_warning(result, shop, board)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
 async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
                             target_dough: DoughTarget | None = None,
                             home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
@@ -2695,7 +2728,7 @@ async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, 
     return {**result, **market_weeks.price_updates()}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": RESET_VIEW}})
 async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
                             snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                             harvest: Harvest | None = None, home_only: bool = False,
@@ -2755,7 +2788,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
     return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
 async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCounts | None = None,
                                      language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                      crafts_by_recipe: recipes.CraftingList | None = None,
@@ -2881,6 +2914,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     An explicitly supplied checklist overrides saved counters. Otherwise read the saved board for the selected planet,
     or the personal board in an unscoped plan. Set use_saved_checklist=false to skip it for this visit.
     Set done only when the checkmark or open state is clear. Verify current counters before acting.
+    saved_bag means bag counts are already saved. Use them instead of asking for the bag.
     Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
     Check home_crop_period before using saved home crop bids. A missing deadline leaves validity unknown.
     Use refresh_player_data for market if the player needs to trade now and the period is expired or unverified.
@@ -2963,7 +2997,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     bag_sale = None
     needs_wallet = seed_order is not None and seed_order.available_dough is None
     has_round = visits_since is not None or gifted_since is not None
-    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet or has_round) else []
+    counted = book.ingredient_counts(**roles[0]) if len(roles) == 1 else []
+    records = counted if pricing_bag or birthdays_on is not None or needs_wallet or has_round else []
     records, future_counts = bag_counts_at(records, datetime.now(UTC))
     roster = book.observed_neighbors(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else []
@@ -3183,7 +3218,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             **({"plot_plan": plot_plan} if plot_plan is not None else {}),
             **({"outing_plan": outing_plan} if outing_plan is not None else {}),
             **reward_info,
-            "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
+            "matching_planets": roles, **saved_bag(counted), **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "
                         "Unreported inventory, task progress and quest completion are unknown."}
 
@@ -3260,6 +3295,27 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def crop_quote_view() -> str:
         """Recalculate a crop quote locally until its dated prices expire."""
         return _assistant_card("crop-quote.html")
+
+    @app.resource(HARVEST_SALE_VIEW, title="Where to sell", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
+    def harvest_sale_view() -> str:
+        """Show the returned sale comparison and let the player reprice the same sale."""
+        return _assistant_card("harvest-sale.html")
+
+    @app.resource(CATCH_VIEW, title="Catches", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def catches_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "find_what_to_catch")
+
+    @app.resource(SHOP_VIEW, title="Shop offers", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def shop_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "browse_shops")
+
+    @app.resource(DOUGH_VIEW, title="Ways to earn Dough", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def dough_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "plan_earn_dough")
+
+    @app.resource(RESET_VIEW, title="Before reset", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def reset_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "plan_before_reset")
 
     @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def seed_view() -> str:

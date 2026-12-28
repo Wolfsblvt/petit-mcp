@@ -84,7 +84,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             body = #"""
             [{"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Eel","deu":"Aal"},"habitat":"Sea",
               "sellPrice":{"value":90},"spawn":[{"seasons":["winter"],"hours":[[20,24]]}]},
-             {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Summer bug"},"habitat":"Trees",
+             {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Summer bug"},"rarity":{"game":3,"value":3},"habitat":"Trees",
               "description":{"eng":"A glowing bug with striped wings."},
               "sellPrice":{"value":120},"spawn":[{"seasons":["summer"]}]}]
             """#
@@ -114,7 +114,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
                        {"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods"}}]},
              {"id":"furniture.9","name":{"eng":"Hearthside Bed"},"subCategory":"Beds","footprint":{"value":{"w":3,"h":2}},
               "setTheme":{"value":"Hearthside"},"colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}},
-             {"id":"furniture.10","name":{"eng":"Wicker Chair"},"materials":{"value":["material:natural-fiber"]}},
+             {"id":"furniture.10","name":{"eng":"Wicker Chair"},"recipe":{"id":"recipe.53"},"materials":{"value":["material:natural-fiber"]}},
              {"id":"furniture.11","name":{"eng":"Garden Pond"},"category":"outdoor","setTheme":{"value":"Hearthside"}}]
             """#
         case "/v1/datasets/furniture-dyeing?langs=eng":
@@ -137,7 +137,9 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             [{"id":"recipe.50","slug":"bench","name":{"eng":"Bench"},"output":{"id":"furniture.1"},"outputQty":2,
               "materials":[{"qty":3,"item":{"id":"material.10","name":{"eng":"Fixture wood"}}}]},
              {"id":"recipe.51","slug":"lookalike","name":{"eng":"Lookalike"},"output":{"id":"furniture.4"},"outputQty":1},
-             {"id":"recipe.52","slug":"stool","name":{"eng":"Stool"},"output":{"id":"furniture.5"},"outputQty":1}]
+             {"id":"recipe.52","slug":"stool","name":{"eng":"Stool"},"output":{"id":"furniture.5"},"outputQty":1},
+             {"id":"recipe.53","slug":"wicker-chair","name":{"eng":"Wicker Chair"},"output":{"id":"furniture.10"},"outputQty":1,
+              "materials":[{"qty":2,"item":{"id":"forage.5","name":{"eng":"Ore"}}},{"qty":4,"item":{"id":"forage.9","name":{"eng":"Violet"}}}]}]
             """#
         case "/v1/recipe/bench?langs=eng":
             body = #"""
@@ -492,7 +494,7 @@ final class NativeToolParityTests: XCTestCase {
 
         // Stripes and striped agree. A place rules out creatures living elsewhere.
         let bug = try await tools.perform(name, argumentsJSON: #"{"looks":["stripes","glow"],"habitat":"trees","language":"deu"}"#)
-        XCTAssertTrue(bug.contains("1 · Summer bug · matches stripes, glow · bug · Trees"), bug)
+        XCTAssertTrue(bug.contains("1 · Summer bug · matches stripes, glow · bug · Trees · rare"), bug)
         XCTAssertTrue(bug.contains("you: unknown · sells for 120 Moneten"), bug)
 
         let nothing = try await tools.perform(name, argumentsJSON: #"{"looks":["turquoise"],"language":"deu"}"#)
@@ -736,6 +738,8 @@ final class NativeToolParityTests: XCTestCase {
             let answer = try await tools.perform(tool, argumentsJSON: #"{"query":"What does the Mixer Memo need?"}"#)
             XCTAssertTrue(answer.contains("Mobai") && answer.contains("Visit the workshop"), answer)
         }
+        let house = try await tools.perform("search_catalogue", argumentsJSON: #"{"query":"What does the Cozy Villa cost?"}"#)
+        XCTAssertTrue(house.contains("Cozy Villa · Home Rating 1000") && house.contains("150000 Dough"), house)
         // An oven also bakes: the Memo joins the dishes the player may have meant.
         let dishes = try await tools.perform("search_catalogue", argumentsJSON: #"{"query":"oven"}"#)
         XCTAssertTrue(dishes.contains("Mobai") && dishes.contains("Oven-Baked Potato"), dishes)
@@ -764,6 +768,11 @@ final class NativeToolParityTests: XCTestCase {
         let america = try await reader.greenmarketWeeks(for: ["Plump Tomatoes"], server: .america, at: now)
         XCTAssertTrue(america.contains("Featured now · through 2026-03-08T05:59:59"), america)
         XCTAssertTrue(america.contains("Next featured · 2026-05-01"), america)
+        XCTAssertTrue(america.contains("Crop prices change at 12:00 and 20:00 server time"), america)
+        XCTAssertFalse(america.contains("Europe"), america)
+        // 00:30 in America, 06:30 in Europe and 13:30 in Asia.
+        let changes = BeforeResetGuide.priceChanges(server: nil, at: now, localZone: TimeZone(secondsFromGMT: 0)!)
+        XCTAssertTrue(changes.contains("America Sun 17:00 · Europe Sun 11:00 · Asia, TW / HK / MO, Heart of Luca Sun 12:00"), changes)
         let europe = try await reader.greenmarketWeeks(for: ["Tomatoes"], server: .europe, at: now)
         XCTAssertFalse(europe.contains("Featured now"), europe)
         XCTAssertTrue(europe.contains("Next featured · 2026-05-01") && europe.contains("compare bids"), europe)
@@ -876,6 +885,8 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(look.contains("Standing shop total · 50 Dough"), look)
         XCTAssertTrue(look.contains("Standing shop total · 700 Footprint"), look)
         XCTAssertTrue(look.contains("Budget covers 0 of 2"), look)
+        XCTAssertTrue(look.contains("craft from 4 Violet, 2 Ore"), look)
+        XCTAssertTrue(look.contains("Materials to craft one of each missing piece · 4 Violet, 2 Ore"), look)
         XCTAssertTrue(look.contains("Pieces from one set · 2 in this look · 20 points"), look)
         XCTAssertTrue(look.contains("Variety of sets · ") && look.contains("25 points"), look)
         XCTAssertFalse(look.contains("35 points"), look)

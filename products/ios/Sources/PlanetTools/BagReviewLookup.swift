@@ -4,7 +4,7 @@ import PlanetCore
 
 enum BagReviewLookup {
     static let earnings = Tool(name: "plan_earn_dough", title: "How do I earn the most Dough tonight?",
-        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. Pass minutes, known game conditions, language and said_counts by name for this answer only. Season defaults to the current calendar. Use year for all seasons. Use keep_in_bag for extra holds by ID, including gifts. Use missing_dough to estimate a date from saved balance changes. Give dated sale prices per item. Cooking replaces selling its ingredients.",
+        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. For furniture use find_crafts_from_my_bag with for_dough. Pass minutes, game conditions, language and said_counts by name for this answer only. Season defaults to the current calendar; use year for all seasons. Use keep_in_bag for extra holds by ID. Keep collection needs. Use missing_dough for a date from saved balances. Give dated prices per item, not an evening total.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
             "missing_dough": ["type": "integer", "minimum": 0],

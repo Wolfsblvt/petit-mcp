@@ -415,6 +415,7 @@ def _how_to_get(pieces: list[dict]) -> list[str]:
 
 
 HOUSE_GATE = re.compile(r"Home Rating of ([\d,]+)")
+BIGGER_HOUSE = re.compile(r"\b(bigger|larger|next|new|upgrade\w*( \w+)?) (house|home)\b|\bhouse upgrades?\b")
 HOUSE_NOTE = ("A Home Rating only opens the order. Each larger house also costs what is listed here. Name both when the player asks whether "
               "an upgrade is worth it, and ask which house they live in.")
 
@@ -460,6 +461,21 @@ def houses(table: object, language: str) -> list[dict]:
                              "cost": cost, "build_days": row.get("days"), "interior": catalogue.localized(row.get("interior"), language),
                              "storage": row.get("storage")})
     return sorted(rows, key=lambda row: row["home_rating"])
+
+
+async def houses_asked_about(query: str, language: str) -> dict:
+    """Houses are upgrades, not catalogue entries, so a name search finds nothing without this table."""
+    said = catalogue.name_key(query)
+    table = await catalogue.fetch("/datasets/upgrades", langs="eng" if language == "eng" else f"{language},eng")
+    if table["status"] != "ok":
+        return {}
+    english = [catalogue.name_key(row["house"]) for row in houses(table.get("data"), "eng")]
+    local = houses(table.get("data"), language)
+    named = [row for name, row in zip(english, local, strict=True)
+             if any(key and (key in said or len(said) > 4 and said in key) for key in (name, catalogue.name_key(row["house"])))]
+    if not named and not BIGGER_HOUSE.search(said):
+        return {}
+    return {"houses": named or local, "house_note": HOUSE_NOTE, "houses_url": catalogue.SOURCE + "/data/upgrades"}
 
 
 def rating_rules(table: dict, upgrades: object, language: str) -> dict:

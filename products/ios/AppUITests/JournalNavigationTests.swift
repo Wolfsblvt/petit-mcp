@@ -5564,6 +5564,7 @@ final class JournalNavigationTests: XCTestCase {
         let preview = app.descendants(matching: .any).matching(step).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(preview.label.contains("Plan from today"), preview.label)
+        XCTAssertTrue(app.descendants(matching: .any)["On the Lock Screen: Water the test orchard"].firstMatch.exists, app.debugDescription)
         let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         page.name = "Home Screen widget preview"
         page.lifetime = .keepAlways

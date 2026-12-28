@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PastDatetime, StrictBool
 
-from . import catalogue, move_in, neighbor_reports, recipe_book, visits
+from . import catalogue, farming, move_in, neighbor_reports, recipe_book, visits
 from .collection import Name
 from .ingredients import ItemCount
 
@@ -17,7 +17,9 @@ DESCRIPTION = ("Which of my neighbors should I raise friendship with first and w
 Aim = Literal["quickest", "neglected"]
 BFF = 8  # Miracle Parade's Bond Levels introduction sets the BFF threshold for both gifts.
 LANGS = ",".join(catalogue.LANGUAGES)
-SCALE = "The Planet Card shows favor. We cannot confirm it uses the same scale as Bond. Check Bond in Starcove."
+SCALE = ("The Planet Card shows favor. We cannot confirm it uses the same scale as Bond. Check Bond in Starcove. "
+         "next_favor reads the published favor ladder from the level on the card.")
+GROWS = "Bond grows from chats, one gift a day and requests"
 REFERENCE = "https://miracleparade.com/data/bond-levels"
 
 
@@ -91,6 +93,24 @@ def requirements(rows: list[dict], level: int | None, language: str, later: bool
     return result
 
 
+def next_favor(level: int | None, ladder: dict[int, dict], perks: list[dict], staff: bool, language: str) -> dict:
+    """What the published favor ladder and this Neighbor's own perks add after the level on the card."""
+    if level is None or not ladder:
+        return {}
+    own = sorted(({"level": row["level"], "name": catalogue.localized(row.get("perk"), language),
+                   "effect": catalogue.localized(row.get("effect"), language)}
+                  for row in perks if type(row.get("level")) is int and row["level"] > level), key=lambda row: row["level"])
+    step = ladder.get(level + 1)
+    found = {"level": level + 1, "stage": catalogue.localized(step.get("stage"), language),
+             "unlocks": catalogue.localized(step.get("unlocks"), language)} if step else {
+                 "note": "The ladder lists no level after this one."}
+    if own:
+        found["own_perks"] = own
+    if staff:
+        found["check"] = "The ladder describes Neighbors in general. Planet staff may differ, so check this in game."
+    return {"next_favor": found}
+
+
 def suggest(rows: list[dict], aim: Aim, target: str) -> dict:
     """Rank documented gaps, keeping a check for missing progress distinct from a recommendation."""
     candidates = [row for row in rows if row.get("listed")]
@@ -105,6 +125,8 @@ def suggest(rows: list[dict], aim: Aim, target: str) -> dict:
             return {"name": row["name"], "reason": f"You already recorded {item['name']}."}
         return {"name": row["name"], "reason": f"Look here for {item['name']}. Check Bond 8 and ownership in game."}
     if not candidates:
+        if any("next_favor" in row for row in rows):
+            return {"reason": "The Bond table lists nobody here. next_favor shows what the level on the card leads to."}
         return {"reason": "Check the roster and Bond in Starcove. No listed route to compare here."}
     if aim == "neglected":
         first = min(candidates, key=lambda row: recipe_book.instant(row["last_visit"]) if row["last_visit"]
@@ -131,7 +153,7 @@ def suggest(rows: list[dict], aim: Aim, target: str) -> dict:
 async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, reward: str | None,
                progress: list[Report] | None, later_memos: bool, *, reports: list[dict] = (),
                recipes: dict | None = None, discoveries: list[dict] = (), history: list[dict] = ()) -> dict:
-    """Fetch only the two complete multilingual tables. All player joins happen here."""
+    """Fetch only the three complete multilingual tables. All player joins happen here."""
     names, unnamed = visits.roster_names(roster) if "entries" in roster else ({}, 0)
     favor = visits.favor_levels(roster)
     answer = {"catalogue": "Miracle Parade", "reference_url": REFERENCE, "scale": SCALE, "aim": aim,
@@ -148,12 +170,13 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
     def unlisted(key: str, name: str, note: str) -> dict:
         return {"name": name, "listed": False, "favor_level": favor.get(name.casefold()),
                 **reading({key}, progress or [], saved, now), "note": note}
-    people_source, bond_source = await asyncio.gather(catalogue.fetch("/neighbor", langs=LANGS),
-                                                      catalogue.fetch("/datasets/bond-levels", langs=LANGS))
+    people_source, bond_source, favor_source = await asyncio.gather(*(
+        catalogue.fetch(path, langs=LANGS) for path in ("/neighbor", "/datasets/bond-levels", "/datasets/friendship")))
     people = people_source.get("data")
     table = bond_source.get("data")
     answer["sources"] = {name: {key: value for key, value in source.items() if key != "data"}
-                         for name, source in (("neighbors", people_source), ("bond_levels", bond_source))}
+                         for name, source in (("neighbors", people_source), ("bond_levels", bond_source),
+                                              ("favor_levels", favor_source))}
     if (people_source.get("status") != "ok" or bond_source.get("status") != "ok"
             or not isinstance(people, list) or not people or not isinstance(table, dict)
             or not isinstance(table.get("sections"), list)):
@@ -162,6 +185,9 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
                 "action": "Check the public tables again later."}
     memos = move_in.by_neighbor(table, "bond-memos")
     gifts = move_in.by_neighbor(table, "bff-gifts")
+    friendship = favor_source.get("data")
+    perks = move_in.by_neighbor(friendship, "perks")
+    ladder = {row["level"]: row for row in farming.rows(friendship, "favor-levels") if type(row.get("level")) is int}
     owned = {key for key, value in (recipes or {}).items() if recipe_book.state_of(value) == "discovered"}
     for entry in discoveries:
         if recipe_book.instant(entry["observed_at"]) <= now:
@@ -183,12 +209,15 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
         row = {"name": catalogue.localized(person["name"], language), "id": key, "on_card": bool(shown),
                "favor_level": favor.get(shown[0]) if len(shown) == 1 else None,
                **reading(keys, progress or [], saved, now)}
+        row.update(next_favor(row["favor_level"], ladder, perks[key], person.get("role") == "npc", language))
         if aim == "neglected":
             row["last_visit"] = max((item["visited_at"] for item in history if catalogue.name_key(item["name"]) in keys),
                                     key=recipe_book.instant, default=None)
         if not memos[key] and not gifts[key]:
             row["listed"] = False
-            row["note"] = "No rows listed for this person in the Bond table. Check in game for unlocks."
+            row["note"] = "No rows listed for this person in the Bond table."
+            if "next_favor" not in row:
+                row["note"] += " Check in game for unlocks."
         else:
             row["listed"] = True
             row.update(requirements(memos[key], row["bond_level"], language, later_memos))
@@ -210,9 +239,11 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
                 "neighbors": [{"name": row["name"], "id": row["id"], "bond_8_gifts": {
                     kind: item["name"] for kind, item in row["rewards"].items() if "name" in item}} for row in rows],
                 "coverage": "Both gifts come at Bond 8 for every Neighbor listed here. The tables don't say that anyone is "
-                            "harder to befriend: Bond grows from chats, one gift a day and requests, and each level "
+                            f"harder to befriend: {GROWS}, and each level "
                             "waits for that Neighbor's own Bond Memo.",
                 "action": "Help the player pick by the outfit or dish they like. "
                           "Bond levels they know can go in progress for the quickest one."}
+    if neighbor:
+        answer["how_it_grows"] = GROWS + ". No source says how much each one adds."
     return {**answer, "status": "ok", "neighbors": rows, "suggestion": suggest(rows, aim, target),
             "coverage": "Only recorded discoveries and learned recipes count as owned. Check unknown gifts in game."}

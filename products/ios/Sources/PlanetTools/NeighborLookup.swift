@@ -340,7 +340,7 @@ enum NeighborLookup {
             return [visit.report, bond?.report, day].compactMap { $0 }.joined(separator: "\n")
         } catch {
             guard !Task.isCancelled else { throw error }
-            let hints = NeighborGuide.giftHints(for: name)?.report
+            let hints = NeighborGuide.giftHints(for: name).map { "Only the bundled gift clues are available.\n" + $0.report }
             let bond = plan?.bondReading(for: [name])?.report
             guard hints != nil || bond != nil else { throw error }
             return ["Couldn’t read this Neighbor from Miracle Parade.", bond, hints].compactMap { $0 }.joined(separator: "\n")
