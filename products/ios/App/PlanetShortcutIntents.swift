@@ -395,7 +395,8 @@ struct PlanetShortcutDestination: View {
                     current = saved
                 }
                 if route.page == .journal {
-                    guard let page = try await MemoryBook.device.pages(in: scope).first(where: { $0.id == route.itemID }) else {
+                    guard let id = route.itemID,
+                          let page = try await MemoryBook.device.page(id, in: scope, forAssistant: false) else {
                         throw PlanetShortcut.Problem.missingPage
                     }
                     journalPage = page

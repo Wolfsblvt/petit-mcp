@@ -659,7 +659,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     public var latestOpenBookmark: PlayGoal? {
-        findGoals().first { $0.bookmark != nil && $0.isOpen }
+        var newest: PlayGoal?
+        for goal in goals where goal.isOpen {
+            guard let savedAt = goal.bookmark?.savedAt else { continue }
+            if let current = newest?.bookmark?.savedAt, current >= savedAt { continue }
+            newest = goal
+        }
+        return newest
     }
 
     /// Offer a return to the newest open bookmark without overriding the player's visit choices.

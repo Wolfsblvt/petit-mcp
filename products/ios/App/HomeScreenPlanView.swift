@@ -43,8 +43,8 @@ enum GameServerChoice {
         guard let file = HomeScreenPlanFile.device, let scope else { return nil }
         defer { WidgetCenter.shared.reloadTimelines(ofKind: JournalWidgetRoute.planKind) }
         do {
-            let readings = try await DeviceJournal.savedReadings(in: scope)
-            guard scope == .personal || !readings.isEmpty else {
+            let latest = try await DeviceJournal.savedReadings(in: scope, limit: 1).first
+            guard scope == .personal || latest != nil else {
                 try file.remove()
                 preview = nil
                 UserDefaults.standard.removeObject(forKey: Self.scopeKey)
@@ -52,7 +52,7 @@ enum GameServerChoice {
             }
             let plan = try await PlayGoalJournal.device.read(scope)
             let visit = draft?.scope == scope ? draft : nil
-            let shown = plan.homeScreenPlan(named: readings.first?.planetName, server: GameServerChoice.saved(for: scope),
+            let shown = plan.homeScreenPlan(named: latest?.planetName, server: GameServerChoice.saved(for: scope),
                                             skipping: visit?.allSkipped ?? [], firstGoalID: visit?.firstGoalID,
                                             estimates: visit?.estimates ?? [:], names: names)
             try file.write(shown)

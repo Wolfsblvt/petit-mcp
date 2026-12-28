@@ -183,9 +183,10 @@ struct DatedPages: View {
     var body: some View {
         let months = Set(pages.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
         let matches = pages.filter {
             (!gallery || !$0.pictures.isEmpty) && (month == nil || $0.month == month)
-                && matchesPlace($0) && $0.matches(query, voice: voice)
+                && matchesPlace($0) && $0.matches(terms: terms, voice: voice)
         }
         let visibleDrafts = draftsForPlace
         let searchingPages = !gallery && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -440,7 +441,7 @@ struct DatedPages: View {
 
     private func reload() async {
         do {
-            pages = try await MemoryBook.device.pages(in: scope).sorted { $0.date > $1.date }
+            pages = try await MemoryBook.device.pages(in: scope)
             if !pages.contains(where: { !$0.pictures.isEmpty }) { gallery = false }
             if let month, !pages.contains(where: { $0.month == month }) { self.month = nil }
             if let place {
@@ -1605,6 +1606,7 @@ private struct JournalPicture: View {
                 failed = image == nil
             } catch { if !Task.isCancelled { failed = true } }
         }
+        .onDisappear { image = nil }
     }
 }
 
@@ -1795,7 +1797,8 @@ struct WriteMemoryPage: View {
             // A second visit from the same message should continue the player's existing page.
             id = sourceMessageID
             do {
-                if let page = try await MemoryBook.device.pages(in: scope).first(where: { $0.id == sourceMessageID }) {
+                let existing = try await MemoryBook.device.page(sourceMessageID, in: scope, forAssistant: false)
+                if let page = existing {
                     saved = page
                     onSave(page)
                     return
