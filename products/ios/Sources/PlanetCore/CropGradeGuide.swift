@@ -46,6 +46,11 @@ extension CatalogueReader {
         }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 
+    /// Each grade's normal price and Greenmarket range by catalogue reference, so a bid the player heard about can be judged.
+    public func cropGradePrices() async throws -> [String: String] {
+        try await CropTable.load(using: self).gradePrices
+    }
+
     /// Price imported counts when the public table can resolve them. A missing table leaves saved market grades usable.
     public func marketSalePlan(_ plan: PlayGoals) async throws -> PlayGoals {
         guard !plan.harvestCountsWithoutMarketGrade.isEmpty else { return plan }
@@ -216,6 +221,20 @@ public struct CropTable: Decodable, Sendable {
                 }
             }
         }
+    }
+
+    /// A grade listed with two different prices gets none.
+    var gradePrices: [String: String] {
+        var found: [String: Set<String>] = [:]
+        for row in sections.flatMap(\.rows) {
+            guard let sell = row.sell?.value, sell >= 0 else { continue }
+            var price = "normal price \(sell) Dough"
+            if let low = row.market_low?.value, let high = row.market_high?.value, 0 <= low, low <= high {
+                price += ", Greenmarket range \(low)–\(high)"
+            }
+            for reference in (row.item ?? []).compactMap(\.ref) { found[reference, default: []].insert(price) }
+        }
+        return found.compactMapValues { $0.count == 1 ? $0.first : nil }
     }
 
     var seeds: [Section.Row] { sections.first { $0.id == "crops" }?.rows ?? [] }
