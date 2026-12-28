@@ -137,6 +137,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
 
     # Made files wait here for their owner. A page taken back or withdrawn also takes back every waiting file holding it.
     shelf = book.Shelf()
+    making = book.Making()
 
     async def save(player: tuple[str, str], entry_id: UUID, title: str, player_text: str, agent_note: str,
                    happened_at: datetime | None, image_base64: str | None, planet: PlanetRole | None,
@@ -326,27 +327,33 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                                 leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
                                 opening_words: book.Words = "", assistant_words: book.Words = "",
                                 assistant_name: book.AssistantName = "",
-                                time_zone: book.TimeZone | None = None) -> dict[str, Any]:
+                                time_zone: book.TimeZone | None = None) -> CallToolResult:
         player, scope = owner(), pages.scope(planet)
-        async with journal.connect() as conn:
-            # The pages and their size are decided before any picture is read.
-            selection = book.select_book(await book_rows(conn, player, scope), voice, since=since, before=before,
-                                         order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
-            originals = await book_pictures(conn, player, scope, selection.picture_ids)
-        return await asyncio.to_thread(book.make_book, selection, originals, shelf, player, title=title, voice=voice,
-                                       opening_words=opening_words, assistant_words=assistant_words,
-                                       assistant_name=assistant_name)
+        async with making.turn():
+            began = shelf.begin()
+            async with journal.connect() as conn:
+                # The pages and their size are decided before any picture is read.
+                selection = book.select_book(await book_rows(conn, player, scope), voice, since=since, before=before,
+                                             order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
+                originals = await book_pictures(conn, player, scope, selection.picture_ids)
+            made = await asyncio.to_thread(book.make_book, selection, originals, shelf, player, title=title, voice=voice,
+                                           opening_words=opening_words, assistant_words=assistant_words,
+                                           assistant_name=assistant_name, since=began)
+        return shelf.result(player, made)
 
     @app.tool(title="Make a postcard", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
     async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(min_length=1, max_length=2)],
                                     caption: book.Caption = "", reply_caption: book.Caption = "",
-                                    planet: PlanetRole | None = None) -> dict[str, Any]:
+                                    planet: PlanetRole | None = None) -> CallToolResult:
         player, scope = owner(), pages.scope(planet)
-        async with journal.connect() as conn:
-            selection = book.select_postcard(await book_rows(conn, player, scope), picture_pages)
-            originals = await book_pictures(conn, player, scope, selection.picture_ids)
-        return await asyncio.to_thread(book.make_postcard, selection, originals, shelf, player, caption=caption,
-                                       reply_caption=reply_caption)
+        async with making.turn():
+            began = shelf.begin()
+            async with journal.connect() as conn:
+                selection = book.select_postcard(await book_rows(conn, player, scope), picture_pages)
+                originals = await book_pictures(conn, player, scope, selection.picture_ids)
+            made = await asyncio.to_thread(book.make_postcard, selection, originals, shelf, player, caption=caption,
+                                           reply_caption=reply_caption, since=began)
+        return shelf.result(player, made)
 
     @app.tool(meta=pages.APP_ACTION_META, annotations=read, description=book.FILE_TOOL_DOC)
     async def get_journal_book_file(book_id: Annotated[str, Field(max_length=64)]) -> CallToolResult:

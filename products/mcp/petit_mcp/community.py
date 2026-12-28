@@ -3291,7 +3291,7 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
     app.router.routes.append(Route("/", connect_page, methods=["GET"]))
     async def collect_book(request):
         # A browser carries no bearer token. The single-use ticket was minted for this player inside their own session.
-        return book.download_response(books, request.path_params["ticket"])
+        return book.download_response(books, request.path_params["ticket"], head=request.method == "HEAD")
     app.router.routes.append(Route("/books/{ticket}", collect_book, methods=["GET"]))
     # FastMCP 1.x advertises only required scopes. Publish the optional scopes
     # to clients that discover the service before registering with the issuer.

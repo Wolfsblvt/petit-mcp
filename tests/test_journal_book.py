@@ -1,5 +1,6 @@
 """A little book to keep: choose pages, keep voices apart, never run page text and hand the file to its owner."""
 
+import asyncio
 import base64
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
@@ -10,6 +11,8 @@ import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -42,6 +45,11 @@ class Tags(HTMLParser):
     def handle_starttag(self, tag, attrs):
         self.tags.append(tag)
         self.attributes.extend(name for name, _ in attrs)
+
+
+def handle(result) -> tuple[dict, str]:
+    """What a made file's tool answer tells the assistant, and the handle only the card receives."""
+    return result.structuredContent, result.meta["book_id"]
 
 
 def parsed(html: str) -> Tags:
@@ -157,13 +165,14 @@ class BookRendering(unittest.TestCase):
         details[0x0132] = "2026:09:03 19:30:00"
         details[0x8825] = {1: "N", 2: (52.0, 31.0, 12.0), 3: "E", 4: (13.0, 24.0, 5.0)}
         photo = BytesIO()
-        sideways.save(photo, "JPEG", exif=details)
+        sideways.save(photo, "JPEG", exif=details, comment=b"taken at the secret hollow")
         graphic = Image.new("RGB", (30, 30), "white")
         meta = PngInfo()
         meta.add_text("Comment", "taken at the secret hollow")
         flat = BytesIO()
         graphic.save(flat, "PNG", pnginfo=meta)
         self.assertIn(b"secret hollow", flat.getvalue())
+        self.assertIn(b"secret hollow", photo.getvalue())
         with TemporaryDirectory() as state:
             journal = Journal(Path(state) / "companion.sqlite3")
             first, second = uuid4(), uuid4()
@@ -225,8 +234,8 @@ class BookRendering(unittest.TestCase):
                     self.assertRaises(book.BookProblem) as refused:
                 server.make_journal_book("Too much")
             self.assertIn("Choose fewer pages", str(refused.exception))
-            self.assertEqual(server.make_journal_book("One", pages_in_order=[
-                row["entry_id"] for row in pages.book_rows(journal, None)][:1])["page_count"], 1)
+            one = server.make_journal_book("One", pages_in_order=[row["entry_id"] for row in pages.book_rows(journal, None)][:1])
+            self.assertEqual(one.structuredContent["page_count"], 1)
 
     def test_a_waiting_file_belongs_to_its_owner_and_a_link_opens_once(self):
         shelf = book.Shelf()
@@ -239,6 +248,11 @@ class BookRendering(unittest.TestCase):
         shelf.public_base = "https://community.example.test/books/"
         link = shelf.link(("issuer", "alice"), made["book_id"])
         ticket = link["url"].rsplit("/", 1)[1]
+        # A link check, preview or download manager may ask with HEAD first. That must not spend the player's one fetch.
+        checked = book.download_response(shelf, ticket, head=True)
+        self.assertEqual((checked.status_code, checked.body, checked.headers["content-length"]), (200, b"", "11"))
+        self.assertIn("attachment;", checked.headers["content-disposition"])
+        self.assertEqual(book.download_response(shelf, "guess", head=True).status_code, 404)
         first = book.download_response(shelf, ticket)
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.body, b"<p>book</p>")
@@ -246,11 +260,48 @@ class BookRendering(unittest.TestCase):
         self.assertIn("filename*=UTF-8''Our%20autumn.html", first.headers["content-disposition"])
         self.assertEqual(first.headers["cache-control"], "no-store")
         self.assertEqual(book.download_response(shelf, ticket).status_code, 404)
+        self.assertEqual(book.download_response(shelf, ticket, head=True).status_code, 404)
         self.assertEqual(book.download_response(shelf, "guess").status_code, 404)
         expiring = book.Shelf(keep_for=-1)
         gone = expiring.put("local", "x.html", "x")
         with self.assertRaises(book.BookProblem):
             expiring.file("local", gone["book_id"])
+
+    def test_a_file_made_while_a_page_was_taken_back_is_never_kept(self):
+        alice, bob = ("issuer", "alice"), ("issuer", "bob")
+        shelf = book.Shelf()
+        page, other = str(uuid4()), str(uuid4())
+        began = shelf.begin()
+        shelf.drop(bob, [page])
+        shelf.drop(alice, [other])
+        self.assertIn("book_id", shelf.put(alice, "fine.html", "<p>fine</p>", [page], since=began))
+        shelf.drop(alice, [page.upper()])
+        with self.assertRaises(book.BookProblem) as refused:
+            shelf.put(alice, "taken.html", "<p>taken</p>", [page], since=began)
+        self.assertEqual(refused.exception.args[0], book.CHANGED)
+        # Clearing everything also refuses a file in the making, whatever pages it holds.
+        later = shelf.begin()
+        shelf.drop(alice)
+        with self.assertRaises(book.BookProblem):
+            shelf.put(alice, "cleared.html", "<p>x</p>", [other], since=later)
+        # A file begun after the withdrawal is unaffected.
+        self.assertIn("book_id", shelf.put(alice, "new.html", "<p>new</p>", [page], since=shelf.begin()))
+
+    def test_the_assistant_is_told_plainly_how_the_player_gets_the_file(self):
+        made = {"book_id": "handle", "file_name": "x.html", "title": "x"}
+        hosted = book.Shelf()
+        hosted.public_base = "https://community.example.test/books/"
+        saying = hosted.result(("issuer", "alice"), dict(made))
+        about = saying.structuredContent["handover"]
+        self.assertEqual(saying.meta, {"book_id": "handle"})
+        self.assertNotIn("download_link", saying.structuredContent)
+        self.assertNotIn("handle", json.dumps(saying.structuredContent))
+        self.assertIn("only through the card", about)
+        self.assertIn("no card", about.lower())
+        self.assertEqual(hosted.links, {})
+        self.assertEqual(json.loads(saying.content[0].text), saying.structuredContent)
+        local = book.Shelf().result("local", {**made, "saved_to": "/home/me/books/x.html"})
+        self.assertIn("/home/me/books/x.html", local.structuredContent["handover"])
 
     def test_each_player_has_their_own_share_of_the_waiting_space(self):
         alice, bob = ("issuer", "alice"), ("issuer", "bob")
@@ -328,6 +379,30 @@ class BookRendering(unittest.TestCase):
                 book.main(args)
 
 
+class MakingBound(unittest.IsolatedAsyncioTestCase):
+    async def test_only_so_many_files_are_made_at_once_and_the_rest_wait_their_turn(self):
+        self.assertIn(book.MAKING_AT_ONCE, (1, 2))
+        making = book.Making()
+        running = peak = finished = 0
+
+        async def make():
+            nonlocal running, peak, finished
+            async with making.turn():
+                running += 1
+                peak = max(peak, running)
+                await asyncio.sleep(0.01)
+                running -= 1
+                finished += 1
+
+        await asyncio.gather(*(make() for _ in range(6)))
+        self.assertEqual((peak, finished), (book.MAKING_AT_ONCE, 6))
+        # A failed turn gives its place back.
+        with self.assertRaises(RuntimeError):
+            async with making.turn():
+                raise RuntimeError("one file failed")
+        await asyncio.wait_for(make(), 1)
+
+
 class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
     async def test_book_reaches_the_admitted_player_through_card_or_access_protected_link(self):
         from petit_mcp.remote import Settings, application
@@ -362,34 +437,47 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
                         "title": "Our first autumn", "planet": ROLE.model_dump(), "since": "2026-09-01T00:00:00+00:00",
                         "before": "2026-12-01T00:00:00+00:00", "opening_words": "For the slow evenings."})
                     self.assertFalse(made.isError, made.content)
-                    result = made.structuredContent
+                    result, book_id = handle(made)
                     self.assertEqual((result["page_count"], result["picture_count"]), (3, 1))
                     self.assertNotIn("saved_to", result)
                     self.assertNotIn("<html", json.dumps(result))
                     self.assertNotIn("Hidden hollow", json.dumps(result))
-                    collected = (await session.call_tool("get_journal_book_file", {"book_id": result["book_id"]})).structuredContent
+                    # The handle belongs to the card. The assistant's answer, in either form, carries no way to mint a link.
+                    self.assertNotIn(book_id, json.dumps(result) + json.dumps([block.model_dump() for block in made.content]))
+                    self.assertNotIn("book_id", result)
+                    # A player whose client shows no card gets the Access-guarded link in the assistant's own answer.
+                    handed = result["download_link"]
+                    self.assertTrue(handed.startswith("https://planet.example.test/mcp/books/"))
+                    self.assertIn("handover", result)
+                    collected = (await session.call_tool("get_journal_book_file", {"book_id": book_id})).structuredContent
                     self.assertEqual(collected["sha256"], result["sha256"])
                     # The file travels once, in the structured answer the card reads, not again as text.
-                    answer = await session.call_tool("get_journal_book_file", {"book_id": result["book_id"]})
+                    answer = await session.call_tool("get_journal_book_file", {"book_id": book_id})
                     self.assertNotIn("slow evenings", "".join(block.text for block in answer.content))
                     self.assertLess(len(json.dumps([block.model_dump() for block in answer.content])), 400)
                     self.assertIn("For the slow evenings.", collected["text"])
-                    link = (await session.call_tool("get_journal_book_link", {"book_id": result["book_id"]})).structuredContent
+                    link = (await session.call_tool("get_journal_book_link", {"book_id": book_id})).structuredContent
                     self.assertTrue(link["url"].startswith("https://planet.example.test/mcp/books/"))
                     postcard = await session.call_tool("make_journal_postcard", {
                         "picture_pages": [ids["late"]], "caption": "Snow!", "planet": ROLE.model_dump()})
                     self.assertEqual(postcard.structuredContent["kind"], "postcard")
+                    self.assertNotIn(postcard.meta["book_id"], json.dumps(postcard.structuredContent))
                     hidden = await session.call_tool("make_journal_postcard", {
                         "picture_pages": [ids["secret"]], "caption": "Hi", "planet": ROLE.model_dump()})
                     self.assertTrue(hidden.isError)
                 path = link["url"].removeprefix("https://planet.example.test")
                 stranger = await client.get(path, headers={"Cf-Access-Jwt-Assertion": ""})
                 self.assertEqual(stranger.status_code, 401)
+                # A link check does not spend it.
+                self.assertEqual((await client.head(path)).status_code, 200)
                 fetched = await client.get(path)
                 self.assertEqual(fetched.status_code, 200)
                 self.assertEqual(fetched.text, collected["text"])
                 self.assertIn('filename="Our first autumn.html"', fetched.headers["content-disposition"])
                 self.assertEqual((await client.get(path)).status_code, 404)
+                # The link in the assistant's answer is a different ticket for the same file.
+                without_card = await client.get(handed.removeprefix("https://planet.example.test"))
+                self.assertEqual((without_card.status_code, without_card.text), (200, collected["text"]))
 
     def test_withdrawing_or_removing_a_page_takes_back_the_file_made_from_it(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
@@ -397,7 +485,7 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
             saved = pages.save(journal, ROLE, uuid4(), "Fresh", "Just saved.", "", datetime(2026, 9, 20, tzinfo=UTC), None)
 
             def waiting(*page_ids):
-                return server.make_journal_book("Autumn", planet=ROLE, pages_in_order=list(page_ids))["book_id"]
+                return handle(server.make_journal_book("Autumn", planet=ROLE, pages_in_order=list(page_ids)))[1]
 
             def collectable(book_id):
                 try:
@@ -424,11 +512,34 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
                 patch.object(server, "book_folder", Path(state) / "books"):
             _, ids = journal_with_pages(Path(state))
-            made = server.make_journal_book("Winter", planet=ROLE, pages_in_order=[ids["late"]])
+            made = server.make_journal_book("Winter", planet=ROLE, pages_in_order=[ids["late"]]).structuredContent
             saved = Path(made["saved_to"])
             self.assertEqual(saved.parent, Path(state) / "books")
             self.assertTrue(saved.name.startswith("Winter "))
             self.assertIn("First snow.", saved.read_text(encoding="utf-8"))
+            self.assertIn(made["saved_to"], made["handover"])
+            self.assertNotIn("download_link", made)
+
+    def test_a_page_withdrawn_while_the_book_is_made_is_not_kept_in_it(self):
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            journal, ids = journal_with_pages(Path(state))
+            saved_at = datetime.fromisoformat(next(
+                row["recorded_at"] for row in pages.book_rows(journal, ROLE) if row["entry_id"] == ids["bench"]))
+            real = book.render
+
+            def withdrawing(*args, **kwargs):
+                receipt = server.keep_journal_page_private(ids["bench"], saved_at, "single_player_journal", ROLE)
+                self.assertEqual(receipt["status"], "private")
+                return real(*args, **kwargs)
+
+            waiting = len(server.books.books)
+            with patch.object(book, "render", withdrawing), self.assertRaises(book.BookProblem) as refused:
+                server.make_journal_book("Autumn", planet=ROLE, pages_in_order=[ids["bench"], ids["late"]])
+            self.assertEqual(refused.exception.args[0], book.CHANGED)
+            self.assertEqual(len(server.books.books), waiting)
+            # Asking again, now without the page that was taken back, works.
+            again = server.make_journal_book("Autumn", planet=ROLE, pages_in_order=[ids["late"]])
+            self.assertEqual(again.structuredContent["page_count"], 1)
 
 
 @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
@@ -474,26 +585,31 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
             made = await call(alice, "make_journal_book", {"title": "Alice's autumn", "planet": planet,
                                                            "time_zone": "Europe/Berlin"})
             self.assertFalse(made["isError"], made)
-            result = made["structuredContent"]
+            result, handle = made["structuredContent"], made["_meta"]["book_id"]
             self.assertEqual([page["entry_id"] for page in result["pages"]], [bench["entry_id"]])
             self.assertEqual(result["dates"], "3 September 2026")
-            other = await call(bob, "get_journal_book_file", {"book_id": result["book_id"]})
+            # The link is the only credential here, so neither the handle nor a link ever reaches the assistant.
+            self.assertNotIn(handle, json.dumps(made["structuredContent"]) + json.dumps(made["content"]))
+            self.assertNotIn("download_link", result)
+            self.assertIn("only through the card", result["handover"])
+            other = await call(bob, "get_journal_book_file", {"book_id": handle})
             self.assertTrue(other["isError"])
-            self.assertTrue((await call(bob, "get_journal_book_link", {"book_id": result["book_id"]}))["isError"])
-            mine = (await call(alice, "get_journal_book_file", {"book_id": result["book_id"]}))["structuredContent"]
+            self.assertTrue((await call(bob, "get_journal_book_link", {"book_id": handle}))["isError"])
+            mine = (await call(alice, "get_journal_book_file", {"book_id": handle}))["structuredContent"]
             for absent in ("Hidden hollow", "Bob's garden"):
                 self.assertNotIn(absent, mine["text"])
             self.assertIn(book.PRIVATE_NOTE, mine["text"])
-            link = (await call(alice, "get_journal_book_link", {"book_id": result["book_id"]}))["structuredContent"]
+            link = (await call(alice, "get_journal_book_link", {"book_id": handle}))["structuredContent"]
             path = link["url"].removeprefix("https://community.example.test")
             self.assertTrue(path.startswith("/books/"))
+            self.assertEqual((await client.head(path)).status_code, 200)
             self.assertEqual((await client.get(path)).text, mine["text"])
             self.assertEqual((await client.get(path)).status_code, 404)
 
             async def waiting(player, entry):
-                made = (await call(player, "make_journal_book", {"title": "Mine", "planet": planet,
-                                                                 "pages_in_order": [entry]}))["structuredContent"]
-                return made["book_id"]
+                made = await call(player, "make_journal_book", {"title": "Mine", "planet": planet,
+                                                                "pages_in_order": [entry]})
+                return made["_meta"]["book_id"]
 
             async def collectable(player, book_id):
                 return not (await call(player, "get_journal_book_file", {"book_id": book_id}))["isError"]
@@ -520,6 +636,43 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
                                                       "reviewed_revision": reviewed["revision"]})
             self.assertFalse(await collectable(alice, cleared))
             self.assertTrue(await collectable(bob, bobs_book))
+
+            # Several players asking at once never make more files together than the server allows.
+            running = peak = 0
+            guard, real = threading.Lock(), book.make_book
+
+            def slowly(*args, **kwargs):
+                nonlocal running, peak
+                with guard:
+                    running += 1
+                    peak = max(peak, running)
+                time.sleep(0.05)
+                try:
+                    return real(*args, **kwargs)
+                finally:
+                    with guard:
+                        running -= 1
+
+            with patch.object(book, "make_book", slowly):
+                together = await asyncio.gather(*(call(bob, "make_journal_book", {
+                    "title": f"Together {number}", "planet": planet}) for number in range(6)))
+            self.assertEqual(peak, book.MAKING_AT_ONCE)
+            self.assertEqual([bool(one.get("isError")) for one in together].count(False), 6)
+
+            # A page taken back while a file is being made keeps that file from being shelved.
+            held = (await call(alice, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
+                "title": "Pond", "player_text": "Frogs."}))["structuredContent"]
+
+            def withdrawing(*args, **kwargs):
+                asyncio.run_coroutine_threadsafe(call(alice, "forget_journal_page", {
+                    "entry_id": held["entry_id"], "planet": planet}), loop).result(10)
+                return real(*args, **kwargs)
+
+            loop = asyncio.get_running_loop()
+            with patch.object(book, "make_book", withdrawing):
+                refused = await call(alice, "make_journal_book", {"title": "Pond", "planet": planet,
+                                                                  "pages_in_order": [held["entry_id"]]})
+            self.assertTrue(refused["isError"])
 
 
 if __name__ == "__main__":

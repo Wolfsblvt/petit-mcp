@@ -364,23 +364,27 @@ def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since
                       pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
                       leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
                       opening_words: book.Words = "", assistant_words: book.Words = "",
-                      assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> dict[str, Any]:
+                      assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
+    began = books.begin()
     # The pages and their size are decided before any picture is read.
     selection = book.select_book(pages.book_rows(journal(), planet), voice, since=since, before=before,
                                  order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
     originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    return book.make_book(selection, originals, books, "local", title=title, voice=voice, opening_words=opening_words,
-                          assistant_words=assistant_words, assistant_name=assistant_name, folder=book_folder)
+    made = book.make_book(selection, originals, books, "local", title=title, voice=voice, opening_words=opening_words,
+                          assistant_words=assistant_words, assistant_name=assistant_name, folder=book_folder, since=began)
+    return books.result("local", made)
 
 
 @mcp.tool(title="Make a postcard", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
 def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(min_length=1, max_length=2)],
                           caption: book.Caption = "", reply_caption: book.Caption = "",
-                          planet: PlanetRole | None = None) -> dict[str, Any]:
+                          planet: PlanetRole | None = None) -> CallToolResult:
+    began = books.begin()
     selection = book.select_postcard(pages.book_rows(journal(), planet), picture_pages)
     originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    return book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
-                              folder=book_folder)
+    made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
+                              folder=book_folder, since=began)
+    return books.result("local", made)
 
 
 @mcp.tool(meta=pages.APP_ACTION_META, annotations=READ_LOCAL, description=book.FILE_TOOL_DOC)

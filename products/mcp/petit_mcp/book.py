@@ -5,7 +5,9 @@ so nothing in a title or note can become markup. The phone's printable album has
 """
 
 import argparse
+import asyncio
 import base64
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -37,8 +39,12 @@ MAX_BOOK_PAGES = 200
 MAX_BOOK_BYTES = 40 * 1024 * 1024
 POSTCARD_PIXELS = 1200
 POSTCARD_QUALITY = 88
-# A decoded picture is three bytes a pixel. This keeps one postcard picture well inside the shared host's memory.
+# A decoded picture is three bytes a pixel, and decoding one near this limit measured about half a gigabyte at its peak.
+# That is only safe because files are made one at a time on the shared host: see Making.
 MAX_POSTCARD_SOURCE_PIXELS = 64_000_000
+MAKING_AT_ONCE = 1
+# A page taken back is remembered this long, so a file that was being made at that moment is not kept.
+WITHDRAWAL_MEMORY = 10 * 60
 TOO_LARGE = "This would be too large to hand over in one file. Choose fewer pages or a shorter span."
 CHANGED = "A page changed while the file was being made. Nothing was made. Ask again."
 MIME_TYPE = "text/html"
@@ -289,6 +295,8 @@ def prepared_copy(data: bytes) -> bytes:
             except ImageCms.PyCMSError:
                 pass
         out = BytesIO()
+        # Pillow writes a JPEG's comment back out of info, so the copy would carry the original's note along.
+        picture.info.clear()
         picture.save(out, "JPEG", quality=POSTCARD_QUALITY)
         return out.getvalue()
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
@@ -404,13 +412,14 @@ def summary(kind: str, title: str, html: str, pages: list[dict], skipped: list[s
 
 def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf", owner, *, title: str,
               voice: Voice = "all", opening_words: str = "", assistant_words: str = "", assistant_name: str = "",
-              folder: Path | None = None) -> dict:
+              folder: Path | None = None, since: float | None = None) -> dict:
     """Render the chosen pages once and hold the file for its owner. Both servers share this path.
-    Books keep the original pictures, which can carry where and when they were taken."""
+    Books keep the original pictures, which can carry where and when they were taken.
+    `since` is Shelf.begin() from before the pages were read: a page taken back after it keeps the file from being kept."""
     html = render(title, selection.pages, voice, opening_words=opening_words, assistant_words=assistant_words,
                   assistant_name=assistant_name, zone=selection.zone, pictures=originals)
     return deliver(shelf, owner, summary("book", title.strip(), html, selection.pages, selection.skipped, voice,
-                                         selection.zone), html, folder)
+                                         selection.zone), html, folder, since)
 
 
 def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
@@ -423,19 +432,19 @@ def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
 
 
 def make_postcard(selection: Selection, originals: dict[str, bytes], shelf: "Shelf", owner, *, caption: str,
-                  reply_caption: str = "", folder: Path | None = None) -> dict:
+                  reply_caption: str = "", folder: Path | None = None, since: float | None = None) -> dict:
     """Make new copies of the pictures, so the original photos' capture details stay behind."""
     copies = [prepared_copy(original(page, originals)) for page in selection.pages]
     html = postcard(copies, caption, reply_caption)
     title = (caption.strip() or "A postcard for you").splitlines()[0][:60]
-    return deliver(shelf, owner, summary("postcard", title, html, selection.pages, [], None), html, folder)
+    return deliver(shelf, owner, summary("postcard", title, html, selection.pages, [], None), html, folder, since)
 
 
-def deliver(shelf: "Shelf", owner, result: dict, html: str, folder: Path | None) -> dict:
+def deliver(shelf: "Shelf", owner, result: dict, html: str, folder: Path | None, since: float | None = None) -> dict:
     """Hold the file for the card. A local stdio companion also writes it beside the player's journal."""
     from .private_files import write_private
 
-    result.update(shelf.put(owner, result["file_name"], html, [page["entry_id"] for page in result["pages"]]))
+    result.update(shelf.put(owner, result["file_name"], html, [page["entry_id"] for page in result["pages"]], since=since))
     if folder is not None:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         stem = result["file_name"].removesuffix(".html")
@@ -443,6 +452,20 @@ def deliver(shelf: "Shelf", owner, result: dict, html: str, folder: Path | None)
         write_private(target, html.encode("utf-8"))
         result["saved_to"] = str(target)
     return result
+
+
+class Making:
+    """Only MAKING_AT_ONCE files are made together. A picture or a long book can take hundreds of megabytes while it is
+    made, and one player could otherwise ask for many at once on a host that other players share. The rest wait their
+    turn without holding a thread."""
+
+    def __init__(self, at_once: int = MAKING_AT_ONCE):
+        self.slots = asyncio.Semaphore(at_once)
+
+    @asynccontextmanager
+    async def turn(self):
+        async with self.slots:
+            yield
 
 
 @dataclass
@@ -466,6 +489,9 @@ class Shelf:
         self.books: dict[str, Shelved] = {}
         self.links: dict[str, tuple[str, float]] = {}
         self.public_base: str | None = None
+        # True when an access check stands in front of every link, so a link in the assistant's hands opens nothing for it.
+        self.access_guarded = False
+        self.withdrawn: list[tuple[float, object, frozenset[str] | None]] = []
         self.lock = threading.Lock()
 
     def _expire(self, now: float) -> None:
@@ -473,16 +499,26 @@ class Shelf:
             del self.books[key]
         for key in [key for key, (book, until) in self.links.items() if until <= now or book not in self.books]:
             del self.links[key]
+        self.withdrawn = [entry for entry in self.withdrawn if entry[0] > now - WITHDRAWAL_MEMORY]
+
+    def begin(self) -> float:
+        """Mark the moment before the pages for a new file are read."""
+        return time.monotonic()
 
     def _held(self, owner=None) -> int:
         return sum(len(item.data) for item in self.books.values() if owner is None or item.owner == owner)
 
-    def put(self, owner, name: str, html: str, pages: Iterable[str] = ()) -> dict:
-        """Hold a file for its owner. `pages` names the journal pages it contains, so taking one back can drop it."""
+    def put(self, owner, name: str, html: str, pages: Iterable[str] = (), *, since: float | None = None) -> dict:
+        """Hold a file for its owner. `pages` names the journal pages it contains, so taking one back can drop it.
+        With `since` from begin(), a file whose page was taken back while it was being made is refused instead."""
         data = html.encode("utf-8")
         now = time.monotonic()
+        mine = frozenset(str(page).lower() for page in pages)
         with self.lock:
             self._expire(now)
+            if since is not None and any(when >= since and who == owner and (gone is None or gone & mine)
+                                         for when, who, gone in self.withdrawn):
+                raise BookProblem(CHANGED)
             if len(data) > self.max_bytes_each:
                 raise BookProblem(TOO_LARGE)
             for key in [key for key, item in self.books.items() if item.owner == owner]:
@@ -492,7 +528,7 @@ class Shelf:
             if self._held() + len(data) > self.max_bytes:
                 raise BookProblem("Too many files are waiting right now. Try again in a few minutes.")
             book_id = secrets.token_urlsafe(18)
-            self.books[book_id] = Shelved(owner, name, data, now + self.keep_for, frozenset(str(page).lower() for page in pages))
+            self.books[book_id] = Shelved(owner, name, data, now + self.keep_for, mine)
         expires = datetime.now(UTC) + timedelta(seconds=self.keep_for)
         return {"book_id": book_id, "collect_before": expires.isoformat(timespec="seconds")}
 
@@ -502,6 +538,7 @@ class Shelf:
         with self.lock:
             for key in [key for key, item in self.books.items() if item.owner == owner and (gone is None or item.pages & gone)]:
                 del self.books[key]
+            self.withdrawn.append((time.monotonic(), owner, None if gone is None else frozenset(gone)))
             self._expire(time.monotonic())
 
     def get(self, owner, book_id: str) -> Shelved:
@@ -529,27 +566,50 @@ class Shelf:
         return {"status": "ready", "url": self.public_base + ticket, "file_name": item.file_name, "single_use": True,
                 "expires_at": expires.isoformat(timespec="seconds")}
 
-    def redeem(self, ticket: str) -> Shelved | None:
+    def redeem(self, ticket: str, *, spend: bool = True) -> Shelved | None:
+        """The file a link opens. Spending the link is what makes it single-use; a mere look leaves it usable."""
         with self.lock:
             self._expire(time.monotonic())
-            book_id, _ = self.links.pop(ticket, (None, 0))
+            book_id, _ = (self.links.pop if spend else self.links.get)(ticket, (None, 0))
             return self.books.get(book_id) if book_id else None
 
+    def result(self, owner, made: dict) -> CallToolResult:
+        """What the tool answers. The assistant reads the summary and how the player gets the file. The file's handle
+        goes to the card alone, in _meta, so no assistant can mint a link from it."""
+        handle = made.pop("book_id")
+        if "saved_to" in made:
+            made["handover"] = (f"A copy was saved on the player's own computer at {made['saved_to']}. Tell them that path. "
+                                "A card, where this app shows one, can save it somewhere else. Never paste the file.")
+        elif self.public_base and self.access_guarded:
+            made["download_link"] = self.link(owner, handle)["url"]
+            made["handover"] = ("Give the player download_link, so they can get the file even if this app shows no card. "
+                                "It opens once, for ten minutes, and only after their own sign-in. If it has expired, make "
+                                "the file again. Never paste the file.")
+        else:
+            made["handover"] = ("This server hands the file over only through the card under this answer, in an app that "
+                                "shows cards. If no card appears, tell the player plainly that they cannot collect it here, "
+                                "and suggest trying in an app that shows cards. Never paste the file or invent a link.")
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(made, ensure_ascii=False))],
+                              structuredContent=made, _meta={"book_id": handle})
 
-def download_response(shelf: Shelf, ticket: str):
-    """Serve a waiting file once, as a download, with the same no-script policy as the file itself."""
+
+def download_response(shelf: Shelf, ticket: str, *, head: bool = False):
+    """Serve a waiting file once, as a download, with the same no-script policy as the file itself.
+    A HEAD request, as a link check or preview sends, gets the headers and leaves the link unspent."""
     from starlette.responses import HTMLResponse, Response
 
     private = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
                "Content-Security-Policy": CONTENT_SECURITY}
-    item = shelf.redeem(ticket) if len(ticket) < 100 else None
+    item = shelf.redeem(ticket, spend=not head) if len(ticket) < 100 else None
     if item is None:
         page = document("Link already used", "body{font:1.1rem/1.5 Georgia,serif;max-width:32rem;margin:3rem auto;padding:0 1rem}",
                         "<h1>This link has been used or has expired</h1><p>Each link opens once, for ten minutes. "
                         "Ask your assistant to make the book or postcard again.</p>")
         return HTMLResponse(page, status_code=404, headers=private)
-    return Response(item.data, media_type="text/html; charset=utf-8",
-                    headers={**private, "Content-Disposition": content_disposition(item.file_name)})
+    headers = {**private, "Content-Disposition": content_disposition(item.file_name)}
+    if head:
+        return Response(b"", media_type="text/html; charset=utf-8", headers={**headers, "Content-Length": str(len(item.data))})
+    return Response(item.data, media_type="text/html; charset=utf-8", headers=headers)
 
 
 def file_result(file: dict) -> CallToolResult:
@@ -570,12 +630,13 @@ Pages kept just for the player are never included or described. not_included lis
 leave out or that had nothing in the chosen voices.
 Pictures in a book are the saved originals, which can carry where and when they were taken. Before the player shares a
 book widely, offer a postcard of the pictures they want to send.
-The book card lets the player save the file. Tell them where it is, and never paste the file or invent a link."""
+The book card lets the player save the file. The answer's handover says how the player gets it. Tell them that, and never paste the file or invent a link."""
 POSTCARD_DESCRIPTION = """On request, make a postcard a friend can open without the app: one or two pictures from
 journal pages with the player's own caption, as one HTML file. Pass the page IDs whose pictures the player chose and
 the same planet. reply_caption is an optional second line in the player's words. No dates, places, notes or other
 journal details travel with it. The pictures are new copies without the original photos' capture details, such as
-where and when they were taken. The postcard card lets the player save the file. Never paste it or invent a link."""
+where and when they were taken. The postcard card lets the player save the file. The answer's handover says how the
+player gets it. Tell them that, and never paste the file or invent a link."""
 
 
 def main(argv: list[str] | None = None) -> None:

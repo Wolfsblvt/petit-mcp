@@ -47,7 +47,9 @@
 
     function render(result) {
       const made = result?.structuredContent;
-      if (result?.isError || made?.status !== "made" || typeof made.book_id !== "string"
+      // The file's handle travels in _meta, for this card alone. The assistant never receives it.
+      const bookId = result?._meta?.book_id;
+      if (result?.isError || made?.status !== "made" || typeof bookId !== "string"
           || typeof made.file_name !== "string" || !Array.isArray(made.pages)) {
         status("The keepsake wasn’t made. Check with your assistant before trying again.");
         return;
@@ -93,7 +95,7 @@
 
       save.onclick = () => {
         feedback.textContent = "Collecting the " + noun + "…";
-        callCardTool("get_journal_book_file", {book_id: made.book_id}, data => {
+        callCardTool("get_journal_book_file", {book_id: bookId}, data => {
           if (data?.status !== "ready" || typeof data.text !== "string" || data.sha256 !== made.sha256) {
             feedback.textContent = "The " + noun + " is no longer waiting. Ask your assistant to make it again.";
             return;
@@ -111,7 +113,7 @@
 
       link.onclick = () => {
         feedback.textContent = "Making a download link…";
-        callCardTool("get_journal_book_link", {book_id: made.book_id}, data => {
+        callCardTool("get_journal_book_link", {book_id: bookId}, data => {
           if (data?.status === "no_link") {
             feedback.textContent = "This companion has no web address for downloads. Ask your assistant where it saved the " + noun + ".";
             return;

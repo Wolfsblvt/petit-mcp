@@ -65,7 +65,7 @@ def open_traveling_recipe_attachment(card: ChatAttachment) -> dict[str, Any]:
 @mcp.custom_route("/mcp/books/{ticket}", methods=["GET"])
 async def collect_book(request):
     """Hand a made book to the browser once. PrivateOrigin still requires the admitted player's Access identity."""
-    return book.download_response(books, request.path_params["ticket"])
+    return book.download_response(books, request.path_params["ticket"], head=request.method == "HEAD")
 
 
 @dataclass(frozen=True)
@@ -133,6 +133,7 @@ def application(settings: Settings, keys=None):
     )
     # Under the same Access-protected path as MCP, so the player's own sign-in also guards the single-use link.
     books.public_base = f"https://{public.netloc}/mcp/books/"
+    books.access_guarded = True
     return PrivateOrigin(mcp.streamable_http_app(), settings, keys)
 
 
