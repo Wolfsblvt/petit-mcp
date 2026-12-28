@@ -10,13 +10,45 @@ extension NeighborGuide {
             public let countedAt: Date
         }
 
+        /// The one thing the allocation settled for a stop.
+        public struct Step: Sendable {
+            public enum Readiness: Sendable {
+                /// A counted stack is set aside for this stop.
+                case packed
+                /// The counted bag covers a learned dish.
+                case cook
+                /// A stack may have been spent since its count.
+                case recount
+                /// Nothing is confirmed. The line says what to look at.
+                case check
+            }
+
+            public let readiness: Readiness
+            public let line: String
+            public let swap: String?
+            /// The count this step relies on, when there is one.
+            public let countedAt: Date?
+        }
+
         public struct Stop: Identifiable, Sendable {
             public let name: String
             public let heading: String
             public let lines: [String]
             public let visit: Visit?
             public let suggestedGiftName: String?
+            public let step: Step
             public var id: String { name }
+        }
+
+        /// Dated facts and warnings from `summary`, kept apart so a card need not read them back out of the text.
+        public struct Standing: Sendable {
+            public var rosterSource: String?
+            public var rosterReadAt: Date?
+            public var giftsCheckedSince: Date?
+            public var oldestCount: Date?
+            public var pack: [String] = []
+            public var alreadyGiven: [String] = []
+            public var cautions: [String] = []
         }
 
         public let summary: [String]
@@ -25,6 +57,7 @@ extension NeighborGuide {
         public let needsGiftCheck: [Stop]
         public let notes: [String]
         public let firstBagIdea: BagIdea?
+        public let standing: Standing
         public var text: String {
             let details = (stops + needsGiftCheck).flatMap { ["\n" + $0.heading] + $0.lines }
             return (summary + alreadyReported + details + notes).joined(separator: "\n")
@@ -60,21 +93,34 @@ extension NeighborGuide {
             }
         }
         var lines = ["Neighbor gift round"]
+        var standing = GiftRoundPlan.Standing(giftsCheckedSince: cutoff)
+        // A warning goes to the report and to the card from one place.
+        func caution(_ line: String, in lines: inout [String], _ standing: inout GiftRoundPlan.Standing) {
+            lines.append(line)
+            standing.cautions.append(line)
+        }
         if let card, let roster {
             lines.append("Saved roster · \(card.source) · \(card.observedAt.ISO8601Format()). Current presence and sign-in are unverified.")
-            if let cutoff, card.observedAt < cutoff { lines.append("The roster predates this gift round. Check who is present in game.") }
+            standing.rosterSource = card.source
+            standing.rosterReadAt = card.observedAt
+            if let cutoff, card.observedAt < cutoff {
+                caution("The roster predates this gift round. Check who is present in game.", in: &lines, &standing)
+            }
             if !roster.coverage.isEmpty { lines.append(roster.coverage) }
         } else if let card, card.observedAt > now {
-            lines.append("Check the roster observation time · \(card.observedAt.ISO8601Format()). Use names confirmed in game.")
+            caution("Check the roster observation time · \(card.observedAt.ISO8601Format()). Use names confirmed in game.", in: &lines, &standing)
         } else {
-            lines.append("No dated roster is available for this planet. Check the Planet Card and current presence.")
+            caution("No dated roster is available for this planet. Check the Planet Card and current presence.", in: &lines, &standing)
         }
         if candidates != nil { lines.append("Using the supplied names, with favor from the saved Card where available.") }
-        lines.append(cutoff.map { "Gift reports checked since \($0.ISO8601Format())." } ??
-                     "Game-day start unconfirmed. Verify gifts already given before using the plan.")
+        if let cutoff {
+            lines.append("Gift reports checked since \(cutoff.ISO8601Format()).")
+        } else {
+            caution("Game-day start unconfirmed. Verify gifts already given before using the plan.", in: &lines, &standing)
+        }
         let ordered = candidates != nil && !lowestFavorFirst ? names :
             route(names, roster: roster, reports: plan.visits, lowestFavorFirst: lowestFavorFirst)
-        if let warning = plan.laterGiftWarning(at: now) { lines.append(warning) }
+        if let warning = plan.laterGiftWarning(at: now) { caution(warning, in: &lines, &standing) }
         var eligible: [String] = []
         var pending: [String] = []
         var reported: [String] = []
@@ -82,18 +128,22 @@ extension NeighborGuide {
             switch cutoff.map({ plan.giftTiming(for: name, since: $0, through: now) }) ?? .unreported {
             case .unreported: eligible.append(name)
             case .checkGift: pending.append(name)
-            case .recorded: reported.append("\(name) · Gift already reported this round.")
+            case .recorded:
+                reported.append("\(name) · Gift already reported this round.")
+                standing.alreadyGiven.append(name)
             }
         }
         let named = Array(eligible.prefix(limit))
         if named.count < eligible.count { lines.append("Showing \(named.count) of \(eligible.count) eligible named stops.") }
         let selected = Set(named.map(ReportedVisit.nameKey))
         let countedStock = plan.recordedIngredients + plan.cropBag
-        if let warning { lines.append(warning) }
+        if let warning { caution(warning, in: &lines, &standing) }
+        standing.oldestCount = countedStock.map(\.observedAt).min()
         if countedStock.isEmpty && warning == nil {
-            lines.append("No catalogue ingredient or crop counts are saved. Gift and recipe availability is unknown.")
-        } else if let cutoff, let oldest = countedStock.map(\.observedAt).min(), oldest < cutoff {
-            lines.append("Some bag counts predate this round. Oldest saved count: \(oldest.ISO8601Format()). Recheck the stacks you plan to use.")
+            caution("No catalogue ingredient or crop counts are saved. Gift and recipe availability is unknown.", in: &lines, &standing)
+        } else if let cutoff, let oldest = standing.oldestCount, oldest < cutoff {
+            caution("Some bag counts predate this round. Oldest saved count: \(oldest.ISO8601Format()). Recheck the stacks you plan to use.",
+                    in: &lines, &standing)
         }
         let open = plan.openPackingGoals
         let byName = Dictionary(grouping: open.compactMap(\.giftVisit)) { ReportedVisit.nameKey($0.neighborName) }
@@ -104,6 +154,7 @@ extension NeighborGuide {
         }
         let (reserves, stockChecks) = plan.giftReserves(keeping: requestedReserves, otherGifts: otherGifts, at: now)
         lines += stockChecks
+        standing.cautions += stockChecks
         if !reserves.isEmpty { lines.append("Held outside this round: " + Self.countsLine(reserves, in: plan)) }
         guard !named.isEmpty || !pending.isEmpty else {
             var firstIdea: GiftRoundPlan.BagIdea?
@@ -116,15 +167,15 @@ extension NeighborGuide {
                 lines.append("Everyone named already has a gift this round. Tomorrow’s gifts can be planned now.")
             }
             return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: [], needsGiftCheck: [], notes: [],
-                                 firstBagIdea: firstIdea)
+                                 firstBagIdea: firstIdea, standing: standing)
         }
 
         let (matched, hasBondReference) = try await giftStops(named + pending, roster: roster, planned: byName, in: plan, language: language)
         let stops = Array(matched.prefix(named.count))
         let checks = Array(matched.dropFirst(named.count))
         let readings = CookingReadings(plan.cookingReports, at: now)
-        if let warning = readings.timeWarning { lines.append(warning) }
-        if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
+        if let warning = readings.timeWarning { caution(warning, in: &lines, &standing) }
+        if let warning = plan.recipeTimeWarning(at: now) { caution(warning, in: &lines, &standing) }
         var reference = GiftRecipeReference(now: now, cookware: readings.cookware, language: language)
         let planned = try await Self.allocateStops(stops, using: recipes, reference: &reference, in: plan, reserving: reserves)
         let protected = reserves.merging(planned.direct, uniquingKeysWith: +).merging(planned.ingredients, uniquingKeysWith: +)
@@ -133,13 +184,15 @@ extension NeighborGuide {
                                                       reserving: protected, needsGiftCheck: true)
         let recounts = Set(planned.recounts + conditional.recounts).sorted()
         if !recounts.isEmpty {
-            lines.append("Recount before using: " + recounts.joined(separator: ", ") + ". A later gift or completed goal may have used these stacks.")
+            caution("Recount before using: " + recounts.joined(separator: ", ") + ". A later gift or completed goal may have used these stacks.",
+                    in: &lines, &standing)
         }
         if !planned.direct.isEmpty {
-            lines.append("Pack from the bag: " + planned.direct.sorted { $0.key < $1.key }.map { id, amount in
+            standing.pack = planned.direct.sorted { $0.key < $1.key }.map { id, amount in
                 let title = stops.lazy.flatMap(\.favorites).first { $0.id == id }?.gift.title ?? id
                 return "\(amount) × \(title) [\(id)]"
-            }.joined(separator: ", "))
+            }
+            lines.append("Pack from the bag: " + standing.pack.joined(separator: ", "))
         }
         if !conditional.stops.isEmpty {
             lines.append("Gifts to check first are possible choices from the bag left after planning the other stops.")
@@ -148,7 +201,7 @@ extension NeighborGuide {
         if hasBondReference { notes.append("Bond reference: " + ReferenceTable.source("bond-levels").absoluteString) }
         notes.append("Confirm eligibility and actual task credit in game. Alternate gifts are swaps. No gifts, visits or counts were changed.")
         return GiftRoundPlan(summary: lines, alreadyReported: reported, stops: planned.stops,
-                             needsGiftCheck: conditional.stops, notes: notes, firstBagIdea: nil)
+                             needsGiftCheck: conditional.stops, notes: notes, firstBagIdea: nil, standing: standing)
     }
 
     private static func allocateStops(_ stops: [GiftRoundStop], using recipes: RecipeGuide, reference: inout GiftRecipeReference,
@@ -377,6 +430,8 @@ private struct GiftRoundStop {
         var lines: [String] = []
         if needsGiftCheck { lines.append("A date-only report overlaps the start. Check whether it counts before packing.") }
         var suggestion: String?
+        typealias Step = NeighborGuide.GiftRoundPlan.Step
+        var step: Step?
         if !reportedMemos.isEmpty {
             lines += reportedMemos.map { "Your saved Bond Memo · \($0.displayTitle) · \($0.provenance)\n\($0.objective)" }
             lines.append("If the Bond bar is full, check the open Memo before spending a gift to gain Bond. \(NeighborRequest.bondGuide.absoluteString)")
@@ -388,6 +443,8 @@ private struct GiftRoundStop {
         if let recount, let favorite = favorites.first(where: { $0.id == recount }), let count = favorite.count {
             let action = needsGiftCheck ? "If a gift is still needed, recount" : "Recount"
             lines.append("\(action) \(favorite.gift.title) [\(favorite.id)] before packing. Last count: \(count.quantity) · \(count.observedAt.ISO8601Format()) · \(count.sourceLabel).")
+            step = Step(readiness: .recount, line: "\(action) \(favorite.gift.title) before packing · last count \(count.quantity)",
+                        swap: nil, countedAt: count.observedAt)
         }
         if let id, let chosen = favorites.first(where: { $0.id == id }) {
             suggestion = chosen.gift.title
@@ -396,9 +453,13 @@ private struct GiftRoundStop {
             var substitutes = remaining
             substitutes[id, default: 0] += 1
             let options = availableFavorites(substitutes)
-            if let different = options.first(where: { $0.id != id }) {
+            let different = options.first { $0.id != id }
+            if let different {
                 lines.append("Swap only this stop: \(different.gift.title) [\(different.id)].")
             }
+            step = Step(readiness: needsGiftCheck ? .check : .packed,
+                        line: "\(action) \(chosen.gift.title) · listed \(chosen.gift.reaction.rawValue.lowercased())",
+                        swap: different.map { "Swap only this stop: \($0.gift.title)" }, countedAt: chosen.count?.observedAt)
             if let plentiful = options.max(by: { (substitutes[$0.id] ?? 0) < (substitutes[$1.id] ?? 0) }),
                plentiful.id != id, mayRepeat(id: plentiful.id, name: plentiful.gift.title) {
                 lines.append("Surplus-first swap: \(plentiful.gift.title) · \(substitutes[plentiful.id] ?? 0) usable here · possible repeat.")
@@ -406,11 +467,14 @@ private struct GiftRoundStop {
         } else if let gift = prepared, let check = gift.cookwareCheck {
             lines.append("\(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason). \(check)")
             lines.append("Check what is left in the bag after the other stops.")
+            // A stack to recount stays the first thing to do at this stop.
+            step = step ?? Step(readiness: .check, line: "\(gift.dish.name) · \(check)", swap: nil, countedAt: nil)
             lines += gift.recipe.instructions.dropFirst()
         } else if let gift = prepared, gift.requiresGradeCheck {
             let action = needsGiftCheck ? "If a gift is still needed, check the ingredient grades before cooking"
                 : "Check the ingredient grades before cooking"
             lines.append("\(action) \(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason). Check what is left in the bag after the other stops.")
+            step = step ?? Step(readiness: .check, line: "\(action) \(gift.dish.name)", swap: nil, countedAt: nil)
             lines += gift.recipe.instructions.dropFirst()
         } else if let gift = prepared {
             let competing = !gift.competesWith.isEmpty
@@ -421,6 +485,10 @@ private struct GiftRoundStop {
                 else if competing { "Could cook" }
                 else { "Cook" }
             lines.append("\(action) 1 × \(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason).")
+            let covered = !needsGiftCheck && !gift.dish.conditional && !competing
+            step = step ?? Step(readiness: covered ? .cook : .check, line: "\(action) 1 × \(gift.dish.name) · \(gift.dish.reason)",
+                        swap: competing ? "Competes for ingredients with the dish for \(gift.competesWith.joined(separator: ", "))" : nil,
+                        countedAt: gift.packing.checklist?.oldestCount)
             if competing {
                 lines.append("Competes for ingredients with the dish for \(gift.competesWith.joined(separator: ", ")). "
                     + "Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one.")
@@ -430,10 +498,12 @@ private struct GiftRoundStop {
         } else if recount == nil {
             lines.append(noPackedGiftLine)
         }
+        let settled = step ?? Step(readiness: .check, line: noPackedGiftLine, swap: nil, countedAt: nil)
         if !memos.isEmpty { lines.append("Next listed Bond Memo: " + memos.joined(separator: " / ")) }
         else if favor != nil { lines.append("Next Bond Memo unavailable; check the current stage in game.") }
         if let source = visit?.source { lines.append(source.absoluteString) }
-        return .init(name: name, heading: heading(language: language), lines: lines, visit: visit, suggestedGiftName: suggestion)
+        return .init(name: name, heading: heading(language: language), lines: lines, visit: visit, suggestedGiftName: suggestion,
+                     step: settled)
     }
 
     private var noPackedGiftLine: String {

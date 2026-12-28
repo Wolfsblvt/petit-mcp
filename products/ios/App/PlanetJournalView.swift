@@ -3464,6 +3464,7 @@ private struct JournalAnswer: View {
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
     @State private var goalLink: LocalPlanetSession.GoalLink?
     @State private var matchingBag: LocalPlanetSession.BagLink?
+    @State private var answerCards: [AnswerCard] = []
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
 
     private var usesMarket: Bool {
@@ -3629,7 +3630,15 @@ private struct JournalAnswer: View {
                     default: EmptyView()
                     }
                 }
-                Section("From your journal") {
+                if answer != nil, !answerCards.isEmpty {
+                    Section("From your journal") {
+                        AnswerCards(cards: answerCards, scope: scope, readings: cards, goals: goals, sample: sample)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
+                // The dated words stay in full under a card, for reading closely, copying and VoiceOver.
+                Section(answerCards.isEmpty ? "From your journal" : "In full") {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
@@ -3646,7 +3655,8 @@ private struct JournalAnswer: View {
                                    sample: sample, collections: collections, outings: outing.map { [$0] } ?? [],
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
                                    observations: observations, goalLinks: goalLink.map { [$0] } ?? [],
-                                   matchingBags: matchingBag.map { [$0] } ?? [])
+                                   matchingBags: matchingBag.map { [$0] } ?? [],
+                                   onCard: AnswerCards.offered(answerCards, scope: scope, sample: sample))
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task {
@@ -3669,6 +3679,7 @@ private struct JournalAnswer: View {
                 observations = []
                 goalLink = nil
                 matchingBag = nil
+                answerCards = []
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -3689,6 +3700,7 @@ private struct JournalAnswer: View {
                         observations = result.observations
                         goalLink = result.goal
                         matchingBag = result.matchingBag
+                        answerCards = result.cards
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
                     }
@@ -3737,6 +3749,8 @@ struct JournalAnswerLinks: View {
     var observations: [LocalPlanetSession.ReadingEvidence] = []
     var goalLinks: [LocalPlanetSession.GoalLink] = []
     var matchingBags: [LocalPlanetSession.BagLink] = []
+    /// Destinations an answer card above already offers. They are not repeated as plain links.
+    var onCard: [AnswerCard.Action] = []
 
     private func outingTitle(_ selection: CreatureOutingSelection) -> String {
         let conditions = selection.conditions
@@ -3789,12 +3803,12 @@ struct JournalAnswerLinks: View {
                 }
             }
         }
-        if !sample, scope == .personal,
+        if !sample, scope == .personal, !onCard.contains(.openMarket),
            !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "find_seed_listings", "find_shop_stock", "check_price_watches", "change_price_watch",
                                    "compare_crop_bids", "assess_home_crop_bids", "refresh_market"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
         }
-        if used.contains("lookup_cooking_recipe") {
+        if used.contains("lookup_cooking_recipe"), !onCard.contains(.openRecipes) {
             NavigationLink("Open recipe guide") {
                 RecipeGuideView(journal: goals, scope: scope, sample: sample)
             }
@@ -3817,7 +3831,7 @@ struct JournalAnswerLinks: View {
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
                                    "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
                                    "find_who_likes_item", "plan_neighbor_invitation", "record_move_in_progress", "save_move_in_goal",
-                                   "list_neighbor_gifts", "get_neighbor_wardrobe_guide"]) {
+                                   "list_neighbor_gifts", "get_neighbor_wardrobe_guide"]), !onCard.contains(.openGifts) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil }, readings: cards)
             }
@@ -3900,8 +3914,10 @@ struct JournalAnswerLinks: View {
                     }
                 }
             }
-            NavigationLink("Open this play plan") {
-                PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
+            if !onCard.contains(.openPlan) {
+                NavigationLink("Open this play plan") {
+                    PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
+                }
             }
         }
         if used.contains("get_launch_reward_rules") {
@@ -3929,7 +3945,7 @@ struct JournalAnswerLinks: View {
                 }
             }
             if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale", "record_named_bag_counts", "change_bag_by_name",
-                                       "undo_bag_change", "review_bag_space", "find_item_uses"]) {
+                                       "undo_bag_change", "review_bag_space", "find_item_uses"]), !onCard.contains(.countBag) {
                 NavigationLink("Check this bag") {
                     CropBagView(journal: goals, scope: scope, sample: sample)
                 }

@@ -160,6 +160,36 @@ enum CropBagTools {
         }
     }
 
+    /// What the bag can spare and where to sell it, with the comparison as a card when one could be made.
+    static func saleAnswer(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, shop: HomeShopReading?,
+                           reader: CatalogueReader, sampleDate: Date?) async throws -> (text: String, cards: [AnswerCard]) {
+        guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
+                                                "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",
+                                                "home_only", "skip_buyer_codes", "include_weeks"]),
+              case .bool(let includeWeeks) = arguments["include_weeks"] ?? .bool(false),
+              case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true) else {
+            throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
+        }
+        let keep = try quantitiesToKeep(arguments["keep"])
+        let target = try LocalPlanetSession.doughTarget(arguments["target_dough"])
+        let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
+        let visit = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
+        let plan = if shop != nil { try await reader.marketSalePlan(visit) } else { visit }
+        let skipped = try LocalPlanetSession.openGoalIDs(arguments["skip_goal_ids"], in: plan)
+        let extra = try reservations(arguments["reserve_goal_ids"], in: plan)
+        let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)
+        let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
+        let advice = plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserve,
+                                        availableMinutes: minutes, skipping: skipped, firstGoalID: first,
+                                        reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target,
+                                        travel: try travel(arguments), names: await reader.displayNames())
+        let cards = [advice.card(samplePrices: sampleDate != nil)].compactMap { $0 }
+        let sale = prefix + advice.text
+        guard includeWeeks, sampleDate == nil else { return (sale, cards) }
+        let crops = plan.cropBag.filter { $0.quantity > 0 }.map(\.label)
+        return (sale + (try await ShoppingLookup.saleWeeks(crops, reader: reader, role: scope.role)), cards)
+    }
+
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope, shop: HomeShopReading?, reader: CatalogueReader,
                        sampleDate: Date?) async throws -> String {
@@ -177,29 +207,7 @@ enum CropBagTools {
                 return "The game names are unavailable. Here are the saved labels.\n" + saved.backpackReport
             }
         case sale.name:
-            guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
-                                                    "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",
-                                                    "home_only", "skip_buyer_codes", "include_weeks"]),
-                  case .bool(let includeWeeks) = arguments["include_weeks"] ?? .bool(false),
-                  case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true) else {
-                throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
-            }
-            let keep = try quantitiesToKeep(arguments["keep"])
-            let target = try LocalPlanetSession.doughTarget(arguments["target_dough"])
-            let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
-            let visit = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
-            let plan = if shop != nil { try await reader.marketSalePlan(visit) } else { visit }
-            let skipped = try LocalPlanetSession.openGoalIDs(arguments["skip_goal_ids"], in: plan)
-            let extra = try reservations(arguments["reserve_goal_ids"], in: plan)
-            let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)
-            let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-            let sale = prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
-                                         availableMinutes: minutes, skipping: skipped, firstGoalID: first,
-                                         reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target,
-                                         travel: try travel(arguments), names: await reader.displayNames())
-            guard includeWeeks, sampleDate == nil else { return sale }
-            let crops = plan.cropBag.filter { $0.quantity > 0 }.map(\.label)
-            return sale + (try await ShoppingLookup.saleWeeks(crops, reader: reader, role: scope.role))
+            return try await saleAnswer(arguments, journal: journal, scope: scope, shop: shop, reader: reader, sampleDate: sampleDate).text
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
