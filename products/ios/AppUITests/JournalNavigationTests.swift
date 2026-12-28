@@ -500,8 +500,14 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !harvest.isHittable { app.collectionViews.firstMatch.swipeUp() }
         harvest.tap()
         let first = app.images["Picture 1 of 2 · An afternoon harvest"]
+        // The book's toolbar and the page in front share one bar. Only one of them offers the import.
+        func checkOneImport() {
+            let imports = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add screenshots"))
+            XCTAssertEqual(imports.count, 1, app.debugDescription)
+        }
         capture("Journal pages and selected page", showing: first) {
             XCTAssertTrue(harvest.isSelected, app.debugDescription)
+            checkOneImport()
         }
         openJournalSheetRow("Edit page", in: app)
         let editor = app.navigationBars["Journal page"]
@@ -536,6 +542,7 @@ final class JournalNavigationTests: XCTestCase {
         devicePlan.tap()
         capture("Your planet with the device plan", showing: app.buttons["Add goal"]) {
             XCTAssertTrue(devicePlan.isSelected, app.debugDescription)
+            checkOneImport()
         }
         app.buttons["Close Your planet"].tap()
         app.buttons["Connection"].firstMatch.tap()

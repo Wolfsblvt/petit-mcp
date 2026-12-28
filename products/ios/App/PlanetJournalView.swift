@@ -88,6 +88,8 @@ struct PlanetJournalView: View {
     @State private var bookPageFrame: CGRect?
     @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
+    /// The iPad and the unfolded phone show the book beside or below Orbit instead of one compact room.
+    @State private var showsWideBook = false
     /// The room a swipe started from. Its bars stay until the swipe settles, because a bar that
     /// appears under the finger resizes the pages and carries the same swipe one room too far.
     @State private var swipedFrom: BookRoom?
@@ -244,6 +246,9 @@ struct PlanetJournalView: View {
             }
             .onGeometryChange(for: Bool.self, of: { $0.size.width >= 700 }) {
                 if UIDevice.current.userInterfaceIdiom == .pad { canShowPlanetOverviewInBook = $0 }
+            }
+            .onGeometryChange(for: Bool.self, of: { $0.size.width >= 600 }) {
+                showsWideBook = $0 || UIDevice.current.userInterfaceIdiom == .pad
             }
             .navigationTitle(phoneRoom?.navigationTitle ?? "Your planet")
             .navigationBarTitleDisplayMode(.inline)
@@ -542,6 +547,13 @@ struct PlanetJournalView: View {
         }
     }
 
+    private var pageImportsScreenshots: Bool {
+        if let phoneRoom { return phoneRoom == .journal }
+        guard showsWideBook, !showingCard else { return false }
+        if showingPlanetOverview { return [.devicePlan, .journal, .shop].contains(overviewPage) }
+        return bookRoom == .journal || bookRoom == .market
+    }
+
     @ToolbarContentBuilder
     private func journalToolbar(planets: [FirstMoveView.Planet]) -> some ToolbarContent {
         ToolbarItemGroup(placement: .automatic) {
@@ -553,8 +565,8 @@ struct PlanetJournalView: View {
                 }
             }
             #endif
-            // The compact Journal shares this navigation bar and supplies its own scoped import.
-            if phoneRoom != .journal {
+            // The page in front shares this navigation bar. Some bring an import of their own.
+            if !pageImportsScreenshots {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
             }
