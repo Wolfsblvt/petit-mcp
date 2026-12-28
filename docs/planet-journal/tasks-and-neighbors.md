@@ -56,7 +56,9 @@ For an offline example, choose **Frost sail** on the sample planet. With stage 0
 
 ## Whose friendship should I raise first?
 
-Ask Sprout “Which of my neighbors should I raise friendship with first and what do I unlock?” Give any Bond levels you checked in Starcove. Sprout compares the last Card roster with saved move-in and dated Snowfall reports. A new reading you give for this answer stays in the conversation. The Card’s favor number may use a different scale. With only favor available, Sprout suggests whom to check first.
+Tell Sprout “Remember that my Bond with this Neighbor is 4 now,” or open their detail in **Neighbor gift guide** and choose **Record Bond level**. Enter the level you saw in Starcove, when you saw it, and whether it came from you or a screenshot. You can save a reading using the searched name even when the public guide has no match. Open **Saved Bond readings** to correct or forget an individual reading. Record a newer reading to update the plan. If you forget it, the plan can fall back to an older reading.
+
+Ask “Whose friendship should I raise first?” Sprout compares the last Card roster and Neighbors with saved readings, including dated Snowfall reports. It gives the date of the reading it used. You can also give a level for the current answer. Card favor is a separate observation and may suggest whom to check first when Bond is unknown.
 
 The shortest known route takes the fewest levels to Bond 8 for an outfit or Secret Recipe you haven’t recorded. Ask for a particular reward or for someone you haven’t visited lately. Sprout shows the next listed step and waits for you to ask for later stories. Try “What do I get from Glenn next?” even without a planet. The table has no rows for Glenn, so check his unlocks in game. The phone matches names and discoveries locally against the whole public tables. [Miracle Parade Bond Levels](https://miracleparade.com/data/bond-levels)
 
@@ -78,7 +80,7 @@ Try “What’s the most special thing about my planet?” with on-device Sprout
 
 Treat moving in as permanent. Check Starcove and a free slot in game before choosing. Open **Neighbor gift guide → Who moves in next?** or ask on-device Sprout “Who should I invite next?” You can start without a planet. Try a favorite or a skill you want. Choose a Neighbor to see their meeting route, perks, Bond Memos and house preparations. A listed purchase is a decoration example. Co-build costs come later. [Invitation guide](https://miracleparade.com/guides/inviting-neighbors)
 
-The last dated Card with a roster shows whose names appeared. **Not seen** means the name was missing from that display. Check Starcove for the current residents. A visit gives you a date. Favor and visits leave Bond unknown. Use **Record what I saw** to enter a galaxy, Bond level or Starsea encounters with the time you saw them. A new report replaces the previous reading for that Neighbor. Leave unknown counts blank.
+The last dated Card with a roster shows whose names appeared. **Not seen** means the name was missing from that display. Check Starcove for the current residents. Move-in and gift plans use the newest saved Bond reading for each Neighbor. Use **Record what I saw** to enter a galaxy or an observation of Bond or Starsea encounters. Give the time you saw the counts and leave unknown counts blank.
 
 Say “Remember that I live in Hexia” to on-device Sprout or record your galaxy in this guide. Sprout uses it for catching, earning Dough and checking trees before an islet trip. A galaxy you name for one question comes first. Otherwise Sprout uses your saved choice, then an exact galaxy name from the latest reading. Cloud chats can use your saved choice. They receive readings with the planet and galaxy names removed.
 

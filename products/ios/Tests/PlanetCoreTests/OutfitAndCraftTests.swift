@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -45,34 +45,16 @@ private final class OutfitAndCraftCatalogue: URLProtocol, @unchecked Sendable {
               {"id":"glenn-offers","rows":[{"item":[{"ref":"clothing.2"}],"price":20,"currency":{"eng":"Dough"}}]},
               {"id":"wardrobe","rows":[{"item":[{"ref":"clothing.2"}],"price":10,"currency":{"eng":"Token"}}]}]}
             """#
-        case "/v1/furniture":
-            body = #"""
-            [{"id":"furniture.1","name":{"eng":"Garden Bench","deu":"Gartenbank"},"subCategory":"Street Decor"},
-             {"id":"furniture.2","name":{"eng":"Garden Chair"},"subCategory":"Street Decor"},
-             {"id":"furniture.3","name":{"eng":"Bed"},"subCategory":"Beds"}]
-            """#
-        case "/v1/recipe":
-            body = #"""
-            [{"id":"recipe.1","output":{"id":"furniture.1","kind":"furniture"},"outputQty":1,
-              "materials":[{"item":{"id":"forage.1"},"qty":2},{"item":{"id":"forage.1"},"qty":3},
-                           {"item":{"id":"forage.2"},"qty":4}],
-              "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Memo reward","deu":"Memo-Belohnung"}}]},
-             {"id":"recipe.2","output":{"id":"furniture.2","kind":"furniture"},
-              "materials":[{"item":{"id":"forage.1"},"qty":6}]},
-             {"id":"recipe.3","output":{"id":"furniture.3","kind":"furniture"},
-              "materials":[{"item":{"id":"forage.1"},"qty":1}]},
-             {"id":"recipe.4","output":{"id":"furniture.4","kind":"furniture"},
-              "materials":[{"item":{"id":"forage.3"},"qty":2}]}]
-            """#
-        case "/v1/forage":
-            body = #"""
-            [{"id":"forage.1","name":{"eng":"Wood","deu":"Holz"}},
-             {"id":"forage.3","name":{"eng":"Fir Timber"}},
-             {"id":"forage.2","name":{"eng":"Stone","deu":"Stein"},
-              "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Mining","deu":"Abbauen"}}]}]
-            """#
-        case "/v1/critter":
-            body = #"[{"id":"critter.1","name":{"eng":"Pond Beetle"}}]"#
+        case "/v1/furniture", "/v1/recipe", "/v1/forage", "/v1/critter":
+            guard let fixture = Bundle.module.url(forResource: "craft-sale-tables", withExtension: "json", subdirectory: "Fixtures"),
+                  let data = try? Data(contentsOf: fixture),
+                  let tables = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let rows = tables[String(url.path.dropFirst(3))],
+                  let encoded = try? JSONSerialization.data(withJSONObject: rows) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.cannotDecodeContentData))
+                return
+            }
+            body = String(decoding: encoded, as: UTF8.self)
         default:
             client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
             return
@@ -180,6 +162,46 @@ final class OutfitAndCraftTests: XCTestCase {
         XCTAssertTrue(outfit.contains("Standing total · 200 Dough") && outfit.contains("Missing · Lake Coat"), outfit)
         let after = try await journal.read(scope)
         XCTAssertEqual(before, after)
+        await session.close()
+    }
+
+    func testCraftSalePricesTheSameBagAsTheServersAndKeepsUnknownCountsOpen() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let data = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-03-01T10:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"42","server":"one","item_id":"forage.1","quantity":30,"observed_at":"2026-03-01T10:00:00Z"},
+            {"uid":"42","server":"one","item_id":"forage.2","quantity":4,"observed_at":"2026-03-01T10:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(data, in: scope)
+        _ = try await journal.restore(preview.plan)
+        let plan = try await journal.read(scope)
+        let catalogueReader = reader()
+        let page = try await CraftGuide.sales(.init(), using: catalogueReader, plan: plan)
+        XCTAssertEqual(page.groups[0].choices.map(\.name), ["Bed", "Garden Bench"])
+        XCTAssertTrue(page.groups[0].choices[1].summary.contains("furniture 80 vs materials 22 Dough · 58 Dough more"))
+        XCTAssertTrue(page.groups[2].choices[0].summary.contains("furniture 8 vs materials 12 Dough · 4 Dough less"))
+        XCTAssertTrue(page.notes[0].contains("Try selling one piece"))
+
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: catalogueReader)
+        let tools = try await session.catalogue()
+        let first = try await tools.perform("plan_play_session", argumentsJSON: "{}")
+        XCTAssertTrue(first.contains("Counted bag saved") && first.contains("furniture is worth crafting for Dough"), first)
+        let reserved = try await tools.perform("find_crafts_from_my_bag", argumentsJSON:
+            #"{"use_saved":true,"for_dough":true,"keep_in_bag":{"forage.1":25},"said_counts":[{"name":"Stone"}]}"#)
+        XCTAssertTrue(reserved.contains("5 crafts from free stock") && reserved.contains("25 set aside"), reserved)
+        XCTAssertTrue(reserved.contains("Garden Bench · Per craft") && reserved.contains("Maximum crafts open"), reserved)
+        XCTAssertTrue(reserved.contains("Garden Chair · Per craft") && reserved.contains("free stock falls short"), reserved)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(plan, after)
+        let recipes = try await catalogueReader.read([RecipeGuide.Recipe].self, path: "recipe", route: "recipe-list",
+                                                     params: [], language: "eng")
+        let chair = try XCTUnwrap(recipes.first { $0.slug == "fixture-chair" })
+        _ = try await journal.change(.save, title: "Keep wood for my chair", recipe: SavedRecipe(chair), in: scope)
+        let planned = try await tools.perform("find_crafts_from_my_bag", argumentsJSON: #"{"use_saved":true,"for_dough":true}"#)
+        XCTAssertTrue(planned.contains("24 crafts from free stock") && planned.contains("6 set aside"), planned)
         await session.close()
     }
 }
