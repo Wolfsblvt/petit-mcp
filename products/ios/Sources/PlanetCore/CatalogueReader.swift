@@ -518,6 +518,8 @@ public actor CatalogueReader {
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
         url.queryItems = [URLQueryItem(name: "langs", value: language == "eng" ? "eng" : language + ",eng")]
+        // The name index has one display language per table. Its English companion is read separately.
+        if path == "search-index" { url.queryItems?.insert(.init(name: "lang", value: language), at: 0) }
         guard let address = url.url else { throw Failure.invalidQuery }
         do {
             let (table, date) = try await guide(type, from: address, route: route)
@@ -525,7 +527,7 @@ public actor CatalogueReader {
         } catch {
             try Task.checkCancellation()
             // An older English copy may be the only one on this device.
-            guard language != "eng" else { throw error }
+            guard language != "eng", path != "search-index" else { throw error }
             if case Failure.rateLimited = error { throw error }
             url.queryItems = [URLQueryItem(name: "langs", value: "eng")]
             guard let english = url.url else { throw error }

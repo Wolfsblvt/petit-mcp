@@ -311,12 +311,14 @@ Tap **Finish and plan for 10 min** after watering. The planner leaves enough tim
 | Find something to do in the next 15 minutes | [First move](#plan-the-first-move-on-your-phone) |
 | Connect my own planet or see what changed | [Planet Cards and saved readings](saved-data.md#connect-a-planet-or-import-readings) |
 | Do one activity for two boards or bring a gift | [Daily tasks and Neighbor visits](tasks-and-neighbors.md) |
+| Find out who would like something in my bag | [Who would like this?](tasks-and-neighbors.md#who-would-like-this) |
 | Look up a general mechanic, Bond level or feature | **Game guides** from the journal home |
 | Choose a collection, find a creature or check rewards | [Omnidex](omnidex.md) |
 | Discover a dish or check what I can make | [Cooking, crafting and packing](cooking-and-crafting.md) |
 | See what I can catch in this season, weather or hour | [What can I catch?](omnidex.md#what-can-i-catch) |
 | Buy seeds, compare prices or sell a harvest | [Crops and bids](crops-and-bids.md) |
 | Set or change an event, season or birthday reminder | [Calendar reminders](#calendar-reminders) |
+| Compare crops with the seeds I counted and the crops I planted | [Crop care and seed shopping](crops-and-bids.md#crop-care-and-seed-shopping) |
 | Find a shop, a price or what an amount buys | [Where do I buy it?](crops-and-bids.md#where-do-i-buy-it) |
 | Decorate, get a furniture piece, plan an outfit or craft from my bag | [Make it mine](cooking-and-crafting.md#make-it-mine) |
 | Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |

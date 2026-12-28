@@ -104,6 +104,10 @@ extension CatalogueReader {
         let english = try await read([IndexName].self, path: "search-index", route: "search-index",
                                      params: [.init(name: "lang", value: "eng")], publicGuide: publicGuide)
         guard !english.isEmpty else { throw Failure.unavailable }
+        return joinedIndex(rows, english: english)
+    }
+
+    private func joinedIndex(_ rows: [IndexName], english: [IndexName]) -> [(row: IndexName, english: IndexName?)] {
         var byID = Dictionary(english.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let joined = rows.map { ($0, byID.removeValue(forKey: $0.id)) }
         return joined + byID.values.sorted { $0.id < $1.id }.map { ($0, nil) }
@@ -202,10 +206,36 @@ extension CatalogueReader {
     /// With `close`, a name without any exact entry lists up to that many names it is part of, or that it extends.
     public func matchNames(_ names: [String], kind: String? = nil, inventoryOnly: Bool = false,
                            language: String = "eng", close: Int = 0) async throws -> NameMatching {
+        guard !names.isEmpty else { throw Failure.invalidQuery }
+        let rows = try await nameIndex(language: language)
+        return try matchNames(names, in: rows, kind: kind, inventoryOnly: inventoryOnly, close: close)
+    }
+
+    /// Gift searches can use dated copies of the same whole indexes as a live lookup.
+    func giftNames(_ names: [String], language: String, close: Int) async throws -> (matches: NameMatching, savedAt: Date?) {
+        let english = try await wholeTable([IndexName].self, path: "search-index", route: "search-index")
+        guard !english.table.isEmpty else { throw Failure.unavailable }
+        var rows = english.table.map { (row: $0, english: Optional<IndexName>.none) }
+        var dates = [english.savedAt]
+        if language != "eng" {
+            do {
+                let index = try await wholeTable([IndexName].self, path: "search-index", route: "search-index", language: language)
+                guard !index.table.isEmpty else { throw Failure.unavailable }
+                rows = joinedIndex(index.table, english: english.table)
+                dates.append(index.savedAt)
+            } catch {
+                try Task.checkCancellation()
+                // A saved English index can still identify an English name while offline.
+                guard english.savedAt != nil else { throw error }
+            }
+        }
+        return (try matchNames(names, in: rows, kind: nil, inventoryOnly: true, close: close), dates.compactMap { $0 }.min())
+    }
+
+    private func matchNames(_ names: [String], in rows: [(row: IndexName, english: IndexName?)],
+                            kind: String?, inventoryOnly: Bool, close: Int) throws -> NameMatching {
         var labels: [String] = []
         for name in names where !labels.contains(name) { labels.append(name) }
-        guard !labels.isEmpty else { throw Failure.invalidQuery }
-        let rows = try await nameIndex(language: language)
         let wanted = Set(labels.map(RecipeGuide.catalogueNameKey))
         let labelKeys = labels.map { ($0, RecipeGuide.catalogueNameKey($0)) }
         var options: [String: [NameMatching.Entry]] = [:]

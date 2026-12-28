@@ -410,7 +410,32 @@ final class CatchAndGiveTests: XCTestCase {
         XCTAssertTrue(answer.contains("Traits compared · berry (counts as Berry), red (counts as Red Fruit), red fruit (counts as Red Fruit), fruit (counts as Fruit)"), answer)
         XCTAssertTrue(answer.contains("Open a planet to put its Neighbors first"), answer)
         XCTAssertFalse(answer.contains("On your planet"), answer)
+        let page = try await GiftFinder.lookup("sample berries", using: reader(), planet: nil)
+        XCTAssertEqual(page.text, answer)
+        guard case .matches(let result) = page.outcome else { return XCTFail(page.text) }
+        XCTAssertEqual(result.others.map(\.reaction), [.loved, .mixed, .disliked])
+        XCTAssertEqual(result.others[1].reasons.map(\.basis), [.likedTrait, .dislikedTrait])
+        XCTAssertEqual(result.noReaction, ["Elm"])
+        XCTAssertEqual(result.noPreferences, ["Dawn"])
         await session.close()
+    }
+
+    func testGiftPageUsesTheCountedItemAndThePlanetsRosterLocally() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let plan = try await journal.read(scope).forThisCheck(["crop.10": 3, "crop.11": 0])
+        let card = roster([("Elm", 2), ("Cove", 7)])
+        let planet = GiftFinder.Planet(card: card, plan: plan, giftCutoff: nil)
+        XCTAssertEqual(planet.bag.map(\.item), ["crop.10"])
+        let item = try XCTUnwrap(planet.bag.first)
+        let page = try await GiftFinder.lookup(item.item, using: reader(), planet: planet)
+        guard case .matches(let result) = page.outcome else { return XCTFail(page.text) }
+        XCTAssertEqual(result.local.map(\.name), ["Cove", "Elm"])
+        XCTAssertEqual(result.local.map(\.reaction), [.disliked, .unknown])
+        XCTAssertEqual(result.local.map(\.favorLevel), [7, 2])
+        XCTAssertEqual(result.others.map(\.name), ["Aster", "Brook"])
+        XCTAssertTrue(result.noReaction.isEmpty)
+        XCTAssertEqual(Set(CatchCatalogue.requests), ["/v1/neighbor?langs=eng", "/v1/crop?langs=eng"])
     }
 
     func testThePlanetsNeighborsComeFirstWithFavorAndTodaysReportedGifts() async throws {
@@ -457,6 +482,10 @@ final class CatchAndGiveTests: XCTestCase {
     func testAnUnclearItemIsAskedAboutNotGuessed() async throws {
         let (session, tools) = try await personal()
         let unclear = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"berry"}"#)
+        let page = try await GiftFinder.lookup("berry", using: reader(), planet: nil)
+        XCTAssertEqual(page.text, unclear)
+        guard case .choose(let choices) = page.outcome else { return XCTFail(page.text) }
+        XCTAssertEqual(Set(choices.map(\.id)), ["crop.10", "crop.11"])
         XCTAssertTrue(unclear.hasPrefix("Which item do you mean?"), unclear)
         XCTAssertTrue(unclear.contains("catalogue ID crop.10") && unclear.contains("catalogue ID crop.11"), unclear)
         let gone = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"Unheard Gadget"}"#)

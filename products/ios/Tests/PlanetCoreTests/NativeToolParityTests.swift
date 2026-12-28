@@ -583,6 +583,16 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(instructions.contains(name) && instructions.contains("Moneten") && instructions.contains("Sous"))
         let answer = try await tools.perform(name, argumentsJSON:
             #"{"language":"deu","game_server":"europe","seed_counts":{"Weizen":0,"Private crop":3},"planted":["Tomate"]}"#)
+        let comparison = try await reader().plantingComparison(language: "deu", server: .europe)
+        let page = comparison.reporting(seedCounts: ["Weizen": 0, "Private crop": 3], planted: ["Tomate"])
+        XCTAssertEqual(page.text, answer)
+        XCTAssertEqual(page.rows.map(\.english), ["Moonberry", "Tomato", "Wheat", "Sunbean"])
+        let wheat = try XCTUnwrap(page.rows.first { $0.english == "Wheat" })
+        XCTAssertEqual(wheat.reports, ["You counted 0 seeds"])
+        XCTAssertTrue(wheat.facts.contains("Greenmarket 5–20 Moneten"))
+        XCTAssertTrue(wheat.facts.contains("Dreamcrown 100 Moneten"))
+        XCTAssertEqual(page.rows.first { $0.name == "Tomate" }?.reports, ["You reported planting this"])
+        XCTAssertTrue(comparison.rows.allSatisfy { $0.reports.isEmpty })
         let crops = answer.components(separatedBy: "\n").filter { $0.contains(" · Seed ") }
         XCTAssertEqual(crops.map { String($0.prefix(while: { $0 != " " })) }, ["Mondbeere", "Tomate", "Weizen", "Sunbean"])
         XCTAssertTrue(answer.contains("Europe game time") && answer.contains("No public source gives growing hours"), answer)
@@ -614,11 +624,31 @@ final class NativeToolParityTests: XCTestCase {
 
     func testPlantingKeepsTheNextWeekWhenACropIsAlreadyFeatured() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-03-08T05:30:00Z"))
+        let crops = try await reader().plantingComparison(server: .america, at: now)
+        let featured = try XCTUnwrap(crops.rows.first { $0.featuredThrough == "2026-03-08T05:59:59" })
+        XCTAssertTrue(featured.nextWeek?.start.hasPrefix("2026-05-01") == true)
         let america = try await reader().compareCropsToPlant(server: .america, at: now)
         XCTAssertTrue(america.contains("Featured now · through 2026-03-08T05:59:59 · Next featured · 2026-05-01"), america)
         let europe = try await reader().compareCropsToPlant(server: .europe, at: now)
         XCTAssertFalse(europe.contains("through 2026-03-08T05:59:59"), europe)
         XCTAssertTrue(europe.contains("Featured now · through 2026-03-15T05:59:59"), europe)
+    }
+
+    func testPlantingShowsWhatWasInTheBedApartFromWhatIJustCounted() async throws {
+        let comparison = try await reader().plantingComparison()
+        let field = CropFieldReport(tiles: [
+            .init(position: .init(row: 0, column: 0), state: .growing, crop: "Tomato"),
+            .init(position: .init(row: 0, column: 1), state: .unknown)
+        ], source: .playerReport, observedAt: "2026-03-02T10:00:00Z", seedsOnHand: 3)
+        let bed = CropFieldReport.Saved(name: "West bed", crop: "Wheat", target: .dreamcrown, field: field)
+        let page = comparison.reporting(seedCounts: ["Wheat": 0], planted: [], fields: [bed])
+        let wheat = try XCTUnwrap(page.rows.first { $0.english == "Wheat" })
+        XCTAssertEqual(wheat.reports, ["You counted 0 seeds"])
+        XCTAssertEqual(wheat.savedFields, ["3 seeds counted · West bed · Player report · 2026-03-02T10:00:00Z"])
+        let tomato = try XCTUnwrap(page.rows.first { $0.english == "Tomato" })
+        XCTAssertEqual(tomato.savedFields, ["Planted · West bed · Player report · 2026-03-02T10:00:00Z"])
+        XCTAssertTrue(tomato.reports.isEmpty)
+        XCTAssertTrue(page.unmatched.isEmpty)
     }
 
     func testShopAndDecoratingNamesUseTheGameLanguage() async throws {
@@ -1188,16 +1218,30 @@ final class NativeToolParityTests: XCTestCase {
               "materials":[{"qty":3,"item":{"id":"forage.1","name":{"eng":"Wood"}}}]}]
             """#,
             "forage": #"[{"id":"forage.1","name":{"eng":"Wood"}}]"#,
-            "critter": #"[{"id":"critter.1","name":{"eng":"Pond Beetle"}}]"#
+            "critter": #"[{"id":"critter.1","name":{"eng":"Pond Beetle"}}]"#,
+            "datasets/crop-grades": #"{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Wheat"},"seed_price":2}]}]}"#,
+            "neighbor": #"[{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Aster"},"likedGifts":[{"id":"crop.1"}]}]"#,
+            "crop": #"[{"id":"crop.1","kind":"crop","name":{"eng":"Wheat"}}]"#,
+            "search-index": #"[{"id":"crop.1","kind":"crop","name":"Wheat"}]"#
         ]
         for (path, body) in tables {
-            let url = try XCTUnwrap(URL(string: "https://api.miracleparade.com/v1/\(path)?langs=eng"))
+            let query = path == "search-index" ? "lang=eng&langs=eng" : "langs=eng"
+            let url = try XCTUnwrap(URL(string: "https://api.miracleparade.com/v1/\(path)?\(query)"))
             let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers))
             cache.storeCachedResponse(CachedURLResponse(response: response, data: Data(body.utf8)), for: URLRequest(url: url))
         }
         let session = URLSession(configuration: config)
         let reader = CatalogueReader(session: session)
         let stamp = "Saved reference from 2026-03-02T10:00:00Z"
+
+        let crops = try await reader.plantingComparison()
+        XCTAssertEqual(crops.rows.first?.facts.first, "Seed 2 Dough")
+        XCTAssertEqual(crops.notice, "Crops and Greenmarket · \(stamp). Check prices and featured weeks in game.")
+        XCTAssertTrue(crops.text.contains("Greenmarket calendar unavailable"))
+        let gift = try await GiftFinder.lookup("Wheat", using: reader, planet: nil)
+        XCTAssertEqual(gift.notice, "Gift guide · \(stamp). Check preferences in game.")
+        guard case .matches(let result) = gift.outcome else { return XCTFail(gift.text) }
+        XCTAssertEqual(result.others.first?.reaction, .liked)
 
         // The German table was never saved. The older English copy still answers, and says how old it is.
         let shelves = try await reader.shopAnswer(shop: nil, item: nil, kind: nil, currency: nil, budget: nil,

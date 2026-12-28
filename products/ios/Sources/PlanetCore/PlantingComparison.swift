@@ -5,6 +5,13 @@ extension CatalogueReader {
     /// reports to the results here, without changing their journal or treating an omission as zero.
     public func compareCropsToPlant(language: String = "eng", server: BeforeResetGuide.Server? = nil,
                                     seedCounts: [String: Int] = [:], planted: [String] = [], at now: Date = .now) async throws -> String {
+        let comparison = try await plantingComparison(language: language, server: server, at: now)
+        return comparison.reporting(seedCounts: seedCounts, planted: planted).text
+    }
+
+    /// Keep the public comparison on the device while the player checks more stacks or plots.
+    public func plantingComparison(language: String = "eng", server: BeforeResetGuide.Server? = nil,
+                                   at now: Date = .now) async throws -> PlantingComparison {
         let table = try await CropTable.load(using: self, language: language)
         let schedule: GreenmarketSchedule?
         do {
@@ -14,7 +21,82 @@ extension CatalogueReader {
             try Task.checkCancellation()
             schedule = nil
         }
-        return try table.plantingComparison(language: language, schedule: schedule, seedCounts: seedCounts, planted: planted)
+        return try table.plantingComparison(schedule: schedule)
+    }
+}
+
+/// The same ordered crop facts feed the page and Sprout. Reports can change without another table request.
+public struct PlantingComparison: Sendable {
+    public struct Row: Sendable {
+        public let name, english: String
+        public let facts: [String]
+        let feature: GreenmarketSchedule.Feature?
+        public var featuredThrough: String? { feature?.currentEnd }
+        public var nextWeek: CatalogueReader.GameCalendar.Window? { feature?.next }
+        public var hasCalendar: Bool { feature != nil }
+        var featured: [String] {
+            guard let feature else { return [] }
+            return feature.lines + (feature.next == nil ? ["No next featured week listed"] : [])
+        }
+        public fileprivate(set) var reports: [String] = []
+        public fileprivate(set) var savedFields: [String] = []
+
+        public var title: String { name == english ? name : "\(name) (\(english))" }
+
+        fileprivate func matches(_ word: String) -> Bool {
+            let key = RecipeGuide.catalogueNameKey(word)
+            return [name, english].map(RecipeGuide.catalogueNameKey).contains(key)
+        }
+
+        var text: String { ([title] + facts + featured + reports).joined(separator: " · ") }
+    }
+
+    public let table: CropTable
+    public let guidance: [String]
+    public let notice: String?
+    public fileprivate(set) var rows: [Row]
+    fileprivate let sources: [String]
+    public fileprivate(set) var unmatched: [String] = []
+
+    public var text: String {
+        (guidance + unmatched + rows.map(\.text) + sources).joined(separator: "\n")
+    }
+
+    /// Only a unique crop name can carry a report. A checked zero and a missing count stay distinct.
+    public func reporting(seedCounts: [String: Int], planted: [String], fields: [CropFieldReport.Saved] = []) -> Self {
+        var result = self
+        result.unmatched = []
+        for index in result.rows.indices {
+            result.rows[index].reports = []
+            result.rows[index].savedFields = []
+        }
+        func include(_ word: String, as report: String, saved: Bool = false) {
+            let matches = rows.indices.filter { rows[$0].matches(word) }
+            if matches.count == 1, let index = matches.first {
+                if saved { result.rows[index].savedFields.append(report) }
+                else { result.rows[index].reports.append(report) }
+            } else {
+                result.unmatched.append("Check the crop name for \(word) · \(report) · \(matches.isEmpty ? "no match" : "ambiguous")")
+            }
+        }
+        for (word, count) in seedCounts.sorted(by: { $0.key < $1.key }) {
+            include(word, as: "You counted \(count) seeds")
+        }
+        for word in planted { include(word, as: "You reported planting this") }
+        // A bed's target is not evidence that the crop was planted. Only named, occupied tiles count.
+        for bed in fields {
+            let source = "\(bed.name) · \(bed.field.provenance)"
+            if let count = bed.field.seedsOnHand {
+                include(bed.crop, as: "\(count) seeds counted · \(source)", saved: true)
+            }
+            let crops = Set(bed.field.tiles.compactMap { tile -> String? in
+                tile.state == .growing || tile.state == .ripe ? tile.crop : nil
+            })
+            for crop in crops.sorted() {
+                include(crop, as: "Planted · \(source)", saved: true)
+            }
+        }
+        return result
     }
 }
 
@@ -31,15 +113,9 @@ extension CropTable {
             return (regular?.sell?.value ?? 0, day, name)
         }
 
-        func matches(_ word: String) -> Bool {
-            let key = RecipeGuide.catalogueNameKey(word)
-            return [name, english].map(RecipeGuide.catalogueNameKey).contains(key)
-        }
-
-        func line(currency: String, reports: [String]) -> String {
+        func row(currency: String) -> PlantingComparison.Row {
             func price(_ value: Int?) -> String { value.map { "\($0) \(currency)" } ?? "unlisted" }
-            let label = name == english ? name : "\(name) (\(english))"
-            var facts = [label, "Seed \(price(seed.seed_price?.value))"]
+            var facts = ["Seed \(price(seed.seed_price?.value))"]
             if let limit = seed.limit?.value { facts.append("listed limit \(limit)") }
             facts.append("Seedling stages " + (seed.stages?.value.map(String.init) ?? "unknown"))
             facts.append("Regular \(price(regular?.sell?.value))")
@@ -50,16 +126,16 @@ extension CropTable {
                 if let high = regular?.market_high?.value { facts.append("Greenmarket high \(price(high))") }
             }
             facts.append("Dreamcrown \(price(dreamcrown?.sell?.value))")
-            if let feature {
-                facts += feature.lines
-                if feature.next == nil { facts.append("No next featured week listed") }
-            }
-            return (facts + reports).joined(separator: " · ")
+            return .init(name: name, english: english, facts: facts, feature: feature)
         }
     }
 
-    func plantingComparison(language: String, schedule: GreenmarketSchedule?, seedCounts: [String: Int],
-                            planted: [String]) throws -> String {
+    /// The practice plot uses its bundled seed table and has no calendar.
+    public func samplePlantingComparison() throws -> PlantingComparison {
+        try plantingComparison(schedule: nil, sample: true)
+    }
+
+    func plantingComparison(schedule: GreenmarketSchedule?, sample: Bool = false) throws -> PlantingComparison {
         let choices: [Choice] = seeds.compactMap { seed in
             guard let names = seed.crop, let english = names["eng"], !english.isEmpty else { return nil }
             let name = names[language].flatMap { $0.isEmpty ? nil : $0 } ?? english
@@ -78,33 +154,22 @@ extension CropTable {
         guard !choices.isEmpty else { throw CatalogueReader.Failure.unavailable }
         let currency = GameMoney.name("Dough", language: language)
         var lines = [
-            "What to plant · \(choices.count) crops · Miracle Parade",
+            "What to plant · \(choices.count) crops · " + (sample ? "Sample plot" : "Miracle Parade"),
             "Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. No public source gives growing hours, so a daily visit may miss a stage. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the plot timer in game before counting on a featured week.",
             "Published prices per seed and per harvested crop. Highest regular price first, then soonest next featured day. Greenmarket ranges are for Regular crops."
         ]
-        if let schedule {
+        if sample {
+            lines.append("The sample plot has no Greenmarket calendar.")
+        } else if let schedule {
             lines.append("Greenmarket · \(schedule.basis). A featured week is a chance to compare bids. Prices vary by planet and may be lower than normal. Glenn’s shop won’t buy a crop the Greenmarket is buying today. Check other grades on the board.")
         } else {
             lines.append("Greenmarket calendar unavailable. Check featured weeks in game.")
         }
-        var reports: [Int: [String]] = [:]
-        func include(_ word: String, as report: String) {
-            let matches = choices.indices.filter { choices[$0].matches(word) }
-            if matches.count == 1, let index = matches.first {
-                reports[index, default: []].append(report)
-            } else {
-                lines.append("Check the crop name for \(word) · \(report) · \(matches.isEmpty ? "no match" : "ambiguous")")
-            }
-        }
-        for (word, count) in seedCounts.sorted(by: { $0.key < $1.key }) {
-            include(word, as: "You counted \(count) seeds")
-        }
-        for word in planted { include(word, as: "You reported planting this") }
-        for (index, choice) in choices.enumerated() {
-            lines.append(choice.line(currency: currency, reports: reports[index] ?? []))
-        }
-        lines.append("Miracle Parade · https://miracleparade.com/data/crop-grades")
-        if schedule != nil { lines.append(GreenmarketSchedule.source) }
-        return lines.joined(separator: "\n")
+        var sources = sample ? [] : ["Miracle Parade · https://miracleparade.com/data/crop-grades"]
+        if schedule != nil { sources.append(GreenmarketSchedule.source) }
+        let notice = CatalogueReader.savedNotice("Crops and Greenmarket", dates: [savedAt, schedule?.savedAt],
+                                                 check: "Check prices and featured weeks in game.")
+        return PlantingComparison(table: self, guidance: lines, notice: notice,
+                                  rows: choices.map { $0.row(currency: currency) }, sources: sources)
     }
 }

@@ -2,7 +2,7 @@ import PlanetCore
 import PlanetTools
 import SwiftUI
 
-private func sampleCalendar() throws -> Data {
+func sampleCalendar() throws -> Data {
     guard let file = Bundle.main.url(forResource: "sample-birthdays", withExtension: "json") else {
         throw CocoaError(.fileNoSuchFile)
     }
@@ -48,6 +48,9 @@ struct NeighborGuideView: View {
 
     var body: some View {
         List {
+            NavigationLink("Who would like this?") {
+                GiftFinderView(journal: journal, scope: scope, sample: sample, readings: readings)
+            }
             if scope.role != nil, !sample {
                 NavigationLink("Plan gifts for the whole round") {
                     NeighborGiftRoundView(journal: journal, scope: scope, rosterCard: rosterCard)
