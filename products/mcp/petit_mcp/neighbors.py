@@ -7,10 +7,24 @@ import json
 from pathlib import Path
 import re
 
-from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, visits
-from .harvest import ConflictingHarvest
-from .ingredients import compare_stock, reserve_checks
+from pydantic import BaseModel
 
+from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, visits
+from .collection import Name
+from .harvest import ConflictingHarvest
+from .ingredients import PlanetRole, compare_stock, reserve_checks
+
+VISIT_GIFT_LIMIT = 5
+VISIT_DESCRIPTION = """What gift does this Neighbor like? Look one up by the name the player uses, including shopkeepers
+and other planet staff: who they are, birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts, category
+clues and their next Bond requirement. pastimes answers what they do all day and at which hours, for a player who can't
+find them. Uses dated bag counts and gift reports on the selected planet. Give planet when several are saved.
+Report counted gifts with their dates and keep the player's reactions beside public preferences.
+If the player mentions an actual gift they just gave, pass its name and any reaction as gift_given. Use that reaction as player evidence even for unlisted gifts. Say nothing was saved by this lookup
+and offer to remember it. Use record_neighbor_visit only on request, with the reaction in note.
+Only pass explicitly requested public candidate IDs for item trait lookups. Keep positive and negative category
+clues together. A gift absent from the public list can still have a player-reported reaction.
+Pass bond_level for a current player report for this answer only."""
 NO_GIFT_TASTES = ("None in the game data. This character is not one of the residents with gift tastes. Say so, and do not guess a dish, "
                   "color or material. A gift the player saw go well is the only lead.")
 UNMATCHED_NAMES = 12
@@ -45,6 +59,13 @@ INGREDIENT_HINTS = {
     "green fruit": "fruit dishes",
     "blue fruit": "fruit dishes",
 }
+
+
+class GiftGiven(BaseModel):
+    """A gift and reaction from this conversation, for the current answer only."""
+
+    gift: Name
+    reaction: Name | None = None
 
 
 def category_hints(slug: str) -> dict | None:
@@ -261,8 +282,9 @@ async def named_entry(said: str, language: str) -> tuple[str, dict]:
                   "coverage": "No listed Neighbor has this name. Ask the player which one they mean."}
 
 
-async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
-    plan, _ = await _visit_and_tastes(slug, language, candidates)
+async def visit(slug: str, language: str, candidates: list[str] | None, *,
+                bag: list[dict] = (), gift_reports: visits.GiftReports | None = None) -> dict:
+    plan, _ = await _visit_and_tastes(slug, language, candidates, bag=bag, gift_reports=gift_reports)
     return plan
 
 
@@ -273,7 +295,8 @@ def visit_bond(name: str, person: dict | None, saved: list[dict], level: int | N
     return neighbor_reports.bond_reading(keys, saved, datetime.now(UTC), level=level)
 
 
-async def _visit_and_tastes(slug: str, language: str, candidates: list[str] | None) -> tuple[dict, dict]:
+async def _visit_and_tastes(slug: str, language: str, candidates: list[str] | None, *,
+                           bag: list[dict] = (), gift_reports: visits.GiftReports | None = None) -> tuple[dict, dict]:
     """The visit answer, and beside it the published traits a counted bag can be compared with."""
     unknown = {"likes": [], "avoids": []}
     practice = sample.sample_active.get() and slug.startswith("sample-")
@@ -294,6 +317,7 @@ async def _visit_and_tastes(slug: str, language: str, candidates: list[str] | No
     profile = neighbor_profile(entry, language)
     hints = None if practice else category_hints(entry.get("slug", slug))
     source_hints = None
+    public_candidates = []
     if not practice and candidates is not None:
         # Explicit public item lookups can describe unlisted candidates. Journal gift planning
         # never passes its private recorded bag here.
@@ -302,12 +326,10 @@ async def _visit_and_tastes(slug: str, language: str, candidates: list[str] | No
             facts = (profile if language == "eng" else neighbor_profile(entry, "eng")).get("facts", {})
             source_hints = {direction: [part.strip() for part in re.split(r"[,·;]", facts.get(label, "")) if part.strip()]
                             for direction, label in (("likes", "also likes"), ("avoids", "also dislikes"))}
-            selected_refs = [ref for ref in refs if ref["id"] in candidates]
-            selected_refs.extend({"id": key} for key in public_candidates if key not in preferences)
-            descriptions = await catalogue.describe_items(selected_refs, language, include_gift_traits=True)
-        else:
-            descriptions = await gift_names(refs, language, practice=practice)
-    else:
+            # Always resolve the complete public list. Requests must stay the same with or without a saved bag.
+            extra_refs = [{"id": key} for key in public_candidates if key not in preferences]
+            descriptions = await catalogue.describe_items(refs + extra_refs, language, include_gift_traits=True)
+    if not public_candidates:
         descriptions = await gift_names(refs, language, practice=practice)
     ranked = {key: [] for key in (*PREFERENCES, "conflicting", "unlisted")}
     for key in dict.fromkeys(preferences if candidates is None else candidates):
@@ -330,6 +352,19 @@ async def _visit_and_tastes(slug: str, language: str, candidates: list[str] | No
             info = {"id": key}
         ranked[preference].append(info)
     best = ranked["loved"] or ranked["liked"]
+    bag_matches = []
+    if bag:
+        counts = {row["item_id"]: row for row in bag if row["quantity"] > 0}
+        for key, reactions in preferences.items():
+            count = counts.get(key)
+            if count is None or reactions not in ({"loved"}, {"liked"}):
+                continue
+            reaction, = reactions
+            gift = {"id": key, "name": descriptions[key]["name"], "reaction": reaction,
+                    "quantity": count["quantity"], "counted_at": count["observed_at"]}
+            if gift_reports:
+                check_gift_count(gift, gift_reports)
+            bag_matches.append(gift)
     return {**result, "neighbor": catalogue.item_summary(entry, language),
             "neighbor_profile": profile,
             "catalogue_category_hints": catalogue_hints(entry) if not practice else {"likes": [], "avoids": []},
@@ -337,7 +372,50 @@ async def _visit_and_tastes(slug: str, language: str, candidates: list[str] | No
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
             "selection": "player-supplied candidates" if candidates is not None else "catalogue-listed gifts",
-            "coverage": "Reference preferences and public profile facts for the named Neighbor. Category preferences do not establish individual reactions. Unlisted gifts have unknown reactions. Your roster, Bond, encounter progress and today's gift status are unknown."}, unknown if practice else taste_tags(entry)
+            **({"bag_gifts": bag_matches} if bag else {}),
+            "coverage": "Reference preferences and public profile facts for the named Neighbor. Category preferences do not establish individual reactions. "
+                        "Unlisted means the public table gives no individual reaction. Check today's gift eligibility in game."}, unknown if practice else taste_tags(entry)
+
+
+def visit_names(slug: str, plan: dict) -> tuple[str, ...]:
+    """Use only the requested name and exact identities returned by the public guide."""
+    person = plan.get("neighbor") or {}
+    return tuple(dict.fromkeys(value.strip().casefold() for value in (slug, person.get("name"), person.get("slug"), person.get("id")) if value))
+
+
+def visit_journal(plan: dict, role: PlanetRole | None, choice: dict | None, bag: list[dict],
+                  history: dict, gift_given: GiftGiven | None) -> dict:
+    """Bring journal evidence beside the public lookup and describe a possible explicit save."""
+    matches = plan.pop("bag_gifts", [])
+    personal = dict(choice) if choice else {"status": "no_planet"}
+    if role:
+        gifts, gift_days = history.get("visits", []), history.get("gift_days", [])
+        bag_status = "no_counts"
+        if bag:
+            bag_status = "preferences_unavailable" if plan["status"] != "ok" else "matched" if matches else "no_listed_gift"
+        personal.update(status="saved" if bag or gifts or gift_days else "nothing_saved",
+                        planet=role.model_dump(), bag_gifts=matches, bag_status=bag_status,
+                        gifts=gifts, gift_days=gift_days)
+        if bag_status == "no_listed_gift":
+            latest = max(row["observed_at"] for row in bag)
+            personal["bag_note"] = (f"The saved bag was checked. None of its {len(bag)} counted items is a listed loved or liked gift "
+                                    f"(latest count {latest}). plan_neighbor_gift_from_journal compares the bag with their category tastes.")
+        if history.get("next_offset") is not None or history.get("next_gift_day_offset") is not None:
+            personal["more_gifts"] = "Read list_neighbor_visits with the saved Neighbor name for older entries."
+    if gift_given:
+        personal["gift_given"] = {"source": "player report in this conversation", **gift_given.model_dump(exclude_none=True),
+                                  "saved_by_lookup": False}
+        if role:
+            person = plan.get("neighbor") or {}
+            arguments = {**role.model_dump(), "gift": gift_given.gift}
+            if name := person.get("name"):
+                arguments["name"] = name
+            if gift_given.reaction:
+                arguments["note"] = gift_given.reaction
+            personal["save_gift"] = {"tool": "record_neighbor_visit", "arguments": arguments,
+                                     "action": "Offer to remember the gift. On request, use the Neighbor name and "
+                                               "the reported time or local date and time zone."}
+    return {**plan, "visit_journal": personal}
 
 
 async def pastimes(neighbor_id: str, language: str) -> dict:

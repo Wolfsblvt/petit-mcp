@@ -840,17 +840,22 @@ class CommunityJournal:
     def day_gift_rows(rows):
         return [{**row, "gifted_on": row["gifted_on"].isoformat()} for row in rows]
 
-    async def visit_history(self, player, uid, server, name, limit, offset):
+    async def visit_history(self, player, uid, server, name, limit, offset, *, gift_names: tuple[str, ...] = ()):
         key = name.casefold() if name else None
-        filters = (self.settings.issuer, player, uid, server, key, key, limit + 1, offset)
+        if gift_names:
+            where, names = "name_key=ANY(%s)", (list(gift_names),)
+        else:
+            where, names = "(%s::text IS NULL OR name_key=%s)", (key, key)
+        filters = (self.settings.issuer, player, uid, server, *names, limit + 1, offset)
+        actual_gift = "AND BTRIM(gift)<>''" if gift_names else ""
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            result = await conn.execute("""SELECT name,visited_at,gift,note FROM petit_neighbor_visits
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR name_key=%s)
+            result = await conn.execute(f"""SELECT name,visited_at,gift,note FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND {where} {actual_gift}
                 ORDER BY visited_at DESC,name_key LIMIT %s OFFSET %s""", filters)
             rows = await result.fetchall()
-            result = await conn.execute("""SELECT name,gifted_on,time_zone,gift,source,note FROM petit_neighbor_gift_days
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR name_key=%s)
+            result = await conn.execute(f"""SELECT name,gifted_on,time_zone,gift,source,note FROM petit_neighbor_gift_days
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND {where}
                 ORDER BY gifted_on DESC,name_key,time_zone LIMIT %s OFFSET %s""", filters)
             days = await result.fetchall()
         history = {"source": "player visit journal", "visits": self.visit_rows(rows[:limit]),
@@ -1999,15 +2004,22 @@ def application(settings: CommunitySettings, keys=None):
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
     app.add_tool(get_neighbor_wardrobe_guide, title="Clothing gifts, outfit suggestions and dyeing", annotations=READ_LOCAL)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, description=neighbors.VISIT_DESCRIPTION)
     async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
-                                  bond_level: ItemCount | None = None, planet: PlanetRole | None = None) -> dict:
-        """Find a Neighbor's gifts, pastimes and next Bond requirement. Uses saved Bond on the selected planet.
-        Pass candidate item IDs to compare gifts or bond_level for a current player report for this answer only."""
+                                  bond_level: ItemCount | None = None, planet: PlanetRole | None = None,
+                                  gift_given: neighbors.GiftGiven | None = None) -> dict:
         player = player_subject()
         role, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
-        rows = await journal.list_neighbor_reports(player, **role.model_dump()) if role else []
-        visit = await _neighbor_visit(slug, candidates, language, bond_level, neighbor_reports.bond_reports(rows))
+        scope = role.model_dump() if role else {}
+        rows = await journal.list_neighbor_reports(player, **scope) if role else []
+        at = datetime.now(UTC)
+        bag, _ = bag_counts_at(await journal.ingredient_counts(player, **scope), at) if role else ([], [])
+        reports = await journal.gift_reports(player, **scope, at=at) if bag else None
+        visit = await _neighbor_visit(slug, candidates, language, bond_level, neighbor_reports.bond_reports(rows),
+                                      bag=bag, gift_reports=reports)
+        history = await journal.visit_history(player, **scope, name=None, limit=neighbors.VISIT_GIFT_LIMIT, offset=0,
+                                              gift_names=neighbors.visit_names(slug, visit)) if role else {}
+        visit = neighbors.visit_journal(visit, role, choice, bag, history, gift_given)
         return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)

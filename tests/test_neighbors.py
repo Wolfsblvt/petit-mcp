@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, timedelta
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -293,6 +294,71 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         ])
         self.assertIsNone(report["suggestion"])
 
+    async def test_visit_joins_the_whole_public_gift_list_to_one_planets_private_journal(self):
+        fixture = CookingCatalogue()
+        role = fixture.role
+        stamp = "2026-03-01T10:00:00Z"
+        request = {"slug": "fixture", "candidates": ["recipe.13"]}
+        gift = {"gift": "Cloud Tart", "reaction": "She asked for seconds"}
+
+        async def public(path, **params):
+            if path == "/datasets/neighbor-routines":
+                return {"status": "ok", "data": {"sections": []}}
+            return await fixture.fetch(path, **params)
+
+        async def call(tool, **arguments):
+            result = await server.mcp.call_tool(tool, arguments)
+            return result[1] if isinstance(result, tuple) else json.loads(result[0].text)
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public):
+            empty = await call("plan_neighbor_visit", **request)
+            self.assertEqual(empty["visit_journal"], {"status": "no_planet"})
+            chosen_empty = await call("plan_neighbor_visit", **request, planet=role)
+            self.assertEqual(chosen_empty["visit_journal"]["status"], "nothing_saved")
+            await call("record_bag_counts", **role, counts={"recipe.1": 2, "recipe.12": 1, "recipe.36": 9, "recipe.99": 7},
+                       observed_at=stamp)
+            bag_only = (await call("plan_neighbor_visit", **request))["visit_journal"]
+            self.assertEqual([(row["name"], row["reaction"], row["quantity"]) for row in bag_only["bag_gifts"]],
+                             [("Dish 01", "loved", 2), ("Dish 12", "liked", 1)])
+            self.assertTrue(all(row["counted_at"].startswith("2026-03-01T10:00:00") for row in bag_only["bag_gifts"]))
+            self.assertEqual(bag_only["gifts"], [])
+            other = {"uid": "44", "server": role["server"]}
+            await call("record_bag_counts", **other, counts={"recipe.99": 7}, observed_at=stamp)
+            unlisted = (await call("plan_neighbor_visit", **request, planet=other))["visit_journal"]
+            self.assertEqual((unlisted["bag_status"], unlisted["bag_gifts"]), ("no_listed_gift", []))
+            self.assertIn("None of its 1 counted items", unlisted["bag_note"])
+            self.assertNotIn("bag_note", bag_only)
+            for day in range(2, 9):
+                await call("record_neighbor_visit", **role, name="Cove", visited_at=f"2026-03-{day:02d}T12:00:00Z",
+                           gift="Dish 01" if day == 8 else f"Gift {day}")
+            await call("record_neighbor_visit", **role, name="Cove", visited_at="2026-03-10T12:00:00Z")
+            await call("record_neighbor_visit", **role, name="fixture", gift="Silver Bun", note="She smiled",
+                       gifted_on="2026-03-09", time_zone="UTC")
+            await call("record_neighbor_visit", **role, name="Another Neighbor", gift="Hidden gift")
+            await call("record_neighbor_visit", uid="43", server=role["server"], name="Cove", gift="Other planet gift")
+
+            ambiguous = (await call("plan_neighbor_visit", **request, gift_given=gift))["visit_journal"]
+            self.assertEqual(ambiguous["status"], "choose_planet")
+            self.assertNotIn("gifts", ambiguous)
+            self.assertNotIn("save_gift", ambiguous)
+            report = (await call("plan_neighbor_visit", **request, planet=role, gift_given=gift))["visit_journal"]
+            self.assertEqual(len(report["gifts"]), 5)
+            self.assertEqual(report["gifts"][0]["gift"], "Dish 01")
+            self.assertIn("recount", report["bag_gifts"][0])
+            self.assertIn("more_gifts", report)
+            self.assertEqual((report["gift_days"][0]["gift"], report["gift_days"][0]["note"]), ("Silver Bun", "She smiled"))
+            self.assertEqual(report["gift_days"][0]["gifted_on"], "2026-03-09")
+            self.assertEqual(report["gift_given"], {**gift, "saved_by_lookup": False,
+                                                   "source": "player report in this conversation"})
+            self.assertNotIn("Cloud Tart", str(await call("list_neighbor_visits", **role, name="Cove")))
+            save = report["save_gift"]
+            await call(save["tool"], **save["arguments"], visited_at="2026-03-11T12:00:00Z")
+            saved = (await call("plan_neighbor_visit", **request, planet=role))["visit_journal"]
+            self.assertEqual((saved["gifts"][0]["gift"], saved["gifts"][0]["note"]), ("Cloud Tart", "She asked for seconds"))
+            for private_value in ("recipe.99", "Cloud Tart", "Silver Bun", "She asked for seconds", "Other planet gift"):
+                self.assertNotIn(private_value, str(fixture.calls))
+
     async def test_reported_bond_uses_only_the_next_requirement_for_the_exact_neighbor(self):
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
         columns = [{"key": "neighbor", "type": "items"}, {"key": "level"}, {"key": "memo"}]
@@ -484,11 +550,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 "likes": [{"hint": "white", "trait": "color"}, {"hint": "black", "trait": "color"}], "avoids": []})
             self.assertIsNone(result["suggestion"])
             self.assertEqual([args for args in lookup.await_args_list if args.args[0] == "/entities"],
-                             [call("/entities", ids="furniture.2", langs="eng")])
+                             [call("/entities", ids="recipe.1,furniture.2", langs="eng")])
             lookup.reset_mock()
-            self.assertEqual(await server.show_neighbor_gift_comparison("heyu", ["furniture.2"]), result)
+            self.assertEqual(await server.show_neighbor_gift_comparison("heyu", ["furniture.2"]),
+                             {key: value for key, value in result.items() if key != "visit_journal"})
             self.assertEqual([args for args in lookup.await_args_list if args.args[0] == "/entities"],
-                             [call("/entities", ids="furniture.2", langs="eng")])
+                             [call("/entities", ids="recipe.1,furniture.2", langs="eng")])
             lookup.reset_mock()
             journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "furniture.2", "quantity": 3,
                 "observed_at": "2026-03-01T10:00:00Z"}], {})
@@ -687,7 +754,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(answer["category_hints"]["checked"])
                 self.assertNotIn("suggestion", answer)
                 self.assertNotIn("recorded_choices", answer)
-            self.assertEqual(await server.plan_neighbor_visit("unknown"), unavailable)
+            self.assertEqual(await server.plan_neighbor_visit("unknown"),
+                             {**unavailable, "visit_journal": {"status": "no_planet"}})
 
     async def test_a_neighbor_answers_to_the_name_the_player_uses(self):
         entry = {"id": "neighbor.3", "kind": "neighbor", "slug": "sample-keeper", "name": {"eng": "Sample Keeper", "deu": "Musterhändler"},
