@@ -26,6 +26,7 @@ struct PlanetJournalView: View {
     @State private var showingReadingSettings = false
     @State private var showingOrbitReadingStatus = false
     @State private var showingOrbitReadingSettings = false
+    @State private var managingCompanion = false
     @State private var confirmingSignOut = false
     private enum WebsiteReset { case idle, clearing, cleared }
     @State private var websiteReset = WebsiteReset.idle
@@ -98,7 +99,7 @@ struct PlanetJournalView: View {
     @GestureState private var todayClosePull: CGFloat = 0
 
     private enum PlanetOverviewPage: Hashable {
-        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, about
+        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, homeScreen, about
     }
 
     private enum BookRoom: String, CaseIterable, Identifiable {
@@ -151,7 +152,7 @@ struct PlanetJournalView: View {
 
     private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !showingReadingSettings, !confirmingSignOut,
-              !showingPlanetOverview, !clearingSignIn, !writingFirstPage, errorMessage == nil,
+              !managingCompanion, !showingPlanetOverview, !clearingSignIn, !writingFirstPage, errorMessage == nil,
               destination == nil, orbitDestination == nil, bookScreenshotReview == nil
         else { return nil }
         return requests.pending
@@ -245,6 +246,8 @@ struct PlanetJournalView: View {
                     HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
                 case .widgetLandmark:
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
+                case .widgetPlan:
+                    HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
                 case nil:
                     EmptyView()
                 }
@@ -302,6 +305,9 @@ struct PlanetJournalView: View {
             .sheet(isPresented: Binding(get: { managingData && !showingPlanetOverview }, set: { managingData = $0 })) {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
             }
+            .sheet(isPresented: Binding(get: { managingCompanion && !showingPlanetOverview }, set: { managingCompanion = $0 })) {
+                CompanionConnectionView()
+            }
             .sheet(isPresented: Binding(get: { showingReadingSettings && !showingPlanetOverview }, set: { showingReadingSettings = $0 })) {
                 ReadingRefreshSettings(roles: savedCards)
             }
@@ -326,6 +332,7 @@ struct PlanetJournalView: View {
             }
         }
         .onChange(of: phase) { phase in
+            if phase == .inactive { Task { await HomeScreenPlanUpdate.shared.save() } }
             if phase == .background { BackgroundReadings.schedule() }
         }
         .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
@@ -483,6 +490,8 @@ struct PlanetJournalView: View {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                 }
                 Button("Manage saved data") { managingData = true }
+                    .disabled(loading || importing || clearingSignIn)
+                Button("Companion MCP") { managingCompanion = true }
                     .disabled(loading || importing || clearingSignIn)
                 Button("Reading refresh settings") { showingReadingSettings = true }
                     .disabled(loading || clearingSignIn)
@@ -1233,6 +1242,8 @@ struct PlanetJournalView: View {
                     .disabled(clearingSignIn)
             }
             Section("This app") {
+                overviewLink(.homeScreen, inBook: inBook) { Text("Home Screen widget") }
+                    .accessibilityIdentifier("planet-overview-home-screen")
                 overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
@@ -1324,6 +1335,8 @@ struct PlanetJournalView: View {
             .navigationTitle("Who answers")
         case .readingStatus:
             readingStatus(planets: planets)
+        case .homeScreen:
+            HomeScreenPlanView()
         case .about:
             JournalAboutView()
         }
@@ -3029,6 +3042,52 @@ struct NeighborVisitButton: View {
     }
 }
 
+/// Today's visit can keep the player's own words. Undoing the visit removes them with it.
+struct NeighborVisitNoteButton: View {
+    let stop: NeighborRound.Stop
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @Binding var saving: Bool
+    let changed: (PlayGoals) -> Void
+    @State private var editing = false
+    @State private var words = ""
+    @State private var failed = false
+
+    private var todaysNote: String? {
+        guard let visit = stop.lastNote, Calendar.current.isDateInToday(visit.reportedAt) else { return nil }
+        return visit.note
+    }
+
+    var body: some View {
+        Button(todaysNote == nil ? "Add a note to today’s visit" : "Edit today’s note") {
+            words = todaysNote ?? ""
+            editing = true
+        }
+        .buttonStyle(.borderless)
+        .disabled(saving)
+        .accessibilityIdentifier("visit-note-" + stop.name)
+        .alert("Note for \(stop.name)", isPresented: $editing) {
+            TextField("What you want to remember", text: $words)
+            Button("Save") { save() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Kept with today’s visit on this device. Sprout can read it later. Leave it empty to remove the note.")
+        }
+        .alert("Couldn’t save the note. Keep it under \(ReportedVisit.noteLimit) characters and try again.", isPresented: $failed) {
+            Button("OK") {}
+        }
+    }
+
+    private func save() {
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do { changed(try await journal.setVisitNote(words, name: stop.name, in: scope)) }
+            catch { failed = true }
+        }
+    }
+}
+
 struct NeighborRoundView: View {
     @State private var localOrder = false
     let card: PlanetReading
@@ -3100,6 +3159,10 @@ struct NeighborRoundView: View {
                                 Text(card.roster?.label(for: stop.name) ?? stop.name).font(.headline)
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
+                                if let visit = stop.lastNote, let words = visit.note {
+                                    Text("Your note · \(visit.reportedAt.formatted(date: .abbreviated, time: .omitted))\n" + words)
+                                        .font(.footnote)
+                                }
                                 if let note = stop.giftNote { Text(note) }
                                 ForEach(stop.requestGoals) { goal in
                                     NavigationLink {
@@ -3121,6 +3184,9 @@ struct NeighborRoundView: View {
                                     .buttonStyle(.borderless)
                                 }
                                 NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
+                                if stop.visitedToday && !sample {
+                                    NeighborVisitNoteButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
+                                }
                             }
                         }
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
@@ -3651,7 +3717,8 @@ struct JournalAnswerLinks: View {
             }
         }
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
-                                   "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift"]) {
+                                   "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
+                                   "find_who_likes_item"]) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil })
             }

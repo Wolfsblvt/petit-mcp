@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–28)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–30)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -39,8 +39,8 @@ extension PlayGoalJournal {
     public func previewPortablePlayer(_ data: Data, in scope: PlayGoalScope,
                                       catalogue: RecipeGuide? = nil) async throws -> PortablePlayerPreview {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
-        let packet = try PortablePlayerPacket(data)
         let current = try read(scope)
+        let packet = try PortablePlayerPacket(data, existingGoals: current.goals)
         var merged = current
         var book = current.recipeBookEntries
         var donations = current.museumDonations
@@ -55,6 +55,17 @@ extension PlayGoalJournal {
         var goals = current.goals
         var added: [String] = []
         var skipped = packet.unmapped
+        for goal in packet.goals {
+            if let old = goals.first(where: { $0.portableID == goal.portableID || $0.id == goal.id }) {
+                if old != goal {
+                    skipped.append("Goal · \(goal.title): a different version is already saved. The imported goal stays in the source file.")
+                }
+            } else {
+                goals.append(goal)
+                added.append("Goal · \(goal.title)" + (goal.decoratingLook == nil ? "" : " · decorating look")
+                             + (goal.portableFinishedAt.map { " · finished \($0)" } ?? ""))
+            }
+        }
         let selectedCounts = packet.rows("ingredient_counts").compactMap { try? PortablePlayerPacket.decode(PortableIngredient.self, $0) }
             .filter { $0.uid == role.uid && $0.server == role.server }
         let countIDs = Set(selectedCounts.map { PortablePlayerPacket.nameKey($0.itemID) })
@@ -80,14 +91,15 @@ extension PlayGoalJournal {
                 else { skipped.append("Visit row \(index + 1): invalid gift or note.") }
                 continue
             }
-            guard (entry.note ?? "").isEmpty else {
-                skipped.append("Visit row \(index + 1): the visit note stays in the source file.")
+            guard let note = ReportedVisit.normalizedNote(entry.note ?? "") else {
+                skipped.append("Visit row \(index + 1): the visit note is longer than \(ReportedVisit.noteLimit) characters.")
                 continue
             }
-            let visit = ReportedVisit(name: entry.name, reportedAt: date)
+            let visit = ReportedVisit(name: entry.name, reportedAt: date, note: note)
             if visits.contains(visit) { continue }
-            if visits.contains(where: { ReportedVisit.nameKey($0.name) == ReportedVisit.nameKey(entry.name) && $0.reportedAt == date }) {
-                skipped.append("Visit · \(entry.name): a different name is saved for that instant.")
+            if let prior = visits.first(where: { ReportedVisit.nameKey($0.name) == ReportedVisit.nameKey(entry.name) && $0.reportedAt == date }) {
+                let difference = prior.name == visit.name ? "note" : "name"
+                skipped.append("Visit · \(entry.name): a different \(difference) is saved for that instant.")
                 continue
             }
             visits.append(visit)
@@ -341,7 +353,7 @@ extension PlayGoalJournal {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
         let plan = try read(scope)
         var included: [String] = []
-        var omitted = ["Goals, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
+        var omitted = ["Goals without a portable look or finish date, preferences, price watches, task boards, market and planet readings, journal pages and original pictures remain in their native stores. Use their existing backups to keep them.",
                        "Journal take-back decisions stay in their original backups.",
                        "Some desktop readings use microsecond precision."]
         var book: [[String: Any]] = []
@@ -424,7 +436,7 @@ extension PlayGoalJournal {
             let key = ReportedGift.Key(name: ReportedVisit.nameKey(visit.name), timing: .instant(visit.reportedAt))
             if timedGifts.contains(key) { continue }
             visits.append(["uid": role.uid, "server": role.server, "name": visit.name,
-                           "visited_at": PlanetReading.exportTimestamp(visit.reportedAt), "gift": NSNull(), "note": ""])
+                           "visited_at": PlanetReading.exportTimestamp(visit.reportedAt), "gift": NSNull(), "note": visit.note ?? ""])
         }
         for gift in plan.giftReports {
             var row: [String: Any] = ["uid": role.uid, "server": role.server, "name": gift.name,
@@ -499,7 +511,33 @@ extension PlayGoalJournal {
             row["report_id"] = entry.id.uuidString.lowercased()
             return row
         }
-        if !giftDays.isEmpty || !plan.cookingReports.isEmpty || !neighborRows.isEmpty || !cropFieldRows.isEmpty {
+        let goalRows = try plan.goals.compactMap { goal -> [String: Any]? in
+            guard goal.decoratingLook != nil || (goal.portableID != nil && goal.finishDate != nil) else { return nil }
+            guard goal.validPortableDetails, PortablePlayerPacket.name(goal.title) else {
+                omitted.append("Goal · \(goal.title): keep this goal in the native plan.")
+                return nil
+            }
+            let id = goal.portableID ?? goal.id.uuidString.lowercased()
+            var row: [String: Any] = ["id": id,
+                                      "title": goal.title, "priority": goal.priority, "done": goal.completed,
+                                      "minutes": goal.minutes as Any? ?? NSNull()]
+            if goal.isPutAway { row["paused"] = true }
+            if let note = goal.note, PortablePlayerPacket.note(note) { row["note"] = note }
+            else if goal.note != nil { omitted.append("Goal · \(goal.title): the note stays in the native plan.") }
+            if let bookmark = goal.bookmark, PortablePlayerPacket.note(bookmark.text) {
+                row["bookmark"] = bookmark.text
+                row["bookmarked_at"] = PlanetReading.exportTimestamp(bookmark.savedAt)
+            } else if goal.bookmark != nil {
+                omitted.append("Goal · \(goal.title): the bookmark stays in the native plan.")
+            }
+            if let look = goal.decoratingLook {
+                row["look"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(look))
+            }
+            row["finished_at"] = goal.portableFinishedAt ?? goal.finishDate.map(PlanetReading.exportTimestamp)
+            included.append("Goal · \(goal.title) [\(id)]")
+            return row
+        }
+        if !giftDays.isEmpty || !plan.cookingReports.isEmpty || !neighborRows.isEmpty || !cropFieldRows.isEmpty || !goalRows.isEmpty {
             packet["format"] = giftDays.isEmpty ? "petit-player-v23" : "petit-player-v24"
             packet["journal_taken_back"] = [Any]()
             packet["cooking_reports"] = try plan.cookingReports.map { report -> [String: Any] in
@@ -523,12 +561,17 @@ extension PlayGoalJournal {
             if !requestRows.isEmpty { included.append("\(requestRows.count) Neighbor request reports") }
             if !snowfallRows.isEmpty { included.append("\(snowfallRows.count) Snowfall reports") }
         }
-        if !cropFieldRows.isEmpty {
+        if !cropFieldRows.isEmpty || !goalRows.isEmpty {
             packet["format"] = "petit-player-v27"
             packet["neighbor_gift_days"] = giftDays
             packet["neighbor_reports"] = neighborRows
             packet["crop_field_reports"] = cropFieldRows
-            included.append("\(cropFieldRows.count) Crown bed reports")
+            if !cropFieldRows.isEmpty { included.append("\(cropFieldRows.count) Crown bed reports") }
+        }
+        if !goalRows.isEmpty {
+            packet["format"] = "petit-player-v29"
+            packet["goals"] = goalRows
+            packet["told_planets"] = [Any]()
         }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
@@ -620,18 +663,65 @@ private struct PortableNeighborChat: Decodable {
     }
 }
 
+/// The saved choice travels with its goal, even when the phone has no catalogue for those pieces.
+struct PortableDecoratingLook: Codable, Equatable, Sendable {
+    struct Budget: Codable, Equatable, Sendable {
+        let amount: Int
+        let currency: String
+    }
+
+    let feel: String?
+    let place: String?
+    let set: String?
+    let pieces: [String]
+    let have: [String]?
+    let budget: Budget?
+    let reference_read_at: String?
+
+    var valid: Bool {
+        (1...60).contains(pieces.count) && pieces.allSatisfy(PortablePlayerPacket.itemID)
+            && (have?.count ?? 0) <= 60 && have?.allSatisfy(PortablePlayerPacket.itemID) != false
+            && feel.map(PortablePlayerPacket.note) != false && set.map(PortablePlayerPacket.name) != false
+            && place.map { ["room", "garden"].contains($0) } != false
+            && budget.map { (1...1_000_000_000).contains($0.amount)
+                && ["Dough", "Footprint", "Bazaar Jelly"].contains($0.currency) } != false
+            && reference_read_at.map { PlanetReading.instant($0) != nil } != false
+    }
+}
+
+extension PlayGoal {
+    var validPortableDetails: Bool {
+        portableID.map(PortablePlayerPacket.goalID) != false && decoratingLook?.valid != false
+            && portableFinishedAt.map { completed && PlanetReading.instant($0) != nil } != false
+    }
+}
+
+private struct PortableGoalFields: Decodable {
+    let title: String
+    let priority: Int
+    let minutes: Int?
+    let paused: Bool?
+    let note: String?
+    let bookmark: String?
+    let bookmarked_at: String?
+    let look: PortableDecoratingLook?
+    let finished_at: String?
+}
+
 private struct PortablePlayerPacket {
     let object: [String: Any]
     let exportedAt: Date
+    let goals: [PlayGoal]
     let unmapped: [String]
 
-    init(_ data: Data) throws {
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+    init(_ data: Data, existingGoals: [PlayGoal]) throws {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...28).first(where: { format == "petit-player-v\($0)" }),
+              let version = (1...30).first(where: { format == "petit-player-v\($0)" }),
               version >= 25 || object["neighbor_reports"] == nil,
               version >= 27 || object["crop_field_reports"] == nil,
-              version >= 28 || !Self.hasOrderedPictures(object["journal_pages"]) else {
+              version >= 28 || object["told_planets"] == nil,
+              version >= 30 || !Self.hasOrderedPictures(object["journal_pages"]) else {
             throw PortablePlayerError.invalidFile
         }
         guard let timestamp = object["exported_at"] as? String,
@@ -642,7 +732,8 @@ private struct PortablePlayerPacket {
                       (4, "home_price_history"), (5, "collection_entries"), (8, "home_stock_history"),
                       (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries"),
                       (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"),
-                      (24, "neighbor_gift_days"), (25, "neighbor_reports"), (27, "crop_field_reports")]
+                      (24, "neighbor_gift_days"), (25, "neighbor_reports"), (27, "crop_field_reports"),
+                      (28, "told_planets")]
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
@@ -653,7 +744,29 @@ private struct PortablePlayerPacket {
         let mapped = ["recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits",
                       "museum_donations", "cooking_reports", "neighbor_gift_days", "neighbor_reports", "crop_field_reports"]
         var unmapped: [String] = []
+        var goals: [PlayGoal] = []
+        var goalIDs: Set<String> = []
+        for (index, row) in (object["goals"] as? [Any] ?? []).enumerated() {
+            guard let fields = row as? [String: Any] else { throw PortablePlayerError.invalidFile }
+            guard fields["look"] != nil || fields["finished_at"] != nil else {
+                let title = fields["title"] as? String ?? "row \(index + 1)"
+                unmapped.append("Other goals · \(title): stays in the source file.")
+                continue
+            }
+            guard version >= 29, let id = fields["id"] as? String, goalIDs.insert(id).inserted else {
+                throw PortablePlayerError.invalidFile
+            }
+            let localID = existingGoals.first { $0.portableID == id }?.id ?? UUID(uuidString: id) ?? UUID()
+            let goal = try Self.readGoal(fields, id: id, localID: localID)
+            goals.append(goal)
+            let unsupported = Set(fields.keys).subtracting(["id", "title", "priority", "minutes", "done", "paused",
+                                                          "note", "bookmark", "bookmarked_at", "look", "finished_at"])
+            if !unsupported.isEmpty {
+                unmapped.append("Goal · \(goal.title): \(unsupported.sorted().joined(separator: ", ")) stay in the source file.")
+            }
+        }
         for (key, value) in object.sorted(by: { $0.key < $1.key }) where key != "format" && key != "exported_at" {
+            if key == "goals" { continue }
             if mapped.contains(key), arrays.contains(where: { $0.1 == key && $0.0 <= version }) {
                 if !(value is [Any]) { unmapped.append("\(key): expected an array; field cannot be imported.") }
                 continue
@@ -680,16 +793,70 @@ private struct PortablePlayerPacket {
                 }
                 continue
             }
+            if key == "told_planets", let rows = value as? [Any] {
+                if !rows.isEmpty {
+                    let names = rows.count == 1 ? "1 planet named in a conversation stays" : "\(rows.count) planets named in a conversation stay"
+                    unmapped.append("Planet names · \(names) in the source file.")
+                }
+                continue
+            }
             if let rows = value as? [Any] { if !rows.isEmpty { unmapped.append("\(key): \(rows.count) rows stay in the source file.") } }
             else if let rows = value as? [String: Any] { if !rows.isEmpty { unmapped.append("\(key): \(rows.count) fields stay in the source file.") } }
             else { unmapped.append("\(key): field stays in the source file.") }
         }
         self.object = object.filter { key, _ in !mapped.contains(key) || arrays.contains(where: { $0.1 == key && $0.0 <= version }) }
         exportedAt = date
+        self.goals = goals
         self.unmapped = unmapped
     }
 
     func rows(_ key: String) -> [Any] { object[key] as? [Any] ?? [] }
+
+    static func goalID(_ id: String) -> Bool {
+        id.range(of: #"^[a-z0-9][a-z0-9-]{0,63}$"#, options: .regularExpression) != nil
+    }
+
+    static func readGoal(_ row: [String: Any], id: String, localID: UUID) throws -> PlayGoal {
+        // SQLite exports done as 0 or 1. Accept JSON booleans from other writers too.
+        guard let value = row["done"] as? NSNumber, value == 0 || value == 1 else {
+            throw PortablePlayerError.invalidFile
+        }
+        let done = value.boolValue
+        guard let fields = try? decode(PortableGoalFields.self, row), name(fields.title),
+              (1...5).contains(fields.priority), row["minutes"] != nil,
+              fields.minutes.map({ (1...1440).contains($0) }) != false,
+              fields.paused != true || !done,
+              (row["finished_at"] == nil) == (fields.finished_at == nil),
+              (row["look"] == nil) == (fields.look == nil) else {
+            throw PortablePlayerError.invalidFile
+        }
+        if let look = row["look"] {
+            guard keys(look, required: ["pieces"], optional: ["feel", "place", "set", "have", "budget", "reference_read_at"]),
+                  let values = look as? [String: Any], values["have"] is [Any] || values["have"] == nil,
+                  values["budget"].map({ keys($0, required: ["amount", "currency"]) }) != false else {
+                throw PortablePlayerError.invalidFile
+            }
+        }
+        var goal = PlayGoal(id: localID, title: fields.title,
+                            priority: fields.priority, minutes: fields.minutes, completed: done)
+        goal.portableID = id
+        goal.portableFinishedAt = fields.finished_at
+        goal.decoratingLook = fields.look
+        goal.isPutAway = fields.paused == true
+        if let text = fields.note {
+            guard note(text) else { throw PortablePlayerError.invalidFile }
+            goal.setNote(text)
+        }
+        if fields.bookmark != nil || fields.bookmarked_at != nil {
+            guard let text = fields.bookmark, !text.isEmpty, note(text),
+                  let stamp = fields.bookmarked_at, let date = PlanetReading.instant(stamp) else {
+                throw PortablePlayerError.invalidFile
+            }
+            goal.setBookmark(text, at: date)
+        }
+        guard goal.validPortableDetails else { throw PortablePlayerError.invalidFile }
+        return goal
+    }
 
     static func cropField(_ report: CropFieldReport.Saved) -> Bool {
         // The player format shares the desktop crop-name and offset-bearing timestamp boundaries.
@@ -736,7 +903,7 @@ private struct PortablePlayerPacket {
         role.server.range(of: #"^[a-zA-Z0-9_-]{1,80}$"#, options: .regularExpression) != nil
     }
 
-    /// Later originals of a journal page joined the portable format in version 28.
+    /// Later originals of a journal page joined the portable format in version 30.
     private static func hasOrderedPictures(_ pages: Any?) -> Bool {
         (pages as? [[String: Any]] ?? []).contains { !(($0["extra_pictures"] as? [Any]) ?? []).isEmpty }
     }

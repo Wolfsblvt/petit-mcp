@@ -1,0 +1,382 @@
+import Foundation
+
+/// A player look assembled from public clothing, outfit sets and standing player shop prices.
+public enum OutfitGuide {
+    public struct Question: Sendable {
+        public var language = "eng"
+        public var feel = ""
+        public var traits: [String] = []
+        public var wearing: [String] = []
+        public var have: [String] = []
+        public var pieces: [String] = []
+        public var setName: String?
+        public var budget: (amount: Int, currency: String)?
+        public init() {}
+    }
+
+    private static let core = ["top", "bottoms", "footwear"]
+    private static let aliases = [
+        "grey": "gray", "colourful": "multicolor", "colorful": "multicolor", "blau": "blue", "weiß": "white",
+        "schwarz": "black", "rot": "red", "grün": "green", "grau": "gray", "gelb": "yellow", "braun": "brown",
+        "sportlich": "sporty", "romantisch": "romantic", "klassisch": "classic", "verspielt": "playful",
+        "bleu": "blue", "azul": "blue", "blu": "blue", "hiver": "winter", "invierno": "winter",
+        "inverno": "winter", "snowy": "winter", "snow": "winter", "wintry": "winter"
+    ]
+
+    private static func words(_ text: String) -> Set<String> {
+        Set(RecipeGuide.catalogueNameKey(text).split { !$0.isLetter && !$0.isNumber && $0 != "-" }
+            .map { aliases[String($0)] ?? String($0) })
+    }
+
+    private struct Piece {
+        let id, name, english, slot, kind: String
+        let styles, colors, materials, sources: [String]
+        let offers: [ShopListing]
+        var owned = false
+        var evidence = ""
+        var score = 0
+        var reasons: [String] = []
+        var traits: [String] { styles + colors + materials }
+
+        init?(_ row: CatalogueValue, language: String, listings: [String: [ShopListing]]) {
+            guard let id = row["id"]?.string, id.hasPrefix("clothing."), RecipeGuide.isPublicItemID(id),
+                  let name = row["name"]?.localized(language), let slot = row.field("slot")?.string,
+                  slot.hasPrefix("clothing:"), slot.count > 9 else { return nil }
+            self.id = id
+            self.name = name
+            english = row["name"]?.label ?? name
+            self.slot = String(slot.dropFirst(9))
+            kind = (row.field("subType")?.string ?? "").replacingOccurrences(of: "clothing:", with: "")
+            styles = row.tags("styles")
+            colors = row.tags("colors")
+            materials = row.tags("materials")
+            let labels = (row.field("sources")?.array ?? []).compactMap { $0["label"]?.localized(language) }
+            sources = labels.isEmpty ? row.facts(["Default unlocked", "Obtained from", "How to get", "Found in box"],
+                                                language: language) : labels
+            offers = listings[id] ?? []
+        }
+
+        func price(_ currency: String?) -> ShopListing? {
+            let standing = offers.filter { !$0.conditional && (currency == nil || $0.price.currency == currency) }
+            guard Set(standing.map { $0.price.currency }).count == 1 else { return nil }
+            return standing.min { $0.price.amount < $1.price.amount }
+        }
+
+        mutating func assess(_ words: Set<String>, anchors: [Piece], named: Set<String>, plan: PlayGoals?) {
+            if named.contains(id) {
+                owned = true
+                evidence = "you named it"
+            } else if let plan, let stack = plan.count(for: .init(id: id, name: name), marketID: nil) {
+                let warning = plan.countWarning(stack, ingredientID: id, ingredientName: english)
+                owned = stack.quantity > 0 && warning == nil
+                evidence = "\(stack.quantity) saved · \(stack.observedAt.ISO8601Format())"
+                if let warning { evidence += " · " + warning }
+            }
+            for (label, values, weight) in [("style", styles, 3), ("color", colors, 4), ("material", materials, 2)] {
+                let matches = words.intersection(values)
+                if !matches.isEmpty {
+                    score += weight
+                    reasons.append("requested \(label) " + matches.sorted().joined(separator: ", "))
+                }
+            }
+            if words.contains("winter") {
+                let hints = OutfitGuide.words(english)
+                if !hints.isDisjoint(with: ["winter", "beanie", "scarf", "coat", "parka", "sweater", "cardigan"]) {
+                    score += 4
+                    reasons.append("winter cue in the name")
+                } else if ["outerwear", "knitwear", "boots", "long-socks", "tights"].contains(kind) {
+                    score += 2
+                    reasons.append("winter idea · " + kind)
+                } else if ["shorts", "sandals", "t-shirt", "short-skirt"].contains(kind)
+                            || !hints.isDisjoint(with: ["shorts", "sandals"]) {
+                    score -= 4
+                }
+            }
+            if anchors.contains(where: { $0.id == id }) {
+                reasons.insert("your starting piece", at: 0)
+                return
+            }
+            for anchor in anchors {
+                let shared = Set(styles).intersection(anchor.styles)
+                if !shared.isEmpty {
+                    score += 3
+                    reasons.append("shares \(shared.sorted().joined(separator: ", ")) style with \(anchor.name)")
+                }
+                let repeated = Set(colors).intersection(anchor.colors)
+                if !repeated.isEmpty {
+                    score += 2
+                    reasons.append("repeats \(repeated.sorted().joined(separator: ", ")) from \(anchor.name)")
+                }
+            }
+            if reasons.isEmpty && !Set(colors).isDisjoint(with: ["white", "gray", "black"])
+                && (!anchors.isEmpty || !words.isDisjoint(with: ["blue", "white", "black", "pink", "green", "brown",
+                                                                 "yellow", "red", "gray", "purple", "orange", "gold", "teal", "silver", "multicolor"])) {
+                score += 1
+                reasons.append("neutral accent")
+            }
+        }
+    }
+
+    private struct Look {
+        let name, english: String
+        let pieces: [Piece]
+        var slots: Set<String> { Set(pieces.map(\.slot)) }
+        var conflicts: Bool {
+            slots.count != pieces.count || (slots.contains("one-piece") && !slots.isDisjoint(with: ["top", "bottoms"]))
+        }
+
+        /// A choice of skirt or jeans produces two prices, never one bill for both.
+        static func published(_ table: CatalogueValue?, items: [String: Piece], language: String) -> [Look] {
+            var looks: [Look] = []
+            for section in table?["sections"]?.array ?? [] {
+                for row in section["rows"]?.array ?? [] {
+                    guard let name = row["set"]?.localized(language), let refs = row["pieces"]?.array, !refs.isEmpty,
+                          (row["count"]?.whole ?? refs.count) == refs.count else { continue }
+                    let pieces = refs.compactMap { $0["ref"]?.string }.compactMap { items[$0] }
+                    guard pieces.count == refs.count else { continue }
+                    let slots = Dictionary(grouping: pieces, by: \.slot)
+                    var variants: [[Piece]] = [[]]
+                    var seen = Set<String>()
+                    for slot in pieces.map(\.slot) where seen.insert(slot).inserted {
+                        guard let options = slots[slot] else { continue }
+                        variants = variants.flatMap { variant in options.map { variant + [$0] } }
+                    }
+                    for variant in variants {
+                        let look = Look(name: name, english: row["set"]?.label ?? name, pieces: variant)
+                        if !look.conflicts { looks.append(look) }
+                    }
+                }
+            }
+            return looks
+        }
+    }
+
+    private struct Quote {
+        let look: Look
+        let currency: String?
+        let budget: Int?
+        var totals: [String: Decimal] = [:]
+        var unpriced: [String] = []
+        var cost: Decimal { totals.values.reduce(0, +) }
+        var fits: Bool { budget.map { unpriced.isEmpty && cost <= Decimal($0) } ?? true }
+
+        init(_ look: Look, currency: String?, budget: Int?) {
+            self.look = look
+            self.currency = currency
+            self.budget = budget
+            for piece in look.pieces where !piece.owned {
+                if let offer = piece.price(currency) {
+                    totals[offer.displayCurrency, default: 0] += Decimal(offer.price.amount)
+                } else {
+                    unpriced.append(piece.name)
+                }
+            }
+        }
+
+        var lines: [String] {
+            var lines = [look.name]
+            for piece in look.pieces {
+                let traits = [("style", piece.styles), ("color", piece.colors), ("material", piece.materials)]
+                    .compactMap { label, values in values.isEmpty ? nil : label + " " + values.joined(separator: ", ") }
+                lines.append("\(piece.name) [\(piece.id)] · \(piece.slot) · " + (piece.owned ? "owned" : "missing"))
+                if !piece.evidence.isEmpty { lines.append(piece.evidence) }
+                if !traits.isEmpty { lines.append("Catalogue · " + traits.joined(separator: " · ")) }
+                if !piece.reasons.isEmpty {
+                    lines.append("Pairing · " + piece.reasons.joined(separator: ", "))
+                } else if !look.english.isEmpty {
+                    lines.append("Pairing · part of the published set")
+                } else if piece.owned {
+                    lines.append("Pairing · already in your wardrobe")
+                }
+                if !piece.sources.isEmpty { lines.append(piece.sources.joined(separator: " · ")) }
+                lines += piece.offers.map { $0.price.line(displayCurrency: $0.displayCurrency) }
+            }
+            let missing = look.pieces.filter { !$0.owned }.map(\.name)
+            lines.append("Missing · " + (missing.isEmpty ? "none" : missing.joined(separator: ", ")))
+            for unit in totals.keys.sorted() { lines.append("Standing total · \(totals[unit, default: 0]) \(unit)") }
+            if !unpriced.isEmpty { lines.append("Unpriced for this check · " + unpriced.joined(separator: ", ")) }
+            let required = look.slots.contains("one-piece") ? ["footwear"] : OutfitGuide.core
+            let open = required.filter { !look.slots.contains($0) }
+            if !open.isEmpty { lines.append("Open slots · " + open.joined(separator: ", ")) }
+            if let budget {
+                let left = Decimal(budget) - cost
+                let unit = totals.keys.first ?? currency ?? ""
+                if left < 0 { lines.append("At least \(-left) \(unit) short") }
+                else if fits { lines.append("Within budget · \(left) \(unit) left") }
+                else { lines.append("Full cost unknown · check before buying") }
+            }
+            return lines
+        }
+    }
+
+    private static func resolve(_ names: [String], items: [Piece], notes: inout [String]) -> [Piece] {
+        var found: [Piece] = []
+        for name in names {
+            let key = RecipeGuide.catalogueNameKey(name)
+            let exact = items.filter { piece in
+                [piece.id, piece.name, piece.english].map(RecipeGuide.catalogueNameKey).contains(key)
+            }
+            if exact.count == 1, let piece = exact.first {
+                if !found.contains(where: { $0.id == piece.id }) { found.append(piece) }
+            } else {
+                let choices = exact.isEmpty ? items.filter {
+                    RecipeGuide.catalogueNameKey($0.name).contains(key) || RecipeGuide.catalogueNameKey($0.english).contains(key)
+                } : exact
+                let options = choices.prefix(6).map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
+                notes.append("Confirm \(name) · " + (options.isEmpty ? "no match" : options))
+            }
+        }
+        return found
+    }
+
+    /// Keep enough for later core slots before choosing the strongest pairing.
+    private static func mix(_ items: [Piece], anchors: [Piece], winter: Bool, budget: Int?, currency: String?) -> Look {
+        var slots = anchors.contains(where: { $0.slot == "one-piece" }) ? ["footwear"] : core
+        if winter { slots.append("headwear") }
+        slots.removeAll { slot in anchors.contains { $0.slot == slot } }
+        var options: [String: [(piece: Piece, cost: Int?)]] = [:]
+        for piece in items where slots.contains(piece.slot) {
+            let cost = piece.owned ? 0 : piece.price(currency)?.price.amount
+            if let budget, (cost == nil || (cost ?? 0) > budget) { continue }
+            if piece.score > 0 || piece.owned || (budget != nil && anchors.isEmpty && !winter) {
+                options[piece.slot, default: []].append((piece, cost))
+            }
+        }
+        var chosen = anchors
+        var remaining = budget
+        for (index, slot) in slots.enumerated() {
+            var choices = options[slot] ?? []
+            if let left = remaining {
+                var reserve = 0
+                for later in slots.dropFirst(index + 1) where core.contains(later) {
+                    reserve += options[later]?.compactMap { $0.cost }.min() ?? 0
+                }
+                choices = choices.filter { ($0.cost ?? 0) <= left }
+                let reserved = choices.filter { ($0.cost ?? 0) <= left - reserve }
+                if !reserved.isEmpty { choices = reserved }
+            }
+            func rank(_ piece: Piece) -> Int {
+                chosen.filter { !Set($0.colors).isDisjoint(with: piece.colors) }.count
+            }
+            let pick = choices.min { a, b in
+                if a.piece.score != b.piece.score { return a.piece.score > b.piece.score }
+                let first = rank(a.piece), second = rank(b.piece)
+                if first != second { return first > second }
+                return (a.cost ?? Int.max, a.piece.id) < (b.cost ?? Int.max, b.piece.id)
+            }
+            if let pick {
+                chosen.append(pick.piece)
+                if let left = remaining { remaining = left - (pick.cost ?? 0) }
+            }
+        }
+        return Look(name: "Sprout’s mix", english: "", pieces: chosen)
+    }
+
+    private static func suggestions(_ looks: [Look], words: Set<String>, anchors: [Piece],
+                                    budget: Int?, currency: String?) -> [Quote] {
+        var ranked: [(look: Look, matched: Int, average: Double, owned: Int)] = []
+        for look in looks {
+            let matched = words.intersection(look.pieces.flatMap(\.traits)).count
+            let score = look.pieces.reduce(0) { $0 + $1.score }
+            let average = Double(score) / Double(look.pieces.count)
+            guard matched > 0 || !anchors.isEmpty || (words.contains("winter") && average > 1)
+                    || (budget != nil && words.isEmpty) else { continue }
+            ranked.append((look, matched, average, look.pieces.filter(\.owned).count))
+        }
+        ranked.sort { ($0.matched, $0.average, $0.owned) > ($1.matched, $1.average, $1.owned) }
+        var results: [Quote] = []
+        var outside: Quote?
+        for entry in ranked {
+            let quote = Quote(entry.look, currency: currency, budget: budget)
+            if quote.fits {
+                results.append(quote)
+                if results.count == 2 { break }
+            } else if outside == nil && (quote.unpriced.isEmpty || !anchors.isEmpty) {
+                outside = quote
+            }
+        }
+        if results.isEmpty, let outside, !words.isEmpty || !anchors.isEmpty { results.append(outside) }
+        return results
+    }
+
+    public static func report(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?) async throws -> String {
+        guard CatalogueReader.languageCodes.contains(question.language),
+              question.budget.map({ (0...1000000000).contains($0.amount) }) != false else {
+            throw CatalogueReader.Failure.invalidQuery
+        }
+        if question.setName != nil && !question.pieces.isEmpty { return "Choose a published set or individual pieces." }
+        let language = question.language
+        let clothing = try await reader.read([CatalogueValue].self, path: "clothing", route: "clothing", params: [], language: language)
+        let shops = try await reader.furnitureReference("shops", language: language)
+        let offers = shops.map { ShopListing.read($0, language: language) } ?? []
+        let player = offers.filter { $0.id?.hasPrefix("clothing.") == true && !$0.shelf.hasPrefix("wardrobe") }
+        let listings = Dictionary(grouping: player, by: { $0.id ?? "" })
+        var seen = Set<String>()
+        var items = clothing.compactMap { Piece($0, language: language, listings: listings) }
+            .filter { seen.insert($0.id).inserted }
+        guard !items.isEmpty else { throw CatalogueReader.Failure.unavailable }
+        var lines = ["Miracle Parade · clothing and shop listings",
+                     "Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count."]
+        if player.isEmpty { lines.append("Player shop prices unavailable.") }
+        var currency: String?
+        if let budget = question.budget {
+            let key = ShopListing.currencyKey(budget.currency)
+            let units = Set(player.filter {
+                [$0.price.currency, $0.displayCurrency].map(ShopListing.currencyKey).contains(key)
+            }.map { $0.price.currency })
+            if !player.isEmpty && units.count != 1 {
+                return "Which currency? " + Set(player.map(\.displayCurrency)).sorted().joined(separator: ", ")
+            }
+            currency = units.first ?? budget.currency
+            lines.append("Budget · \(budget.amount) \(budget.currency)")
+        }
+        var notes: [String] = []
+        let anchors = resolve(question.wearing, items: items, notes: &notes)
+        let owned = resolve(question.have, items: items, notes: &notes)
+        let selected = resolve(question.pieces, items: items, notes: &notes)
+        if !notes.isEmpty { return notes.joined(separator: "\n") }
+        let starting = Set(anchors.map(\.id))
+        let named = starting.union(owned.map(\.id))
+        let requested = words(([question.feel] + question.traits).joined(separator: " "))
+        for index in items.indices { items[index].assess(requested, anchors: anchors, named: named, plan: plan) }
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let chosen = starting.union(selected.map(\.id))
+        let custom = Look(name: "Your selection", english: "", pieces: items.filter { chosen.contains($0.id) })
+        if custom.conflicts { return "Choose one piece per slot, or a one-piece instead of a top and bottoms." }
+        let budget = question.budget?.amount
+        if !selected.isEmpty {
+            lines += Quote(custom, currency: currency, budget: budget).lines
+            return lines.joined(separator: "\n")
+        }
+        let table = try await reader.furnitureReference("outfit-sets", language: language)
+        let sets = Look.published(table, items: byID, language: language)
+        if sets.isEmpty { lines.append("Published sets unavailable.") }
+        let possible = sets.filter { starting.isSubset(of: $0.pieces.map(\.id)) }
+        if let name = question.setName {
+            let key = RecipeGuide.catalogueNameKey(name)
+            let exact = sets.filter { [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains(key) }
+            let matches = exact.isEmpty ? sets.filter {
+                RecipeGuide.catalogueNameKey($0.name).contains(key) || RecipeGuide.catalogueNameKey($0.english).contains(key)
+            } : exact
+            let choices = Set(matches.map(\.name))
+            guard choices.count == 1, let choice = choices.first else {
+                let options = choices.isEmpty ? Set(sets.map(\.name)) : choices
+                lines.append("Check the set name · " + options.sorted().joined(separator: ", "))
+                return lines.joined(separator: "\n")
+            }
+            let variants = possible.filter { $0.name == choice }
+            if variants.isEmpty { return "That set leaves out a starting piece. Choose individual pieces instead." }
+            for look in variants { lines += Quote(look, currency: currency, budget: budget).lines }
+        } else {
+            let picks = suggestions(possible, words: requested, anchors: anchors, budget: budget, currency: currency)
+            for pick in picks { lines += pick.lines }
+            let mixed = mix(items, anchors: custom.pieces, winter: requested.contains("winter"), budget: budget, currency: currency)
+            if mixed.pieces.count > anchors.count {
+                lines += Quote(mixed, currency: currency, budget: budget).lines
+            } else if picks.isEmpty {
+                lines.append("Try a style, color, material, a starting piece or another budget.")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+}

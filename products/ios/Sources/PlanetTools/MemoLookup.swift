@@ -4,7 +4,7 @@ import PlanetCore
 
 enum MemoLookup {
     static let tool = Tool(name: "plan_memo", title: "What unlocks this feature or Memo?",
-        description: "Search the English Miracle Parade guide by feature or Memo title and optionally by Neighbor name or ID. Omit both to list features. Story clues can describe multiple stages.",
+        description: "For a blender or oven, ask by appliance name. Search the English Miracle Parade guide by feature or Memo title and optionally by Neighbor name or ID. Omit both to list features. Story clues can describe multiple stages.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["query": ["type": "string"], "neighbor": ["type": "string"],
                                      "offset": ["type": "integer", "minimum": 0],
@@ -19,10 +19,19 @@ enum MemoLookup {
               case .int(let limit) = args["limit"] ?? .int(5), (1...50).contains(limit) else {
             throw MCPError.invalidParams("Use a title or Neighbor, a nonnegative offset and a limit from 1 to 50.")
         }
-        let guide = try await MemoGuide.load(using: reader)
+        let clues = neighbor.isEmpty && offset == 0 ? MemoGuide.applianceClues(in: query) : []
+        let guide: MemoGuide
+        do {
+            guide = try await MemoGuide.load(using: reader)
+        } catch {
+            try Task.checkCancellation()
+            if clues.isEmpty { throw error }
+            return (clues + ["Couldn’t check the full Memo table."]).joined(separator: "\n")
+        }
         let matches = guide.search(query, neighbor: neighbor)
         let page = matches.dropFirst(offset).prefix(limit)
-        var lines = page.map { "\($0.category) · \($0.title)\n\($0.details)" }
+        var lines = clues + page.map { "\($0.category) · \($0.title)\n\($0.details)" }
+        if matches.isEmpty && !clues.isEmpty { return clues.joined(separator: "\n\n") }
         if matches.isEmpty { lines.append("No matching Memo or feature was listed.") }
         else if page.isEmpty { lines.append("No further matches.") }
         else if offset + page.count < matches.count { lines.append("More matches at offset \(offset + page.count).") }

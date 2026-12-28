@@ -120,9 +120,9 @@ def reported_visit(uid: PlanetUid, server: Region, name: Name, visited_at: datet
             raise ValueError("Give the actual gift, its local date and time zone for a day-only report.")
         return DayGift(uid=uid, server=server, name=name, gift=gift, gifted_on=gifted_on,
                        time_zone=time_zone, source=gift_source, note=note)
-    if visited_at is None or time_zone is not None:
+    if time_zone is not None or (visited_at is None and gift_source == "screenshot"):
         raise ValueError("Give visited_at with a timezone offset, or use gifted_on and time_zone for a date-only gift.")
-    return Visit(uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note)
+    return Visit(uid=uid, server=server, name=name, visited_at=visited_at or datetime.now(UTC), gift=gift, note=note)
 
 
 def days_begun(days: list[DayGift], at: datetime) -> list[DayGift]:

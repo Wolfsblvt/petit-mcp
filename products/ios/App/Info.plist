@@ -6,6 +6,8 @@
     <array>
         <string>Shantell_Sans-Normal-Regular.ttf</string>
     </array>
+    <key>CompanionMCPCallbackURL</key>
+    <string>$(PETIT_MCP_CALLBACK_URL)</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
