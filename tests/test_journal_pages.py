@@ -27,6 +27,94 @@ GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAG
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_v31_preserves_an_older_phone_correction_without_inventing_a_date(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            book = Journal(root / "companion.sqlite3")
+            entry = uuid4()
+            pages.save(book, None, entry, "River", "West", "", None, None, pictures_base64=[PNG, GREEN_PNG])
+            pages.correct(book, None, entry, "East")
+            packet = root / "player.json"
+            transfer.export_player(root, packet)
+            data = json.loads(packet.read_text())
+            data["journal_pages"][0]["corrected_at"] = None
+            self.assertEqual(data["format"], "petit-player-v30")
+            packet.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "Incomplete journal correction"):
+                transfer.restore_player(packet, root / "old")
+            data["format"] = "petit-player-v31"
+            packet.write_text(json.dumps(data))
+            transfer.restore_player(packet, root / "restored")
+            transfer.export_player(root / "restored", root / "copy.json")
+            restored = json.loads((root / "copy.json").read_text())
+            self.assertEqual(restored["format"], "petit-player-v31")
+            self.assertEqual(restored["journal_pages"], data["journal_pages"])
+
+    async def test_goal_follows_the_exact_page_and_its_later_story(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state})
+            planet = {"uid": "42", "server": "fixture"}
+            entry = str(uuid4())
+            source = {"scope": "fixture/42", "entry_id": entry}
+            later = {"scope": "personal", "entry_id": entry}
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+
+                async def call(name, **args):
+                    result = await client.call_tool(name, args)
+                    self.assertFalse(result.isError, result)
+                    return result.structuredContent
+
+                async def goal():
+                    return (await call("list_goals", goal_id="pond"))["goals"][0]
+
+                await call("remember_journal_page", entry_id=entry, planet=planet, title="River",
+                           player_text="The bench faces west", pictures_base64=[PNG, GREEN_PNG])
+                await call("remember_journal_page", entry_id=entry, title="Dusk", player_text="Try a lantern")
+                await call("save_goal", id="pond", title="Move the bench", journal_page=source)
+                await call("edit_goal", id="pond", changes={"add_journal_page": later})
+                await call("edit_goal", id="pond", changes={"add_journal_page": later})
+                await call("correct_journal_page", entry_id=entry, planet=planet, player_correction="Faces east")
+                await call("finish_goal", id="pond")
+                saved = await goal()
+                self.assertEqual(saved["journal_page"]["correction"], "Faces east")
+                self.assertEqual([page["title"] for page in saved["supporting_journal_pages"]], ["Dusk"])
+                bad = {"scope": "fixture/43", "entry_id": entry}
+                self.assertTrue((await client.call_tool("edit_goal", {"id": "pond", "changes": {
+                    "title": "Wrong", "journal_page": bad}})).isError)
+                self.assertEqual(await goal(), saved)
+                packet = root / "player.json"
+                transfer.export_player(root, packet)
+                data = json.loads(packet.read_text())
+                self.assertEqual(data["format"], "petit-player-v31")
+                self.assertEqual(data["goals"][0]["journal_page"], source)
+                self.assertEqual(data["goals"][0]["supporting_journal_pages"], [later])
+                transfer.restore_player(packet, root / "restored")
+                restored = Journal(root / "restored" / "companion.sqlite3")
+                self.assertEqual(restored.list_goals(recall=True)[0]["journal_page"], saved["journal_page"])
+                data["format"] = "petit-player-v30"
+                packet.write_text(json.dumps(data))
+                with self.assertRaises(ValueError):
+                    transfer.restore_player(packet, root / "old")
+                data["format"] = "petit-player-v31"
+                data["goals"][0]["journal_page"] = bad
+                packet.write_text(json.dumps(data))
+                with self.assertRaises(ValueError):
+                    transfer.restore_player(packet, root / "wrong")
+                self.assertFalse((root / "wrong").exists())
+
+                await call("keep_journal_page_private", entry_id=entry, planet=planet,
+                           expected_saved_at=saved["journal_page"]["recorded_at"], expected_storage="single_player_journal")
+                self.assertNotIn("journal_page", await goal())
+                self.assertTrue((await client.call_tool("save_goal", {"id": "other", "title": "Other",
+                                                                     "journal_page": source})).isError)
+                await call("forget_journal_page", entry_id=entry)
+                await call("remember_journal_page", entry_id=entry, title="Another day", player_text="New page")
+                self.assertNotIn("supporting_journal_pages", await goal())
+                self.assertEqual(len((await call("list_goals"))["goals"]), 1)
+
     def test_ordered_originals_survive_backup_and_phone_export(self):
         with TemporaryDirectory() as state:
             root = Path(state)

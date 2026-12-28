@@ -67,6 +67,44 @@ class WatchEvidence(unittest.TestCase):
 
 
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_goal_pages_follow_workspace_visibility(self):
+        self.enable_owner_recovery()
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        reader = self.token(player, READ)
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        ref = {"scope": "personal", "entry_id": str(uuid4())}
+        goal = {"id": "pond", "title": "Move the bench", "journal_page": ref}
+        async with self.running():
+            saved = (await self.call(writer, "remember_journal_page", {
+                "entry_id": ref["entry_id"], "title": "Sunset", "player_text": "The trees hide the light"}))["structuredContent"]
+            self.assertTrue((await self.call(other, "save_goal", goal))["isError"])
+            self.assertTrue((await self.call(reader, "save_goal", goal))["isError"])
+            self.assertFalse((await self.call(writer, "save_goal", goal)).get("isError"))
+            later = {"scope": "personal", "entry_id": str(uuid4())}
+            await self.call(writer, "remember_journal_page", {"entry_id": later["entry_id"], "player_text": "Rain"})
+            edit = {"id": "pond", "changes": {"add_journal_page": later}}
+            self.assertTrue((await self.call(reader, "edit_goal", edit))["isError"])
+            self.assertFalse((await self.call(writer, "edit_goal", edit)).get("isError"))
+            row = (await self.call(reader, "list_goals"))["structuredContent"]["goals"][0]
+            self.assertEqual(row["journal_page"]["title"], "Sunset")
+            self.assertEqual(row["supporting_journal_pages"][0]["player_text"], "Rain")
+            export = (await self.call(reader, "export_workspace_data"))["structuredContent"]
+            self.assertEqual(export["records"]["goals"][0]["journal_page"], ref)
+            await self.call(writer, "keep_journal_page_private", {
+                "entry_id": ref["entry_id"], "expected_storage": "hosted_workspace",
+                "expected_saved_at": saved["recorded_at"]})
+            await self.call(writer, "forget_journal_page", {"entry_id": later["entry_id"]})
+            for name in ("list_goals", "export_workspace_data"):
+                result = await self.call(reader, name)
+                for hidden in ("Sunset", "The trees hide the light", ref["entry_id"], "Rain", later["entry_id"]):
+                    self.assertNotIn(hidden, str(result))
+            self.assertEqual((await self.call(other, "list_goals"))["structuredContent"]["goals"], [])
+
     def setUp(self):
         self.settings = CommunitySettings("https://id.example.test/", "https://id.example.test/keys",
             "https://community.example.test/mcp", os.environ.get("PETIT_TEST_DATABASE_URL", "unused"))

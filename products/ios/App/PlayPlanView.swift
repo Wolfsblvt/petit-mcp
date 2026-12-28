@@ -441,7 +441,7 @@ struct PlayPlanFiles: View {
                     } header: {
                         Text("Desktop companion transfer")
                     } footer: {
-                        Text("Transfer recipe marks, collection notes, ingredient counts and Neighbor reports with the desktop companion. Review the import and keep native backups for your full plan and journal.")
+                        Text("Transfer goals with their linked pages and pictures, recipe marks, collection notes, ingredient counts and Neighbor reports. Review the import and keep native backups for your full plan and journal.")
                     }
                 }
                 if let role = scope.role, !readings.isEmpty {

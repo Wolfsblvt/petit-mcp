@@ -47,7 +47,7 @@ from .market import SaleTravel, include_price_watches, period
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
-from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
+from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
@@ -254,6 +254,12 @@ class CommunityJournal:
                 priority smallint NOT NULL, minutes integer, done boolean NOT NULL,
                 PRIMARY KEY (issuer, player, id))""")
             await conn.execute("ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS finished_at timestamptz")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_goal_pages (
+                issuer text NOT NULL, player text NOT NULL, goal_id text NOT NULL,
+                scope text NOT NULL, entry_id text NOT NULL, position integer NOT NULL,
+                PRIMARY KEY (issuer,player,goal_id,scope,entry_id), UNIQUE (issuer,player,goal_id,position),
+                FOREIGN KEY (issuer,player,goal_id) REFERENCES petit_goals ON DELETE CASCADE,
+                FOREIGN KEY (issuer,player,scope,entry_id) REFERENCES petit_journal_pages ON DELETE CASCADE)""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_bag_changes (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 change_id text NOT NULL, fingerprint text NOT NULL, status text NOT NULL, saved_at timestamptz NOT NULL,
@@ -1375,15 +1381,57 @@ class CommunityJournal:
                 row["bookmarked_at"] = row["bookmarked_at"].astimezone(UTC).isoformat(timespec="microseconds")
         return rows
 
-    async def list(self, player: str):
+    @staticmethod
+    async def _attach_pages(conn, owner, goals: list[dict], *, recall: bool = False):
+        links = await conn.execute("""SELECT link.goal_id,link.position,link.scope,link.entry_id,
+                page.title,page.recorded_at,page.happened_at,page.player_text,page.agent_note,page.correction
+            FROM petit_goal_pages AS link JOIN petit_journal_pages AS page
+                USING (issuer,player,scope,entry_id)
+            WHERE issuer=%s AND player=%s AND page.recall ORDER BY link.goal_id,link.position""", owner)
+        rows = await links.fetchall()
+        if recall:
+            for row in rows:
+                for field in ("recorded_at", "happened_at"):
+                    if row[field] is not None:
+                        row[field] = row[field].astimezone(UTC).isoformat()
+        attach_goal_pages(goals, rows, recall=recall)
+
+    async def list(self, player: str, *, recall: bool = False):
+        owner = (self.settings.issuer, player)
         async with self.connect() as conn:
+            await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup,look FROM petit_goals
-                WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", (self.settings.issuer, player))
-            return await self._goal_rows(result)
+                WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", owner)
+            goals = await self._goal_rows(result)
+            await self._attach_pages(conn, owner, goals, recall=recall)
+            return goals
+
+    @staticmethod
+    async def _write_goal_page(conn, goal, page: GoalPage | None, *, original: bool):
+        """The goal row is locked by save or edit. Check the page in the same workspace."""
+        if original:
+            await conn.execute("""DELETE FROM petit_goal_pages
+                WHERE issuer=%s AND player=%s AND goal_id=%s AND position=0""", goal)
+        if page is None:
+            return
+        visible = await conn.execute("""SELECT 1 FROM petit_journal_pages
+            WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall FOR UPDATE""",
+                                     (*goal[:2], *page.key))
+        if not await visible.fetchone():
+            raise ValueError("Choose an available page from search_journal_pages.")
+        if original:
+            await conn.execute("""DELETE FROM petit_goal_pages
+                WHERE issuer=%s AND player=%s AND goal_id=%s AND scope=%s AND entry_id=%s""", (*goal, *page.key))
+        await conn.execute("""INSERT INTO petit_goal_pages(issuer,player,goal_id,scope,entry_id,position)
+            VALUES (%s,%s,%s,%s,%s,CASE WHEN %s THEN 0 ELSE
+                (SELECT COALESCE(MAX(position),0)+1 FROM petit_goal_pages
+                 WHERE issuer=%s AND player=%s AND goal_id=%s) END)
+            ON CONFLICT(issuer,player,goal_id,scope,entry_id) DO NOTHING""", (*goal, *page.key, original, *goal))
 
     async def save(self, player, key, title, priority, minutes, done, note: str | None = None,
                    bookmark: str | None = None, crafts: recipes.CraftingList | None = None,
-                   setup: gathering.SavedSetup | None = None, look: decorating.DecoratingLook | None = None):
+                   setup: gathering.SavedSetup | None = None, look: decorating.DecoratingLook | None = None,
+                   journal_page: GoalPage | None = None):
         from psycopg.types.json import Jsonb
 
         async with self.connect() as conn:
@@ -1407,6 +1455,8 @@ class CommunityJournal:
                                 Jsonb(setup.model_dump(mode="json", exclude_none=True)) if setup else None,
                                 Jsonb(look.model_dump(mode="json", exclude_none=True)) if look else None,
                                 note is not None, bookmark is not None, bookmark is not None))
+            if journal_page is not None:
+                await self._write_goal_page(conn, (self.settings.issuer, player, key), journal_page, original=True)
         return {"id": key, "status": "saved"}
 
     async def edit(self, player: str, key: str, changes: GoalEdits) -> dict:
@@ -1448,6 +1498,14 @@ class CommunityJournal:
             if fields:
                 await conn.execute(f"UPDATE petit_goals SET {assignments} WHERE issuer=%s AND player=%s AND id=%s",
                                    (*values, *owner))
+            if "journal_page" in changes:
+                await self._write_goal_page(conn, owner, changes["journal_page"], original=True)
+            if "add_journal_page" in changes:
+                await self._write_goal_page(conn, owner, changes["add_journal_page"], original=False)
+            if "remove_journal_page" in changes:
+                await conn.execute("""DELETE FROM petit_goal_pages
+                    WHERE issuer=%s AND player=%s AND goal_id=%s AND scope=%s AND entry_id=%s""",
+                                   (*owner, *changes["remove_journal_page"].key))
             return {"id": key, "status": "updated"}
 
     async def finish(self, player: str, key: str) -> dict:
@@ -1527,6 +1585,7 @@ class CommunityJournal:
             data["crop_watches"] = await watches.fetchall()
             data["play_preferences"] = await self.read_preferences(conn, player)
             memories = await community_pages.records(conn, owner)
+            await self._attach_pages(conn, owner, data["goals"])
             if memories:
                 data["journal_pages"] = memories
             withheld = await (await conn.execute("""SELECT scope,entry_id,recorded_at FROM petit_journal_pages
@@ -2670,10 +2729,13 @@ def application(settings: CommunitySettings, keys=None):
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
         """Recall where you left off. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
         Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
+        For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
+        Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
         Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-        return {"source": "player journal", "query": query, "goals": find_goals(await journal.list(player_subject()), query, goal_id)}
+        goals = await journal.list(player_subject(), recall=True)
+        return {"source": "player journal", "query": query, "goals": find_goals(goals, query, goal_id)}
 
     @app.tool(annotations=READ_SOURCE)
     async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",
@@ -2687,14 +2749,16 @@ def application(settings: CommunitySettings, keys=None):
                         minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
                         bookmark: Note | None = None, crafts: recipes.CraftingList | None = None,
                         setup: gathering.SavedSetup | None = None,
-                        look: decorating.DecoratingLook | None = None) -> dict[str, Any]:
+                        look: decorating.DecoratingLook | None = None, journal_page: GoalPage | None = None) -> dict[str, Any]:
         """Save or replace a goal. Omit note, bookmark, crafts (recipe slugs to batch counts), setup or look to keep them. Use setup for the visible requirements
         of a saved setup screenshot or the setup_draft returned by plan_vignette for one planet. Use look for the look_draft returned
-        by plan_decorating. A paused goal stays paused unless finished. Use edit_goal for partial changes. Requires planet.write."""
+        by plan_decorating. A paused goal stays paused unless finished. Use edit_goal for partial changes. Requires planet.write.
+        To save a goal from a journal page, pass journal_page with scope and entry_id from search_journal_pages.
+        The link keeps the page's reason available without copying its words. Omit it to preserve the original."""
         if not title.strip():
             raise ValueError("Give the goal a title.")
         return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts,
-                                  setup, look)
+                                  setup, look, journal_page)
 
     @app.tool(title="Recheck a saved setup", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
     async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> dict[str, Any]:
@@ -2712,7 +2776,8 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
     async def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts, setup or look. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write."""
+        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts, setup or look. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write.
+        Use add_journal_page to add a later page to the story, journal_page to set the original, or remove_journal_page to unlink one. Pass only scope and entry_id from search_journal_pages. Unlinking keeps the page."""
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))

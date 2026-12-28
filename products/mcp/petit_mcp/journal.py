@@ -10,7 +10,7 @@ from .progress import ReadingSource, check_comparison_dates, compare_readings, c
 from .collection import (CollectionAdditions, CollectionEntry, CollectionPage, EntryState,
                          collection_results, collection_search_role)
 from .ingredients import BagSource, bag_receipt
-from .goal_edits import GoalEdits, append_story_entry, normalize_goal_edits
+from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
 from .decorating import DecoratingLook
 from .gathering import SavedSetup
 from .planning import PlayPreferences
@@ -36,6 +36,7 @@ class Journal:
         self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
         db.create_function("utc_instant", 1, utc_instant, deterministic=True)
         try:
             with db:
@@ -194,6 +195,12 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS journal_taken_back (
                         scope TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(scope,id)
                     );
+                    CREATE TABLE IF NOT EXISTS goal_pages (
+                        goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+                        scope TEXT NOT NULL, entry_id TEXT NOT NULL, position INTEGER NOT NULL,
+                        PRIMARY KEY(goal_id,scope,entry_id), UNIQUE(goal_id,position),
+                        FOREIGN KEY(scope,entry_id) REFERENCES journal_pages(scope,id) ON DELETE CASCADE
+                    );
                     CREATE TABLE IF NOT EXISTS journal_page_pictures (
                         scope TEXT NOT NULL, entry_id TEXT NOT NULL, position INTEGER NOT NULL,
                         image BLOB NOT NULL, image_format TEXT NOT NULL, image_sha256 TEXT NOT NULL,
@@ -261,8 +268,10 @@ class Journal:
 
     def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool,
                   note: str | None = None, bookmark: str | None = None, crafts: CraftingList | None = None,
-                  setup: SavedSetup | None = None, look: DecoratingLook | None = None):
+                  setup: SavedSetup | None = None, look: DecoratingLook | None = None,
+                  journal_page: GoalPage | None = None):
         with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
             existed = db.execute("SELECT 1 FROM goals WHERE id=?", (key,)).fetchone()
             db.execute("""INSERT INTO goals VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
@@ -280,7 +289,25 @@ class Journal:
                 self._write_setup(db, key, setup)
             if look is not None:
                 self._write_look(db, key, look)
+            if journal_page is not None:
+                self.write_goal_page(db, key, journal_page, original=True)
         return {"id": key, "status": "saved"}
+
+    @staticmethod
+    def write_goal_page(db, key: str, page: GoalPage | None, *, original: bool):
+        """Position zero is the source. Replaying a supporting page keeps its place in the story."""
+        if original:
+            db.execute("DELETE FROM goal_pages WHERE goal_id=? AND position=0", (key,))
+        if page is None:
+            return
+        if not db.execute("SELECT 1 FROM journal_pages WHERE scope=? AND id=? AND recall=1", page.key).fetchone():
+            raise ValueError("Choose an available page from search_journal_pages.")
+        if original:
+            db.execute("DELETE FROM goal_pages WHERE goal_id=? AND scope=? AND entry_id=?", (key, *page.key))
+        db.execute("""INSERT INTO goal_pages(goal_id,scope,entry_id,position)
+            VALUES (?,?,?,CASE WHEN ? THEN 0 ELSE
+                (SELECT COALESCE(MAX(position),0)+1 FROM goal_pages WHERE goal_id=?) END)
+            ON CONFLICT(goal_id,scope,entry_id) DO NOTHING""", (key, *page.key, original, key))
 
     @staticmethod
     def _write_goal_note(db, key: str, note: str | None):
@@ -354,6 +381,13 @@ class Journal:
                 self._write_setup(db, key, changes["setup"])
             if "look" in changes:
                 self._write_look(db, key, changes["look"])
+            if "journal_page" in changes:
+                self.write_goal_page(db, key, changes["journal_page"], original=True)
+            if "add_journal_page" in changes:
+                self.write_goal_page(db, key, changes["add_journal_page"], original=False)
+            if "remove_journal_page" in changes:
+                db.execute("DELETE FROM goal_pages WHERE goal_id=? AND scope=? AND entry_id=?",
+                           (key, *changes["remove_journal_page"].key))
             if "story_entry" in changes:
                 story = db.execute("SELECT story_entries FROM goal_stories WHERE id=?", (key,)).fetchone()
                 entries = json.loads(story["story_entries"]) if story else []
@@ -364,8 +398,10 @@ class Journal:
         return {"id": key, "status": "updated"}
 
     @staticmethod
-    def read_goals(db) -> list[dict]:
+    def read_goals(db, *, recall: bool = False) -> list[dict]:
         """Read player goals and optional instructions in a single journal snapshot."""
+        if not db.in_transaction:
+            db.execute("BEGIN")
         rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, setup, look, story_entries, goal_pauses.id AS paused FROM goals
                              LEFT JOIN goal_pauses USING (id)
                              LEFT JOIN goal_notes USING (id) LEFT JOIN goal_bookmarks USING (id)
@@ -384,11 +420,16 @@ class Journal:
                 goal["look"] = json.loads(goal["look"])
             if "story_entries" in goal:
                 goal["story_entries"] = json.loads(goal["story_entries"])
+        links = db.execute("""SELECT link.*,page.title,page.recorded_at,page.happened_at,page.player_text,
+                              page.agent_note,page.correction FROM goal_pages AS link
+                              JOIN journal_pages AS page ON page.scope=link.scope AND page.id=link.entry_id
+                              WHERE page.recall=1 ORDER BY link.goal_id,link.position""")
+        attach_goal_pages(goals, links, recall=recall)
         return goals
 
-    def list_goals(self):
+    def list_goals(self, *, recall: bool = False):
         with self.open() as db:
-            return self.read_goals(db)
+            return self.read_goals(db, recall=recall)
 
     def finish_goal(self, key: str) -> bool:
         """Mark just the completion flag, preserving the player's title, priority and estimate."""

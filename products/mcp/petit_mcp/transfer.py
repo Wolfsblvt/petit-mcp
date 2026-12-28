@@ -18,7 +18,7 @@ from .journal import Journal, utc_instant
 from .private_files import write_private
 from .collection import CollectionEntry, Note
 from .decorating import DecoratingLook
-from .goal_edits import SavedGoalStoryEntry
+from .goal_edits import GoalPage, SavedGoalStoryEntry
 from .gathering import SavedSetup
 from .ingredients import PlanetRole, RecordedIngredient
 from .market import latest_market, newer_market
@@ -27,7 +27,7 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 31))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 32))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -172,8 +172,11 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup.update(format="petit-player-v29", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
                           told_planets=told_planets)
-        if any(page.get("extra_pictures") for page in memories):
-            backup.update(format="petit-player-v30", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+        linked = any("journal_page" in goal or "supporting_journal_pages" in goal for goal in goals)
+        undated = any(page["correction"] is not None and page["corrected_at"] is None for page in memories)
+        if linked or undated or any(page.get("extra_pictures") for page in memories):
+            backup.update(format="petit-player-v31" if linked or undated else "petit-player-v30",
+                          journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
                           told_planets=told_planets)
     else:
@@ -391,7 +394,7 @@ def restore_player(source: Path, directory: Path) -> dict:
         stage.mkdir(mode=0o700)
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
-            pages.restore_pages(db, memories)
+            pages.restore_pages(db, memories, allow_undated_corrections=version >= 31)
             pages.restore_taken_back(db, taken_back)
             saved_tasks.restore_rows(db, task_boards)
             db.executemany("INSERT INTO recipe_book_entries VALUES (?,?,?,?,?,?)",
@@ -429,6 +432,18 @@ def restore_player(source: Path, directory: Path) -> dict:
             for goal in goals:
                 db.execute("INSERT INTO goals VALUES (?, ?, ?, ?, ?)",
                            tuple(goal[k] for k in ("id", "title", "priority", "minutes", "done")))
+                if "journal_page" in goal or "supporting_journal_pages" in goal:
+                    if version < 31:
+                        raise ValueError("Goal page links require a version 31 player backup.")
+                    original = GoalPage.model_validate(goal["journal_page"]) if "journal_page" in goal else None
+                    supporting = TypeAdapter(list[GoalPage]).validate_python(goal.get("supporting_journal_pages", []))
+                    keys = [page.key for page in supporting]
+                    if len(set(keys)) != len(keys) or (original and original.key in keys):
+                        raise ValueError("A page can appear only once in a goal's story.")
+                    if original:
+                        Journal.write_goal_page(db, goal["id"], original, original=True)
+                    for page in supporting:
+                        Journal.write_goal_page(db, goal["id"], page, original=False)
                 if "finished_at" in goal:
                     stamp = goal["finished_at"]
                     if version < 29 or type(goal["done"]) not in (bool, int) or goal["done"] != 1 or not isinstance(stamp, str):

@@ -22,6 +22,12 @@ The HTTP test saves against a simulated file service, closes the session and ope
 
 In a compatible MCP App, the kept page opens the saved original beside the player's words and the companion's note. **Keep just for me** keeps that page on the connected private server and withdraws its text and picture from future assistant recall. The current card may still display the words and original it already received. The earlier ChatGPT conversation and copies already provided to the host may remain. Read the withheld page, copy its original or allow recall again through the [local journal commands](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the server's state directory. A native journal kept on the phone stays on that device unless the player separately shares it. The inline card has been exercised in a compatible-client fixture. Actual ChatGPT rendering, permission prompts and picture delivery still need a live client test.
 
+## Remember why you made a goal
+
+Ask “Save a goal to move the bench from that page about the pond.” Your assistant finds the page with `search_journal_pages` and passes its `scope` and `entry_id` as `journal_page` to `save_goal`. Give the goal its own title. The reason stays on the page.
+
+Later, ask “Add today’s page to my bench goal.” Use `edit_goal` with `add_journal_page` to keep it in the story. Asking “Why did I want this again?” brings back the original and later pages through `list_goals`, including corrections. Use `remove_journal_page` to take one out of the story while keeping it in the journal. Private, withdrawn and forgotten pages disappear from the goal’s answer, including their titles.
+
 ## Take me somewhere
 
 Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest_journal_outing` returns a hint first. Ask to see the outing for the idea, the page or open saved clue behind it and why it came up. `next_reroll` tries another idea with the same mood and time. The suggestion reads only recallable pages for the chosen planet or the personal journal, plus open goals with a `hint` clue. It never reads prices or bag counts, so “No farming tonight” holds even when prices are excellent. An empty journal still works.

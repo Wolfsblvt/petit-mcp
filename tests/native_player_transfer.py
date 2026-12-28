@@ -9,6 +9,7 @@ from uuid import UUID
 from petit_mcp import crop_breeding, pages
 from petit_mcp.cooking_progress import CookingReport
 from petit_mcp.decorating import DecoratingLook
+from petit_mcp.goal_edits import GoalPage
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.transfer import export_player, restore_player
 from petit_mcp.journal import Journal
@@ -32,6 +33,7 @@ CROWN_ID = UUID("00000000-0000-4000-8000-000000000029")
 UNDATED_CROWN_ID = UUID("00000000-0000-4000-8000-000000000030")
 CROWN_TIME = "2026-03-08T06:00:05.123456789-04:00"
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAGSAOmbvPJvAAAAAElFTkSuQmCC"
 
 
 def prepare(directory: Path) -> None:
@@ -120,6 +122,17 @@ def prepare(directory: Path) -> None:
     with source_book.open() as db:
         db.execute("UPDATE goal_finished SET finished_at=? WHERE id='river-seat'", (STAMP,))
     export_player(directory / "python-state", directory / "python-v29.json")
+    planet = PlanetRole(**ROLE)
+    original = GoalPage(scope=pages.scope(planet), entry_id=KEPT_ID)
+    later = GoalPage(scope=original.scope, entry_id=UUID("00000000-0000-4000-8000-000000000031"))
+    pages.save(source_book, planet, later.entry_id, "Grüne Bank 🌳", "Try the path / under the trees",
+               "After rain", datetime.fromisoformat(STAMP), None, pictures_base64=[PNG, GREEN_PNG])
+    pages.correct(source_book, planet, later.entry_id, "By the pond")
+    source_book.save_goal("pond", "Find a seat", 3, None, False, journal_page=original)
+    source_book.edit_goal("pond", {"add_journal_page": later})
+    pages.save(source_book, planet, UUID("00000000-0000-4000-8000-000000000032"),
+               "A private page", "My own words", "", None, None, recall=False)
+    export_player(directory / "python-state", directory / "python-v31.json")
 
 
 def verify(directory: Path) -> None:
@@ -167,6 +180,21 @@ def verify(directory: Path) -> None:
     verify_snowfall_reports(directory)
     verify_crop_fields(directory)
     verify_goals(directory)
+    verify_goal_pages(directory)
+
+
+def verify_goal_pages(directory: Path) -> None:
+    source = json.loads((directory / "python-v31.json").read_text(encoding="utf-8"))
+    native = directory / "native-v31.json"
+    restore_player(native, directory / "native-v31-restored")
+    export_player(directory / "native-v31-restored", directory / "roundtrip-v31.json")
+    restored = json.loads((directory / "roundtrip-v31.json").read_text(encoding="utf-8"))
+    assert restored["format"] == "petit-player-v31"
+    goal = next(row for row in source["goals"] if row["id"] == "pond")
+    assert next(row for row in restored["goals"] if row["id"] == "pond") == goal
+    expected = {page["id"]: page for page in source["journal_pages"] if page["recall"]}
+    assert {page["id"] for page in restored["journal_pages"]} == expected
+    print("Python reopened the original and supporting page, correction and ordered pictures after the native transfer.")
 
 
 def verify_gift_days(directory: Path) -> None:
