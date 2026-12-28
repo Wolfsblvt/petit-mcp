@@ -623,6 +623,8 @@ struct PlanetJournalView: View {
         let todayArtworkHeight = max(120, min(wideArtworkHeight, size.height - 410))
         let artworkHeight = wide ? (bookRoom == .today ? todayArtworkHeight : max(180, wideArtworkHeight))
             : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
+        // Beside its actions the globe leaves the rest of an upright iPad to the book.
+        let coverHeight = portraitCover ? min(stackHeight, artworkHeight + 150) : stackHeight
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
         return layout {
             VStack(spacing: 8) {
@@ -642,7 +644,7 @@ struct PlanetJournalView: View {
                 orbitSproutButton(enabled: !loading && !importing)
                     .environment(\.colorScheme, .dark)
             }
-            .frame(width: wide ? coverWidth : nil, height: wide || compactCover ? nil : stackHeight)
+            .frame(width: wide ? coverWidth : nil, height: wide || compactCover ? nil : coverHeight)
             tabletBookPages(cardInBook: cardInBook, planets: planets, initial: initial,
                             marketScreenshots: marketScreenshots)
         }
