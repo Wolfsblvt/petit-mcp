@@ -762,8 +762,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 response.read.return_value = (fixtures / "traveling-invitation-from-phone.json").read_bytes()
                 attached = await answer(reader, "open_traveling_invitation_attachment",
                                         {"card": file, "reply": "Mine was a teapot."})
+                response.read.return_value = (fixtures / "traveling-recipe-from-phone.json").read_bytes()
+                recipe = await answer(reader, "open_traveling_recipe_attachment", {"card": file})
             self.assertEqual(attached["from_sender"]["card"]["title"], "Blue walk")
             self.assertIn("Mine was a teapot.", attached["with_reply"]["readable_card"])
+            passed = await answer(reader, "pass_traveling_recipe", {"card_file": recipe["from_sender"]["file_json"],
+                "ingredient_number": 1, "new_ingredient": "1 plum", "title": "Plum evening"})
+            self.assertEqual(passed["this_version_only"]["recipe"]["ingredients"], ["1 plum", "1/2 melon"])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_private_page_recovery_requires_distinct_owner_grant(self):

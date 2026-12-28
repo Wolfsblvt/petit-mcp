@@ -30,6 +30,8 @@ Starting an outing saves nothing. To keep a memory afterwards, the assistant pas
 
 `make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.
 
+`make_traveling_recipe` starts a **Pass the Bowl** card, and `pass_traveling_recipe` opens one a friend sent and can change a single ingredient. Both use the phone’s recipe file, so either side can continue the chain. Every version must differ from the one before it by exactly one ingredient. `open_traveling_recipe_attachment` opens the file from ChatGPT under the same limits as an invitation. The cards hold only the words chosen for the exchange. They never touch the saved bag, recipe book or journal.
+
 ## Find a web reward
 
 Ask “How many web check-ins until I get more Stone?” The **Web check-in** card uses this month’s HoYoLAB sequence. It starts with the count in your question, then a live account count if available. Otherwise it can estimate from a saved browser count for the same month. Check the date beside the count. The estimate describes the sequence at that reading and leaves today’s status unknown. Ask for a web check-in refresh when you need current status.

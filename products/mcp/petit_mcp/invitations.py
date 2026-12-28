@@ -55,7 +55,7 @@ def parse(data: str | bytes) -> dict:
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise InvitationProblem("This isn’t a traveling invitation file.") from None
     if not isinstance(saved, dict) or saved.get("format") != FORMAT:
-        raise InvitationProblem("This isn’t a traveling invitation file. Recipes and postcards open on the phone.")
+        raise InvitationProblem("This isn’t a traveling invitation file. Open a recipe with pass_traveling_recipe. Postcards open on the phone.")
     fields = [saved.get(key) for key in ("kind", "title", "prompt")]
     reply = saved.get("reply")
     if not all(isinstance(value, str) for value in fields) or not isinstance(reply, str | None):

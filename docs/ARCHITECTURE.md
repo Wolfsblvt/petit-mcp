@@ -28,6 +28,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `pages.py` and `community_pages.py` | Dated journal pages with both voices, an optional place and an original picture. Private pages stay out of recall |
 | `outings.py` | Take me somewhere: the phone's outing selection over recallable pages and open goals with a creature clue, hint first |
 | `invitations.py` | Traveling invitation cards in the phone's file format, shared as text or a file. Received words are presented as the sender's |
+| `traveling_recipes.py` | Pass the Bowl recipe cards in the phone's file format, one changed ingredient per version |
 | `goal_edits.py` and `planning.py` | Apply the same goal changes in both journals and schedule open goals within the player's time budget |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
 

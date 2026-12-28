@@ -74,4 +74,18 @@ final class JournalOutingParityTests: XCTestCase {
                                  "title": "Blue walk", "prompt": "Find three blue things and/or one green one.",
                                  "reply": "A kettle, a fish and a door."])
     }
+
+    func testTravelingRecipesOpenOnTheOtherProduct() throws {
+        let fromServer = try TravelingRecipe(file: fixture("traveling-recipe-from-server"))
+        XCTAssertEqual(fromServer.current.title, "Café Stew")
+        XCTAssertEqual(fromServer.current.ingredients, ["2 potatoes", "1/2 onion"])
+        XCTAssertEqual(fromServer.current.note, "Cook it\nslowly.")
+        let fromPhone = try TravelingRecipe(file: fixture("traveling-recipe-from-phone"))
+        XCTAssertEqual(fromPhone.versions.map(\.title), ["Night Orchard Bowl", "Apple evening"])
+        // The servers read exactly these fields from a phone file.
+        let written = try XCTUnwrap(JSONSerialization.jsonObject(with: fromPhone.file()) as? [String: Any])
+        XCTAssertEqual(written["format"] as? String, "planet-journal-traveling-recipe-1")
+        let rows = try XCTUnwrap(written["versions"] as? [[String: Any]])
+        XCTAssertEqual(rows.map { Set($0.keys) }, [["id", "title", "ingredients", "note"], ["id", "title", "ingredients"]])
+    }
 }
