@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from . import catalogue, giftarium, recipe_book, reference_tables
+from . import catalogue, giftarium, ingredient_groups, recipe_book, reference_tables
 from .catalogue import localized
 from .collection import Name
 from .farming import named, rows
@@ -457,8 +457,12 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
     return result
 
 
-async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False) -> dict:
-    """Keep interchangeable dish ingredients in one slot and scale each slot once."""
+async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False,
+               listed: ingredient_groups.Listed | None = None) -> dict:
+    """Keep interchangeable dish ingredients in one slot and scale each slot once.
+
+    A slot reports every item the caller's `listed` test accepts, such as the stacks a player holds,
+    a few cheap others and how many more fit. The public tables complete groups the card only samples."""
     result = await catalogue.detail("recipe", slug, language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
         return result
@@ -474,15 +478,14 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
         return {**result, "status": "dish_card_unconfirmed", "recipe_id": recipe.get("id"),
                 "action": "The public card does not provide cooking details. Check the exact recipe card in game."}
     requirements = []
-    for slot in dish.get("slots") or []:
-        options = slot.get("options") or []
-        choices = {item["id"]: {**catalogue.item_summary(item, language),
-                               **({"sell_price": item["sellPrice"]} if type(item.get("sellPrice")) in (int, float) else {})} for option in options
-                   for item in option.get("fits") or [] if item.get("id")}
+    slots = [slot for slot in dish.get("slots") or [] if isinstance(slot, dict)]
+    wide = [slot for slot in slots if ingredient_groups.needs_groups(slot)]
+    groups = await ingredient_groups.read_groups(
+        language, creatures=any(map(ingredient_groups.needs_creatures, wide))) if wide else None
+    for slot in slots:
         requirements.append({"label": localized(slot.get("label"), language),
                              "quantity": quantity(slot.get("qty"), crafts), "grade": slot.get("grade"),
-                             "alternatives": list(choices.values()),
-                             "options_partial": any(option.get("partial") for option in options)})
+                             **ingredient_groups.complete_slot(slot, groups, language, listed)})
 
     materials = recipe.get("materials") or []
     names = await catalogue.describe_items([row.get("item") or {} for row in materials], language)
@@ -498,7 +501,9 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
         if labels[slot["label"]] > 1:
             slot["slot_index"] = index
 
+    unreadable = bool(wide) and groups is None
     return {**result, "recipe_id": recipe.get("id"), "name": localized(recipe.get("name"), language),
+            **({"ingredient_tables": "unavailable"} if unreadable else {}),
             "crafts": crafts, "expected_output": quantity(recipe.get("outputQty"), crafts),
             "requirements": requirements, "has_listed_requirements": bool(requirements),
             "station": localized(dish.get("cookware"), language), "recipe_source": dish.get("source"),
@@ -508,11 +513,12 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
             "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}
 
 
-async def plan_dish_card(recipe_id: str, slug: str | None, language: str) -> dict:
+async def plan_dish_card(recipe_id: str, slug: str | None, language: str, *,
+                         listed: ingredient_groups.Listed | None = None) -> dict:
     """Resolve the matching cooking card before using its ingredient requirements."""
     if not slug:
         return {"status": "recipe_slug_unavailable"}
-    detail = await plan(slug, 1, language, dish_only=True)
+    detail = await plan(slug, 1, language, dish_only=True, listed=listed)
     if detail["status"] in {"ok", "craft_recipe", "dish_card_unconfirmed"} and detail.get("recipe_id") != recipe_id:
         return {"status": "recipe_card_mismatch", "indexed_id": recipe_id, "card_id": detail.get("recipe_id"),
                 "action": "The public index and card disagree. Check the exact recipe card in game before using its ingredients."}
@@ -534,8 +540,12 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
     page = list(orders)[offset:offset + MAX_RECIPES]
     matches, incomplete = [], []
     batches = {}
+    if by_id:
+        asked: ingredient_groups.Listed = lambda item: catalogue.name_key(item["id"]) == query
+    else:
+        asked = lambda item: query in catalogue.name_key(item.get("name"))
     for slug in page:
-        recipe = await plan(slug, 1, language)
+        recipe = await plan(slug, 1, language, listed=asked)
         slots = recipe.get("requirements") or []
         if not slots:
             incomplete.append(slug)
@@ -553,7 +563,7 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
                 hits = [item for item in options if query in catalogue.name_key(item.get("name"))]
             if not hits:
                 continue
-            only = len(options) == 1 and not partial
+            only = len(options) == 1 and not partial and not slot.get("other_fits")
             name = recipe.get("name") or slug
             choice = hits[0].get("name") or hits[0]["id"]
             if len(hits) > 1:
@@ -657,8 +667,9 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
                          reports: GiftReports | None = None, set_aside: dict | None = None) -> list[dict]:
     """Keep the original discovery order among dishes with equally well-established ingredients."""
     alternatives = []
+    listed = ingredient_groups.holding({row["item_id"] for row in records} | set(set_aside or ()) | {ingredient_id} - {None})
     for candidate in candidates:
-        detail = await plan_dish_card(candidate["recipe_id"], candidate.get("slug"), language)
+        detail = await plan_dish_card(candidate["recipe_id"], candidate.get("slug"), language, listed=listed)
         if detail["status"] != "ok":
             alternatives.append({**candidate, "stock_status": "recipe_unavailable", "lookup_status": detail["status"],
                                  "retry_after": detail.get("retry_after"),
@@ -678,7 +689,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
             status = "check_ingredient_grades"
         slots = [{"ingredient": row["label"], "needed": row["needed"], "use": row["use"], "unfilled": row["unfilled"],
                   **({"swap_to_check": row["swap_to_check"]} if "swap_to_check" in row else {}),
-                  "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"]}
+                  "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"],
+                  **({"other_fits": row["other_fits"]} if row.get("other_fits") else {})}
                  for row in comparison["slots"]]
         if recipe_source := detail.get("recipe_source"):
             candidate = {**candidate, "recipe_source": recipe_source}
@@ -754,8 +766,9 @@ async def plan_session(crafts_by_recipe: CraftingList | None, language: str, uid
             raise ValueError(f"Choose up to {MAX_RECIPES} different recipes across the goals and extra crafts for one bag check.")
     dishes = []
     requirements = []
+    listed = ingredient_groups.holding({row["item_id"] for row in records} | set(set_aside or ()))
     for slug, crafts in crafts_by_recipe.items():
-        dish = await plan(slug, crafts, language)
+        dish = await plan(slug, crafts, language, listed=listed)
         if dish["status"] != "ok":
             return {**dish, "failed_recipe": slug, "source": catalogue.SOURCE,
                     "coverage": "A recipe lookup failed. Retry the crafting list once this recipe is available."}

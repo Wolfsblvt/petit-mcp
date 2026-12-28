@@ -1680,7 +1680,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert unchanged.structuredContent["recorded_harvest"]["stacks"][0]["quantity"] == 4
 
                     # Four wheat cover two batches of buns. Only the public recipe is a fixture.
-                    def buns(slug, crafts, language):
+                    def buns(slug, crafts, language, **_):
                         assert slug == "buns"
                         slot = {"label": "Wheat", "quantity": crafts * 2,
                                 "alternatives": [{"id": "crop.1", "name": "Wheat"}], "options_partial": False}
@@ -4593,7 +4593,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     picnic_book.save_goal("picnic", "Breakfast by the pond", 3, None, False, crafts=saved["picnic"])
                     picnic_book.record_ingredient(**role, item_id=pear["id"], quantity=4, observed_at=datetime.now(UTC))
 
-                    def picnic_recipe(slug, crafts, language):
+                    def picnic_recipe(slug, crafts, language, **_):
                         item = {"pear-tart": dish, "toast": toast}[slug]
                         return {**item, "status": "ok", "requirements": [
                             {"label": "Fruit", "quantity": crafts, "alternatives": [pear], "options_partial": False}]}

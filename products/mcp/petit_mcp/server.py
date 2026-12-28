@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field, StrictBool
 
-from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
+from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
 from .journal import Journal
 from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -1090,7 +1090,7 @@ async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
     """Plan a recipe. Use cookware_unlock to guide a player who still needs the listed appliance.
     Look up its memo_query with plan_memo for in-game details. With counts by catalogue item ID,
     also show how many crafts these stacks cover."""
-    plan = await recipes.plan(slug, crafts, language)
+    plan = await recipes.plan(slug, crafts, language, listed=ingredient_groups.holding(counts or ()))
     if counts is not None and plan["status"] == "ok":
         plan["stock_comparison"] = {"source": "caller-supplied counts",
                                     **compare_stock(plan["requirements"], counts, batch_size=crafts)}
@@ -1480,11 +1480,13 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
     Use set_aside for quantities already reserved by this visit, including when rechecking its reward dish.
     Check recipe_journal for the player's dated discovery or wanted entry. An unrecorded recipe may be known in game.
     Set find_stops for missing ingredient locations."""
-    recipe = await recipes.plan(slug, crafts, language)
+    book = journal()
+    saved_counts = book.ingredient_counts(uid, server)
+    recipe = await recipes.plan(slug, crafts, language, listed=ingredient_groups.holding(
+        {row["item_id"] for row in saved_counts} | set(counts_for_this_check or ()) | set(set_aside or ())))
     if recipe["status"] != "ok":
         return recipe
-    book = journal()
-    plan = plan_from_records(recipe, uid, server, book.ingredient_counts(uid, server), batch_size=crafts,
+    plan = plan_from_records(recipe, uid, server, saved_counts, batch_size=crafts,
                              reports=book.gift_reports(uid, server), counts_for_this_check=counts_for_this_check,
                              set_aside=set_aside)
     if isinstance(recipe_id := recipe.get("recipe_id"), str) and recipe_id.startswith("recipe."):

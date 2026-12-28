@@ -2778,7 +2778,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("3 Dough gap", visit["recommendations"][0]["action"])
                     self.assertEqual((await answer(other, "plan_recorded_harvest_sale", options))["status"],
                                      "no_positive_crop_or_forage_counts")
-                def bread(slug, crafts, language):
+                def bread(slug, crafts, language, **_):
                     return {"status": "ok", "requirements": [{"label": "Wheat", "quantity": crafts,
                             "alternatives": [{"id": "crop.8", "name": "Wheat"}]}]}
                 await answer(other, "record_bag_counts", {**bag, "counts": {"crop.8": 1}})
@@ -3382,7 +3382,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     uses = await answer(alice, "find_goals_by_ingredient", query)
                     self.assertEqual(uses["matches"][0]["goal_id"], "garden")
                     self.assertEqual((await answer(bob, "find_goals_by_ingredient", query))["matches"], [])
-                    catalogue.assert_awaited_once_with("garden-bench", 1, "eng")
+                    catalogue.assert_awaited_once()
+                    self.assertEqual(catalogue.await_args.args, ("garden-bench", 1, "eng"))
                     combined = {"uid": "42", "server": "garden", "goal_ids": ["garden"]}
                     plan = await answer(alice, "plan_crafting_session", combined)
                     self.assertEqual(plan["crafts_by_goal"], {"garden": {"garden-bench": 1}})

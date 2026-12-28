@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from . import bag_names, catalogue, recipe_book, recipes
+from . import bag_names, catalogue, ingredient_groups, recipe_book, recipes
 from .collection import Name
 from .ingredients import PlanetUid, plan_from_records
 from .planning import is_open_goal, known_planets
@@ -145,7 +145,8 @@ def _unit_price(item: dict) -> int | None:
 
 
 async def _dish_uses(slug: str, recipe_id: str | None, batches: int, records: list[dict], language: str) -> dict | None:
-    detail = await recipes.plan(slug, 1, language, dish_only=True)
+    listed = ingredient_groups.holding({row["item_id"] for row in records})
+    detail = await recipes.plan(slug, 1, language, dish_only=True, listed=listed)
     if detail.get("status") != "ok" or (recipe_id and detail.get("recipe_id") != recipe_id):
         return None
     comparison = plan_from_records(detail, None, None, records)["stock_comparison"]

@@ -49,7 +49,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
 
     async def test_matching_goals_share_each_stack_and_include_even_nonmatching_recipes(self):
         role = {"uid": "42", "server": "garden"}
-        def fixture(slug, crafts, language):
+        def fixture(slug, crafts, language, **_):
             item = "crop.1" if slug == "buns" else "crop.2"
             return {"status": "ok", "name": slug, "requirements": [slot(slug, 2 * crafts, item)]}
 
@@ -83,7 +83,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
     async def test_preview_extra_batches_leaves_saved_goals_intact(self):
         role = {"uid": "42", "server": "garden"}
 
-        def fixture(slug, crafts, language):
+        def fixture(slug, crafts, language, **_):
             return {"status": "ok", "name": slug, "requirements": [slot(slug, 2 * crafts, "crop.1")]}
 
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -121,7 +121,8 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             server.save_goal("two", "Tea", crafts={"pie": 1}, bookmark="Private bookmark")
             server.save_goal("done", "Breakfast", crafts={"toast": 1}, done=True)
             page = await server.find_goals_by_ingredient("  pEaR ")
-            lookup.assert_awaited_once_with("pie", 1, "eng")
+            lookup.assert_awaited_once()
+            self.assertEqual(lookup.await_args.args, ("pie", 1, "eng"))
             self.assertNotIn("Private", str(page))
             self.assertEqual(page["incomplete_recipes"], ["pie"])  # Unnamed crust material
             self.assertEqual({m["title"]: m["quantity"] for m in page["matches"]}, {"Picnic": 6, "Tea": 2})
@@ -190,7 +191,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
 
     async def test_craft_capacity_shares_stacks_across_slots_and_keeps_unchecked_options_unknown(self):
         red, blue, green = "fruit.red", "fruit.blue", "fruit.green"
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "requirements": [slot("Fruit", crafts, red, blue, green),
                     {**slot("Red fruit", crafts, red), "grade": "rare"}]}
 
@@ -215,7 +216,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
         gift = {"id": wheat, "reaction": "liked", "counted_at": stamp}
         birthday = {"status": "planned", "roster_observed_at": stamp, "packing_list": [{**gift, "pack_quantity": 1}],
                     "suggestions": [{"name": "Vale", "birthday_on": "2026-12-12", "gift": gift}]}
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": "Garden loaf",
                     "requirements": [slot("Grain", 2, rice, wheat), slot("Flour", 1, wheat)]}
 
@@ -244,7 +245,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
         day = date(2026, 12, 12)
         gifts = [{"id": wheat, "name": "Wheat", "pack_quantity": 1}]
         birthday = {"status": "planned", "packing_list": gifts, "suggestions": []}
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "requirements": [slot("Wheat", crafts, wheat)]}
 
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -270,7 +271,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(server.dated_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
 
     async def test_offer_single_reservation_changes_for_one_dish_shared_across_goals(self):
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "name": "Buns", "requirements": [slot("Wheat", crafts, "crop.1")]}
 
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -295,7 +296,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
     async def test_bake_only_when_the_goal_fits_and_keep_an_extra_batch_regardless(self):
         wheat = "crop.1"
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "requirements": [slot("Wheat", crafts, wheat)]}
 
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -338,7 +339,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
 
     async def test_harvest_surplus_reserves_one_allocation_for_every_requested_recipe(self):
         wheat = "crop.1"
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             return {"status": "ok", "requirements": [slot(slug, crafts * 2, wheat)]}
 
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
@@ -491,7 +492,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             server.record_ingredient_count("42", "one", "fruit.red", 2)
             server.record_ingredient_count("42", "one", "fruit.blue", 1)
             server.record_ingredient_count("42", "two", "fruit.blue", 10)
-            with patch("petit_mcp.recipes.plan", side_effect=lambda slug, crafts, lang: recipes[slug]):
+            with patch("petit_mcp.recipes.plan", side_effect=lambda slug, crafts, lang, **_: recipes[slug]):
                 answer = await server.plan_crafting_session("42", "one", {"fruit-pie": 1, "red-jam": 1})
             self.assertEqual(answer["stock_comparison"]["status"], "need_more_ingredients")
             rows = [recipe["requirements"][0]["stock"] for recipe in answer["recipes"]]
@@ -504,7 +505,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
         from petit_mcp.recipes import plan_session
         from petit_mcp.visits import GiftReports
 
-        def recipe(slug, crafts, language):
+        def recipe(slug, crafts, language, *, listed=None):
             fruit = slot("Fruit", 2 * crafts, "fruit.red", "fruit.blue")
             jam = slot("Red fruit", crafts, "fruit.red")
             return {"status": "ok", "name": slug.title(), "crafts": crafts,

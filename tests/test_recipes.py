@@ -240,7 +240,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 for i, name in enumerate(foods, 1)]
         items = {f"recipe.{i}": {"slug": name, "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 2, "observed_at": "2026-03-01T10:00:00Z"}]
-        async def recipe(slug, crafts, language, *, dish_only):
+        async def recipe(slug, crafts, language, *, dish_only, listed=None):
             self.assertTrue(dish_only)
             if slug == "toast":
                 return {"status": "rate_limited", "retry_after": "20"}
@@ -322,7 +322,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name} for i, name in enumerate(foods, 1)}
         counts = [{"item_id": "crop.1", "quantity": 0, "observed_at": "2026-03-01T10:00:00Z"},
                   {"item_id": "crop.2", "quantity": 2, "observed_at": "2026-03-02T10:00:00Z"}]
-        def recipe(slug, crafts, language, *, dish_only):
+        def recipe(slug, crafts, language, *, dish_only, listed=None):
             self.assertTrue(dish_only)
             item = "crop.2" if slug == "dish-3" else "crop.1"
             return {"status": "ok", "recipe_id": slug.replace("dish-", "recipe."), "requirements": [{"label": "Fruit", "quantity": 2,

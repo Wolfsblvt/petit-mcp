@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from . import catalogue, gathering, harvest, memos, recipe_book, recipes
+from . import catalogue, gathering, harvest, ingredient_groups, memos, recipe_book, recipes
 from .before_reset import ClockReport, VisitClock
 from .collection import Name
 from .ingredients import (BagSource, ItemCount, PlanetRole, available_counts, bag_counts_at, check_observation_time,
@@ -225,7 +225,8 @@ def _rotation(candidates: list[dict], counts: dict[str, int]) -> dict:
             for item, quantity in slot["use"].items():
                 used[item] = used.get(item, 0) + quantity
         actions.append({"recipe_id": row["recipe_id"], "name": row["name"], "slug": row["slug"],
-                        "action": row["action"], "crafts": crafts, "slots": assigned})
+                        "action": row["action"], "crafts": crafts,
+                        "slots": [{"label": slot["label"], "use": slot["use"]} for slot in assigned]})
     return {"actions": actions, "allocated_counts": used,
             "coverage": "One trial per dish before additional cooks with explicitly reported remaining daily capacity. Check the game after each cook; stop at the cap or target. Alternative rotations use the same starting stock independently."}
 
@@ -258,6 +259,76 @@ def _remaining_proficiency_cooks(dish: dict) -> int | None:
         if field in dish and datetime.fromisoformat(dish[field]["observed_at"]) > observed_at:
             return None
     return remaining["value"]
+
+
+def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int]) -> list[dict]:
+    """One line per distinct slot: its need, the counted stacks that fit and a few cheap others.
+
+    Slots that accept the same items share a line, so a dish asking for two Grains reads as one need of two.
+    """
+    groups: dict[tuple, dict] = {}
+    for slot, allocation in zip(requirements, stock["slots"], strict=True):
+        key = slot["label"], slot.get("grade"), tuple(item["id"] for item in slot["alternatives"])
+        line = groups.get(key)
+        if line is None:
+            groups[key] = {"slot": slot, "needed": slot["quantity"], "use": dict(allocation["use"]),
+                           "unfilled": allocation["unfilled"]}
+            continue
+        for field, amount in (("needed", slot["quantity"]), ("unfilled", allocation["unfilled"])):
+            line[field] = None if line[field] is None or amount is None else line[field] + amount
+        for item, quantity in allocation["use"].items():
+            line["use"][item] = line["use"].get(item, 0) + quantity
+    lines = []
+    for group in groups.values():
+        slot = group["slot"]
+        line = {"slot": slot["label"], "needed": group["needed"]}
+        if slot.get("grade"):
+            line["grade"] = slot["grade"]
+        held = [f"{item.get('name') or item['id']} [{item['id']}] ×{counts[item['id']]}"
+                + (f" · use {group['use'][item['id']]}" if group["use"].get(item["id"]) else "")
+                for item in slot["alternatives"] if counts.get(item["id"])]
+        if held:
+            line["held"] = held
+        if group["unfilled"] is None or group["unfilled"] > 0:
+            line["unfilled"] = group["unfilled"]
+        if cheap := [item.get("name") or item["id"] for item in slot["alternatives"] if not counts.get(item["id"])]:
+            line["cheap_options"] = cheap
+        if slot.get("other_fits"):
+            line["more_fits"] = slot["other_fits"]
+        if slot.get("options_partial"):
+            line["more_may_fit"] = True
+        lines.append(line)
+    return lines
+
+
+# Dishes are ranked best first, so the leaders earn every slot's detail and the rest a summary of what they lack.
+DETAILED_DISHES = 8
+
+
+def _candidate_view(row: dict, counts: dict[str, int], detailed: bool) -> dict:
+    """Show a dish once: its slots with their allocation, not the same list twice."""
+    hidden = {"requirements", "stock", "reference_details", "cookware_unlock"}
+    view = {key: value for key, value in row.items() if key not in hidden}
+    # A default says nothing, so only a dish's actual exceptions take space in the answer.
+    for key, default in (("unconfirmed_conditions", []), ("reported_dish", {}), ("blocked_cookware", False),
+                         ("daily_cap_unknown", False), ("detail_status", "ok")):
+        if view.get(key) == default:
+            del view[key]
+    source = view.get("recipe_source")
+    if isinstance(source, dict) and source == {"type": "chef", "chefLevel": view.get("chef_level")}:
+        del view["recipe_source"]
+    if "meal_effects" in view:
+        view["meal_effects"] = [effect["name"] for effect in view["meal_effects"]]
+    view["stock_status"] = row["stock"]["status"]
+    lines = _ingredients(row["requirements"], row["stock"], counts)
+    if detailed:
+        return {**view, "ingredients": lines}
+    return {**view, "slots_still_unfilled": [line["slot"] for line in lines if "unfilled" in line]}
+
+
+def _hoisted_cookware_unlock(*rows: dict) -> dict:
+    """Appliance guidance repeats for every dish that needs the appliance, so show it once by appliance."""
+    return {row["cookware"]: row["cookware_unlock"] for row in rows if row.get("cookware") and row.get("cookware_unlock")}
 
 
 async def progression(uid: str, server: str, reports: list[dict], states: dict, records: list[dict],
@@ -345,6 +416,8 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     output["candidate_reference"] = [{key: item for key, item in page.items() if key != "dishes"} for page in pages]
     output["pantry_reference"] = pantry_reference
     candidates = []
+    # Every stack the player holds is listed in the slots it fits, so the bag decides each dish.
+    listed = ingredient_groups.holding({row["item_id"] for row in records} | set(set_aside or ()))
     for candidate in [row for page in pages for row in page.get("dishes", [])]:
         key = candidate["recipe_id"]
         known = key in learned
@@ -352,7 +425,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         when, conflicting_ids = limits.get(key, ("today_check", []))
         unknown_unlock = not known and (candidate.get("chef_level") is None or level is None
                                         or candidate["journal_state"] in {"locked", "conflicting", "pending"})
-        detail = await recipes.plan_dish_card(key, candidate.get("slug"), language)
+        detail = await recipes.plan_dish_card(key, candidate.get("slug"), language, listed=listed)
         station = detail.get("station") or candidate.get("cookware")
         cookware = view["cookware"].get(catalogue.name_key(station))
         blocked = cookware is not None and cookware["value"] != "available"
@@ -368,6 +441,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                            "requirements": requirements, "recipe_source": detail.get("recipe_source"),
                            "reference_details": detail.get("reference_details", []),
                            "detail_status": detail.get("status", "unavailable"),
+                           **({"ingredient_tables": detail["ingredient_tables"]} if detail.get("ingredient_tables") else {}),
                            **({"detail_action": detail["action"]} if detail.get("action") else {}),
                            "blocked_cookware": blocked, "cookware_evidence": cookware,
                            "remaining_proficiency_cooks": _remaining_proficiency_cooks(dish) if known and when == "today_check" else None,
@@ -411,12 +485,24 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
         next_page = {"offset": next_offset}
         if day_start is not None:
             next_page["previous_game_day_start"] = day_start.isoformat()
+    unlocks = _hoisted_cookware_unlock(*ranked, *future.get("dishes", []))
+    if future:
+        future = {**future, "dishes": [
+            {key: ([effect["name"] for effect in value] if key == "meal_effects" else value)
+             for key, value in dish.items() if key != "cookware_unlock"} for dish in future.get("dishes", [])]}
     output.update(status="ok" if all(page.get("status") == "ok" for page in pages) else "partial_reference",
-                  candidates=ranked, rotations={"proficiency_first": _rotation(proficiency_first, counts),
-                                                "discovery_first": _rotation(discovery_first, counts)},
-                  later_reset=[row for row in ranked if row["when"] == "later_reset"],
+                  candidates=[_candidate_view(row, counts, index < DETAILED_DISHES) for index, row in enumerate(ranked)],
+                  candidate_detail=f"Ingredient lines cover the first {DETAILED_DISHES} dishes. Check another dish's slots with plan_recipe_from_journal.",
+                  rotations={"proficiency_first": _rotation(proficiency_first, counts),
+                             "discovery_first": _rotation(discovery_first, counts)},
+                  later_reset=[{"recipe_id": row["recipe_id"], "name": row["name"]} for row in ranked
+                               if row["when"] == "later_reset"],
+                  **({"cookware_unlock": unlocks} if unlocks else {}),
                   future_discoveries=future, recount_after_gifts=recount,
-                  next_offset=next_offset, next_page=next_page, bag_counts=records,
+                  next_offset=next_offset, next_page=next_page,
+                  # A stack named by any dish slot carries that name, so the bag reads without an extra lookup.
+                  bag_counts=[{**row, "name": named_items[row["item_id"]]} if named_items.get(row["item_id"]) else row
+                              for row in records],
                   guidance="Prioritize four qualifying dishes for Lv. 7 while building toward eight for Lv. 10. Discover affordable accessible recipes toward 50 for Banquets, then 65. After a per-dish cap, switch dishes or discover recipes; check XP and the game-day reset. Recount stale stacks and confirm grades. Trial cooks are conditional, not predicted gains.")
     return output
 
@@ -468,8 +554,9 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
             "action": "The dish title and matching Memo point to different recipes. Check the current objective and recipe card before cooking.",
         }
     results = []
+    listed = ingredient_groups.holding({row["item_id"] for row in records} | set(set_aside or ()))
     for exact, named, _, item in choices[:8]:
-        detail = await recipes.plan_dish_card(item["id"], item["slug"], language)
+        detail = await recipes.plan_dish_card(item["id"], item["slug"], language, listed=listed)
         if detail.get("status") == "ok":
             detail = plan_from_records(detail, uid, server, records, set_aside=set_aside, reports=gift_reports)
             station = detail.get("station")

@@ -243,13 +243,16 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *,
         missing = None if needed is None else needed - sum(allocated.values())
         unrecorded = [item for item in options if item not in counts]
         minimum_short = None
-        if needed is not None and options and not unrecorded and not slot.get("options_partial"):
+        # Fits a requirement summarizes without listing are unrecorded by construction.
+        unlisted = slot.get("other_fits") or 0
+        if needed is not None and options and not unrecorded and not unlisted and not slot.get("options_partial"):
             minimum_short = max(0, needed - sum(counts[item] for item in options))
             known_shortage |= minimum_short > 0
         slots.append({"label": slot["label"], "needed": needed, "use": allocated,
                       "unfilled": missing, "unrecorded_options": unrecorded,
                       "minimum_short_from_recorded_counts": minimum_short,
-                      "options_partial": bool(slot.get("options_partial"))})
+                      "options_partial": bool(slot.get("options_partial")),
+                      **({"other_fits": unlisted} if unlisted else {})})
         incomplete |= needed is None or not options
         remaining += missing or 0
 
@@ -305,7 +308,7 @@ def _trace_substitutes(requirements: list[dict], slots: list[dict]) -> bool:
     while queue:
         index = queue.popleft()
         slot = slots[index]
-        unchecked |= bool(slot["unrecorded_options"] or slot["options_partial"])
+        unchecked |= bool(slot["unrecorded_options"] or slot["options_partial"] or slot.get("other_fits"))
         if parent[index] is not None and slot["unrecorded_options"]:
             key = slot["unrecorded_options"][0]
             names = {item["id"]: item.get("name") or item["id"] for row in requirements
