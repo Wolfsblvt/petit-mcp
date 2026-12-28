@@ -291,6 +291,7 @@ struct DatedPages: View {
                 NavigationLink("Traveling invitations") {
                     TravelingInvitationView(scope: scope)
                 }
+                NavigationLink("Write a greeting card") { GreetingCardView() }
                 NavigationLink("Paired postcards") {
                     TravelingPostcardView(scope: scope)
                 }
