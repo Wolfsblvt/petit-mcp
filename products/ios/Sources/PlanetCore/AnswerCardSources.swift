@@ -10,15 +10,21 @@ extension MarketAdvice {
                 // The comparison names the player's own shop "home" and every other destination by its Star Code.
                 details.append(.init(destination == "home" ? "At home · \(price) Dough each" : "Buyer \(destination) · \(price) Dough each"))
             }
-            if let id = line.marketID, let count = counts[id] {
+            let count = line.marketID.flatMap { counts[$0] }
+            if let count {
                 let kept = count.kept > 0 ? " · keeping \(count.kept)" : ""
                 details.append(.init("\(count.counted) in the bag\(kept)", counted: count.observedAt))
+                if count.needsRecount { details.append(.init("Recount before selling. A recipe or gift may have used some.")) }
             }
-            return .init(line.stack, mark: line.proceeds == nil ? .check : .ready,
+            // A priced stack is covered only while its count still stands.
+            return .init(line.stack, mark: line.proceeds == nil || count?.needsRecount == true ? .check : .ready,
                          value: line.proceeds.map { "\($0) Dough" } ?? "No confirmed bid", details: details)
         }
+        let recounts = sale.lines.filter { line in line.marketID.flatMap { counts[$0] }?.needsRecount == true }.count
+        let choice = sale.routes.map { $0.choice(boardRead: sale.boardTime != nil, recounts: recounts) }
         var compared: [AnswerCard.Row] = []
-        if let comparison = sale.comparison { compared.append(.init(comparison)) }
+        // Without a target this sentence is the home total and the gain, which the two destinations already show.
+        if let comparison = sale.comparison, choice == nil || sale.routes?.target != nil { compared.append(.init(comparison)) }
         for option in [sale.backupBuyer, sale.homeAlternative].compactMap({ $0 }) {
             compared.append(AnswerCard.Row(option.summary,
                                            details: option.details.split(separator: "\n").map { AnswerCard.Detail(String($0)) }))
@@ -35,12 +41,96 @@ extension MarketAdvice {
         let warnings = sale.warning.map { $0.split(separator: "\n").map(String.init) } ?? []
         return AnswerCard(
             kind: .sale, eyebrow: "Where to sell", headline: sale.headline, figure: sale.total,
+            picture: choice.map { AnswerCard.Picture.choice($0) },
             summary: samplePrices ? ["Sample prices at the time of the reading."] : [],
             sections: [AnswerCard.Section("What to sell", rows: rows), AnswerCard.Section("Compared with", rows: compared)],
             cautions: cautions + warnings, evidence: evidence,
             // A sample reading is a fixed moment. Its prices neither run out nor stay current.
             expires: samplePrices ? nil : AnswerCard.Expiry(sale.boardTime == nil ? "Home bid ends" : "Buyer comparison ends", sale.endsAt),
             actions: actions)
+    }
+}
+
+extension HarvestBreakdown.Routes {
+    /// Where the stacks can go, for the card to put side by side.
+    ///
+    /// The chosen route comes first. Beside it stands selling at home, or what a trip would add when home was chosen.
+    /// With no buyer compared there is one destination and nothing beside it.
+    ///
+    /// - Parameters:
+    ///   - boardRead: Whether a crop board took part in the comparison.
+    ///   - recounts: Priced stacks whose count a later recipe or gift may have changed.
+    func choice(boardRead: Bool, recounts: Int) -> AnswerCard.Choice {
+        func stacks(_ count: Int) -> String { count == 1 ? "1 stack" : "\(count) stacks" }
+        func units(_ count: Int) -> String { count == 1 ? "1 unit" : "\(count) units" }
+        // Toward a target only enough is sold, and a stack without a home bid stays unsold. Neither is "everything".
+        func homeTitle(_ route: HarvestBreakdown.Route) -> String {
+            target == nil && route.unpriced == 0 ? "Everything at home" : "At home"
+        }
+        func progress(_ route: HarvestBreakdown.Route) -> String? {
+            guard let target else { return nil }
+            return route.dough >= target ? units(route.units) + " sold" : "\(target - route.dough) Dough short of \(target)"
+        }
+
+        var notes: [String] = []
+        let title: String
+        if let buyer = chosen.buyer {
+            title = chosen.atHome > 0 ? "Split · home and \(buyer)" : "Buyer \(buyer)"
+            notes.append(stacks(chosen.away) + " with the buyer")
+            if chosen.atHome > 0 { notes.append(stacks(chosen.atHome) + " at home") }
+        } else {
+            title = homeTitle(chosen)
+            notes.append("No trip")
+        }
+        if let progress = progress(chosen) { notes.append(progress) }
+        if chosen.unpriced > 0 { notes.append("Known subtotal · " + stacks(chosen.unpriced) + " without a bid") }
+        var first = AnswerCard.Choice.Option(title, amount: "\(chosen.dough) Dough", notes: notes)
+        let doubts = recounts > 0
+            ? [(recounts == 1 ? "1 stack needs" : "\(recounts) stacks need") + " a recount. These totals assume the old count."]
+            : []
+
+        if let home {
+            var other = AnswerCard.Choice.Option(homeTitle(home))
+            if home.atHome == 0 {
+                other.amount = "No home bid"
+            } else {
+                other.amount = "\(home.dough) Dough"
+                if let target {
+                    if home.dough < target {
+                        other.notes.append("\(target - home.dough) Dough short of \(target)")
+                    } else {
+                        let more = home.units - chosen.units
+                        other.notes.append(units(home.units) + " sold" + (more > 0 && chosen.dough >= target ? " · \(more) more" : ""))
+                    }
+                } else if home.unpriced == chosen.unpriced {
+                    // With the same stacks priced on both sides, the difference is the whole comparison.
+                    other.notes.append(chosen.dough > home.dough ? "\(chosen.dough - home.dough) Dough less" : "Same Dough")
+                }
+                if home.unpriced > 0 { other.notes.append(stacks(home.unpriced) + " without a home bid") }
+            }
+            other.notes.append("No trip")
+            if let target, chosen.dough >= target {
+                first.badge = home.dough >= target ? "Fewest units" : "Reaches \(target) Dough"
+            } else {
+                first.badge = "Most Dough"
+            }
+            return .init([first, other], doubts: doubts)
+        }
+        guard buyers > 0 else {
+            first.notes.append(boardRead ? "No buyer on the crop board bids on these stacks" : "Home bids only · no buyers compared")
+            return .init([first], doubts: doubts)
+        }
+        // Home was chosen over every buyer, so a trip adds nothing. Say that instead of repeating the amount.
+        let reason: String
+        if let target {
+            reason = chosen.dough >= target ? "No buyer compared reaches \(target) Dough with fewer units"
+                : "No buyer compared raises more toward \(target) Dough"
+        } else {
+            reason = buyers == 1 ? "The 1 buyer compared pays no more for these stacks"
+                : "None of the \(buyers) buyers compared pays more for these stacks"
+        }
+        first.badge = "No trip needed"
+        return .init([first, .init("With a buyer", amount: "No gain", notes: [reason])], doubts: doubts)
     }
 }
 

@@ -27,18 +27,22 @@ extension AnswerCard {
     static func visitPlan(_ advice: LocalPlanetSession.VisitAdvice, agenda: PlayAgenda, budget: Int?,
                           collection: CollectionVisit?, extras: VisitExtras, names: GameNames) -> AnswerCard {
         var steps: [Row] = []
-        func add(_ title: String, value: String? = nil, details: [String] = []) {
-            steps.append(Row(title, step: steps.count + 1, value: value, details: details.map { Detail($0) }))
+        // Each step's minutes, beside its row. A step without them stays nil and is never given a share of the bar.
+        var minutes: [Int?] = []
+        func add(_ title: String, minutes known: Int? = nil, value: String? = nil, details: [String] = []) {
+            steps.append(Row(title, step: steps.count + 1, value: known.map { "\($0) min" } ?? value,
+                             details: details.map { Detail($0) }))
+            minutes.append(known)
         }
         for lead in extras.lead {
             let lines = paragraphLines(lead)
             add(lines.first ?? lead, details: Array(lines.dropFirst()))
         }
         for step in agenda.personalSteps {
-            add(step.title, value: step.minutes > 0 ? "\(step.minutes) min" : nil, details: ["You added this step"])
+            add(step.title, minutes: step.minutes > 0 ? step.minutes : nil, details: ["You added this step"])
         }
         for move in advice.scheduled {
-            add(names.goal(move.goal), value: move.goal.minutes.map { "\($0) min" },
+            add(names.goal(move.goal), minutes: move.goal.minutes, value: "Time unknown",
                 details: ["Your priority \(move.goal.priority) of 5"] + paragraphLines(move.details))
         }
         if let collection {
@@ -63,18 +67,16 @@ extension AnswerCard {
         var figure: String?
         if let budget { figure = "\(planned) of \(budget) min" }
         else if planned > 0 { figure = "\(planned) min planned" }
-        var summary: [String] = []
-        if figure != nil, advice.scheduled.contains(where: { $0.goal.minutes == nil }) {
-            summary.append("Some steps have no time estimate.")
-        }
-        if extras.samplePrices { summary.append("Sample prices at the time of the reading.") }
+        // How many steps have no time is the picture's to say, in words as well as on the rail.
+        let summary = extras.samplePrices ? ["Sample prices at the time of the reading."] : []
 
         let notes = also.map { note -> Row in
             let lines = paragraphLines(note)
             return Row(lines.first ?? note, details: lines.dropFirst().map { Detail($0) })
         }
         return AnswerCard(
-            kind: .visitPlan, eyebrow: "This visit", headline: headline, figure: figure, summary: summary,
+            kind: .visitPlan, eyebrow: "This visit", headline: headline, figure: figure,
+            picture: steps.isEmpty ? nil : Picture.minutes(Minutes(available: budget, steps: minutes)), summary: summary,
             sections: [.init("Steps", rows: steps), .init("Also", rows: notes)],
             cautions: extras.cautions,
             evidence: collection.map { [Evidence("Collections · " + $0.source, $0.observedAt)] } ?? [],

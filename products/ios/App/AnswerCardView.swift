@@ -24,6 +24,11 @@ struct AnswerCardView: View {
     var showsActions = true
     @State private var copiedCode: String?
     @ScaledMetric(relativeTo: .caption) private var stepBadge: CGFloat = 22
+    @ScaledMetric(relativeTo: .caption) private var barHeight: CGFloat = 10
+    /// The narrowest a destination can be beside another: room for an amount such as "130 Dough" on one line.
+    /// It grows with the text, so large text and the narrowest screens put one destination above the other.
+    @ScaledMetric(relativeTo: .footnote) private var narrowestOption: CGFloat = 140
+    private let rowSpacing: CGFloat = 8
 
     /// The actions this journal can carry out. A sample or a journal without a planet has fewer pages to open.
     nonisolated static func offered(_ card: AnswerCard, scope: PlayGoalScope, sample: Bool) -> [AnswerCard.Action] {
@@ -48,6 +53,9 @@ struct AnswerCardView: View {
         TimelineView(.periodic(from: .now, by: 60)) { clock in
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if case .choice(let choice) = card.picture {
+                    choiceView(choice, ended: card.expires.map { clock.date >= $0.date } ?? false)
+                }
                 ForEach(Array(card.sections.enumerated()), id: \.offset) { _, section in
                     sectionView(section)
                 }
@@ -80,6 +88,11 @@ struct AnswerCardView: View {
         }
     }
 
+    private var drawsChoice: Bool {
+        if case .choice = card.picture { return true }
+        return false
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(card.eyebrow, systemImage: symbol)
@@ -88,11 +101,13 @@ struct AnswerCardView: View {
             Text(shown(card.headline))
                 .font(.system(.title3, design: .rounded, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
-            if let figure = card.figure {
+            // Two destinations each carry their own amount, so one total above them would only repeat the chosen one.
+            if let figure = card.figure, !drawsChoice {
                 Text(figure)
                     .font(.system(.title2, design: .rounded, weight: .bold))
                     .monospacedDigit()
             }
+            if case .minutes(let minutes) = card.picture { minutesView(minutes) }
             ForEach(Array(card.summary.enumerated()), id: \.offset) { _, line in
                 Text(shown(line)).font(.subheadline).foregroundStyle(HarvestSlipPalette.quietInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -102,20 +117,162 @@ struct AnswerCardView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func sectionView(_ section: AnswerCard.Section) -> some View {
+    /// The visit's minutes as a bar: one piece for each timed step, in order, and the rest of the visit left open.
+    ///
+    /// A step without a time has no piece. The line under the bar says how many there are, with the same dashed
+    /// ring those steps wear on the rail.
+    @ViewBuilder private func minutesView(_ minutes: AnswerCard.Minutes) -> some View {
+        let timed = minutes.steps.compactMap { $0 }
+        if let available = minutes.available, max(available, minutes.planned) > 0 {
+            let whole = CGFloat(max(available, minutes.planned))
+            GeometryReader { space in
+                HStack(spacing: 2) {
+                    ForEach(Array(timed.enumerated()), id: \.offset) { index, length in
+                        // Neighbouring steps differ in weight and are parted by paper, so the order reads without colour.
+                        Rectangle().fill(HarvestSlipPalette.ink.opacity(index.isMultiple(of: 2) ? 1 : 0.62))
+                            .frame(width: max(2, (space.size.width - 2 * CGFloat(timed.count)) * CGFloat(length) / whole))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(height: barHeight)
+            .background(HarvestSlipPalette.ink.opacity(0.14))
+            .clipShape(Capsule())
+            .padding(.top, 4)
+            // The figure above and the line below say the same in words.
+            .accessibilityHidden(true)
+        }
+        if minutes.balance != nil || minutes.untimedNote != nil {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if let balance = minutes.balance { Text(balance) }
+                    if minutes.balance != nil, minutes.untimedNote != nil { Text("·").accessibilityHidden(true) }
+                    untimedLegend(minutes)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    if let balance = minutes.balance { Text(balance) }
+                    untimedLegend(minutes).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.subheadline).foregroundStyle(HarvestSlipPalette.quietInk)
+        }
+    }
+
+    @ViewBuilder private func untimedLegend(_ minutes: AnswerCard.Minutes) -> some View {
+        if let note = minutes.untimedNote {
+            Label {
+                Text(note)
+            } icon: {
+                Circle().strokeBorder(HarvestSlipPalette.ink.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5]))
+                    .frame(width: stepBadge * 0.6, height: stepBadge * 0.6)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Whether a numbered step has minutes in the bar. Only a plan's picture can say it has none.
+    private func isTimed(_ row: AnswerCard.Row) -> Bool {
+        guard case .minutes(let minutes) = card.picture, let step = row.step,
+              minutes.steps.indices.contains(step - 1) else { return true }
+        return minutes.steps[step - 1] != nil
+    }
+
+    /// Where the answer can be carried out, side by side so the difference is the first thing read.
+    ///
+    /// The chosen destination carries the honey and says why it was chosen. Large text and a narrow cover put one
+    /// above the other. Once the prices have ended, nothing is marked as the better choice any more.
+    private func choiceView(_ choice: AnswerCard.Choice, ended: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if ended {
+                Label("These prices have ended", systemImage: "hourglass")
+                    .font(.footnote.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if choice.options.count > 1 {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(Array(choice.options.enumerated()), id: \.offset) { _, option in
+                            optionView(option, ended: ended)
+                                .frame(minWidth: narrowestOption, idealWidth: narrowestOption, maxWidth: .infinity,
+                                       maxHeight: .infinity, alignment: .topLeading)
+                                .background { optionBackground(option, ended: ended) }
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    optionStack(choice, ended: ended)
+                }
+            } else {
+                optionStack(choice, ended: ended)
+            }
+            ForEach(Array(choice.doubts.enumerated()), id: \.offset) { _, doubt in
+                Label {
+                    Text(shown(doubt)).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "questionmark.circle.fill").foregroundStyle(HarvestSlipPalette.check)
+                        .accessibilityLabel("Check")
+                }
+                .font(.footnote)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func optionStack(_ choice: AnswerCard.Choice, ended: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(choice.options.enumerated()), id: \.offset) { _, option in
+                optionView(option, ended: ended)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .background { optionBackground(option, ended: ended) }
+            }
+        }
+    }
+
+    private func optionView(_ option: AnswerCard.Choice.Option, ended: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            // The reason is words with a seal, so the choice does not rest on the honey alone.
+            if let badge = option.badge, !ended {
+                Label(badge, systemImage: "checkmark.seal.fill").font(.caption.weight(.bold))
+            }
+            Text(shown(option.title)).font(.caption.weight(.semibold)).foregroundStyle(HarvestSlipPalette.quietInk)
+            if let amount = option.amount {
+                Text(amount).font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
+            }
+            ForEach(Array(option.notes.enumerated()), id: \.offset) { _, note in
+                Text(shown(note)).font(.footnote).foregroundStyle(HarvestSlipPalette.quietInk)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 10).padding(.horizontal, 12)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func optionBackground(_ option: AnswerCard.Choice.Option, ended: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        if ended {
+            shape.strokeBorder(HarvestSlipPalette.ink.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+        } else if option.badge != nil {
+            shape.fill(HarvestSlipPalette.honey)
+        } else {
+            shape.fill(HarvestSlipPalette.ink.opacity(0.07))
+        }
+    }
+
+    private func sectionView(_ section: AnswerCard.Section) -> some View {
+        VStack(alignment: .leading, spacing: rowSpacing) {
             Rectangle().fill(HarvestSlipPalette.ink.opacity(0.16)).frame(height: 1)
             if let heading = section.heading {
                 Text(heading).font(.caption.weight(.semibold)).foregroundStyle(HarvestSlipPalette.quietInk)
                     .accessibilityAddTraits(.isHeader)
             }
-            ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
-                rowView(row)
+            ForEach(Array(section.rows.enumerated()), id: \.offset) { index, row in
+                // Numbered steps hang on one rail, from each number to the next.
+                let next = section.rows.indices.contains(index + 1) ? section.rows[index + 1] : nil
+                rowView(row, leadsToNextStep: row.step != nil && next?.step != nil)
             }
         }
     }
 
-    private func rowView(_ row: AnswerCard.Row) -> some View {
+    private func rowView(_ row: AnswerCard.Row, leadsToNextStep: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             marker(row)
             VStack(alignment: .leading, spacing: 2) {
@@ -139,6 +296,17 @@ struct AnswerCardView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Drawn behind the row, from the middle of this number to the middle of the next, so the numbers cover its ends.
+        .background(alignment: .topLeading) {
+            if leadsToNextStep {
+                Rectangle().fill(HarvestSlipPalette.ink.opacity(0.25))
+                    .frame(width: 1.5)
+                    .padding(.top, stepBadge / 2)
+                    .padding(.bottom, -(rowSpacing + stepBadge / 2))
+                    .frame(width: stepBadge)
+                    .accessibilityHidden(true)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 
@@ -155,11 +323,18 @@ struct AnswerCardView: View {
     /// Colour never carries a row's standing alone. Each has its own shape and spoken label.
     @ViewBuilder private func marker(_ row: AnswerCard.Row) -> some View {
         if let step = row.step {
+            let timed = isTimed(row)
             Text("\(step)")
                 .font(.caption.weight(.bold)).monospacedDigit()
                 .frame(minWidth: stepBadge, minHeight: stepBadge)
-                .background(HarvestSlipPalette.honey, in: Circle())
-                .accessibilityLabel("Step \(step)")
+                // A step without a time wears a dashed ring on paper instead of the honey. Paper hides the rail behind it.
+                .background(timed ? HarvestSlipPalette.honey : HarvestSlipPalette.paper, in: Circle())
+                .overlay {
+                    if !timed {
+                        Circle().strokeBorder(HarvestSlipPalette.ink.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5]))
+                    }
+                }
+                .accessibilityLabel(timed ? "Step \(step)" : "Step \(step), no time estimate")
         } else {
             switch row.mark {
             case .ready:

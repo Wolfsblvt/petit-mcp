@@ -4,7 +4,8 @@ import Foundation
 ///
 /// The operation that computed the answer builds the card from its own result. Nothing here is read back from a
 /// model's prose, and a card never reaches a model: the operation's text stays the only thing a model receives.
-/// A new kind of answer adds a builder and a `Kind`. The row does not change.
+/// A new kind of answer adds a builder and a `Kind`. The row does not change. A kind whose answer is a
+/// proportion or a choice also names a `Picture`, which the app draws above the rows.
 public struct AnswerCard: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case sale, recipe, giftRound, visitPlan
@@ -81,6 +82,85 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         }
     }
 
+    /// A visit's minutes against the player's time, in the order the steps come.
+    public struct Minutes: Codable, Hashable, Sendable {
+        /// The player's time for this visit. Nil when none was given, so no bar is drawn against it.
+        public var available: Int?
+        /// One entry for each numbered step. Nil is a step without a known time. It is shown as that and takes
+        /// no room in the bar, so the bar never holds a guess.
+        public var steps: [Int?]
+
+        public init(available: Int?, steps: [Int?]) {
+            self.available = available
+            self.steps = steps
+        }
+
+        public var planned: Int { steps.compactMap { $0 }.reduce(0, +) }
+        public var untimed: Int { steps.filter { $0 == nil }.count }
+
+        /// Time left in the visit, or how far the timed steps run past it. Nil without a budget.
+        public var balance: String? {
+            guard let available else { return nil }
+            return planned > available ? "\(planned - available) min over" : "\(available - planned) min free"
+        }
+
+        /// Says in words what the bar leaves out.
+        public var untimedNote: String? {
+            switch untimed {
+            case 0: nil
+            case 1: "1 step has no time estimate"
+            default: "\(untimed) steps have no time estimate"
+            }
+        }
+    }
+
+    /// Ways to act on the same answer, side by side. One option alone is a statement, not a comparison.
+    public struct Choice: Codable, Hashable, Sendable {
+        public struct Option: Codable, Hashable, Sendable {
+            public var title: String
+            /// What this option comes to. Nil when the journal has no amount for it.
+            public var amount: String?
+            public var notes: [String]
+            /// Why the operation chose this option. Nil on the others, and when there is nothing to choose between.
+            public var badge: String?
+
+            public init(_ title: String, amount: String? = nil, notes: [String] = [], badge: String? = nil) {
+                self.title = title
+                self.amount = amount
+                self.notes = notes
+                self.badge = badge
+            }
+        }
+
+        public var options: [Option]
+        /// What every amount here assumes and the journal cannot vouch for.
+        public var doubts: [String]
+
+        public init(_ options: [Option], doubts: [String] = []) {
+            self.options = options
+            self.doubts = doubts
+        }
+    }
+
+    /// What a kind of answer draws above its rows. Rows, cautions, dates and actions stay shared.
+    public enum Picture: Codable, Hashable, Sendable {
+        case minutes(Minutes)
+        case choice(Choice)
+
+        /// The picture in words, for copying, a saved journal page and anyone who cannot see it.
+        public var lines: [String] {
+            switch self {
+            case .minutes(let minutes):
+                return [minutes.balance, minutes.untimedNote].compactMap { $0 }
+            case .choice(let choice):
+                return choice.options.map { option in
+                    ([option.title, option.amount].compactMap { $0 } + option.notes + [option.badge].compactMap { $0 })
+                        .joined(separator: " · ")
+                } + choice.doubts
+            }
+        }
+    }
+
     /// A next step the app already has. The operation chooses it. A model cannot add or change one.
     /// Each one only navigates or copies. Anything that writes keeps its own confirmation on the page it opens.
     public enum Action: Codable, Hashable, Sendable {
@@ -101,6 +181,7 @@ public struct AnswerCard: Codable, Hashable, Sendable {
     public var headline: String
     /// The one number that matters most, when there is one.
     public var figure: String?
+    public var picture: Picture?
     public var summary: [String]
     public var sections: [Section]
     public var cautions: [String]
@@ -108,13 +189,14 @@ public struct AnswerCard: Codable, Hashable, Sendable {
     public var expires: Expiry?
     public var actions: [Action]
 
-    public init(kind: Kind, eyebrow: String, headline: String, figure: String? = nil, summary: [String] = [],
-                sections: [Section] = [], cautions: [String] = [], evidence: [Evidence] = [],
+    public init(kind: Kind, eyebrow: String, headline: String, figure: String? = nil, picture: Picture? = nil,
+                summary: [String] = [], sections: [Section] = [], cautions: [String] = [], evidence: [Evidence] = [],
                 expires: Expiry? = nil, actions: [Action] = []) {
         self.kind = kind
         self.eyebrow = eyebrow
         self.headline = headline
         self.figure = figure
+        self.picture = picture
         self.summary = summary
         self.sections = sections.filter { !$0.rows.isEmpty }
         self.cautions = cautions
@@ -137,6 +219,7 @@ public struct AnswerCard: Codable, Hashable, Sendable {
     public func plainText(date: (Date) -> String = { $0.ISO8601Format() }) -> String {
         var lines = [headline]
         if let figure { lines.append(figure) }
+        if let picture { lines += picture.lines }
         lines += summary
         for section in sections {
             if let heading = section.heading { lines.append(heading + ":") }
