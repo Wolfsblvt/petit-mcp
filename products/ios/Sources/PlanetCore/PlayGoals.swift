@@ -462,6 +462,9 @@ public struct PlayPreferences: Equatable, Sendable {
 
 /// The same priority and shared-minute rules used by the desktop play planner.
 public struct PlayGoals: Codable, Equatable, Sendable {
+    /// A plan with nothing saved in it.
+    public init() {}
+
     public fileprivate(set) var goals: [PlayGoal] = []
     public internal(set) var moveInReports: [MoveInProgress]?
     public internal(set) var moveInGalaxy: MoveInGalaxy?
