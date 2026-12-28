@@ -723,7 +723,8 @@ public struct LocalPlanetSession: Sendable {
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
-                      OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts]
+                      OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool]
+            + (guidesOnly ? [ReadingReport.returning] : [])
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
                  description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. " +
@@ -1164,8 +1165,9 @@ public struct LocalPlanetSession: Sendable {
                 return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
             }
             if request.name == ReadingReport.returning.name {
-                let report = try await ReadingReport.returningBrief(selected, arguments: request.arguments ?? [:],
-                    scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable, at: priceTime)
+                let report = try await ReadingReport.catchUp(selected, arguments: request.arguments ?? [:],
+                    scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable,
+                    reader: gradeReader, guidesOnly: guidesOnly, at: priceTime)
                 let prefix = samplePrices ? "Sample readings.\n" : ""
                 return .init(content: [.text(text: prefix + report.text, annotations: nil,
                                             _meta: Self.readingMetadata(report, readings: selected, includePriceChange: !samplePrices))])
@@ -1273,6 +1275,12 @@ public struct LocalPlanetSession: Sendable {
                 if let query = report.outingQuery { fields[Self.outingQueryKey] = .string(query) }
                 let metadata = fields.isEmpty ? nil : Metadata(additionalFields: fields)
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
+            }
+            if request.name == BagReviewLookup.tool.name {
+                let plan: PlayGoals? = scope.role == nil ? nil : try await goals.read(scope)
+                let report = try await BagReviewLookup.report(request.arguments ?? [:], reader: gradeReader,
+                                                              plan: plan, card: rosterCard)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == PantryLookup.tool.name || request.name == PantryLookup.discover.name {
                 let plan = try await goals.read(scope)

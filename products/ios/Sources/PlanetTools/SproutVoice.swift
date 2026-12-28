@@ -27,6 +27,8 @@ public enum SproutVoice {
     /// Ask every supported provider to use the same local gameplay operations when available.
     public static func gameplayInstructions(in catalogue: LocalPlanetSession.Catalogue) -> String {
         let guidance = [
+            ("review_bag_space", "For a full bag or what’s safe to get rid of, use review_bag_space with language, said_counts and extra keep_in_bag amounts. Explain what to keep, recounts and alternatives for the spare. Never advise discarding. Check unknown uses and plans."),
+            ("get_returning_player_brief", "For what I missed, use get_returning_player_brief with language and away_days (14 for two weeks) or include_game true with an optional since. Lead with the first check. Separate game news from personal changes. Check eligibility and claims in game."),
             ("plan_play_session", "For a general first move, use plan_play_session with the player's available minutes. Use their priorities when choosing from the saved plan. Use the relevant personal tool as well when the player names a specific activity or deadline. When the player wants a nearly finished Omnidex reward first, set prioritize_reward and pass any discovery counts they report in subgroup_counts."),
             ("get_crop_bag", "Carry the player's reservations and confirmed game server through this visit, using the latest correction. Check dated counts with get_crop_bag. Explain any shortfall or missing count for a reservation. For a combined plan, account for each proposed use once before promising the rest."),
             ("lookup_crop_grade", "Use lookup_crop_grade to match a crop and grade to its catalogue ID for ingredients and its market ID for sales. Ask if ambiguous."),

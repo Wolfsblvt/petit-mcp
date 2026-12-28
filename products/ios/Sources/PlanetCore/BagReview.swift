@@ -1,0 +1,299 @@
+import Foundation
+
+/// A whole public row supplies prices, gift traits and, where available, recipe slots.
+private struct BagListing: Decodable, Sendable {
+    let item: CatalogueValue
+    let food: IngredientTables.Row?
+    let recipe: RecipeGuide.Recipe?
+    let summary: QuestPantry.Listing?
+
+    init(from decoder: Decoder) throws {
+        item = try CatalogueValue(from: decoder)
+        guard let id = item["id"]?.string else { throw CatalogueReader.Failure.unavailable }
+        food = try? IngredientTables.Row(from: decoder)
+        recipe = id.hasPrefix("recipe.") ? (try? RecipeGuide.Recipe(from: decoder)) : nil
+        summary = id.hasPrefix("recipe.") ? (try? QuestPantry.Listing(from: decoder)) : nil
+    }
+}
+
+private struct BagDish {
+    let name: String
+    let slots: [RecipeRequirement]
+    let learned: Bool
+    let exact: Bool
+
+    /// A cooking link alone is a lead. Each dish competes against the same spare units.
+    func suggestion(for id: String, linked: Bool, spare: [String: Int]) -> (rank: Int, label: String)? {
+        let choices = Set(slots.flatMap(\.choices).map(\.id))
+        guard choices.contains(id) else { return linked ? (4, name + " (link)") : nil }
+        let needed = slots.map(\.quantity)
+        let uses = allocate(slots, needed: needed, counts: spare.filter { choices.contains($0.key) }).used
+        let covered = zip(needed, uses).allSatisfy { quantity, use in
+            quantity == use.values.reduce(0, +)
+        }
+        let rank = (covered ? 0 : 2) + (learned ? 0 : 1)
+        let complete = exact && slots.allSatisfy { !$0.partial && $0.requiresGradeCheck != true }
+        let evidence = covered ? (complete ? "counts fit" : "lead") : "check ingredients"
+        return (rank, name + " (" + evidence + (learned ? ", learned)" : ", check unlock)"))
+    }
+}
+
+extension CatalogueReader {
+    /// Match the player's words locally. A failed name lookup must never silently restore an older count.
+    public func reviewBag(plan stored: PlayGoals?, card: PlanetReading?, said: [HarvestStack], keep: [String: Int],
+                          language: String, offset: Int, at now: Date = .now) async throws -> String {
+        var plan = stored ?? PlayGoals()
+        var warnings: [String] = []
+        var uncertain = Set<String>()
+        if !said.isEmpty {
+            do {
+                let current = try await resolve(said, language: language)
+                plan = plan.saying(current, at: now)
+                uncertain = current.uncertainIDs
+                warnings += current.unresolved
+            } catch {
+                try Task.checkCancellation()
+                return "Couldn’t match these counts. Check the names and count again when the public index is available."
+            }
+        }
+        let stacks = (plan.ingredientBag + plan.cropBag).sorted {
+            ($0.catalogueItemID ?? $0.itemID, $0.observedAt) < ($1.catalogueItemID ?? $1.itemID, $1.observedAt)
+        }
+        guard !stacks.isEmpty else {
+            return (warnings + ["Tell me some item names and counts, or open a planet with saved counts."]).joined(separator: "\n")
+        }
+        var pantry = QuestPantry(language: language)
+        var groups = IngredientTables()
+        var items: [String: CatalogueValue] = [:]
+        var recipes: [String: RecipeGuide.Recipe] = [:]
+        var titles: [String: String] = [:]
+        var missing: [String] = []
+        // Fixed paths, even for a bag containing just one item.
+        for kind in ["crop", "forage", "critter", "recipe", "item", "furniture", "clothing"] {
+            do {
+                let rows = try await read([BagListing].self, path: kind, route: kind + "-list", params: [], language: language)
+                if let table = IngredientTables.Table(rawValue: kind) {
+                    groups.add(rows.compactMap(\.food), from: table, language: language)
+                }
+                for row in rows {
+                    guard let id = row.item["id"]?.string, id.hasPrefix(kind + ".") else { continue }
+                    items[id] = row.item
+                    if let food = row.food, IngredientTables.Table(rawValue: kind) != nil { pantry.add(food) }
+                    if let recipe = row.recipe { recipes[id] = recipe }
+                    if let summary = row.summary {
+                        pantry.add(summary)
+                        titles[id] = summary.name?[language] ?? summary.name?["eng"] ?? summary.slug
+                    }
+                }
+            } catch {
+                try Task.checkCancellation()
+                missing.append(kind)
+            }
+        }
+        var neighbors: [GiftFinder.Neighbor] = []
+        do {
+            let table = try await GiftFinder.neighbors(using: self, language: language)
+            if let roster = card?.roster {
+                for name in roster.names {
+                    let matches = table.filter { $0.keys.contains(ReportedVisit.nameKey(name)) }
+                    if matches.count == 1, let match = matches.first { neighbors.append(match) }
+                    else { warnings.append("Check Neighbor \(name)") }
+                }
+                if roster.unnamedCount > 0 { warnings.append("Some residents are unnamed.") }
+            }
+        } catch {
+            try Task.checkCancellation()
+            missing.append("Neighbor")
+        }
+        if !missing.isEmpty { warnings.append("Unavailable tables · " + missing.joined(separator: ", ")) }
+
+        let summaries = pantry.bagDishes()
+        let names = Dictionary(grouping: recipes.values, by: { RecipeGuide.catalogueNameKey($0.title) })
+        var dishes: [String: BagDish] = [:]
+        for (id, recipe) in recipes where !recipe.isMaterialCraft {
+            let exact = (recipe.dish?.slots ?? []).map { slot in
+                var completed = slot
+                completed.complete(using: groups)
+                return completed.requirement
+            }
+            let name = titles[id] ?? recipe.title
+            let legacy = plan.recipeCollectionEntry(named: recipe.title, recipeID: id,
+                uniqueName: names[RecipeGuide.catalogueNameKey(recipe.title)]?.count == 1)
+            let mark = plan.recipeBookEntries.first { $0.recipeID == id }
+            let state = PlayGoals.recipeKnowledge(mark, legacy: legacy, at: now)
+            if state == .conflicting || state == .pending { warnings.append("Check recipe mark · \(name)") }
+            dishes[id] = BagDish(name: name, slots: exact.isEmpty ? summaries[id] ?? [] : exact,
+                                 learned: state == .learned, exact: !exact.isEmpty)
+        }
+        for mark in plan.recipeBookEntries where mark.mark == .learned && dishes[mark.recipeID] == nil {
+            if let recipe = recipes[mark.recipeID], recipe.isMaterialCraft, mark.instant.map({ $0 <= now }) == true {
+                dishes[mark.recipeID] = BagDish(name: titles[mark.recipeID] ?? mark.name,
+                                                slots: recipe.materialRequirements, learned: true, exact: true)
+                continue
+            }
+            warnings.append("Check learned recipe · \(mark.name)")
+        }
+        return BagReview(plan: plan, stacks: stacks, items: items, dishes: dishes, recipes: recipes,
+                         neighbors: neighbors, card: card, language: language, now: now)
+            .report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset)
+    }
+}
+
+private struct BagReview {
+    let plan: PlayGoals
+    let stacks: [BagCrop]
+    let items: [String: CatalogueValue]
+    let dishes: [String: BagDish]
+    let recipes: [String: RecipeGuide.Recipe]
+    let neighbors: [GiftFinder.Neighbor]
+    let card: PlanetReading?
+    let language: String
+    let now: Date
+
+    private func name(_ id: String) -> String? { items[id]?["name"]?.localized(language) }
+
+    private func gifts(for id: String) -> String? {
+        guard let item = items[id] else { return nil }
+        let tags = GiftFinder.itemTags(item)
+        var exact: [String] = []
+        var clues: [String] = []
+        for neighbor in neighbors {
+            let (reaction, reasons) = neighbor.reaction(to: id, tags: tags)
+            guard reaction == .loved || reaction == .liked else { continue }
+            if reasons.contains(where: \.exact) { exact.append(neighbor.name) }
+            else { clues.append(neighbor.name) }
+        }
+        let options = exact.isEmpty ? clues : exact
+        guard !options.isEmpty else { return nil }
+        let label = exact.isEmpty ? "Trait clue " : "Gift "
+        return label + options.prefix(3).joined(separator: ", ") + (options.count > 3 ? " +\(options.count - 3)" : "")
+    }
+
+    /// One allocation for all commitments, before paging. Planned batches already cover a learned dish.
+    func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int) -> String {
+        var checks = warnings
+        var needs: [(slot: RecipeRequirement, amount: Int?, reason: String)] = []
+        var planned = Set<String>()
+        func reserve(_ slots: [RecipeRequirement], batches: Int, reason: String) {
+            if slots.isEmpty || slots.contains(where: { $0.partial || $0.quantity == nil || $0.choices.isEmpty || $0.requiresGradeCheck == true }) {
+                checks.append("Check requirements · \(reason)")
+            }
+            for slot in slots {
+                let amount = (slot.quantity ?? 0).multipliedReportingOverflow(by: batches)
+                needs.append((slot, amount.overflow || amount.partialValue <= 0 ? nil : amount.partialValue, reason))
+            }
+        }
+        func hold(_ id: String, _ amount: Int, _ reason: String) {
+            let item = RecipeIngredient(id: id, name: name(id) ?? id)
+            reserve([.init(label: item.name, quantity: amount, choices: [item], partial: false)], batches: 1, reason: reason)
+        }
+        for id in keep.keys.sorted() { hold(id, keep[id] ?? 0, "your reserve") }
+        for goal in plan.goals where goal.isOpen {
+            if let recipe = goal.recipe {
+                let id = recipe.recipeID ?? recipes.values.first(where: { $0.slug == recipe.slug })?.id
+                if let id { planned.insert(id) }
+                let slots = recipe.requirements ?? id.flatMap { dishes[$0]?.slots ?? recipes[$0]?.materialRequirements } ?? []
+                reserve(slots, batches: goal.batchSize, reason: goal.title)
+            }
+            if let gift = goal.giftVisit { hold(gift.giftID, 1, goal.title) }
+            for item in goal.setup?.items ?? [] {
+                if let id = item.selectedID { hold(id, item.quantity, goal.title) }
+                else { checks.append("Check \(item.name) · \(goal.title)") }
+            }
+            for id in goal.decoratingLook?.pieces ?? [] { hold(id, 1, goal.title) }
+            if goal.recipe == nil && goal.giftVisit == nil && goal.setup == nil && goal.decoratingLook == nil {
+                checks.append("No item list · \(goal.title)")
+            }
+        }
+        for id in dishes.keys.sorted() where !planned.contains(id) {
+            guard let dish = dishes[id], dish.learned else { continue }
+            reserve(dish.slots, batches: 1, reason: dish.name)
+        }
+
+        let grouped = Dictionary(grouping: stacks) { $0.catalogueItemID ?? $0.itemID }
+        var counts: [String: Int] = [:]
+        var recount: [String: String] = [:]
+        for (id, rows) in grouped {
+            guard let latest = rows.max(by: { $0.observedAt < $1.observedAt }) else { continue }
+            if uncertain.contains(id) || rows.filter({ $0.observedAt == latest.observedAt }).count > 1 {
+                recount[id] = "Recount · conflicting stacks"
+            } else if latest.isPersonalItem || !RecipeGuide.isGatheringItemID(id) {
+                recount[id] = "Check identity and uses"
+            } else if id.hasPrefix("currency.") {
+                recount[id] = "Balance"
+            } else if let warning = plan.countWarning(latest, ingredientID: id, ingredientName: name(id), at: now) {
+                recount[id] = warning
+            } else if plan.possibleGiftUse(of: latest, ingredientID: id, ingredientName: items[id]?["name"]?.english, at: now) != nil {
+                recount[id] = "Recount after gift"
+            } else {
+                counts[id] = latest.quantity
+            }
+        }
+        let allocation = allocate(needs.map(\.slot), needed: needs.map(\.amount), counts: counts)
+        var spare = counts
+        var reasons: [String: [String: Int]] = [:]
+        var short = Set<String>()
+        for (need, use) in zip(needs, allocation.used) {
+            for (id, amount) in use {
+                spare[id, default: 0] -= amount
+                reasons[id, default: [:]][need.reason, default: 0] += amount
+            }
+            if need.amount != use.values.reduce(0, +) { short.insert(need.reason) }
+        }
+        if !short.isEmpty {
+            let names = short.sorted().prefix(3).joined(separator: ", ")
+            checks.append("Check missing counts for " + names + (short.count > 3 ? " and others" : ""))
+        }
+
+        let page = stacks.dropFirst(offset).prefix(12)
+        let unit = GameMoney.name("Dough", language: language)
+        var lines = ["Bag · \(stacks.count) stacks · Miracle Parade. Spare after listed plans only. Never discard on this evidence.",
+                     "Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives."]
+        if let card { lines.append("Neighbors · \(card.observedAt.ISO8601Format())") }
+        else { lines.append("No dated roster for gifts.") }
+        lines += checks.prefix(5)
+        if checks.count > 5 { lines.append("\(checks.count - 5) more checks · review your goals and recipe book.") }
+        var shown = Set<String>()
+        for row in page {
+            let id = row.catalogueItemID ?? row.itemID
+            let label = name(id) ?? row.label
+            var parts = ["\(label) [\(id)] ×\(row.quantity) · \(row.observedAt.ISO8601Format())"]
+            if row.origin == .thisCheck { parts.append("said now, unsaved") }
+            else if row.origin != nil { parts.append(row.sourceLabel) }
+            if let warning = recount[id] { parts.append(warning) }
+            else if grouped[id]?.contains(where: { $0.observedAt > row.observedAt }) == true {
+                parts.append("older count")
+            } else if let amount = spare[id] {
+                let holds = reasons[id] ?? [:]
+                for reason in holds.keys.sorted().prefix(3) { parts.append("keep \(holds[reason] ?? 0) for \(reason)") }
+                if holds.count > 3 {
+                    let total = (counts[id] ?? 0) - amount
+                    parts.append("\(total) held across \(holds.count) plans · check remaining goals")
+                }
+                parts.append("\(amount) spare")
+                if amount > 0 {
+                    let item = items[id]
+                    let price = item?["sellPrice"] ?? item?["sell_price"]
+                    if let value = price?.listedPrice ?? price?["game"]?.listedPrice, value > 0 {
+                        parts.append("\(value.formatted()) \(unit) each, \((value * Double(amount)).formatted()) total")
+                    }
+                    if let gift = gifts(for: id) { parts.append(gift) }
+                    let links = Set((item?["cooksInto"]?.array ?? []).compactMap { $0["id"]?.string })
+                    let options = dishes.compactMap { key, dish -> (String, Int, String)? in
+                        guard recipes[key]?.isMaterialCraft != true else { return nil }
+                        return dish.suggestion(for: id, linked: links.contains(key), spare: spare).map { (key, $0.rank, $0.label) }
+                    }.sorted { ($0.1, $0.2, $0.0) < ($1.1, $1.2, $1.0) }
+                    for (key, _, detail) in options.prefix(3) {
+                        parts.append(shown.insert(key).inserted ? detail : dishes[key]?.name ?? key)
+                    }
+                    if options.count > 3 { parts.append("+\(options.count - 3) dishes") }
+                    if parts.last == "\(amount) spare" { parts.append("uses unknown") }
+                }
+            }
+            lines.append(parts.joined(separator: " · "))
+        }
+        if page.isEmpty { lines.append("No stacks at this offset. Start at offset 0.") }
+        else if offset + page.count < stacks.count { lines.append("More stacks · offset \(offset + page.count)") }
+        return lines.joined(separator: "\n")
+    }
+}

@@ -4,6 +4,12 @@
 
 Look for a new dish, check ingredients or set aside supplies before selling any crops. Count an item once, even when several goals need it.
 
+## Make room in a full bag
+
+Ask Sprout “My bag is full. What can I spare?” Give any fresh counts by name. Sprout checks the whole bag against open goals, learned recipes and anything extra you want to keep. Ask for the next page to see more stacks. The counts you give for this check stay out of the journal.
+
+Spare means left after the listed plans. Check uncertain counts again, especially after a gift. A dish, a gift for a Neighbor on your saved roster and a sale at the normal price are alternatives. A recipe summary can leave quantities or grades open. Check the card and today’s offer before spending anything.
+
 ## Discover a dish
 
 Open **Recipe guide for this planet → Discover a dish** to look for a new recipe before counting the bag. Set an optional Chef Level and cookware. The phone matches English recipe names against this planet’s Dishes notes, leaves out reported discoveries and puts wanted dishes first among matching results. Incomplete conditions stay visible after confirmed matches. Unrecorded dishes may already be known in game. When several recipes share a name, check the recipe ID instead of treating a note as proof for all of them.

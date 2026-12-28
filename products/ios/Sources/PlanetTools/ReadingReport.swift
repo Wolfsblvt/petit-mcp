@@ -18,13 +18,69 @@ struct ReadingReport {
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
-    static let returning = Tool(name: "get_returning_player_brief", title: "What changed since I last played?",
-        description: "Compare saved progress, Neighbor names, home bids and shelves using each section’s own dates. Give since for a visit and recent collection reports. Source filters only planet counters. Follow the returned report offset with the same date for more player reports. No live refresh.",
+    static let returning = Tool(name: "get_returning_player_brief", title: "I’m back after a break. What did I miss?",
+        description: "For two weeks away use away_days 14. For a dated visit use since with a time zone and include_game true. For recent news alone use include_game true. Pass language and the game_date if known. See what to check first, announcements, events and codes even without old readings. Separately compare saved progress, Neighbor names, home bids, shelves and collection reports. For saved changes alone omit game options. For more reports keep the returned since and pass offset.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "since": ["type": "string", "format": "date-time"],
+            "away_days": ["type": "integer", "minimum": 1, "maximum": 36500],
+            "include_game": ["type": "boolean"], "language": CatalogueLanguage.schema,
+            "game_date": ["type": "string", "format": "date"],
             "source": ["type": "string"],
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    /// The public recap and the private comparisons share one visit boundary.
+    static func catchUp(_ selected: [PlanetReading], arguments: [String: Value], scope: PlayGoalScope,
+                        journal: PlayGoalJournal, shop: HomeShopReading?, shopUnavailable: Bool,
+                        reader: CatalogueReader, guidesOnly: Bool, at now: Date) async throws -> Self {
+        var saved = arguments
+        let language = try CatalogueLanguage.read(saved.removeValue(forKey: "language"))
+        guard case .bool(let include) = saved.removeValue(forKey: "include_game") ?? .bool(false) else {
+            throw MCPError.invalidParams("Use true or false for include_game.")
+        }
+        let gameDate = saved.removeValue(forKey: "game_date")
+        let away = saved.removeValue(forKey: "away_days")
+        if let away {
+            guard case .int(let days) = away, (1...36500).contains(days), saved["since"] == nil else {
+                throw MCPError.invalidParams("Give since or 1 to 36500 days away, not both.")
+            }
+            saved["since"] = .string(now.addingTimeInterval(-Double(days) * 86400).ISO8601Format())
+        }
+        let game = include || away != nil || gameDate != nil
+        if guidesOnly && !game {
+            throw MCPError.invalidParams("Use include_game true or away_days for a public recap.")
+        }
+        var report = Self(text: "")
+        if !guidesOnly {
+            report = try await returningBrief(selected, arguments: saved, scope: scope, journal: journal,
+                                              shop: shop, shopUnavailable: shopUnavailable, at: now)
+        }
+        guard game else { return report }
+        let since = try LocalPlanetSession.comparisonStart(saved.filter { $0.key == "since" })
+        let start = since.map { String($0.stamp.prefix(10)) }
+        let today: String
+        if let gameDate {
+            guard case .string(let value) = gameDate, NeighborGuide.BirthdayCalendar.gameDate(value) != nil else {
+                throw MCPError.invalidParams("Give game_date as YYYY-MM-DD.")
+            }
+            today = value
+        } else {
+            // Use the visit's offset even when the phone has moved to another time zone.
+            let offset = since.flatMap { visit in
+                PlanetReading.instant(String(visit.stamp.prefix(19)) + "Z")?.timeIntervalSince(visit.instant)
+            } ?? 0
+            today = String(now.addingTimeInterval(offset).ISO8601Format().prefix(10))
+        }
+        guard start.map({ $0 <= today }) ?? true else {
+            throw MCPError.invalidParams("The visit must be on or before the game date.")
+        }
+        if case .int(let offset) = saved["offset"], offset > 0 { return report }
+        let publicBrief = try await reader.gameCatchUp(since: start, today: today, language: language, at: now)
+        let changes = guidesOnly ? "" : "\n\nYour changes\n" + report.text
+        // A price-only recheck must not repeat public reads or advance a relative visit date.
+        return Self(text: publicBrief + changes, earlierIndex: report.earlierIndex, latestIndex: report.latestIndex,
+                    nextOffset: report.nextOffset)
+    }
 
     /// Use the same comparisons as the standalone operations and keep their independent dates.
     static func returningBrief(_ selected: [PlanetReading], arguments: [String: Value], scope: PlayGoalScope,
@@ -55,7 +111,7 @@ struct ReadingReport {
                                 "limit": .int(LocalPlanetSession.collectionPageSize)], journal: journal, scope: scope)
                 sections.append("Player collection reports\n" + notes.text)
                 next = notes.nextOffset
-                if let next { sections.append("More player reports · offset \(next).") }
+                if let next { sections.append("More player reports · since \(since.stamp) · offset \(next).") }
             }
         } else {
             sections.append("Open a saved planet to include its progress, Neighbors and collection reports.")

@@ -52,6 +52,8 @@ From a journal answer or a chat that used your saved readings, choose **Open thi
 
 To catch up after a break, open an older entry under **Saved readings** and choose **Compare with latest reading**. Both sources and dates appear above the changed counters. Expand either list of counters seen in just one reading to check coverage. The local assistant can also compare from a timestamp, using this planet’s last saved reading at or before that time.
 
+Ask Sprout “I’m back after two weeks. What did I miss?” The phone checks the latest 20 announcements, events that ended while you were away, upcoming deadlines and codes to try. It suggests one first check even on a new planet. Give today’s game date if you know it. Your own changes appear separately. The phone filters the public lists locally and keeps your visit dates out of those requests.
+
 If a different source supplied the latest reading, you can also compare with the newest later reading from the original source when one exists. Expand **Unfinished collections with the same count** to see matching counts and totals, least complete first. The local journal answer includes these too. Neither comparison infers how you spent the time between readings.
 
 ## Switch accounts or remove local data

@@ -40,9 +40,9 @@ struct QuestPantry: Sendable {
         return pantry
     }
 
-    private init(language: String) { self.language = language }
+    init(language: String) { self.language = language }
 
-    private mutating func add(_ row: IngredientTables.Row) {
+    mutating func add(_ row: IngredientTables.Row) {
         guard let id = row.id else { return }
         displayNames[id] = row.name?.localized(language)
         for name in [row.name?.eng, row.name?.names[language]].compactMap({ $0 }) {
@@ -74,7 +74,7 @@ struct QuestPantry: Sendable {
         }
     }
 
-    private mutating func add(_ recipe: Listing) {
+    mutating func add(_ recipe: Listing) {
         guard let english = recipe.fact("Ingredients", language: "eng"), !english.isEmpty else { return }
         let line = recipe.fact("Ingredients", language: language) ?? english
         let slots = Self.slots(english)
@@ -160,6 +160,22 @@ struct QuestPantry: Sendable {
 
     private func title(_ dish: Dish) -> String {
         dish.listing.name?[language] ?? dish.listing.name?["eng"] ?? dish.listing.slug
+    }
+
+    /// A short ingredient line is a lead. Keep repeated slots distinct and expand each group locally.
+    func bagDishes() -> [String: [RecipeRequirement]] {
+        var result: [String: [RecipeRequirement]] = [:]
+        for dish in dishes {
+            result[dish.listing.id] = dish.slots.map { labels in
+                let ids = labels.reduce(into: Set<String>()) { ids, label in
+                    ids.formUnion(members[label] ?? [])
+                    ids.formUnion(named[RecipeGuide.catalogueNameKey(label)] ?? [])
+                }
+                let choices = ids.sorted().map { RecipeIngredient(id: $0, name: displayNames[$0] ?? $0) }
+                return RecipeRequirement(label: labels.joined(separator: " / "), quantity: 1, choices: choices, partial: true)
+            }
+        }
+        return result
     }
 
     func answer(clue: String, ingredients: [String], plan: PlayGoals, guide: DishGuide?) -> (lines: [String], dishes: [Dish])? {

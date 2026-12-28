@@ -83,7 +83,7 @@ struct IngredientTables: Sendable {
     }
 
     /// Build the index from decoded public rows. Used by `read` and by tests with synthetic rows.
-    private mutating func add(_ rows: [Row], from table: Table, language: String) {
+    mutating func add(_ rows: [Row], from table: Table, language: String) {
         for row in rows {
             guard let id = row.id, !id.isEmpty else { continue }
             let keys: [String]
