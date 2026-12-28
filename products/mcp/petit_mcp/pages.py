@@ -207,7 +207,7 @@ def other_journals(rows, planet: PlanetRole | None, query: str, voice: Voice, no
             journals.setdefault(row["scope"], []).append(row)
     found = []
     for name, kept in sorted(journals.items()):
-        if count := len(search_results(kept, None, query, voice, len(kept), 0, **filters)["pages"]):
+        if count := search_results(kept, None, query, voice, 0, 0, **filters)["matching_pages"]:
             server, _, uid = name.rpartition("/")
             found.append({"planet": {"uid": uid, "server": server} if server else None, "matching_pages": count})
     return {"also_in": found, "also_in_note": f"{note} Null means personal pages, so omit planet."} if found else {}
@@ -224,7 +224,8 @@ def recallable_everywhere(book: Journal) -> list[dict]:
 
 def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
            entry_id: UUID | None, limit: int, offset: int, *, local_player: bool = False,
-           since: datetime | None = None, before: datetime | None = None, pictures_only: bool = False) -> dict:
+           since: datetime | None = None, before: datetime | None = None, pictures_only: bool = False,
+           oldest_first: bool = False) -> dict:
     """Search only the visible contributions. A result points to a picture without sending it."""
     with book.open() as db:
         rows = db.execute("""
@@ -238,18 +239,20 @@ def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
             ORDER BY utc_instant(coalesce(happened_at,recorded_at)) DESC,recorded_at DESC,id
         """, (scope(planet), local_player, str(entry_id) if entry_id else None, str(entry_id)))
         return search_results(rows, planet, query, voice, limit, offset,
-                              since=since, before=before, pictures_only=pictures_only)
+                              since=since, before=before, pictures_only=pictures_only, oldest_first=oldest_first)
 
 
 def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, limit: int, offset: int, *,
-                   since: datetime | None = None, before: datetime | None = None, pictures_only: bool = False) -> dict:
+                   since: datetime | None = None, before: datetime | None = None, pictures_only: bool = False,
+                   oldest_first: bool = False) -> dict:
     """Apply the same voice, correction, text match and paging rules to both stores."""
     if since and before and since >= before:
         raise ValueError("Choose a since time earlier than before.")
     matches = []
+    matching = 0
     terms = query.casefold().split()
     fields = ("title", "place", "player_text", "agent_note", "correction")
-    for row in rows:
+    for row in reversed(list(rows)) if oldest_first else rows:
         page = dict(row)
         if "pictures" not in page:
             extra = json.loads(page.pop("extra_pictures"))
@@ -275,13 +278,11 @@ def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, li
             visible_text = [(page.get(field) or "").casefold() for field in fields]
             if not all(any(term in words for words in visible_text) for term in terms):
                 continue
-        if offset:
-            offset -= 1
-            continue
-        matches.append(page)
-        if len(matches) > limit:
-            break
-    return {"scope": scope(planet), "voice": voice, "pages": matches[:limit], "has_more": len(matches) > limit,
+        matching += 1
+        if offset < matching <= offset + limit:
+            matches.append(page)
+    return {"scope": scope(planet), "voice": voice, "pages": matches, "matching_pages": matching,
+            "has_more": matching > offset + limit,
             "coverage": "Text and picture references only. Use open_journal_picture to inspect an original. "
                         "A player correction supersedes the earlier account. Memories do not verify game state."}
 

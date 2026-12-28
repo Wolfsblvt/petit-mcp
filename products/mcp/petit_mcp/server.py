@@ -251,14 +251,16 @@ def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = ""
 def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: UUID | None = None,
                          planet: PlanetRole | None = None, limit: Annotated[int, Field(ge=1, le=50)] = 10,
                          offset: Annotated[int, Field(ge=0)] = 0, since: AwareDatetime | None = None,
-                         before: AwareDatetime | None = None, pictures_only: bool = False) -> dict[str, Any]:
+                         before: AwareDatetime | None = None, pictures_only: bool = False,
+                         oldest_first: bool = False) -> dict[str, Any]:
     """Recall places, choices and reasons by words, page ID or recent history. Omit planet for personal pages.
     Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
-    Set pictures_only for screenshots. All query terms must appear in the selected voices or page title, in any order.
+    Set pictures_only for screenshots. Set oldest_first to find when something was first written down.
+    matching_pages counts every match. All query terms must appear in the selected voices or page title, in any order.
     Search reads page text. Use open_journal_picture to see text inside a screenshot.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
     filters = {"since": since, "before": before, "pictures_only": pictures_only}
-    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, **filters)
+    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, oldest_first=oldest_first, **filters)
     if entry_id is None and not offset:
         answer |= pages.other_journals(pages.recallable_everywhere(journal()), planet, query, voice, **filters)
     return answer

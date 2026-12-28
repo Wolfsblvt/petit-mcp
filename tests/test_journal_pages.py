@@ -3,7 +3,7 @@
 import base64
 import asyncio
 from contextlib import redirect_stdout
-from datetime import datetime
+from datetime import UTC, datetime
 from hashlib import sha256
 from io import StringIO
 import json
@@ -279,6 +279,21 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                                       pictures_only=True, since=start, before=end)
                 self.assertEqual([p["entry_id"] for p in result["pages"]], [str(expected)])
                 self.assertEqual(result["has_more"], offset == 0)
+
+    def test_the_first_page_about_a_place_and_how_many_there_are(self):
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "companion.sqlite3")
+            for day in range(1, 8):
+                pages.save(book, None, uuid4(), f"Bridge {day}", "Moved the lamp.", "", datetime(2026, 4, day, 12, tzinfo=UTC), None)
+            pages.save(book, None, uuid4(), "Pond", "Moved the lamp.", "", datetime(2026, 3, 1, tzinfo=UTC), None)
+            pages.save(book, None, uuid4(), "Bridge, kept private", "Moved the lamp.", "", datetime(2026, 2, 1, tzinfo=UTC), None, recall=False)
+
+            def found(limit, offset, **order):
+                result = pages.search(book, None, "bridge", "all", None, limit, offset, **order)
+                return [page["title"][-1] for page in result["pages"]], result["matching_pages"], result["has_more"]
+            self.assertEqual(found(2, 0, oldest_first=True), (["1", "2"], 7, True))
+            self.assertEqual(found(2, 6, oldest_first=True), (["7"], 7, False))
+            self.assertEqual(found(2, 0), (["7", "6"], 7, True))
 
     def test_export_one_selected_page_for_the_phone(self):
         with TemporaryDirectory() as state:
