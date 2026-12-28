@@ -2339,7 +2339,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(other, "undo_journal_save", undo))["status"], "not_undoable")
             self.assertEqual((await answer(writer, "undo_journal_save", {**undo, "planet": None}))["status"], "not_undoable")
             photos = {**key, "pictures_only": True, "since": saved["recorded_at"]}
-            self.assertEqual(len((await answer(reader, "search_journal_pages", photos))["pages"]), 1)
+            pictured = await answer(reader, "search_journal_pages", {**photos, "oldest_first": True})
+            self.assertEqual((len(pictured["pages"]), pictured["matching_pages"]), (1, 1))
             other_photos = (await answer(other, "search_journal_pages", photos))["pages"]
             self.assertEqual([row["player_text"] for row in other_photos], ["My orchard"])
             elsewhere = await answer(reader, "search_journal_pages", {})
