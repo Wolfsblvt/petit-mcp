@@ -3793,8 +3793,11 @@ final class JournalNavigationTests: XCTestCase {
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let plan = list.buttons["My play plan"]
         // Returning from another Almanac destination can retain a position below Plans.
-        for _ in 0..<4 where !plan.isHittable { list.swipeDown() }
-        for _ in 0..<4 where !plan.isHittable { list.swipeUp() }
+        for _ in 0..<4 where !canTap(plan, in: app) { list.swipeDown() }
+        // A full swipe can pass Plans between two looks.
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        for _ in 0..<14 where !canTap(plan, in: app) { start.press(forDuration: 0.05, thenDragTo: end) }
         guard plan.isHittable else { return XCTFail("Could not reach My play plan\n" + app.debugDescription) }
         plan.tap()
     }
@@ -7587,9 +7590,9 @@ final class JournalNavigationTests: XCTestCase {
         let open = app.buttons["Open this play plan"]
         for _ in 0..<3 where !open.isHittable { app.swipeUp() }
         open.tap()
-        let add = app.buttons["Add goal"]
-        XCTAssertTrue(add.waitForExistence(timeout: 10))
-        add.tap()
+        let addGoal = app.buttons["Add goal"]
+        XCTAssertTrue(addGoal.waitForExistence(timeout: 10))
+        addGoal.tap()
         let title = app.textFields["Goal title"]
         title.tap()
         // Dismiss the title keyboard before switching to the numeric field on a cold launch.
