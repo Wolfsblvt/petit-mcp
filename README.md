@@ -80,6 +80,9 @@ In **Codex**, add the local server directly or connect to your hosted MCP URL. *
 | What you can ask | Where the answer comes from |
 | --- | --- |
 | What changed since I last played? | Planet counters, crop bids, seeds and goods, each compared with its own previous reading |
+| What can I catch tonight, and what leaves when winter ends? | Published seasons, hours, weather and places, minus the catches you recorded |
+| How do I earn the most Dough in 20 minutes? | Your counted bag and saved bids, plus published prices |
+| Which lanterns and chairs would suit a cozy corner? | The furniture catalogue's colors, styles, sizes and prices |
 | Which collection could I finish soon? | Omnidex category counts and your own notes about individual discoveries |
 | Where could I gather ingredients for one more batch? | Your dated bag counts, recipe alternatives and known gathering locations |
 | Whose birthday is next and what should I bring? | Residents on your Planet Card matched to catalogue birthdays and gift preferences |
