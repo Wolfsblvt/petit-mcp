@@ -78,7 +78,8 @@ public actor CatalogueReader {
         private let path: String
 
         public var sourceURL: URL? {
-            guard !path.hasPrefix("//"), path.range(of: #"^/[a-zA-Z0-9_/-]+$"#, options: .regularExpression) != nil else { return nil }
+            // A passage may point at a section of its page.
+            guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
             return URL(string: "https://miracleparade.com" + path)
         }
     }
@@ -92,8 +93,9 @@ public actor CatalogueReader {
         let reply = try await read(GuideResponse.self, path: "retrieve", route: "retrieve", params: [
             .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
         ])
-        let passages = Array(reply.chunks.prefix(limit))
-        guard passages.allSatisfy({ $0.sourceURL != nil }) else { throw Failure.unavailable }
+        // One passage without a usable link must not hide the others.
+        let passages = reply.chunks.prefix(limit).filter { $0.sourceURL != nil }
+        guard reply.chunks.isEmpty || !passages.isEmpty else { throw Failure.unavailable }
         return passages
     }
 

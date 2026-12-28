@@ -268,6 +268,11 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
         if changed:
             attempt = max(changed, key=lambda row: datetime.fromisoformat(row["finished_at"]))
             if attempt["status"] == "refreshed":
+                # The reading is saved before its receipt, so the status above may have missed what this receipt confirms.
+                status = connection_status(directory, include_web_status=source == "web_check_in")
+                answer = refresh_progress(before, status, source)
+                if answer["status"] != "refresh_unconfirmed":
+                    return answer
                 return {**answer, "finished_at": attempt["finished_at"],
                         "action": "The collector finished. No complete new reading was confirmed here. "
                                   "Use get_connection_status to check for newer saved readings before retrying. "
