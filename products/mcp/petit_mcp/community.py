@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import shopping
+from . import crafting, shopping
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2130,6 +2130,18 @@ def application(settings: CommunitySettings, keys=None):
                                        category=category, dish_type=dish_type, meal_effect=meal_effect, best_paid_first=best_paid_first,
                                        chef_evidence=cooking_progress.chef_level_evidence(
                                            chef_level, await journal.cooking_reports(player, uid, server)))
+
+    @app.tool(title="Craft from my bag", description=crafting.DESCRIPTION, annotations=READ_SOURCE)
+    async def find_crafts_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
+                                      said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
+                                      place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
+                                      language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0) -> dict[str, Any]:
+        crafting.check_inputs(uid, server, said_counts, item)
+        player = player_subject()
+        return await crafting.find(records=await journal.ingredient_counts(player, uid, server) if uid else [],
+                                   reports=await journal.gift_reports(player, uid, server) if uid else None,
+                                   said_counts=said_counts, item=item, place=place, crafts=crafts,
+                                   language=language, limit=limit, offset=offset)
 
     @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,

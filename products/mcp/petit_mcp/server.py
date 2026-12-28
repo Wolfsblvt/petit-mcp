@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
-from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
+from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -65,7 +65,8 @@ PLAYER_QUESTIONS = (
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
     "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
-    "furniture or crafting, plan_furniture for each piece, then plan_crafting_session for the whole list; "
+    "what can I craft, find_crafts_from_my_bag with said_counts or a planet; "
+    "furniture, plan_furniture per piece, plan_crafting_session for the list; "
     "a cozy outing or \"take me somewhere\", suggest_journal_outing with that planet, hint first; "
     "what to fish or catch and where, find_what_to_catch; "
     "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
@@ -1418,6 +1419,19 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
     return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, dish_type=dish_type, meal_effect=meal_effect, best_paid_first=best_paid_first,
                                    chef_evidence=cooking_progress.chef_level_evidence(chef_level, book.cooking_reports(uid, server)))
+
+
+@mcp.tool(title="Craft from my bag", description=crafting.DESCRIPTION, annotations=READ_SOURCE)
+async def find_crafts_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
+                                  said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
+                                  place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
+                                  language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0) -> dict[str, Any]:
+    crafting.check_inputs(uid, server, said_counts, item)
+    book = journal() if uid else None
+    return await crafting.find(records=book.ingredient_counts(uid, server) if book else [],
+                               reports=book.gift_reports(uid, server) if book else None,
+                               said_counts=said_counts, item=item, place=place, crafts=crafts,
+                               language=language, limit=limit, offset=offset)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})

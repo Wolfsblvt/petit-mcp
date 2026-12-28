@@ -22,7 +22,7 @@ SAID = "said in this chat"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo"]
 NO_PLANET_YET = ("No planet is known yet. Answer from what the player tells you; nothing needs connecting first. "
                  "For a new player's first steps, use search_game_guides for the beginner guide. "
-                 "For counts they mention, use find_dishes_from_my_bag with said_counts. "
+                 "For counts they mention, use find_dishes_from_my_bag or find_crafts_from_my_bag with said_counts. "
                  "If they ask you to keep something, ask for the UID and game server shown in game and use remember_my_planet. "
                  "Connecting a collector is an optional later step that adds dated readings to the same planet.")
 NORMAL_PRICE_CAVEAT = ("These are the catalogue's normal sell prices, not a current bid. "
