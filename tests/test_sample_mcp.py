@@ -44,6 +44,8 @@ from petit_mcp import sample, stdio
 async def fetch(path, **params):
     if path == "/neighbor":
         return sample.resident_guide()
+    if path == "/search-index":
+        return {"status": "ok", "data": []}
     raise AssertionError(path)
 
 async def detail(kind, slug, language):
@@ -70,6 +72,20 @@ with patch("petit_mcp.catalogue.fetch", fetch), patch("petit_mcp.catalogue.detai
 
 
 class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_common_questions_reach_their_planner_in_a_shortened_introduction(self):
+        # A client was observed passing on only the first 4,000 characters.
+        with TemporaryDirectory() as state:
+            async with connect(state) as (client, hello):
+                offered = {tool.name for tool in (await client.list_tools()).tools}
+        opening = hello.instructions[:2000]
+        for tool in ("list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+                     "find_dishes_from_my_bag", "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset",
+                     "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
+                     "suggest_journal_outing", "plan_crafting_session", "browse_shops"):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, opening)
+                self.assertIn(tool, offered)
+
     async def test_reported_gift_memory_and_varied_round_over_mcp(self):
         with TemporaryDirectory() as state:
             role = {"uid": "42", "server": "sample"}
