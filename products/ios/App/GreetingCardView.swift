@@ -20,9 +20,11 @@ struct GreetingCardView: View {
         GuideRoom {
             Section {
                 TextField("Your message", text: $words.message, axis: .vertical)
+                    .accessibilityLabel("Your message")
                     .lineLimit(3...8)
                     .accessibilityIdentifier("greeting-message")
                 TextField("Second line (optional)", text: $words.closing, axis: .vertical)
+                    .accessibilityLabel("Second line (optional)")
                     .accessibilityIdentifier("greeting-closing")
             } footer: {
                 Text("A birthday, a thank-you or a hello. Your friend can open the card without this app.")

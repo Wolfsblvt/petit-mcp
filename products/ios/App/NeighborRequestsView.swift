@@ -118,7 +118,8 @@ struct NeighborRequestEditor: View {
                 Section("What you saw in game") {
                     TextField("Neighbor", text: $neighbor)
                     TextField("Title, if shown", text: $title)
-                    TextField("Current objective", text: $objective, axis: .vertical).lineLimit(2...5)
+                    TextField("Current objective", text: $objective, axis: .vertical)
+                        .accessibilityLabel("Current objective").lineLimit(2...5)
                     Picker("Kind", selection: $kind) {
                         ForEach(NeighborRequest.Kind.allCases, id: \.self) { kind in Text(kind.label).tag(kind) }
                     }

@@ -32,6 +32,7 @@ struct TravelingInvitationView: View {
                 Section {
                     InvitationPaper(card: received)
                     TextField("Your reply", text: $reply, axis: .vertical)
+                        .accessibilityLabel("Your reply")
                         .lineLimit(4...9)
                         .accessibilityIdentifier("invitation-reply")
                 } header: {
@@ -49,6 +50,7 @@ struct TravelingInvitationView: View {
                     }
                     TextField("Title", text: $title).accessibilityIdentifier("invitation-title")
                     TextField("What would you like your friend to try?", text: $prompt, axis: .vertical)
+                        .accessibilityLabel("What would you like your friend to try?")
                         .lineLimit(4...9)
                         .accessibilityIdentifier("invitation-prompt")
                 }

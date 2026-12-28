@@ -56,6 +56,7 @@ struct TravelingPostcardView: View {
                     Image(uiImage: UIImage(cgImage: image)).resizable().scaledToFit()
                         .accessibilityLabel("Your selected postcard picture")
                     TextField("Caption (optional)", text: $caption, axis: .vertical)
+                        .accessibilityLabel("Caption (optional)")
                         .accessibilityIdentifier("paired-postcard-caption")
                 }
             }

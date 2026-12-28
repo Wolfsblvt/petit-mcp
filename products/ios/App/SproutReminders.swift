@@ -98,6 +98,7 @@ struct AskSproutRemindersView: View {
         GuideRoom {
             Section {
                 TextField("Ask about a reminder", text: $draft, axis: .vertical)
+                    .accessibilityLabel("Ask about a reminder")
                 Button("Ask Sprout", action: ask).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
                 if PlayerLanguage.locale.language.languageCode?.identifier == "de" {

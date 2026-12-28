@@ -579,7 +579,8 @@ struct NeighborGiftRoundView: View {
                     }
                     Toggle("Lowest favor first", isOn: $lowestFavorFirst)
                     DisclosureGroup("Choose specific Neighbors") {
-                        TextField("One name per line", text: $names, axis: .vertical).lineLimit(2...5)
+                        TextField("One name per line", text: $names, axis: .vertical)
+                            .accessibilityLabel("One name per line").lineLimit(2...5)
                         Text("Leave empty to use this planet’s saved roster.").font(.footnote).foregroundStyle(.secondary)
                         if !namesValid { Text("Use up to 100 names, with no more than 300 characters per name.").font(.footnote) }
                     }

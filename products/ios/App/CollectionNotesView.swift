@@ -352,6 +352,7 @@ private struct CollectionNoteEditor: View {
                     }
                     CollectionChoices(category: $category, state: $state, fixedCategory: existing != nil || fixedCategory != nil)
                     TextField("Clue or location", text: $note, axis: .vertical)
+                        .accessibilityLabel("Clue or location")
                 }
                 if let error { Text(error) }
                 if let existing {

@@ -847,6 +847,7 @@ struct PlayGoalEditor: View {
         if textSize.isAccessibilitySize {
             // One line shows only the first few letters at these sizes, so the field wraps. A title stays one line of text.
             TextField("Goal title", text: $goal.title, axis: .vertical)
+                .accessibilityLabel("Goal title")
                 .onChange(of: goal.title) { title in
                     let line = title.split(whereSeparator: \.isNewline).joined(separator: " ")
                     if line != title { goal.title = line }
@@ -855,10 +856,12 @@ struct PlayGoalEditor: View {
             TextField("Goal title", text: $goal.title)
         }
         TextField("Where I left it (optional)", text: $bookmark, axis: .vertical)
+            .accessibilityLabel("Where I left it (optional)")
             .accessibilityIdentifier("goal-bookmark")
         Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
         TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
         TextField("Note for this goal", text: $note, axis: .vertical)
+            .accessibilityLabel("Note for this goal")
             .accessibilityIdentifier("play-goal-note")
     }
 
@@ -1224,6 +1227,7 @@ private struct AddGoalStoryEntry: View {
                 }
             }
             TextField(kind == .attempt ? String(localized: "What did you try?") : String(localized: "What did you think it was?"), text: $text, axis: .vertical)
+                .accessibilityLabel(kind == .attempt ? String(localized: "What did you try?") : String(localized: "What did you think it was?"))
                 .accessibilityIdentifier("goal-story-entry")
             Button("Add to story") {
                 add(kind, text)

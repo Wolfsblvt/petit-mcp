@@ -2990,7 +2990,7 @@ final class JournalNavigationTests: XCTestCase {
         let completed = app.switches["Completed"].firstMatch
         for _ in 0..<4 where !completed.isHittable { app.swipeUp() }
         XCTAssertTrue(completed.isHittable, app.debugDescription)
-        completed.tap()
+        changeSwitch(completed, to: "1")
         openJournalSheetRow("Save", in: app)
         let offer = app.buttons["keep-finished-moment"].firstMatch
         XCTAssertTrue(offer.waitForExistence(timeout: 8), app.debugDescription)

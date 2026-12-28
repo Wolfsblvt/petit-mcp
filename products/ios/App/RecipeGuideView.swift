@@ -692,6 +692,7 @@ struct TravelingRecipeView: View {
             } else {
                 Section {
                     TextField("Ingredients, one per line", text: $ingredientLines, axis: .vertical)
+                        .accessibilityLabel("Ingredients, one per line")
                         .lineLimit(4...9)
                         .accessibilityIdentifier("traveling-recipe-ingredients")
                 } header: {
@@ -703,7 +704,8 @@ struct TravelingRecipeView: View {
             Section {
                 TextField("Name this version", text: $title)
                     .accessibilityIdentifier("traveling-recipe-title")
-                TextField("What made it yours?", text: $note, axis: .vertical).lineLimit(2...5)
+                TextField("What made it yours?", text: $note, axis: .vertical)
+                    .accessibilityLabel("What made it yours?").lineLimit(2...5)
                     .accessibilityIdentifier("traveling-recipe-note")
             } header: {
                 GuideHeading("On the card")

@@ -2098,6 +2098,7 @@ struct WriteMemoryPage: View {
                         TextField("Title (optional)", text: $title)
                         TextField(idea ? String(localized: "What would you like to try?") : String(localized: "What happened? Why did it matter?"),
                                   text: $words, axis: .vertical)
+                            .accessibilityLabel(idea ? String(localized: "What would you like to try?") : String(localized: "What happened? Why did it matter?"))
                             .lineLimit(3...10)
                             .accessibilityIdentifier("memory-words")
                         if !agentNote.isEmpty {
@@ -2672,6 +2673,7 @@ struct ReviewMemoryPage: View {
                     ScreenshotNoteSuggestion(note: suggestedNote, words: $firstWords)
                     TextField(page.keptCardText == nil ? String(localized: "My side of the story") : String(localized: "My note about this card"),
                               text: $firstWords, axis: .vertical)
+                        .accessibilityLabel(page.keptCardText == nil ? String(localized: "My side of the story") : String(localized: "My note about this card"))
                         .accessibilityIdentifier("page-first-words")
                 }
                 if !page.isIdea {
@@ -2685,6 +2687,7 @@ struct ReviewMemoryPage: View {
             }
             Section {
                 TextField("My correction", text: $correction, axis: .vertical)
+                    .accessibilityLabel("My correction")
                 Toggle("Just for you", isOn: $privatePage)
                 if wouldBeEmpty { Text("Add your words to keep a text page, or delete the entire page below.") }
             } header: { GuideHeading("Correct the record") } footer: {
@@ -3136,6 +3139,7 @@ private struct IdeaFurnitureView: View {
     var body: some View {
         GuideRoom {
             TextField("The look you want", text: $words, axis: .vertical)
+                .accessibilityLabel("The look you want")
             Picker("For", selection: $room) {
                 Text("Garden").tag(false)
                 Text("Room").tag(true)
@@ -3375,6 +3379,7 @@ private struct PictureReunion: View {
                 if #available(iOS 27, *) {
                     Section {
                         TextField("Ask about the view", text: $question, axis: .vertical)
+                            .accessibilityLabel("Ask about the view")
                         Button(asking ? String(localized: "Looking…") : String(localized: "Ask Sprout on this device")) { ask() }
                             .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if let answer { Text(answer).textSelection(.enabled) }
@@ -3734,6 +3739,7 @@ private struct JournalPostcard: View {
                         Text("Couldn’t open the selected pictures. Close and reopen the page to try again.")
                     } else {
                         TextField("Write a caption", text: $caption, axis: .vertical)
+                            .accessibilityLabel("Write a caption")
                             .accessibilityIdentifier("postcard-caption")
                             .textFieldStyle(.roundedBorder)
                         Text("Check the picture for visible names or account details before sharing.")

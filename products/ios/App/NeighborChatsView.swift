@@ -57,7 +57,8 @@ struct NeighborChatsView: View {
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).font(.footnote) }
                     }
                     DisclosureGroup(card?.roster == nil ? String(localized: "Enter Neighbor names") : String(localized: "Choose specific Neighbors")) {
-                        TextField("One name per line", text: $typedNames, axis: .vertical).lineLimit(2...5)
+                        TextField("One name per line", text: $typedNames, axis: .vertical)
+                            .accessibilityLabel("One name per line").lineLimit(2...5)
                         if !namesValid { Text("Use up to 100 names, with up to 300 characters per name.").font(.footnote) }
                     }
                     Button("Record a chat", action: { selection = Selection(name: "") }).disabled(plan == nil)

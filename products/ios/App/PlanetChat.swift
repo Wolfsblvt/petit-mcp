@@ -1331,6 +1331,11 @@ private struct ApplePlanetChat: View {
     }
 
     // At large sizes this scrolls with the conversation, leaving space to reach every action.
+    private var draftPrompt: String {
+        if catalogue == nil { return String(localized: "Write a journal note") }
+        return guidesOnly ? String(localized: "Ask about a public guide") : String(localized: "Ask about this planet")
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(guidesOnly ? String(localized: "\(provider.name) · Public guides only") : provider.name).font(.caption).foregroundStyle(.secondary)
@@ -1341,9 +1346,8 @@ private struct ApplePlanetChat: View {
                 Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
                     .font(.footnote)
             }
-            TextField(catalogue == nil ? String(localized: "Write a journal note") :
-                      (guidesOnly ? String(localized: "Ask about a public guide") : String(localized: "Ask about this planet")),
-                      text: $draft, axis: .vertical)
+            TextField(draftPrompt, text: $draft, axis: .vertical)
+                .accessibilityLabel(draftPrompt)
                 .textFieldStyle(.roundedBorder).lineLimit(1...4)
                 .disabled(captureBusy)
                 .focused($draftFocused)

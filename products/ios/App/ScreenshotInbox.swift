@@ -1225,7 +1225,8 @@ private struct ScreenshotCard: View {
             Text("The page will show when you saved it.").font(.footnote)
         }
         TextField(item.subject == .memory ? String(localized: "What do you want to remember?") : String(localized: "What does this show?"),
-                  text: $item.words, axis: .vertical).textFieldStyle(.roundedBorder)
+                  text: $item.words, axis: .vertical)
+            .accessibilityLabel(item.subject == .memory ? String(localized: "What do you want to remember?") : String(localized: "What does this show?")).textFieldStyle(.roundedBorder)
             .accessibilityIdentifier("screenshot-words")
             .onChange(of: item.edits) { _ in keepDraft(data) }
         if item.draftFailed {
