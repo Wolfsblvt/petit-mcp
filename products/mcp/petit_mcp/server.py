@@ -55,8 +55,8 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "\"My sofa\" or garden means in-game. Nothing needs connecting first. "
-    "Check records, list_planets, before asking, or answer from chat. Use their language. "
+    "\"My sofa\", garden or pet means in-game. Nothing needs connecting first. "
+    "Check list_planets before asking or answer from chat. Use their language. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief (away_days or include_game). "
     "Earn Dough, what sells best, plan_earn_dough; "
     "easy achievements tonight, plan_achievements. "
@@ -64,7 +64,7 @@ PLAYER_QUESTIONS = (
     "Days off or what unlocks next, plan_bigger_project. "
     "Whose friendship first, Glenn's next unlock, plan_neighbor_bonds. "
     "Which islet, plan_starsea_voyage. "
-    "Who moves in, plan_neighbor_invitation. "
+    "Move-ins, plan_neighbor_invitation. "
     "On request record_catch or take_back_catch. "
     "Shops, stall upgrade, browse_shops with budget; "
     "clothes, plan_outfit with feel, wearing, have; "
