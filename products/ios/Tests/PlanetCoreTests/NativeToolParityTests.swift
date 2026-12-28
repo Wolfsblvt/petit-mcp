@@ -229,7 +229,7 @@ final class NativeToolParityTests: XCTestCase {
         let name = "review_bag_space"
         let answer = try await tools.perform(name, argumentsJSON:
             #"{"language":"deu","said_counts":[{"name":"Birne","quantity":6}],"keep_in_bag":{"crop.1":1}}"#)
-        for expected in ["keep 2 for Kuchen", "keep 1 for your reserve", "3 spare", "15 Moneten", "Saft", "unsaved", "Gift Farn"] {
+        for expected in ["keep 2 for Kuchen", "keep 1 for your reserve", "3 spare", "5 Moneten each, 15 total", "Saft", "unsaved", "Gift Farn"] {
             XCTAssertTrue(answer.contains(expected), answer)
         }
         XCTAssertFalse(answer.contains("Cove"), answer)
