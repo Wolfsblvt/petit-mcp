@@ -18809,6 +18809,17 @@
         }
       }
     },
+    "Learned": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelernt"
+          }
+        }
+      }
+    },
     "Learned recipes only": {
       "extractionState": "manual",
       "localizations": {
@@ -19278,6 +19289,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ort"
+          }
+        }
+      }
+    },
+    "Locked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesperrt"
           }
         }
       }
@@ -36165,6 +36187,26 @@
         }
       }
     },
+    "The journal changed during this answer. Ask again to use the current journal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Tagebuch wurde während der Antwort geändert. Frag erneut, damit Sprout den aktuellen Stand verwendet."
+          }
+        }
+      }
+    },
+    "The journal changed during this answer. You can read the results below.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Tagebuch wurde während der Antwort geändert. Die Ergebnisse stehen unten."
+          }
+        }
+      }
+    },
     "The journal changed while Sprout was looking. Your picture and words are still here.": {
       "extractionState": "manual",
       "localizations": {
@@ -42545,26 +42587,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "○ Marktdaten unbekannt"
-          }
-        }
-      }
-    },
-    "The journal changed during this answer. Ask again to use the current journal.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Tagebuch wurde während der Antwort geändert. Frag erneut, damit Sprout den aktuellen Stand verwendet."
-          }
-        }
-      }
-    },
-    "The journal changed during this answer. You can read the results below.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Tagebuch wurde während der Antwort geändert. Die Ergebnisse stehen unten."
           }
         }
       }
