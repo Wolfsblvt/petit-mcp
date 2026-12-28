@@ -385,9 +385,10 @@ private struct GiftRoundStop {
         } else if let gift = prepared {
             let competing = !gift.competesWith.isEmpty
             if !competing { suggestion = gift.dish.name }
+            // A category clue keeps its caution; the competition line below still names the other stop.
             let action = if needsGiftCheck { "If a gift is still needed, consider cooking" }
-                else if competing { "Could cook" }
                 else if gift.dish.conditional { "Possible cook after confirming the gift:" }
+                else if competing { "Could cook" }
                 else { "Cook" }
             lines.append("\(action) 1 × \(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason).")
             if competing {

@@ -540,7 +540,9 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(native.alreadyReported.count, 1)
         XCTAssertEqual(native.needsGiftCheck.map(\.name), ["Overlap"])
         let explicit = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early","Cook"]}"#)
-        XCTAssertTrue(explicit.contains("Early\nNo individual favorites listed"), explicit)
+        // Early has only a category clue. Its dish keeps that caution and names the stop it competes with.
+        XCTAssertTrue(explicit.contains("Early\nPossible cook after confirming the gift: 1 × Oat Broth"), explicit)
+        XCTAssertTrue(explicit.contains("Category clue (stews) · individual reaction unknown.\nCompetes for ingredients with the dish for Cook."), explicit)
         XCTAssertTrue(explicit.contains("Cook\nCook 1 × Oat Broth"), explicit)
         let category = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early"]}"#)
         XCTAssertTrue(category.contains("Possible cook after confirming the gift: 1 × Oat Broth"), category)
