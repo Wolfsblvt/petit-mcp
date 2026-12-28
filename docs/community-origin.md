@@ -262,6 +262,12 @@ For dishes, tell the assistant your Chef Level and the cookware you want to use.
 
 Ask “I want three White Daisies and two Pink Mooncycle Roses in my bag. Where could I gather both?” The companion compares the target quantities with your last counts, then groups the outstanding items by their catalogue locations. If a location covers several known shortages it appears first. An unchecked stack is a reminder to look in your bag before making the trip.
 
+## Keep up with what you did, and tell me my week
+
+With write access, `change_bag_by_name` keeps a planet's saved bag in step with “My friend gave me 3 pumpkins” or “I used two eggs” and answers with what each stack is now. A stack without a saved count stays unknown, a use larger than the count is not saved, and repeating the same `change_id` never changes the bag twice. `undo_bag_change` takes a mistaken change back once. Bag changes for one planet take turns, so two calls never start from the same count. The change records that make this safe belong to your workspace, and a reviewed workspace clear removes them with everything else. See [Keep up with what I just did](private-origin.md#keep-up-with-what-i-just-did).
+
+With read access, `what_did_i_do` tells your week from your workspace's pages, places, visits, cooking, donations, discoveries, finished goals and shared readings, keeping private pages out. See [Tell me my week](private-origin.md#tell-me-my-week). The workspace dates a goal when it is finished, so goals finished before this feature have no date.
+
 ## Share a home shop
 
 Ask “What did my home shop have?” or “How has my Wheat bid changed?” after sharing a Starmigo reading. A shop has no provider-supplied planet UID. Give it a label and keep a separate collector directory for each player. Use the same label on later shares to extend its history.

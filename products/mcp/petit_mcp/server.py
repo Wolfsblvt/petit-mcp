@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, farming, gathering, gift_finder, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
 from .journal import Journal
-from . import arbor, bag_names, before_reset, book, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet
+from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -51,13 +51,12 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "This server holds the player's own dated planet records and helps from conversation alone. Nothing needs connecting first. "
-    "Use saved records before general game facts, and look for a saved level, count or roster before asking for it. "
-    "Find the planet with list_planets. With none yet, answer from what the player says. "
-    "A collector is optional and only adds live readings. Then choose by question: "
-    "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides for a new player; "
+    "This server holds the player's dated planet records and helps from conversation alone. Nothing needs connecting first. "
+    "Use saved records before general game facts and look for a saved level, count or roster before asking. "
+    "Find the planet with list_planets; with none, answer from what the player says. A collector only adds live readings. Choose by question: "
+    "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
-    "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress, which reads the saved Chef Level; "
+    "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
     "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
     "a confusing quest dish, order or a Neighbor asking for food, resolve_quest_dish with the dish clue, Memo title or ingredient; "
     "who a Neighbor or shopkeeper is, plan_neighbor_visit with their name; "
@@ -66,20 +65,21 @@ PLAYER_QUESTIONS = (
     "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
     "furniture or crafting, plan_furniture for each piece, then plan_crafting_session for the whole list; "
     "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, hint first; "
-    "what to fish or catch by season, hour, weather or place, find_what_to_catch; "
+    "what to catch by season, hour, weather or place, find_what_to_catch; "
     "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
-    "who would like an item, find_who_likes_item. "
-    "To keep what the player tells you, such as progress just made, use record_cooking_report for Chef Level, XP or proficiency, "
-    "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, "
-    "and remember_journal_page for a moment or anything else worth remembering, such as a friend's planet code and what they like, "
-    "with the planet when it belongs to one. "
+    "who would like an item, find_who_likes_item; "
+    "what they did over any stretch, \"last week\", what_did_i_do. "
+    "To keep what the player tells you, use record_cooking_report for Chef Level, XP or proficiency, "
+    "change_bag_by_name for what they just gained or used (\"3 pumpkins from a friend\"), record_named_bag_counts for counted totals, "
+    "record_neighbor_visit for a gift or visit, and remember_journal_page for a moment or anything else worth remembering, "
+    "such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
     "rather than a summary in chat, and make_journal_postcard for one or two pictures to send a friend. "
-    "For a recap to read in chat, use search_journal_pages for that planet and again without a planet, led by the player's own words, "
-    "then get_progress_timeline. "
+    "For a recap to read in chat, use what_did_i_do, then search_journal_pages for more of the player's own words "
+    "and get_progress_timeline for profile numbers. "
     "For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
@@ -309,6 +309,23 @@ def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole |
     book = journal()
     return places.revisit(pages.recallable(book, planet), book.list_goals(), place, planet=planet,
                           journal_scope=pages.scope(planet), offset=offset)
+
+
+@mcp.tool(title="What did I do on my planet?", description=week.TOOL, annotations=READ_LOCAL)
+def what_did_i_do(since: AwareDatetime, before: AwareDatetime | None = None, planet: PlanetRole | None = None,
+                  section: week.Section | None = None, offset: Annotated[int, Field(ge=0)] = 0,
+                  limit: Annotated[int, Field(ge=1, le=25)] | None = None) -> dict[str, Any]:
+    end = week.check_stretch(since, before)
+    book = journal()
+    chosen, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    journals = [("personal", pages.recallable(book, None))]
+    if chosen:
+        journals.insert(0, (pages.scope(chosen), pages.recallable(book, chosen)))
+    events = week.page_events(journals, since, end)
+    records = book.week_records(chosen.uid if chosen else None, chosen.server if chosen else None, since, end)
+    return week.build(records, events, since, end, planet=chosen, section=section, offset=offset, limit=limit)
 
 
 @mcp.tool(title="Make a traveling invitation",
@@ -1592,6 +1609,24 @@ async def record_named_bag_counts(uid: PlanetUid, server: Region, readings: bag_
     if result.get("counts"):
         result["journal"] = journal().record_bag_counts(uid, server, result["counts"], stamp, source)
     return result
+
+
+@mcp.tool(title="Change my bag by what I just did", description=bag_changes.CHANGE_TOOL, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=True))
+async def change_bag_by_name(uid: PlanetUid, server: Region, changes: bag_changes.Changes, change_id: UUID,
+                             language: Language = "eng") -> dict[str, Any]:
+    asked = bag_changes.fingerprint(changes)
+    book = journal()
+    if repeated := book.replay_bag_change(uid, server, change_id, asked):
+        return repeated
+    result = await bag_changes.resolve(changes, language)
+    if result["status"] != "ok":
+        return result
+    return book.change_bag(uid, server, change_id, asked, result["items"], result["unresolved"])
+
+
+@mcp.tool(title="Take back a bag change", description=bag_changes.UNDO_TOOL, annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def undo_bag_change(uid: PlanetUid, server: Region, change_id: UUID) -> dict[str, Any]:
+    return journal().take_back_bag_change(uid, server, change_id)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
