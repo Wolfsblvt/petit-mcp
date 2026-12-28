@@ -3783,7 +3783,12 @@ final class JournalNavigationTests: XCTestCase {
         let held = app.staticTexts["Keeping supplies for later: Cook Sample Garden Loaf"]
         XCTAssertTrue(held.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts["15 min left after planned goals."].exists)
-        openJournalRow("Compare this visit’s surplus", in: app)
+        let surplus = app.buttons["Compare this visit’s surplus"]
+        revealVisitRow(surplus, in: app)
+        // A row under the tab bar still counts as hittable, but the tap doesn't open it.
+        if surplus.frame.maxY > app.frame.maxY - 120 { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        surplus.tap()
+        XCTAssertTrue(surplus.waitForNonExistence(timeout: 10), app.debugDescription)
         let protected = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Also packing for: Cook Sample Garden Loaf", "keep 4 · 6 available")).firstMatch
         if !protected.isHittable { app.swipeUp() }
@@ -4634,8 +4639,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review crop bids"].tap()
         XCTAssertTrue(app.staticTexts["Seed board didn’t return a reading."].waitForExistence(timeout: 8))
         openJournalSheetRow("Save this display", in: app)
-        XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Seed board was unavailable during this read."].exists)
+        XCTAssertTrue(app.buttons["Save this display"].waitForNonExistence(timeout: 8), app.debugDescription)
+        // Today returns near the row that opened Starmigo. The saved reading can be further down the list.
+        revealVisitRow(app.staticTexts["Within recorded price period"], in: app)
+        revealVisitRow(app.staticTexts["Seed board was unavailable during this read."], in: app)
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Target met · 27 Dough per unit")).firstMatch
         // The compact book puts the action above readings and returns near the row that opened Starmigo.
         for _ in 0..<4 where !result.isHittable { app.swipeDown() }
