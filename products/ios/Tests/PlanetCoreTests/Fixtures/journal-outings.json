@@ -1,0 +1,266 @@
+{
+ "about": "Synthetic journal. Both the phone and the servers must suggest these outings for these pages.",
+ "pages": [
+  {
+   "title": "First sunset",
+   "place": "River bench",
+   "player_text": "I moved the bench for the view.",
+   "day": 1
+  },
+  {
+   "title": "The following day",
+   "place": "River bench",
+   "player_text": "",
+   "agent_note": "Evening light from the hill.",
+   "day": 2
+  },
+  {
+   "title": "",
+   "place": "Lantern steps",
+   "player_text": "Quiet after the rain.\nSecond line stays out.",
+   "day": 3
+  },
+  {
+   "title": "Hidden",
+   "place": "Hidden hollow",
+   "player_text": "A private landmark.",
+   "day": 4,
+   "private": true
+  },
+  {
+   "title": "No place here",
+   "player_text": "Just a thought.",
+   "day": 5
+  }
+ ],
+ "cases": [
+  {
+   "mood": "unwind",
+   "minutes": 12,
+   "reroll": 0,
+   "hint": "There’s a place you already cared enough to remember.",
+   "opening": "Go back to Lantern steps and stop for a look.",
+   "optional_step": "Find a different angle. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · Lantern steps\nQuiet after the rain.",
+   "page_title": ""
+  },
+  {
+   "mood": "unwind",
+   "minutes": 12,
+   "reroll": 1,
+   "hint": "There’s a place you already cared enough to remember.",
+   "opening": "Go back to River bench and stop for a look.",
+   "optional_step": "Find a different angle. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "unwind",
+   "minutes": 5,
+   "reroll": 2,
+   "hint": "Follow a sound that makes you curious.",
+   "opening": "Wander until the sound changes. See if you can find where it starts.",
+   "optional_step": null,
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "unwind",
+   "minutes": 12,
+   "reroll": 3,
+   "hint": "Look for the best seat with a view.",
+   "opening": "Walk to somewhere familiar and stop where you can see your favorite part of it.",
+   "optional_step": "See how the view changes from one step to the left.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "wander",
+   "minutes": 15,
+   "reroll": 1,
+   "hint": "There’s a place you already cared enough to remember.",
+   "opening": "Take an unfamiliar turn near River bench and stop for a look.",
+   "optional_step": "Find a different angle. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "make",
+   "minutes": 20,
+   "reroll": 0,
+   "hint": "A familiar place could be the start of something small.",
+   "opening": "Revisit Lantern steps. Imagine one small change you could make there.",
+   "optional_step": "Try moving something you already own, or keep the idea for next time.",
+   "reason": "From your journal · Lantern steps\nQuiet after the rain.",
+   "page_title": ""
+  },
+  {
+   "mood": "make",
+   "minutes": 20,
+   "reroll": 2,
+   "hint": "Make a place somebody might want to pause.",
+   "opening": "Find a spot for a favorite object you already own. Try it from two angles.",
+   "optional_step": "Keep the version you’d want to pass on a walk.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "discover",
+   "minutes": 15,
+   "reroll": 0,
+   "hint": "See what’s moving near a place you tend to pass.",
+   "opening": "Stop at the edge of water or a patch of grass and watch for movement.",
+   "optional_step": "Give anything unfamiliar a nickname before checking the creature guide.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "discover",
+   "minutes": 3,
+   "reroll": 1,
+   "hint": "Listen before you look.",
+   "opening": "Find a safe place to stop and wait for an unfamiliar sound or movement.",
+   "optional_step": null,
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "visit",
+   "minutes": 15,
+   "reroll": 0,
+   "hint": "Make a little time for somebody who’s around.",
+   "opening": "Say hello to a Neighbor you happen to see. Notice what they’re up to.",
+   "optional_step": "If they’re busy, leave the visit for later and enjoy the walk back.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "visit",
+   "minutes": 15,
+   "reroll": 1,
+   "hint": "Think of a place a friend might like.",
+   "opening": "Look for a spot you’d show a friend. Save the invitation for the next time you see them.",
+   "optional_step": "Take a picture you could send with the invitation.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "surprise",
+   "minutes": 15,
+   "reroll": 0,
+   "hint": "There’s a place you already cared enough to remember.",
+   "opening": "Go back to Lantern steps and stop for a look.",
+   "optional_step": "Find a different angle. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · Lantern steps\nQuiet after the rain.",
+   "page_title": ""
+  },
+  {
+   "mood": "surprise",
+   "minutes": 15,
+   "reroll": 2,
+   "hint": "A familiar place could be the start of something small.",
+   "opening": "Revisit Lantern steps. Imagine one small change you could make there.",
+   "optional_step": "Try moving something you already own, or keep the idea for next time.",
+   "reason": "From your journal · Lantern steps\nQuiet after the rain.",
+   "page_title": ""
+  },
+  {
+   "mood": "surprise",
+   "minutes": 15,
+   "reroll": 7,
+   "hint": "A familiar place could be the start of something small.",
+   "opening": "Revisit River bench. Imagine one small change you could make there.",
+   "optional_step": "Try moving something you already own, or keep the idea for next time.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "unwind",
+   "minutes": 15,
+   "reroll": 0,
+   "day": 1,
+   "hint": "There’s a place you already cared enough to remember.",
+   "opening": "Go back to River bench and stop for a look.",
+   "optional_step": "Find a different angle. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "unwind",
+   "minutes": 15,
+   "reroll": 2,
+   "day": 1,
+   "hint": "Look for the best seat with a view.",
+   "opening": "Walk to somewhere familiar and stop where you can see your favorite part of it.",
+   "optional_step": "See how the view changes from one step to the left.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "make",
+   "minutes": 15,
+   "reroll": 0,
+   "day": 3,
+   "hint": "A familiar place could be the start of something small.",
+   "opening": "Revisit River bench. Imagine one small change you could make there.",
+   "optional_step": "Try moving something you already own, or keep the idea for next time.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "discover",
+   "minutes": 15,
+   "reroll": 0,
+   "day": 1,
+   "hint": "Listen before you look.",
+   "opening": "Find a safe place to stop and wait for an unfamiliar sound or movement.",
+   "optional_step": "Write down the one clue you could recognize tomorrow.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "visit",
+   "minutes": 15,
+   "reroll": 0,
+   "day": 1,
+   "hint": "Think of a place a friend might like.",
+   "opening": "Look for a spot you’d show a friend. Save the invitation for the next time you see them.",
+   "optional_step": "Take a picture you could send with the invitation.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "surprise",
+   "minutes": 15,
+   "reroll": 0,
+   "day": 1,
+   "hint": "Listen before you look.",
+   "opening": "Find a safe place to stop and wait for an unfamiliar sound or movement.",
+   "optional_step": "Write down the one clue you could recognize tomorrow.",
+   "reason": null,
+   "page_title": null
+  },
+  {
+   "mood": "surprise",
+   "minutes": 15,
+   "reroll": 0,
+   "day": 739977,
+   "hint": "A familiar place could be the start of something small.",
+   "opening": "Revisit River bench. Imagine one small change you could make there.",
+   "optional_step": "Try moving something you already own, or keep the idea for next time.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "surprise",
+   "minutes": 15,
+   "reroll": 6,
+   "day": 4,
+   "hint": "There’s a place you already cared enough to remember.",
+   "opening": "Go back to River bench and stop for a look.",
+   "optional_step": "Find a different angle. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  }
+ ]
+}
