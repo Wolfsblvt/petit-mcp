@@ -847,7 +847,7 @@ public struct LocalPlanetSession: Sendable {
         let shopTools = canReadShop ? [
             FarmingLookup.homeBidAssessment,
             Tool(name: "find_shop_stock", title: "Where did I see a seed or shop good?",
-                 description: "Search this device’s saved Starmigo shelves and last paired seed board by item name or exact ID. The display has no planet ID. Each section gives its own date. Confirm stock in game before traveling.",
+                 description: "Search this device’s saved Starmigo shelves and last paired seed board by item name or exact ID. The display has no planet ID. Each section gives its own date. Confirm stock in game before traveling. For which shop sells an item and its price, use browse_shops.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["query": ["type": "string", "minLength": 1]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
