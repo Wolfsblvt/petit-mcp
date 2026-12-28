@@ -901,7 +901,8 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
         upgrade = await starboat.guide(language)
         return {"status": upgrade["status"], "source": catalogue.SOURCE, "passages": [], "starboat_upgrades": upgrade}
     return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language),
-            **await dyeing.asked_about(query, language), **friend_visit.server_asked_about(query)}
+            **await dyeing.asked_about(query, language), **await shopping.spending_asked_about(query, language),
+            **friend_visit.server_asked_about(query)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
