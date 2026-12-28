@@ -66,7 +66,7 @@ PLAYER_QUESTIONS = (
     "Which islet, plan_starsea_voyage. "
     "Who moves in, plan_neighbor_invitation. "
     "On request record_catch, undo with take_back_catch. "
-    "Shops, browse_shops with currency, budget, affordable; "
+    "Shops, stall upgrade, browse_shops with budget; "
     "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "

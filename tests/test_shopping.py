@@ -99,6 +99,13 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         missing = await self.ask(kind="Beds")
         self.assertEqual((missing["status"], missing["furniture_kinds"]), ("no_listed_match", ["Lighting", "Seating", "Tables"]))
 
+    async def test_glenns_shelves_say_what_a_better_shop_adds(self):
+        glenn = await self.ask(shop="Glenn's Goods")
+        self.assertEqual(glenn["shop_levels"]["adds"], [
+            {"level": 2, "more_items": 1, "by_shelf": {"Glenn's Goods: Bottoms": 1}, "new_shelves": ["Glenn's Goods: Bottoms"]}])
+        self.assertIn("No table gives the cost", glenn["shop_levels"]["coverage"])
+        self.assertNotIn("shop_levels", await self.ask(shop="Loomix Mart"))
+
     async def test_an_unread_furniture_table_is_not_an_empty_shop(self):
         def shops_only(path, **params):
             return {"status": "unavailable"} if path == "/furniture" else public_tables(path, **params)
