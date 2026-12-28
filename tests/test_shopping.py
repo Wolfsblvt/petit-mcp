@@ -26,11 +26,6 @@ def shelf(key, title, *rows):
 
 
 def public_tables(path, **params):
-    if path == "/search-index":
-        assert params.keys() == {"lang"}
-        names = {"eng": ("Star Melon Seeds", "Moss Bench"), "deu": ("Sternmelonensamen", "Moosbank")}[params["lang"]]
-        return {"status": "ok", "source": "fixture", "data": [
-            {"id": f"item.{number}", "kind": "item", "slug": f"item-{number}", "name": name} for number, name in enumerate(names, 70)]}
     assert params["langs"] in ("eng", "deu,eng") and len(params) == 1
     skirt = listing("Summer Skirt", 200, "clothing.1", "Dough", limit=1, level=2,
                     restocks={"eng": "Daily rotation", "deu": "Täglich"})
@@ -112,22 +107,6 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.ask(shop="Glenn"))["status"], "shelves")
         self.assertEqual((await self.ask(item="Box Surprise"))["status"], "no_listed_match")
         self.assertEqual((await self.ask(item="No Currency"))["status"], "no_listed_match")
-
-    async def test_an_unsold_item_differs_from_a_name_nobody_knows(self):
-        unsold = await self.ask(item="star melon seeds", kind="seeds")
-        self.assertEqual((unsold["status"], [row["name"] for row in unsold["in_catalogue"]]), ("no_listed_match", ["Star Melon Seeds"]))
-        self.assertIn("exists", unsold["action"])
-        self.assertEqual((await self.ask(item="item.71"))["in_catalogue"][0]["name"], "Moss Bench")
-        # The English name still counts while the game runs in German.
-        self.assertEqual((await self.ask(item="Star Melon Seeds", language="deu"))["in_catalogue"][0]["id"], "item.70")
-        self.assertIn("one of these", (await self.ask(item="Moss"))["action"])
-
-        unknown = await self.ask(item="pumpkin seeds")
-        self.assertEqual(unknown["in_catalogue"], [])
-        self.assertIn("No published item has this name", unknown["action"])
-
-        self.assertIn("without shop", (await self.ask(item="Berry Chair", shop="Glenn"))["action"])
-        self.assertNotIn("in_catalogue", await self.ask(item="Berry Chair", currency="Dough"))
 
     async def test_first_page_says_what_every_currency_buys(self):
         first = await self.ask(kind="skirts", limit=1)

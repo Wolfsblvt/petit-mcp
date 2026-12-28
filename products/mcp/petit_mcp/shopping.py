@@ -157,30 +157,6 @@ def _entry(row: ShopListing, home: dict) -> dict:
     return result
 
 
-BROWSE = "Check the name or browse the published shelves."
-
-
-async def _unlisted(item: str, language: str) -> dict:
-    """Tell an item no published shop lists from a name the catalogue does not know. The name is compared here."""
-    # Each index has one language, and a player may well say the English name.
-    for spoken in dict.fromkeys((language, "eng")):
-        names = await catalogue.match_names([item], spoken, close=3, selected_ids={item.strip()})
-        if names["status"] != "ok":
-            return {"action": BROWSE}
-        exact = [*names["selected"].values(), *names["matched"].values()]
-        found = [*exact, *(row for entry in names["unresolved"] for row in entry["candidates"])]
-        if found:
-            break
-    known = [{field: row[field] for field in ("name", "id", "kind", "slug") if field in row} for row in found[:3]]
-    if exact:
-        return {"in_catalogue": known, "action": "The item exists, but no published shop lists it. Say both, and look for where it comes from "
-                                                 "in get_catalogue_entry and search_game_guides. If neither says, it is unknown."}
-    if known:
-        return {"in_catalogue": known, "action": "No item has exactly this name. Ask whether the player means one of these."}
-    return {"in_catalogue": [], "action": "No published item has this name. Say that first, and ask which item the player means or what the "
-                                          "game calls it. Do not suggest shops, events or drops for it."}
-
-
 async def browse(*, shop: str | None, item: str | None, kind: str | None, currency: str | None,
                  budget: int | None, affordable: bool, records: list[dict], home: dict,
                  language: str, limit: int, offset: int) -> dict:
@@ -210,11 +186,7 @@ async def browse(*, shop: str | None, item: str | None, kind: str | None, curren
         key = currency_key(currency)
         rows = [row for row in rows if key in {currency_key(row.currency), currency_key(row.display_currency)}]
     if not rows:
-        unlisted = {"action": BROWSE}
-        # An item filtered out by type or currency is on a shelf, so its name is fine.
-        if item and not named:
-            unlisted = {"action": "This shop does not list it. Search again without shop."} if shop else await _unlisted(item, language)
-        return {**answer, "status": "no_listed_match", **unlisted}
+        return {**answer, "status": "no_listed_match", "action": "Check the name or browse the published shelves."}
     if affordable or budget is not None:
         funds = await _balance(rows, budget, records, language)
         answer["budget"] = funds

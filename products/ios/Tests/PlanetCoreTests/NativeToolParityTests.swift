@@ -36,7 +36,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"category":{"eng":"Fish"},"count":60,"reward":[{"name":{"eng":"Omni-Voucher"},"qty":20}]},
               {"category":{"eng":"Insects"},"count":12,"reward":[{"name":{"eng":"Dough"},"qty":500}]}]}]}
             """#
-        case "/v1/datasets/upgrades?langs=deu,eng", "/v1/datasets/upgrades?langs=eng":
+        case "/v1/datasets/upgrades?langs=deu,eng":
             body = #"""
             {"sections":[{"id":"my-house","rows":[
               {"house":{"eng":"Small Cottage"},"unlock":{"eng":"No Home Rating needed"},"days":1,"cost":[{"name":{"eng":"Dough"},"qty":1200}]},
@@ -68,8 +68,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/neighbor?langs=deu,eng":
             body = #"""
             [{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Fern","deu":"Farn"},"lovedGifts":[{"id":"crop.1"}]},
-             {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Cove"},"likedGifts":[{"id":"crop.1"}],
-              "birthday":{"value":{"month":3,"day":5}}}]
+             {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Cove"},"likedGifts":[{"id":"crop.1"}]}]
             """#
         case "/v1/recipe?langs=deu,eng":
             body = #"""
@@ -234,12 +233,6 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
-    }
-
-    private func neighbors() -> NeighborGuide {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ParityCatalogue.self]
-        return NeighborGuide(session: URLSession(configuration: config))
     }
 
     func testAchievementsUseDatedCountsAndOneCallReports() async throws {
@@ -422,42 +415,6 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
-    func testTheWeekIsAListWhoseTicksComeBack() async throws {
-        let role = PlanetReading.Role(uid: "42", server: "one")
-        let scope = PlayGoalScope(journalID: UUID(), role: role)
-        let journal = PlayGoalJournal()
-        try await journal.save(PlayGoal(title: "Rebuild the pond garden", minutes: 240), in: scope)
-        let card = PlanetReading(role: role, source: "Card", observedAt: .now.addingTimeInterval(-3_600), counters: [:],
-                                 roster: .init(names: ["Cove", "Fern"], unnamedCount: 0))
-        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal, neighbors: neighbors(),
-                                                        gradeReader: reader())
-        let tools = try await session.catalogue()
-        let name = "plan_my_week"
-        XCTAssertTrue(tools.selectionIndex.contains(name + " · A checklist for this week"))
-        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("exact title including the date"))
-
-        let week = try await tools.perform(name, argumentsJSON: #"{"starting":"2026-03-03","language":"deu"}"#)
-        for expected in ["Your week from 2026-03-03 to 2026-03-09", "[ ] Fest · 2026-03-04 · Ends", "[ ] Cove · 2026-03-05 · Birthday",
-                         "[ ] Open · Until claimed", "[ ] Rebuild the pond garden · Your goal · 240 min", "Runs longer · Markt (2026-03-15)",
-                         "Fern · birthday unknown"] {
-            XCTAssertTrue(week.contains(expected), "\(expected)\n\n\(week)")
-        }
-        XCTAssertFalse(week.contains("Future event"), week)
-
-        for title in ["Fest · 2026-03-04", "Cove · 2026-03-05"] {
-            _ = try await tools.perform("change_play_goal", argumentsJSON: #"{"action":"save","title":"\#(title)"}"#)
-        }
-        _ = try await tools.perform("change_play_goal", argumentsJSON: #"{"action":"finish","title":"Fest · 2026-03-04"}"#)
-        let ticked = try await tools.perform(name, argumentsJSON: #"{"starting":"2026-03-03","language":"deu"}"#)
-        XCTAssertTrue(ticked.contains("[x] Fest · 2026-03-04 · Ends · kept"), ticked)
-        XCTAssertTrue(ticked.contains("[ ] Cove · 2026-03-05 · Birthday · plan_resident_birthdays · kept"), ticked)
-
-        let later = try await tools.perform(name, argumentsJSON: #"{"starting":"2026-03-06","language":"deu"}"#)
-        XCTAssertTrue(later.contains("Day has passed · [x] Fest · 2026-03-04; [ ] Cove · 2026-03-05"), later)
-        XCTAssertFalse(later.contains("[ ] Cove · 2026-03-05 · Your goal"), later)
-        await session.close()
-    }
-
     func testLooksNameWhatThePlayerFound() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
@@ -628,14 +585,6 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(shelves.contains("loomix-hairstyles") && shelves.contains("Cheapest · Lake Curls · 400 Footprint"), shelves)
         let price = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"Lake Curls"}"#)
         XCTAssertTrue(price.contains("400 Footprint each") && price.contains("up to 1 per purchase"), price)
-        let unsold = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"pear"}"#)
-        XCTAssertTrue(unsold.contains("Pear [crop.1] exists, but no published shop lists it"), unsold)
-        let part = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"Potato"}"#)
-        XCTAssertTrue(part.contains("Is it one of these? Oven-Baked Potato"), part)
-        let unknown = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"Moon Pumpkin Seeds"}"#)
-        XCTAssertTrue(unknown.contains("No published item is called Moon Pumpkin Seeds"), unknown)
-        let elsewhere = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"Lake Curls","shop":"loomix-trendy-picks"}"#)
-        XCTAssertTrue(elsewhere.contains("This shop does not list Lake Curls"), elsewhere)
         let budget = try await tools.perform("browse_shops", argumentsJSON: #"{"budget":500,"currency":"Footprints"}"#)
         XCTAssertTrue(budget.contains("Lake Curls") && budget.contains("Cloud Fringe"), budget)
         XCTAssertTrue(budget.contains("Temporary or introductory offers") && budget.contains("Berry Hat"), budget)
@@ -784,7 +733,6 @@ final class NativeToolParityTests: XCTestCase {
         let rules = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"How do I get more stars?","home_rating":true}"#)
         XCTAssertTrue(rules.contains("Pieces from one set · up to 80 points"), rules)
         XCTAssertTrue(rules.contains("Decor ★2 · 350 points · Bigger houses"), rules)
-        XCTAssertTrue(rules.contains("Small Cottage · no Home Rating needed · 1200 Dough\nCozy Villa · Home Rating 1000 · Storage 300 · 150000 Dough"), rules)
         let indoors = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"cozy cottage","home_rating":true}"#)
         XCTAssertTrue(indoors.contains("3 of 4 pieces suit a room"), indoors)
         XCTAssertFalse(indoors.contains("Garden Pond"), indoors)

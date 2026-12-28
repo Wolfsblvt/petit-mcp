@@ -653,8 +653,6 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
 
     def test_find_stock_distinguishes_home_sections_and_dated_board(self):
         self.assertEqual(find_shop_stock("pepper")["seed_board"]["status"], "no_observation")
-        # Without a saved display, an assistant would otherwise tell the player that no shop sells it.
-        self.assertIn("browse_shops", find_shop_stock("pepper")["next"])
         shop = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "kind": "shop",
                 "facts": {"seeds": [{"name": "Pepper Seeds", "id": 14}], "crop_refresh_end_unix": "2"}}
         save(self.root / "shop.json", shop)

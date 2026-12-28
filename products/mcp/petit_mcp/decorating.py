@@ -3,7 +3,6 @@
 The match between a mood and a set is the companion's own reading, kept apart from what the catalogue lists. Whole
 tables are read and compared on this host, so what a player owns or plans never reaches the public reference."""
 
-import asyncio
 import re
 from collections import Counter
 from typing import Annotated, Any, Literal
@@ -387,11 +386,6 @@ def _how_to_get(pieces: list[dict]) -> list[str]:
     return [f"{label} ({n})" for label, n in counts.most_common(4)]
 
 
-HOUSE_GATE = re.compile(r"Home Rating of ([\d,]+)")
-HOUSE_NOTE = ("A Home Rating only opens the order. Each larger house also costs what is listed here. Name both when the player asks whether "
-              "an upgrade is worth it, and ask which house they live in.")
-
-
 def rating_tiers(table: dict, language: str) -> dict[str, dict]:
     """Group the Home Rating criteria by their English name, with each tier's threshold read from its own wording."""
     criteria: dict[str, dict] = {}
@@ -420,25 +414,9 @@ def star_levels(table: dict, language: str) -> list[dict]:
     return []
 
 
-def houses(table: object, language: str) -> list[dict]:
-    """The houses a player can order, smallest first. A house without a published Home Rating needs none."""
-    rows = []
-    for section in (table.get("sections") if isinstance(table, dict) else None) or []:
-        for row in section.get("rows", []) if section.get("id") == "my-house" else []:
-            gate = HOUSE_GATE.search(catalogue.localized(row.get("unlock"), "eng") or "")
-            cost = [{"name": catalogue.localized(part.get("name"), language), "quantity": part.get("qty")} for part in row.get("cost") or []]
-            if gate or cost:
-                rows.append({"house": catalogue.localized(row.get("house"), language),
-                             "home_rating": int(gate[1].replace(",", "")) if gate else 0,
-                             "cost": cost, "build_days": row.get("days"), "interior": catalogue.localized(row.get("interior"), language),
-                             "storage": row.get("storage")})
-    return sorted(rows, key=lambda row: row["home_rating"])
-
-
-def rating_rules(table: dict, upgrades: object, language: str) -> dict:
-    """Everything the Home Rating counts and which houses it opens, for a player who has not named a style."""
-    larger = houses(upgrades, language)
-    return {**({"houses": larger, "house_note": HOUSE_NOTE} if larger else {}), "criteria": list(rating_tiers(table, language).values()), "star_levels": star_levels(table, language),
+def rating_rules(table: dict, language: str) -> dict:
+    """Everything the Home Rating counts, for a player who asks how to raise it before naming a style."""
+    return {"criteria": list(rating_tiers(table, language).values()), "star_levels": star_levels(table, language),
             "reference_url": catalogue.SOURCE + "/data/home-rating",
             "coverage": "The public table of what the evaluator counts inside the home; a garden piece is not one of them. "
                         "Tiers of one criterion do not stack: only the highest one reached pays. This companion cannot see what "
@@ -551,10 +529,9 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
         base["kinds_not_found"] = {"said": unknown_kinds, "known_kinds": sorted(all_kinds)}
     if shops["status"] != "ok":
         base["prices_unavailable"] = shops["status"]
-    rating, upgrades = None, None
+    rating = None
     if include_home_rating:
-        table, larger = await asyncio.gather(_read("/datasets/home-rating", language), _read("/datasets/upgrades", language))
-        upgrades = larger.get("data")
+        table = await _read("/datasets/home-rating", language)
         rating = table.get("data") if table["status"] == "ok" else None
         if rating is None:
             base["home_rating_unavailable"] = table["status"]
@@ -568,7 +545,7 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     named = any(len(key) > 1 and key in feel_key for keys in set_keys.values() for key in keys)
     if not (understood(wanted) or place or chosen_kinds or named or budget):
         if rating is not None:
-            return {**base, "status": "rating_rules", "home_rating": rating_rules(rating, upgrades, language),
+            return {**base, "status": "rating_rules", "home_rating": rating_rules(rating, language),
                     "action": "Tell the player which criteria usually pay most and what costs points. Ask for their current score and "
                               "what they already placed. Pass pieces with home_rating to count a look, or a style in feel to get ideas."}
         return {**base, "status": "tell_me_more", "known_moods": [words[0] for words in MOODS],
@@ -577,10 +554,10 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     # The evaluator only looks inside the home, so a garden fence is no cheap way to a better rating.
     place = place or ("room" if rating else None)
     return _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, chosen_kinds,
-                  limit, budget, rating_rules(rating, upgrades, language) if rating is not None else None)
+                  limit, budget, rating, language)
 
 
-def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limit, budget, rules) -> dict:
+def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limit, budget, rating, language) -> dict:
     # With a mood, colour or set name to go on, only sets that fit it are suggested. With only a place or kind, the
     # sets with the most fitting pieces come first.
     fit_needed = understood(wanted) or any(
@@ -649,8 +626,8 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
         result["status"] = "no_match"
         result["action"] = ("Ask which colours, materials or kind of piece the player imagines, or pass set_name to open a "
                             "set they already like.")
-    if rules is not None:
-        result["home_rating"] = {**rules,
+    if rating is not None:
+        result["home_rating"] = {**rating_rules(rating, language),
                                  "note": "Open a set with home_rating to see where a whole look would stand."}
     result["next"] = ("Open a set with set_name, or name pieces, to list each piece with how to get it and its shop prices. "
                       "Pass have with the pieces the player owns to see what is missing.")
