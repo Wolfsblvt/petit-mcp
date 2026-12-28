@@ -1,0 +1,158 @@
+"""A visit between two players: what to set out or bring, what the guest can do, and the community's reported limits."""
+
+from collections import Counter
+from datetime import UTC, datetime
+from typing import Literal
+
+from . import catalogue, catching, dough, galaxy, ingredient_groups, neighbors, spare, starting
+from .ingredients import PlanetRole
+from .visits import GiftReports
+
+TITLE = "Get ready for a friend's visit"
+DESCRIPTION = (
+    "My friend is coming over to my planet, can you help me get it ready? I'm visiting a friend, what should I bring? "
+    "Use hosting when they come here and visiting when the player goes there. Call it right away, without asking who the "
+    "friend is. Pass language, counts said in chat, and conditions the player knows. Galaxy is where the visit happens, so name the friend's when visiting. "
+    "It checks the bag for a gift, spare things and flowers, keeps what plans need, and names one catching stop to share. "
+    "For hosting, show has the player's own places and memories. Give a short plan and do not repeat every step. "
+    "Limits are community reports, and unknown ones say so. Nothing about the friend is saved or sent."
+)
+GUIDES = ["https://miracleparade.com/guides/trading-and-gifting", "https://miracleparade.com/guides/best-friends"]
+Part = Literal["hosting", "visiting"]
+LISTED = 5
+SHOW = 3
+# The guide gives these amounts for one Friendship Surprise Box, which has no catalogue entry of its own.
+BOX = {"forage.50000": ("Wildgrass", 5), "forage.30050": ("Broken Seashell", 2)}
+
+HOSTING = [
+    {"do": "Finish building first.", "why": "Opening Planetmaker ends a multiplayer session."},
+    {"do": "Share your Star Code, or open your planet for a set time in Multiplayer Settings.",
+     "why": "Star Code visits do not count toward the visiting limit."},
+    {"do": "Put spare things on a Trading Rack at your own price.",
+     "why": "Each visitor gets 3 purchases a day. A slot takes one kind of item a day.", "uses": "offer"},
+    {"do": "Leave a gift on the Welcome Gift Stand and check who may claim it in Station Management.",
+     "why": "A visitor can claim once a day per planet."},
+    {"do": "Let them shop at your Glenn's Goods.",
+     "why": "They can buy 5 limited items a day on friends' planets. It takes nothing from your own stock."},
+    {"do": "Give permission if they want to gather with their tools."},
+]
+VISITING = [
+    {"do": "Enter their Star Code in Multiplayer Settings.", "why": "Star Code visits do not count toward the visiting limit."},
+    {"do": "Put a Friendship Surprise Box on the Gift Table at their Planet Station, or give it in person.",
+     "why": "There is a daily limit. The number is not known.", "uses": "gift"},
+    {"do": "Take a flower to hand over.", "why": "No limit is known.", "uses": "flowers"},
+    {"do": "Look at their Trading Rack.", "why": "3 purchases a day. Several of one item count as one, so buy them together."},
+    {"do": "Look at their Glenn's Goods.", "why": "Their picks differ from yours. 5 limited items a day on friends' planets."},
+    {"do": "Sell crops at their Greenmarket if they have one.",
+     "why": "Prices and demand differ. There is a daily limit. The number is not known.", "uses": "offer"},
+    {"do": "Ask before gathering with your tools."},
+]
+
+
+def gift_box(items: dict, bag: spare.Allocation | None, language: str) -> dict:
+    """Count only uncommitted materials. A stack nobody counted is not a missing one."""
+    lines, boxes = [], []
+    for key, (english, needed) in BOX.items():
+        have = bag.spare.get(key) if bag else None
+        name = catalogue.localized(items.get(key, {}).get("name"), language) or english
+        lines.append({"item_id": key, "name": name, "needed": needed, "spare": have,
+                      **({"recount": True} if bag and key in bag.recount else {})})
+        boxes.append(None if have is None else have // needed)
+    status = ("short" if 0 in boxes else "check_counts" if None in boxes else "materials_ready")
+    return {"name": "Friendship Surprise Box", "status": status, "materials": lines,
+            **({"boxes": min(boxes)} if status == "materials_ready" else {}),
+            "check": "Learn its Inspo Card first, then craft it at the DIY Bench. Whether the player knows it is not recorded."}
+
+
+def _harvest(item: dict) -> bool:
+    """Most harvested crops sit in the forage table, next to things picked up in the wild."""
+    return item["kind"] == "crop" or any(ingredient_groups.recipe_fact(item, fact) for fact in ("Crop", "Grown from"))
+
+
+def stock(records: list, bag: spare.Allocation, items: dict, language: str) -> tuple[list, list]:
+    """Everything here is left after open plans and wanted finds. Flowers are gifts, so they stay off the rack list."""
+    offer, flowers = [], []
+    for row in records:
+        key = row["item_id"]
+        item = items.get(key)
+        if not item or not bag.spare.get(key) or item["kind"] not in ("crop", "forage", "critter"):
+            continue
+        line = {"item_id": key, "name": catalogue.localized(item.get("name"), language) or key, "spare": bag.spare[key],
+                "observed_at": row["observed_at"], "source": row.get("source")}
+        if ingredient_groups.recipe_fact(item, "Type") == "Flower":
+            flowers.append(line)
+        elif key not in BOX:
+            offer.append({**line, "kind": "crop" if _harvest(item) else item["kind"],
+                          "normal_dough": starting.normal_unit_price(item)})
+    offer.sort(key=lambda row: (-(row["normal_dough"] or 0), row["item_id"]))
+    flowers.sort(key=lambda row: (-row["spare"], row["item_id"]))
+    return offer, flowers
+
+
+def catch_together(items: dict, asked: dict, language: str, collection: list | None, donations: list | None,
+                   home: galaxy.Home) -> dict | None:
+    creatures = [item for item in items.values() if item["kind"] == "critter"]
+    if not creatures:
+        return None
+    found = catching.from_table(creatures, {}, asked, language, limit=LISTED, same_spot=True,
+                                collection=collection, donations=donations, home=home)
+    if not found["spots"]:
+        return None
+    keep = ("habitat", "regions", "season", "weather", "first_hour", "last_hour", "needed_count", "unknown_count",
+            "needed", "unknown", "leaving_when_changed")
+    spot = {key: value for key, value in found["spots"][0].items() if key in keep}
+    return {**spot, "galaxy_basis": home.note(), "note": "Game clock hours, not odds. The friend's own needs are unknown. Ask for permission to use tools."}
+
+
+async def plan(part: Part, planet: PlanetRole | None, records: list, goals: list, states: dict, gifts: GiftReports,
+               collection: list | None, donations: list | None, show: list, *, language: str, said_counts,
+               keep: dict | None, season: str | None, planet_hour: int | None, weather: str | None,
+               home: galaxy.Home) -> dict:
+    """Read only fixed public tables. The bag, plans, marks and memories stay on this host."""
+    now = datetime.now(UTC)
+    records, uncertain, said = await spare.chat_counts(records, said_counts, language, now)
+    season, basis = await catching.resolve_season(season)
+    asked = {"kind": None, "habitat": None, "season": season, "planet_hour": planet_hour, "weather": weather, "region": home.region}
+    kinds = ("furniture", "clothing", "recipe", "forage", "item", "crop", "critter") if records else ("critter", "forage")
+    items, sources = await neighbors.public_gift_corpus(language, kinds=kinds)
+    hosting = part == "hosting"
+    answer = {"status": "ok", "part": part, "role": planet.model_dump() if planet else None, "season_basis": basis,
+              "steps": HOSTING if hosting else VISITING, "sources": GUIDES,
+              "limits": "Reported by Miracle Parade's community guides. Check them in game."}
+    if unavailable := [source["kind"] for source in sources if source["status"] != "ok"]:
+        answer["incomplete"] = f"These public tables did not load: {', '.join(unavailable)}. Missing is not zero. Try again in a moment."
+    if said:
+        answer["said_counts"] = {"saved": False, "status": said["status"], "unresolved": said.get("unresolved", [])}
+    if hosting:
+        answer["show"] = show[:SHOW]
+        if not show:
+            answer["ask"] = "Which corner of your planet do you like most? Show that one first."
+    bag = None
+    if records:
+        creatures = [item for item in items.values() if item["kind"] == "critter"]
+        marks, _ = catching.player_marks(creatures, language, collection or [], donations or [])
+        wanted = {key for key, evidence in marks.items() if dough.collection_needs(evidence)}
+        reserve = Counter(keep or {})
+        reserve.update({row["item_id"]: 1 for row in records if row["item_id"] in wanted})
+        bag = spare.allocate(planet, records, goals, states, gifts, language, reserve, items, uncertain, now)
+        offer, flowers = stock(records, bag, items, language)
+
+        def name(key: str) -> str:
+            return catalogue.localized(items.get(key, {}).get("name"), language) or key
+
+        # A visitor cannot fill the host's rack, but can sell crops at the host's market.
+        offer = offer if hosting else [row for row in offer if row["kind"] == "crop"]
+        answer.update(offer=offer[:LISTED], flowers=flowers[:LISTED], more_spare=max(0, len(offer) - LISTED),
+                      held=[{"item_id": key, "name": name(key), "quantity": sum(reason["quantity"] for reason in reasons)}
+                            for key, reasons in bag.reasons.items() if reasons][:LISTED],
+                      check_plans=(bag.unchecked + bag.gaps)[:LISTED], recount=sorted(map(name, bag.recount))[:LISTED],
+                      future_counts=[name(row["item_id"]) for row in bag.future][:LISTED])
+    else:
+        answer["bag"] = "No counts are known. The player can name a few spare stacks or flowers in chat."
+    answer["gift"] = gift_box(items, bag, language)
+    if spot := catch_together(items, asked, language, collection, donations, home):
+        if not hosting and not home.name:
+            spot["galaxy_basis"] = "The friend's galaxy is unknown. Ask which one before choosing this stop."
+        answer["catch_together"] = spot
+    answer["afterwards"] = "On request, keep the visit with remember_journal_page or make a card with make_journal_postcard."
+    return answer

@@ -66,9 +66,21 @@ extension CatalogueReader {
                           offset: offset, now: now, earnings: nil)
     }
 
+    /// The same protected remainder for a friend's visit. Only fixed public tables are requested.
+    public func friendVisit(hosting: Bool, plan: PlayGoals?, said: [HarvestStack], keep: [String: Int],
+                            question: CatchGuide.Question, show: [String]) async throws -> String {
+        var shared = await question.resolvingSeason(using: self)
+        shared.sameSpot = true
+        return try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language, offset: 0,
+                                 now: .now, earnings: nil, visit: FriendVisit(hosting: hosting, question: shared, show: show))
+    }
+
     private func readBag(plan stored: PlayGoals?, card: PlanetReading?, said: [HarvestStack], keep: [String: Int],
-                         language: String, offset: Int, now: Date, earnings: Earnings?) async throws -> String {
+                         language: String, offset: Int, now: Date, earnings: Earnings?,
+                         visit: FriendVisit? = nil) async throws -> String {
         var earning = earnings
+        // Both answers are still useful without a bag.
+        let worksWithoutBag = earnings != nil || visit != nil
         var plan = stored ?? PlayGoals()
         var warnings: [String] = []
         var uncertain = Set<String>()
@@ -81,12 +93,12 @@ extension CatalogueReader {
             } catch {
                 try Task.checkCancellation()
                 let warning = "Couldn’t match these counts. Check the names and count again when the public index is available."
-                guard earning != nil else { return warning }
+                guard worksWithoutBag else { return warning }
                 warnings.append(warning)
                 uncertain.formUnion(plan.latestCatalogueStacks.keys)
             }
         }
-        if earning != nil && (!plan.cropBag.isEmpty || !plan.harvestCountsWithoutMarketGrade.isEmpty) {
+        if worksWithoutBag && (!plan.cropBag.isEmpty || !plan.harvestCountsWithoutMarketGrade.isEmpty) {
             do {
                 let grades = try await cropGrades(language: language)
                 earning?.grades = grades
@@ -105,7 +117,7 @@ extension CatalogueReader {
         let stacks = (plan.ingredientBag + plan.cropBag).sorted {
             ($0.catalogueItemID ?? $0.itemID, $0.observedAt) < ($1.catalogueItemID ?? $1.itemID, $1.observedAt)
         }
-        guard !stacks.isEmpty || earning != nil else {
+        guard !stacks.isEmpty || worksWithoutBag else {
             return (warnings + ["Tell me some item names and counts, or open a planet with saved counts."]).joined(separator: "\n")
         }
         var pantry = QuestPantry(language: language)
@@ -146,7 +158,7 @@ extension CatalogueReader {
                     missing.append("cooking")
                 }
             }
-        } else {
+        } else if visit == nil {
             do {
                 let table = try await GiftFinder.neighbors(using: self, language: language)
                 if let roster = card?.roster {
@@ -194,7 +206,8 @@ extension CatalogueReader {
         }
         return BagReview(plan: plan, stacks: stacks, items: items, dishes: dishes, recipes: recipes,
                          neighbors: neighbors, card: card, language: language, now: now)
-            .report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset, earnings: earning)
+            .report(keep: keep, uncertain: uncertain, warnings: warnings, offset: offset, earnings: earning,
+                    visit: visit, hasPlan: stored != nil)
     }
 }
 
@@ -229,7 +242,8 @@ struct BagReview {
     }
 
     /// One allocation for all commitments, before paging. Planned batches already cover a learned dish.
-    func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int, earnings: Earnings?) -> String {
+    func report(keep: [String: Int], uncertain: Set<String>, warnings: [String], offset: Int, earnings: Earnings?,
+                visit: FriendVisit? = nil, hasPlan: Bool = true) -> String {
         var checks = warnings
         var needs: [(slot: RecipeRequirement, amount: Int?, reason: String)] = []
         var planned = Set<String>()
@@ -247,9 +261,14 @@ struct BagReview {
             reserve([.init(label: item.name, quantity: amount, choices: [item], partial: false)], batches: 1, reason: reason)
         }
         let outing = earnings.map { outingOptions($0) }
-        if let outing {
+        var firstFinds = outing?.holds ?? [:]
+        if visit != nil {
+            let creatures = items.values.filter { $0["kind"]?.string == "critter" }
+            firstFinds = collectionHolds(CatchGuide.marks(for: creatures, plan: plan, language: language).evidence)
+        }
+        if !firstFinds.isEmpty {
             let held = Set(stacks.map { $0.catalogueItemID ?? $0.itemID })
-            for (id, reason) in outing.holds.sorted(by: { $0.key < $1.key }) where held.contains(id) {
+            for (id, reason) in firstFinds.sorted(by: { $0.key < $1.key }) where held.contains(id) {
                 hold(id, 1, reason)
             }
         }
@@ -313,6 +332,9 @@ struct BagReview {
 
         if let earnings, let outing {
             return earningsReport(earnings, outing: outing, spare: spare, reasons: reasons, recount: recount, checks: checks)
+        }
+        if let visit {
+            return visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks)
         }
         let page = stacks.dropFirst(offset).prefix(12)
         let unit = GameMoney.name("Dough", language: language)

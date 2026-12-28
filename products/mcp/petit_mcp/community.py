@@ -28,13 +28,13 @@ from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
-from . import catch_log, catch_up, crafting, dough, flower_breeding, hair_dye, move_in, neighbor_bonds, shopping, spare, voyage
+from . import catch_log, catch_up, crafting, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
 from .compact import CompactMCP
 from .owner_journal import OwnerJournal, OwnerOAuth, owner_recovery_from_environment
-from . import before_reset, book, community_events, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes
+from . import before_reset, book, community_events, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes, treasures
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -2770,6 +2770,50 @@ def application(settings: CommunitySettings, keys=None):
         if issue:
             result["market"] = issue
         return result
+
+    async def treasure_journals(player: str, planet: PlanetRole | None) -> list[tuple[str, list[dict]]]:
+        """The planet's own pages first. The personal journal can also hold other planets."""
+        owner = (journal.settings.issuer, player)
+        async with journal.connect() as conn:
+            return [(pages.scope(role), await community_pages.records(conn, owner, pages.scope(role)))
+                    for role in ([planet, None] if planet else [None])]
+
+    async def creature_notes(player: str, planet: PlanetRole | None) -> list[dict]:
+        if planet is None:
+            return []
+        return (await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
+                                                 creatures_only=True))["entries"]
+
+    @app.tool(title=treasures.TITLE, description=treasures.DESCRIPTION, annotations=READ_LOCAL)
+    async def find_what_is_special(planet: PlanetRole | None = None) -> dict[str, Any]:
+        player = player_subject()
+        planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
+        if ask:
+            return ask
+        return treasures.answer(planet, await treasure_journals(player, planet), await journal.list(player),
+                                await creature_notes(player, planet),
+                                await journal.roster(player, planet.uid, planet.server) if planet else {})
+
+    @app.tool(title=friend_visit.TITLE, description=friend_visit.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Language = "eng",
+                                said_counts: bag_names.Readings | None = None, keep_in_bag: BagCounts | None = None,
+                                season: catching.SeasonChoice | None = None, planet_hour: catching.HourWord | None = None,
+                                weather: hunting.Weather | None = None, galaxy: galaxies.Galaxy | None = None,
+                                planet: PlanetRole | None = None) -> dict[str, Any]:
+        player = player_subject()
+        planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
+        if ask:
+            return ask
+        role = planet.model_dump() if planet else {}
+        goals, creatures = await journal.list(player), await creature_notes(player, planet)
+        show = treasures.find(await treasure_journals(player, planet), goals, creatures) if part == "hosting" else []
+        return await friend_visit.plan(part, planet, await journal.ingredient_counts(player, **role) if planet else [], goals,
+                                       await journal.recipe_planning_evidence(player, **role) if planet else {},
+                                       await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
+                                       creatures, (await journal.list_museum_donations(player, **role))["entries"]
+                                       if planet else None, show, language=language, said_counts=said_counts,
+                                       keep=keep_in_bag, season=season, planet_hour=planet_hour, weather=weather,
+                                       home=await journal.home(player, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
 
     @app.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)
     async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.Readings | None = None,

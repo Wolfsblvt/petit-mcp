@@ -46,7 +46,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/datasets/redeem-codes?langs=eng":
             body = #"{"sections":[{"id":"codes","rows":[{"code":"TRYME"},{"code":"CLOSED","state":"expired"}]}]}"#
         case "/v1/search-index?lang=deu&langs=deu,eng":
-            body = #"[{"id":"crop.1","kind":"crop","name":"Birne"}]"#
+            body = #"[{"id":"crop.1","kind":"crop","name":"Birne"},{"id":"forage.50000","kind":"forage","name":"Unkraut"},{"id":"forage.9","kind":"forage","name":"Veilchen"}]"#
         case "/v1/search-index?lang=eng&langs=eng":
             body = #"[{"id":"crop.1","kind":"crop","name":"Pear"},{"id":"recipe.77","kind":"recipe","name":"Oven-Baked Potato"}]"#
         case "/v1/crop?langs=deu,eng":
@@ -73,7 +73,11 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               "sellPrice":{"value":120},"spawn":[{"seasons":["summer"]}]}]
             """#
         case "/v1/forage?langs=deu,eng":
-            body = #"[{"id":"forage.5","name":{"eng":"Ore","deu":"Erz"},"sellPrice":{"value":40},"extra":[{"label":{"eng":"Dropped by"},"value":{"eng":"Rock"}}]}]"#
+            body = #"""
+            [{"id":"forage.5","name":{"eng":"Ore","deu":"Erz"},"sellPrice":{"value":40},"extra":[{"label":{"eng":"Dropped by"},"value":{"eng":"Rock"}}]},
+             {"id":"forage.9","name":{"eng":"Violet","deu":"Veilchen"},"extra":[{"label":{"eng":"Type"},"value":{"eng":"Flower"}}]},
+             {"id":"forage.50000","name":{"eng":"Wildgrass","deu":"Unkraut"}}]
+            """#
         case "/v1/item?langs=deu,eng":
             body = "[]"
         case "/v1/clothing?langs=eng", "/v1/clothing?langs=deu,eng":
@@ -305,6 +309,64 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(year.contains("Whole year") && year.contains("Summer bug"), year)
         XCTAssertTrue(next.contains("unlocked places"), next)
         XCTAssertFalse(next.contains("Sell 3 spare"), next)
+        await session.close()
+    }
+
+    func testAVisitUsesSpareStacksAndOnlyThePagesSproutMayRead() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let journal = PlayGoalJournal()
+        let dock = UUID()
+        _ = try await book.save(id: UUID(), in: scope, title: "First lanterns", playerText: "Lanterns.",
+                                happenedAt: Date(timeIntervalSince1970: 1_735_725_600), place: "Old Dock")
+        _ = try await book.save(id: dock, in: scope, title: "A bench", playerText: "Now with a bench.", place: "Old Dock")
+        _ = try await book.save(id: UUID(), in: scope, title: "Hidden", playerText: "My secret cove.", allowsRecall: false)
+        try await journal.recordMoveIn(nil, galaxy: MoveInGalaxy(name: "Hexia"), in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader(), memories: book)
+        let tools = try await session.catalogue()
+
+        let special = try await tools.reply("find_what_is_special", argumentsJSON: "{}")
+        XCTAssertTrue(special.text.contains("Old Dock · 2 pages since 2025-01-01 · you wrote “Now with a bench.”"), special.text)
+        XCTAssertFalse(special.text.contains("secret"), special.text)
+        XCTAssertEqual(special.pageIDs, [dock])
+        XCTAssertTrue(tools.questions.contains { $0.id == "find_what_is_special" })
+
+        let name = "plan_friend_visit"
+        XCTAssertTrue(tools.selectionIndex.contains("plan_friend_visit · A friend is coming over"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("Never guess what the friend needs"))
+        let host = try await tools.perform(name, argumentsJSON:
+            #"{"language":"deu","said_counts":[{"name":"Birne","quantity":4},{"name":"Unkraut","quantity":11},{"name":"Veilchen","quantity":3}],"keep_in_bag":{"crop.1":1}}"#)
+        for expected in ["Show · Old Dock", "check counts · Unkraut 11 of 5, Broken Seashell ? of 2", "Trading Rack · Birne ×3 (said now, unsaved)",
+                         "Flowers to give · Veilchen ×3", "Keep for your plans · Birne ×1", "Catch together · Sea", "Aal",
+                         "Hexia · saved from you", "Planetmaker", "Welcome Gift Stand"] {
+            XCTAssertTrue(host.contains(expected), host)
+        }
+        XCTAssertFalse(host.contains("secret"), host)
+
+        let away = try await tools.perform(name, argumentsJSON:
+            #"{"part":"visiting","language":"deu","said_counts":[{"name":"Birne","quantity":4},{"name":"Unkraut","quantity":2}]}"#)
+        for expected in ["· short ·", "Greenmarket · Birne ×4", "friend’s galaxy is unknown", "Its number is unknown", "Enter theirs"] {
+            XCTAssertTrue(away.contains(expected), away)
+        }
+        for absent in ["Old Dock", "saved from you", "Planetmaker"] { XCTAssertFalse(away.contains(absent), away) }
+        let saved = try await journal.read(scope)
+        XCTAssertTrue(saved.ingredientBag.isEmpty)
+        await session.close()
+    }
+
+    func testNothingSavedAsksWhatThePlayerLoves() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let role = PlanetReading.Role(uid: "42", server: "one")
+        let card = PlanetReading(role: role, source: "Card", observedAt: .now.addingTimeInterval(-3_600), counters: [:],
+                                 roster: .init(names: ["Fern", "Cove"], unnamedCount: 0, favorLevels: ["fern": 6, "cove": 2]))
+        let session = try await LocalPlanetSession.open(in: .init(journalID: UUID(), role: role), readings: [card], goals: PlayGoalJournal(),
+                                                        gradeReader: reader(), memories: MemoryBook(directory: directory))
+        let answer = try await session.catalogue().perform("find_what_is_special", argumentsJSON: "{}")
+        XCTAssertTrue(answer.hasPrefix("Nothing you wrote is saved"), answer)
+        XCTAssertTrue(answer.contains("Reading only · highest favor 6 · Fern"), answer)
         await session.close()
     }
 

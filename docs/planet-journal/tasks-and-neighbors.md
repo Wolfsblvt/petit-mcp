@@ -60,6 +60,14 @@ Ask Sprout “Which of my neighbors should I raise friendship with first and wha
 
 The shortest known route takes the fewest levels to Bond 8 for an outfit or Secret Recipe you haven’t recorded. Ask for a particular reward or for someone you haven’t visited lately. Sprout shows the next listed step and waits for you to ask for later stories. Try “What do I get from Glenn next?” even without a planet. The table has no rows for Glenn, so check his unlocks in game. The phone matches names and discoveries locally against the whole public tables. [Miracle Parade Bond Levels](https://miracleparade.com/data/bond-levels)
 
+## Have a friend over
+
+Ask Sprout “My friend is coming over tomorrow, can you help me get my planet ready?” Say a few counts, such as 11 Wildgrass and 3 Violets, or use your saved bag. Sprout lists what you can spare after your goals and learned dishes, and checks the materials for a Friendship Surprise Box. She names one spot to catch together. On-device Sprout can also suggest places to show from the pages you let her read.
+
+Going to their planet? Ask “I’m visiting a friend tonight. What should I bring?” Name their galaxy if you want a spot to catch together. The limits come from community guides, so check them in game. Counts you give for this answer stay in the conversation. [Trading and gifting](https://miracleparade.com/guides/trading-and-gifting)
+
+Try “What’s the most special thing about my planet?” with on-device Sprout. She answers with places you named and your own words. Pages kept private stay out.
+
 ## Who moves in next?
 
 Treat moving in as permanent. Check Starcove and a free slot in game before choosing. Open **Neighbor gift guide → Who moves in next?** or ask on-device Sprout “Who should I invite next?” You can start without a planet. Try a favorite or a skill you want. Choose a Neighbor to see their meeting route, perks, Bond Memos and house preparations. A listed purchase is a decoration example. Co-build costs come later. [Invitation guide](https://miracleparade.com/guides/inviting-neighbors)
