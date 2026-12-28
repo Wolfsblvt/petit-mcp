@@ -581,11 +581,11 @@ For a signed development or Ad Hoc build, provision the app and both embedded ex
 | --- | --- | --- |
 | PlanetJournal | `com.wolfsblvt.petitplanet.journal` | Same group as JournalShare |
 | JournalShare | `com.wolfsblvt.petitplanet.journal.share` | Same group as PlanetJournal |
-| JournalPlanetWidget | `com.wolfsblvt.petitplanet.journal.widget` | None for the current widget |
+| JournalPlanetWidget | `com.wolfsblvt.petitplanet.journal.widget` | Same group as PlanetJournal |
 
-The app and Share extension use [the same entitlement file](../products/ios/Share/Journal.entitlements). When signing under another team, use your own registered IDs and update the container in [SharedScreenshots.swift](../products/ios/Sources/PlanetCore/SharedScreenshots.swift) to match the group. The Share extension bundles [its own privacy manifest](../products/ios/Share/PrivacyInfo.xcprivacy) for the shared inbox’s App Group file timestamps. The unsigned device build checks that declaration in the packaged extension. The widget shows an illustrated globe and opens the app through a deep link.
+The app, Share extension and widget use [the same entitlement file](../products/ios/Share/Journal.entitlements). When signing under another team, use your own registered IDs and update the container in [SharedScreenshots.swift](../products/ios/Sources/PlanetCore/SharedScreenshots.swift) and [HomeScreenPlan.swift](../products/ios/Sources/PlanetCore/HomeScreenPlan.swift) to match the group. The Share extension bundles [its own privacy manifest](../products/ios/Share/PrivacyInfo.xcprivacy) for the shared inbox’s App Group file timestamps. The unsigned device build checks that declaration in the packaged extension. One widget shows an illustrated globe. The other reads a small copy of the current plan that the app writes to the App Group. Both open the app through a deep link.
 
-On the signed build, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives. Add the journal widget, select a landmark in the app, then tap the widget and check that it opens the selected place. The unsigned IPA verifies the presence and bundle identity of each extension. Installation, App Group access and widget behavior require a device.
+On the signed build, share two pictures from Photos, reopen the app, file a picture, remove the shared batch and verify the saved page survives. Add the journal widget, select a landmark in the app, then tap the widget and check that it opens the selected place. Add **Your next step**, change a goal in Today, return to the Home Screen and check that the widget follows. The unsigned IPA verifies the presence and bundle identity of each extension. Installation, App Group access and widget behavior require a device.
 
 On a Mac, open `products/ios/PlanetJournal.xcodeproj` in Xcode. Choose the **PlanetJournal** scheme and run it on an iPhone simulator.
 

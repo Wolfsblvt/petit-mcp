@@ -5081,6 +5081,49 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testHomeScreenShowsTheNextStepAndOpensItsPlan() throws {
+        guard #available(iOS 17, *) else { throw XCTSkip("The widget link test uses URL-based launch.") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
+        app.launch()
+        let addGoal = app.buttons["first-move-add-goal"]
+        for (name, minutes) in [("Water the test orchard", "5"), ("Pick the ripe pears", "10")] {
+            XCTAssertTrue(addGoal.waitForExistence(timeout: 12), app.debugDescription)
+            addGoal.tap()
+            let title = app.textFields["Goal title"]
+            XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+            title.tap()
+            title.typeText(name + "\n")
+            let estimate = app.textFields["Estimated minutes (optional)"]
+            estimate.tap()
+            estimate.typeText(minutes)
+            app.buttons["Save"].tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
+        goBack(in: app)
+
+        app.buttons["Connection"].firstMatch.tap()
+        openJournalSheetRow("open-planet-overview", in: app)
+        openJournalSheetRow("planet-overview-home-screen", in: app)
+        let step = NSPredicate(format: "label CONTAINS %@", "Water the test orchard")
+        let preview = app.descendants(matching: .any).matching(step).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(preview.label.contains("Plan from today"), preview.label)
+        let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        page.name = "Home Screen widget preview"
+        page.lifetime = .keepAlways
+        add(page)
+
+        app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = nil
+        app.terminate()
+        app.open(try XCTUnwrap(URL(string: "planetjournal-widget://today")))
+        XCTAssertTrue(app.textFields["Minutes for this visit"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any).matching(step).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testTodayKeepsMyOwnStepAndPlansAroundIt() {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -101,7 +101,7 @@ struct PlanetJournalView: View {
     @GestureState private var todayClosePull: CGFloat = 0
 
     private enum PlanetOverviewPage: Hashable {
-        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, about
+        case readings, devicePlan, journal, shop, copies, sprout, readingStatus, homeScreen, about
     }
 
     private enum BookRoom: String, CaseIterable, Identifiable {
@@ -248,6 +248,8 @@ struct PlanetJournalView: View {
                     HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
                 case .widgetLandmark:
                     WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
+                case .widgetPlan:
+                    HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
                 case nil:
                     EmptyView()
                 }
@@ -329,6 +331,7 @@ struct PlanetJournalView: View {
             }
         }
         .onChange(of: phase) { phase in
+            if phase == .inactive { Task { await HomeScreenPlanUpdate.shared.save() } }
             if phase == .background { BackgroundReadings.schedule() }
         }
         .onReceive(NotificationCenter.default.publisher(for: DeviceJournal.cardDidChange).receive(on: RunLoop.main)) { change in
@@ -1236,6 +1239,8 @@ struct PlanetJournalView: View {
                     .disabled(clearingSignIn)
             }
             Section("This app") {
+                overviewLink(.homeScreen, inBook: inBook) { Text("Home Screen widget") }
+                    .accessibilityIdentifier("planet-overview-home-screen")
                 overviewLink(.about, inBook: inBook) { Text("About Dear Little Planet") }
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
@@ -1327,6 +1332,8 @@ struct PlanetJournalView: View {
             .navigationTitle("Who answers")
         case .readingStatus:
             readingStatus(planets: planets)
+        case .homeScreen:
+            HomeScreenPlanView()
         case .about:
             JournalAboutView()
         }

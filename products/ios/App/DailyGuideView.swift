@@ -736,6 +736,8 @@ private struct BeforeResetView: View {
                 }
             }
         }
+        .onAppear { if !sample { server = server ?? GameServerChoice.saved(for: scope) } }
+        .onChange(of: server) { if !sample { GameServerChoice.save($0, for: scope) } }
         .navigationTitle("Plan before reset")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
