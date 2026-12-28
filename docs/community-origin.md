@@ -349,7 +349,7 @@ Ask for a summary of your hosted workspace with `get_workspace(include_data_summ
 
 For a recipe or gift question, `list_ingredient_counts` can check just the exact catalogue item IDs for one of your planets. The response distinguishes an unrecorded stack from a recorded zero. If a later visit reports gifting that exact item ID, check the remaining count before relying on it.
 
-With `planet.write`, you can [take back a deletion](private-origin.md#take-back-a-deletion) in the same workspace. The summary counts undoable deletions separately. The export omits their contents and receipts. These receipts live on the running database and can disappear after a crash or restore.
+With `planet.write`, you can [take back a deletion](private-origin.md#take-back-a-deletion) in the same workspace. The summary counts undoable deletions separately. The export omits their contents and receipts. You have seven days. Older copies are erased the next time any player deletes or restores something, or when the service starts. These receipts live on the running database and can disappear after a crash or restore.
 
 To clear the journal, review the account and counts first. `clear_workspace_data` requires write access and the exact workspace and revision you reviewed. If the records change before the deletion starts, review the updated summary. A successful clear removes the reviewed records and all undoable deletions together. Your local journal and the identity provider's account remain separate. To stop future uploads, also forget the collector's local permission and revoke its grant at the authorization provider. Backup retention is a separate operator responsibility.
 

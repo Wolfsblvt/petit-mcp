@@ -263,7 +263,8 @@ class CommunityJournal:
             # Undo is local to this service. The operator's dump excludes these three tables' data.
             await conn.execute("""CREATE UNLOGGED TABLE IF NOT EXISTS petit_deleted_goals (
                 issuer text NOT NULL, player text NOT NULL, id text NOT NULL, undo_id uuid NOT NULL,
-                snapshot jsonb NOT NULL, links integer NOT NULL, PRIMARY KEY (issuer,player,id))""")
+                snapshot jsonb NOT NULL, links integer NOT NULL, deleted_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (issuer,player,id))""")
             await conn.execute("""CREATE UNLOGGED TABLE IF NOT EXISTS petit_deleted_goal_pages (
                 issuer text NOT NULL, player text NOT NULL, goal_id text NOT NULL,
                 scope text NOT NULL, entry_id text NOT NULL, position integer NOT NULL,
@@ -273,7 +274,8 @@ class CommunityJournal:
             await conn.execute("""CREATE UNLOGGED TABLE IF NOT EXISTS petit_deleted_collection_entries (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 entry_id text NOT NULL, undo_id uuid NOT NULL, snapshot jsonb NOT NULL,
-                PRIMARY KEY (issuer,player,uid,server,entry_id))""")
+                deleted_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (issuer,player,uid,server,entry_id))""")
+            await self.expire_deletions(conn)
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_bag_changes (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 change_id text NOT NULL, fingerprint text NOT NULL, status text NOT NULL, saved_at timestamptz NOT NULL,
@@ -416,6 +418,13 @@ class CommunityJournal:
                     await conn.execute("""INSERT INTO petit_play_preferences VALUES (%s,%s,%s,%s)
                         ON CONFLICT(issuer,player,name) DO UPDATE SET value=excluded.value""", (*key, Jsonb(value)))
             return await self.read_preferences(conn, player)
+
+    @staticmethod
+    async def expire_deletions(conn):
+        """A deletion becomes final after a week, for every player. Skip rows another request is using."""
+        for table in ("petit_deleted_goals", "petit_deleted_collection_entries"):
+            await conn.execute(f"""DELETE FROM {table} WHERE ctid = ANY(ARRAY(SELECT ctid FROM {table}
+                WHERE deleted_at < now() - interval '7 days' FOR UPDATE SKIP LOCKED))""")
 
     @staticmethod
     async def supersede_entries(conn, scope, ids):
@@ -604,6 +613,7 @@ class CommunityJournal:
         undo_id = uuid4()
         async with self.connect() as conn:
             await community_pages.lock_journal(conn, key[:2])
+            await self.expire_deletions(conn)
             result = await conn.execute("""WITH removed AS (
                 DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s
                     AND uid=%s AND server=%s AND entry_id=%s RETURNING *)
@@ -619,6 +629,7 @@ class CommunityJournal:
         key = (self.settings.issuer, player, uid, server, entry_id)
         async with self.connect() as conn:
             await community_pages.lock_journal(conn, key[:2])
+            await self.expire_deletions(conn)
             result = await conn.execute("""WITH receipt AS (
                 DELETE FROM petit_deleted_collection_entries WHERE issuer=%s AND player=%s
                     AND uid=%s AND server=%s AND entry_id=%s AND undo_id=%s RETURNING snapshot)
@@ -1576,6 +1587,7 @@ class CommunityJournal:
         undo_id = uuid4()
         async with self.connect() as conn:
             await community_pages.lock_journal(conn, goal[:2])
+            await self.expire_deletions(conn)
             result = await conn.execute("""SELECT 1 FROM petit_goals
                 WHERE issuer=%s AND player=%s AND id=%s FOR UPDATE""", goal)
             if not await result.fetchone():
@@ -1597,6 +1609,7 @@ class CommunityJournal:
         goal = (self.settings.issuer, player, key)
         async with self.connect() as conn:
             await community_pages.lock_journal(conn, goal[:2])
+            await self.expire_deletions(conn)
             result = await conn.execute("""INSERT INTO petit_goals
                 SELECT (jsonb_populate_record(NULL::petit_goals,snapshot)).* FROM petit_deleted_goals
                 WHERE issuer=%s AND player=%s AND id=%s AND undo_id=%s

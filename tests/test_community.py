@@ -141,7 +141,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await call("undo_goal_deletion", restore))["status"], "restored")
             self.assertEqual(await call("export_workspace_data"), before)
             await call("forget_collection_entry", role)
-            await call("delete_goal", {"id": "garden"})
+            late = {"id": "garden", "undo_id": (await call("delete_goal", {"id": "garden"}))["undo_id"]}
+            async with CommunityJournal(self.settings).connect() as conn:
+                await conn.execute("UPDATE petit_deleted_goals SET deleted_at=now()-interval '8 days' WHERE undo_id=%s",
+                                   (late["undo_id"],))
+            self.assertEqual((await call("undo_goal_deletion", late))["status"], "not_undoable")
+            self.assertEqual((await call("export_workspace_data"))["counts"]["undoable_deletions"], 1)
             clear = {"expected_workspace": empty["workspace_id"], "reviewed_revision": empty["revision"]}
             self.assertEqual((await call("clear_workspace_data", clear))["status"], "workspace_changed")
             current = await call("export_workspace_data")
