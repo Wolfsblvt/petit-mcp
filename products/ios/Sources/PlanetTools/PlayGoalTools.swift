@@ -41,6 +41,7 @@ enum PlayGoalTools {
                                 "sighting": CreatureOutingTool.savedClues,
                                 "discovery_name": ["type": "string", "minLength": 1, "description": "On link_discovery only, the name of the creature already marked discovered by the player on this planet."],
                                 "recipe_slug": ["type": "string", "description": "On save, keep this Miracle Parade recipe offline. To attach it to a saved idea, pass that goal_id and title."],
+                                "crafts": ["type": "integer", "minimum": 1, "maximum": .int(PlayGoal.batchLimit), "description": "On save of a recipe goal, how many crafts the player plans each time. Visit packing and bag checks use it. Omit to keep it; 1 returns to a single craft."],
                                 "priority": ["type": "integer", "minimum": 1, "maximum": 5],
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
@@ -134,7 +135,7 @@ enum PlayGoalTools {
         } else if onPlanet, searched, let check = plan.packingForMatches(matches) {
             let names = check.goals.map(\.title).joined(separator: ", ")
             text += "\nOne bag for \(check.goals.count) matching goals · \(names)"
-            text += "\nOne craft per recipe and one item per gift. " + check.step
+            text += "\nEach recipe at its saved batch and one item per gift. " + check.step
             return (text, check.goals)
         }
         return (text, [])
@@ -160,7 +161,8 @@ enum PlayGoalTools {
     static func describe(_ goal: PlayGoal) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
         let status = goal.isPutAway ? "put away · excluded from visits and packing" : (goal.completed ? "completed" : "open")
-        let dish = goal.recipe.map { " · saved recipe: " + $0.title } ?? ""
+        let batch = goal.batchSize > 1 ? " × \(goal.batchSize) crafts" : ""
+        let dish = goal.recipe.map { " · saved recipe: " + $0.title + batch } ?? ""
         let gift = goal.giftVisit.map { "\n\($0.packingNote) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
         let reports = goal.sightingReports.map { "\nSeparate sighting (saved \($0.savedAt.ISO8601Format())): " + $0.sighting.clues }
         let identification = goal.identifiedCreature.map { "\nPlayer's identification: " + $0 } ?? ""
@@ -171,7 +173,7 @@ enum PlayGoalTools {
     }
 
     static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> PlayGoal {
-        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "note", "bookmark", "sighting", "discovery_name", "story_kind"]
+        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "crafts", "note", "bookmark", "sighting", "discovery_name", "story_kind"]
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
               case .string(let title) = arguments["title"] else {
@@ -221,7 +223,7 @@ enum PlayGoalTools {
             return try await journal.change(action, title: title, id: id, priority: integer("priority"),
                                                 minutes: integer("estimated_minutes"), recipe: recipe, note: note,
                                                 bookmark: bookmark, sighting: sighting, discoveryName: discovery,
-                                                storyKind: storyKind, in: scope)
+                                                storyKind: storyKind, crafts: integer("crafts"), in: scope)
         } catch PlayGoalJournal.InputError.ambiguousGoal {
             throw MCPError.invalidParams("Several goals match that title or recipe. List this plan’s goals and use the matching goal ID.")
         } catch PlayGoalJournal.InputError.missingGoal {
@@ -238,7 +240,7 @@ enum PlayGoalTools {
             if action == .linkDiscovery || action == .clearIdentification {
                 throw MCPError.invalidParams("Identify or reconsider a story on a saved planet. Supply the existing goal and, when linking, the discovered creature name.")
             }
-            throw MCPError.invalidParams("Save needs a title, optional priority 1–5 and optional estimate 1–1440. Pause an unfinished goal to put it away. Pause, finish and reopen only need the matching goal.")
+            throw MCPError.invalidParams("Save needs a title, optional priority 1–5, optional estimate 1–1440 and, for a goal with a recipe, optional crafts 1–\(PlayGoal.batchLimit). Pause an unfinished goal to put it away. Pause, finish and reopen only need the matching goal.")
         }
     }
 }

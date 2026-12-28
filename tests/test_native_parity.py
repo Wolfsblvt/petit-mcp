@@ -97,6 +97,32 @@ class NativeParity(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(row["slug"], row["crafts"]) for row in single["stock_comparison"]["smaller_batches"]],
                          [("bench", 2)])
 
+    async def test_saved_batch_and_counts_for_this_check_match_the_native_check(self):
+        goal = str(uuid4())
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=fetch):
+            await self.call("record_bag_counts", {**ROLE, "counts": {"material.10": 7}, "observed_at": STAMP})
+            await self.call("save_goal", {"id": goal, "title": "Craft Stool", "crafts": {"stool": 3}})
+            batch = await self.call("plan_crafting_session", {**ROLE, "goal_ids": [goal]})
+            await self.call("save_goal", {"id": goal, "title": "Craft Stool", "crafts": {"stool": 4}})
+            larger = await self.call("plan_crafting_session", {**ROLE, "goal_ids": [goal]})
+            told = await self.call("plan_recipe_from_journal", {**ROLE, "slug": "stool", "crafts": 4,
+                                                                "counts_for_this_check": {"material.10": 9}})
+            zero = await self.call("plan_recipe_from_journal", {**ROLE, "slug": "stool", "crafts": 4,
+                                                                "counts_for_this_check": {"material.10": 0}})
+            saved = await self.call("plan_recipe_from_journal", {**ROLE, "slug": "stool", "crafts": 4})
+        self.assertEqual((batch["stock_comparison"]["status"], batch["stock_comparison"]["allocated_counts"]),
+                         ("covered_by_recorded_counts", {"material.10": 6}))
+        self.assertEqual(larger["stock_comparison"]["status"], "need_more_ingredients")
+        check = told["stock_comparison"]
+        self.assertEqual((check["status"], check["slots"][0]["use"], check["batch_capacity"]["crafts_from_counted_stacks"]),
+                         ("covered_by_recorded_counts", {"material.10": 8}, 4))
+        self.assertEqual([(row["quantity"], row["source"]) for row in check["records_used"]], [(9, "this_check")])
+        self.assertEqual((zero["stock_comparison"]["status"], zero["stock_comparison"]["slots"][0]["unfilled"]),
+                         ("need_more_ingredients", 8))
+        # The one-off counts were never saved.
+        self.assertEqual([row["quantity"] for row in saved["stock_comparison"]["records_used"]], [7])
+
 
 if __name__ == "__main__":
     unittest.main()

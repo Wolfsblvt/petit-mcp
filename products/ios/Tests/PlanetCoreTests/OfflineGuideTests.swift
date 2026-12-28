@@ -144,6 +144,41 @@ final class OfflineGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testPlaySessionPutsTheClosestRewardFirstOnlyWhenAsked() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        try await journal.save(PlayGoal(title: "Long walk", minutes: 30), in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let move = "Closest Omnidex reward first · Open Flowers in your Omnidex and look for an undiscovered entry."
+
+        let plain = try await tools.perform("plan_play_session", argumentsJSON: "{}")
+        XCTAssertFalse(plain.contains("Closest Omnidex reward first"), plain)
+        let counted = try await tools.perform("plan_play_session", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
+        XCTAssertTrue(counted.contains(move), counted)
+        XCTAssertTrue(counted.contains("Your closest known reward takes 1 new discovery in Flowers."), counted)
+        XCTAssertTrue(counted.hasPrefix(move), counted)
+        let unknown = try await tools.perform("plan_play_session", argumentsJSON: #"{"prioritize_reward":true}"#)
+        XCTAssertTrue(unknown.contains("Reward priority · For reward advice, supply a discovery count or save a Planet Card for this planet."), unknown)
+
+        _ = try await tools.perform("update_play_preferences", argumentsJSON: #"{"prioritize_reward":true}"#)
+        let preferences = try await tools.perform("get_play_preferences", argumentsJSON: "{}")
+        XCTAssertTrue(preferences.contains("Closest Omnidex reward first: on · saved"), preferences)
+        let saved = try await tools.perform("plan_play_session", argumentsJSON: "{}")
+        XCTAssertTrue(saved.contains("Reward priority · "), saved)
+        let skipped = try await tools.perform("plan_play_session", argumentsJSON: #"{"prioritize_reward":false}"#)
+        XCTAssertFalse(skipped.contains("Reward priority"), skipped)
+        do {
+            _ = try await tools.perform("plan_play_session", argumentsJSON: #"{"prioritize_reward":false,"subgroup_counts":{"flowers":5}}"#)
+            XCTFail("Counts imply reward advice")
+        } catch {
+            XCTAssertTrue(String(describing: error).contains("Omit subgroup_counts when skipping reward advice"), String(describing: error))
+        }
+        let typed = try await session.reply("plan_play_session", prioritizeReward: false)
+        XCTAssertFalse(typed.text.contains("Reward priority"), typed.text)
+        await session.close()
+    }
+
     func testUnverifiedDirectoryKeepsTheObservationWithoutSuggestingMatches() async throws {
         let session = try await LocalPlanetSession.openGuides(gradeReader: reader(policy: "no-store"))
         let tools = try await session.catalogue()

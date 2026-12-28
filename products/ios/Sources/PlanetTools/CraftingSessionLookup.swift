@@ -7,7 +7,7 @@ enum CraftingSessionLookup {
     static let maxRecipes = 20
 
     static let tool = Tool(name: "plan_crafting_session", title: "Can one bag cover these crafts?",
-        description: "Check this planet’s dated bag counts for several recipes at once. Use crafts_by_recipe for public recipe slugs from lookup_cooking_recipe or plan_furniture with their craft counts, goal_ids for open saved recipe goals from list_play_goals, or both. A saved goal counts as one craft. Each stack is shared once across all recipes. To retry a smaller batch, change only the suggested slug. Set find_stops to look up places for unfilled slots. Nothing is saved.",
+        description: "Check this planet’s dated bag counts for several recipes at once. Use crafts_by_recipe for public recipe slugs from lookup_cooking_recipe or plan_furniture with their craft counts, goal_ids for open saved recipe goals from list_play_goals, or both. Each saved goal uses its saved batch size, one craft unless the player set one. Each stack is shared once across all recipes. To retry a smaller batch, change only the suggested slug. Set find_stops to look up places for unfilled slots. Nothing is saved.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "anyOf": [["required": ["crafts_by_recipe"]], ["required": ["goal_ids"]]],
                       "properties": [
@@ -60,11 +60,13 @@ enum CraftingSessionLookup {
 
         let plan = try await goals.read(scope)
         var savedRecipes: [SavedRecipe] = []
+        var savedOrders: [(UUID, Int)] = []
         for id in goalIDs {
             guard let goal = plan.goals.first(where: { $0.id == id }), goal.isOpen, let recipe = goal.recipe else {
                 throw MCPError.invalidParams("Choose open goals with saved recipes. Check the current goal list and try again.")
             }
             savedRecipes.append(recipe)
+            savedOrders.append((id, goal.batchSize))
         }
         guard Set(savedRecipes.map(\.slug) + extras.map(\.slug)).count <= maxRecipes else {
             throw MCPError.invalidParams("Choose up to \(maxRecipes) different recipes across the goals and extra crafts for one bag check.")
@@ -79,10 +81,13 @@ enum CraftingSessionLookup {
             }
         }
 
-        let packing = plan.packRecipes(goalIDs.map { ($0, 1) }, previews: previews)
+        let packing = plan.packRecipes(savedOrders, previews: previews)
         var lines = [sample ? "Sample planet · crafting check" : "Crafting check · this planet’s dated counts",
                      "Preview only. Goals and counts stay unchanged."]
-        if !goalIDs.isEmpty { lines.append("Each saved goal counts as one craft.") }
+        if !goalIDs.isEmpty {
+            lines.append("Each saved goal uses its saved batch: " + zip(savedRecipes, savedOrders)
+                .map { recipe, order in "\(recipe.title) × \(order.1)" }.joined(separator: ", ") + ".")
+        }
         lines.append(packing.report)
         if !packing.smallerPreviews.isEmpty || !packing.smallerBatches.isEmpty {
             lines.append("Try one change at a time. Keep the other recipes.")

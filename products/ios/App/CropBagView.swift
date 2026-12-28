@@ -811,7 +811,7 @@ struct BagSaleView: View {
                 Section {
                     Toggle("Pack for this visit", isOn: $reserveVisit)
                 } footer: {
-                    Text("Set aside one craft or gift for each recipe or gift in Next up. Units to keep are minimum totals, including anything packed.")
+                    Text("Set aside each recipe’s saved batch and one item for each gift in Next up. Units to keep are minimum totals, including anything packed.")
                 }
             }
             if !otherGoals.isEmpty {

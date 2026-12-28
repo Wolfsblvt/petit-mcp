@@ -551,6 +551,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var collectionFocus: String?
         @Guide(description: "For plan_play_session on a planet or plan_neighbor_round, use true when the player asks to visit Neighbors with low favor first.")
         var lowestFavorFirst: Bool?
+        @Guide(description: "For plan_play_session on a planet only, true when the player asks to finish a nearly complete Omnidex reward first, false to skip saved reward advice for this visit.")
+        var prioritizeReward: Bool?
         @Guide(description: "For the returning player brief, planet comparisons, Neighbor comparisons or shop shelf changes, the start time in ISO format with a time zone.")
         var since: String?
         @Guide(description: "For compare_planet_readings or get_returning_player_brief, the exact saved source name to restrict planet counters to, if requested.")
@@ -609,7 +611,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                goalID: arguments.goalID, marketID: arguments.marketID,
                                                travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
                                                                   skipped: Set(arguments.skipBuyerCodes ?? [])),
-                                               lowestFavorFirst: arguments.lowestFavorFirst, reportOffset: arguments.reportOffset)
+                                               lowestFavorFirst: arguments.lowestFavorFirst, reportOffset: arguments.reportOffset,
+                                               prioritizeReward: arguments.prioritizeReward)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text
@@ -652,17 +655,19 @@ private struct ChangeCropBag: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ReportNeighborVisit: FoundationModels.Tool {
     let name = "set_neighbor_visited"
-    let description = "Record or undo today's visit to a listed Neighbor on this planet only when the player says they visited or asks to correct the report."
+    let description = "Record or undo today's visit to a listed Neighbor on this planet only when the player says they visited or asks to correct the report. Keep a note about the visit when the player asks."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
     @Generable struct Arguments {
         @Guide(description: "The displayed name from this planet's roster.") var neighbor: String
         @Guide(description: "True to mark visited today, false to undo today's report.") var visited: Bool
+        @Guide(description: "Only with visited true and when the player asks to remember something about today's visit: their own words. Empty text clears today's note.")
+        var note: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let answer = try await session.setNeighborVisited(arguments.neighbor, visited: arguments.visited)
+        let answer = try await session.setNeighborVisited(arguments.neighbor, visited: arguments.visited, note: arguments.note)
         await evidence.record(answer, operation: name)
         return answer
     }
@@ -731,13 +736,18 @@ private struct PlanNeighborGift: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct LookUpRecipe: FoundationModels.Tool {
     let name = "lookup_cooking_recipe"
-    let description = "Find cooking and crafting recipes. Check a public slug against the planet’s bag with crafts before saving, or check saved goals offline and price the surplus."
+    let description = "Find cooking and crafting recipes. Check a public slug against the planet’s bag with crafts before saving, or check saved goals offline at their saved batch and price the surplus. A count the player just gave can be used for this answer only."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
     @Generable struct AdditionalRecipe {
         var savedGoalID: String
         var crafts: Int
+    }
+
+    @Generable struct TemporaryCount {
+        @Guide(description: "The exact catalogue item ID from the recipe.") var itemID: String
+        @Guide(description: "The count the player gave. Zero is a count.") var count: Int
     }
 
     @Generable struct Arguments {
@@ -747,7 +757,7 @@ private struct LookUpRecipe: FoundationModels.Tool {
         var slug: String?
         @Guide(description: "For an offline recipe, supply only its goal ID from the current plan’s goal list.")
         var savedGoalID: String?
-        @Guide(description: "On a planet, number to make. With a public slug, supply this to check counts without saving a goal.") var crafts: Int?
+        @Guide(description: "On a planet, number to make. With a public slug, supply this to check counts without saving a goal. Omit for a saved goal’s own batch.") var crafts: Int?
         @Guide(description: "Only for a combined plan. List each other saved recipe goal once and give its craft count.")
         var alsoMake: [AdditionalRecipe]?
         @Guide(description: "For a bag check, list each open gift goal ID to pack once before crafting.")
@@ -755,13 +765,18 @@ private struct LookUpRecipe: FoundationModels.Tool {
         @Guide(description: "For a saved planet recipe only: true if the player asks to price the remaining harvest.") var priceSurplus: Bool?
         @Guide(description: "For a planet bag check, set true when asked where to gather missing ingredients. Looks up public item IDs online.")
         var findStops: Bool?
+        @Guide(description: "Only for a planet bag check: counts the player just told you, used for this answer and never saved.")
+        var countsForThisCheck: [TemporaryCount]?
     }
 
     func call(arguments: Arguments) async throws -> String {
+        var told: [String: Int] = [:]
+        for row in arguments.countsForThisCheck ?? [] { told[row.itemID] = row.count }
         let answer = try await session.recipeReply(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
                                                    crafts: arguments.crafts, priceSurplus: arguments.priceSurplus,
                                                    alsoMake: arguments.alsoMake?.map { ($0.savedGoalID, $0.crafts) } ?? [],
-                                                   giftGoals: arguments.giftGoals ?? [], findStops: arguments.findStops)
+                                                   giftGoals: arguments.giftGoals ?? [], findStops: arguments.findStops,
+                                                   countsForThisCheck: told)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text
@@ -811,6 +826,8 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var discoveryName: String?
         @Guide(description: "Only when asked to keep a recipe with a goal. Use its Miracle Parade slug and the existing goal ID if attaching to a saved idea. Omit for ordinary edits.")
         var recipeSlug: String?
+        @Guide(description: "On save of a recipe goal, only when the player names a batch: how many crafts to plan each time. Omit to keep it.")
+        var crafts: Int?
     }
 
     func call(arguments: Arguments) async throws -> String {
@@ -820,7 +837,8 @@ private struct ChangePlayGoal: FoundationModels.Tool {
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
                                                     recipeSlug: arguments.recipeSlug, note: arguments.note,
                                                     bookmark: arguments.bookmark, sightingJSON: arguments.sightingJSON,
-                                                    discoveryName: arguments.discoveryName, storyKind: arguments.storyKind?.rawValue)
+                                                    discoveryName: arguments.discoveryName, storyKind: arguments.storyKind?.rawValue,
+                                                    crafts: arguments.crafts)
             await evidence.record(goal)
             return "Saved goal: " + goal.text
         } catch {
