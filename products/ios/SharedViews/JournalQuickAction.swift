@@ -29,9 +29,12 @@ extension JournalQuickAction: AppEnum {
     static var typeDisplayRepresentation: TypeDisplayRepresentation { "Journal page" }
 
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
-        Dictionary(uniqueKeysWithValues: allCases.map { action in
-            (action, DisplayRepresentation(title: action.title, image: .init(systemName: action.symbol)))
-        })
+        // Xcode reads these at build time, so they repeat the titles and symbols as literals.
+        [
+            .screenshots: DisplayRepresentation(title: "Add Screenshots", image: .init(systemName: "photo.on.rectangle")),
+            .note: DisplayRepresentation(title: "Write a Page", image: .init(systemName: "square.and.pencil")),
+            .catches: DisplayRepresentation(title: "Catch Now", image: .init(systemName: "ladybug")),
+        ]
     }
 }
 

@@ -16,28 +16,41 @@ struct JournalWidgets: WidgetBundle {
 @available(iOSApplicationExtension 18.0, *)
 private struct JournalQuickControls: WidgetBundle {
     var body: some Widget {
-        JournalQuickControl(action: .screenshots)
-        JournalQuickControl(action: .note)
-        JournalQuickControl(action: .catches)
+        ScreenshotsControl()
+        NoteControl()
+        CatchesControl()
     }
 }
 
+// The system creates each control without arguments, so every action needs its own type.
 @available(iOSApplicationExtension 18.0, *)
-private struct JournalQuickControl: ControlWidget {
-    let action: JournalQuickAction
+private struct ScreenshotsControl: ControlWidget {
+    var body: some ControlWidgetConfiguration { quickControl(.screenshots) }
+}
 
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: action.identifier) {
-            ControlWidgetButton(action: OpenJournalQuickAction(action)) {
-                Label {
-                    Text(action.title)
-                } icon: {
-                    Image(systemName: action.symbol)
-                }
+@available(iOSApplicationExtension 18.0, *)
+private struct NoteControl: ControlWidget {
+    var body: some ControlWidgetConfiguration { quickControl(.note) }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+private struct CatchesControl: ControlWidget {
+    var body: some ControlWidgetConfiguration { quickControl(.catches) }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+@MainActor
+private func quickControl(_ action: JournalQuickAction) -> some ControlWidgetConfiguration {
+    StaticControlConfiguration(kind: action.identifier) {
+        ControlWidgetButton(action: OpenJournalQuickAction(action)) {
+            Label {
+                Text(action.title)
+            } icon: {
+                Image(systemName: action.symbol)
             }
         }
-        .displayName(action.title)
     }
+    .displayName(action.title)
 }
 
 struct NextStepWidget: Widget {
