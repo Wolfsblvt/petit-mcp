@@ -54,7 +54,7 @@ from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT
                      get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
                      match_catalogue_names, narrow_creature_sighting, make_traveling_invitation, make_traveling_recipe,
                      open_traveling_invitation, pass_traveling_recipe,
-                     compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_furniture, plan_memo,
+                     compare_crops_to_plant, compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_furniture, plan_memo,
                      plan_neighbor_visit,
                      plan_recipe, plan_starsea_voyage, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
@@ -1581,7 +1581,7 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe, plan_neighbor_visit,
-                 compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_memo,
+                 compare_crops_to_plant, compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_memo,
                  search_daily_tasks,
                  search_game_guides, get_game_calendar,
                  get_game_news, list_redeem_codes, plan_starsea_voyage, lookup_game_reference, narrow_creature_sighting):

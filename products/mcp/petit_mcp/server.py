@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -61,6 +61,7 @@ PLAYER_QUESTIONS = (
     "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
     "a quest dish, order or a Neighbor asking for food, resolve_quest_dish with the clue, Memo title or ingredient; "
     "who a Neighbor or shopkeeper is, plan_neighbor_visit with their name; "
+    "what to plant, compare_crops_to_plant; "
     "better crop grades, plan_crop_breeding with the confirmed layout or a saved report; "
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
     "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
@@ -2048,6 +2049,14 @@ async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100
     target_grade radiant_crown. Harvest values and seed limits are catalogue entries; use the market tools for live
     bids and shop sightings. Supply only conditions actually seen on the plot."""
     return await farming.plan(crop, target_grade, farming_skill, watered_this_stage, pests_present, language)
+
+
+@mcp.tool(title="What should I plant?", annotations=READ_SOURCE)
+async def compare_crops_to_plant(language: Language = "eng", game_server: starting.GameServer | None = None) -> dict[str, Any]:
+    """Compare every crop before choosing what to plant: seed price, regular and Dreamcrown price, seedling stages and the
+    next Greenmarket week that features it. For "what should I plant?", "best crop for money" or a player who logs in once
+    a day. Then use plan_crop_care for the chosen crop and plan_seed_planting for its seeds."""
+    return await planting.compare(language, before_reset.REGIONS.get(game_server or ""))
 
 
 @mcp.tool(annotations=READ_SOURCE)
