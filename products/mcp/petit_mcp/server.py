@@ -34,7 +34,8 @@ from .compact import CompactMCP
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region,
-                          bag_counts_at, bag_observation, compare_stock, observation_time, plan_from_records)
+                          bag_counts_at, bag_observation, compare_stock, observation_time, plan_from_records,
+                          saved_bag)
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits, GoalPage
@@ -1620,13 +1621,14 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
 async def find_crafts_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
                                   said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
                                   place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
-                                  language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0) -> dict[str, Any]:
-    crafting.check_inputs(uid, server, said_counts, item)
+                                  language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0,
+                                  for_dough: bool = False) -> dict[str, Any]:
+    crafting.check_inputs(uid, server, said_counts, item, for_dough)
     book = journal() if uid else None
     return await crafting.find(records=book.ingredient_counts(uid, server) if book else [],
                                reports=book.gift_reports(uid, server) if book else None,
                                said_counts=said_counts, item=item, place=place, crafts=crafts,
-                               language=language, limit=limit, offset=offset)
+                               language=language, limit=limit, offset=offset, for_dough=for_dough)
 
 
 @mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -2855,6 +2857,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     An explicitly supplied checklist overrides saved counters. Otherwise read the saved board for the selected planet,
     or the personal board in an unscoped plan. Set use_saved_checklist=false to skip it for this visit.
     Set done only when the checkmark or open state is clear. Verify current counters before acting.
+    saved_bag means bag counts are already saved. Use them instead of asking for the bag.
     Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
     Check home_crop_period before using saved home crop bids. A missing deadline leaves validity unknown.
     Use refresh_player_data for market if the player needs to trade now and the period is expired or unverified.
@@ -2937,7 +2940,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     bag_sale = None
     needs_wallet = seed_order is not None and seed_order.available_dough is None
     has_round = visits_since is not None or gifted_since is not None
-    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet or has_round) else []
+    counted = book.ingredient_counts(**roles[0]) if len(roles) == 1 else []
+    records = counted if pricing_bag or birthdays_on is not None or needs_wallet or has_round else []
     records, future_counts = bag_counts_at(records, datetime.now(UTC))
     roster = book.observed_neighbors(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 else []
@@ -3154,7 +3158,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             **({"plot_plan": plot_plan} if plot_plan is not None else {}),
             **({"outing_plan": outing_plan} if outing_plan is not None else {}),
             **reward_info,
-            "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
+            "matching_planets": roles, **saved_bag(counted), **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "
                         "Unreported inventory, task progress and quest completion are unknown."}
 

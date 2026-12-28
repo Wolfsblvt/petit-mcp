@@ -147,6 +147,24 @@ class Crafting(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["covered"], [])
         self.assertEqual(result["unresolved"][0]["reason"], "conflicting_quantities")
 
+    async def test_crafts_for_dough_compare_listed_prices_with_and_without_a_bag(self):
+        prices = {"/furniture": [80, 12, 9, 50, None, 30, 200], "/forage": [2, 3, 40], "/critter": [10]}
+        priced = {path: [{**row, **({"sellPrice": {"value": price}} if (price := dict(enumerate(prices.get(path, []))).get(i))
+                                     is not None else {})} for i, row in enumerate(rows)] for path, rows in TABLES.items()}
+        with patch.dict(TABLES, priced):
+            table = await call(TOOL, {"for_dough": True})
+            bag = await call(TOOL, {"for_dough": True, "said_counts": [WOOD, {"name": "Stone", "quantity": 4}]})
+            plain = await call(TOOL, {"said_counts": [WOOD, STONE]})
+        # The chair and the table pay what their wood does. Two benches have no price or no materials listed.
+        self.assertEqual([row["name"] for row in table["to_check"]], ["Bed", "Garden Bench", "Stone Bench"])
+        self.assertEqual(table["to_check"][1]["sale"], {"furniture_dough": 80, "materials_dough": 22, "gain": 58})
+        # Thirty wood makes thirty beds, so the bag puts them before one dearer bench.
+        self.assertEqual([(row["name"], row["max_crafts"]) for row in bag["covered"]],
+                         [("Bed", 30), ("Garden Bench", 1), ("Stone Bench", 1)])
+        self.assertIn("sell one piece", bag["sale_note"])
+        self.assertNotIn("sale_note", plain)
+        self.assertFalse(any("sale" in row for row in plain["covered"] + plain["to_check"]))
+
     async def test_tool_discovery(self):
         self.assertIn(TOOL, server.instructions[:2000])
         tool = next(t for t in await server.mcp.list_tools() if t.name == TOOL)

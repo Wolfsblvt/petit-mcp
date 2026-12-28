@@ -41,7 +41,8 @@ from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, Collection
                          collection_search_role, recent_reports, target_suggestion)
 from .attachments import ChatAttachment, read_card_attachment
 from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, bag_counts_at,
-                          bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records)
+                          bag_observation, bag_receipt, check_observation_time, observation_time, plan_from_records,
+                          saved_bag)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target,
                       visit_crafts)
@@ -2486,13 +2487,14 @@ def application(settings: CommunitySettings, keys=None):
     async def find_crafts_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
                                       said_counts: crafting.SaidCounts | None = None, item: Name | None = None,
                                       place: decorating.Place | None = None, crafts: crafting.Crafts = 1,
-                                      language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0) -> dict[str, Any]:
-        crafting.check_inputs(uid, server, said_counts, item)
+                                      language: Language = "eng", limit: crafting.Limit = 5, offset: crafting.Offset = 0,
+                                      for_dough: bool = False) -> dict[str, Any]:
+        crafting.check_inputs(uid, server, said_counts, item, for_dough)
         player = player_subject()
         return await crafting.find(records=await journal.ingredient_counts(player, uid, server) if uid else [],
                                    reports=await journal.gift_reports(player, uid, server) if uid else None,
                                    said_counts=said_counts, item=item, place=place, crafts=crafts,
-                                   language=language, limit=limit, offset=offset)
+                                   language=language, limit=limit, offset=offset, for_dough=for_dough)
 
     @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region | None = None,
@@ -3889,6 +3891,7 @@ def application(settings: CommunitySettings, keys=None):
         Use home_only or skip_buyer_codes (exact Star Codes) for this visit’s sales and price watches only.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
         Set find_stops to look up gathering places for recipe shortages before selling.
+        saved_bag means bag counts are already saved. Use them instead of asking for the bag.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
         recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
@@ -3937,11 +3940,10 @@ def application(settings: CommunitySettings, keys=None):
             daily["player_report"] = checklist.player_report()
             daily["saved_board"] = saved_board.reference()
         outing_plan = None
-        records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
         has_round = visits_since is not None or gifted_since is not None
-        if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet or has_round):
-            records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
+        counted = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"]) if len(roles) == 1 else []
+        records = counted if birthdays_on is not None or pricing_bag or needs_wallet or has_round else []
         records, future_counts = bag_counts_at(records, datetime.now(UTC))
         gift_times = {}
         if records and (pricing_bag or birthdays_on is not None):
@@ -4120,7 +4122,7 @@ def application(settings: CommunitySettings, keys=None):
                 **({"plot_plan": plot_plan} if plot_plan is not None else {}),
                 **({"outing_plan": outing_plan} if outing_plan is not None else {}),
                 **reward_info,
-                "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
+                "matching_planets": roles, **saved_bag(counted), **({"harvest_comparison": sale} if sale is not None else {}),
                 **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
                 "action": action,
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}

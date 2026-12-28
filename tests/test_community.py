@@ -3618,6 +3618,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     at_home = await answer(reader, "what_should_i_do_next", {**bag, "shop_label": "garden",
                                            "keep_in_bag": {"crop.8": 2}, "home_only": True, "target_dough": 30})
                     self.assertTrue(at_home["home_only"])
+                    self.assertGreater(at_home["saved_bag"]["stacks"], 0)
                     self.assertEqual(at_home["recorded_harvest"]["sale"]["target_sale"]["short_by_dough"], 15)
                     limited = await answer(reader, "plan_recorded_harvest_sale", {**options, "target_dough": 30})
                     self.assertEqual(limited["sale"]["target_sale"]["short_by_dough"], 3)
