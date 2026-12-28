@@ -1231,7 +1231,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborGiftRoundLookup.tool.name {
-                let report = try await NeighborGiftRoundLookup.report(request.arguments ?? [:], guide: neighbors, readings: selected,
+                let report = try await NeighborGiftRoundLookup.report(BeforeResetLookup.homeClock(request.arguments, role: scope.role),
+                                                                      guide: neighbors, readings: selected,
                                                                       plan: goals.read(scope), recipes: recipes)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
@@ -1304,7 +1305,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == BeforeResetLookup.tool.name {
-                let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, recipes: recipes, shop: homeShop,
+                let report = try await BeforeResetLookup.run(BeforeResetLookup.homeClock(request.arguments, role: scope.role),
+                                                            reader: gradeReader, recipes: recipes, shop: homeShop,
                                                             playerPlan: resetPlan,
                                                             roster: PlanetReading.rosterForPlanning(in: selected, at: priceTime).card,
                                                             at: priceTime)
@@ -1407,7 +1409,7 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.giftTool.name {
-                let report = try await CatchAndGiveLookup.giftReport(request.arguments ?? [:], role: scope.role,
+                let report = try await CatchAndGiveLookup.giftReport(BeforeResetLookup.homeClock(request.arguments, role: scope.role), role: scope.role,
                                                                      plan: try await goals.read(scope), card: rosterCard,
                                                                      reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])

@@ -63,7 +63,7 @@ enum ShoppingLookup {
         return server ?? gameServer(role)
     }
 
-    private static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {
+    static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {
         guard let region = role?.server else { return nil }
         switch region {
         case "os_usa": return .america

@@ -92,6 +92,7 @@ enum CookingLookup {
             }
             return try await journal.forgetCooking(id, in: scope) ? "Forgot cooking report \(id)." : "No cooking report has ID \(id)."
         case plan.name:
+            let args = BeforeResetLookup.homeClock(args, role: scope.role)
             guard args.keys.allSatisfy({ ["game_day", "clock", "target_level", "set_aside", "offset",
                                           "previous_game_day_start"].contains($0) }),
                   case .int(let target) = args["target_level"] ?? .int(8), (1...10).contains(target),
