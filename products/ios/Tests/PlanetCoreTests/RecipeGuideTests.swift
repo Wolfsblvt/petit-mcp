@@ -48,7 +48,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"[{"id":"crop.001","name":{"eng":"Pear"},"countsAs":[{"name":{"eng":"Fruit"}}],"extra":[{"label":{"eng":"Grows on"},"value":{"eng":"Sample Pear Tree"}}]}]"#
             status = 200
         } else if url.path == "/v1/critter", fields == ["langs": "eng"] {
-            body = #"[{"id":"critter.1","name":{"eng":"Silver Trout"},"creatureClass":{"eng":"Freshwater Fish"},"cooksInto":[{"id":"recipe.1"}]}]"#
+            body = #"[{"id":"critter.1","name":{"eng":"Silver Trout"},"creatureClass":{"eng":"Freshwater Fish"},"cooksInto":[{"id":"recipe.1"}]},{"id":"critter.2","name":{"eng":"Sample Ice Fish"},"category":"fish","spawn":[{"seasons":["winter"]}]},{"id":"critter.3","name":{"eng":"Sample Spring Bug"},"category":"bug","spawn":[{"seasons":["winter"]},{"seasons":["spring"]}]}]"#
             status = 200
         } else if url.path == "/v1/forage", fields == ["langs": "eng"] {
             body = """
@@ -391,6 +391,8 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(calendar.contains("Featured crops: Wheat"), calendar)
         XCTAssertTrue(calendar.contains("Featured crops: Rice"), calendar)
         XCTAssertTrue(calendar.contains("2026-12-15T05:59:59"), calendar)
+        XCTAssertTrue(calendar.contains("1 creature leaves when winter ends\nFish · Sample Ice Fish"), calendar)
+        XCTAssertFalse(calendar.contains("Silver Trout"), calendar)
         let events = try await guide.reader.eventCalendar(starting: "2026-12-15")
         XCTAssertEqual(events.events.map(\.title), [
             "Sample deadline", "Date only event", "Short weekend event", "Long-running event",

@@ -20,6 +20,10 @@
         <ol class="calendar-timeline" id="calendar-market"></ol>
         <h2>Seasons</h2>
         <ol class="calendar-timeline" id="calendar-seasons"></ol>
+        <details id="calendar-leaving" hidden>
+          <summary id="calendar-leaving-heading"></summary>
+          <div id="calendar-leaving-names"></div>
+        </details>
         <p class="source">Times use the game server clock. Check live bids before selling. Schedule from Miracle Parade.</p>
       </section>
       <section id="calendar-event-section" hidden>
@@ -144,6 +148,16 @@
       details.open = preview.size === 0;
       byId("calendar-other-heading").textContent = preview.size === 0 ? "Published event windows" : "More event windows";
     }
+    const creatureKinds = {fish: "Fish", bug: "Bugs", shore: "Shore creatures", other: "Others"};
+    function drawLeaving(leaving) {
+      const kinds = Object.keys(creatureKinds).filter(kind => Array.isArray(leaving?.[kind]) && leaving[kind].length);
+      byId("calendar-leaving").hidden = kinds.length === 0;
+      if (!kinds.length) return;
+      byId("calendar-leaving-heading").textContent = (leaving.count === 1 ? "1 creature leaves" : leaving.count + " creatures leave")
+        + " when " + leaving.after + " ends";
+      byId("calendar-leaving-names").replaceChildren(...kinds.flatMap(kind =>
+        [element("h3", creatureKinds[kind]), element("p", leaving[kind].join(", "))]));
+    }
     function showCalendar(report) {
       byId("calendar-date-label").textContent = "From " + report.starting;
       byId("calendar-observed").textContent = "Miracle Parade · Read " + seenAt(report.observed_at);
@@ -159,6 +173,7 @@
         byId("calendar-week").hidden = true;
         drawWindows("calendar-market", report.market, report.starting, row => row.featured_crops.join(" · ") || "Crops not listed");
         drawWindows("calendar-seasons", report.seasons, report.starting, row => row.season.charAt(0).toUpperCase() + row.season.slice(1));
+        drawLeaving(report.creatures_leaving);
       }
       byId("calendar-form").hidden = !hostCapabilities.serverTools;
       byId("card").hidden = false;

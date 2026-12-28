@@ -5967,9 +5967,11 @@ async def calendar_browser_specimen(preview: Path | None = None):
               "starting": request["starting"], "market": [
                   {"start": "2026-03-08T06:00:00", "end": "2026-03-15T05:59:59", "featured_crops": ["Pear", "Wheat"]},
                   {"start": "2026-03-15T06:00:00", "end": "2026-03-22T05:59:59", "featured_crops": ["Rice"]}],
-              "seasons": [{"start": "2026-03-01T06:00:00", "end": "2026-05-31T05:59:59", "season": "spring"}]}
+              "seasons": [{"start": "2026-03-01T06:00:00", "end": "2026-05-31T05:59:59", "season": "spring"}],
+              "creatures_leaving": {"after": "spring", "count": 2, "fish": ["Sample Carp"], "bug": ["Sample Moth"]}}
     new_request = {**request, "starting": "2026-03-16"}
     updated = {**result, "starting": new_request["starting"], "market": result["market"][1:]}
+    del updated["creatures_leaving"]
     with TemporaryDirectory() as state:
         entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
         args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
@@ -6015,6 +6017,8 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     frame = page.frame_locator("iframe")
                     await frame.get_by_role("heading", name="Pear and Wheat are featured on this game date.").wait_for()
                     assert await frame.locator("#calendar-market li[data-overlap=true]").count() == 1
+                    await frame.get_by_text("2 creatures leave when spring ends").click()
+                    await frame.get_by_text("Sample Carp").wait_for()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview))
@@ -6031,6 +6035,7 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("From 2026-03-16").wait_for()
                     await frame.get_by_role("heading", name="Rice is featured on this game date.").wait_for()
                     assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 0
+                    assert not await frame.locator("#calendar-leaving").is_visible()
                     await page.wait_for_function("updates.length===1")
                     assert await page.evaluate("updates.shift().params.structuredContent.game_calendar.starting") == new_request["starting"]
                     await page.set_viewport_size({"width": 900, "height": 844})

@@ -391,6 +391,32 @@ def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limi
     return result
 
 
+async def leaving_with(season: str | None, language: str) -> dict:
+    """Name the creatures the public table lists in this season and in no window of the next one."""
+    order = get_args(Season)
+    season = "autumn" if (season or "").casefold() == "fall" else (season or "").casefold()
+    if season not in order:
+        return {}
+    source = await catalogue.fetch("/critter", langs="eng" if language == "eng" else f"{language},eng")
+    if source["status"] != "ok" or not isinstance(source["data"], list):
+        return {"creatures_leaving": {"after": season, "meaning": "The creature table could not be read, so what leaves is unknown."}}
+    following = order[(order.index(season) + 1) % len(order)]
+    leaving = defaultdict(list)
+    for row in source["data"]:
+        rules = row.get("spawn") if isinstance(row, dict) else None
+        if not isinstance(rules, list) or not rules or not all(isinstance(rule, dict) for rule in rules):
+            continue
+        # A window that names no season is open all year. One that cannot be read never counts as leaving.
+        listed = [_season_names(rule.get("seasons")) for rule in rules]
+        if all(listed) and season in set().union(*listed) and following not in set().union(*listed) \
+                and (name := catalogue.localized(row.get("name"), language)):
+            leaving[CATEGORY_KIND.get(row.get("category"), "other")].append(name)
+    count = sum(map(len, leaving.values()))
+    return {"creatures_leaving": {"after": season, "count": count, **{kind: sorted(names) for kind, names in leaving.items()},
+            "meaning": f"Listed for {season} and for no part of {following}. find_what_to_catch with the planet and skip_ones_i_have "
+                       "leaves out the ones already recorded." if count else f"No listed creature leaves when {season} ends."}}
+
+
 async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: SeasonChoice | None,
                     hour: int | None, weather: Weather | None, language: str, *, limit: int = PAGE, offset: int = 0,
                     skip_have: bool = False, best_paid_first: bool = False, collection: list[dict] | None = None,
