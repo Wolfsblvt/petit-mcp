@@ -321,10 +321,12 @@ def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDat
 @mcp.tool(title="Take me somewhere", annotations=READ_LOCAL)
 def suggest_journal_outing(mood: outings.Mood = "surprise", minutes: Minutes = 15,
                            reroll: Annotated[int, Field(ge=0)] = 0, reveal_outing: StrictBool = False,
-                           planet: PlanetRole | None = None) -> dict[str, Any]:
+                           planet: PlanetRole | None = None, long_ago: StrictBool = False) -> dict[str, Any]:
     """Take me somewhere. Suggest a small outing for the player's mood and minutes from this journal's recallable
     places and open goals with a saved creature clue. Pass the player's planet for pages kept under it.
     Omit planet for the personal journal. An empty journal works too. The first idea changes each day.
+    Set long_ago for somewhere the player hasn't thought about in a while. page.last_in_journal is when they last wrote
+    about it, not when they last went.
     Return only the hint first. Set reveal_outing only when the player asks what to do or where to go, then show the
     opening with the page or clue behind it. Pass next_reroll to try another idea with the same mood and time.
     Starting saves nothing. Afterwards, only on request, keep a memory with remember_journal_page and keep_memory.place.
@@ -332,7 +334,7 @@ def suggest_journal_outing(mood: outings.Mood = "surprise", minutes: Minutes = 1
     Outings use no prices or bag counts. Never add farming, selling or market tips to one, even when prices are good."""
     book = journal()
     return outings.reply(mood, minutes, reroll, pages.recallable(book, planet), book.list_goals(),
-                         reveal=reveal_outing, journal_scope=pages.scope(planet))
+                         reveal=reveal_outing, journal_scope=pages.scope(planet), long_ago=long_ago)
 
 
 @mcp.tool(title="Revisit a place", annotations=READ_LOCAL)
