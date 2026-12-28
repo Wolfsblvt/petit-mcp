@@ -97,7 +97,11 @@ public struct PantryMenu: Sendable {
             let unit = GameMoney.name("Dough", language: language)
             let raw = normalRaw
             let sale = dish.sale ?? DishSale()
-            let line = sale.line(normalRaw: raw, sellRaw: raw, currency: unit)
+            let stacks = packing.ingredientUses.keys.sorted().map { id in
+                let name = dish.recipe.ingredientChoices.first { $0.id == id }?.name ?? id
+                return "\(packing.ingredientUses[id, default: 0]) × \(name)"
+            }.joined(separator: ", ")
+            let line = sale.line(normalRaw: raw, sellRaw: raw, currency: unit, stacks: stacks)
             guard sale.fixed == nil, let low = dish.minimumPrice else { return line }
             let range = dish.maximumPrice.map { $0 == low ? low.formatted() : "\(low.formatted())–\($0.formatted())" }
                 ?? "from \(low.formatted())"

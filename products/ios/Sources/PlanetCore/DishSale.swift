@@ -19,7 +19,7 @@ struct DishSale: Sendable {
         return (left.lowerBound, left.upperBound) > (right.lowerBound, right.upperBound)
     }
 
-    func line(normalRaw: Double?, sellRaw: Double?, currency: String) -> String {
+    func line(normalRaw: Double?, sellRaw: Double?, currency: String, stacks: String? = nil) -> String {
         func number(_ value: Double) -> String {
             value.formatted(.number.precision(.fractionLength(0...2)))
         }
@@ -31,7 +31,7 @@ struct DishSale: Sendable {
             return (low == high ? low : low + (signed ? " to " : "–") + high) + " " + currency
         }
 
-        var parts = [sellRaw.map { "Raw · \(number($0)) \(currency)" } ?? "Raw value unknown"]
+        var parts = [sellRaw.map { "Raw · \(number($0)) \(currency)" + (stacks.map { " (\($0))" } ?? "") } ?? "Raw value unknown"]
         if let normalRaw, let sellRaw, normalRaw != sellRaw {
             parts.append("Normal ingredient value · \(number(normalRaw)) \(currency)")
         }

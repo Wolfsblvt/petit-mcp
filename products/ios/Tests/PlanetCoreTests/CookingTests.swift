@@ -757,6 +757,18 @@ final class CookingTests: XCTestCase {
 private final class NamedStacksFixture: CookingCatalogueFixture, @unchecked Sendable {
     override func startLoading() {
         switch request.url?.path {
+        case "/v1/datasets/cooking":
+            reply(#"""
+            {"sections":[
+              {"id":"chef-levels","rows":[{"level":8,"unlocks":{"eng":"Can discover Banquet Dishes"}}]},
+              {"id":"proficiency","rows":[{"level":1,"from":0,"price":0},{"level":2,"from":10,"price":10},
+                                          {"level":3,"from":50,"price":15},{"level":4,"from":100,"price":20}]},
+              {"id":"dishes","rows":[
+                {"chef":1,"type":{"eng":"Soup"},"priceLow":30,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}}],"cookware":{"eng":"Cooking Pot"}},
+                {"chef":2,"type":{"eng":"Dessert"},"priceLow":60,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.102","name":{"eng":"Pear Soup"}}],"cookware":{"eng":"Cooking Pot"}}
+              ]}
+            ]}
+            """#)
         case "/v1/search-index":
             reply(#"""
             [{"id":"recipe.101","kind":"recipe","slug":"oat-broth","name":"Oat Broth"},
@@ -860,17 +872,19 @@ final class SproutPersonalEvidenceTests: XCTestCase {
         let soups = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"dish_type":"Soup"}"#)
         XCTAssertTrue(soups.contains("slug: oat-broth"), soups)
         XCTAssertFalse(soups.contains("slug: pear-soup"), soups)
+        _ = try await tools.perform("record_cooking_report", argumentsJSON: #"""
+        {"report":{"report_id":"pear","observed_at":"\#(counted)","dishes":{"recipe.102":{"proficiency_tier":4}}}}
+        """#)
         let answer = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"best_paid_first":true}"#)
         let first = try XCTUnwrap(answer.range(of: "slug: pear-soup"))
         let second = try XCTUnwrap(answer.range(of: "slug: oat-broth"))
         XCTAssertLessThan(first.lowerBound, second.lowerBound)
-        XCTAssertTrue(answer.contains("Raw · 24 Dough (2 × Oats)"), answer)
-        XCTAssertTrue(answer.contains("Difference at minimum · +36 Dough"), answer)
-        XCTAssertTrue(answer.contains("Difference at minimum · +6 Dough"), answer)
+        XCTAssertTrue(answer.contains("Raw · 24 Dough (2 × Oats) · Cooked ≈ 28.8 Dough · Difference ≈ +4.8 Dough · Reported proficiency +20%"), answer)
+        XCTAssertTrue(answer.contains("Cooked ≈ 24–28.8 Dough · Difference ≈ 0 to +4.8 Dough · Proficiency bonus unknown"), answer)
         let short = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
             #"{"best_paid_first":true,"said_counts":[{"name":"Oats","quantity":1}]}"#)
         XCTAssertTrue(short.contains("Raw value unknown"), short)
-        XCTAssertFalse(short.contains("Difference at minimum"), short)
+        XCTAssertFalse(short.contains("Difference ≈"), short)
         let joined = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
             #"{"best_paid_first":true,"said_counts":[{"name":"Potatoes","quantity":1}]}"#)
         XCTAssertTrue(joined.contains("(2 × Oats)"), joined)
