@@ -57,6 +57,7 @@ VOLUME_CHANGED = ("The first or last page of this volume isn't in the selection.
 MIME_TYPE = "text/html"
 CONTENT_SECURITY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 PRIVATE_NOTE = "Pages you keep just for yourself never go into a book an assistant makes."
+OTHER_JOURNALS_NOTE = "These pages are not in this book. Tell the player, and offer another book with that planet."
 BOOK_COPIES_NOTE = ("This book holds print copies without the photos’ original capture details. "
                     "The originals are still in your journal.")
 BOOK_ORIGINALS_NOTE = "The book keeps your originals, which can carry where and when they were taken."
@@ -480,10 +481,11 @@ class BookDraft:
     """Budget one file before reading originals, then retain only the copies that fit."""
 
     def __init__(self, selection: Selection, title: str, voice: Voice, opening_words: str,
-                 assistant_words: str, assistant_name: str):
+                 assistant_words: str, assistant_name: str, also_in: dict | None = None):
         self.selection, self.title, self.voice = selection, title, voice
         self.render_options = dict(opening_words=opening_words, assistant_words=assistant_words, assistant_name=assistant_name,
                           made_at=datetime.now(UTC))
+        self.also_in = also_in or {}
         self.copies: dict[str, bytes] = {}
         self.copy_bytes_left = 0
         self.copy_budget = BOOK_COPY_BYTES
@@ -549,7 +551,7 @@ class BookDraft:
                                 "page_count": len(volume), "first_page": volume[0]["entry_id"],
                                 "last_page": volume[-1]["entry_id"]})
         shelf.check_withdrawals(owner, (page["entry_id"] for page in pages), since)
-        result = {"status": "needs_volumes", "page_count": len(pages), "volumes": volumes,
+        result = {"status": "needs_volumes", "page_count": len(pages), "volumes": volumes, **self.also_in,
                   "handover": "Offer these volumes by date and page count. To make one, repeat this request with every choice "
                               "unchanged and add the volume's first_page and last_page."}
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
@@ -822,7 +824,8 @@ LINK_TOOL_DOC = """Card-only: make a single-use, ten-minute download link for a 
 BOOK_DESCRIPTION = """Make an offline, printable HTML journal book. Omit planet for the personal journal.
 Use since (inclusive) and before (exclusive) with time zones for a season or year, or pass pages_in_order as the exact
 page IDs in the player's order. Add leave_out for pages the player removes. Choose voice all, player or agent.
-title and opening_words are the player's own words, exactly. Put anything you wrote yourself in assistant_words, which
+title and opening_words are the player's own words, exactly. If they gave no title, make the book with a plain one now
+and say they can change it. Put anything you wrote yourself in assistant_words, which
 the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
 Pages kept just for the player are never included or described. not_included lists only IDs the player chose to
 leave out or that had nothing in the chosen voices.

@@ -322,6 +322,16 @@ class BookRendering(unittest.TestCase):
         self.assertEqual(result.structuredContent["pages_not_listed"], 5)
         self.assertEqual(result.meta["pages"], listed)
 
+    def test_a_book_says_which_other_journal_holds_pages_it_leaves_out(self):
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            journal, ids = journal_with_pages(Path(state))
+            pages.save(journal, None, uuid4(), "Kitchen", "A personal page.", "", datetime(2026, 9, 5, tzinfo=UTC), None)
+            made = private_book("Everything").structuredContent
+            self.assertEqual(made["page_count"], 1)
+            # The page kept just for the player is neither counted nor mentioned.
+            self.assertEqual(made["also_in"], [{"planet": ROLE.model_dump(), "matching_pages": 4}])
+            self.assertNotIn("also_in", private_book("One", planet=ROLE, pages_in_order=[ids["bench"]]).structuredContent)
+
     def test_a_waiting_file_belongs_to_its_owner_and_a_link_opens_once(self):
         shelf = book.Shelf()
         made = shelf.put(("issuer", "alice"), "Our autumn.html", "<p>book</p>")
@@ -715,6 +725,12 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(handle, json.dumps(made["structuredContent"]) + json.dumps(made["content"]))
             self.assertNotIn("download_link", result)
             self.assertIn("only through the card", result["handover"])
+            self.assertNotIn("also_in", result)
+            await call(alice, "remember_journal_page", {"entry_id": str(uuid4()), "title": "Kitchen",
+                                                        "player_text": "A personal page."})
+            personal = (await call(alice, "make_journal_book", {"title": "Everything"}))["structuredContent"]
+            # Neither the hidden page nor Bob's page is counted.
+            self.assertEqual(personal["also_in"], [{"planet": planet, "matching_pages": 1}])
             other = await call(bob, "get_journal_book_file", {"book_id": handle})
             self.assertTrue(other["isError"])
             self.assertTrue((await call(bob, "get_journal_book_link", {"book_id": handle}))["isError"])
