@@ -26,6 +26,7 @@ struct NeighborGuideView: View {
     let scope: PlayGoalScope
     let sample: Bool
     let rosterCard: PlanetReading?
+    let readings: [PlanetReading]
     @State private var draft: String
     @State private var query = ""
     @State private var request: UUID?
@@ -35,11 +36,12 @@ struct NeighborGuideView: View {
     @State private var notice: String?
 
     init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false,
-         initialName: String = "", rosterCard: PlanetReading? = nil) {
+         initialName: String = "", rosterCard: PlanetReading? = nil, readings: [PlanetReading] = []) {
         self.journal = journal
         self.scope = scope
         self.sample = sample
         self.rosterCard = rosterCard
+        self.readings = readings.isEmpty ? [rosterCard].compactMap { $0 } : readings
         _draft = State(initialValue: initialName)
     }
 
@@ -83,6 +85,13 @@ struct NeighborGuideView: View {
                     }
                 }
             }
+            if !sample {
+                Section {
+                    DisclosureGroup("Who moves in next?") {
+                        MoveInCheck(journal: journal, scope: scope, readings: readings)
+                    }
+                }
+            }
         }
         .navigationTitle("Neighbor gift guide")
         .task {
@@ -113,6 +122,159 @@ struct NeighborGuideView: View {
         notice = nil
         loading = true
         request = UUID()
+    }
+}
+
+/// A saved wish and the guide read the same dated facts each time they open.
+struct MoveInCheck: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let readings: [PlanetReading]
+    var wish: MoveInWish? = nil
+    @State private var comparison: MoveIn?
+    @State private var selected = ""
+    @State private var perk = ""
+    @State private var galaxy = ""
+    @State private var bond = ""
+    @State private var encounters = ""
+    @State private var date = Date.now
+    @State private var message: String?
+    @State private var busy = false
+    @State private var revision = 0
+
+    private var choice: MoveIn.Candidate? {
+        comparison?.candidates.first { $0.id == (wish?.id ?? selected) }
+    }
+
+    /// The comparison keeps exact times for Sprout. A player reads ordinary dates.
+    private func readable(_ text: String) -> String {
+        text.replacing(#/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/#) { stamp in
+            (try? Date(String(stamp.output), strategy: .iso8601))?.formatted(date: .abbreviated, time: .shortened)
+                ?? String(stamp.output)
+        }
+    }
+
+    private var name: String {
+        choice?.english ?? wish?.name ?? selected.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        Text(MoveIn.warning).task(id: revision) { await reload() }
+        if let comparison {
+            Text(readable(comparison.roster))
+            Text(readable(comparison.galaxy))
+            if let wish { Text(wish.name + " · Saved " + wish.savedAt.formatted()) }
+            if wish == nil {
+                TextField("Perk or skill", text: $perk)
+                let interest = perk.trimmingCharacters(in: .whitespacesAndNewlines)
+                Text(comparison.suggestion(perk: interest.isEmpty ? nil : interest))
+                if !comparison.candidates.isEmpty {
+                    Picker("Neighbor", selection: $selected) {
+                        Text("Choose a Neighbor").tag("")
+                        ForEach(comparison.candidates) { candidate in
+                            Text(candidate.name + (candidate.seen ? " · Seen on Card" : "")).tag(candidate.id)
+                        }
+                    }
+                } else {
+                    TextField("Neighbor name", text: $selected)
+                }
+            }
+            if let choice {
+                Text(readable(choice.details))
+                if choice.goal == nil && wish == nil {
+                    Button("Save move-in goal for " + choice.name) {
+                        busy = true
+                        Task { @MainActor in
+                            defer { busy = false }
+                            do {
+                                _ = try await journal.saveMoveIn(choice, in: scope)
+                                message = "Saved in your play plan. Nothing changed in game."
+                                revision += 1
+                            } catch { message = "Couldn’t save the goal. Try again." }
+                        }
+                    }.disabled(busy)
+                }
+            } else if comparison.candidates.isEmpty || wish != nil {
+                Text("Check the name in Starcove. The move-in list is unavailable for this choice.")
+            }
+            ForEach(comparison.unmatched, id: \.self) { Text(readable($0)) }
+            inputs
+            DisclosureGroup("How moving in works") {
+                Text(MoveIn.route)
+                Text(MoveIn.shared)
+                Text("Card favor and visits are separate from Bond. Purchases are decoration examples. Co-build costs come later.")
+                if comparison.sources.contains("Unavailable") {
+                    Text("Part of the guide couldn’t be read. Details missing here are unknown.")
+                }
+                Link("Invitation guide", destination: URL(string: MoveIn.guide)!)
+            }
+            Button("Check again") { revision += 1 }.disabled(busy)
+        } else if message == nil {
+            ProgressView("Checking the move-in list…")
+        } else {
+            Button("Try again") { revision += 1 }
+        }
+        if let message { Text(message).foregroundStyle(.secondary) }
+    }
+
+    private var inputs: some View {
+        DisclosureGroup("Record what I saw") {
+            Picker("Galaxy", selection: $galaxy) {
+                Text("Leave unchanged").tag("")
+                Text("Hexia").tag("Hexia")
+                Text("Taffeh").tag("Taffeh")
+            }
+            if !name.isEmpty {
+                TextField("Bond level", text: $bond).keyboardType(.numberPad)
+                TextField("Starsea encounters", text: $encounters).keyboardType(.numberPad)
+                Text("A new reading replaces the previous one for \(name). Leave unknown counts blank.")
+            }
+            DatePicker("Observed", selection: $date, in: ...Date.now)
+            Button("Save report") { record() }
+                .disabled(busy || (galaxy.isEmpty && (name.isEmpty || (bond.isEmpty && encounters.isEmpty))))
+        }
+        .onChange(of: selected) { _ in
+            bond = ""
+            encounters = ""
+        }
+    }
+
+    @MainActor private func record() {
+        let map = galaxy.isEmpty ? nil : MoveInGalaxy(name: galaxy, observedAt: date)
+        let report = bond.isEmpty && encounters.isEmpty ? nil :
+            MoveInProgress(neighbor: name, bond: Int(bond), encounters: Int(encounters), observedAt: date)
+        guard (bond.isEmpty || Int(bond) != nil), (encounters.isEmpty || Int(encounters) != nil) else {
+            message = "Use whole numbers or leave the field blank."
+            return
+        }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await journal.recordMoveIn(report, galaxy: map, in: scope)
+                message = "Saved on this device."
+                bond = ""
+                encounters = ""
+                galaxy = ""
+                revision += 1
+            } catch PlayGoalJournal.InputError.changedPlan {
+                message = "A newer reading is saved. Check its date before trying again."
+            } catch { message = "Couldn’t save. Check the counts and observation time." }
+        }
+    }
+
+    @MainActor private func reload() async {
+        do {
+            let plan = try await journal.read(scope)
+            let result = try await MoveIn.load(readings: readings, plan: plan)
+            try Task.checkCancellation()
+            comparison = result
+            if !selected.isEmpty && result.candidates.isEmpty { selected = "" }
+            if let wish { selected = wish.id }
+            if message == "Couldn’t open this plan." { message = nil }
+        } catch {
+            if !Task.isCancelled { message = "Couldn’t open this plan." }
+        }
     }
 }
 

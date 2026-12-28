@@ -160,7 +160,7 @@ struct PlayPlanView: View {
         }
         .sheet(item: $editing) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,
-                           countsChanged: { plan = $0 },
+                           readings: readings, countsChanged: { plan = $0 },
                            save: { edited in plan = try await journal.save(edited, in: scope) },
                            delete: { plan = try await journal.delete(goal.id, in: scope) })
         }
@@ -552,6 +552,7 @@ struct PlayGoalEditor: View {
     @State private var choosingRecipe = false
     private let originallyPutAway: Bool
     private let originalRecipe: SavedRecipe?
+    private let readings: [PlanetReading]
     private let countsChanged: ((PlayGoals) -> Void)?
     @State private var saving = false
     @State private var failure = false
@@ -568,8 +569,9 @@ struct PlayGoalEditor: View {
     let delete: () async throws -> Void
 
     init(goal: PlayGoal, existing: Bool, journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool,
-         countsChanged: ((PlayGoals) -> Void)? = nil,
+         readings: [PlanetReading] = [], countsChanged: ((PlayGoals) -> Void)? = nil,
          save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
+        self.readings = readings
         _goal = State(initialValue: goal)
         originallyPutAway = goal.isPutAway
         originalRecipe = goal.recipe
@@ -598,6 +600,11 @@ struct PlayGoalEditor: View {
                 storySection
                 giftSection
                 requestSection
+                if let wish = goal.moveIn {
+                    Section("Move-in wish") {
+                        MoveInCheck(journal: journal, scope: scope, readings: readings, wish: wish)
+                    }
+                }
                 recipeSection
                 closingRows
             }

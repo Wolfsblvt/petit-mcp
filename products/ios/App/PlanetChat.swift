@@ -1111,7 +1111,7 @@ private struct ApplePlanetChat: View {
             let marketRefresh = ForegroundMarket.refreshAction(sample: sample)
             let cardRefresh = await PlanetCardBrowser.refreshAction(in: scope, includeNames: !provider.isCloud, sample: sample)
             opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals, homeShop: shop,
-                                                       samplePrices: sample, checkIn: .device,
+                                                       samplePrices: sample, deviceMoveIn: !provider.isCloud, checkIn: .device,
                                                        memories: provider.isCloud || sample ? nil : .device,
                                                        shopJournal: sample ? nil : .appDisplay,
                                                        marketRefresh: marketRefresh,

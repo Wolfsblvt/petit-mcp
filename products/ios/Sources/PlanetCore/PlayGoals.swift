@@ -97,6 +97,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         crafts = value > 1 ? min(value, Self.batchLimit) : nil
     }
     public var giftVisit: SavedGiftVisit?
+    public internal(set) var moveIn: MoveInWish?
     /// What the player saw in game, independent of the local completion checkmark.
     public fileprivate(set) var neighborRequest: NeighborRequest?
 
@@ -224,6 +225,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 
     /// Keep a saved request, setup, recipe or gift recognizable after the player renames the goal.
     public var savedPlanDetail: String? {
+        if let moveIn { return "Move-in wish · \(moveIn.name) · \(moveIn.savedAt.formatted(date: .abbreviated, time: .omitted))" }
         if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
         if let setup { return "Setup · \(setup.items.count) requirements" }
         if let gift = giftVisit {
@@ -450,6 +452,8 @@ public struct PlayPreferences: Equatable, Sendable {
 /// The same priority and shared-minute rules used by the desktop play planner.
 public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
+    public internal(set) var moveInReports: [MoveInProgress]?
+    public internal(set) var moveInGalaxy: MoveInGalaxy?
     fileprivate var savedPersonalSteps: [PersonalVisitStep]?
     public var personalSteps: [PersonalVisitStep] { savedPersonalSteps ?? [] }
 
@@ -601,18 +605,19 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// Find a thought or a listed ingredient without reordering the visit.
-    public func findGoals(_ query: String = "") -> [PlayGoal] {
-        matchingGoals(query.split(whereSeparator: \.isWhitespace).map(String.init)).sorted { first, second in
+    public func findGoals(_ query: String = "", includeMoveIn: Bool = true) -> [PlayGoal] {
+        matchingGoals(query.split(whereSeparator: \.isWhitespace).map(String.init), includeMoveIn: includeMoveIn).sorted { first, second in
             (first.bookmark?.savedAt ?? .distantPast) > (second.bookmark?.savedAt ?? .distantPast)
         }
     }
 
-    fileprivate func matchingGoals(_ words: [String]) -> [PlayGoal] {
+    fileprivate func matchingGoals(_ words: [String], includeMoveIn: Bool = true) -> [PlayGoal] {
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
             let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.sighting?.clues, goal.recipe?.title,
                                      goal.giftVisit?.neighborName, goal.identifiedCreature, goal.neighborRequest?.neighbor,
-                                     goal.neighborRequest?.title, goal.neighborRequest?.objective]
+                                     goal.neighborRequest?.title, goal.neighborRequest?.objective,
+                                     includeMoveIn ? goal.moveIn?.name : nil]
             let items = goal.packingItems
             return words.allSatisfy { word in
                 fields.contains { $0?.localizedStandardContains(word) == true }

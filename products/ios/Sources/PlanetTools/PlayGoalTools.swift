@@ -143,7 +143,13 @@ enum PlayGoalTools {
         return "\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report
     }
 
-    static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool) throws -> (text: String, links: [PlayGoal]) {
+    static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool,
+                          includeMoveIn: Bool = false) throws -> (text: String, links: [PlayGoal]) {
+        func summary(_ goal: PlayGoal) -> String {
+            guard includeMoveIn, goal.moveIn != nil, let detail = goal.savedPlanDetail else { return describe(goal) }
+            let check = goal.isOpen ? " · Check progress with plan_neighbor_invitation, goal_id " + goal.id.uuidString : ""
+            return describe(goal) + "\n" + detail + check
+        }
         if let value = arguments["goal_id"] {
             guard arguments.count == 1, case .string(let raw) = value, let id = UUID(uuidString: raw) else {
                 throw MCPError.invalidParams("Use one saved goal ID without a search query.")
@@ -151,7 +157,7 @@ enum PlayGoalTools {
             guard let goal = plan.goals.first(where: { $0.id == id }) else {
                 return ("That goal is no longer in this plan. Search your current goals.", [])
             }
-            return (describe(goal) + packingNote(goal, plan: plan, onPlanet: onPlanet), [goal])
+            return (summary(goal) + packingNote(goal, plan: plan, onPlanet: onPlanet), [goal])
         }
         if let value = arguments["market_id"] {
             guard onPlanet, arguments.count == 1, case .string(let id) = value,
@@ -170,11 +176,11 @@ enum PlayGoalTools {
             throw MCPError.invalidParams("Search this play plan with words from a saved goal.")
         }
         guard !plan.goals.isEmpty else { return ("This play plan has no saved goals.", []) }
-        let matches = plan.findGoals(query)
+        let matches = plan.findGoals(query, includeMoveIn: includeMoveIn)
         guard !matches.isEmpty else { return ("No matching goals in this plan. Try fewer words.", []) }
         let searched = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var text = matches.map { goal in
-            describe(goal) + (goal.ingredientMatch(query).map { "\n" + $0 } ?? "")
+            summary(goal) + (goal.ingredientMatch(query).map { "\n" + $0 } ?? "")
         }.joined(separator: "\n")
         let open = matches.filter { $0.isOpen }
         if matches.count == 1, let single = matches.first {
