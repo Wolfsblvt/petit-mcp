@@ -1026,6 +1026,7 @@ struct PantryView: View {
     @State private var station = ""
     @State private var mealEffect = ""
     @State private var page: PantryMenu?
+    @State private var bestPaidFirst = false
     @State private var ingredient: CookingIngredient?
     @State private var offset = 0
     @State private var requested: Int?
@@ -1078,7 +1079,7 @@ struct PantryView: View {
             do {
                 let menu = try await RecipeGuide.shared.menu(chefLevel: Int(level),
                     cookware: station.isEmpty ? nil : station, offset: start, ingredient: ingredient, mealEffect: mealEffect,
-                    language: gameNames.code)
+                    bestPaidFirst: bestPaidFirst, plan: plan, language: gameNames.code)
                 try Task.checkCancellation()
                 page = menu
                 offset = start
@@ -1098,6 +1099,9 @@ struct PantryView: View {
                 Text(choice.dish.mealEffects[index].report).font(.footnote)
             }
             Text(choice.packing.nextAction).font(.footnote).foregroundStyle(.secondary)
+            if choice.showsSaleComparison {
+                Text(choice.saleComparison(language: gameNames.code)).font(.footnote)
+            }
         }
     }
 
@@ -1110,6 +1114,7 @@ struct PantryView: View {
         Section {
             CookingFilters(level: $level, station: $station, ingredient: $ingredient, mealEffect: $mealEffect,
                            sample: false, editing: $editing)
+            Toggle("Best estimated sale first", isOn: $bestPaidFirst)
             if level.isEmpty || (Int(level) ?? 0) > 0 {
                 Button("Check the menu") { editing = nil; requested = 0 }
             }
@@ -1121,12 +1126,13 @@ struct PantryView: View {
         .onChange(of: station) { _ in page = nil; failure = nil }
         .onChange(of: ingredient?.id) { _ in page = nil; failure = nil }
         .onChange(of: mealEffect) { _ in page = nil; failure = nil }
+        .onChange(of: bestPaidFirst) { _ in page = nil; failure = nil }
         if requested != nil { ProgressView("Checking ingredients…") }
         if let failure { Text(failure) }
         if let page {
             Section {
                 if page.total == 0 { Text("No dishes listed for these filters.") }
-                ForEach(page.choices(in: plan, names: gameNames)) { choice in
+                ForEach(page.choices(in: plan, bestPaidFirst: bestPaidFirst, names: gameNames, chefLevel: Int(level))) { choice in
                     if let detail = choice.dish.detail {
                         NavigationLink {
                             RecipeDetailView(summary: detail, journal: journal, scope: scope, sample: false, loaded: true)

@@ -1600,7 +1600,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     filter by category or an ingredient by in-game name or ID. For a buff, such as before fishing or farming, set meal_effect
     to its name or to what the player wants to do. Follow next_offset with the same filters.
     Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
-    listed_min_sell_price is the dish's lowest listed price, ingredients_sell_for what the counted ingredients would bring uncooked.
+    Use cooking_sale for the estimated successful dish and difference from selling the same ingredients raw. The listed range is catalogue context before proficiency. Keep unknown prices and bonus ranges visible.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
     otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
@@ -1614,13 +1614,15 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     states = book.recipe_planning_evidence(uid, server) if uid else {}
     records = book.ingredient_counts(uid, server) if uid and not only_said_counts else None
     reports = book.gift_reports(uid, server) if uid else None
-    chef_evidence = cooking_progress.chef_level_evidence(chef_level, book.cooking_reports(uid, server) if uid else [])
+    cooking_reports = book.cooking_reports(uid, server) if uid else []
+    chef_evidence = cooking_progress.chef_level_evidence(chef_level, cooking_reports)
+    dish_reports = cooking_progress.report_view(cooking_reports, None)["dishes"]
 
     async def page(states, records, uid, server, asked_about=None):
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                        ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                        learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
-                                       asked_about=asked_about)
+                                       asked_about=asked_about, dish_reports=dish_reports)
     if said_counts is not None:
         return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page), **used}
     return {**await page(states, records, uid, server), **used}

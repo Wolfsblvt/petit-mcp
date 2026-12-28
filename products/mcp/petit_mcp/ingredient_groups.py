@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import catalogue
+from .ingredients import compare_stock
 
 # A graded slot accepts only items cooked at that grade. The tables carry the same numeric grade.
 GRADES = {"rare": 2, "stellar": 3}
@@ -48,8 +49,17 @@ def listed_price(value) -> int | float | None:
 
 
 def _summary(item: dict, language: str) -> dict:
-    price = listed_price(item.get("sellPrice"))
+    price = sell_price(item)
     return {**catalogue.item_summary(item, language), **({"sell_price": price} if price is not None else {})}
+
+
+def sell_price(item: dict) -> int | float | None:
+    """Normal sell value of this exact catalogue item, including its grade."""
+    price = item.get("sellPrice")
+    amount = listed_price(price)
+    if amount is None and isinstance(price, dict):
+        return listed_price(price.get("game"))
+    return amount
 
 
 def _grade(row: dict, table: str):
@@ -179,26 +189,43 @@ def dishes_to_try(items: dict[str, dict], quantities: dict[str, int], recipes: l
 
     The item tables link most foods to their dishes but no dish at all to milk, eggs or meat, so the short
     ingredient line on each public recipe fills those in. It is a hint for ordering. The recipe card still decides."""
+    return dish_bag_fit(items, quantities, recipes)[0]
+
+
+def dish_bag_fit(items: dict[str, dict], quantities: dict[str, int], recipes: list[dict],
+                 *, priced: bool = False) -> tuple[dict[str, int], dict[str, float]]:
+    """Order public recipe leads before loading the exact cards for a page."""
     linked = {link["id"] for item in items.values() for link in item.get("cooksInto") or []
               if isinstance(link, dict) and isinstance(link.get("id"), str)}
-    foods = [(_food_labels(item), _grade(item, item_id.split(".")[0]), quantities.get(item_id, 0))
-             for item_id, item in items.items()]
-    missing = {}
+    foods = [(key, _food_labels(item), _grade(item, key.split(".")[0])) for key, item in sorted(items.items())]
+    prices = {key: sell_price(item) for key, item in items.items()} if priced else {}
+    missing, values = {}, {}
     for recipe in recipes:
         if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str):
             continue
         line = recipe_fact(recipe, "Ingredients")
         parts = Counter(line.split(" + ")) if line else Counter()
         open_parts = 0
+        slots = []
         for part, needed in parts.items():
             graded = GRADED_LABEL.fullmatch(part)
             names = set((graded[1] if graded else part).split(" / "))
             wanted = GRADES[graded[2].casefold()] if graded else None
-            held = sum(count for labels, grade, count in foods if labels & names and wanted in (None, grade))
+            matching = [key for key, labels, grade in foods if labels & names and wanted in (None, grade)]
+            held = sum(quantities.get(key, 0) for key in matching)
             open_parts += max(0, needed - held)
+            if priced:
+                slots.append({"label": part, "quantity": needed, "alternatives": [{"id": key} for key in matching]})
         if recipe["id"] in linked or parts and open_parts < parts.total():
             missing[recipe["id"]] = open_parts
-    return {**dict.fromkeys(linked, max(missing.values(), default=0)), **missing}
+            if priced and slots and open_parts == 0:
+                allocation = compare_stock(slots, quantities)
+                used = [(prices[key], count) for slot in allocation["slots"] for key, count in slot["use"].items()]
+                if allocation["status"] == "covered_by_recorded_counts" and all(price is not None for price, _ in used):
+                    values[recipe["id"]] = sum(price * count for price, count in used)
+                else:
+                    missing[recipe["id"]] = sum(slot["unfilled"] or 0 for slot in allocation["slots"])
+    return {**dict.fromkeys(linked, max(missing.values(), default=0)), **missing}, values
 
 
 LISTED_DISHES = 10

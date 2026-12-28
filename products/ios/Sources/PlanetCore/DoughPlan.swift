@@ -102,15 +102,18 @@ extension BagReview {
     private func cooking(_ earning: Earnings, prices: [String: Double], spare: [String: Int]) -> [String] {
         let currency = GameMoney.name("Dough", language: language)
         let level = plan.chefLevelEvidence(stated: nil, at: now)?.level
-        let menu = Dictionary(grouping: earning.menu?.dishes ?? [], by: \.id)
-        let counts = spare.filter { $0.value > 0 && prices[$0.key] != nil }
-        var choices: [(rank: Int, gain: Double, id: String, line: String)] = []
+        let guide = earning.menu
+        let menu = Dictionary(grouping: guide?.dishes ?? [], by: \.id)
+        let readings = CookingReadings(plan.cookingReports, at: now)
+        let cookware = readings.cookware
+        let counts = spare.filter { $0.value > 0 }
+        var choices: [(better: Bool, rank: Int, upside: Double, gain: Double, id: String, line: String)] = []
         for (id, dish) in dishes where !dish.blocked && recipes[id]?.isMaterialCraft != true {
             guard !dish.slots.isEmpty else { continue }
             let entry = menu[id]?.first
-            guard let price = entry?.listedMinSellPrice ?? (dish.exact ? unitPrice(id) : nil), price > 0 else { continue }
+            if entry?.fixedSellPrice != nil || entry?.cookingCategory == "Miracle Feast" { continue }
             if let level, let required = entry?.level, required > level { continue }
-            if plan.cookwareCheck(for: entry?.cookware) != nil { continue }
+            if CookingReadings.cookwareCheck(for: entry?.cookware, in: cookware) != nil { continue }
             let needed = dish.slots.map(\.quantity)
             let uses = allocate(dish.slots, needed: needed, counts: counts).used
             guard zip(needed, uses).allSatisfy({ $0.0 == $0.1.values.reduce(0, +) }) else { continue }
@@ -118,19 +121,34 @@ extension BagReview {
             for slot in uses {
                 for (id, amount) in slot { used[id, default: 0] += amount }
             }
-            let raw = used.reduce(0.0) { $0 + (prices[$1.key] ?? 0) * Double($1.value) }
-            guard price > raw else { continue }
+            let normal = ingredientTotal(used, price: unitPrice)
+            let raw = ingredientTotal(used) { prices[$0] ?? unitPrice($0) }
+            let sale = entry.flatMap { guide?.sale(for: $0, readings: readings) } ?? DishSale()
+            let estimate = sale.estimate(raw: normal)
+            let gain = raw.flatMap { price in estimate.map { $0.lowerBound - price } } ?? -Double.infinity
+            let upside = raw.flatMap { price in estimate.map { $0.upperBound - price } } ?? -Double.infinity
+            let better = gain > 0
             let ingredients = used.keys.sorted().map { "\(used[$0] ?? 0) × \(name($0) ?? $0)" }.joined(separator: ", ")
             let check = !dish.exact || dish.slots.contains { $0.partial || $0.requiresGradeCheck == true }
             let rank = (dish.learned ? 0 : 2) + (check ? 1 : 0)
             let unlock = dish.learned ? "learned" : "check unlock"
             let detail = check ? " · check card quantities and grades" : ""
-            let gain = price - raw
-            let line = "Cook instead · \(dish.name) · \(ingredients) · \(raw.formatted()) raw → \(price.formatted()) minimum \(currency) · +\(gain.formatted()) · \(unlock)\(detail)"
-            choices.append((rank, price - raw, id, line))
+            let action = better ? "Cook instead" : "Compare cooking"
+            let line = "\(action) · \(dish.name) · \(ingredients) · \(sale.line(normalRaw: normal, sellRaw: raw, currency: currency)) · \(unlock)\(detail)"
+            choices.append((better, rank, upside, gain, id, line))
         }
-        choices.sort { ($0.rank, -$0.gain, $0.id) < ($1.rank, -$1.gain, $1.id) }
+        choices.sort { ($0.better ? 0 : 1, $0.rank, -$0.upside, -$0.gain, $0.id)
+            < ($1.better ? 0 : 1, $1.rank, -$1.upside, -$1.gain, $1.id) }
         return choices.prefix(3).map(\.line)
+    }
+
+    private func ingredientTotal(_ used: [String: Int], price: (String) -> Double?) -> Double? {
+        var total = 0.0
+        for (id, count) in used {
+            guard let unit = price(id) else { return nil }
+            total += unit * Double(count)
+        }
+        return total
     }
 
     func earningsReport(_ earning: Earnings, outing: DoughOuting, spare: [String: Int],
@@ -177,7 +195,8 @@ extension BagReview {
         lines.append("Check " + unknown.joined(separator: " · "))
         lines += outing.lines
         let dishes = cooking(earning, prices: prices, spare: spare)
-        if dishes.isEmpty && !stacks.isEmpty { lines.append("No higher listed dish minimum found for these spare ingredients.") }
+        if dishes.isEmpty && !stacks.isEmpty { lines.append("No dish matched these spare ingredients.") }
+        if !dishes.isEmpty { lines.append("Estimates are for a successful cook. Raw uses a quoted bid where available.") }
         lines += dishes
         return lines.joined(separator: "\n")
     }

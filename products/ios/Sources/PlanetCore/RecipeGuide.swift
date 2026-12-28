@@ -233,7 +233,8 @@ public actor RecipeGuide {
                             kind = try? fields.decode(String.self, forKey: .kind)
                             name = try fields.decode(LocalText.self, forKey: .name)
                             // A missing numeric price still leaves an exact usable ingredient option.
-                            sellPrice = (try? fields.decode(CatalogueValue.self, forKey: .sellPrice))?.listedPrice
+                            let price = try? fields.decode(CatalogueValue.self, forKey: .sellPrice)
+                            sellPrice = price?.listedPrice ?? price?["game"]?.listedPrice
                         }
                     }
                 }

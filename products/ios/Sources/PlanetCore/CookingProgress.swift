@@ -110,7 +110,10 @@ struct CookingReadings {
         let tier = fact { $0.dishes?[id]?.proficiencyTier }
         let percent = fact { $0.dishes?[id]?.proficiencyPercent }
         let inferred = percent?.value.flatMap { value in thresholds.filter { $0.value <= value }.keys.max() }
-        guard let tier, let percent, let inferred else { return tier?.value ?? inferred }
+        guard let tier, let percent else { return tier?.value ?? inferred }
+        if (tier.value == nil && tier.date >= percent.date) ||
+            (percent.value == nil && percent.date >= tier.date) { return nil }
+        guard let inferred else { return tier.value }
         if tier.date == percent.date, tier.value != inferred { return nil }
         return tier.date >= percent.date ? tier.value : inferred
     }

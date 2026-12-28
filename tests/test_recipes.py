@@ -309,7 +309,11 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                  "countsAs": [{"key": "berry", "name": {"eng": "Berry"}}]}
         # A decoration can share a food's name. Only the food is an ingredient.
         index = [{"id": "crop.1", "kind": "crop", "name": "Berry"}, {"id": "furniture.1", "kind": "furniture", "name": "Berry"}]
-        answers = {"/datasets/cooking": {"sections": [{"id": "dishes", "rows": rows}]}, "/recipe": table, "/crop": [berry],
+        proficiency = [{"level": tier, "from": start, "price": bonus}
+                       for tier, (start, bonus) in enumerate([(0, 0), (10, 10), (50, 15), (100, 20)], 1)]
+        answers = {"/datasets/cooking": {"sections": [{"id": "dishes", "rows": rows},
+                                                      {"id": "proficiency", "rows": proficiency}]},
+                   "/recipe": table, "/crop": [berry],
                    "/search-index": index, "/entities": [berry]}
 
         def recipe(slug, crafts, language, *, dish_only, listed=None):
@@ -326,19 +330,23 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                 patch("petit_mcp.recipes.plan", side_effect=recipe):
             server.record_ingredient_count("42", "one", "crop.1", 2)
             await server.mcp.call_tool("record_cooking_report", {"report": {
-                "uid": "42", "server": "one", "report_id": "level", "chef_level": 6}})
+                "uid": "42", "server": "one", "report_id": "level", "chef_level": 6,
+                "dishes": {"recipe.1": {"proficiency_tier": 4}, "recipe.2": {"proficiency_tier": 1},
+                           "recipe.3": {"proficiency_percent": 20}}}})
             args = {"uid": "42", "server": "one", "best_paid_first": True}
             _, best = await server.mcp.call_tool("find_dishes_from_my_bag", args)
             _, berries = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "berries"})
             _, first = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "berries", "limit": 2})
             _, unknown = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "moon dust"})
         self.assertEqual([(dish["name"], dish.get("ingredients_sell_for")) for dish in best["dishes"]],
-                         [("cake", 24), ("tea", 24), ("stew", 24), ("roast", 24), ("feast", None)])
+                         [("stew", 24), ("tea", 24), ("cake", 24), ("roast", 24), ("feast", None)])
+        self.assertEqual(best["dishes"][0]["cooking_sale"]["dish_dough"], [28.8, 28.8])
+        self.assertNotIn("dish_dough", best["dishes"][-1]["cooking_sale"])
         self.assertTrue(best["menu"]["best_paid_first"])
         self.assertEqual(berries["menu"]["ingredient_id"], "crop.1")
         self.assertEqual({dish["ingredient_match"] for dish in berries["dishes"]}, {"listed_alternative"})
         # The dearest dish needs a truffle nobody counted, so it waits behind the ones this bag can make.
-        self.assertEqual([dish["name"] for dish in first["dishes"]], ["cake", "tea"])
+        self.assertEqual([dish["name"] for dish in first["dishes"]], ["stew", "tea"])
         self.assertEqual((unknown["status"], unknown["candidates"]), ("choose_ingredient", []))
 
     async def test_pantry_without_counted_stock_can_answer_locally(self):

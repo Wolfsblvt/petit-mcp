@@ -5,7 +5,7 @@ from datetime import datetime
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from petit_mcp import server
+from petit_mcp import cooking_value, server
 from petit_mcp.community import CommunityJournal, READ
 from petit_mcp.submitted import SubmittedBoard
 from petit_mcp.visits import GiftReports
@@ -18,6 +18,10 @@ from test_spare_and_catch_up import ROLE, STAMP, TABLES
 TOOL = "plan_earn_dough"
 QUESTION = {"minutes": 45, "season": "winter", "planet_hour": "tonight", "weather": "snow",
             "region": "hexia", "language": "de", "keep_in_bag": {"crop.1": 1}}
+SALE_STEPS = {"id": "proficiency", "rows": [
+    {"level": level, "from": start, "price": bonus}
+    for level, (start, bonus) in enumerate([(0, 0), (10, 10), (50, 15), (100, 20)], 1)
+]}
 PUBLIC = {
     **TABLES,
     "/furniture": [], "/clothing": [], "/item": [],
@@ -35,9 +39,9 @@ PUBLIC = {
          "extra": extra(Picked_from="Bellflower Plant", Growth="Bud to Plant")},
     ],
     "/datasets/cooking": {"sections": [{"id": "dishes", "rows": [
-        {"dish": [{"ref": "recipe.1"}], "priceLow": 18},
+        {"dish": [{"ref": "recipe.1"}], "priceLow": 18, "priceHigh": 30},
         {"dish": [{"ref": "recipe.2"}], "priceLow": 500},
-    ]}]},
+    ]}, SALE_STEPS]},
     "/datasets/crop-grades": {"sections": [{"rows": [{"item": [{"ref": "crop.1", "name": "Berry"}]}]}]},
 }
 
@@ -114,13 +118,30 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["name"] for row in answer["gather"]], ["Erz"])
         self.assertEqual([(row["name"], row["quantity"], datetime.fromisoformat(row["observed_at"])) for row in answer["sell"]],
                          [("Beere", 4, datetime.fromisoformat(STAMP))])
-        dish, = answer["cook_instead"]
-        self.assertEqual((dish["name"], dish["raw_dough"], dish["minimum_dough"], dish["extra_dough"]),
-                         ("Kuchen", 12, 18, 6))
+        self.assertEqual(answer["cook_instead"], [])
+        dish, = answer["cooking_comparisons"]
+        self.assertEqual((dish["name"], dish["raw_dough"], dish["listed_min_sell_price"]), ("Kuchen", 12, 18))
+        self.assertEqual(dish["cooking_sale"], {"normal_ingredients_dough": 12, "bonus_percent_range": [0, 20],
+                                              "dish_dough": [12, 14.4], "difference_dough": [0, 2.4]})
         self.assertFalse(dish["check_card"])
         self.assertEqual(dish["ingredients"][0]["quantity"], 2)
         self.assertTrue(all(set(params) <= {"langs", "lang"} for _, params in self.requests))
         self.assertNotIn("Private picnic", str(self.requests))
+
+        await call("record_cooking_report", {"report": {**ROLE, "report_id": "pie-cookbook", "observed_at": STAMP,
+                                                        "dishes": {"recipe.1": {"proficiency_percent": 50}}}})
+        better_grade = {**PUBLIC["/crop"][0], "sellPrice": {"game": 12, "value": 12}}
+        with patch.dict(PUBLIC, {"/crop": [better_grade]}):
+            answer = await call(TOOL, QUESTION)
+        cook, = answer["cook_instead"]
+        self.assertEqual(cook["raw_dough"], 24)
+        self.assertEqual(cook["cooking_sale"], {"normal_ingredients_dough": 24, "bonus_percent": 15,
+                                              "dish_dough": [27.6, 27.6], "difference_dough": [3.6, 3.6]})
+
+        await call("record_cooking_report", {"report": {**ROLE, "report_id": "same-time-conflict", "observed_at": STAMP,
+                                                        "dishes": {"recipe.1": {"proficiency_tier": 2}}}})
+        conflict = await call(TOOL, QUESTION)
+        self.assertEqual(conflict["cooking_comparisons"][0]["cooking_sale"]["bonus_percent_range"], [0, 20])
 
     async def test_temporary_counts_replace_saved_and_live_bids_can_reverse_a_cook(self):
         book = server.journal()
@@ -134,6 +155,9 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["sell"][0]["unit_dough"], 10)
         self.assertEqual(answer["sell"][0]["quantity"], 3)
         self.assertEqual(answer["cook_instead"], [])
+        dish, = answer["cooking_comparisons"]
+        self.assertEqual(dish["cooking_sale"]["dish_dough"], [12, 14.4])
+        self.assertEqual(dish["cooking_sale"]["difference_dough"], [-8, -5.6])
         self.assertFalse(answer["said_counts"]["saved"])
         self.assertEqual(book.ingredient_counts(**ROLE)[0]["quantity"], 1)
 
@@ -175,5 +199,18 @@ class DoughTonight(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(answer["market"]["visit_code"], "North")
                         self.assertEqual(answer["sell"][0]["unit_dough"], 10)
                         self.assertFalse(answer["cook_instead"])
+                        comparison, = answer["cooking_comparisons"]
+                        self.assertEqual(comparison["cooking_sale"]["difference_dough"], [-8, -5.6])
                     else:
                         self.assertNotIn("North", str(answer))
+
+    def test_a_fixed_feast_has_no_bonus_and_an_unpriced_dish_has_no_estimate(self):
+        reference = cooking_value.SaleReference({"sections": [SALE_STEPS, {"id": "miracle-feasts", "rows": [
+            {"feast": [{"ref": "recipe.9"}], "price": 200}
+        ]}]})
+        fixed = reference.terms("recipe.9", {}, {})
+        self.assertEqual(cooking_value.comparison(fixed, None, None),
+                         {"fixed_dough": 200, "normal_ingredients_dough": None, "dish_dough": [200, 200]})
+        unknown = reference.terms("recipe.1", {"priceLow": 30, "priceHigh": 50}, {})
+        self.assertEqual(cooking_value.comparison(unknown, None, None),
+                         {"bonus_percent_range": [0, 20], "normal_ingredients_dough": None})

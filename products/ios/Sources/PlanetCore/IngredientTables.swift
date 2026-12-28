@@ -53,7 +53,8 @@ struct IngredientTables: Sendable {
             classKey = try? fields.decode(String.self, forKey: .classKey)
             creatureClass = try? fields.decode(LocalText.self, forKey: .creatureClass)
             cookingGrade = try? fields.decode(Int.self, forKey: .cookingGrade)
-            price = (try? fields.decode(CatalogueValue.self, forKey: .sellPrice))?.listedPrice
+            let sellPrice = try? fields.decode(CatalogueValue.self, forKey: .sellPrice)
+            price = sellPrice?.listedPrice ?? sellPrice?["game"]?.listedPrice
             rarity = (try? fields.decode(Int.self, forKey: .rarity)) ?? (try? fields.decode(Value.self, forKey: .rarity))?.value
         }
     }

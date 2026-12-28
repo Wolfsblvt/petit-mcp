@@ -229,6 +229,27 @@
       output.append(controls);
     }
 
+    function dishPrice(dish) {
+      const {listed_min_sell_price: low, listed_max_sell_price: high, ingredients_sell_for: raw, cooking_sale: sale} = dish;
+      const dough = value => value.toLocaleString(undefined, {maximumFractionDigits: 2});
+      const range = ([min, max], signed = false) => {
+        const label = value => (signed && value > 0 ? "+" : "") + dough(value);
+        return (min === max ? label(min) : label(min) + (signed ? " to " : "–") + label(max)) + " Dough";
+      };
+      if (Number.isFinite(sale?.fixed_dough)) return "Fixed " + dough(sale.fixed_dough) + " Dough if a Miracle Feast appears";
+      const parts = [];
+      if (sale) {
+        parts.push(Number.isFinite(raw) ? "Raw " + dough(raw) + " Dough" : "Raw value unknown");
+        parts.push(sale.dish_dough ? "Cooked ≈ " + range(sale.dish_dough) : "Cooked value unknown");
+        if (sale.difference_dough) parts.push("Difference ≈ " + range(sale.difference_dough, true));
+        parts.push(Number.isFinite(sale.bonus_percent) ? "Reported proficiency +" + dough(sale.bonus_percent) + "%" : "Proficiency bonus unknown");
+      } else if (Number.isFinite(raw)) {
+        parts.push("Raw " + dough(raw) + " Dough");
+      }
+      if (Number.isFinite(low)) parts.push("Catalogue base " + (Number.isFinite(high) ? range([low, high]) : "from " + dough(low) + " Dough"));
+      return parts.join(" · ");
+    }
+
     function appendDishes(rows, dishes, role, menu, editable, cooking) {
       for (const dish of dishes) {
         const row = element("details", "");
@@ -244,9 +265,8 @@
           title.append(element("span", [effect.name, effect.when === "gifted" ? "When gifted" : "When eaten",
             Number.isFinite(effect.chance_percent) ? effect.chance_percent + "% chance" : null].filter(Boolean).join(" · ")));
         }
-        const price = [Number.isFinite(dish.listed_min_sell_price) && "Listed from " + dish.listed_min_sell_price,
-          Number.isFinite(dish.ingredients_sell_for) && "ingredients uncooked " + dish.ingredients_sell_for].filter(Boolean);
-        if (price.length) title.append(element("span", price.join(" · ")));
+        const price = dishPrice(dish);
+        if (price) title.append(element("span", price));
         if (dish.stock_status) title.append(element("span", "One craft · " + (stockLabels[dish.stock_status] ?? "Check ingredients")));
         row.append(title);
         if (evidence?.recipe_book && !later.includes("recipe_book")) {

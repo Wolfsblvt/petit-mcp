@@ -4,7 +4,7 @@ import asyncio
 from collections import Counter
 from datetime import UTC, datetime
 
-from . import catalogue, catching, galaxy, cooking_progress, farming, harvest, ingredient_groups, neighbors, recipe_book, spare, starting
+from . import catalogue, catching, cooking_progress, cooking_value, farming, galaxy, harvest, ingredient_groups, neighbors, recipe_book, spare, starting
 from .ingredients import PlanetRole, compare_stock
 from .visits import GiftReports
 
@@ -14,7 +14,8 @@ DESCRIPTION = (
     "answer only. Season defaults to the current calendar. Use year for all seasons. Keep collection needs. "
     "Use galaxy for a one-question choice or region for an islet. Explain galaxy_basis. "
     "Use keep_in_bag for extra holds by ID, including gifts. "
-    "Give dated prices per item, not an hourly rate or evening total. Cooking replaces selling its ingredients."
+    "Give dated prices per item, not an hourly rate or evening total. Use cooking_sale for a successful cook estimate. "
+    "Only cook_instead beats the raw sale across the estimate; cooking_comparisons may be uncertain or pay less."
 )
 SHORTLIST = 3
 
@@ -114,13 +115,14 @@ def sale_route(quote: dict) -> tuple[dict, dict]:
             "status": "home_only" if "home_estimate" in quote else "compared"}, prices
 
 
-def cooking(bag: spare.Allocation, stock: dict, table: dict, states: dict, reports: list, language: str) -> list:
+def cooking(bag: spare.Allocation, stock: dict, items: dict, table: dict, states: dict,
+            reports: list, language: str) -> tuple[list, list]:
     """Compare one feasible allocation per dish with selling those same units on the chosen route."""
     menu = {ref["ref"]: row for row in farming.rows(table, "dishes") for ref in row.get("dish") or []
             if isinstance(ref, dict) and isinstance(ref.get("ref"), str)}
     view = cooking_progress.report_view(reports, None)
     level = cooking_progress.value(view["facts"], "chef_level")
-    counts = {key: row["quantity"] for key, row in stock.items()}
+    reference = cooking_value.SaleReference(table)
     choices = []
     for key, (slots, basis) in bag.slots.items():
         if not slots or basis not in ("card", "ingredient_line"):
@@ -129,32 +131,55 @@ def cooking(bag: spare.Allocation, stock: dict, table: dict, states: dict, repor
         if state in ("locked", "pending", "conflicting"):
             continue
         dish = menu.get(key, {})
-        price = ingredient_groups.listed_price(dish.get("priceLow"))
-        if price is None and basis == "card":
-            price = starting.normal_unit_price(bag.cards[key])
+        terms = reference.terms(key, dish, view["dishes"].get(key, {}))
+        # A Feast is an occasional outcome, never an alternative to plan on cooking.
+        if "fixed_dough" in terms or catalogue.localized(dish.get("category"), "eng") == "Miracle Feast":
+            continue
         required = dish.get("chef")
         station = catalogue.localized(dish.get("cookware"), "eng")
-        if not price or (level and type(required) is int and required > level):
+        if level and type(required) is int and required > level:
             continue
         if cooking_progress.cookware_check(station, view["cookware"].get(catalogue.name_key(station))):
             continue
-        allocation = compare_stock(slots, counts)
+        allocation = compare_stock(slots, bag.spare)
         if allocation["status"] != "covered_by_recorded_counts":
             continue
         used = Counter()
         for slot in allocation["slots"]:
             used.update(slot["use"])
-        raw = sum(stock[item]["unit_dough"] * amount for item, amount in used.items())
-        if price <= raw:
-            continue
+        ingredients = []
+        for item, amount in used.items():
+            reference_item = items.get(item, {})
+            normal = starting.normal_unit_price(reference_item)
+            raw_sale = stock.get(item) or {"item_id": item, "unit_dough": normal,
+                                           "name": catalogue.localized(reference_item.get("name"), language) or item}
+            ingredients.append({**raw_sale, "quantity": amount, "normal_unit_dough": normal})
+        normal = _ingredient_total(ingredients, "normal_unit_dough")
+        raw = _ingredient_total(ingredients, "unit_dough")
+        sale = cooking_value.comparison(terms, normal, raw)
         check = basis == "ingredient_line" or any(slot.get("grade") or slot.get("options_partial") for slot in slots)
         choices.append({"recipe_id": key, "name": catalogue.localized(bag.cards[key].get("name"), language) or key,
-                        "ingredients": [{**stock[item], "quantity": amount} for item, amount in used.items()],
-                        "raw_dough": raw, "minimum_dough": price, "extra_dough": price - raw,
+                        "ingredients": ingredients, "raw_dough": raw, "cooking_sale": sale,
+                        "listed_min_sell_price": ingredient_groups.listed_price(dish.get("priceLow")),
+                        "listed_max_sell_price": ingredient_groups.listed_price(dish.get("priceHigh")),
                         "check_card": check, "unlock": state, "chef_level": required,
                         "cookware": catalogue.localized(dish.get("cookware"), language)})
-    choices.sort(key=lambda row: (row["unlock"] != "discovered", row["check_card"], -row["extra_dough"], row["recipe_id"]))
-    return choices[:SHORTLIST]
+
+    def rank(row):
+        difference = row["cooking_sale"].get("difference_dough")
+        low, high = difference if difference else (float("-inf"), float("-inf"))
+        return low <= 0, row["unlock"] != "discovered", row["check_card"], -high, -low, row["recipe_id"]
+
+    choices.sort(key=rank)
+    better = [row for row in choices if row["cooking_sale"].get("difference_dough", [0])[0] > 0]
+    comparisons = [row for row in choices if row["cooking_sale"].get("difference_dough", [0])[0] <= 0]
+    return better[:SHORTLIST], comparisons[:SHORTLIST - min(len(better), SHORTLIST)]
+
+
+def _ingredient_total(ingredients: list[dict], price_field: str) -> float | None:
+    if any(row[price_field] is None for row in ingredients):
+        return None
+    return sum(row[price_field] * row["quantity"] for row in ingredients)
 
 
 async def plan(planet: PlanetRole | None, records: list, goals: list, states: dict, gifts: GiftReports,
@@ -224,15 +249,19 @@ async def plan(planet: PlanetRole | None, records: list, goals: list, states: di
             if price is None:
                 answer.setdefault("unpriced", []).append(key)
                 continue
-            if price == 0:
-                continue
             stock[key] = {"item_id": key, "name": catalogue.localized(item.get("name"), language) or row.get("name") or key,
                           "quantity": bag.spare[key], "unit_dough": price, "price": bid["sell_at"] if bid else "normal",
                           "observed_at": row["observed_at"], "source": row.get("source")}
-    answer["sell"] = sorted(stock.values(), key=lambda row: (-row["unit_dough"], row["item_id"]))[:SHORTLIST]
+    answer["sell"] = sorted((row for row in stock.values() if row["unit_dough"] > 0),
+                            key=lambda row: (-row["unit_dough"], row["item_id"]))[:SHORTLIST]
     if any(row["price"] == "normal" for row in stock.values()):
         answer["normal_price_note"] = starting.NORMAL_PRICE_CAVEAT
     if any(row["item_id"].startswith("critter.") for row in stock.values()):
         answer["catch_price_note"] = "One-star prices. Check the actual stars and any unmarked discoveries or donations."
-    answer["cook_instead"] = cooking(bag, stock, menu.get("data"), states, reports, language)
+    better, comparisons = cooking(bag, stock, items, menu.get("data"), states, reports, language)
+    answer["cook_instead"] = better
+    if comparisons:
+        answer["cooking_comparisons"] = comparisons
+    if better or comparisons:
+        answer["cooking_note"] = "Dough per successful dish, estimated from normal ingredient prices and proficiency. Raw uses the quoted bid where available. Miracle Feasts are occasional and excluded."
     return answer
