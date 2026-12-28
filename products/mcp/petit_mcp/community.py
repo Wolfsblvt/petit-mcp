@@ -3710,10 +3710,15 @@ def application(settings: CommunitySettings, keys=None):
         return await achievements.plan(query, count, language, evidence)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_omnidex_rewards(uid: PlanetUid, server: Region, subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
-                                  language: Language = "eng") -> dict:
-        """Find nearby collection rewards and archivist ranks from the Planet Card you shared."""
+    async def plan_omnidex_rewards(uid: PlanetUid | None = None, server: Region | None = None,
+                                  subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
+        """How do I earn Omni-Vouchers, and which Omnidex reward is closest? Give the planet's uid and server to compare its shared Planet Card.
+        A track without a count lists all its milestones, so this also answers before a planet is shared."""
         player = player_subject()
+        if (uid is None) != (server is None):
+            raise ValueError("Give both uid and server, or neither.")
+        if uid is None:
+            return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
         latest, categories = await journal.card_readings(player, uid, server, prefer_categories=True)
         reports = await journal.omnidex_counts(player, uid, server)
         if latest["status"] != "saved_observation":
