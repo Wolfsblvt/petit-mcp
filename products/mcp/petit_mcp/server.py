@@ -73,7 +73,7 @@ PLAYER_QUESTIONS = (
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
     "what to cook, find_dishes_from_my_bag with said_counts; "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
-    "a Neighbor's day, plan_neighbor_visit; "
+    "a Neighbor's likes or day, plan_neighbor_visit; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before bed, plan_before_reset and plan_neighbor_chats; "
@@ -1039,7 +1039,7 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
                               bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
-    """Look up one Neighbor by the name the player uses, including shopkeepers and other planet staff: who they are,
+    """What gift does this Neighbor like? Look one up by the name the player uses, including shopkeepers and other planet staff: who they are,
     birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available.
     pastimes answers what they do all day and at which hours, for a player who can't find them.
     Supply candidate IDs to compare individual reactions.
@@ -1603,7 +1603,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   learned_only: bool = False, best_paid_first: bool = False,
                                   meal_effect: Name | None = None,
                                   said_counts: bag_names.SaidCounts | None = None,
-                                  only_said_counts: bool = False) -> dict[str, Any]:
+                                  only_said_counts: bool = False, one_ingredient_away: bool = False) -> dict[str, Any]:
     """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
     When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
     a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
@@ -1615,6 +1615,8 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     to its name or to what the player wants to do. Follow next_offset with the same filters.
     Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
     Use cooking_sale for the estimated successful dish and difference from selling the same ingredients raw. The listed range is catalogue context before proficiency. Keep unknown prices and bonus ranges visible.
+    Set one_ingredient_away for "Which recipes am I one ingredient away from?" or "What one thing should I get for more dishes?".
+    It covers every dish in one answer, grouped by the ingredient to get.
     A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
     use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
     otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
@@ -1636,7 +1638,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                        ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                        learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
-                                       asked_about=asked_about, dish_reports=dish_reports)
+                                       asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away)
     if said_counts is not None:
         return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page, only_said_counts), **used}
     return {**await page(states, records, uid, server), **used}
