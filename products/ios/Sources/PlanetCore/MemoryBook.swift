@@ -608,7 +608,7 @@ public actor MemoryBook {
 
     /// Resolve a one-based picture reference against the current book, including later privacy changes.
     public func recalledPicture(on id: UUID, number: Int, in scope: PlayGoalScope) throws -> Data {
-        guard let page = try page(id, in: scope, forAssistant: true),
+        guard let page = try self.page(id, in: scope, forAssistant: true),
               number > 0, number <= page.pictures.count else { throw Problem.unavailable }
         return try original(page.pictures[number - 1], in: scope)
     }

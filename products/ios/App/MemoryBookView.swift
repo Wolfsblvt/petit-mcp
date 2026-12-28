@@ -1579,6 +1579,8 @@ private struct JournalPicture: View {
     let index: Int
     var thumbnail = false
     @State private var image: UIImage?
+    /// Width over height. It holds the row's place while a picture that scrolled away is released.
+    @State private var shape: CGFloat?
     @State private var failed = false
 
     var body: some View {
@@ -1588,6 +1590,7 @@ private struct JournalPicture: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
             } else if failed { Text("Couldn’t open the saved picture.") }
+            else if let shape { Color.clear.aspectRatio(shape, contentMode: .fit).overlay { ProgressView() } }
             else { ProgressView() }
         }
         .task(id: page.pictures[index]) {
@@ -1597,16 +1600,21 @@ private struct JournalPicture: View {
                 if thumbnail {
                     let preview = try await MemoryBook.device.thumbnail(page.pictures[index], on: page, in: scope)
                     guard !Task.isCancelled else { return }
-                    image = UIImage(cgImage: preview)
+                    show(UIImage(cgImage: preview))
                     return
                 }
                 let bytes = try await MemoryBook.device.picture(page.pictures[index], on: page, in: scope, forAssistant: false)
                 guard !Task.isCancelled else { return }
-                image = UIImage(data: bytes)
+                show(UIImage(data: bytes))
                 failed = image == nil
             } catch { if !Task.isCancelled { failed = true } }
         }
         .onDisappear { image = nil }
+    }
+
+    private func show(_ picture: UIImage?) {
+        image = picture
+        if let size = picture?.size, size.height > 0 { shape = size.width / size.height }
     }
 }
 
