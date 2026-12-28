@@ -84,7 +84,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             body = #"""
             [{"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Eel","deu":"Aal"},"habitat":"Sea",
               "sellPrice":{"value":90},"spawn":[{"seasons":["winter"],"hours":[[20,24]]}]},
-             {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Summer bug"},"habitat":"Trees",
+             {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Summer bug"},"rarity":{"game":3,"value":3},"habitat":"Trees",
               "description":{"eng":"A glowing bug with striped wings."},
               "sellPrice":{"value":120},"spawn":[{"seasons":["summer"]}]}]
             """#
@@ -494,7 +494,7 @@ final class NativeToolParityTests: XCTestCase {
 
         // Stripes and striped agree. A place rules out creatures living elsewhere.
         let bug = try await tools.perform(name, argumentsJSON: #"{"looks":["stripes","glow"],"habitat":"trees","language":"deu"}"#)
-        XCTAssertTrue(bug.contains("1 · Summer bug · matches stripes, glow · bug · Trees"), bug)
+        XCTAssertTrue(bug.contains("1 · Summer bug · matches stripes, glow · bug · Trees · rare"), bug)
         XCTAssertTrue(bug.contains("you: unknown · sells for 120 Moneten"), bug)
 
         let nothing = try await tools.perform(name, argumentsJSON: #"{"looks":["turquoise"],"language":"deu"}"#)
