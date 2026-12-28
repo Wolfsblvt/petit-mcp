@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import catch_log, catch_up, crafting, move_in, shopping, spare
+from . import catch_log, catch_up, crafting, flower_breeding, move_in, shopping, spare
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2645,6 +2645,20 @@ def application(settings: CommunitySettings, keys=None):
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_reports(player, uid, server)
         return await bag_names.label_counts(bag_observation(uid, server, records, item_ids, reports=gifts), language)
+
+    @app.tool(title=flower_breeding.TITLE, description=flower_breeding.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | None = None,
+                                   language: Language = "eng") -> dict[str, Any]:
+        player = player_subject()
+        if planet is None:
+            planet, ask = week.resolve_planet(None, await journal.planning_roles(player))
+            if ask:
+                return ask
+        role = planet.model_dump() if planet else {}
+        return await flower_breeding.plan(target, language, planet,
+                                          await journal.ingredient_counts(player, **role) if planet else [],
+                                          await journal.list(player) if planet else [],
+                                          await journal.gift_reports(player, **role) if planet else visits.GiftReports({}))
 
     @app.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)
     async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.Readings | None = None,

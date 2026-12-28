@@ -18,6 +18,10 @@ final class FixtureGuides: URLProtocol, @unchecked Sendable {
                         URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
                         SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes",
                         URL(string: "https://api.miracleparade.com/v1/datasets/islets?langs=eng")!: "sample-voyage-islets",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/flower-breeding?langs=eng")!: "sample-flowers",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/flower-breeding?langs=deu,eng")!: "sample-flowers",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/shops?langs=eng")!: "sample-flower-shop",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/shops?langs=deu,eng")!: "sample-flower-shop",
                         VoyageGuide.skillsSource: "sample-voyage-companions"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
               let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
@@ -246,6 +250,47 @@ final class PublicGuideTests: XCTestCase {
             XCTFail("Stored a planet balance on the device plan")
         } catch PlayGoalJournal.InputError.invalidBagCount {}
         await session.close()
+    }
+
+    func testFlowerQuestionShowsSeedChoicesAndTracesSharedParentsLocally() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let name = "plan_flower_breeding"
+        XCTAssertTrue(tools.contains(name))
+        let instructions = SproutVoice.gameplayInstructions(in: tools)
+        XCTAssertTrue(instructions.contains("get a purple one") && instructions.contains(name))
+        let choices = try await tools.perform(name, argumentsJSON: #"{"target":"purple","language":"eng"}"#)
+        XCTAssertTrue(choices.contains("Purple Lily Seeds") && choices.contains("Purple Rose Seeds"), choices)
+        XCTAssertTrue(choices.contains("2 Dough each") && choices.contains("Uncounted"), choices)
+        XCTAssertFalse(choices.contains("breed "), choices)
+        let path = try await tools.perform(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
+        XCTAssertTrue(path.contains("2 × Weiße Lilie") && path.contains("several tries"), path)
+        XCTAssertEqual(path.components(separatedBy: "Korallenlilie [forage.3]").count, 2)
+        let coral = try XCTUnwrap(path.range(of: "Korallenlilie [forage.3]"))
+        let pink = try XCTUnwrap(path.range(of: "Rosa Lilie [forage.4]"))
+        XCTAssertLessThan(coral.lowerBound, pink.lowerBound)
+    }
+
+    func testFlowerPairsUseOnlyThisPlanAndKeepASetupReservation() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let date = Date(timeIntervalSince1970: 0)
+        _ = try await journal.recordCrop(itemID: "forage.1", name: "White Lily", quantity: 2, in: scope, now: date)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let name = "plan_flower_breeding"
+        let ready = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
+        XCTAssertTrue(ready.contains("2 × White Lily → Coral Lily") && ready.contains("1970-01-01"), ready)
+        let guide = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let other = try await guide.catalogue().perform(name, argumentsJSON: #"{"language":"eng"}"#)
+        XCTAssertTrue(other.contains("No confirmed pairs"), other)
+        var goal = PlayGoal(title: "Garden")
+        let flower = try JSONDecoder().decode(ReferenceTable.ItemReference.self,
+            from: Data(#"{"ref":"forage.1","name":{"eng":"White Lily"}}"#.utf8))
+        goal.setup = SavedSetup(capturedAt: date, items: [.init(reference: flower, quantity: 1)])
+        _ = try await journal.save(goal, in: scope)
+        let after = try await tools.perform(name, argumentsJSON: #"{"target":"Coral Lily","language":"eng"}"#)
+        XCTAssertTrue(after.contains("1 reserved") && after.contains("short by 1"), after)
     }
 
     func testNativeCropBreedingCombinesAReportedLayoutAndPublicCareWithoutOpeningAPlan() async throws {

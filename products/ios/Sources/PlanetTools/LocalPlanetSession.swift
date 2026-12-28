@@ -785,7 +785,8 @@ public struct LocalPlanetSession: Sendable {
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
-                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.compareCrops,
+                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FlowerBreedingLookup.tool,
+                      FarmingLookup.compareCrops,
                       FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
@@ -1100,6 +1101,11 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == FarmingLookup.tool.name {
                 let report = try await FarmingLookup.run(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == FlowerBreedingLookup.tool.name {
+                let plan = scope.role == nil ? nil : try await goals.read(scope)
+                let report = try await FlowerBreedingLookup.report(request.arguments ?? [:], reader: gradeReader, plan: plan)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CropBreedingLookup.tool.name || CropBreedingLookup.journalTools.contains(where: { $0.name == request.name }) {
