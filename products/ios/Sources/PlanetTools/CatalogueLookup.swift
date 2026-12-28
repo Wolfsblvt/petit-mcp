@@ -401,6 +401,7 @@ enum CatalogueLookup {
         var clues = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader).map { [$0] } ?? []
         if let server = ServerQuestion.answer(query) { clues.append(server) }
         if let dyeing = try await reader.dyeingAnswer(query, language: GameLanguage.selected.rawValue) { clues.append(dyeing) }
+        if let beacon = try await reader.popularityAnswer(query, language: GameLanguage.selected.rawValue) { clues.append(beacon) }
         guard let topic = publicQuery(query) else {
             return clues.isEmpty ? "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
                                  : clues.joined(separator: "\n\n")
