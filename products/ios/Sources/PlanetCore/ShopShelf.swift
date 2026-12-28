@@ -262,6 +262,58 @@ extension HomeShopReading {
          seedBoardReport(query: query, at: now, names: names), Self.stockCoverage].joined(separator: "\n\n")
     }
 
+    /// Browsing the public price table and looking at a dated shelf answer different parts of a shopping question.
+    public func stockCard(query: String, at now: Date, names: GameNames, includesGoods: Bool, sample: Bool) -> AnswerCard {
+        var sections: [AnswerCard.Section] = []
+        var evidence: [AnswerCard.Evidence] = []
+        for section in includesGoods ? ShopShelf.Section.allCases : [.seeds] {
+            let heading = section == .seeds ? String(localized: "Home seed shelf", bundle: .module)
+                : String(localized: "Home goods shelf", bundle: .module)
+            if let shelf = shelves?.last(where: { $0.section == section }) {
+                let items = shelfMatches(shelf, query: query, names: names).map { $0.label(names: names) }
+                sections.append(.init(heading, rows: stockRows(items, seen: shelf.observedAt, ends: shelf.endsAt, at: now)))
+                evidence.append(.init(heading, shelf.observedAt))
+            } else {
+                sections.append(.init(heading, rows: [.init(String(localized: "No saved reading", bundle: .module), mark: .check)]))
+            }
+        }
+        let board = String(localized: "Visiting seed board", bundle: .module)
+        if let seedBoard {
+            let items = seedBoard.offers.filter { $0.matches(query, names: names) }.map { $0.label(names: names) }
+            sections.append(.init(board, rows: stockRows(items, seen: seedBoard.observedAt, ends: seedBoard.endsAt, at: now)))
+            evidence.append(.init(board, seedBoard.observedAt))
+        } else {
+            sections.append(.init(board, rows: [.init(String(localized: "No saved reading", bundle: .module), mark: .check)]))
+        }
+        let summary = sample ? [String(localized: "Sample shop stock", bundle: .module)] : []
+        return AnswerCard(kind: .shopping, eyebrow: String(localized: "Where do I buy it?", bundle: .module),
+                          headline: String(localized: "Saved shop sightings", bundle: .module), summary: summary,
+                          sections: sections, cautions: [
+                            String(localized: "Saved device display · Planet unverified", bundle: .module),
+                            String(localized: "Prices and quantities are unknown on these displays. Check stock in game.", bundle: .module),
+                            String(localized: "Excerpt · See the written answer or guide for more.", bundle: .module),
+                          ], evidence: evidence, actions: [.openShopGuide])
+    }
+
+    private func stockRows(_ names: [String], seen: Date, ends: Date?, at now: Date) -> [AnswerCard.Row] {
+        let periodEnd = seen <= now ? ends : nil
+        let status = AnswerCard.Row(
+            periodEnd == nil ? String(localized: "Shelf period unknown", bundle: .module)
+                : String(localized: "Recorded shelf period", bundle: .module),
+            mark: periodEnd == nil ? .check : .plain, deadline: periodEnd
+        )
+        if names.isEmpty {
+            return [status, .init(String(localized: "No match in this display", bundle: .module))]
+        }
+        return [status] + Array(names.prefix(3)).map { .init($0) }
+    }
+
+    private func shelfMatches(_ shelf: ShopShelf, query: String, names: GameNames) -> [ShopShelf.Item] {
+        shelf.items.filter {
+            query.isEmpty || $0.id == query || $0.name?.localizedCaseInsensitiveContains(query) == true || names.matches($0.id, query: query)
+        }
+    }
+
     private func shelfReport(_ section: ShopShelf.Section, query: String, at now: Date, names: GameNames) -> String {
         let label = section == .seeds ? "seeds" : "goods"
         guard let shelf = shelves?.last(where: { $0.section == section }) else {
@@ -273,9 +325,7 @@ extension HomeShopReading {
         if shelf.observedAt < observedAt {
             lines.append("This shelf was last seen before the latest shop display. Check stock before traveling.")
         }
-        let matches = shelf.items.filter {
-            query.isEmpty || $0.id == query || $0.name?.localizedCaseInsensitiveContains(query) == true || names.matches($0.id, query: query)
-        }
+        let matches = shelfMatches(shelf, query: query, names: names)
         if matches.isEmpty {
             lines.append(shelf.items.isEmpty ? "No items listed." : "No match on this shelf.")
         } else {

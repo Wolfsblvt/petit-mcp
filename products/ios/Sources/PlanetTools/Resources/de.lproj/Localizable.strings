@@ -3,3 +3,12 @@
 "Estimate how long “%@” will take to see if it fits." = "Schätze, wie lange „%@“ dauert. Dann siehst du, ob es heute hineinpasst.";
 "Look for one activity on two task boards. Match your open tasks and check each counter in game." = "Schau, ob eine Aktivität auf zwei Aufgabentafeln steht. Gleiche die offenen Aufgaben ab und prüfe die Zähler im Spiel.";
 "You skipped every open goal for this visit. Bring one back or add another." = "Für diesen Besuch hast du alle offenen Ziele ausgelassen. Hol eins zurück oder füge ein neues hinzu.";
+"Check counts, reserves and bids before selling" = "Prüfe vor dem Verkauf Bestand, Reserven und Angebote";
+"Check open Footprints and their rewards" = "Prüfe offene Fußspuren-Aufgaben und ihre Belohnungen";
+"Check the game server or the reset time shown in game" = "Prüfe den Spielserver oder die Wechselzeit im Spiel";
+"Check unfinished Footprints and unclaimed daily rewards" = "Prüfe offene Fußspuren-Aufgaben und nicht abgeholte Tagesbelohnungen";
+"Check who can still take a gift · %@" = "Prüfe, wer noch ein Geschenk annehmen kann · %@";
+"No gift reported since reset · %@" = "Seit dem Tageswechsel kein Geschenk gemeldet · %@";
+"Open Footprint · %@" = "Offene Fußspuren-Aufgabe · %@";
+"Open Snowfall Footprint · %@" = "Offene Schneefall-Aufgabe · %@";
+"Recheck the displayed crop bid before selling" = "Prüfe vor dem Verkauf erneut das angezeigte Ernteangebot";

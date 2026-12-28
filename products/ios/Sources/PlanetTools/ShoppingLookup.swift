@@ -28,7 +28,7 @@ enum ShoppingLookup {
     }
 
     static func report(_ args: [String: Value], reader: CatalogueReader, journal: PlayGoalJournal,
-                       scope: PlayGoalScope) async throws -> String {
+                       scope: PlayGoalScope) async throws -> (text: String, card: AnswerCard) {
         guard args.keys.allSatisfy(["language", "shop", "item", "kind", "currency", "budget", "affordable", "limit", "offset"].contains),
               case .bool(let affordable) = args["affordable"] ?? .bool(false),
               case .int(let limit) = args["limit"] ?? .int(10), (1...50).contains(limit),
@@ -44,10 +44,11 @@ enum ShoppingLookup {
         }
         var plan: PlayGoals?
         if affordable && budget == nil && scope.role != nil { plan = try await journal.read(scope) }
-        return try await reader.shopReport(shop: label(args, "shop"), item: label(args, "item"), kind: label(args, "kind"),
+        let answer = try await reader.shopAnswer(shop: label(args, "shop"), item: label(args, "item"), kind: label(args, "kind"),
                                            currency: label(args, "currency"), budget: budget, affordable: affordable,
                                            plan: plan, limit: limit, offset: offset,
                                            language: CatalogueLanguage.read(args["language"]))
+        return (answer.text, answer.card(offset: offset))
     }
 
     static func weekReport(_ args: [String: Value], reader: CatalogueReader, role: PlanetReading.Role?) async throws -> String {

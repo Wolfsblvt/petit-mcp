@@ -256,6 +256,7 @@ public struct ShopAnswer: Sendable {
     public let nextOffset: Int?
     /// Set when a saved copy of a table answered instead of the source.
     public let notice: String?
+    let savedReference: Date?
     /// What a higher Glenn’s Goods level adds to the shelves in this answer.
     public let shopLevels: [String]
     /// The Giftarium keeps its prices in a second table, which can fail on its own.
@@ -266,7 +267,8 @@ public struct ShopAnswer: Sendable {
     }
 
     init(_ kind: Kind, budget: Budget? = nil, currencies: [String] = [], matching: Int = 0, cheapest: [Lowest] = [],
-         standing: [Offer] = [], conditional: [Offer] = [], nextOffset: Int? = nil, notice: String? = nil, shopLevels: [String] = []) {
+         standing: [Offer] = [], conditional: [Offer] = [], nextOffset: Int? = nil, notice: String? = nil,
+         savedReference: Date? = nil, shopLevels: [String] = []) {
         self.kind = kind
         self.budget = budget
         self.currencies = currencies
@@ -276,6 +278,7 @@ public struct ShopAnswer: Sendable {
         self.conditional = conditional
         self.nextOffset = nextOffset
         self.notice = notice
+        self.savedReference = savedReference
         self.shopLevels = shopLevels
     }
 
@@ -465,6 +468,7 @@ extension CatalogueReader {
             rows = rows.filter { $0.price.amount <= amount }
         } else if item == nil, kind == nil, Set(rows.map(\.shelf)).count > 1 {
             return ShopAnswer(.shelves(ShopListing.shelfRows(rows)), currencies: asked, notice: Self.shopNotice(saved),
+                              savedReference: saved.compactMap { $0 }.min(),
                               shopLevels: ShopListing.levels(rows))
         }
         rows.sort {
@@ -481,7 +485,7 @@ extension CatalogueReader {
                           cheapest: offset == 0 && cheapest.count > 1 ? cheapest : [],
                           standing: page.filter { !$0.conditional }, conditional: page.filter(\.conditional),
                           nextOffset: offset + page.count < rows.count ? offset + page.count : nil,
-                          notice: Self.shopNotice(saved))
+                          notice: Self.shopNotice(saved), savedReference: saved.compactMap { $0 }.min())
     }
 
     private static func shopNotice(_ dates: [Date?]) -> String? {

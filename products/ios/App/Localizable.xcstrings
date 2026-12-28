@@ -12,6 +12,17 @@
         }
       }
     },
+    "%@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        }
+      }
+    },
     "%@ · %@ (%@)": {
       "extractionState": "manual",
       "localizations": {
@@ -19,6 +30,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ · %2$@ (%3$@)"
+          }
+        }
+      }
+    },
+    "%@ · %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ · %@"
+          }
+        }
+      }
+    },
+    "%@ · date unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Datum unbekannt"
           }
         }
       }
@@ -427,6 +460,17 @@
         }
       }
     },
+    "Caution": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinweis"
+          }
+        }
+      }
+    },
     "Change": {
       "extractionState": "manual",
       "localizations": {
@@ -456,6 +500,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deinen Schritt ändern"
+          }
+        }
+      }
+    },
+    "Check": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfen"
           }
         }
       }
@@ -625,6 +680,17 @@
         }
       }
     },
+    "Copy this card": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Karte kopieren"
+          }
+        }
+      }
+    },
     "Correct the record": {
       "extractionState": "manual",
       "localizations": {
@@ -753,6 +819,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Schritt ließ sich nicht aktualisieren"
+          }
+        }
+      }
+    },
+    "Covered": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgedeckt"
           }
         }
       }
@@ -1559,6 +1636,17 @@
         }
       }
     },
+    "Missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt"
+          }
+        }
+      }
+    },
     "My correction": {
       "extractionState": "manual",
       "localizations": {
@@ -1713,6 +1801,17 @@
         }
       }
     },
+    "Open Dough guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moneten-Ratgeber öffnen"
+          }
+        }
+      }
+    },
     "Open Journal evidence for the complete reading.": {
       "extractionState": "manual",
       "localizations": {
@@ -1742,6 +1841,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute öffnen"
+          }
+        }
+      }
+    },
+    "Open catch guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fangratgeber öffnen"
           }
         }
       }
@@ -1779,6 +1889,17 @@
         }
       }
     },
+    "Open reset planner": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planer für den Tageswechsel öffnen"
+          }
+        }
+      }
+    },
     "Open saved Planet Card": {
       "extractionState": "manual",
       "localizations": {
@@ -1797,6 +1918,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gespeicherte Seite öffnen"
+          }
+        }
+      }
+    },
+    "Open shop guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsratgeber öffnen"
           }
         }
       }
@@ -2126,6 +2258,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Besuchsdauer auswählen"
+          }
+        }
+      }
+    },
+    "Quoted crop bids expired at %@. Check prices before selling.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die angezeigten Ernteangebote sind seit %@ abgelaufen. Prüfe vor dem Verkauf die Preise."
           }
         }
       }
@@ -2547,6 +2690,28 @@
         }
       }
     },
+    "Step %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schritt %lld"
+          }
+        }
+      }
+    },
+    "Step %lld, no time estimate": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schritt %lld, ohne Zeitangabe"
+          }
+        }
+      }
+    },
     "Step %lld: %@. Priority %lld out of 5. %lld min.": {
       "extractionState": "manual",
       "localizations": {
@@ -2576,6 +2741,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Führ mich irgendwohin"
+          }
+        }
+      }
+    },
+    "That game day ended at %@. Check the new day in game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Spieltag endete um %@. Prüfe den neuen Tag im Spiel."
           }
         }
       }

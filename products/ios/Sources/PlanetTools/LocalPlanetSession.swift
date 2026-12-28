@@ -1081,7 +1081,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == ShoppingLookup.tool.name {
                 let report = try await ShoppingLookup.report(request.arguments ?? [:], reader: gradeReader, journal: goals, scope: scope)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: Self.replyMetadata(cards: [report.card]))])
             }
             if request.name == ShoppingLookup.weeks.name {
                 let report = try await ShoppingLookup.weekReport(request.arguments ?? [:], reader: gradeReader, role: scope.role)
@@ -1344,11 +1344,11 @@ public struct LocalPlanetSession: Sendable {
                                                             reader: gradeReader, recipes: recipes, shop: homeShop,
                                                             playerPlan: resetPlan,
                                                             roster: PlanetReading.rosterForPlanning(in: selected, at: priceTime).card,
-                                                            at: priceTime)
+                                                            at: priceTime, sample: samplePrices, shopUnavailable: shopUnavailable)
                 let prefix = if samplePrices { "Sample visit at the time of its saved display.\n" }
                     else if shopUnavailable { "The saved Starmigo display could not be read. Open Home crop bids to check it.\n" }
                     else { "" }
-                let metadata = Self.replyMetadata(priceChange: samplePrices ? nil : report.quoteEnd)
+                let metadata = Self.replyMetadata(priceChange: samplePrices ? nil : report.quoteEnd, cards: [report.card])
                 return .init(content: [.text(text: prefix + report.text, annotations: nil, _meta: metadata)])
             }
             func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
@@ -1430,7 +1430,8 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CatchAndGiveLookup.catchReport(request.arguments ?? [:], plan: plan,
                                                                       hasPlanet: scope.role != nil, reader: gradeReader,
                                                                       sample: samplePrices, readings: selected)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let metadata = Self.replyMetadata(cards: report.card.map { [$0] } ?? [])
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
             }
             if request.name == FoundThingLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
@@ -1493,7 +1494,8 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await BagReviewLookup.earn(request.arguments ?? [:], reader: gradeReader,
                                                             plan: plan, shop: homeShop, priceTime: priceTime, readings: selected)
                 let warning = shopUnavailable ? "\nShop unavailable. Check current prices before selling." : ""
-                return .init(content: [.text(text: report + warning, annotations: nil, _meta: nil)])
+                let card = report.plan.card(sample: samplePrices, shopUnavailable: shopUnavailable)
+                return .init(content: [.text(text: report.text + warning, annotations: nil, _meta: Self.replyMetadata(cards: [card]))])
             }
             if request.name == BiggerProjectLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
@@ -1726,6 +1728,8 @@ public struct LocalPlanetSession: Sendable {
                     : homeShop.seedReport(query: query, at: time, names: names)
                 let sampleLabel = allStock ? "Sample shop stock.\n" : "Sample seeds.\n"
                 answer = (sampleDate == nil ? "" : sampleLabel) + report
+                answerCards = [homeShop.stockCard(query: query, at: time, names: names,
+                                                  includesGoods: allStock, sample: sampleDate != nil)]
                 if sampleDate == nil {
                     let shelves = allStock ? homeShop.shopShelves : Array(homeShop.shopShelves.prefix(1))
                     let shelfTimes = shelves.flatMap { [$0.observedAt, $0.endsAt] }

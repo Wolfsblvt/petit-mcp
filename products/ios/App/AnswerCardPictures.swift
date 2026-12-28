@@ -2,7 +2,7 @@
 import PlanetCore
 import SwiftUI
 
-/// The plan and sale cards in the states that are hard to reach by playing, for the picture journey.
+/// Answer cards in states that are hard to reach by playing, for the picture journey.
 ///
 /// Opened only on a simulator launched with `-AnswerCardPictures`. Every card is invented, shaped like the
 /// operations' own cards, and drawn by the same view as a real answer. The buttons lead nowhere useful.
@@ -159,6 +159,54 @@ struct AnswerCardPictures: View {
                 sold: [.init("20 × Weizen", mark: .ready, value: "340 Dough", details: [.init("Zu Hause · 17 Dough pro Stück")]),
                        .init("70 × Steckrübe", mark: .ready, value: "910 Dough", details: [.init("Käufer Sample Hill · 13 Dough pro Stück")])],
                 ends: later, now: now)),
+            Page(name: "Catches · three collection states", card: AnswerCard(
+                kind: .catchNow, eyebrow: "What can I catch?", headline: "Catches for these conditions",
+                summary: ["River · evening"],
+                sections: [
+                    .init("Still needed", rows: [.init("Lantern Minnow", mark: .short, value: "Still needed",
+                          details: [.init("River bend · matches a listed window")])]),
+                    .init("No saved mark", rows: [.init("Pebble Darter", mark: .check, value: "No saved mark",
+                          details: [.init("Check the weather in game")])]),
+                    .init("Already discovered or donated", rows: [.init("Copper Eel", mark: .ready, value: "Donated")]),
+                ], cautions: ["Excerpt · See the written answer or guide for more."], actions: [.openCatchGuide])),
+            Page(name: "Shops · budget and uncertain end", card: AnswerCard(
+                kind: .shopping, eyebrow: "Where do I buy it?", headline: "Offers within your budget",
+                figure: "500 Footprints", summary: ["Saved balance · Check in game"],
+                sections: [
+                    .init("Regular listings", rows: [.init("Paper Lantern", value: "320 Footprints",
+                          details: [.init("Sample Square · homewares")])]),
+                    .init("Temporary or introductory offers", rows: [.init("Pearl Lamp", mark: .check, value: "450 Footprints",
+                          details: [.init("Sample Pop-up"), .init("Offer end unconfirmed · Check in game")])]),
+                ], cautions: ["Each offer fits on its own."], evidence: [.init("Bag count", counted)], actions: [.openShopGuide])),
+            Page(name: "Shops · a saved shelf has ended", card: AnswerCard(
+                kind: .shopping, eyebrow: "Where do I buy it?", headline: "Saved shop sightings",
+                sections: [
+                    .init("Home seed shelf", rows: [
+                        .init("Recorded shelf period", deadline: now.addingTimeInterval(-900)), .init("Pear Seed"),
+                    ]),
+                    .init("Visiting seed board", rows: [.init("No saved reading", mark: .check)]),
+                ], cautions: ["Prices and quantities are unknown on these displays. Check stock in game."],
+                evidence: [.init("Home seed shelf", counted)], actions: [.openShopGuide])),
+            Page(name: "Dough · compare four approaches", card: AnswerCard(
+                kind: .dough, eyebrow: "Earn Dough tonight", headline: "Compare ways to earn Dough",
+                picture: .choice(.init([
+                    .init("Sell · 3 spare Wheat", amount: "17 Dough each", notes: ["Crop bid · Recheck before selling"]),
+                    .init("Catch · Copper Eel", amount: "90 Dough at one star", notes: ["River · check collection marks"]),
+                    .init("Gather · River Ore", amount: "15 Dough each", notes: ["Check access and season"]),
+                    .init("Cook · Pear Tart", amount: "About 34–40 Dough per dish", notes: ["Ingredients sold raw · 32 Dough"]),
+                ])), summary: ["Listed prices and estimates. What you can earn in a visit is unknown."],
+                cautions: ["Excerpt · See the written answer for all options and what to keep."],
+                expires: .init("Quoted crop bids end", now.addingTimeInterval(-900)), actions: [.openDoughGuide])),
+            Page(name: "Reset · a past bid and an open task", card: BeforeResetGuide(
+                now: now, server: nil, localZone: .current, reportedReset: later
+            ).card([
+                .init("Water the sample garden", by: later),
+                .init("Recheck the displayed crop bid before selling", by: now.addingTimeInterval(-900)),
+                .init("Check for unclaimed rewards", by: nil, needsCheck: true),
+            ], minutes: 30)),
+            Page(name: "Reset · clock unknown", card: BeforeResetGuide(
+                now: now, server: nil, localZone: .current, reportedReset: nil
+            ).card([.init("Check the game server or the reset time shown in game", by: nil, needsCheck: true)], minutes: nil)),
         ]
     }
 }
