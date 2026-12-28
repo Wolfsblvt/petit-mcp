@@ -70,8 +70,16 @@ async def read_groups(language: str, *, creatures: bool = False) -> Groups | Non
     key = (len(names), *map(id, tables))
     if (cached := _built.get(key)) is not None and all(a is b for a, b in zip(cached[0], tables, strict=True)):
         return cached[1]
+    groups = build_groups(dict(zip(names, tables, strict=True)), language)
+    _built.clear()
+    _built[key] = (tuple(tables), groups)
+    return groups
+
+
+def build_groups(tables: dict[str, list], language: str) -> Groups:
+    """Build the same group index from public tables already read for a bag review."""
     groups = Groups()
-    for table, rows in zip(names, tables, strict=True):
+    for table, rows in tables.items():
         for row in rows:
             if not isinstance(row, dict) or not isinstance(row.get("id"), str):
                 continue
@@ -85,8 +93,6 @@ async def read_groups(language: str, *, creatures: bool = False) -> Groups | Non
             member = {**_summary(row, language), "grade": _grade(row, table)}
             for group_key in keys:
                 groups.members.setdefault(group_key, []).append(member)
-    _built.clear()
-    _built[key] = (tuple(tables), groups)
     return groups
 
 

@@ -1,5 +1,6 @@
 """Use catalogue gift preferences to help a player choose what to bring on a visit."""
 
+import asyncio
 from collections import Counter
 from datetime import date, datetime
 import json
@@ -105,8 +106,9 @@ async def public_gift_corpus(language: str) -> tuple[dict, list]:
     """Fetch fixed public collections, independently of any player's bag or roster."""
     items, sources = {}, []
     langs = language if language == "eng" else f"{language},eng"
-    for kind in ("furniture", "clothing", "recipe", "forage", "item", "crop", "critter"):
-        result = await catalogue.fetch(f"/{kind}", langs=langs)
+    kinds = ("furniture", "clothing", "recipe", "forage", "item", "crop", "critter")
+    tables = await asyncio.gather(*(catalogue.fetch(f"/{kind}", langs=langs) for kind in kinds))
+    for kind, result in zip(kinds, tables, strict=True):
         rows = result.get("data")
         source = {key: result[key] for key in ("source", "status", "observed_at", "retry_after") if key in result}
         source["kind"] = kind

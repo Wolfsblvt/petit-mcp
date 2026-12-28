@@ -212,6 +212,12 @@ async def recent_news(since: date | None, limit: int, language: str) -> dict:
     raw = result.pop("data")
     if not isinstance(raw, list):
         return {"status": "source_schema_changed", "source": SOURCE}
+    return announcement_list(result, raw, since, limit, language)
+
+
+def announcement_list(result: dict, raw: list, since: date | None, limit: int, language: str,
+                      *, through: date | None = None) -> dict:
+    """Apply the player's window locally when reading the fixed public news page."""
     announcements = []
     for row in raw:
         if not isinstance(row, dict):
@@ -224,7 +230,7 @@ async def recent_news(since: date | None, limit: int, language: str) -> dict:
             return {"status": "source_schema_changed", "source": SOURCE}
         if not isinstance(official_id, str) or not re.fullmatch(r"[0-9]+", official_id) or not isinstance(title, str):
             return {"status": "source_schema_changed", "source": SOURCE}
-        if since is not None and published < since:
+        if (since is not None and published < since) or (through is not None and published > through):
             continue
         item = {"date": published.isoformat(), "title": title, "category": row.get("category"),
                 "official_url": "https://planet.hoyoverse.com/en-us/news?detail=" + official_id}
@@ -237,6 +243,33 @@ async def recent_news(since: date | None, limit: int, language: str) -> dict:
 
 async def event_calendar(starting: date, limit: int, language: str) -> dict:
     """Keep the seven-day deadline count before applying the item limit."""
+    reply = await event_windows(language)
+    if reply["status"] != "ok":
+        return reply
+    events = []
+    for item in reply.pop("events"):
+        start = datetime.fromisoformat(item["starts"]).date()
+        end = datetime.fromisoformat(item["ends"]).date() if item["ends"] else None
+        if end and end < starting:
+            continue
+        item["window"] = "upcoming" if start > starting else "listed_current"
+        if not end and not item["until_claimed"] and start <= starting:
+            item["window"] = "end_unknown"
+        if end and (end - starting).days < 7:
+            rank = (0, end)
+        elif start <= starting:
+            rank = (1, end) if end else (2, start)
+        else:
+            rank = (3, start)
+        events.append((rank, item))
+    events.sort(key=lambda entry: entry[0])
+    return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
+            "week_deadline_count": sum(rank[0] == 0 for rank, _ in events),
+            "total_matching": len(events)}
+
+
+async def event_windows(language: str) -> dict:
+    """Read the whole event index, including past events, before choosing a player's window."""
     reply = await fetch("/datasets/events", langs="eng" if language == "eng" else f"{language},eng")
     if reply["status"] != "ok":
         return reply
@@ -257,14 +290,9 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
             return {"status": "source_schema_changed", "source": SOURCE}
         if not title or (end and end < start):
             return {"status": "source_schema_changed", "source": SOURCE}
-        if end and end < starting:
-            continue
         item = {"name": title, "event_id": row.get("id"), "kind": row.get("kind"),
                 "starts": row["start"], "ends": row.get("end"), "until_claimed": until_claimed,
-                "window": "upcoming" if start > starting else "listed_current",
                 "when": localized(row.get("when"), language), "rewards": localized(row.get("rewards"), language)}
-        if not end and not until_claimed:
-            item["window"] = "upcoming" if start > starting else "end_unknown"
         link = row.get("href")
         if isinstance(link, str):
             try:
@@ -273,17 +301,8 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
                     item["announcement_url"] = link
             except ValueError:
                 pass
-        if end and (end - starting).days < 7:
-            rank = (0, end)
-        elif start <= starting:
-            rank = (1, end) if end else (2, start)
-        else:
-            rank = (3, start)
-        events.append((rank, item))
-    events.sort(key=lambda entry: entry[0])
-    return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
-            "week_deadline_count": sum(rank[0] == 0 for rank, _ in events),
-            "total_matching": len(events), "reference_url": SOURCE + "/data/events",
+        events.append(item)
+    return {**reply, "events": events, "reference_url": SOURCE + "/data/events",
             "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; date-only endings have no exact cutoff time. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
 
 

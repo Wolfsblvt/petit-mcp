@@ -27,7 +27,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
-from . import crafting, shopping
+from . import catch_up, crafting, shopping, spare
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -170,6 +170,7 @@ class WorkspaceBrief(TypedDict):
     home_crop_bids: NotRequired[dict | None]
     home_shelves: NotRequired[dict | None]
     coverage: str
+    game: NotRequired[dict | None]
 
 
 class ConnectedProfile(BaseModel):
@@ -2559,6 +2560,22 @@ def application(settings: CommunitySettings, keys=None):
         gifts = await journal.gift_reports(player, uid, server)
         return await bag_names.label_counts(bag_observation(uid, server, records, item_ids, reports=gifts), language)
 
+    @app.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)
+    async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.Readings | None = None,
+                               keep_in_bag: BagCounts | None = None, language: Language = "eng") -> dict[str, Any]:
+        player = player_subject()
+        if planet is None:
+            planet, ask = week.resolve_planet(None, await journal.planning_roles(player))
+            if ask:
+                return ask
+        role = planet.model_dump() if planet else {}
+        return await spare.review(planet, await journal.ingredient_counts(player, **role) if planet else [],
+                                  await journal.list(player),
+                                  await journal.recipe_planning_evidence(player, **role) if planet else {},
+                                  await journal.roster(player, **role) if planet else {},
+                                  await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
+                                  language, said_counts, keep_in_bag)
+
     @app.tool(annotations=READ_SOURCE)
     async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:
         """Read the selected planet's dated currency balances in this player's workspace."""
@@ -3332,13 +3349,18 @@ def application(settings: CommunitySettings, keys=None):
         result = await journal.changes(player_subject(), uid, server, since, source, until)
         return {**result, "role": {"uid": uid, "server": server}, "source_filter": source}
 
-    @app.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
+    @app.tool(title="What did I miss since I last played?", description=catch_up.DESCRIPTION,
+              annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHANGES_VIEW}})
     async def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
                                          server: Region | None = None, shop_label: ShopLabel | None = None,
-                                         source: ReadingSource | None = None, collection_offset: ReportOffset = 0) -> WorkspaceBrief:
+                                         source: ReadingSource | None = None, collection_offset: ReportOffset = 0,
+                                         away_days: catch_up.AwayDays | None = None, include_game: bool = False,
+                                         game_date: date | None = None, language: Language = "eng") -> WorkspaceBrief:
         """Compare progress, bids and shelves. Give since for named player collection reports too.
         Source filters only planet counters. For more reports keep the planet and since, and pass next_offset as collection_offset."""
         player = player_subject()
+        now = datetime.now(UTC)
+        since = catch_up.visit_start(since, away_days, now)
         reports = None
         roles = await journal.planets(player)
         matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
@@ -3356,6 +3378,8 @@ def application(settings: CommunitySettings, keys=None):
                   "collection_reports": reports,
                   "coverage": "Each section compares its own dated player-shared readings. "
                               "A shop label has no inferred connection to a planet. Events between readings are unknown."}
+        if include_game or away_days or game_date:
+            result["game"] = await catch_up.game(since, game_date, language, now)
         shops = await journal.shops(player)
         if shop_label is None and len(shops) == 1:
             shop_label = shops[0]["label"]
@@ -3779,7 +3803,10 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
         except ValidationError as exc:
             fields = [{"path": error["loc"], "message": error["msg"]} for error in exc.errors(include_input=False)]
             return JSONResponse({"error": "invalid_returning_brief", "fields": fields}, status_code=422, headers=private)
-        return JSONResponse(await pending, headers=private)
+        try:
+            return JSONResponse(await pending, headers=private)
+        except ValueError as exc:
+            return JSONResponse({"error": "invalid_returning_brief", "message": str(exc)}, status_code=422, headers=private)
 
     async def planet_reading(request):
         try:

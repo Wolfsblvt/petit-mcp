@@ -124,7 +124,7 @@ A client can use the development origin directly over HTTPS. Request an OAuth ac
 | --- | --- | --- |
 | `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, Neighbor rosters, home shops, crop boards and seed boards |
 | `POST /mcp/v1/play-plan` | `planet.read` | Ranked recommendations, time budget, goal counts, selected planets and optional reward or harvest comparisons |
-| `GET /mcp/v1/returning-brief` | `planet.read` | Changes in your shared Planet Card, home crop bids, seeds and goods. Optional query fields are `since` (timestamp with offset), `uid`, `server` and `shop_label`. |
+| `GET /mcp/v1/returning-brief` | `planet.read` | Changes in your shared Planet Card, home crop bids, seeds and goods. Select `uid`, `server` and `shop_label` as needed. For a public recap use `away_days` or `include_game=true` with an optional `since` timestamp with offset. Optional `game_date` and `language` set the calendar day and catalogue language. |
 | `GET /mcp/v1/planets/{server}/{uid}` | `planet.read` | Latest shared Planet Card, its observation and receipt times, reported source and available facts |
 | `GET /mcp/v1/planets/{server}/{uid}/neighbors` | `planet.read` | Latest separately shared Neighbor names, optional favor levels and observation time. An empty reading returns 200. A missing reading returns 404. |
 | `GET /mcp/v1/shops/{label}` | `planet.read` | Latest shared home shop, its observation and receipt times, stock sections and crop price expiry |
