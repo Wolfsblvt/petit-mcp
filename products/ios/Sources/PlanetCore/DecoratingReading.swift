@@ -165,9 +165,12 @@ struct DecoratingReading {
         return result
     }
 
-    func match(_ piece: FurniturePiece) -> Match {
+    /// `asked` holds the kinds the player named, such as “reading chair”.
+    func match(_ piece: FurniturePiece, asked: [String] = []) -> Match {
         var result = Match()
         let name = Self.tokens(piece.name)
+        let carried = asked.map(ItemKind.headWord).filter { !own.contains($0) && ItemKind.names(piece, $0) }
+        if !carried.isEmpty { result.add(4, "its name has " + carried.map { "“\($0)”" }.joined(separator: " and ")) }
         for word in own where Self.mentions(word, in: name) { result.add(4, "its name has “\(word)”") }
         let traits = colors.filter(piece.colors.contains) + materials.filter(piece.materials.contains)
         if !traits.isEmpty { result.add(Double(traits.count), Self.spoken(traits)) }

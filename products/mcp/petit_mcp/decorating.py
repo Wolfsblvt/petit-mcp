@@ -198,6 +198,7 @@ def piece(row: dict, language: str, offers: dict[str, list[dict]], set_names: di
                               for text in (catalogue.localized(row.get("name"), lang), catalogue.localized(row.get("description"), lang))
                               if text)
     entry["_name"] = catalogue.name_key(catalogue.localized(row.get("name"), "eng") or "")
+    entry["_own_name"] = "" if language == "eng" else catalogue.name_key(entry["name"] or "")
     return entry
 
 
@@ -302,27 +303,53 @@ def piece_fit(entry: dict, wanted: dict) -> tuple[float, list[dict]]:
     return score, why
 
 
-def kind_matches(kinds: list[str] | None, all_kinds: dict[str, set[str]]) -> tuple[set[str] | None, list[str]]:
-    """Match "bed" to Beds, "lamp" to Lighting and "Stuhl" to Seating. Each kind brings its label in the player's language."""
-    if not kinds:
-        return None, []
-    chosen, missing = set(), []
-    for word in kinds:
-        said = lookup(word, SAME_TYPE | PART_OF_TYPE) or word
-        key = catalogue.name_key(said).rstrip("s")
-        found = {kind for kind, names in all_kinds.items()
-                 if any(is_type(said, name) or key and key in catalogue.name_key(name) for name in names)}
-        chosen |= found
-        if not found:
-            missing.append(word)
+def _head_word(phrase: str) -> str:
+    """The piece itself in "reading chair" or "small bookshelf"."""
+    said = re.findall(r"\w+", catalogue.name_key(phrase))
+    return said[-1] if said else ""
+
+
+def named_like(entry: dict, phrase: str, *, whole: bool = True) -> bool:
+    """Whether the piece's own name says it, in English or inside a longer word of the player's language.
+
+    Without whole, only the last English word counts: a table lamp is a lamp."""
+    word = _head_word(phrase)
+    forms = {word, *catalogue.singular_forms(word)} - {""}
+    name = entry["_name"] if whole else _head_word(entry["_name"])
+    return any(mentions(name, form) or whole and form in entry["_own_name"] for form in forms)
+
+
+def typed(phrase: str, all_kinds: dict[str, set[str]]) -> set[str]:
+    """The catalogue's kinds for a word: "bed" is Beds, "lamp" is Lighting and "Stuhl" is Seating."""
+    said = lookup(phrase, SAME_TYPE | PART_OF_TYPE) or phrase
+    key = catalogue.name_key(said).rstrip("s")
+    # "tree" is not Street Decor. Other languages join their words, so there a part is enough.
+    return {kind for kind, names in all_kinds.items() if any(
+        is_type(said, name) or key and (re.search(r"(?<!\w)" + re.escape(key), catalogue.name_key(name)) if name == kind
+                                        else key in catalogue.name_key(name)) for name in names)}
+
+
+def asked_pieces(kinds: list[str] | None, all_kinds: dict[str, set[str]], entries: list[dict]) -> tuple[dict[str, set[str]], list[str]]:
+    """The piece IDs behind each word the player used, and the words nothing answers to.
+
+    A garden lantern can be Street Decor, so a piece that is called one counts beside its kind. A word that is no kind,
+    such as "fence", counts only through names."""
+    chosen, missing = {}, []
+    for phrase in kinds or []:
+        found = typed(phrase, all_kinds) or typed(_head_word(phrase), all_kinds)
+        by_name = not found or lookup(phrase, PART_OF_TYPE) or lookup(_head_word(phrase), PART_OF_TYPE)
+        if ids := {e["id"] for e in entries if e["kind"] in found or by_name and named_like(e, phrase, whole=not found)}:
+            chosen[phrase] = ids
+        else:
+            missing.append(phrase)
     return chosen, missing
 
 
-def left_out(entry: dict, place: str | None, kinds: set[str] | None, limit, budget: Budget | None) -> str | None:
+def left_out(entry: dict, place: str | None, asked: set[str] | None, limit, budget: Budget | None) -> str | None:
     """Why a piece is not part of the answer for what the player asked, or None."""
     if place and entry["suits"] not in (place, "either"):
         return f"suits a {entry['suits']}"
-    if kinds and entry["kind"] not in kinds:
+    if asked and entry["id"] not in asked:
         return "another kind"
     if fits_size(entry["size"], limit) is False:
         return "too big"
@@ -539,7 +566,8 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     for row in furniture["data"]:
         if names := furniture_labels(row, language):
             all_kinds.setdefault(names[0], set()).update(names)
-    chosen_kinds, unknown_kinds = kind_matches(kinds, all_kinds)
+    by_word, unknown_kinds = asked_pieces(kinds, all_kinds, entries)
+    chosen = set().union(*by_word.values()) or None
     limit = parse_size(max_size) if max_size else None
     wanted = reading(feel, colors, materials)
     wanted["said"] = [word for word in own_words(feel, entries) if word not in wanted["words"]]
@@ -562,11 +590,11 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     if set_name is not None or pieces:
         kept_set = saved.set if saved is not None and set_name is None else None
         return _look(base, entries, by_set, set_keys, names_by_key, set_name, pieces or [], have or [], wanted,
-                     feel, place, chosen_kinds, limit, budget, rating, language, goal_id, furniture.get("observed_at"),
+                     feel, place, chosen, limit, budget, rating, language, goal_id, furniture.get("observed_at"),
                      kept_set)
     feel_key = catalogue.name_key(feel or "")
     named = any(len(key) > 1 and key in feel_key for keys in set_keys.values() for key in keys)
-    if not (understood(wanted) or place or chosen_kinds or named or budget):
+    if not (understood(wanted) or place or chosen or named or budget):
         if rating is not None:
             return {**base, "status": "rating_rules", "home_rating": rating_rules(rating, upgrades, language),
                     "action": "Tell the player which criteria usually pay most and what costs points. Ask for their current score and "
@@ -576,11 +604,12 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
                           "Pass their words as feel, with English mood words for another language."}
     # The evaluator only looks inside the home, so a garden fence is no cheap way to a better rating.
     place = place or ("room" if rating else None)
-    return _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, chosen_kinds,
+    return _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, by_word,
                   limit, budget, rating_rules(rating, upgrades, language) if rating is not None else None)
 
 
-def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limit, budget, rules) -> dict:
+def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, by_word, limit, budget, rules) -> dict:
+    chosen = set().union(*by_word.values())
     # With a mood, colour or set name to go on, only sets that fit it are suggested. With only a place or kind, the
     # sets with the most fitting pieces come first.
     fit_needed = understood(wanted) or any(
@@ -588,11 +617,13 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
     ranked = []
     for key, members in by_set.items():
         fitting = [p for p in members if left_out(p, place, None, limit, None) is None]
-        if not fitting or (kinds and not any(p["kind"] in kinds for p in members)):
+        if not fitting or (chosen and not any(p["id"] in chosen for p in members)):
             continue
         score, why = set_fit(set_keys.get(key, set()), members, wanted, feel_key)
         if place:
             why.append({"basis": "place", "detail": f"{len(fitting)} of {len(members)} pieces suit a {place}"})
+        if chosen:
+            why.append({"basis": "kind", "detail": "includes " + ", ".join(p["name"] or p["id"] for p in fitting if p["id"] in chosen)})
         if score <= 0 and fit_needed:
             continue
         ranked.append((score * len(fitting) / len(members), len(fitting), key, members, fitting, why))
@@ -619,20 +650,37 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
     in_shown = {row[2] for row in ranked[:SETS_SHOWN]}
     scored = []
     for entry in entries:
-        if entry["set_key"] in in_shown or left_out(entry, place, kinds, limit, budget) is not None:
+        if entry["set_key"] in in_shown or left_out(entry, place, chosen, limit, budget) is not None:
             continue
         score, why = piece_fit(entry, wanted)
+        if carried := [_head_word(word) for word in by_word
+                       if _head_word(word) not in wanted["said"] and named_like(entry, word)]:
+            score += 4
+            why.insert(0, {"basis": "your words", "detail": f"its name has {_said(carried)}"})
         price = regular_price(entry["prices"], budget.currency) if budget is not None else None
-        if score > 0 or ((kinds or price) and not understood(wanted)):
+        if score > 0 or chosen or (price and not understood(wanted)):
             scored.append((score, entry["name"] or "", entry, why, price["price"] if price else None))
     # With a budget, what the player can buy comes before what has no price in that currency.
     scored.sort(key=lambda row: (budget is not None and row[4] is None, -row[0], row[4] or 0, row[1]))
     per_set: Counter[str | None] = Counter()
     per_kind: Counter[str | None] = Counter()
-    picked = []
+    picked, unmet = [], []
+    # Someone who asks for a chair, a shelf and a lantern sees one of each before a second chair.
+    for word, found in by_word.items():
+        fitting = [row for row in scored if row[2]["id"] in found]
+        if row := next((row for row in fitting if row not in picked), None):
+            per_set[row[2]["set_key"]] += 1
+            picked.append(row)
+            if not row[3]:
+                row[3].append({"basis": "kind", "detail": "the kind you asked for; nothing in the catalogue ties it to the mood"
+                               if understood(wanted) else "the kind you asked for"})
+        elif not fitting and not any(p["id"] in found for ranked_set in ranked[:SETS_SHOWN] for p in ranked_set[4]):
+            unmet.append(word)
     for row in scored:
+        if row in picked or (row[0] <= 0 and understood(wanted)):
+            continue
         # The cheapest pieces are often all fences. A small budget should still show more than one kind.
-        if budget is not None and not kinds:
+        if budget is not None and not chosen:
             per_kind[row[2]["kind"]] += 1
             if per_kind[row[2]["kind"]] > 2:
                 continue
@@ -644,7 +692,9 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
     if read_as:
         base = {**base, "read_as": {**read_as, "note": "The companion's reading of the player's words, used to suggest; "
                                                        "not a catalogue fact."}}
-    result = {**base, "sets": shown_sets, "pieces": [public_piece(e, why=why) for _, _, e, why, _ in picked[:PIECES_SHOWN]]}
+    result = {**base, "sets": shown_sets, "pieces": [public_piece(e, why=why) for _, _, e, why, _ in picked[:max(PIECES_SHOWN, len(by_word))]]}
+    if unmet:
+        result["nothing_fits_for"] = {"said": unmet, "note": "The catalogue has this kind, but no piece fits the place, size or budget."}
     if not shown_sets and not result["pieces"]:
         result["status"] = "no_match"
         result["action"] = ("Ask which colours, materials or kind of piece the player imagines, or pass set_name to open a "
@@ -659,7 +709,7 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
 
 
 def _look(base, entries, by_set, set_keys, names_by_key, set_name, piece_names, have_names, wanted, feel, place,
-          kinds, limit, budget, rating, language, goal_id, read_at, kept_set=None) -> dict:
+          asked, limit, budget, rating, language, goal_id, read_at, kept_set=None) -> dict:
     chosen_set = kept_set if kept_set in by_set else None
     look_ids: list[str] = []
     if set_name is not None:
@@ -684,7 +734,7 @@ def _look(base, entries, by_set, set_keys, names_by_key, set_name, piece_names, 
     look = [by_id[i] for i in look_ids]
     listed, missing, left = [], [], []
     for entry in look:
-        reason = left_out(entry, place, kinds if kinds else None, limit, None)
+        reason = left_out(entry, place, asked, limit, None)
         if reason:
             left.append({"name": entry["name"], "reason": reason})
             continue
@@ -711,7 +761,7 @@ def _look(base, entries, by_set, set_keys, names_by_key, set_name, piece_names, 
     if covered := within_budget(missing, budget):
         result["within_budget"] = covered
     if rating is not None:
-        result["home_rating"] = home_rating(rating, [e for e in look if not left_out(e, place, kinds or None, limit, None)], language)
+        result["home_rating"] = home_rating(rating, [e for e in look if not left_out(e, place, asked, limit, None)], language)
     draft = DecoratingLook(feel=feel, place=place, set=chosen_set, pieces=look_ids[:60],
                            have=[i for i in owned if i in set(look_ids)][:60], budget=budget,
                            reference_read_at=read_at)
