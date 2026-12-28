@@ -2709,7 +2709,7 @@ private struct PlanetTimeline: View {
                                 ForEach(roster.names, id: \.self) { name in
                                     NavigationLink(roster.label(for: name)) {
                                         NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
-                                                          sample: sample, initialName: name, rosterCard: card)
+                                                          sample: sample, initialName: name, rosterCard: card, readings: cards)
                                     }
                                 }
                                 if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
@@ -2750,7 +2750,7 @@ private struct PlanetTimeline: View {
                 }
                 NavigationLink("Neighbor gift guide") {
                     NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample,
-                                      rosterCard: cards.first { $0.roster != nil })
+                                      rosterCard: cards.first { $0.roster != nil }, readings: cards)
                 }
                 NavigationLink("Game guides") {
                     GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
@@ -3132,7 +3132,7 @@ struct NeighborRoundView: View {
                                 }
                             }
                             NavigationLink("Gift guide for " + next.name) {
-                                NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name)
+                                NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name, rosterCard: card)
                             }
                         } else { Text(round.advice) }
                         if !sample {
@@ -3179,7 +3179,7 @@ struct NeighborRoundView: View {
                                 }
                                 if stop.id != round.next?.id {
                                     NavigationLink("Gift guide for " + stop.name) {
-                                        NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: stop.name)
+                                        NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: stop.name, rosterCard: card)
                                     }
                                     .buttonStyle(.borderless)
                                 }
@@ -3718,9 +3718,9 @@ struct JournalAnswerLinks: View {
         }
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
                                    "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
-                                   "find_who_likes_item"]) {
+                                   "find_who_likes_item", "plan_neighbor_invitation", "record_move_in_progress", "save_move_in_goal"]) {
             NavigationLink("Open Neighbor gift guide") {
-                NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil })
+                NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil }, readings: cards)
             }
         }
         if used.contains("plan_luca_arbor") {

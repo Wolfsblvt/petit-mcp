@@ -604,7 +604,7 @@ public struct LocalPlanetSession: Sendable {
     /// A shop journal supplies the latest saved display to each market operation during chat.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
-                            gradeReader: CatalogueReader = .shared, samplePrices: Bool = false,
+                            gradeReader: CatalogueReader = .shared, samplePrices: Bool = false, deviceMoveIn: Bool = true,
                             checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
                             shopJournal: HomeShopJournal? = nil,
                             marketRefresh: (@Sendable () async -> String)? = nil,
@@ -612,6 +612,7 @@ public struct LocalPlanetSession: Sendable {
                             checkInRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
         try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
                           neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
+                          deviceMoveIn: deviceMoveIn && !samplePrices,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
                           memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal,
                           marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh,
@@ -626,7 +627,7 @@ public struct LocalPlanetSession: Sendable {
 
     private static func connect(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide,
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
-                                samplePrices: Bool, guidesOnly: Bool, webSession: URLSession = .shared,
+                                samplePrices: Bool, guidesOnly: Bool, deviceMoveIn: Bool = false, webSession: URLSession = .shared,
                                 checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
                                 shopJournal: HomeShopJournal? = nil,
                                 marketRefresh: (@Sendable () async -> String)? = nil,
@@ -734,7 +735,8 @@ public struct LocalPlanetSession: Sendable {
         let memoryTools: [Tool] = memories == nil ? [] :
             [JournalSearch.tool, JournalOutingTool.tool, JournalBookRequest.tool] + JournalPageTools.all
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
-        let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
+        let moveInTools = deviceMoveIn ? MoveInLookup.tools : []
+        let sharedTools = guides + accountTools + memoryTools + reportTools + moveInTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
                                    PlayGoalTools.delete, PlayGoalTools.undoDelete,
                                    CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates,
@@ -838,6 +840,22 @@ public struct LocalPlanetSession: Sendable {
             let selected = await readingState.snapshot()
             let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
             let rosterCard = PlanetReading.rosterForPlanning(in: selected, at: .now).card
+            if request.name == MoveInLookup.plan.name {
+                let report = try await MoveInLookup.compare(request.arguments ?? [:], reader: gradeReader, readings: selected,
+                                                            journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == MoveInLookup.remember.name {
+                let report = try await MoveInLookup.record(request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == MoveInLookup.save.name {
+                let goal = try await MoveInLookup.keep(request.arguments ?? [:], reader: gradeReader, readings: selected,
+                                                       journal: goals, scope: scope)
+                let receipt = MoveIn.warning + "\nSaved locally · " + (goal.savedPlanDetail ?? goal.title) +
+                    "\nGoal ID " + goal.id.uuidString + ". Check again with plan_neighbor_invitation. Nothing changed in game."
+                return .init(content: [.text(text: receipt, annotations: nil, _meta: nil)], _meta: Self.replyMetadata(links: [goal]))
+            }
             if request.name == JournalRecap.tool.name {
                 let report = try await JournalRecap.run(request.arguments ?? [:], scope: scope, plan: goals.read(scope),
                                                         readings: selected, memories: memories)
@@ -1506,7 +1524,8 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope)
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
-                (answer, linkedGoals) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan, onPlanet: scope.role != nil)
+                (answer, linkedGoals) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan,
+                                                                     onPlanet: scope.role != nil, includeMoveIn: deviceMoveIn)
             case PlayGoalTools.change.name:
                 let goal = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
                 linkedGoals = [goal]

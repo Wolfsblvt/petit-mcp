@@ -54,6 +54,16 @@ Ask Sprout to save the confirmed facts or to use one of that planet’s saved re
 
 For an offline example, choose **Frost sail** on the sample planet. With stage 0 complete, 2 left on the first stage and 3 on hand, the shortfall is 7.
 
+## Who moves in next?
+
+Treat moving in as permanent. Check Starcove and a free slot in game before choosing. Open **Neighbor gift guide → Who moves in next?** or ask on-device Sprout “Who should I invite next?” You can start without a planet. Try a favorite or a skill you want. Choose a Neighbor to see their meeting route, perks, Bond Memos and house preparations. A listed purchase is a decoration example. Co-build costs come later. [Invitation guide](https://miracleparade.com/guides/inviting-neighbors)
+
+The last dated Card with a roster shows whose names appeared. **Not seen** means the name was missing from that display. Check Starcove for the current residents. A visit gives you a date. Favor and visits leave Bond unknown. Use **Record what I saw** to enter a galaxy, Bond level or Starsea encounters with the time you saw them. A new report replaces the previous reading for that Neighbor. Leave unknown counts blank.
+
+Check Bond 3 for the ordinary invitation. For Snowfall, also check whether you met twice in the Starsea and reached Bond 2 within the season. A report made afterward can still tell you your Bond level today.
+
+Tap **Save move-in goal** or ask Sprout to keep your choice. Reopen the goal in your play plan to check what’s missing against the latest records. The goal and reports travel in a version 9 native play-plan backup you choose to export. The phone reads whole public tables using the game language. Move-in tools stay on the device. Offline, the guide can use dated public tables still in the phone’s cache. When a table is missing, your saved choice and reports remain available.
+
 ## Plan a Neighbor visit
 
 Turn on **Lowest favor first** on the first-move screen to suggest an extra visit using the levels on the last card with a roster. Ties follow visit history. Unknown levels come last. Your scheduled goals keep their order. The choice carries into a question about this visit and into **Plan Neighbor visits**. In the full round, the order also decides which planned gift gets a scarce item first. You can ask Sprout for the same order in chat. Your saved goals and counts stay unchanged.

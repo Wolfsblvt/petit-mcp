@@ -69,7 +69,8 @@ extension PlayGoalJournal {
         var plan = try read(scope)
         plan.bagChanges = nil
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if plan.usesEverydayAnswers { "petit-play-plan-v8" }
+        let format = if plan.hasMoveInRecords { "petit-play-plan-v9" }
+            else if plan.usesEverydayAnswers { "petit-play-plan-v8" }
             else if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
             else if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
             else if !plan.neighborChats.isEmpty { "petit-play-plan-v5" }
@@ -90,7 +91,8 @@ extension PlayGoalJournal {
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
               let version = file.format.last?.wholeNumberValue,
-              (1...8).contains(version), file.format == "petit-play-plan-v\(version)",
+              (1...9).contains(version), file.format == "petit-play-plan-v\(version)",
+              !file.plan.hasMoveInRecords || version >= 9,
               file.plan.bagChanges == nil,
               !file.plan.usesEverydayAnswers || version >= 8,
               file.plan.cropFields.isEmpty || version >= 7,
@@ -126,7 +128,14 @@ private extension PlayGoals {
         prioritizeReward != nil || visits.contains { $0.note != nil } || goals.contains { $0.batchSize > 1 }
     }
 
+    var hasMoveInRecords: Bool {
+        moveInGalaxy != nil || moveInReports != nil || goals.contains { $0.moveIn != nil }
+    }
+
     var hasValidRecords: Bool {
+        guard moveInGalaxy?.valid != false, moveInReports?.allSatisfy({ $0.valid(at: .now) }) != false,
+              goals.allSatisfy({ $0.moveIn.map { !$0.id.isEmpty && !$0.name.isEmpty && $0.savedAt <= .now } != false })
+        else { return false }
         guard checklist?.valid != false, minutes.map({ (1...1440).contains($0) }) != false,
               Set(goals.map(\.id)).count == goals.count,
               visits.allSatisfy(\.validNote) else { return false }

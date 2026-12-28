@@ -173,6 +173,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Who would like an item | `find_who_likes_item` | Same name | The open planet stands for the `planet` argument |
 | Interactive gift comparison | `show_neighbor_gift_comparison` | Neighbor guide screen | App; the server view is an MCP App surface |
 | Wardrobe guide | `get_neighbor_wardrobe_guide` | Same name | Same |
+| Move-in choices | `plan_neighbor_invitation` | Same name, plus `record_move_in_progress` and `save_move_in_goal` | On-device comparison, dated reports and a local goal. The open plan supplies the planet. [Move-in guide](planet-journal/tasks-and-neighbors.md#who-moves-in-next) |
 | Snowfall invitations and keepsakes | `plan_snowfall_invitation`, `plan_snowfall_keepsake` | Same names | Same |
 | Memos and Starsea | `plan_memo`, `plan_starsea_voyage` | Same names | Same |
 | Portable chat, request and Snowfall backup | `export_neighbor_reports`, `import_neighbor_reports` | Transfer play plan | App; the phone exports the whole plan |

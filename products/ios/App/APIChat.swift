@@ -313,7 +313,7 @@ private struct APIConversation: View {
                         current = connected.map(\.withoutProfileNames)
                     }
                     opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals,
-                                                               homeShop: shop, samplePrices: sample, checkIn: .device,
+                                                               homeShop: shop, samplePrices: sample, deviceMoveIn: false, checkIn: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
                                                                marketRefresh: marketRefresh,
                                                                cardRefresh: cardRefresh,
