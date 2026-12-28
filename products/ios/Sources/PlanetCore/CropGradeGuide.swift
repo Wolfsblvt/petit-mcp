@@ -373,6 +373,47 @@ public struct CropTable: Decodable, Sendable {
         return SeedEstimate(lines: [summary] + lines + [note] + route, options: options, mix: mix, fundingGap: fundingGap, currency: currency)
     }
 
+    /// Name the published shelves that sell these seeds. A listing is where to look, not today’s stock.
+    public func shelves(for crops: [String], using reader: CatalogueReader) async throws -> [String] {
+        let wanted = seeds.compactMap { row -> (crop: String, seeds: Set<String>)? in
+            let labels = (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] }.compactMap { $0 }
+            let keys = Set(labels.map(RecipeGuide.catalogueNameKey))
+            let aliases = keys.union([row.crop?["eng"], row.crop?[language]].compactMap { $0 }.map(RecipeGuide.catalogueNameKey))
+            guard !keys.isEmpty, crops.contains(where: { aliases.contains(RecipeGuide.catalogueNameKey($0)) }) else { return nil }
+            return (row.crop?.gameName(language) ?? labels[0], keys)
+        }
+        guard !wanted.isEmpty else { return [] }
+        let listings: [ShopListing]
+        do {
+            listings = ShopListing.read(try await reader.read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
+                                                              params: [], language: language), language: language)
+        } catch {
+            try Task.checkCancellation()
+            return []
+        }
+        guard !listings.isEmpty else { return [] }
+        var order: [String] = []
+        var sold: [String: (title: String, crops: [String])] = [:]
+        var unlisted: [String] = []
+        for (crop, keys) in wanted {
+            let found = listings.filter { !keys.isDisjoint(with: [$0.name, $0.english].map(RecipeGuide.catalogueNameKey)) }
+            if found.isEmpty { unlisted.append(crop) }
+            for listing in found {
+                if sold[listing.shelf] == nil {
+                    order.append(listing.shelf)
+                    let terms = listing.price.restocks.map { " · " + $0 } ?? ""
+                    sold[listing.shelf] = (listing.price.shop + terms, [])
+                }
+                sold[listing.shelf]?.crops.append(crop)
+            }
+        }
+        var lines = order.compactMap { shelf in
+            sold[shelf].map { "Sold at · \($0.title) · " + $0.crops.joined(separator: ", ") }
+        }
+        if !unlisted.isEmpty { lines.append("On no published shelf · " + unlisted.joined(separator: ", ")) }
+        return lines
+    }
+
     public func details(for crop: String, grade: FarmingGuide.Grade, currency: String = "Dough") -> [String] {
         let term = crop.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches = seeds.filter { [$0.crop?["eng"], $0.crop?[language]].contains { $0?.caseInsensitiveCompare(term) == .orderedSame } }

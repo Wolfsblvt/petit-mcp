@@ -240,6 +240,7 @@ private func calendarGameDate(_ date: Date) -> String {
 
 /// Present the public schedule in game time with an explicit, editable game date.
 struct GameCalendarView: View {
+    var focusedReminder: ReminderOccasion?
     @State private var day = Date.now
     @State private var schedule: CatalogueReader.GameCalendar?
     @State private var leaving: [String] = []
@@ -256,6 +257,7 @@ struct GameCalendarView: View {
                 Text("Use the date shown in your game. Rotation times are on the game server clock.")
                     .font(.footnote).foregroundStyle(.secondary)
                 NavigationLink("Event deadlines") { GameEventCalendarView(initialDate: day) }
+                if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
                 if let schedule {
                     Text("From \(loadedDay ?? gameDate)").font(.subheadline).foregroundStyle(.secondary)
                     Text("Featured Greenmarket crops").font(.title2.bold())
@@ -269,10 +271,16 @@ struct GameCalendarView: View {
                     }
                     Text("Seasons").font(.title2.bold())
                     if schedule.seasons.isEmpty { Text("No published season windows from this date.") }
+                    let running = CatalogueReader.GameCalendar.seasonsCoveringDay(in: schedule.seasons.compactMap(\.seasonReminder))
+                    if running.count > 1 { Text("Two seasons touch this date. Choose the one shown in your game.").font(.footnote) }
                     ForEach(Array(schedule.seasons.enumerated()), id: \.offset) { entry in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(entry.element.season?.capitalized ?? "Unspecified season").font(.headline)
                             dates(entry.element)
+                            if let occasion = entry.element.seasonReminder,
+                               running.contains(occasion), occasion.key != focusedReminder?.key {
+                                CalendarReminderButton(occasion: occasion)
+                            }
                         }
                         Divider()
                     }
@@ -332,19 +340,24 @@ struct GameCalendarView: View {
 
 /// Published event dates are intentionally separate from the game-server crop clock and the player's claimed rewards.
 struct GameEventCalendarView: View {
+    let focusedReminder: ReminderOccasion?
     @State private var day: Date
     @State private var calendar: CatalogueReader.EventCalendar?
     @State private var loadedDay: String?
     @State private var failure: String?
     @State private var attempt = 0
 
-    init(initialDate: Date = .now) { _day = State(initialValue: initialDate) }
+    init(initialDate: Date = .now, focusedReminder: ReminderOccasion? = nil) {
+        _day = State(initialValue: initialDate)
+        self.focusedReminder = focusedReminder
+    }
     private var gameDate: String { calendarGameDate(day) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 DatePicker("In-game date", selection: $day, displayedComponents: .date)
+                if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
                 if let calendar, let loadedDay {
                     if calendar.weekDeadlineCount == 0 {
                         Text("No published deadlines in the next 7 game days.").font(.title3.weight(.semibold))
@@ -365,6 +378,10 @@ struct GameEventCalendarView: View {
                             if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
                             if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
                             if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
+                            if let occasion = event.reminder, occasion.key != focusedReminder?.key,
+                               occasion.publishedDay >= ReminderOccasion.dayText(.now) {
+                                CalendarReminderButton(occasion: occasion)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Divider()

@@ -710,6 +710,9 @@ struct ResidentBirthdayView: View {
                                                  sample: sample, initialVisit: example)
                             }
                         } else { Text(title) }
+                        if !sample, let occasion = guide.reminderOccasion(id: day.id, from: now) {
+                            NavigationLink("Remind me") { PublicBirthdaysView(focusedReminder: occasion) }
+                        }
                         if let gift = day.gift { Text(gameNames.packingNote(gift)).foregroundStyle(.secondary) }
                         if let stop = day.visit {
                             if stop.visitedToday { Text("Visited today").foregroundStyle(.secondary) }

@@ -130,8 +130,6 @@ extension CatalogueReader {
         let id: String
         let name: String?
         let quantity: Int
-        let keep: Int
-        let keepReasons: [String]
     }
 
     func normalPriceReport(_ stacks: [PricedStack], unresolved: [String], language: String = "eng") async -> String {
@@ -152,7 +150,7 @@ extension CatalogueReader {
                     priced.append((stack, unit, name))
                 } else { unpriced.append(stack) }
             }
-            func worth(_ row: (stack: PricedStack, unit: Int, name: String)) -> Int { row.unit * (row.stack.quantity - row.stack.keep) }
+            func worth(_ row: (stack: PricedStack, unit: Int, name: String)) -> Int { row.unit * row.stack.quantity }
             priced.sort { first, second in
                 if worth(first) != worth(second) { return worth(first) > worth(second) }
                 if first.unit != second.unit { return first.unit > second.unit }
@@ -160,13 +158,9 @@ extension CatalogueReader {
             }
             var total = 0
             for row in priced {
-                let sell = row.stack.quantity - row.stack.keep
-                total += row.unit * sell
-                var line = "\(row.name) [\(row.stack.id)] · \(row.stack.quantity) counted · \(row.unit) each"
-                if row.stack.keep > 0 { line += " · keep \(row.stack.keep)" }
-                line += " · \(sell) to sell · \(row.unit * sell) \(currency)"
-                if !row.stack.keepReasons.isEmpty { line += " · kept for " + row.stack.keepReasons.joined(separator: "; ") }
-                lines.append(line)
+                total += worth(row)
+                lines.append("\(row.name) [\(row.stack.id)] · \(row.stack.quantity) counted · \(row.unit) each"
+                    + " · \(row.stack.quantity) to sell · \(worth(row)) \(currency)")
             }
             lines.append("Normal total if the rest is sold · \(total) \(currency)")
             for stack in unpriced { lines.append("\(stack.name ?? stack.id) [\(stack.id)] · \(stack.quantity) counted · no normal price listed") }
@@ -206,50 +200,17 @@ extension RecipeGuide {
                 return Task.isCancelled ? "Stopped." : "The public name list could not be read, so these names are not priced. Try again shortly."
             }
         }
-        let stacks = ids.map { CatalogueReader.PricedStack(id: $0.key, name: names[$0.key], quantity: $0.value, keep: 0, keepReasons: []) }
+        let stacks = ids.map { CatalogueReader.PricedStack(id: $0.key, name: names[$0.key], quantity: $0.value) }
         return await reader.normalPriceReport(stacks, unresolved: unresolved, language: language)
     }
 
     /// Rank the recorded bag surplus at normal prices, keeping one cook of each learned dish, what open goals need
-    /// and the player's own minimums. A learned dish keeps what its recipe would use. The player decides.
-    public func normalPrices(bag stored: PlayGoals, keeping minimums: [String: Int], language: String = "eng", at now: Date = .now) async -> String {
-        let (plan, _) = await reader.naming(stored, language: language)
-        var reasons: [String: (quantity: Int, why: [String])] = [:]
-        func hold(_ uses: [String: Int], _ reason: String) {
-            for (id, amount) in uses where amount > 0 {
-                reasons[id, default: (0, [])].quantity += amount
-                reasons[id, default: (0, [])].why.append(reason)
-            }
+    /// and the player's own minimums. The bag review decides what stays, so both answers agree.
+    public func normalPrices(bag plan: PlayGoals, keeping minimums: [String: Int], language: String = "eng", at now: Date = .now) async -> String {
+        guard !(plan.recordedIngredients + plan.cropBag).isEmpty else {
+            return "Nothing to price. Record counts in the bag first. Saved counts are what this prices."
         }
-        var unchecked = 0
-        if let table = try? await dishGuide(language: language) {
-            for dish in table.learned(in: plan, at: now).prefix(Self.keepDishes) {
-                guard let slug = dish.slug, let detail = try? await recipe(slug, language: language), !detail.isMaterialCraft else { unchecked += 1; continue }
-                let card = SavedRecipe(detail)
-                let packed = RecipePacking.cooking([(card, 1)], in: plan, reserving: [:])
-                hold(packed.ingredientUses, (dish.name ?? detail.title) + " (learned dish)")
-            }
-        }
-        for goal in plan.openPackingGoals {
-            guard let card = goal.recipe else { continue }
-            hold(RecipePacking.cooking([(card, goal.batchSize)], in: plan, reserving: [:]).ingredientUses, goal.title + " (open goal)")
-        }
-        var stacks: [CatalogueReader.PricedStack] = []
-        for stack in plan.recordedIngredients + plan.cropBag.filter({ $0.catalogueItemID != nil }) {
-            guard stack.quantity > 0 else { continue }
-            let id = stack.catalogueItemID ?? stack.itemID
-            guard RecipeGuide.isPublicItemID(id) else { continue }
-            let held = reasons[id]
-            let floor = max(held?.quantity ?? 0, minimums[stack.itemID] ?? 0, minimums[id] ?? 0)
-            var why = held?.why ?? []
-            if (minimums[stack.itemID] ?? minimums[id] ?? 0) > 0 { why.append("your minimum") }
-            stacks.append(.init(id: id, name: stack.name, quantity: stack.quantity, keep: min(stack.quantity, floor), keepReasons: why))
-        }
-        var report = await reader.normalPriceReport(stacks, unresolved: [], language: language)
-        if stacks.isEmpty { report += "\nRecord counts in the bag first. Saved counts are what this prices." }
-        if unchecked > 0 { report += "\n\(unchecked) learned dishes could not be read, so what they need is not set aside." }
-        return report
+        do { return try await reader.sellingReview(plan: plan, minimums: minimums, language: language, at: now) }
+        catch { return Task.isCancelled ? "Stopped." : "The bag could not be compared with the public lists. Try again shortly." }
     }
-
-    private static let keepDishes = 12
 }

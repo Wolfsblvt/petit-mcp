@@ -121,6 +121,9 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         with patch.object(catalogue, "fetch", side_effect=response) as lookup:
             tables = await lookup_game_reference(query="bond")
             self.assertEqual(tables["entries"][0]["table"], "bond-levels")
+            missed = await lookup_game_reference(query="Sample Voucher")
+            self.assertEqual((missed["total_matches"], missed["tables"]), (0, {"bond-levels": "Bond Levels"}))
+            self.assertIn("rows were not searched", missed["coverage"])
             answer = await lookup_game_reference("bond-levels", "Sample Friend", limit=1)
             self.assertEqual(answer["total_matches"], 2)
             self.assertEqual(answer["next_offset"], 1)
@@ -129,7 +132,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             second = await lookup_game_reference("bond-levels", "Sample Friend", limit=1, offset=1)
             self.assertEqual(second["entries"][0]["fields"]["memo"], "Next Memo")
             self.assertIsNone(second["next_offset"])
-            self.assertEqual(lookup.await_args_list[1].kwargs, {"langs": "eng"})
+            self.assertEqual(lookup.await_args_list[2].kwargs, {"langs": "eng"})
 
     async def test_news_preserves_official_links_and_marks_community_summaries(self):
         from petit_mcp.server import get_game_news
@@ -448,6 +451,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(end["uses"]), 1)
             self.assertEqual(end["uses"][0]["entries"][0]["slug"], "dish-2")
             self.assertIsNone(end["uses"][0]["next_offset"])
+            self.assertNotIn("cook_or_sell", end)
 
     async def test_crops_and_fish_list_the_dishes_they_cook_into(self):
         for item_id in ("crop.7", "critter.7"):
@@ -457,6 +461,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                     side_effect=lambda path, **_: {"status": "ok", "data": tables[path]}):
                 page = await catalogue.item_uses(item_id, "eng", "cooksInto", 2, 0)
             self.assertEqual([entry["name"] for entry in page["uses"][0]["entries"]], ["Fixture Pie"])
+            self.assertIn("plus a proficiency bonus", page["cook_or_sell"])
 
     async def test_gift_links_survive_unavailable_cooking_data_and_vice_versa(self):
         down = {"status": "rate_limited"}

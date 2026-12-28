@@ -49,7 +49,7 @@ from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, Submitte
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
-from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, journal_page_hint, plan_goals, session_settings
+from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
@@ -3180,14 +3180,14 @@ def application(settings: CommunitySettings, keys=None):
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
         """Recall where you left off. What did I promise myself, or want to go back for? Check search_journal_pages too, because
         wishes often sit in a page rather than a goal. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
-        Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
+        Pass goal_id alone to read one current entry by exact ID. An empty result means no match, and names the open goals in case one was saved in other words.
         For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
         Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
         Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
         goals = await journal.list(player_subject(), recall=True)
-        return {"source": "player journal", "query": query, "goals": find_goals(goals, query, goal_id), **journal_page_hint(goal_id)}
+        return goal_list(goals, query, goal_id)
 
     @app.tool(annotations=READ_SOURCE)
     async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",
@@ -3495,8 +3495,8 @@ def application(settings: CommunitySettings, keys=None):
             result = await price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit,
                                      gift_times=gift_times, target_dough=target_dough, travel=travel)
         if result.get("status") in starting.NO_LIVE_PRICES:
-            reasons = await starting.keep_reasons(records, await journal.recipe_planning_evidence(player, uid, server),
-                                                  await journal.list(player), language)
+            reasons = await spare.set_aside(PlanetRole(**role), records, await journal.list(player),
+                                            await journal.recipe_planning_evidence(player, uid, server), gift_times, language)
             result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"], server),
                                        **{key: value for key, value in reasons.items() if key != "keep"}}
         if future_counts:
@@ -3712,10 +3712,15 @@ def application(settings: CommunitySettings, keys=None):
         return await achievements.plan(query, count, language, evidence)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_omnidex_rewards(uid: PlanetUid, server: Region, subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
-                                  language: Language = "eng") -> dict:
-        """Find nearby collection rewards and archivist ranks from the Planet Card you shared."""
+    async def plan_omnidex_rewards(uid: PlanetUid | None = None, server: Region | None = None,
+                                  subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
+        """How do I earn Omni-Vouchers, and which Omnidex reward is closest? Give the planet's uid and server to compare its shared Planet Card.
+        A track without a count lists all its milestones, so this also answers before a planet is shared."""
         player = player_subject()
+        if (uid is None) != (server is None):
+            raise ValueError("Give both uid and server, or neither.")
+        if uid is None:
+            return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
         latest, categories = await journal.card_readings(player, uid, server, prefer_categories=True)
         reports = await journal.omnidex_counts(player, uid, server)
         if latest["status"] != "saved_observation":
