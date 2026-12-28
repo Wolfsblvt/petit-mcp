@@ -29,6 +29,8 @@ MOTH = {"id": "critter.3", "kind": "critter", "slug": "sample-moth", "name": {"e
 async def fetch(path, **params):
     if path == "/datasets/crop-grades":
         return {"status": "ok", "source": "fixture", "data": CROPS}
+    if path == "/datasets/shops":
+        return {"status": "unavailable", "source": "fixture"}
     if path == "/search-index":
         return {"status": "ok", "source": "fixture", "data": INDEX}
     if path == "/datasets/cooking":
