@@ -86,6 +86,13 @@ struct NeighborGuideView: View {
                     }
                 }
             }
+            // The guide may not list someone the player has met. Their Bond can still be kept.
+            if !sample, scope.role != nil, !query.isEmpty, !loading, matches.isEmpty {
+                NavigationLink("Bond for \(query)") {
+                    List { NeighborBondSection(name: query, names: [query], journal: journal, scope: scope) }
+                        .navigationTitle(query)
+                }
+            }
             if !sample {
                 Section {
                     DisclosureGroup("Who moves in next?") {
@@ -781,6 +788,9 @@ struct NeighborGiftView: View {
 
     var body: some View {
         List {
+            if scope.role != nil, !sample {
+                NeighborBondSection(name: neighbor.title, names: neighbor.bondNames, journal: journal, scope: scope)
+            }
             if scope.role != nil {
                 Button("Record a gift I gave") { reporting = true }
             }
@@ -949,6 +959,158 @@ struct NeighborGiftView: View {
                 guard !Task.isCancelled else { return }
                 bagPlan = nil
                 bagUnavailable = true
+            }
+        }
+    }
+}
+
+private struct NeighborBondSection: View {
+    let name: String
+    let names: Set<String>
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var plan: PlayGoals?
+    @State private var editor: Editor?
+    @State private var message: String?
+
+    private struct Editor: Identifiable {
+        let id = UUID()
+        var previous: NeighborBondReport?
+    }
+
+    private var reports: [NeighborBondReport] {
+        let keys = Set(names.map(RecipeGuide.catalogueNameKey))
+        return (plan?.bondReports ?? []).filter { keys.contains(RecipeGuide.catalogueNameKey($0.neighbor)) }
+            .sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
+    }
+
+    var body: some View {
+        Section {
+            if let reading = plan?.bondReading(for: names) {
+                if let level = reading.level {
+                    Text("Bond \(level)")
+                    Text(reading.observedAt.map { reading.source + " · " + $0.formatted() }
+                         ?? reading.source + " · Observation time unknown")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(reading.source)
+                }
+            } else if plan != nil {
+                Text("No Bond reading saved.")
+            }
+            // List hands a section's modifiers to every row, so the sheet and the first read stay on this one.
+            Button("Record Bond level") { editor = Editor() }
+                .task(id: name) { await reload() }
+                .sheet(item: $editor) { selection in
+                    NeighborBondEditor(name: name, previous: selection.previous, journal: journal, scope: scope) {
+                        await reload()
+                    }
+                }
+            if !reports.isEmpty {
+                DisclosureGroup("Saved Bond readings") {
+                    ForEach(reports) { report in
+                        Button {
+                            editor = Editor(previous: report)
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text("Bond \(report.bondLevel)")
+                                Text(report.source.title + " · " + (report.instant?.formatted() ?? report.observedAt))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            if let message { Text(message).foregroundStyle(.secondary) }
+        } header: {
+            Text("Bond")
+        } footer: {
+            Text("Record the level you saw in Starcove. The favor shown on the Planet Card is separate.")
+        }
+    }
+
+    private func reload() async {
+        do {
+            plan = try await journal.read(scope)
+            message = nil
+        } catch {
+            message = "Couldn’t open this planet’s saved Bond readings."
+        }
+    }
+}
+
+private struct NeighborBondEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let previous: NeighborBondReport?
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let onChange: @MainActor () async -> Void
+    @State private var level: String
+    @State private var date: Date
+    @State private var source: SnowfallReport.Source
+    @State private var busy = false
+    @State private var confirmForget = false
+    @State private var message: String?
+
+    init(name: String, previous: NeighborBondReport?, journal: PlayGoalJournal, scope: PlayGoalScope,
+         onChange: @escaping @MainActor () async -> Void) {
+        self.name = name
+        self.previous = previous
+        self.journal = journal
+        self.scope = scope
+        self.onChange = onChange
+        _level = State(initialValue: previous.map { String($0.bondLevel) } ?? "")
+        _date = State(initialValue: previous?.instant ?? .now)
+        _source = State(initialValue: previous?.source ?? .playerReport)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(name) {
+                    TextField("Bond level", text: $level).keyboardType(.numberPad)
+                    DatePicker("Seen at", selection: $date, in: ...Date.now)
+                    Picker("Source", selection: $source) {
+                        ForEach(SnowfallReport.Source.allCases, id: \.self) { source in
+                            Text(source.title).tag(source)
+                        }
+                    }
+                }
+                Button("Save Bond reading") { change() }.disabled((Int(level) ?? -1) < 0 || busy)
+                if previous != nil {
+                    Button("Forget this reading", role: .destructive) { confirmForget = true }.disabled(busy)
+                }
+                if let message { Text(message).foregroundStyle(.secondary) }
+            }
+            .navigationTitle(previous == nil ? "Record Bond" : "Edit Bond reading")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
+            .confirmationDialog("Forget this Bond reading?", isPresented: $confirmForget, titleVisibility: .visible) {
+                Button("Forget reading", role: .destructive) { change(forget: true) }
+            } message: {
+                Text("Other saved readings for this Neighbor can still be used in plans.")
+            }
+        }
+    }
+
+    private func change(forget: Bool = false) {
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                if forget, let previous {
+                    try await journal.forgetBond(previous, in: scope)
+                } else if let value = Int(level) {
+                    let stamp = previous?.instant == date ? previous?.observedAt : nil
+                    let report = NeighborBondReport(id: previous?.id ?? UUID(), neighbor: previous?.neighbor ?? name,
+                                                    bondLevel: value, source: source,
+                                                    observedAt: stamp ?? PlanetReading.exportTimestamp(date))
+                    try await journal.saveBond(report, replacing: previous, in: scope)
+                }
+                await onChange()
+                dismiss()
+            } catch {
+                message = error.localizedDescription
             }
         }
     }

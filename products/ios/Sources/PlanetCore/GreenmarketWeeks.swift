@@ -84,6 +84,7 @@ extension CatalogueReader {
             lines += feature.lines
         }
         lines.append("A featured week is a good time to compare bids. Prices vary by planet and may be lower than normal. Check the board for your grade.")
+        lines.append(BeforeResetGuide.priceChanges(server: server, at: now))
         lines.append(GreenmarketSchedule.source)
         return lines.joined(separator: "\n")
     }

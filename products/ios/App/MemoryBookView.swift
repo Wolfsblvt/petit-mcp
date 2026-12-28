@@ -97,7 +97,8 @@ struct MemoryBookView: View {
     }
 
     private func load() async {
-        scope = nil
+        // Coming back to the same book keeps it open, with any sheet above it.
+        if loaded != selected { scope = nil }
         failure = false
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-JournalPictureSearch"),
@@ -147,6 +148,7 @@ struct DatedPages: View {
     private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
     private let showRoomChrome: Bool
     @Environment(\.horizontalSizeClass) private var journalWidth
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -162,6 +164,7 @@ struct DatedPages: View {
     @State private var resuming: MemoryPage?
     @State private var discarding: MemoryPage?
     @State private var showingSettings = false
+    @State private var addingScreenshots = false
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
@@ -181,7 +184,8 @@ struct DatedPages: View {
         _place = State(initialValue: place)
     }
 
-    var body: some View {
+    /// The page list and its bar. The compiler needs this apart from the sheets and dialogs in body.
+    @ViewBuilder private var pageList: some View {
         let months = Set(pages.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let matches = pages.filter {
@@ -322,10 +326,21 @@ struct DatedPages: View {
                             .labelStyle(.iconOnly)
                     }
                 } else {
-                    ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
-                        .accessibilityLabel("Add screenshots to this journal")
+                    Button { addingScreenshots = true } label: {
+                        Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
+                            .labelStyle(.iconOnly)
+                    }
                 }
             }
+        }
+    }
+
+    var body: some View {
+        pageList
+        // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
+        .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
+            ScreenshotInbox(scope: scope, name: name, shared: nil, place: place) { addingScreenshots = false }
+                .preferredColorScheme(colorScheme)
         }
         #if canImport(FoundationModels) && compiler(>=6.4)
         .sheet(isPresented: $showingSettings) {

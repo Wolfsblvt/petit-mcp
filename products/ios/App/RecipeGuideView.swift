@@ -49,6 +49,9 @@ struct RecipeGuideView: View {
                     PantryView(journal: journal, scope: scope, sample: sample)
                 }
                 if !sample {
+                    NavigationLink("Crafts worth selling") {
+                        CraftSaleView(journal: journal, scope: scope)
+                    }
                     NavigationLink("Plan Chef progress") {
                         CookingPlanView(journal: journal, scope: scope, mode: .progress)
                     }
@@ -104,6 +107,86 @@ struct RecipeGuideView: View {
         message = nil
         busy = true
         searchID = UUID()
+    }
+}
+
+/// Browse the listed sale comparison for the selected planet without opening Sprout.
+private struct CraftSaleView: View {
+    @Environment(\.gameNames) private var gameNames
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var page: CraftGuide.SalePage?
+    @State private var noCounts = false
+    @State private var problem: String?
+    @State private var request = Request()
+
+    private struct Request: Equatable {
+        let id = UUID()
+        var offset = 0
+    }
+
+    var body: some View {
+        List {
+            if let page {
+                Section {
+                    ForEach(Array(page.notes.enumerated()), id: \.offset) { _, note in Text(note) }
+                }
+                ForEach(page.groups.filter { !$0.choices.isEmpty }, id: \.title) { group in
+                    Section(group.title) {
+                        ForEach(Array(group.choices.enumerated()), id: \.offset) { _, choice in
+                            DisclosureGroup {
+                                ForEach(Array(choice.details.enumerated()), id: \.offset) { _, line in
+                                    Text(line)
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(choice.name).font(.headline)
+                                    Text(choice.summary).foregroundStyle(.secondary)
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                if let offset = page.nextOffset {
+                    Button("More crafts") { request = .init(offset: offset) }
+                }
+                if request.offset > 0 {
+                    Button("Previous crafts") { request = .init(offset: max(0, request.offset - 5)) }
+                }
+            } else if noCounts {
+                Text("Count some materials in this planet’s backpack to compare what you can craft.")
+            } else if let problem {
+                Text(problem)
+                Button("Try again") { request = .init(offset: request.offset) }
+            } else {
+                ProgressView("Comparing listed prices…")
+            }
+        }
+        .navigationTitle("Crafts worth selling")
+        .task(id: request) {
+            page = nil
+            problem = nil
+            noCounts = false
+            do {
+                let plan = try await journal.read(scope)
+                try Task.checkCancellation()
+                guard plan.recordedIngredients.contains(where: { !$0.itemID.hasPrefix("currency.") }) || !plan.cropBag.isEmpty else {
+                    noCounts = true
+                    return
+                }
+                var question = CraftGuide.Question()
+                question.language = gameNames.code
+                question.offset = request.offset
+                let result = try await CraftGuide.sales(question, using: .shared, plan: plan)
+                try Task.checkCancellation()
+                page = result
+            } catch {
+                if !Task.isCancelled {
+                    problem = "Couldn’t compare craft prices. Check your connection and try again."
+                }
+            }
+        }
     }
 }
 

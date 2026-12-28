@@ -21,7 +21,7 @@ public enum NeighborBonds {
         let text: String
     }
 
-    private static func aliases(_ value: CatalogueValue?) -> Set<String> {
+    static func aliases(_ value: CatalogueValue?) -> Set<String> {
         let names = value?.object?.values.compactMap(\.label) ?? [value?.label].compactMap { $0 }
         return Set(names.map(key))
     }
@@ -91,52 +91,49 @@ public enum NeighborBonds {
         if let card { lines.append("Card · " + card.observedAt.ISO8601Format() + " · " + (card.roster?.coverage ?? "")) }
         if let pending = roster.pending { lines.append("Later Card excluded · " + pending.ISO8601Format()) }
         // Without a roster, compare the Neighbors the player gave a level for, or everyone the table lists gifts for.
+        let player = plan ?? PlayGoals()
+        let savedNames = player.bondReports.map(\.neighbor) + player.snowfallReports.filter { $0.bondLevel != nil }.map(\.neighbor)
+            + (player.moveInReports ?? []).filter { $0.bond != nil }.map(\.neighbor)
+        let told = progress.map(\.neighbor) + savedNames
         let everyone = names.isEmpty && neighbor == nil
-        let told = Set(progress.map { key($0.neighbor) })
+        let wanted = neighbor.map { [$0] } ?? (names + told)
+        let wantedKeys = Set(wanted.map(key))
+        func unknown(_ name: String, note: String) throws -> String {
+            let supplied = progress.filter { key($0.neighbor) == key(name) }
+            guard supplied.count <= 1 else { throw CatalogueReader.Failure.invalidQuery }
+            let bond = player.bondReading(for: [name], supplied: supplied, now: now)
+            return "\(name) · \(note) · " + (bond?.report ?? "Bond unknown")
+        }
         let paths = ["neighbor", "datasets/bond-levels"]
         let (tables, sources) = try await NeighborTables.load(paths: paths, langs: CatalogueReader.languageCodes.joined(separator: ","), reader: reader)
-        guard let people = tables["neighbor"]?.array, !people.isEmpty,
-              let sections = tables["datasets/bond-levels"]?["sections"]?.array,
-              sections.contains(where: { ["bond-memos", "bff-gifts"].contains($0["id"]?.label ?? "") &&
-                  $0["rows"]?.array?.isEmpty == false }) else {
-            return (lines + ["Public tables unavailable. Try again later."] + sources).joined(separator: "\n")
+        guard let people = tables["neighbor"]?.array, !people.isEmpty else {
+            var seen = Set<String>()
+            let retained = try wanted.filter { seen.insert(key($0)).inserted }.map {
+                try unknown($0, note: "Public unlocks unavailable.")
+            }
+            return (lines + retained + ["Public tables unavailable. Try again later."] + sources).joined(separator: "\n")
         }
         let facts = NeighborTables(tables: tables, language: language)
-        let saved = plan?.datedMoveInReports(at: now).filter { $0.bond != nil } ?? []
         let target = key(reward ?? "")
         var rows: [Resident] = []
         var used = Set<String>()
         for person in people {
             guard let id = person["id"]?.label, let name = person["name"]?.localized(language) else { continue }
             var keys = aliases(person["name"])
-            keys.insert(id)
+            keys.insert(key(id))
             if let slug = person["slug"]?.label { keys.insert(key(slug)) }
             let shown = names.filter { keys.contains(key($0)) }
-            if let neighbor {
-                guard keys.contains(key(neighbor)) else { continue }
-            } else if everyone, told.isEmpty {
-                guard !facts.rows("bond-levels", "bff-gifts", id: id).isEmpty else { continue }
-            } else if everyone {
-                guard !keys.isDisjoint(with: told) else { continue }
-                used.formUnion(keys)
-            } else if shown.isEmpty { continue }
-            used.formUnion(shown)
+            guard !keys.isDisjoint(with: wantedKeys) ||
+                    (everyone && told.isEmpty && !facts.rows("bond-levels", "bff-gifts", id: id).isEmpty) else { continue }
+            used.formUnion(keys)
             let favor = shown.count == 1 ? card?.roster?.favorLevel(for: shown[0]) : nil
             let supplied = progress.filter { keys.contains(key($0.neighbor)) }
             guard supplied.count <= 1 else { throw CatalogueReader.Failure.invalidQuery }
-            let reports = saved.filter { keys.contains(key($0.neighbor)) } + supplied
-            let latest = reports.map(\.observedAt).max()
-            let current = reports.filter { $0.observedAt == latest }
-            let conflict = Set(current.compactMap(\.bond)).count > 1
-            let level: Int? = conflict ? nil : current.first?.bond
+            let bond = player.bondReading(for: keys, supplied: supplied, now: now)
+            let level = bond?.level
             let visit = plan?.visits.filter { $0.reportedAt <= now && keys.contains(key($0.name)) }
                 .max { $0.reportedAt < $1.reportedAt }
-            var text = [name, "Favor " + (favor.map { String($0) } ?? "unknown"), "Bond " + (level.map { String($0) } ?? "unknown")]
-            if conflict { text.append("Conflicting reports. Check Bond in game.") }
-            if let latest, !conflict {
-                let source = supplied.first?.observedAt == latest ? "Player report" : "Saved report"
-                text.append(source + " " + latest.ISO8601Format())
-            }
+            var text = [name, "Favor " + (favor.map { String($0) } ?? "unknown"), bond?.report ?? "Bond unknown"]
             if neglected { text.append(visit.map { "Last visit " + $0.dateLabel } ?? "No saved visit") }
             let memos = facts.rows("bond-levels", "bond-memos", id: id)
             let rewards = facts.rows("bond-levels", "bff-gifts", id: id)
@@ -160,9 +157,9 @@ public enum NeighborBonds {
             rows.append(Resident(name: name, favor: favor, bond: level, visit: visit, listed: listed,
                                  gifts: gifts, text: text.joined(separator: " · ")))
         }
-        if neighbor != nil && rows.count != 1 {
+        if neighbor != nil && rows.count > 1 {
             let choices = rows.map(\.name).joined(separator: ", ")
-            lines.append(choices.isEmpty ? "Check the name against the Neighbor list." : "Which Neighbor? " + choices)
+            lines.append("Which Neighbor? " + choices)
         } else if everyone, told.isEmpty {
             if !target.isEmpty { lines.append(suggestion(rows, target: target, neglected: false)) }
             lines.append("No saved roster. These gifts come at Bond 8. No source rates anyone as harder to befriend: Bond grows from "
@@ -172,14 +169,8 @@ public enum NeighborBonds {
         } else {
             lines.append(suggestion(rows, target: target, neglected: neglected))
             lines += rows.map(\.text)
-            if neighbor == nil {
-                for name in names where !used.contains(name) {
-                    let favor = card?.roster?.favorLevel(for: name).map { String($0) } ?? "unknown"
-                    lines.append("\(name) · Favor \(favor) · No matching catalogue name. Check the spelling in game.")
-                }
-                for item in progress where everyone && !used.contains(key(item.neighbor)) {
-                    lines.append("\(item.neighbor) · No matching catalogue name. Check the spelling in game.")
-                }
+            for name in wanted where used.insert(key(name)).inserted {
+                lines.append(try unknown(name, note: "No matching catalogue name. Check Bond and unlocks in game."))
             }
         }
         lines += sources.filter { $0.hasPrefix("Saved reference") }

@@ -24,7 +24,7 @@ Try a personal page from a checkout. Choose the same private state directory you
 uv run python -m petit_mcp.pages --state-dir PATH --image bench.png --title "River bench" --text "I moved it to face the sunset."
 ```
 
-In a new conversation ask “Why did I move the bench? Open the original picture.” Search with `search_journal_pages`, then use the returned `entry_id` and the same planet in `open_journal_picture`. Search returns numbered picture references alongside the words. Open a specific reference with `picture_number`, which defaults to 1. Opening returns the original image as MCP image content. A text-only client may be unable to show it. Search for words such as `bench sunset`. The words can appear in separate fields on the same page. Omit the query to browse newest first. The `voice` filter accepts `all`, `player` and `agent`.
+In a new conversation ask “Why did I move the bench? Open the original picture.” Search with `search_journal_pages`, then use the returned `entry_id` and the same planet in `open_journal_picture`. Search returns numbered picture references alongside the words. Open a specific reference with `picture_number`, which defaults to 1. Opening returns the original image as MCP image content. A text-only client may be unable to show it. Search for words such as `bench sunset`. The words can appear in separate fields on the same page. Omit the query to browse newest first. Set `oldest_first: true` for “When did I first write about the old bridge?” The answer counts every match in `matching_pages`. The `voice` filter accepts `all`, `player` and `agent`.
 
 For “Find the pictures from Sunday,” use `pictures_only: true` and give the start of Sunday as `since` and the start of Monday as `before`. Use the player’s UTC offset at each boundary, for example `2026-03-29T00:00:00+01:00` and `2026-03-30T00:00:00+02:00` in Berlin. Both MCP servers use the event time when given, otherwise the save time. The end is exclusive. Filters apply before pagination. Searching page words does not read text inside a picture.
 
@@ -211,7 +211,11 @@ The `public-tables` folder inside it holds the last copy of each whole Miracle P
 
 ### Starmigo market
 
-On the play plan, seed shopping and changes cards, **Copy code** copies the displayed visit code without a server call. Only these resources request [MCP Apps clipboard write access](https://apps.extensions.modelcontextprotocol.io/api/interfaces/app.McpUiResourcePermissions.html). If the host declines, the card selects the code for manual copying. Expired crop bids lose their copy actions. Seed stops are dated sightings and may have changed.
+In an assistant that supports MCP Apps, **Where to sell** puts the recommended harvest sale alongside the home estimate and shows which stacks go where. **Stay home this time** and **Skip** reprice the same sale through the connected server. These choices apply to this sale. The play-plan card shows a segment for each timed step and calls out steps whose time is unknown.
+
+The private and community servers also offer cards for catches, shop offers, ways to earn Dough, and the steps before reset. Catches separates saved marks from unmarked creatures. Shop offers keeps published prices apart from dated shelf sightings. Dough shows the units for each option and distinguishes old quotes from current ones. Before reset follows the planner’s deadline order and shows when a deadline passes while the card stays open. If the assistant supports calls from cards, you can change conditions, page through results, try a budget, or recheck the plan. **Record as caught** saves an individual catch to the planet named in the card and uses that connection’s existing write access.
+
+On the harvest sale, play plan, seed shopping, changes and crop quote cards, **Copy code** copies the displayed visit code without a server call. These resources request [MCP Apps clipboard write access](https://apps.extensions.modelcontextprotocol.io/api/interfaces/app.McpUiResourcePermissions.html). If the host declines, the card selects the code for manual copying. Expired crop bids lose their copy actions. Seed stops are dated sightings and may have changed.
 
 Ask “Did my sign-in work?” to inspect `get_connection_status`. It lists the sections actually saved for each role and the age and period of market observations. A browser profile on disk by itself does not establish a successful read.
 
@@ -259,7 +263,7 @@ The full private `export-readings --stdout` to `ingest-readings --stdin` pipe ca
 
 ### Crop price notifications
 
-Ask your assistant to watch a crop and a minimum bid per unit, for example “Tell me when Wheat reaches 8.” To receive alerts on a phone or desktop, subscribe to an access-controlled topic on an ntfy server you trust. Configure these values in the private environment of this player's collector.
+Ask your assistant to watch a crop and a minimum bid per unit, for example “Tell me when Wheat reaches 8.” Any game language works. The watch is saved under the English name your market readings carry. To receive alerts on a phone or desktop, subscribe to an access-controlled topic on an ntfy server you trust. Configure these values in the private environment of this player's collector.
 
 | Variable | Value |
 | --- | --- |
@@ -332,7 +336,9 @@ The container user (UID 10001 on Linux) needs permission to read the mounted pac
 
 Full backups preserve player-reported Neighbor visits (first supported in `petit-player-v9`). It restores each dated report, gift and note to its planet. Readings-only exports and reading imports omit this private journal, including when a full backup is used as the input to an import.
 
-Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, dated ingredient counts, named collection entries and notes, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export. Full exports use v21 or a newer format when the records require it. A journal with a kept decorating look or a recorded finish date exports as `petit-player-v29`. Restore keeps the original `finished_at` instant for weekly recaps. Goals without a recorded date stay undated. The Python restore command reads `petit-player-v1` through `petit-player-v32`. Version 32 carries dated player-reported Omnidex counts. Readings-only exports leave player notes, discoveries, targets and bag counts on the original device.
+Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, dated ingredient counts, named collection entries and notes, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export. Full exports use v21 or a newer format when the records require it. A journal with a kept decorating look or a recorded finish date exports as `petit-player-v29`. Restore keeps the original `finished_at` instant for weekly recaps. Goals without a recorded date stay undated. The Python restore command reads `petit-player-v1` through `petit-player-v34`. Version 32 carries dated player-reported Omnidex counts. Readings-only exports leave player notes, discoveries, targets and bag counts on the original device.
+
+Version 34 stores earlier Dough counts in `dough_history` alongside the newest count in `ingredient_counts`. Each row keeps the planet, amount, observation time and source. A wallet with at most one count per planet uses the file version its other records require.
 
 Version 31 keeps the original `journal_page` and ordered `supporting_journal_pages` on a goal. Each link has the page’s `scope` and `entry_id`. Restore checks the links against the recallable pages in the same file. A missing, private or repeated page in a goal’s story stops the restore. Older phone corrections can have an unknown correction date. The full backup still carries private pages for the player.
 
@@ -349,6 +355,8 @@ Version 24 adds `neighbor_gift_days` alongside the earlier records, including an
 Version 25 adds `neighbor_reports` for confirmed chats, requests and Bond Memos. Each row carries the UID, server, report ID and source. Chats keep an exact timestamp or a local date and time zone. Requests keep the reported objective and game status, with a title or observation time when known. A restored request appears in the desktop Neighbor round. On the phone, importing a new report into the matching planet creates its own play goal. Use the native backup to preserve local goal estimates, priorities, and checkmarks.
 
 Version 26 adds Snowfall progress to `neighbor_reports`. Saved reports keep their ID, source, confirmed facts and exact observation time when known. A missing observation time stays unknown after transfer. Backups with chat and request evidence alone keep version 25.
+
+Version 33 adds the `bond` type to `neighbor_reports` for any Neighbor. Its fields are `neighbor`, `bond_level`, `source` and an offset-bearing `observed_at`. Each entry keeps its existing planet and report ID fields. Only exports containing Bond reports use version 33.
 
 Version 27 adds `crop_field_reports` for saved Crown beds. Each report carries its planet, UUID, name, crop, target grade, source, known observation time and confirmed field and stock. Use `petit-data import-crop-field-reports --file player.json --state-dir PATH --uid UID --server SERVER` to add beds for the matching planet to an existing desktop journal. The command also reads the version 28 export written when a journal page has more than one picture. A conflict leaves the existing report available for review. Run `petit-plan --uid UID --server SERVER fields` to list available report IDs. Add the exact report ID to that command to check a bed.
 

@@ -1,8 +1,58 @@
 """Use player-counted game currency for a dated wallet and seed shopping estimates."""
 
+from datetime import UTC, datetime, timedelta
+from math import ceil
+
 from . import catalogue
 
 DOUGH = "currency.200002"
+PACE_INTERVAL = timedelta(days=1)
+
+
+def dough_outlook(counts: list[dict], *, target: int | None = None, missing: int | None = None,
+                 at: datetime | None = None) -> dict:
+    """Project net balance change from the newest count and nearest count at least 24 hours older."""
+    at = at or datetime.now(UTC)
+    dated = [(datetime.fromisoformat(row["observed_at"]), row) for row in counts]
+    dated = sorted((entry for entry in dated if entry[0] <= at), key=lambda entry: entry[0])
+    result = {"status": "no_count", "basis": "Net balance change, including spending. It is not income per hour."}
+    if target is not None:
+        result["target_dough"] = target
+    elif missing is not None:
+        result["missing_dough"] = missing
+    if not dated:
+        return result
+    latest, end = dated[-1]
+    gap = missing if target is None else max(0, target - end["quantity"])
+    result |= {"latest_count": end, "status": "need_two_counts",
+               **({"missing_dough": gap} if gap is not None else {})}
+    previous = next(((stamp, row) for stamp, row in reversed(dated[:-1]) if latest - stamp >= PACE_INTERVAL), None)
+    if not previous:
+        if gap == 0:
+            result["status"] = "covered_at_last_count"
+        elif len(dated) > 1:
+            result["status"] = "counts_too_close"
+        result["action"] = "Save two Dough counts at least 24 hours apart to estimate a pace."
+        return result
+    start, earlier = previous
+    days = (latest - start) / PACE_INTERVAL
+    change = end["quantity"] - earlier["quantity"]
+    result |= {"earlier_count": earlier, "elapsed_days": days, "net_change_dough": change,
+               "net_dough_per_day": change / days, "status": "growing" if change > 0 else "flat" if change == 0 else "shrinking"}
+    if gap == 0:
+        result["status"] = "covered_at_last_count"
+    elif gap is not None and change > 0:
+        # Round up to whole days, and keep estimates within the representable date range.
+        days_to_target = ceil(gap * days / change)
+        if days_to_target > (datetime.max.replace(tzinfo=UTC) - latest).days:
+            result["status"] = "date_out_of_range"
+        else:
+            estimate = latest + timedelta(days=days_to_target)
+            if estimate <= at:
+                result.update(status="recount_needed", action="That pace would have reached the target by now. Count again to check.")
+            else:
+                result.update(status="estimated", estimated_at=estimate.isoformat(), days_from_latest_count=days_to_target)
+    return result
 
 
 async def balances(records: list[dict], language: str) -> dict:
@@ -23,6 +73,13 @@ async def balances(records: list[dict], language: str) -> dict:
             "uncounted_currencies": [{"item_id": key, "name": name} for key, name in currencies.items() if key not in seen],
             "coverage": "Each balance is the amount the player counted at its observation time. "
                         "A currency without a recorded count has an unknown balance."}
+
+
+async def recorded_wallet(records: list[dict], counts: list[dict], language: str, target: int | None) -> dict:
+    """Keep the displayed Dough balance and dated outlook on the same saved history."""
+    latest = [row for row in records if row["item_id"] != DOUGH] + counts[:1]
+    return {**await balances(sorted(latest, key=lambda row: row["item_id"]), language),
+            "dough_counts": counts, "dough_outlook": dough_outlook(counts, target=target)}
 
 
 def seed_budget(known_cost: int, total: int | None, available: int | None, records: list[dict], *,

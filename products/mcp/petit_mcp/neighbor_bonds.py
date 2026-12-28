@@ -17,7 +17,9 @@ DESCRIPTION = ("Which of my neighbors should I raise friendship with first and w
 Aim = Literal["quickest", "neglected"]
 BFF = 8  # Miracle Parade's Bond Levels introduction sets the BFF threshold for both gifts.
 LANGS = ",".join(catalogue.LANGUAGES)
-SCALE = "The Planet Card shows favor. We cannot confirm it uses the same scale as Bond. Check Bond in Starcove."
+SCALE = ("The Planet Card shows favor. We cannot confirm it uses the same scale as Bond. Check Bond in Starcove. "
+         "next_favor reads the published favor ladder from the level on the card.")
+GROWS = "Bond grows from chats, one gift a day and requests"
 REFERENCE = "https://miracleparade.com/data/bond-levels"
 
 
@@ -44,31 +46,13 @@ def reward_names(value: dict | str) -> set[str]:
     return names | {name.partition(":")[2].strip() for name in names if ":" in name}
 
 
-def saved_reports(entries: list[dict]) -> list[dict]:
-    return [entry["report"] for entry in neighbor_reports.choose(entries, "snowfall")
-            if entry["report"].get("bond_level") is not None]
-
-
 def reading(keys: set[str], progress: list[Report], saved: list[dict], now: datetime) -> dict:
     supplied = [item for item in progress if catalogue.name_key(item.neighbor) in keys]
     if len(supplied) > 1:
         raise ValueError(f"Give one Bond level for {supplied[0].neighbor}.")
-    if supplied and supplied[0].observed_at is None:
-        return {"bond_level": supplied[0].bond_level, "bond_source": "Player report for this answer"}
-    reports = [(item.observed_at, item.bond_level, "Player report for this answer") for item in supplied]
-    for item in saved:
-        if catalogue.name_key(item["neighbor"]) in keys and item.get("observed_at"):
-            at = recipe_book.instant(item["observed_at"])
-            if at <= now:
-                reports.append((at, item["bond_level"], "Saved Snowfall report"))
-    if not reports:
-        return {"bond_level": None}
-    latest = max(at for at, _, _ in reports)
-    current = [(level, source) for at, level, source in reports if at == latest]
-    if len({level for level, _ in current}) > 1:
-        return {"bond_level": None, "bond_source": "Conflicting reports. Check Bond in game."}
-    level, source = current[0]
-    return {"bond_level": level, "bond_source": source, "bond_observed_at": latest.isoformat()}
+    report = supplied[0] if supplied else None
+    return neighbor_reports.bond_reading(keys, saved, now, level=report.bond_level if report else None,
+                                         observed_at=report.observed_at if report else None)
 
 
 def gift(row: dict, kind: str, language: str, owned: set[str], level: int | None, target: str) -> dict:
@@ -109,6 +93,24 @@ def requirements(rows: list[dict], level: int | None, language: str, later: bool
     return result
 
 
+def next_favor(level: int | None, ladder: dict[int, dict], perks: list[dict], staff: bool, language: str) -> dict:
+    """What the published favor ladder and this Neighbor's own perks add after the level on the card."""
+    if level is None or not ladder:
+        return {}
+    own = sorted(({"level": row["level"], "name": catalogue.localized(row.get("perk"), language),
+                   "effect": catalogue.localized(row.get("effect"), language)}
+                  for row in perks if type(row.get("level")) is int and row["level"] > level), key=lambda row: row["level"])
+    step = ladder.get(level + 1)
+    found = {"level": level + 1, "stage": catalogue.localized(step.get("stage"), language),
+             "unlocks": catalogue.localized(step.get("unlocks"), language)} if step else {
+                 "note": "The ladder lists no level after this one."}
+    if own:
+        found["own_perks"] = own
+    if staff:
+        found["check"] = "The ladder describes Neighbors in general. Planet staff may differ, so check this in game."
+    return {"next_favor": found}
+
+
 def suggest(rows: list[dict], aim: Aim, target: str) -> dict:
     """Rank documented gaps, keeping a check for missing progress distinct from a recommendation."""
     candidates = [row for row in rows if row.get("listed")]
@@ -123,6 +125,8 @@ def suggest(rows: list[dict], aim: Aim, target: str) -> dict:
             return {"name": row["name"], "reason": f"You already recorded {item['name']}."}
         return {"name": row["name"], "reason": f"Look here for {item['name']}. Check Bond 8 and ownership in game."}
     if not candidates:
+        if any("next_favor" in row for row in rows):
+            return {"reason": "The Bond table lists nobody here. next_favor shows what the level on the card leads to."}
         return {"reason": "Check the roster and Bond in Starcove. No listed route to compare here."}
     if aim == "neglected":
         first = min(candidates, key=lambda row: recipe_book.instant(row["last_visit"]) if row["last_visit"]
@@ -149,29 +153,41 @@ def suggest(rows: list[dict], aim: Aim, target: str) -> dict:
 async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, reward: str | None,
                progress: list[Report] | None, later_memos: bool, *, reports: list[dict] = (),
                recipes: dict | None = None, discoveries: list[dict] = (), history: list[dict] = ()) -> dict:
-    """Fetch only the two complete multilingual tables. All player joins happen here."""
+    """Fetch only the three complete multilingual tables. All player joins happen here."""
     names, unnamed = visits.roster_names(roster) if "entries" in roster else ({}, 0)
     favor = visits.favor_levels(roster)
     answer = {"catalogue": "Miracle Parade", "reference_url": REFERENCE, "scale": SCALE, "aim": aim,
               "roster": {key: value for key, value in roster.items() if key != "entries"}, "unnamed_rows": unnamed}
     # Without a roster, compare the Neighbors the player gave a level for, or everyone the table lists gifts for.
     everyone = not names and not neighbor
-    told = {catalogue.name_key(item.neighbor) for item in progress or []}
-    people_source, bond_source = await asyncio.gather(catalogue.fetch("/neighbor", langs=LANGS),
-                                                      catalogue.fetch("/datasets/bond-levels", langs=LANGS))
+    saved = neighbor_reports.bond_reports(reports)
+    told = {catalogue.name_key(item["neighbor"]): item["neighbor"] for item in saved}
+    told.update({catalogue.name_key(item.neighbor): item.neighbor for item in progress or []})
+    wanted = {catalogue.name_key(neighbor): neighbor} if neighbor else {
+        **{catalogue.name_key(name): name for name in names.values()}, **told}
+    now = datetime.now(UTC)
+
+    def unlisted(key: str, name: str, note: str) -> dict:
+        return {"name": name, "listed": False, "favor_level": favor.get(name.casefold()),
+                **reading({key}, progress or [], saved, now), "note": note}
+    people_source, bond_source, favor_source = await asyncio.gather(*(
+        catalogue.fetch(path, langs=LANGS) for path in ("/neighbor", "/datasets/bond-levels", "/datasets/friendship")))
     people = people_source.get("data")
     table = bond_source.get("data")
     answer["sources"] = {name: {key: value for key, value in source.items() if key != "data"}
-                         for name, source in (("neighbors", people_source), ("bond_levels", bond_source))}
+                         for name, source in (("neighbors", people_source), ("bond_levels", bond_source),
+                                              ("favor_levels", favor_source))}
     if (people_source.get("status") != "ok" or bond_source.get("status") != "ok"
             or not isinstance(people, list) or not people or not isinstance(table, dict)
             or not isinstance(table.get("sections"), list)):
-        return {**answer, "status": "reference_unavailable", "action": "Check the public tables again later."}
+        return {**answer, "status": "reference_unavailable",
+                "neighbors": [unlisted(key, name, "Public unlocks unavailable.") for key, name in wanted.items()],
+                "action": "Check the public tables again later."}
     memos = move_in.by_neighbor(table, "bond-memos")
     gifts = move_in.by_neighbor(table, "bff-gifts")
-    if not memos and not gifts:
-        return {**answer, "status": "reference_unavailable", "action": "No readable Bond rows. Check the table."}
-    now = datetime.now(UTC)
+    friendship = favor_source.get("data")
+    perks = move_in.by_neighbor(friendship, "perks")
+    ladder = {row["level"]: row for row in farming.rows(friendship, "favor-levels") if type(row.get("level")) is int}
     owned = {key for key, value in (recipes or {}).items() if recipe_book.state_of(value) == "discovered"}
     for entry in discoveries:
         if recipe_book.instant(entry["observed_at"]) <= now:
@@ -179,7 +195,6 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
             if entry["entry_id"].startswith("local."):
                 kind = "outfit" if entry["category"] == "clothing" else "recipe"
                 owned.add(f"{kind}:{catalogue.name_key(entry['name'])}")
-    saved = saved_reports(reports)
     target = catalogue.name_key(reward)
     rows = []
     used = set()
@@ -188,21 +203,21 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
             continue
         keys = aliases(person.get("name")) | aliases(person.get("slug")) | {key}
         shown = [name for name in names if catalogue.name_key(name) in keys]
-        if everyone:
-            if not (keys & told if told else gifts[key]):
-                continue
-        elif (neighbor and catalogue.name_key(neighbor) not in keys) or (not neighbor and not shown):
+        if not (keys & wanted.keys() or (everyone and not told and gifts[key])):
             continue
-        used.update(shown)
+        used.update(keys)
         row = {"name": catalogue.localized(person["name"], language), "id": key, "on_card": bool(shown),
                "favor_level": favor.get(shown[0]) if len(shown) == 1 else None,
                **reading(keys, progress or [], saved, now)}
+        row.update(next_favor(row["favor_level"], ladder, perks[key], person.get("role") == "npc", language))
         if aim == "neglected":
             row["last_visit"] = max((item["visited_at"] for item in history if catalogue.name_key(item["name"]) in keys),
                                     key=recipe_book.instant, default=None)
         if not memos[key] and not gifts[key]:
             row["listed"] = False
-            row["note"] = "No rows listed for this person in the Bond table. Check in game for unlocks."
+            row["note"] = "No rows listed for this person in the Bond table."
+            if "next_favor" not in row:
+                row["note"] += " Check in game for unlocks."
         else:
             row["listed"] = True
             row.update(requirements(memos[key], row["bond_level"], language, later_memos))
@@ -210,31 +225,25 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
             row["rewards"] = {kind: gift(items, kind, language, owned, row["bond_level"], target)
                               for kind in ("outfit", "recipe")}
         rows.append(row)
-    if neighbor and len(rows) != 1:
+    if neighbor and len(rows) > 1:
         return {**answer, "status": "choose_neighbor", "choices": [row["name"] for row in rows],
                 "action": "Check the name against the Neighbor list."}
-    if not neighbor:
-        for name in names:
-            if name in used:
-                continue
-            rows.append({"name": names[name], "favor_level": favor.get(name),
-                         **reading({catalogue.name_key(name)}, progress or [], saved, now),
-                         "note": "No matching catalogue name. Check the spelling in game."})
+    rows.extend(unlisted(key, name, "No matching catalogue name. Check Bond and unlocks in game.")
+                for key, name in wanted.items() if key not in used)
+    if neighbor and not used and not rows[0].get("bond_source"):
+        return {**answer, "status": "choose_neighbor", "choices": [], "neighbors": rows,
+                "action": "Check the name against the Neighbor list."}
     if everyone and not told:
         gave = {} if not target else {"suggestion": suggest(rows, aim, target)}
         return {**answer, "status": "no_roster", **gave,
                 "neighbors": [{"name": row["name"], "id": row["id"], "bond_8_gifts": {
                     kind: item["name"] for kind, item in row["rewards"].items() if "name" in item}} for row in rows],
                 "coverage": "Both gifts come at Bond 8 for every Neighbor listed here. The tables don't say that anyone is "
-                            "harder to befriend: Bond grows from chats, one gift a day and requests, and each level "
+                            f"harder to befriend: {GROWS}, and each level "
                             "waits for that Neighbor's own Bond Memo.",
                 "action": "Help the player pick by the outfit or dish they like. "
                           "Bond levels they know can go in progress for the quickest one."}
-    if everyone:
-        found = {name for person in people if isinstance(person, dict)
-                 for name in aliases(person.get("name") or "") | aliases(person.get("slug") or "")}
-        rows.extend({"name": item.neighbor, "bond_level": item.bond_level,
-                     "note": "No matching catalogue name. Check the spelling in game."}
-                    for item in progress if catalogue.name_key(item.neighbor) not in found)
+    if neighbor:
+        answer["how_it_grows"] = GROWS + ". No source says how much each one adds."
     return {**answer, "status": "ok", "neighbors": rows, "suggestion": suggest(rows, aim, target),
             "coverage": "Only recorded discoveries and learned recipes count as owned. Check unknown gifts in game."}
