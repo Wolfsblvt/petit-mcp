@@ -43,6 +43,47 @@ enum ItemKind {
         return !wanted.isEmpty && wanted.allSatisfy { available.contains($0) }
     }
 
+    /// The piece itself in “reading chair” or “small bookshelf”.
+    static func headWord(_ phrase: String) -> String { words(phrase).last ?? "" }
+
+    /// Whether a piece’s own name says it, in English or inside a longer word of the player’s language.
+    /// Without `whole`, only the last English word counts: a table lamp is a lamp.
+    static func names(_ piece: FurniturePiece, _ phrase: String, whole: Bool = true) -> Bool {
+        let word = headWord(phrase)
+        let forms = ([word] + GiftFinder.singularForms(word)).filter { !$0.isEmpty }
+        let english = whole ? words(piece.english) : [headWord(piece.english)]
+        let own = whole && piece.name != piece.english ? RecipeGuide.catalogueNameKey(piece.name) : ""
+        return forms.contains { form in
+            english.contains { $0 == form || $0 == form + "s" || $0 == form + "es" } || own.contains(form)
+        }
+    }
+
+    /// The pieces behind one word the player used. A garden lantern can be Street Decor, so a piece that is called one
+    /// counts beside its type. A word that is no type, such as “fence”, counts only through names.
+    static func pieces(_ phrase: String, in pieces: [FurniturePiece]) -> Set<String> {
+        let head = headWord(phrase)
+        for said in phrase == head ? [phrase] : [phrase, head] {
+            let part = widerType(said)
+            let wanted = part ?? type(said)
+            let types = Set(pieces.filter { isKind(wanted, $0) }.map(\.kind))
+            guard !types.isEmpty else { continue }
+            return Set(pieces.filter { types.contains($0.kind) || part != nil && names($0, said, whole: false) }.map(\.id))
+        }
+        return Set(pieces.filter { names($0, phrase) }.map(\.id))
+    }
+
+    /// “tree” is not Street Decor. Other languages join their words, so there a part of the label is enough.
+    private static func isKind(_ said: String, _ piece: FurniturePiece) -> Bool {
+        guard !piece.kind.isEmpty else { return false }
+        if isType(said, piece.kind) || piece.displayKind.map({ isType(said, $0) }) == true { return true }
+        var key = RecipeGuide.catalogueNameKey(said)
+        while key.hasSuffix("s") { key.removeLast() }
+        guard !key.isEmpty else { return false }
+        let label = RecipeGuide.catalogueNameKey(piece.kind)
+        if label.hasPrefix(key) || label.contains(" " + key) { return true }
+        return piece.displayKind.map { RecipeGuide.catalogueNameKey($0).contains(key) } ?? false
+    }
+
     /// The piece’s type, first in English and then in the player’s game language.
     static func labels(_ row: CatalogueValue, language: String) -> [String] {
         guard let kind = row["subCategory"]?.string, !kind.isEmpty else { return [] }

@@ -172,15 +172,33 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
 
         beds = await self.call("plan_decorating", {"feel": "modern", "kinds": ["bed"]})
         self.assertEqual(beds["sets"], [])
-        self.assertEqual(beds["status"], "no_match")
-        for said, kind in (("sofa", "Seating"), ("lamps", "Lighting"), ("bookshelf", "Racks & Shelves")):
-            kinds = {"Seating": {"Seating"}, "Lighting": {"Lighting"}, "Racks & Shelves": {"Racks & Shelves"}}
-            self.assertEqual(decorating.kind_matches([said], kinds), ({kind}, []))
-        self.assertEqual(decorating.kind_matches(["Stuhl"], {"Seating": {"Seating", "Stuhl"}}), ({"Seating"}, []))
+        self.assertEqual([p["name"] for p in beds["pieces"]], ["Hearthside Bed"])
+        self.assertEqual(beds["pieces"][0]["suggested_because"], [{"basis": "your words", "detail": "its name has “bed”"}])
+        plain = await self.call("plan_decorating", {"feel": "pink", "kinds": ["seating"]})
+        self.assertIn("nothing in the catalogue ties it to the mood", plain["pieces"][0]["suggested_because"][0]["detail"])
+        kinds = {"Seating": {"Seating", "Stuhl"}, "Lighting": {"Lighting"}, "Racks & Shelves": {"Racks & Shelves"},
+                 "Street Decor": {"Street Decor", "Straßendeko"}}
+        for said, kind in (("sofa", "Seating"), ("lamps", "Lighting"), ("bookshelf", "Racks & Shelves"), ("Stuhl", "Seating"),
+                           ("Deko", "Street Decor")):
+            self.assertEqual(decorating.typed(said, kinds), {kind})
+        self.assertEqual(decorating.typed("tree", kinds), set())
         unknown = await self.call("plan_decorating", {"feel": "cozy", "kinds": ["fountain"]})
         self.assertEqual(unknown["kinds_not_found"]["said"], ["fountain"])
         self.assertIn("Water Features", unknown["kinds_not_found"]["known_kinds"])
 
+    async def test_every_piece_the_player_names_gets_an_answer(self):
+        result = await self.call("plan_decorating", {"feel": "green", "kinds": ["reading chair", "bookshelf", "lantern", "tree", "pond"]})
+        # "tree" is not Street Decor, and "pond" is no kind but a piece's name.
+        self.assertEqual(result["kinds_not_found"]["said"], ["tree"])
+        self.assertEqual([p["name"] for p in result["pieces"][:4]],
+                         ["Wicker Armchair", "Steel Loft Shelf", "Mossy Stone Lantern", "Garden Pond"])
+        self.assertIn({"basis": "your words", "detail": "its name has “pond”"}, result["pieces"][3]["suggested_because"])
+
+        room = await self.call("plan_decorating", {"feel": "cozy", "place": "room", "kinds": ["chair", "pond"]})
+        self.assertEqual(room["nothing_fits_for"]["said"], ["pond"])
+        self.assertIn({"basis": "kind", "detail": "includes Hearthside Chair"}, room["sets"][0]["suggested_because"])
+
+    async def test_size_and_budget_limit_one_look(self):
         small = await self.call("plan_decorating", {"set_name": "Hearthside", "max_size": "1x1"})
         self.assertEqual({row["name"] for row in small["left_out"]},
                          {"Hearthside Bed", "Hearthside Table", "Hearthside Rug", "Hearthside Garden Bench"})

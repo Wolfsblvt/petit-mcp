@@ -620,6 +620,9 @@ final class NativeToolParityTests: XCTestCase {
                 #"{"language":"deu","kinds":["\#(kind)"]}"#)
             XCTAssertTrue(ideas.contains(name) && !ideas.contains("No kind named"), ideas)
         }
+        let named = try await tools.perform("plan_decorating", argumentsJSON: #"{"kinds":["reading chair","tree","pond"]}"#)
+        XCTAssertTrue(named.contains("Wicker Chair [furniture.10]") && named.contains("its name has “chair”"), named)
+        XCTAssertTrue(named.contains("includes Sample Bench, Garden Pond") && named.contains("No kind named “tree”"), named)
         let hats = try await tools.perform("browse_shops", argumentsJSON: #"{"kind":"headwear"}"#)
         XCTAssertTrue(hats.contains("1 matching offers") && hats.contains("Berry Hat"), hats)
         let byType = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"headwear"}"#)
@@ -628,6 +631,24 @@ final class NativeToolParityTests: XCTestCase {
             #"{"language":"deu","pieces":["Musterbank"],"have":["Sample Bench"]}"#)
         XCTAssertTrue(look.contains("Musterbank [furniture.1]"), look)
         await session.close()
+    }
+
+    func testAFurnitureWordFindsPiecesByTypeOrName() throws {
+        let rows = try JSONDecoder().decode([CatalogueValue].self, from: Data(#"""
+        [{"id":"furniture.1","name":{"eng":"Sample Sign"},"subCategory":"Street Decor"},
+         {"id":"furniture.2","name":{"eng":"Mossy Lantern"},"subCategory":"Street Decor"},
+         {"id":"furniture.3","name":{"eng":"Lantern Shelf"},"subCategory":"Racks & Shelves"},
+         {"id":"furniture.4","name":{"eng":"Sample Lamp"},"subCategory":"Lighting"},
+         {"id":"furniture.5","name":{"eng":"Iron Fence","deu":"Eisenzaun"},"subCategory":"Building Elements"}]
+        """#.utf8))
+        let pieces = rows.compactMap { FurniturePiece($0, prices: [:], language: "deu") }
+        XCTAssertEqual(pieces.count, 5)
+        XCTAssertEqual(ItemKind.pieces("tree", in: pieces), [])
+        XCTAssertEqual(ItemKind.pieces("lantern", in: pieces), ["furniture.2", "furniture.4"])
+        XCTAssertEqual(ItemKind.pieces("small bookshelf", in: pieces), ["furniture.3"])
+        XCTAssertEqual(ItemKind.pieces("fence", in: pieces), ["furniture.5"])
+        XCTAssertEqual(ItemKind.pieces("Zaun", in: pieces), ["furniture.5"])
+        XCTAssertEqual(ItemKind.pieces("decor", in: pieces), ["furniture.1", "furniture.2"])
     }
 
     func testShopQuestionsStayLocalAndUseOnlyTheOpenPlanetBalance() async throws {

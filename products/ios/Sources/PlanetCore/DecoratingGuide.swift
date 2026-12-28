@@ -66,7 +66,9 @@ public struct DecoratingGuide: Sendable {
     private let pieces: [FurniturePiece]
     private let sets: [String: [FurniturePiece]]
     private let reading: DecoratingReading
-    private let kinds: Set<String>
+    /// The pieces behind each kind the player named, in their order.
+    private let asked: [(word: String, pieces: Set<String>)]
+    private let askedPieces: Set<String>
     private let rating: CatalogueValue?
     private let houses: [String]
     private let pricesAvailable: Bool
@@ -80,7 +82,7 @@ public struct DecoratingGuide: Sendable {
         let pieces = table.pieces
         let sets = Dictionary(grouping: pieces.filter { $0.theme != nil }, by: { $0.theme ?? "" })
         let available = Set(pieces.map(\.kind).filter { !$0.isEmpty })
-        var kinds = Set<String>()
+        var named: [(word: String, pieces: Set<String>)] = []
         var lines: [String] = []
         if !question.feel.isEmpty { lines.append("Your words · " + question.feel) }
         if let place = question.place { lines.append("For the " + place) }
@@ -89,22 +91,18 @@ public struct DecoratingGuide: Sendable {
             lines.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: question.language))")
         }
         for kind in question.kinds {
-            let said = ItemKind.widerType(kind) ?? ItemKind.type(kind)
-            var key = RecipeGuide.catalogueNameKey(said)
-            while key.hasSuffix("s") { key.removeLast() }
-            let matching = Set(pieces.filter { piece in
-                !piece.kind.isEmpty && [piece.kind, piece.displayKind ?? piece.kind].contains { label in
-                    ItemKind.isType(said, label) || !key.isEmpty && RecipeGuide.catalogueNameKey(label).contains(key)
-                }
-            }.map(\.kind))
-            if matching.isEmpty { lines.append("No kind named “\(kind)”. Known kinds · " + available.sorted().joined(separator: ", ")) }
-            kinds.formUnion(matching)
+            let matching = ItemKind.pieces(kind, in: pieces)
+            if matching.isEmpty {
+                lines.append("No kind named “\(kind)”. Known kinds · " + available.sorted().joined(separator: ", "))
+            } else if !named.contains(where: { $0.word == kind }) {
+                named.append((kind, matching))
+            }
         }
         if !table.pricesAvailable { lines.append("Couldn’t read the shop table. Prices and budget coverage are unknown.") }
         if question.homeRating, rating == nil { lines.append("Couldn’t read the Home Rating table.") }
         let owned = resolve(question.have, in: pieces, warnings: &lines)
         let guide = Self(question: question, pieces: pieces, sets: sets, reading: .init(question, pieces: pieces),
-                         kinds: kinds, rating: rating,
+                         asked: named, askedPieces: named.reduce(into: Set<String>()) { $0.formUnion($1.pieces) }, rating: rating,
                          houses: upgrades.map { BiggerProject.houseLines($0, language: question.language) } ?? [], pricesAvailable: table.pricesAvailable, owned: owned)
         if question.setName != nil || !question.pieces.isEmpty {
             lines += guide.look()
@@ -123,7 +121,7 @@ public struct DecoratingGuide: Sendable {
 
     private func exclusion(_ piece: FurniturePiece, checkKind: Bool = true) -> String? {
         if let place = wantedPlace, piece.place != place && piece.place != "either" { return "suits a " + piece.place }
-        if checkKind, !kinds.isEmpty && !kinds.contains(piece.kind) { return "another kind" }
+        if checkKind, !askedPieces.isEmpty && !askedPieces.contains(piece.id) { return "another kind" }
         if let limit = question.maxSize, let size = piece.size, !size.fits(limit) { return "too big" }
         return nil
     }
@@ -144,19 +142,20 @@ public struct DecoratingGuide: Sendable {
     private func ideas() -> [String] {
         let needsMatch = reading.understood || sets.keys.contains(where: reading.names)
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
-        guard needsMatch || question.place != nil || !kinds.isEmpty || question.budget != nil else {
+        guard needsMatch || question.place != nil || !askedPieces.isEmpty || question.budget != nil else {
             return ["How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."]
                 + (rating.map(HomeRating.rules) ?? []) + houses
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
         for (theme, members) in sets {
             let fitting = members.filter { exclusion($0, checkKind: false) == nil }
-            guard !fitting.isEmpty, kinds.isEmpty || members.contains(where: { kinds.contains($0.kind) }) else { continue }
+            guard !fitting.isEmpty, askedPieces.isEmpty || members.contains(where: { askedPieces.contains($0.id) }) else { continue }
             let match = reading.match(reading.names(theme) ? theme : members.first?.displayTheme ?? theme, pieces: members)
             guard !needsMatch || match.score > 0 else { continue }
             var reasons = match.reasons
             if let place = wantedPlace { reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)") }
-            if !kinds.isEmpty { reasons.append("includes " + members.filter { kinds.contains($0.kind) }.map(\.name).joined(separator: ", ")) }
+            let includes = fitting.filter { askedPieces.contains($0.id) }.map(\.name)
+            if !includes.isEmpty { reasons.append("includes " + includes.joined(separator: ", ")) }
             ranked.append((theme, fitting, match.score * Double(fitting.count) / Double(members.count), reasons))
         }
         ranked.sort {
@@ -196,8 +195,8 @@ public struct DecoratingGuide: Sendable {
             if let theme = piece.theme, shown.contains(theme) { continue }
             let price = question.budget.flatMap { piece.standingPrice(in: $0.currency)?.amount }
             if let budget = question.budget, let price, price > budget.amount { continue }
-            let match = reading.match(piece)
-            if match.score > 0 || ((!kinds.isEmpty || price != nil) && !reading.understood) { suggestions.append((piece, match, price)) }
+            let match = reading.match(piece, asked: asked.map(\.word))
+            if match.score > 0 || !askedPieces.isEmpty || (price != nil && !reading.understood) { suggestions.append((piece, match, price)) }
         }
         suggestions.sort {
             // With a budget, what the player can buy comes before what has no price in that currency.
@@ -207,10 +206,26 @@ public struct DecoratingGuide: Sendable {
         }
         var perSet: [String: Int] = [:]
         var perKind: [String: Int] = [:]
-        var count = 0
-        for idea in suggestions where count < 5 {
+        var taken = Set<String>()
+        var unmet: [String] = []
+        // Someone who asks for a chair, a shelf and a lantern sees one of each before a second chair.
+        for (word, ids) in asked {
+            let fitting = suggestions.filter { ids.contains($0.piece.id) }
+            if let idea = fitting.first(where: { !taken.contains($0.piece.id) }) {
+                taken.insert(idea.piece.id)
+                if let theme = idea.piece.theme { perSet[theme, default: 0] += 1 }
+                let plain = reading.understood ? "the kind you asked for; nothing in the catalogue ties it to the mood"
+                    : "the kind you asked for"
+                lines.append("Why I suggest it · " + (idea.match.reasons.isEmpty ? plain : idea.match.reasons.joined(separator: " · ")))
+                lines += details(idea.piece)
+            } else if fitting.isEmpty, !ranked.prefix(3).contains(where: { set in set.fit.contains { ids.contains($0.id) } }) {
+                unmet.append(word)
+            }
+        }
+        var count = taken.count
+        for idea in suggestions where count < 5 && !taken.contains(idea.piece.id) && (idea.match.score > 0 || !reading.understood) {
             // The cheapest pieces are often all fences. A small budget should still show more than one kind.
-            if question.budget != nil, kinds.isEmpty {
+            if question.budget != nil, askedPieces.isEmpty {
                 perKind[idea.piece.kind, default: 0] += 1
                 if perKind[idea.piece.kind, default: 0] > 2 { continue }
             }
@@ -224,6 +239,7 @@ public struct DecoratingGuide: Sendable {
             lines += details(idea.piece)
         }
         let rules = (rating.map(HomeRating.rules) ?? []) + houses
+        if !unmet.isEmpty { lines.append("Nothing fits the place, size or budget for " + unmet.joined(separator: ", ") + ".") }
         if lines.isEmpty { return ["No match. Try another colour, material or kind, or open a set by name."] + rules }
         lines += rules
         lines.append("Open a set with set_name or choose pieces by name or ID. Pass have to see what’s missing.")
