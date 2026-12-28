@@ -190,6 +190,27 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         response.raise_for_status()
         return response.json()["result"]
 
+    async def test_achievement_reading_stays_inside_the_authenticated_workspace(self):
+        from test_achievements import TABLE
+
+        async def readings(journal, player, uid, server):
+            if player != "reader":
+                return []
+            return [{"observed_at": "2026-03-01T10:00:00Z", "reported_source": "Card",
+                     "facts": {"omnidex": {"collected": 27, "total": 200}}}]
+
+        with (patch.object(CommunityJournal, "achievement_readings", readings),
+              patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": TABLE}) as public):
+            async with self.running():
+                for player, gap in (("reader", 3), ("another", None)):
+                    result = await self.call(self.token(player, READ), "plan_achievements",
+                                             {"planet": PLANET, "query": "Omni-Curator"})
+                    self.assertFalse(result["isError"], result)
+                    self.assertEqual(result["structuredContent"]["achievements"][0]["remaining"], gap)
+                reply = await self.call(self.token("reader", READ), "plan_achievements", {"query": "Dye furniture", "count": 12})
+                self.assertEqual(reply["structuredContent"]["achievements"][1]["remaining"], 8)
+                public.assert_called_with("/datasets/achievements", langs="eng")
+
     async def test_hosted_omnidex_counts_require_write_and_use_only_the_callers_reports(self):
         player = str(uuid4())
         writer, reader = self.token(player, f"{READ} {WRITE}"), self.token(player, READ)
@@ -717,7 +738,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hosted["stated"][0], {"level": 5, "source": "player_supplied"})
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
-        routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+        routes = {"list_planets", "plan_achievements", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}
@@ -1947,6 +1968,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("what_should_i_do_next", tools)
                 self.assertTrue(tools["plan_resident_birthdays"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_memo", tools)
+                self.assertTrue(tools["plan_achievements"]["annotations"]["readOnlyHint"])
                 self.assertIn("search_game_guides", tools)
                 self.assertIn("get_game_calendar", tools)
                 self.assertIn("get_game_news", tools)
@@ -3985,6 +4007,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(evidence["observed_at"], "2026-03-12T12:00:00+00:00")
                     choice = await answer(reader, "plan_luca_arbor", {})
                     self.assertEqual(choice["level_evidence"]["status"], "choose_planet")
+                from test_achievements import TABLE
+                await share(writer, role, 14, {"omnidex": {"collected": 27}})
+                await share(writer, role, 15, {"omnidex": {"score": 41}})
+                await share(other, role, 14, {"omnidex": {"collected": 5}})
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": TABLE}):
+                    for token, gap in ((reader, 3), (other, 25)):
+                        reply = await answer(token, "plan_achievements", {"planet": role, "query": "Omni-Curator"})
+                        self.assertEqual(reply["achievements"][0]["remaining"], gap)
+                        self.assertEqual(reply["achievements"][0]["evidence"]["observed_at"], "2026-03-14T12:00:00+00:00")
             finally:
                 for token, item in ((writer, "crop.1"), (other, "crop.2")):
                     await answer(token, "forget_ingredient_count", {**role, "item_id": item})

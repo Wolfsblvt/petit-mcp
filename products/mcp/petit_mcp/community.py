@@ -26,7 +26,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
+from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import catch_log, catch_up, crafting, flower_breeding, move_in, shopping, spare
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
@@ -1371,6 +1371,16 @@ class CommunityJournal:
             result = await conn.execute("""DELETE FROM petit_told_planets WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""",
                                         (self.settings.issuer, player, uid, server))
         return {"uid": uid, "server": server, "removed": bool(result.rowcount)}
+
+    async def achievement_readings(self, player: str, uid: str, server: str) -> list:
+        """A newer partial card can leave an older measurement as the latest for one goal."""
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT observed_at, reported_source,
+                jsonb_build_object('omnidex', facts->'omnidex') AS facts
+                FROM petit_submitted_cards WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
+                AND facts->'omnidex'->>'collected' IS NOT NULL
+                ORDER BY observed_at DESC LIMIT 1""", (self.settings.issuer, player, uid, server))
+            return [{**row, "observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()]
 
     async def tree_level(self, player: str, uid: str, server: str) -> dict:
         async with self.connect() as conn:
@@ -3459,6 +3469,27 @@ def application(settings: CommunitySettings, keys=None):
             role, choice = arbor.select_planet(await journal.planets(player) if planet is None else [], planet)
             level = {**await journal.tree_level(player, **role), "role": role} if role else choice or {"status": "level_unknown"}
         return await arbor.plan(level, node, available_luca, language)
+
+    @app.tool(annotations=READ_SOURCE, description=achievements.DESCRIPTION)
+    async def plan_achievements(query: Name | None = None, count: ItemCount | None = None,
+                                language: Language = "eng", planet: PlanetRole | None = None) -> dict[str, Any]:
+        player = player_subject()
+
+        async def evidence(goals):
+            role, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
+            if not role:
+                return {}, choice
+            scope = role.model_dump()
+            # The shared card projects Omnidex counts. Home Rating stays in the player's local record card.
+            readings = await journal.achievement_readings(player, **scope) if achievements.OMNIDEX in goals else []
+            recipes = await journal.recipe_planning_evidence(player, **scope) if achievements.RECIPES in goals else {}
+            counts = achievements.observed_counts(readings, recipes)
+            if goals.intersection(achievements.DONATIONS.values()):
+                donations = await journal.list_museum_donations(player, **scope, mark="donated")
+                counts.update(await achievements.donation_counts(donations["entries"]))
+            return counts, None
+
+        return await achievements.plan(query, count, language, evidence)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_omnidex_rewards(uid: PlanetUid, server: Region, subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,

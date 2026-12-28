@@ -21,7 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import catch_log, catch_up, flower_breeding, move_in, spare
-from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
+from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -52,16 +52,17 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "Nothing needs connecting first. Check dated levels, counts and rosters. Use list_planets or answer from chat. "
+    "Nothing needs connecting first. Check dated records before asking. Use list_planets or answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
     "Use their language. "
+    "For easy achievements tonight or a next tier, use plan_achievements. "
     "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
-    "I caught it, record_catch by name on request. Undo with take_back_catch. "
+    "On request record_catch by name, undo with take_back_catch. "
     "Shops, browse_shops with currency and budget or affordable=true for saved funds; "
     "what to wear, plan_outfit with feel, wearing and have; "
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
-    "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
+    "Chef Level, Banquets, proficiency or next dish, plan_cooking_progress; "
     "what to cook or eat, find_dishes_from_my_bag with said_counts; "
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
     "Neighbor or shopkeeper, plan_neighbor_visit by name; "
@@ -72,15 +73,14 @@ PLAYER_QUESTIONS = (
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
     "crafting, find_crafts_from_my_bag with said_counts or planet; "
     "furniture, plan_furniture per piece, plan_crafting_session for the list; "
-    "a cozy outing or \"take me somewhere\", suggest_journal_outing with that planet, hint first; "
+    "a cozy outing or \"take me somewhere\", suggest_journal_outing, hint first; "
     "what to fish or catch, find_what_to_catch; "
-    "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
+    "unknown creature, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
-    "Save Chef Level, XP or proficiency with record_cooking_report, "
-    "change_bag_by_name for gains or uses, record_named_bag_counts for totals, "
-    "record_neighbor_visit for gifts or visits, remember_journal_page for a moment or detail, "
-    "such as a friend's planet code and what they like, with the planet when it belongs to one. "
+    "Save Chef Level, XP or proficiency with record_cooking_report, gains or uses with change_bag_by_name, "
+    "totals with record_named_bag_counts, gifts or visits with record_neighbor_visit, "
+    "memories with remember_journal_page, such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
@@ -91,6 +91,7 @@ PLAYER_QUESTIONS = (
     "For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
+    "For achievements give dated gaps and points, preserve bounds and say once that completion is unknown. "
 )
 instructions = (
     f"{PLAYER_QUESTIONS}"
@@ -630,6 +631,26 @@ def get_observed_changes(uid: str, server: str, since: AwareDatetime | None = No
     By default compare the latest reading with its predecessor. Filter by source and report the actual dates returned."""
     result = journal().changes(uid, server, since, source=source, until=until)
     return {**result, "role": {"uid": uid, "server": server}, "source_filter": source}
+
+
+@mcp.tool(annotations=READ_SOURCE, description=achievements.DESCRIPTION)
+async def plan_achievements(query: Name | None = None, count: ItemCount | None = None,
+                            language: Language = "eng", planet: PlanetRole | None = None) -> dict[str, Any]:
+    async def evidence(goals):
+        book = journal()
+        role, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
+        if not role:
+            return {}, choice
+        scope = role.model_dump()
+        readings = book.achievement_readings(**scope) if goals.intersection(achievements.COUNTERS) else []
+        recipes = book.recipe_planning_evidence(**scope) if achievements.RECIPES in goals else {}
+        counts = achievements.observed_counts(readings, recipes)
+        if goals.intersection(achievements.DONATIONS.values()):
+            donations = book.list_museum_donations(**scope, mark="donated")
+            counts.update(await achievements.donation_counts(donations["entries"]))
+        return counts, None
+
+    return await achievements.plan(query, count, language, evidence)
 
 
 @mcp.tool(annotations=READ_SOURCE)

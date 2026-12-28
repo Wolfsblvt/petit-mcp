@@ -147,6 +147,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | Both add a separate game recap with `away_days` or `include_game`, even without a comparison reading. The phone uses `offset` for more collection reports |
 | Sources and refresh options | `get_connection_status` | `get_reading_coverage` and the account screen | Same ability |
 | Residents and favor | `get_observed_neighbors` | `get_resident_roster`, `compare_neighbor_rosters` | Same ability |
+| Achievement tiers | `plan_achievements` | Same name | Both use the dated Omnidex count and saved recipe and donation marks. Home Rating is available from a local record card or a count you give the assistant. The hosted card omits Home Rating |
 | Omnidex progress and rewards | `get_collection_progress`, `plan_omnidex_rewards` | Same names, plus `next_collection_visit` | Both give a valid official reading priority for the same track, then a one-visit count, then the saved player report. A combined Creatures total leaves fish unknown |
 | Remember “62 of 120 fish” | `record_omnidex_count`, `list_omnidex_counts` | Same names | Both keep the latest dated player report per track and planet. The servers take a report with UID, server and observation time. The phone uses the open planet and defaults to now. Counts identify no individual entries |
 | Luca Arbor | `plan_luca_arbor` | Same name | Same |
