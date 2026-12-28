@@ -187,7 +187,7 @@ final class RemainingQuestionsTests: XCTestCase {
 
         let older = try await tools.perform("record_named_bag_counts", argumentsJSON:
             #"{"source":"screenshot","observed_at":"2020-01-01T00:00:00Z","readings":[{"name":"Glow Moss","quantity":9}]}"#)
-        XCTAssertTrue(older.contains("A newer count was kept for item.10"), older)
+        XCTAssertTrue(older.contains("A newer count was kept for Glow Moss"), older)
         plan = try await journal.read(planet)
         XCTAssertEqual(plan.ingredientBag.first { $0.itemID == "item.10" }?.quantity, 4)
 

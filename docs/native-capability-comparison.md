@@ -19,8 +19,18 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 `plan_furniture`, `plan_crafting_session`, `get_play_preferences` and `update_play_preferences` now exist on the phone. Offline tests on both sides (`tests/test_native_parity.py` and `products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift`) feed the same synthetic catalogue and bag to each runtime and check that they agree on the furniture ID, clues, listed value, recipe yields, craft counts, materials, Giftarium and Glenn’s Goods prices, whether a crafting list fits, and which single change makes it fit.
 
 - **Furniture**: same evidence, same answer. A name with several catalogue matches asks the player to choose. A name with no exact match stays unmatched; neither runtime guesses. Neither runtime sends the typed name: both match it against the downloaded catalogue index and request entries by ID. Clues come from the catalogue and are not a player’s ownership.
-- **Crafting session**: same fit and the same smaller-batch or extra-craft suggestion. On the phone a saved recipe goal counts as one craft because phone goals do not store a batch size; the server stores batch sizes with `save_goal` crafts. With one recipe, the phone says the largest batch the recorded counts cover where the server suggests trying that batch.
-- **Play preferences**: the server keeps one default visit length and collection focus per player. The phone keeps them per play plan, because each planet already owns its usual visit length and collection focus, and the personal plan has a visit length only. Omitting a field keeps it and null forgets it, as on the server. Every change reports the previous values and the exact call that restores them.
+- **Crafting session**: same fit and the same smaller-batch or extra-craft suggestion. A saved recipe goal uses its saved batch size on both sides: `save_goal` crafts on the server, `change_play_goal` crafts or the goal editor’s Batch stepper on the phone. With one recipe, the phone says the largest batch the recorded counts cover where the server suggests trying that batch.
+- **Play preferences**: the server keeps one default visit length, collection focus and reward priority per player. The phone keeps them per play plan, because each planet already owns its usual visit length, collection focus and Omnidex rewards, and the personal plan has a visit length only. Omitting a field keeps it and null forgets it, as on the server. Every change reports the previous values and the exact call that restores them.
+
+## Everyday answers
+
+Five abilities players meet most were closed or corrected together. The offline parity tests also cover the saved batch and one-off counts.
+
+- **Saved batch size**: same evidence, same fit. A recipe goal saved with 3 crafts reserves three crafts in visit packing, bag checks, `plan_crafting_session` and `lookup_cooking_recipe` unless that check names its own crafts. One craft is stored as absent, so older goals and backups open unchanged.
+- **Counts for this check only**: same evidence, same result. `lookup_cooking_recipe` takes `counts_for_this_check` by catalogue item ID, as `plan_recipe_from_journal` does on the server. A given count replaces the saved count for that answer, including zero, is labelled as not saved and never triggers a recount reminder. Nothing is written to the journal. Personal labels and `price_surplus` cannot use one-off counts.
+- **Visit notes**: the phone keeps the player’s note with today’s visit (`set_neighbor_visited` note, or **Add a note to today’s visit** on a visited Neighbor in **Plan Neighbor visits**) and reads notes back with `list_neighbor_visits`. Notes travel in the portable player file both ways. The server can record a note for any visit time; the phone notes today’s visit, which is when a player reports it.
+- **Reward priority**: `plan_play_session` takes `prioritize_reward` and `subgroup_counts`, and `update_play_preferences` can remember `prioritize_reward` on a planet. Counts imply it and refusing it while giving counts is an error, as on the server. The phone opens the visit with the same “Open … in your Omnidex” move and the same closest-gap reason. For Dishes the server picks a candidate dish; the phone points to `plan_dish_discoveries` with the planet’s recipe notes instead.
+- **Private pages**: this was never a gap. Since the page editors gained “Just for you”, a private page has stayed out of Sprout’s recall, outings, landmarks, Sprout’s picture access and shared albums unless the player includes private pages. It stays readable in the journal and can be opened to Sprout again from the same switch. An earlier version of this page listed it as missing.
 
 ## Questions Sprout can now answer
 
@@ -38,12 +48,12 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
-| Save, edit, finish or reopen a goal | `save_goal`, `edit_goal`, `finish_goal` | `change_play_goal` | Differs: recipe goals carry no batch size |
+| Save, edit, finish or reopen a goal | `save_goal`, `edit_goal`, `finish_goal` | `change_play_goal` | Same for saved batch sizes |
 | Delete a goal | `delete_goal` | `delete_play_goal`, Play plan screen | Differs: Sprout deletes one goal only when it is given the goal’s ID and exact title, and the two must agree. The reply repeats what the goal held, because the phone has no undo for a deleted goal. Pausing with `change_play_goal` keeps it |
 | Find goals and bookmarks | `list_goals` | `list_play_goals` | Same |
 | Which goals use this ingredient | `find_goals_by_ingredient` | `list_play_goals` with ingredient words or an exact item ID | Same ability |
-| Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Differs: the phone does not rank Omnidex rewards ahead of goals, so `prioritize_reward` has no counterpart. **Gap** |
-| Remember play preferences | `get_play_preferences`, `update_play_preferences` | Same names | Differs: per plan, no `prioritize_reward` |
+| Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Differs: with `prioritize_reward`, a Dishes reward points to `plan_dish_discoveries` instead of naming a dish. The First move screen has no reward switch; ask Sprout or save the preference |
+| Remember play preferences | `get_play_preferences`, `update_play_preferences` | Same names | Differs: per plan; `prioritize_reward` on planet plans only |
 | Before the next reset | `plan_before_reset` | Same name | Same |
 | Setup or blueprint checklist | `plan_setup_requirements`, `plan_saved_setup_goal` | Screenshot importer saves the checklist on a goal; `list_play_goals` with a goal ID compares it with the bag | App for capture, Sprout for the comparison |
 | Saved daily task board | `get_saved_task_checklist`, `save_task_checklist`, `set_saved_task_done` | `list_saved_tasks`, `save_daily_tasks`, `add_saved_task`, `set_saved_task_done` | Same |
@@ -53,7 +63,7 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
-| Plan one recipe against the bag | `plan_recipe`, `plan_recipe_from_journal` | `lookup_cooking_recipe` | Differs: the phone reads the planet’s recorded counts and cannot take a one-off count for this check only (`counts_for_this_check`). **Gap** |
+| Plan one recipe against the bag | `plan_recipe`, `plan_recipe_from_journal` | `lookup_cooking_recipe` | Same for `counts_for_this_check`; a saved goal also uses its saved batch |
 | Plan several crafts from one bag | `plan_crafting_session` | Same name | Same; see above |
 | Plan a furniture piece | `plan_furniture` | Same name | Same |
 | What can I cook from my bag | `find_dishes_from_my_bag` | Same name | Same |
@@ -130,7 +140,7 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
 | Chats, requests and Snowfall reports | `record_neighbor_report`, `list_neighbor_reports`, `forget_neighbor_report` | `record_neighbor_chat`, `list_neighbor_chats`, `forget_neighbor_chat`, `record_neighbor_request`, `list_neighbor_requests`, `record_snowfall_report`, `list_snowfall_reports`, `forget_snowfall_report` | Same ability, split by kind |
-| Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited` | Differs: the phone records today’s visit and actual gifts but keeps no free-text visit note |
+| Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited`, `list_neighbor_visits` | Differs: the phone notes today’s visit rather than any visit time |
 | One Neighbor’s guide | `plan_neighbor_visit` | `lookup_neighbor_gifts` | Same ability |
 | Gift plans and rounds | `plan_neighbor_gift_from_journal`, `plan_neighbor_gift_round`, `plan_neighbor_round`, `plan_neighbor_chats`, `plan_resident_birthdays` | Same names, plus `plan_neighbor_gift` and `record_neighbor_gift_count` | Same |
 | Interactive gift comparison | `show_neighbor_gift_comparison` | Neighbor guide screen | App; the server view is an MCP App surface |
@@ -145,7 +155,7 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 | --- | --- | --- | --- |
 | Save a page | `remember_journal_page` | Same name, Journal screen, screenshot importer, write-along | Differs: from chat the phone saves text only, and pictures are added on the journal screens |
 | Correct, forget or undo a saved page | `correct_journal_page`, `forget_journal_page`, `undo_journal_save` | Same names, Journal screen revise and forget | Differs: undo takes back only an unchanged page saved earlier in the same conversation, and a page taken back stays taken back if a retry reuses its ID. A page the player withdrew from assistant recall cannot be corrected or forgotten from chat |
-| Keep a page out of assistant recall | `keep_journal_page_private` | None | Gap: every phone page stays available to Sprout’s recall |
+| Keep a page out of assistant recall | `keep_journal_page_private` | “Just for you” switch in the page editors | App: the player decides on the page |
 | Recall pages and suggest an outing | `search_journal_pages` | Same name, plus `suggest_journal_outing` | Same |
 | Show an original picture | `open_journal_picture` | Same name in Sprout’s chat | Same |
 | Save an attached picture to the hosted workspace | `remember_journal_attachment` | None | No phone meaning |
@@ -172,10 +182,4 @@ The phone offers some abilities with no server counterpart: saving a chosen cata
 
 These are the phone gaps recorded above, ordered by how often a player is likely to meet them:
 
-1. Reward priority in a play session (`prioritize_reward`).
-2. A recipe check with counts the player gives for this check only.
-3. Batch sizes on saved recipe goals.
-4. Keeping a journal page out of Sprout’s recall.
-5. Neighbor visit notes.
-
-Work J closed the earlier gaps for seed purchases, supplied bids, Chef Level milestones, a single catalogue entry, name matching and recording by displayed name, and for deleting a goal, forgetting a collection entry and saving, correcting, forgetting or undoing a journal page from chat. Items 1 and 4 are owned by separate work.
+None of the gaps this comparison listed first is still open. What differs is named in the rows above: Sprout matches player-typed names in English only, saves text-only pages from chat, and has no undo for a deleted goal or a forgotten collection entry. New differences belong in this list, ordered by how often a player is likely to meet them.

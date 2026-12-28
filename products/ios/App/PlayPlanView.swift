@@ -34,7 +34,7 @@ struct PlayPlanView: View {
                     } header: {
                         Text("One bag for \(check.goals.count) matching goals")
                     } footer: {
-                        Text("One craft per recipe and one item per gift. Your visit stays the same.")
+                        Text("Each recipe at its saved batch and one item per gift. Your visit stays the same.")
                     }
                 }
                 let open = matches.filter { $0.isOpen }
@@ -870,6 +870,16 @@ struct PlayGoalEditor: View {
         if let recipe = goal.recipe {
             Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
                 Text(recipe.title).font(.headline)
+                if !goal.completed {
+                    Stepper("Batch · \(goal.batchSize) \(goal.batchSize == 1 ? "craft" : "crafts")",
+                            value: Binding(get: { goal.batchSize }, set: { goal.setBatchSize($0) }),
+                            in: 1...PlayGoal.batchLimit)
+                        .accessibilityIdentifier("goal-recipe-batch")
+                    Text("Visit packing, sale reservations and bag checks plan this many crafts.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if goal.batchSize > 1 {
+                    LabeledContent("Batch", value: "\(goal.batchSize) crafts")
+                }
                 if originalRecipe == recipe, scope.role != nil, !goal.isPutAway, !originallyPutAway {
                     GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                         .accessibilityIdentifier("editor-recipe-bag")

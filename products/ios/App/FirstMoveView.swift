@@ -877,7 +877,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 draft.skipped.insert(goal.id)
             }
             .accessibilityValue(goal.title)
-            .accessibilityHint("Leaves this goal open and sets aside one craft or gift before pricing the surplus.")
+            .accessibilityHint("Leaves this goal open and sets aside its saved batch or gift before pricing the surplus.")
             .tint(inBook ? OrbitPalette.paper : nil)
             .disabled(updating)
         }

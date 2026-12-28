@@ -152,7 +152,7 @@ final class NativeToolParityTests: XCTestCase {
 
         let mixed = try await tools.perform("plan_crafting_session",
             argumentsJSON: #"{"goal_ids":["\#(goal.id.uuidString)"],"crafts_by_recipe":{"bench":2}}"#)
-        XCTAssertTrue(mixed.contains("Each saved goal counts as one craft."), mixed)
+        XCTAssertTrue(mixed.contains("Each saved goal uses its saved batch: Stool × 1."), mixed)
         XCTAssertTrue(mixed.contains("Bench [bench]: try 1 instead."), mixed)
 
         let single = try await tools.perform("plan_crafting_session", argumentsJSON: #"{"crafts_by_recipe":{"bench":3}}"#)
@@ -173,6 +173,74 @@ final class NativeToolParityTests: XCTestCase {
         let personalTools = try await personal.catalogue()
         XCTAssertFalse(personalTools.contains("plan_crafting_session"))
         await personal.close()
+    }
+
+    func testSavedBatchAndCountsForThisCheckMatchTheServer() async throws {
+        let guide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let stool = SavedRecipe(try await guide.recipe("stool"))
+        let goal = try await journal.change(.save, title: "Craft Stool", recipe: stool, in: scope)
+        let idea = try await journal.change(.save, title: "Tidy the porch", in: scope)
+        _ = try await journal.countIngredient(goalID: goal.id, itemID: "material.10", quantity: 7, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await session.catalogue()
+        let id = goal.id.uuidString
+
+        let saved = try await tools.perform("change_play_goal",
+            argumentsJSON: #"{"action":"save","title":"Craft Stool","goal_id":"\#(id)","crafts":3}"#)
+        XCTAssertTrue(saved.contains("saved recipe: Stool × 3 crafts"), saved)
+        var plan = try await journal.read(scope)
+        XCTAssertEqual(plan.goals.first { $0.id == goal.id }?.batchSize, 3)
+        do {
+            _ = try await tools.perform("change_play_goal",
+                argumentsJSON: #"{"action":"save","title":"Tidy the porch","goal_id":"\#(idea.id.uuidString)","crafts":2}"#)
+            XCTFail("A goal without a recipe has no batch")
+        } catch {}
+
+        let batch = try await tools.perform("plan_crafting_session", argumentsJSON: #"{"goal_ids":["\#(id)"]}"#)
+        XCTAssertTrue(batch.contains("Each saved goal uses its saved batch: Stool × 3."), batch)
+        XCTAssertTrue(batch.contains("Recorded counts cover"), batch)
+        XCTAssertTrue(batch.contains("Keep 6 × Fixture wood [material.10]"), batch)
+
+        _ = try await journal.change(.save, title: "Craft Stool", id: goal.id, crafts: 4, in: scope)
+        let larger = try await tools.perform("plan_crafting_session", argumentsJSON: #"{"goal_ids":["\#(id)"]}"#)
+        XCTAssertFalse(larger.contains("Recorded counts cover"), larger)
+        let visit = try await tools.perform("lookup_cooking_recipe", argumentsJSON: #"{"saved_goal_id":"\#(id)"}"#)
+        XCTAssertTrue(visit.contains("Saved batch: 4 crafts."), visit)
+        XCTAssertTrue(visit.contains("Still need 1 after allocating the recorded stacks."), visit)
+
+        let told = try await tools.perform("lookup_cooking_recipe",
+            argumentsJSON: #"{"saved_goal_id":"\#(id)","counts_for_this_check":{"material.10":9,"material.99":2}}"#)
+        XCTAssertTrue(told.contains("Counts for this check only, not saved: material.10 × 9."), told)
+        XCTAssertTrue(told.contains("Not part of this check: material.99."), told)
+        XCTAssertTrue(told.contains("Keep 8 × Fixture wood [material.10] · 9 counted"), told)
+        XCTAssertTrue(told.contains("your count for this check, not saved"), told)
+        XCTAssertTrue(told.contains("Largest batch from these counts: 4."), told)
+        XCTAssertFalse(told.contains("Recheck"), told)
+
+        let zero = try await tools.perform("lookup_cooking_recipe",
+            argumentsJSON: #"{"saved_goal_id":"\#(id)","counts_for_this_check":{"material.10":0}}"#)
+        XCTAssertTrue(zero.contains("Still need 8 after allocating the recorded stacks."), zero)
+        let once = try await tools.perform("lookup_cooking_recipe",
+            argumentsJSON: #"{"saved_goal_id":"\#(id)","crafts":1,"counts_for_this_check":{"material.10":1}}"#)
+        XCTAssertTrue(once.contains("Still need 1 after allocating the recorded stacks."), once)
+        for invalid in [#"{"saved_goal_id":"\#(id)","counts_for_this_check":{"personal.jar":1}}"#,
+                        #"{"saved_goal_id":"\#(id)","counts_for_this_check":{"material.10":-1}}"#,
+                        #"{"saved_goal_id":"\#(id)","price_surplus":true,"counts_for_this_check":{"material.10":1}}"#] {
+            do {
+                _ = try await tools.perform("lookup_cooking_recipe", argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid)")
+            } catch {}
+        }
+
+        plan = try await journal.read(scope)
+        XCTAssertEqual(plan.ingredientBag.map(\.quantity), [7])
+        XCTAssertNil(plan.ingredientBag.first?.origin)
+        _ = try await journal.change(.save, title: "Craft Stool", id: goal.id, crafts: 1, in: scope)
+        plan = try await journal.read(scope)
+        XCTAssertEqual(plan.goals.first { $0.id == goal.id }?.batchSize, 1)
+        await session.close()
     }
 
     func testPlayPreferencesBelongToOnePlanAndCanBeUndone() async throws {
