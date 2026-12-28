@@ -1,0 +1,187 @@
+{
+  "sections": [
+    {
+      "id": "pairs",
+      "rows": [
+        {
+          "result": [
+            {
+              "ref": "forage.3"
+            }
+          ],
+          "parentA": [
+            {
+              "ref": "forage.1"
+            }
+          ],
+          "parentB": [
+            {
+              "ref": "forage.1"
+            }
+          ]
+        },
+        {
+          "result": [
+            {
+              "ref": "forage.4"
+            }
+          ],
+          "parentA": [
+            {
+              "ref": "forage.3"
+            }
+          ],
+          "parentB": [
+            {
+              "ref": "forage.2"
+            }
+          ]
+        },
+        {
+          "result": [
+            {
+              "ref": "forage.5"
+            }
+          ],
+          "parentA": [
+            {
+              "ref": "forage.3"
+            }
+          ],
+          "parentB": [
+            {
+              "ref": "forage.4"
+            }
+          ]
+        },
+        {
+          "result": [
+            {
+              "ref": "forage.5"
+            }
+          ],
+          "parentA": [
+            {
+              "ref": "forage.4"
+            }
+          ],
+          "parentB": [
+            {
+              "ref": "forage.4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "colours",
+      "rows": [
+        {
+          "colour": [
+            {
+              "ref": "forage.1",
+              "name": {
+                "eng": "White Lily",
+                "deu": "Weiße Lilie"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Seeds"
+          },
+          "seed": [
+            {
+              "name": {
+                "eng": "White Lily Seeds"
+              }
+            }
+          ]
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.2",
+              "name": {
+                "eng": "Purple Lily",
+                "deu": "Lila Lilie"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Seeds"
+          },
+          "seed": [
+            {
+              "name": {
+                "eng": "Purple Lily Seeds"
+              }
+            }
+          ]
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.3",
+              "name": {
+                "eng": "Coral Lily",
+                "deu": "Korallenlilie"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Breeding only"
+          }
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.4",
+              "name": {
+                "eng": "Pink Lily",
+                "deu": "Rosa Lilie"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Breeding only"
+          }
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.5",
+              "name": {
+                "eng": "Velvet Lily",
+                "deu": "Samtblume"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Breeding only"
+          }
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.6",
+              "name": {
+                "eng": "Purple Rose",
+                "deu": "Lila Rose"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Seeds"
+          },
+          "seed": [
+            {
+              "name": {
+                "eng": "Purple Rose Seeds"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

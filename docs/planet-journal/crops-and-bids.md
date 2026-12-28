@@ -142,4 +142,8 @@ If an unclear square could let the existing pair stay where it is, check that sq
 
 For a Crown bed, describe your field to Sprout or share a field picture with a model that can read it. Confirm each ripe Plump or Strange parent, any growing crops, and the empty tilled squares you can see. `plan_crop_breeding` compares the reported 2×2 squares on the phone and recommends where to sow, let a seedling grow, move a whole plant or harvest ordinary produce. Give the screenshot date and remaining seeds if you know them. Ask Sprout to remember a confirmed field in your selected planet’s chat, or to reopen a saved bed by name. Skill and crop-care references come from public catalogue lookups. A suitable layout gives a chance of a Crown crop, and unclear ground still needs checking in game. [In-game farming tutorial transcription](https://tooltip.gg/petit-planet/tutorials/farming/) · [Community Crown layouts](https://miracleparade.com/guides/how-to-grow-dreamcrown-crops)
 
+## Grow a flower
+
+Ask Sprout “Can I breed a Black Velvet Lily with the flowers I have?” or “What new colors can I make from my bag?” The `plan_flower_breeding` tool checks your open planet’s dated counts and keeps supplies for saved goals. It shows the seeds and crosses in order, or asks which flower you mean when several share a color. For a color sold as seed, check the shop and any unlock requirements in game. Count any unchecked flowers before buying. The community guide lists pairs without odds, and breeding can take several tries. [Flower breeding](https://miracleparade.com/data/flower-breeding)
+
 [Dear Little Planet guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

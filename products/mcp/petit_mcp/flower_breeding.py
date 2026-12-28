@@ -1,0 +1,221 @@
+"""Trace Miracle Parade's flower pairs against the player's dated, unreserved stacks."""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from . import catalogue, neighbors, reference_tables, spare
+from .ingredients import bag_counts_at, compare_stock
+from .planning import goals_for_planet
+
+TITLE = "Breed flowers and check my parents"
+DESCRIPTION = (
+    "Which flowers do I need to breed to get a purple one, and do I already have the parents? "
+    "Pass target as a flower, color or catalogue ID, and language for game names. Show all choices for a color. "
+    "Omit target for new colors the counted bag can breed now. Omit planet for the only saved planet. "
+    "Explain dates, reservations, unknown counts, seed purchases and pairs in order. Breeding can take several tries."
+)
+GUIDE = "https://miracleparade.com/data/flower-breeding"
+NOTE = "Community guide. Breeding can take several tries. Check seed stock and unlocks in game."
+
+
+@dataclass(frozen=True)
+class Flower:
+    name: str
+    english: str
+    seed: str | None
+    seed_english: str | None
+
+
+def _item(row, key):
+    items = row[key]
+    if len(items) != 1 or not isinstance(items[0], dict):
+        raise ValueError
+    return items[0]
+
+
+def _guide(table: dict, language: str):
+    sections = {section["id"]: section["rows"] for section in table["sections"]}
+    flowers = {}
+    for row in sections["colours"]:
+        item = _item(row, "colour")
+        key = item["ref"]
+        english = item["name"]["eng"]
+        name = catalogue.localized(item["name"], language)
+        if not all(isinstance(value, str) and value.strip() for value in (key, name, english)) or key in flowers:
+            raise ValueError
+        seed = _item(row, "seed")["name"] if row.get("seed") else {}
+        sold = row.get("obtained", {}).get("eng") == "Seeds" or bool(seed)
+        seed_name = (catalogue.localized(seed, language) or name) if sold else None
+        flowers[key] = Flower(name, english, seed_name, seed.get("eng"))
+    pairs = defaultdict(list)
+    for row in sections["pairs"]:
+        result, first, second = (_item(row, field)["ref"] for field in ("result", "parentA", "parentB"))
+        if not {result, first, second} <= flowers.keys():
+            raise ValueError
+        if not flowers[result].seed:
+            pairs[result].append((first, second))
+    if not flowers or not pairs:
+        raise ValueError
+    return flowers, pairs
+
+
+def _matches(target: str, flowers: dict[str, Flower]) -> list[str]:
+    query = catalogue.name_key(target)
+    exact, partial = [], []
+    for key, flower in flowers.items():
+        names = [catalogue.name_key(name) for name in (flower.name, flower.english)]
+        if query == key or query in names:
+            exact.append(key)
+        elif any(query in name for name in names):
+            partial.append(key)
+    return exact or partial
+
+
+async def _bag(planet, records, goals, reports, flowers, language):
+    """Use the same open-goal allocation as the bag review, without sending any goal or stack IDs."""
+    current, future = bag_counts_at(records, datetime.now(UTC))
+    stock, evidence = {}, {}
+    for row in current:
+        key = row["item_id"]
+        flower = flowers.get(key)
+        aliases = [flower.name, flower.english] if flower else []
+        gift = reports.after_count(key, row.get("name"), row["observed_at"], aliases=aliases) if row["quantity"] else None
+        if flower:
+            evidence[key] = {"quantity": row["quantity"], "counted_at": row["observed_at"]}
+            if gift:
+                evidence[key].update(check="recount_after_gift", gift=gift)
+        if not gift:
+            stock[key] = row["quantity"]
+    for row in future:
+        key = row["item_id"]
+        if key in flowers:
+            evidence[key] = {"quantity": row["quantity"], "counted_at": row["observed_at"], "check": "future_count"}
+    counts = {key: stock[key] for key in flowers if key in stock}
+
+    selected = goals_for_planet(goals, planet.uid, planet.server, []) if planet else []
+    cards, slots = {}, {}
+    if not counts:
+        return counts, evidence
+    if any(goal.get("crafts") for goal in selected):
+        items, _ = await neighbors.public_gift_corpus(language)
+        cards, slots = spare.public_requirements(items, {row["item_id"] for row in current}, language)
+    needs, unchecked = spare.commitments(selected, {}, cards, slots, {}, language)
+    uncertain = any(row.get("issue") == "incomplete_requirements" for row in unchecked)
+    reserved = Counter()
+    if needs:
+        for slot in compare_stock(needs, stock)["slots"]:
+            reserved.update(slot["use"])
+    for key, quantity in counts.items():
+        evidence[key]["reserved"] = reserved[key]
+        if uncertain:
+            evidence[key]["check"] = "check_open_recipe_requirements"
+        else:
+            counts[key] = quantity - reserved[key]
+            evidence[key]["available"] = counts[key]
+    if uncertain:
+        counts.clear()
+    return counts, evidence
+
+
+def _path(target, flowers, pairs, counts):
+    """Walk dependencies once. Parents can be reused across crosses, but a self-pair needs two."""
+    order, chosen, visiting = [], {}, set()
+
+    def visit(key):
+        if key in visiting:
+            raise ValueError
+        if key in order:
+            return
+        visiting.add(key)
+        if key in pairs:
+            def shortage(pair):
+                return sum(max(0, need - counts.get(parent, 0)) for parent, need in Counter(pair).items())
+
+            chosen[key] = min(pairs[key], key=shortage)
+            for parent in chosen[key]:
+                visit(parent)
+        visiting.remove(key)
+        order.append(key)
+
+    visit(target)
+    required = {target: 1}
+    for key in reversed(order):
+        if key in chosen and counts.get(key, 0) < required.get(key, 0):
+            for parent, amount in Counter(chosen[key]).items():
+                required[parent] = max(required.get(parent, 0), amount)
+    return [(key, required[key], chosen.get(key)) for key in order if key in required]
+
+
+async def plan(target, language, planet, records, goals, reports):
+    langs = "eng" if language == "eng" else f"{language},eng"
+    source = await catalogue.fetch("/datasets/flower-breeding", langs=langs)
+    if source["status"] != "ok":
+        return source
+    try:
+        flowers, pairs = _guide(source["data"], language)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return reference_tables.source_changed()
+
+    counts, evidence = await _bag(planet, records, goals, reports, flowers, language)
+    answer = {"source": GUIDE, "note": NOTE, "planet": planet.model_dump() if planet else None}
+
+    def describe(key):
+        return {"id": key, "name": flowers[key].name, **evidence.get(key, {"check": "uncounted"})}
+
+    if target is None:
+        ready, used = [], set()
+        for result, options in pairs.items():
+            if evidence.get(result, {}).get("quantity", 0) > 0:
+                continue
+            for pair in options:
+                if all(counts.get(key, 0) >= needed for key, needed in Counter(pair).items()):
+                    ready.append({"result": describe(result), "parents": list(pair)})
+                    used.update(pair)
+        return {**answer, "status": "ok" if ready else "no_confirmed_pairs", "can_breed": ready,
+                "parents": [describe(key) for key in flowers if key in used],
+                "coverage": "Only counted, available parents qualify. Check uncounted colors for existing flowers."}
+
+    matches = _matches(target, flowers)
+    if not matches:
+        return {**answer, "status": "no_match", "action": "Try the in-game flower name or a color."}
+    try:
+        routes = [_path(key, flowers, pairs, counts) for key in matches]
+    except ValueError:
+        return reference_tables.source_changed()
+    seeds = {key for route in routes for key, needed, _ in route if flowers[key].seed and counts.get(key, 0) < needed}
+    offers = {}
+    if seeds:
+        shop, listings = await reference_tables.read_shops(language)
+        answer["shops"] = shop
+        for key in seeds:
+            flower = flowers[key]
+            if flower.seed_english:
+                offers[key] = [listing.offer() for listing in listings if not listing.temporary
+                               and catalogue.name_key(listing.english_name) == catalogue.name_key(flower.seed_english)]
+
+    plans = []
+    for route in routes:
+        steps = []
+        for key, needed, pair in route:
+            step = {**describe(key), "needed": needed}
+            if key in counts:
+                step["short_by"] = max(0, needed - counts[key])
+            if flowers[key].seed:
+                step["seed"] = flowers[key].seed
+                if key in seeds:
+                    step["offers"] = offers.get(key, [])
+            if counts.get(key, 0) >= needed:
+                step["action"] = "use_counted"
+            elif flowers[key].seed:
+                step["action"] = "buy_seeds" if key in counts else "check_before_buying"
+            elif pair:
+                step.update(action="breed" if key in counts else "check_before_breeding", parents=list(pair))
+                if len(pairs[key]) > 1:
+                    step["other_pairs"] = [[flowers[parent].name for parent in option]
+                                           for option in pairs[key] if option != pair]
+            else:
+                step["action"] = "no_pair_listed"
+            steps.append(step)
+        plans.append({"target": route[-1][0], "steps": steps})
+    return {**answer, "status": "choose_flower" if len(plans) > 1 else "ok", "plans": plans}

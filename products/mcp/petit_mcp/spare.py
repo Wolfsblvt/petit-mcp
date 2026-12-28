@@ -66,7 +66,7 @@ def _requirements(card: dict, groups: ingredient_groups.Groups, pantry: ingredie
     return _dish_slots(card, groups, pantry, language, held)
 
 
-def _commitments(goals: list[dict], states: dict, cards: dict, slots: dict, keep: dict, language: str) -> tuple[list, list]:
+def commitments(goals: list[dict], states: dict, cards: dict, slots: dict, keep: dict, language: str) -> tuple[list, list]:
     """One shared allocation. A planned batch already covers the first cook of a learned dish."""
     by_slug = {card["slug"]: key for key, card in cards.items() if card.get("slug")}
     requirements, unchecked = [], []
@@ -164,6 +164,16 @@ def _dishes(cards: dict, slots: dict, states: dict, spare: dict, language: str) 
     return options
 
 
+def public_requirements(items: dict, held: set[str], language: str) -> tuple[dict, dict]:
+    """Resolve recipe slots against whole public tables, including held alternatives."""
+    cards = {key: item for key, item in items.items() if key.startswith("recipe.")}
+    tables = {name: [row for row in items.values() if row.get("kind") == name] for name in ingredient_groups.FOOD_TABLES}
+    groups = ingredient_groups.build_groups(tables, language)
+    pantry = ingredient_groups.Pantry([row for rows in tables.values() for row in rows], list(cards.values()), language)
+    slots = {key: _requirements(card, groups, pantry, language, held) for key, card in cards.items()}
+    return cards, slots
+
+
 async def review(planet: PlanetRole | None, records: list, goals: list, states: dict, roster: dict,
                  reports: GiftReports, language: str, said_counts, keep: dict | None) -> dict:
     """Join private evidence only after reading public lists with language as the sole input."""
@@ -198,13 +208,9 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
         (items, sources), (reference, by_name, _) = await asyncio.gather(
             neighbors.public_gift_corpus(language), neighbors.neighbor_index(language))
     selected = goals_for_planet(goals, planet.uid if planet else None, planet.server if planet else None, [])
-    cards = {key: item for key, item in items.items() if key.startswith("recipe.")}
-    tables = {name: [row for row in items.values() if row.get("kind") == name] for name in ingredient_groups.FOOD_TABLES}
-    groups = ingredient_groups.build_groups(tables, language)
-    pantry = ingredient_groups.Pantry([row for rows in tables.values() for row in rows], list(cards.values()), language)
     held = {row["item_id"] for row in current}
-    slots = {key: _requirements(card, groups, pantry, language, held) for key, card in cards.items()}
-    needs, unchecked = _commitments(selected, states, cards, slots, keep or {}, language)
+    cards, slots = public_requirements(items, held, language)
+    needs, unchecked = commitments(selected, states, cards, slots, keep or {}, language)
     gifts, unmatched = _gifts(roster, by_name, {key: items.get(key, {}) for key in held}, language)
     counts, recount = {}, {}
     for row in current:

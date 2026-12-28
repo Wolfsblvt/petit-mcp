@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
-from . import catch_log, catch_up, move_in, spare
+from . import catch_log, catch_up, flower_breeding, move_in, spare
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -52,22 +52,21 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "Nothing needs connecting first. Check dated levels, counts and rosters before asking. "
-    "Find a planet with list_planets. Without one, answer from chat. "
+    "Nothing needs connecting first. Check dated levels, counts and rosters. Use list_planets or answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
     "Use their language. "
     "Who to invite to move in, plan_neighbor_invitation. Say it's permanent first. "
     "I caught it, record_catch by name on request. Undo with take_back_catch. "
-    "Shops and prices, browse_shops with currency and budget or affordable=true for saved funds; "
+    "Shops, browse_shops with currency and budget or affordable=true for saved funds; "
     "what to wear, plan_outfit with feel, wearing and have; "
     "first steps, what_should_i_do_next and search_game_guides; "
-    "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
+    "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
     "what to cook or eat, find_dishes_from_my_bag with said_counts; "
     "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
     "Neighbor or shopkeeper, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
-    "crop grades, plan_crop_breeding with layout or saved report; "
+    "Crown crops, plan_crop_breeding; flower colors and parents, plan_flower_breeding; "
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
     "selling or Dough, plan_recorded_harvest_sale for saved or plan_harvest_sale for named stacks; "
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
@@ -78,7 +77,7 @@ PLAYER_QUESTIONS = (
     "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
-    "To save, record_cooking_report for Chef Level, XP or proficiency, "
+    "Save Chef Level, XP or proficiency with record_cooking_report, "
     "change_bag_by_name for gains or uses, record_named_bag_counts for totals, "
     "record_neighbor_visit for gifts or visits, remember_journal_page for a moment or detail, "
     "such as a friend's planet code and what they like, with the planet when it belongs to one. "
@@ -119,7 +118,7 @@ instructions = (
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
     "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
-    "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, flower breeding, weather and Vignettes. Omit table to discover available tables. "
+    "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, weather and Vignettes. Omit table to discover available tables. "
     "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. Avoid inferring voyage access from the home galaxy. "
     "For specific game mechanics, prefer the directly relevant guide or table over unrelated keyword matches. Say when a guide does not establish the requested rule. "
     "Use list_crop_field_reports to find a saved bed and record_crop_field_report if asked to save one. "
@@ -1698,6 +1697,19 @@ async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagIt
     """Read dated bag counts for one planet, with public item names. For an exact recipe or gift, pass its catalogue
     item IDs to check missing counts."""
     return await bag_names.label_counts(dated_ingredient_counts(uid, server, item_ids), language)
+
+
+@mcp.tool(title=flower_breeding.TITLE, description=flower_breeding.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | None = None,
+                               language: Language = "eng") -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    role = planet.model_dump() if planet else {}
+    return await flower_breeding.plan(target, language, planet, book.ingredient_counts(**role) if planet else [],
+                                      book.list_goals() if planet else [],
+                                      book.gift_reports(**role) if planet else visits.GiftReports({}))
 
 
 @mcp.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)

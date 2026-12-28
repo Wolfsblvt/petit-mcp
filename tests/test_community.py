@@ -291,6 +291,25 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         for text in ("player-one", "player-two", "Cove", "Elm", "88"):
             self.assertNotIn(text, private)
 
+    async def test_flower_breeding_keeps_each_players_counts_local(self):
+        from test_flower_breeding import fetch, TOOL
+
+        async def counts(journal, player, uid, server):
+            return [{"item_id": "forage.1", "quantity": 2 if player == "one" else 1,
+                     "observed_at": "2026-03-05T00:00:00Z"}]
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=fetch) as source, \
+                    patch.object(CommunityJournal, "ingredient_counts", counts), \
+                    patch.object(CommunityJournal, "list", return_value=[]), \
+                    patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({})):
+                for player, quantity in (("one", 2), ("two", 1)):
+                    result = await self.call(self.token(player, READ), TOOL, {"planet": PLANET, "target": "Coral Lily"})
+                    self.assertFalse(result["isError"], result["content"])
+                    parent = result["structuredContent"]["plans"][0]["steps"][0]
+                    self.assertEqual((parent["quantity"], parent["short_by"]), (quantity, 2 - quantity))
+                self.assertTrue(all(call.kwargs == {"langs": "eng"} for call in source.await_args_list))
+
     async def test_hosted_shopping_uses_only_the_callers_wallet_and_selected_display(self):
         async def counts(journal, player, uid, server):
             self.assertEqual({"uid": uid, "server": server}, PLANET)
@@ -699,7 +718,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
         routes = {"list_planets", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
-                  "resolve_quest_dish", "plan_crop_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
+                  "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit"}
         async with self.running():

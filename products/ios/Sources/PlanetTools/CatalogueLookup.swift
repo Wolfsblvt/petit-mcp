@@ -108,7 +108,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let reference = Tool(name: "lookup_game_reference", title: "Search public gameplay reference tables",
-        description: "Find detailed Bond Memos, Neighbor requests, achievements, Vignettes, flower breeding, weather and other data tables. Omit table to discover available keys. Search a table by row text, item ID or Neighbor name. Search stays on this device. Keep table, query and section unchanged while paging. Personal progress and stock remain unknown.",
+        description: "Find detailed Bond Memos, Neighbor requests, achievements, Vignettes, weather and other data tables. Omit table to discover available keys. Search a table by row text, item ID or Neighbor name. Search stays on this device. Keep table, query and section unchanged while paging. Personal progress and stock remain unknown.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["table": ["type": "string", "minLength": 1, "maxLength": 120],
                                      "query": ["type": "string", "maxLength": 160],
