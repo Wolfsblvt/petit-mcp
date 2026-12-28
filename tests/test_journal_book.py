@@ -164,6 +164,15 @@ class BookRendering(unittest.TestCase):
                 with self.assertRaises(book.BookProblem):
                     book.select_postcard(rows, wrong)
 
+    def test_a_greeting_card_needs_words_but_no_picture(self):
+        shelf = book.Shelf()
+        chosen = book.select_postcard([], [])
+        made = book.make_postcard(chosen, {}, shelf, "local", caption="Happy birthday, Mia! " + HOSTILE)
+        page = parsed(shelf.file("local", made["book_id"])["text"])
+        self.assertEqual((made["picture_count"], page.tags.count("img"), page.tags.count("script")), (0, 0, 0))
+        with self.assertRaises(book.BookProblem):
+            book.make_postcard(chosen, {}, shelf, "local", caption="  ")
+
     def test_a_postcard_picture_is_a_new_upright_copy_without_where_and_when(self):
         sideways = Image.new("RGB", (40, 20), "#4f6f57")
         details = Image.Exif()

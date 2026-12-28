@@ -233,6 +233,9 @@ img { display: block; max-width: 100%; max-height: 36rem; margin: 0 auto; object
 }
 """
 
+# The planet from the book's cover, for a card without a picture.
+LITTLE_PLANET = STYLE[STYLE.index(".planet {"):STYLE.index(".cover h1")].replace("var(--leaf)", "#4f6f57")
+
 POSTCARD_STYLE = """
 * { box-sizing: border-box; }
 html { background: #e9e2cf; }
@@ -245,6 +248,9 @@ body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding
 img { display: block; width: 100%; height: auto; border-radius: .2rem; }
 .caption { margin: 1.25rem .25rem .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply { margin: .75rem .25rem; white-space: pre-wrap; overflow-wrap: anywhere; color: #4f6f57; }
+.words { text-align: center; padding: clamp(1.5rem, 8vw, 4rem) clamp(.5rem, 6vw, 3rem) clamp(1rem, 5vw, 2.5rem); }
+.words .caption { margin: 0; font-size: clamp(1.3rem, 4.5vw, 1.7rem); line-height: 1.45; text-wrap: balance; }
+.words .reply { margin: 1.5rem 0 0; }
 .stamp { margin: 1.25rem .25rem 0; padding-top: .75rem; border-top: 1px dashed #d8cfbb; color: #6c6558; font-size: .8rem; }
 @media print { html { background: white; } body { display: block; padding: 0; } .postcard { box-shadow: none; margin: 0 auto; } }
 """
@@ -377,18 +383,23 @@ def render(title: str, pages: list[dict], voice: Voice, *, opening_words: str = 
 
 
 def postcard(copies: list[bytes], caption: str, reply_caption: str = "") -> str:
-    """One or two prepared pictures and the player's words, for a friend without the app.
+    """Up to two prepared pictures and the player's words, for a friend without the app. Words alone make a card too.
     No journal details travel with it."""
-    if not 1 <= len(copies) <= 2:
-        raise BookProblem("A postcard needs one or two pages that each have a picture.")
+    if len(copies) > 2:
+        raise BookProblem("A postcard holds at most two pictures. Nothing was made.")
+    if not copies and not caption.strip():
+        raise BookProblem("A postcard without a picture needs words. Give the player's message as caption. Nothing was made.")
     pictures = "".join(picture_tag("image/jpeg", copy, f"Picture {number}") for number, copy in enumerate(copies, 1))
     message = caption.strip() or "A postcard for you"
-    body = (f'<main class="postcard"><div class="pictures{" two" if len(copies) == 2 else ""}">{pictures}</div>'
-            f'<p class="caption">{text(message)}</p>')
+    words = f'<p class="caption">{text(message)}</p>'
     if reply_caption.strip():
-        body += f'<p class="reply">{text(reply_caption.strip())}</p>'
+        words += f'<p class="reply">{text(reply_caption.strip())}</p>'
+    if copies:
+        body = f'<main class="postcard"><div class="pictures{" two" if len(copies) == 2 else ""}">{pictures}</div>{words}'
+    else:
+        body = f'<main class="postcard"><div class="words"><div class="planet" aria-hidden="true"></div>{words}</div>'
     body += '<p class="stamp">Sent from a little planet. This postcard opens in any browser, without an app.</p></main>'
-    return document(message.splitlines()[0][:80], POSTCARD_STYLE, body)
+    return document(message.splitlines()[0][:80], POSTCARD_STYLE + LITTLE_PLANET, body)
 
 
 def summary(kind: str, title: str, html: str, pages: list[dict], skipped: list[str], voice: Voice | None,
@@ -423,11 +434,11 @@ def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf",
 
 
 def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
-    """Pick the one or two pages whose pictures the player chose. Nothing is read yet."""
+    """Pick the pages whose pictures the player chose, if any. Nothing is read yet."""
     available = {row["entry_id"].lower(): row for row in rows}
     chosen = [available.get(str(entry_id)) for entry_id in dict.fromkeys(pages)]
-    if not 1 <= len(chosen) <= 2 or any(row is None or not row.get("image_size") for row in chosen):
-        raise BookProblem("Choose one or two pages with pictures from this journal. Nothing was made.")
+    if len(chosen) > 2 or any(row is None or not row.get("image_size") for row in chosen):
+        raise BookProblem("Choose at most two pages with pictures from this journal. Nothing was made.")
     return Selection(chosen, [])
 
 
@@ -631,9 +642,10 @@ leave out or that had nothing in the chosen voices.
 Pictures in a book are the saved originals, which can carry where and when they were taken. Before the player shares a
 book widely, offer a postcard of the pictures they want to send.
 The book card lets the player save the file. The answer's handover says how the player gets it. Tell them that, and never paste the file or invent a link."""
-POSTCARD_DESCRIPTION = """On request, make a postcard a friend can open without the app: one or two pictures from
-journal pages with the player's own caption, as one HTML file. Pass the page IDs whose pictures the player chose and
-the same planet. reply_caption is an optional second line in the player's words. No dates, places, notes or other
+POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app, as one HTML file: the
+player's own words as caption, with up to two pictures from journal pages. Pass the page IDs whose pictures the player
+chose and the same planet, or leave picture_pages out for a card with words alone. When the player asks you to write the
+words, show them and let the player agree before making the card. reply_caption is an optional second line in the player's words. No dates, places, notes or other
 journal details travel with it. The pictures are new copies without the original photos' capture details, such as
 where and when they were taken. The postcard card lets the player save the file. The answer's handover says how the
 player gets it. Tell them that, and never paste the file or invent a link."""

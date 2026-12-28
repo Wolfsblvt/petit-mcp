@@ -88,7 +88,7 @@ Ask “Make me a little recap of my planet so far, something I could keep.” `m
 
 Pages kept just for the player never go into a book an assistant makes. The book says so in one plain line and never describes them. At your own computer, `petit-book --state-dir … --title … --out book.html --include-private` makes a book that also contains your private pages, marked **Just for me**.
 
-`make_journal_postcard` puts one or two pictures from pages with pictures, plus the player’s caption, into a file a friend can open without the app. No dates, places, notes or other journal details go with it. The pictures are new copies, upright and at most 1,200 pixels on a side, made from the pixels alone, as on the phone. A photo’s original capture details, such as where and when it was taken, stay behind. Check a picture for names or account details that are visible in it.
+`make_journal_postcard` puts the player’s words and up to two pictures from journal pages into a file a friend can open without the app. Words alone make a greeting card with a little planet on it. No dates, places, notes or other journal details go with it. The pictures are new copies, upright and at most 1,200 pixels on a side, made from the pixels alone, as on the phone. A photo’s original capture details, such as where and when it was taken, stay behind. Check a picture for names or account details that are visible in it.
 
 A book is different. It keeps your saved originals, and an original photo can carry where and when it was taken. That is right for a book you keep. Before you share one widely, make a postcard of the pictures you want to send. The book card says so beside the save button.
 

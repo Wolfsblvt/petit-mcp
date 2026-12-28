@@ -424,12 +424,12 @@ def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since
     return books.result("local", made)
 
 
-@mcp.tool(title="Make a postcard", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
-def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(min_length=1, max_length=2)],
+@mcp.tool(title="Make a postcard or greeting card", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
+def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
                           caption: book.Caption = "", reply_caption: book.Caption = "",
                           planet: PlanetRole | None = None) -> CallToolResult:
     began = books.begin()
-    selection = book.select_postcard(pages.book_rows(journal(), planet), picture_pages)
+    selection = book.select_postcard(pages.book_rows(journal(), planet), picture_pages or [])
     originals = pages.book_pictures(journal(), planet, selection.picture_ids)
     made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
                               folder=book_folder, since=began)
