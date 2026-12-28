@@ -2024,8 +2024,14 @@ def application(settings: CommunitySettings, keys=None):
                                      goals_for_planet(await journal.list(player), uid, region, []),
                                      await journal.ingredient_counts(player, uid, region),
                                      await journal.gift_reports(player, uid, region))
-        return await voyage.plan(report or voyage.Report(), language=language, journal=records, planet=role, choice=choice,
-                                 home=await journal.home(player, role, galaxy))
+        request, current = voyage.resolve_current_hour(report or voyage.Report(), role.server if role else None)
+        if request.planet_hour == "now" and current is None:
+            return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
+        result = await voyage.plan(request, language=language, journal=records, planet=role, choice=choice,
+                                   home=await journal.home(player, role, galaxy))
+        if current:
+            result["current_game_hour"] = current
+        return result
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: crop_breeding.FieldReport | None = None,
@@ -2677,7 +2683,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
-                                  season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
+                                  season: hunting.Season | None = None, planet_hour: catching.HourWord | None = None,
                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
                                    weather: hunting.Weather | None = None, query: Name | None = None,
                                    include_vignettes: bool = False, galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
@@ -2687,8 +2693,13 @@ def application(settings: CommunitySettings, keys=None):
         page = await journal.collection_entries(player_subject(), uid, server, "wanted", None, 25, offset,
                                                 creatures_only=True, query=query)
         home = await journal.home(player_subject(), PlanetRole(uid=uid, server=server), galaxy) if not biome else galaxies.Home()
-        trip = await hunting.outing(page, biome, season, planet_hour, language, weather,
+        hour, current = catching.resolve_now(planet_hour, server)
+        if planet_hour == "now" and current is None:
+            return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
+        trip = await hunting.outing(page, biome, season, hour, language, weather,
                                     include_vignettes=include_vignettes, home=home)
+        if current:
+            trip["current_game_hour"] = current
         return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
     @app.tool(title=finds.TITLE, description=finds.DESCRIPTION, annotations=READ_SOURCE)
@@ -2727,20 +2738,28 @@ def application(settings: CommunitySettings, keys=None):
                                  planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False, best_paid_first: StrictBool = False,
                                  language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
                                  offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False,
-                                 galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
+                                 galaxy: galaxies.Galaxy | None = None,
+                                 game_server: before_reset.GameServer | None = None) -> dict[str, Any]:
         player = player_subject()
         selected = planet
         if not planet and not region and not galaxy:
             selected, _ = week.resolve_planet(None, await journal.planning_roles(player))
+        server = planet.server if planet else selected.server if selected else game_server
+        current = catching.current_server_hour(server) if planet_hour == "now" or (planet_hour is None and server) else None
+        if planet_hour == "now" and current is None:
+            return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
+        hour = current["planet_hour"] if current else planet_hour
         collection = donations = None
         if planet is not None:
             collection = (await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
                                                            creatures_only=True))["entries"]
             donations = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"]
-        result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
+        result = await catching.catchable(kind, habitat, region, season, hour, weather, language, limit=limit,
                                           offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first,
                                           collection=collection, donations=donations, same_spot=same_spot,
                                           home=await journal.home(player, selected, galaxy) if not region else galaxies.Home())
+        if current:
+            result["current_game_hour"] = current
         return {**result, "role": planet.model_dump()} if planet is not None else result
 
     @app.tool(title="Browse shops and check prices", annotations=READ_SOURCE,
@@ -2919,11 +2938,15 @@ def application(settings: CommunitySettings, keys=None):
                               said_counts: bag_names.SaidCounts | None = None, keep_in_bag: BagCounts | None = None,
                               planet: PlanetRole | None = None, label: ShopLabel | None = None,
                               galaxy: galaxies.Galaxy | None = None,
-                              missing_dough: ItemCount | None = None) -> dict[str, Any]:
+                              missing_dough: ItemCount | None = None,
+                              game_server: before_reset.GameServer | None = None) -> dict[str, Any]:
         player = player_subject()
         planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
         if ask:
             return ask
+        hour, current = catching.resolve_now(planet_hour, planet.server if planet else game_server)
+        if planet_hour == "now" and current is None:
+            return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
         role = planet.model_dump() if planet else {}
         shop, board, issue = await sale_readings(player, label, False) if label else ({}, {}, None)
         collection = donations = None
@@ -2937,8 +2960,10 @@ def application(settings: CommunitySettings, keys=None):
                                   await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
                                   collection, donations, await journal.cooking_reports(player, **role) if planet else [],
                                   language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
-                                  minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region,
+                                  minutes=minutes, season=season, planet_hour=hour, weather=weather, region=region,
                                   home=await journal.home(player, planet, galaxy) if not region else galaxies.Home())
+        if current:
+            result["current_game_hour"] = current
         if missing_dough is not None:
             result["dough_outlook"] = wallet.dough_outlook(
                 await journal.dough_counts(player, **role) if planet else [], missing=missing_dough)
@@ -2976,21 +3001,28 @@ def application(settings: CommunitySettings, keys=None):
                                 said_counts: bag_names.SaidCounts | None = None, keep_in_bag: BagCounts | None = None,
                                 season: catching.SeasonChoice | None = None, planet_hour: catching.HourWord | None = None,
                                 weather: hunting.Weather | None = None, galaxy: galaxies.Galaxy | None = None,
-                                planet: PlanetRole | None = None) -> dict[str, Any]:
+                                planet: PlanetRole | None = None,
+                                game_server: before_reset.GameServer | None = None) -> dict[str, Any]:
         player = player_subject()
         planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
         if ask:
             return ask
+        hour, current = catching.resolve_now(planet_hour, planet.server if planet else game_server)
+        if planet_hour == "now" and current is None:
+            return {"status": "needs_game_server", "message": "I do not know the game server, so I cannot assume an hour. Which game server do you play on?"}
         role = planet.model_dump() if planet else {}
         goals, creatures = await journal.list(player), await creature_notes(player, planet)
         show = treasures.find(await treasure_journals(player, planet), goals, creatures) if part == "hosting" else []
-        return await friend_visit.plan(part, planet, await journal.ingredient_counts(player, **role) if planet else [], goals,
-                                       await journal.recipe_planning_evidence(player, **role) if planet else {},
-                                       await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
-                                       creatures, (await journal.list_museum_donations(player, **role))["entries"]
-                                       if planet else None, show, language=language, said_counts=said_counts,
-                                       keep=keep_in_bag, season=season, planet_hour=planet_hour, weather=weather,
-                                       home=await journal.home(player, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
+        result = await friend_visit.plan(part, planet, await journal.ingredient_counts(player, **role) if planet else [], goals,
+                                         await journal.recipe_planning_evidence(player, **role) if planet else {},
+                                         await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
+                                         creatures, (await journal.list_museum_donations(player, **role))["entries"]
+                                         if planet else None, show, language=language, said_counts=said_counts,
+                                         keep=keep_in_bag, season=season, planet_hour=hour, weather=weather,
+                                         home=await journal.home(player, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
+        if current:
+            result["current_game_hour"] = current
+        return result
 
     @app.tool(title=my_week.TITLE, description=my_week.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_my_week(starting: date | None = None, days: projects.Days = 7, language: Language = "eng",

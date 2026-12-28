@@ -330,6 +330,48 @@ class WhatCanICatch(FixtureJournal):
         self.assertNotIn("creatures", hinted)
         self.assertNotIn("candidates", hinted)
 
+    async def test_now_uses_the_named_server_and_keeps_changeovers_uncertain(self):
+        rows = [{**CREATURES[0], "spawn": [{**CREATURES[0]["spawn"][0], "hours": [[6, 18]]}]}, *CREATURES[1:]]
+        table_patch = patch.dict(self.catalogue.tables, {"/critter": rows})
+        table_patch.start()
+        self.addCleanup(table_patch.stop)
+        noon = catching.current_server_hour("europe", datetime.fromisoformat("2026-12-28T11:15:00+00:00"))
+        night = catching.current_server_hour("os_euro", datetime.fromisoformat("2026-12-28T21:15:00+00:00"))
+        boundary = catching.current_server_hour("europe", datetime.fromisoformat("2026-12-28T17:00:00+00:00"))
+        self.assertEqual((noon["planet_hour"], noon["server_time"], noon["valid_until"]), (12, "12:15", "2026-12-28 13:00"))
+        self.assertEqual((night["planet_hour"], night["server_time"]), (22, "22:15"))
+        self.assertEqual((boundary["planet_hour"], boundary["server_time"]), (18, "18:00"))
+        self.assertIsNone(catching.current_server_hour(None, datetime.fromisoformat("2026-12-28T17:00:00+00:00")))
+
+        with patch("petit_mcp.catching.current_server_hour", return_value=noon):
+            day_answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "game_server": "europe"})
+        self.assertEqual(day_answer["current_game_hour"], noon)
+        self.assertEqual(day_answer["asked"]["planet_hour"], 12)
+        self.assertIn("Frost Trout", [row["name"] for row in day_answer["creatures"]])
+        self.assertNotIn("Winter Eel", [row["name"] for row in day_answer["creatures"]])
+
+        with patch("petit_mcp.catching.current_server_hour", return_value=night):
+            night_answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "planet_hour": "now",
+                                                                    "game_server": "europe"})
+        self.assertEqual(night_answer["current_game_hour"], night)
+        self.assertEqual(night_answer["asked"]["planet_hour"], 22)
+        self.assertIn("Winter Eel", [row["name"] for row in night_answer["creatures"]])
+        self.assertNotIn("Frost Trout", [row["name"] for row in night_answer["creatures"]])
+
+        with patch("petit_mcp.catching.current_server_hour", return_value=boundary):
+            boundary_answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "planet_hour": "now",
+                                                                        "game_server": "europe"})
+        self.assertEqual(boundary_answer["asked"]["planet_hour"], 18)
+        self.assertIn("unconfirmed", {row["fit"] for row in boundary_answer["creatures"]})
+
+        unknown = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "planet_hour": "now"})
+        self.assertEqual(unknown["status"], "needs_game_server")
+        self.assertIn("Which game server", unknown["message"])
+
+        with patch("petit_mcp.catching.current_server_hour", return_value=noon):
+            outing = await self.call("plan_creature_outing", {"uid": "77", "server": "europe", "planet_hour": "now"})
+        self.assertEqual(outing["current_game_hour"], noon)
+
     async def test_marks_are_unknown_when_the_catalogue_cannot_name_a_creature(self):
         answer = await catching.catchable(None, None, None, None, None, None, "eng", collection=[
             {"entry_id": "local.a", "name": "Winter Eel", "category": "creatures", "state": "discovered"},

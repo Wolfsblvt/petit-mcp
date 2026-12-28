@@ -1,12 +1,13 @@
 """Answer "what can I catch?" from the public creature table, with a player's own marks joined on this host."""
 
 from collections import Counter, defaultdict
+from datetime import UTC, datetime, timedelta, timezone
 from itertools import product
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BeforeValidator
 
-from . import catalogue, galaxy, hunting, ingredient_groups
+from . import before_reset, catalogue, galaxy, hunting, ingredient_groups
 from .hunting import (Outing, PUBLIC_ID, REGION_NAMES, Habitat, Hour, Season, Weather, catch_clues,
                       hour_matches, place_name, weather_matches)
 
@@ -33,6 +34,9 @@ DESCRIPTION = (
     "Set same_spot=true, kind=fish, planet_hour=tonight and give the planet if known. Rank by needed kinds, "
     "keep unknowns apart and name what leaves. Otherwise list fish, bugs or shore creatures by season, hour, weather, region "
     "(hexia, tafa, starsea) or habitat (river, sea, lake...). For planet_hour, “tonight” is 22 and “by day” is 12. "
+    "“now” uses the selected planet's server, the only saved planet, or game_server; when a server is known, omit planet_hour "
+    "to use its current hour. The result states the server time and next hour boundary. If “now” has no known server, ask "
+    "which game server they play on without assuming an hour. "
     "Use it for “What can I fish in winter, and where?”, "
     "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
     "Use galaxy for a one-question choice. Otherwise use the saved galaxy or latest reading. Explain galaxy_basis. "
@@ -71,10 +75,33 @@ def habitat_word(value):
 
 def hour_word(value):
     """Accept night or morning as well as a clock hour."""
+    if isinstance(value, str) and value.strip().casefold() == "now":
+        return "now"
     return HOUR_WORDS.get(value.strip().casefold(), value) if isinstance(value, str) else value
 
 
-HourWord = Annotated[Hour, BeforeValidator(hour_word)]
+def current_server_hour(server: str | None, now: datetime | None = None) -> dict | None:
+    """Give the published game's current whole hour and its next boundary, or None without a known server."""
+    server_name = next((name for name, region in before_reset.REGIONS.items() if server in (name, region)), None)
+    if server_name is None:
+        return None
+    instant = now or datetime.now(UTC)
+    zone = timezone(timedelta(hours=before_reset.SERVER_OFFSETS[server_name]))
+    game_now = instant.astimezone(zone)
+    valid_until = game_now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    return {"game_server": server_name, "planet_hour": game_now.hour,
+            "server_time": game_now.strftime("%H:%M"), "valid_until": valid_until.strftime("%Y-%m-%d %H:%M")}
+
+
+def resolve_now(hour: Hour | str | None, server: str | None) -> tuple[Hour | None, dict | None]:
+    """Resolve an explicit “now” against one known game server without guessing an unknown server."""
+    if hour != "now":
+        return hour, None
+    current = current_server_hour(server)
+    return (current["planet_hour"], current) if current else (None, None)
+
+
+HourWord = Annotated[Hour | Literal["now"], BeforeValidator(hour_word)]
 KindWord = Annotated[Kind, BeforeValidator(kind_word)]
 HabitatWord = Annotated[Habitat, BeforeValidator(habitat_word)]
 
