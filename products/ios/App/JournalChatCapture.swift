@@ -134,6 +134,7 @@ struct WriteAlongSwitch: View {
 
 /// A selected picture stays in the local composer. The ordinary text-only Send never drops an attachment.
 struct JournalChatCapture: View {
+    @Environment(\.colorScheme) private var colorScheme
     let scope: PlayGoalScope
     let catalogue: LocalPlanetSession.Catalogue?
     @Binding var words: String
@@ -219,6 +220,7 @@ struct JournalChatCapture: View {
             if let photo {
                 let name = scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal"
                 ScreenshotInbox(scope: scope, name: name, picture: photo) { reviewingScreenshot = false }
+                    .preferredColorScheme(colorScheme)
             }
         }
         .onDisappear { noteTask?.cancel() }
