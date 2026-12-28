@@ -48,6 +48,18 @@ COOKWARE_MEMOS = {
     "oven": "Try Out New Kitchen Appliances",
     "blender": "More New Kitchen Appliances",
 }
+# What each appliance is called in the game, so a question in the player's language finds it.
+COOKWARE_NAMES = {
+    "oven": {"eng": "Oven", "deu": "Ofen", "fra": "Four", "spa": "Horno", "por": "Forno", "ita": "Forno",
+             "rus": "Духовая печь", "tur": "Fırın", "vie": "Lò Nướng", "tha": "เตาอบ", "jpn": "オーブン",
+             "kor": "오븐", "chs": "烤箱", "cht": "烤箱"},
+    "blender": {"eng": "Blender", "deu": "Entsafter", "fra": "Mixeur", "spa": "Licuadora", "por": "Liquidificador",
+                "ita": "Frullatore", "rus": "Блендер", "tur": "Blender", "vie": "Máy Ép Trái Cây",
+                "tha": "เครื่องคั้นน้ำผลไม้", "jpn": "ミキサー", "kor": "착즙기", "chs": "榨汁机", "cht": "榨汁機"},
+}
+# Everyday words for the same appliance. The German game, for one, calls its blender a juicer.
+COOKWARE_WORDS = {"oven": ("backofen",), "blender": ("mixer", "juicer")}
+WITHOUT_SPACES = {"tha", "jpn", "kor", "chs", "cht"}
 
 
 def _cookware_guidance(cookware) -> dict:
@@ -63,10 +75,34 @@ def _cookware_guidance(cookware) -> dict:
     }}
 
 
-def cookware_asked_about(query: str) -> dict:
+async def name_memos(answers: list[dict], language: str) -> None:
+    """Add the title this player's game shows for each appliance Memo. The English title still finds it here."""
+    unlocks = [row["cookware_unlock"] for row in answers if row.get("cookware_unlock")]
+    if language == "eng" or not unlocks:
+        return
+    guide = await catalogue.fetch("/datasets/quests", langs=f"{language},eng")
+    titles = {localized(row.get("memo"), "eng"): localized(row.get("memo"), language)
+              for row in rows(guide.get("data"), "planet-memos")}
+    for unlock in unlocks:
+        if title := titles.get(unlock["memo_query"]):
+            unlock["memo_name"] = title
+
+
+async def cookware_asked_about(query: str, language: str) -> dict:
     """The guides never say how to get an appliance, so a question naming one also gets its Memo."""
-    words = set(re.findall(r"\w+", catalogue.name_key(query)))
-    found = {name: _cookware_guidance({"eng": name})["cookware_unlock"] for name in COOKWARE_MEMOS if words & {name, name + "s"}}
+    said = catalogue.name_key(query)
+
+    def asked(appliance: str) -> bool:
+        names = COOKWARE_NAMES[appliance]
+        local = names.get(language, names["eng"])
+        if language in WITHOUT_SPACES and catalogue.name_key(local) in said:
+            return True
+        words = (names["eng"], local, *COOKWARE_WORDS[appliance])
+        return any(re.search(rf"(?<!\w){re.escape(catalogue.name_key(word))}s?(?!\w)", said) for word in words)
+
+    found = {name: {"name": COOKWARE_NAMES[name].get(language, name.capitalize()), **_cookware_guidance({"eng": name})["cookware_unlock"]}
+             for name in COOKWARE_MEMOS if asked(name)}
+    await name_memos([{"cookware_unlock": unlock} for unlock in found.values()], language)
     return {"cookware_unlock": found} if found else {}
 
 
@@ -345,6 +381,7 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
             choice["ingredient_match"] = detail["match"]
         choice["slug"] = detail["slug"]
         choice["name"] = choice["name"] or detail["name"]
+    await name_memos(page, language)
     return {**result, "dishes": page, "matching_or_unconfirmed": len(choices), "unreadable_entries": skipped,
             "next_offset": offset + limit if offset + limit < len(choices) else None,
             "coverage": "Unrecorded dishes may already be known in game. "
@@ -546,12 +583,14 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
             slot["slot_index"] = index
 
     unreadable = bool(wide) and groups is None
+    cookware = _cookware_guidance(dish.get("cookware"))
+    await name_memos([cookware], language)
     return {**result, "recipe_id": recipe.get("id"), "name": localized(recipe.get("name"), language),
             **({"ingredient_tables": "unavailable"} if unreadable else {}),
             "crafts": crafts, "expected_output": quantity(recipe.get("outputQty"), crafts),
             "requirements": requirements, "has_listed_requirements": bool(requirements),
             "station": localized(dish.get("cookware"), language), "recipe_source": dish.get("source"),
-            **_cookware_guidance(dish.get("cookware")),
+            **cookware,
             "reference_details": [{"label": localized(row.get("label"), language),
                                    "value": localized(row.get("value"), language)} for row in recipe.get("extra") or []],
             "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}

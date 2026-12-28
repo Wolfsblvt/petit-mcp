@@ -50,7 +50,7 @@ class CookingCatalogue:
             data = self.dishes[int(path.removeprefix("/recipe/dish-")) - 1]
         elif path in ("/furniture", "/clothing", "/forage", "/item", "/crop", "/critter"):
             data = []
-        elif path == "/search-index":
+        elif path in ("/search-index", "/datasets/quests"):
             data = []
         else:
             raise AssertionError(path)
