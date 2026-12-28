@@ -89,6 +89,17 @@ class Crafting(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stone["where_to_find"]["Obtained from"], "Mining")
         self.assertEqual(self.calls, [(path, {"langs": "eng"}) for path in TABLES])
 
+    async def test_designs_that_use_everything_mentioned_come_before_larger_batches(self):
+        answer = await call(TOOL, {"said_counts": [WOOD, {**STONE, "quantity": 20}]})
+        self.assertEqual([(row["name"], row["max_crafts"]) for row in answer["covered"]],
+                         [("Stone Bench", 6), ("Garden Bench", 5), ("Bed", 30), ("Garden Chair", 5)])
+        some_stone = await call(TOOL, {"said_counts": [{"name": "Wood", "quantity": 4}, STONE]})
+        self.assertEqual([row["name"] for row in some_stone["to_check"][:2]], ["Stone Bench", "Bed"])
+        some_wood = await call(TOOL, {"said_counts": [{"name": "Wood"}, {**STONE, "quantity": 20}]})
+        self.assertEqual([row["name"] for row in some_wood["to_check"][:2]], ["Garden Bench", "Stone Bench"])
+        none_left = await call(TOOL, {"said_counts": [WOOD, {**STONE, "quantity": 0}]})
+        self.assertEqual([row["name"] for row in none_left["covered"]], ["Bed", "Garden Chair"])
+
     async def test_a_named_batch_uses_one_stack_once_and_zero_is_a_count(self):
         answer = await call(TOOL, {"item": "Garden Bench", "crafts": 2,
                                    "said_counts": [WOOD, {**STONE, "quantity": 0}]})

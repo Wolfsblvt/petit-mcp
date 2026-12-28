@@ -55,6 +55,8 @@ public enum CraftGuide {
         var evidence = ""
         var conditional: Int?
         var relevant = false
+        /// What the player called it. Two kinds of wood still answer to one mention.
+        var mention: String?
     }
 
     private static func stock(_ rows: [String: CatalogueValue], question: Question, plan: PlayGoals?,
@@ -77,7 +79,7 @@ public enum CraftGuide {
             stacks[id] = stack
         }
         var spoken: [String: Set<Int?>] = [:]
-        var possible: [String: [Int?]] = [:]
+        var possible: [String: [(name: String, quantity: Int?)]] = [:]
         for reading in question.said {
             let key = RecipeGuide.catalogueNameKey(reading.name)
             var matches = keys.filter { aliases[$0]?.contains(key) == true }
@@ -96,7 +98,7 @@ public enum CraftGuide {
             let amount = reading.quantity.map(String.init) ?? "some"
             notes.append("Confirm \(reading.name) (\(amount)) · " +
                          (choices.isEmpty ? "No matching material." : choices.joined(separator: ", ")))
-            for id in matches { possible[id, default: []].append(reading.quantity) }
+            for id in matches { possible[id, default: []].append(reading) }
         }
         for id in keys {
             guard var stack = stacks[id] else { continue }
@@ -104,11 +106,13 @@ public enum CraftGuide {
                 stack.quantity = amounts.count == 1 ? (amounts.first ?? nil) : nil
                 stack.evidence = amounts.count == 1 ? "your report for this check" : "conflicting counts · please confirm"
                 stack.relevant = true
+                if stack.quantity != 0 { stack.mention = id }
             } else if let candidates = possible[id] {
                 stack.quantity = nil
                 stack.evidence = "confirm the material"
                 stack.relevant = true
-                if candidates.count == 1 { stack.conditional = candidates[0] }
+                if candidates.count == 1 { stack.conditional = candidates[0].quantity }
+                if stack.conditional != 0 { stack.mention = stack.conditional == nil ? "" : candidates[0].name }
             }
             stacks[id] = stack
         }
@@ -119,6 +123,10 @@ public enum CraftGuide {
         let design: Design
         var lines: [String] = []
         var gaps = 0, unchecked = 0, open = 0
+        /// "Some stone" may be enough. An amount that falls short, or a material nobody mentioned, isn't.
+        var lacking = 0
+        /// "Wood and stone" is a wish to use both.
+        var mentions: Set<String> = []
         var shortage: Decimal = 0
         var conditional = false
         var maximum = Int.max
@@ -138,6 +146,7 @@ public enum CraftGuide {
             }
             for id in design.needs.keys.sorted() {
                 guard let amount = design.needs[id], let stack = bag[id] else { continue }
+                if let mention = stack.mention { mentions.insert(mention) }
                 let required = amount * question.crafts
                 var line = "\(stack.name) [\(id)] · need \(required)"
                 if let quantity = stack.quantity {
@@ -146,12 +155,14 @@ public enum CraftGuide {
                     line += " · have \(quantity) · missing \(missing)"
                     if missing > 0 {
                         gaps += 1
+                        lacking += 1
                         shortage += Decimal(missing)
                     }
                 } else {
                     gaps += 1
                     open += 1
                     if stack.evidence.isEmpty { unchecked += 1 }
+                    if stack.conditional.map({ $0 < required }) ?? (stack.mention == nil) { lacking += 1 }
                     line += " · count and shortfall open"
                     if let possible = stack.conditional {
                         conditional = true
@@ -175,12 +186,15 @@ public enum CraftGuide {
 
         static func first(_ a: Self, _ b: Self) -> Bool {
             if a.design.needs.isEmpty != b.design.needs.isEmpty { return !a.design.needs.isEmpty }
-            if a.gaps != b.gaps { return a.gaps < b.gaps }
+            if a.covered != b.covered { return a.covered }
+            if a.lacking != b.lacking { return a.lacking < b.lacking }
             if a.unchecked != b.unchecked { return a.unchecked < b.unchecked }
+            if !a.covered && a.mentions.count != b.mentions.count { return a.mentions.count > b.mentions.count }
             if a.open != b.open { return a.open < b.open }
             if a.design.place != b.design.place && (a.design.place == "either" || b.design.place == "either") {
                 return b.design.place == "either"
             }
+            if a.covered && a.mentions.count != b.mentions.count { return a.mentions.count > b.mentions.count }
             if a.covered && a.maximum != b.maximum { return a.maximum > b.maximum }
             if a.conditional != b.conditional { return a.conditional }
             if a.shortage != b.shortage { return a.shortage < b.shortage }

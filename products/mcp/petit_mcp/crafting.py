@@ -184,13 +184,30 @@ def _compare(recipe: dict, piece: dict, needs: dict, bag: dict, materials: dict,
     return {**design, "status": status, "max_crafts": maximum, "materials": lines}
 
 
+def _mentioned(line: dict) -> bool:
+    """The player may have named this material and has some of it."""
+    return (line.get("source") == starting.SAID or "check" in line) and line.get("if_confirmed", line)["quantity"] != 0
+
+
+def _named(design: dict) -> int:
+    """"Wood and stone" is a wish to use both. Two kinds of wood still answer to one mention."""
+    return len({line.get("if_confirmed", {}).get("name") if "check" in line else line["item_id"]
+                for line in design["materials"] if _mentioned(line)})
+
+
+def _lacking(line: dict) -> bool:
+    """"Some stone" may be enough. An amount that falls short, or a material nobody mentioned, isn't."""
+    quantity = line.get("if_confirmed", line)["quantity"]
+    return not _mentioned(line) if quantity is None else quantity < line["required"]
+
+
 def _rank(design: dict) -> tuple:
-    """Put a single small gap before several missing stacks, and a known gap before a guess."""
+    """Put what may already work first, then a single small gap before several, and a known gap before a guess."""
     gaps = [line["missing"] for line in design["materials"] if line["missing"] != 0]
     unchecked = sum(line["quantity"] is None and "source" not in line and "check" not in line
                     for line in design["materials"])
     conditional = any("if_confirmed" in line for line in design["materials"])
-    return (design["status"] == "incomplete_recipe", len(gaps), unchecked, gaps.count(None),
+    return (design["status"] == "incomplete_recipe", sum(map(_lacking, design["materials"])), unchecked, -_named(design), gaps.count(None),
             design.get("suggested_for") == "either", not conditional, sum(amount for amount in gaps if amount),
             design["name"], design["recipe_id"])
 
@@ -242,7 +259,7 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
         if place:
             design["suggested_for"] = decorating.suits(piece)
         (covered if design["status"] == "covered" else to_check).append(design)
-    covered.sort(key=lambda row: (row.get("suggested_for") == "either", -row["max_crafts"], row["name"]))
+    covered.sort(key=lambda row: (row.get("suggested_for") == "either", -_named(row), -row["max_crafts"], row["name"]))
     to_check.sort(key=_rank)
     end = offset + limit
     return {"status": "ok", "source": catalogue.SOURCE, "observed_at": tables[0].get("observed_at"),
