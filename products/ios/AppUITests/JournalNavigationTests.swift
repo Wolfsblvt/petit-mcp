@@ -2896,10 +2896,18 @@ final class JournalNavigationTests: XCTestCase {
 
     @MainActor
     func testIdeaBesideRiverBenchAtLargestText() {
+        keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+    }
+
+    func testIdeaBesideRiverBench() {
+        keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryL")
+    }
+
+    private func keepIdeaBesideRiverBench(textSize: String) {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-JournalPlaceStory", "-JournalPlaceIdeas",
-                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+                                "-UIPreferredContentSizeCategoryName", textSize]
         app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
