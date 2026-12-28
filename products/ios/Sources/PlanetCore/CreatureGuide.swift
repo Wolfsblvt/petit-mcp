@@ -10,7 +10,7 @@ public struct CreatureGuide: Decodable, Sendable {
         let unlock: Unlock?
         let creatures: [Reference]
     }
-    private struct Field: Decodable, Sendable { let label, value: [String: String] }
+    private struct Field: Sendable { let label, value: [String: String] }
 
     public enum Season: String, Codable, Sendable, CaseIterable { case spring, summer, autumn, winter }
     public enum Weather: String, Codable, Sendable, CaseIterable { case rain, snow, dry }
@@ -48,42 +48,35 @@ public struct CreatureGuide: Decodable, Sendable {
         }
     }
 
-    private struct Window: Decodable, Sendable {
-        let biomes: [Reference]?
-        let seasons, weather: [String]?
+    private struct Window: Sendable {
+        let biomes, seasons, weather: [String]?
         let hours: [[Int]]?
+        let raw: CatalogueValue
+
+        init(_ raw: CatalogueValue) {
+            self.raw = raw
+            biomes = CatchGuide.biomeIDs(raw["biomes"])
+            seasons = CatchGuide.seasonNames(raw["seasons"])
+            weather = raw["weather"]?.array?.compactMap(\.string)
+            hours = raw["hours"]?.array?.compactMap { range in
+                guard let pair = range.array, pair.count == 2, case .integer(let start) = pair[0],
+                      case .integer(let end) = pair[1] else { return nil }
+                return [start, end]
+            }
+        }
 
         func fit(_ conditions: Conditions) -> Fit {
             var checks: [Bool?] = []
-            if let location = conditions.biome {
-                checks.append(biomes.flatMap { $0.isEmpty ? nil : $0.contains { $0.id == location.rawValue } })
-            }
-            if let season = conditions.season {
-                checks.append(seasons.flatMap { $0.isEmpty ? nil : $0.contains(season.rawValue) })
-            }
-            if let sky = conditions.weather {
-                checks.append(weather.flatMap { $0.isEmpty ? nil : $0.contains(sky.rawValue) })
-            }
-            if let hour = conditions.hour { checks.append(hourMatches(hour)) }
+            if let location = conditions.biome { checks.append(biomes?.contains(location.rawValue)) }
+            if let season = conditions.season { checks.append(seasons?.contains(season.rawValue)) }
+            if let sky = conditions.weather { checks.append(raw["weather"].flatMap { CatchGuide.weatherMatches($0, weather: sky) }) }
+            if let hour = conditions.hour { checks.append(raw["hours"].flatMap { CatchGuide.hourMatches($0, hour: hour) }) }
             if checks.contains(false) { return .outside }
             return checks.isEmpty || checks.contains(nil) ? .unknown : .possible
         }
 
-        // Do not guess whether the game includes the exact hour a window changes.
-        private func hourMatches(_ hour: Int) -> Bool? {
-            guard let hours, !hours.isEmpty else { return nil }
-            var uncertain = false
-            for range in hours {
-                guard range.count == 2, range.allSatisfy({ (0...24).contains($0) }) else { uncertain = true; continue }
-                let start = range[0], end = range[1]
-                if start == end || hour == start % 24 || hour == end % 24 { uncertain = true; continue }
-                if start < end ? (hour > start && hour < end) : (hour > start || hour < end) { return true }
-            }
-            return uncertain ? nil : false
-        }
-
         var label: String {
-            var parts = (biomes ?? []).map { $0.id.replacingOccurrences(of: "planetoid.", with: "").capitalized }
+            var parts = (biomes ?? []).map { $0.replacingOccurrences(of: "planetoid.", with: "").capitalized }
             parts += (seasons ?? []).map { $0.capitalized }
             parts += (weather ?? []).map { $0.capitalized }
             for range in hours ?? [] where range.count == 2 { parts.append("\(range[0]):00–\(range[1]):00") }
@@ -98,6 +91,26 @@ public struct CreatureGuide: Decodable, Sendable {
         private let spawn: [Window]?
         private let extra: [Field]?
         public var title: String { name["eng"] ?? id }
+
+        public init(from decoder: Decoder) throws {
+            let row = try CatalogueValue(from: decoder)
+            guard let creature = Creature(row) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Missing creature ID"))
+            }
+            self = creature
+        }
+
+        fileprivate init?(_ row: CatalogueValue) {
+            guard let id = row["id"]?.string, !id.isEmpty else { return nil }
+            self.id = id
+            name = row["name"]?.object?.compactMapValues(\.string) ?? [:]
+            habitat = row["habitat"]?.string
+            spawn = row["spawn"]?.array?.map(Window.init)
+            extra = row["extra"]?.array?.compactMap { field in
+                guard let label = field["label"]?.object, let value = field["value"]?.object else { return nil }
+                return Field(label: label.compactMapValues(\.string), value: value.compactMapValues(\.string))
+            }
+        }
 
         func galleryName(_ language: String) -> String { name[language] ?? title }
         func exhibit(_ language: String) -> String? {
@@ -308,8 +321,9 @@ public struct CreatureGuide: Decodable, Sendable {
         var address = URLComponents(url: creatureSource, resolvingAgainstBaseURL: false)!
         if language != "eng" { address.queryItems = [.init(name: "langs", value: language + ",eng")] }
         guard let url = address.url else { throw CatalogueReader.Failure.invalidQuery }
-        let (rows, date) = try await reader.guide([Creature].self, from: url, route: "critter")
-        return Directory(creatures: rows, offlineNotice: date.map {
+        let (rows, date) = try await reader.guide([CatalogueValue].self, from: url, route: "critter")
+        let creatures = rows.compactMap(Creature.init)
+        return Directory(creatures: creatures, offlineNotice: date.map {
             "Creatures · Saved reference from \($0.ISO8601Format()). Check sightings in game."
         })
     }

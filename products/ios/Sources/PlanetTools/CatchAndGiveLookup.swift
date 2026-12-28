@@ -9,15 +9,16 @@ enum CatchAndGiveLookup {
         description: "List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
-            + "Each creature has its name, where it lives, its listed windows and catch notes; only in the asked season marks the "
-            + "ones that appear in no other season. On a planet, what they already discovered or donated is told apart from what "
+            + "For planet_hour, use tonight (22) or by day (12). Creatures listed only in the asked season, time or weather "
+            + "come first among equally good fits with the same saved status. On a planet, what they already discovered or donated is told apart from what "
             + "is new to them; a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set "
             + "skip_ones_i_have to hide the rest. Not for a creature the player saw and wants to identify: use "
             + "narrow_creature_sighting, which gives hints before names.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "kind": ["type": "string", "enum": ["fish", "bug", "shore"]],
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
-            "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23],
+            "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
+                                     ["type": "string", "description": "Day, by day, morning, evening, night or tonight"]]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
             "region": ["type": "string", "enum": .array(CatchGuide.Region.allCases.map { .string($0.rawValue) })],
             "habitat": ["type": "string", "description": .string("A catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ")
@@ -63,10 +64,17 @@ enum CatchAndGiveLookup {
             question.season = season
         }
         if let field = arguments["planet_hour"] {
-            guard case .int(let hour) = field, (0...23).contains(hour) else {
-                throw MCPError.invalidParams("Use the in-game hour from 0 to 23.")
+            switch field {
+            case .int(let hour) where (0...23).contains(hour):
+                question.hour = hour
+            case .string(let word):
+                switch word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+                case "day", "by day", "daytime", "morning", "noon", "midday", "afternoon": question.hour = 12
+                case "night", "at night", "tonight", "nighttime", "evening", "midnight": question.hour = 22
+                default: throw MCPError.invalidParams("Use a game hour from 0 to 23, by day or tonight.")
+                }
+            default: throw MCPError.invalidParams("Use a game hour from 0 to 23, by day or tonight.")
             }
-            question.hour = hour
         }
         if let field = arguments["weather"] {
             guard case .string(let value) = field, let weather = CreatureGuide.Weather(rawValue: value.lowercased()) else {

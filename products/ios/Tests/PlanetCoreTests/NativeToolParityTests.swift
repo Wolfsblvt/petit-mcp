@@ -19,33 +19,40 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         let route = url.path + "?" + query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
         let body: String
         switch route {
-        case "/v1/search-index?lang=eng&langs=eng":
-            body = #"""
-            [{"id":"furniture.1","kind":"furniture","name":"Sample Bench"},
-             {"id":"furniture.2","kind":"furniture","name":"Sample Seat"},
-             {"id":"furniture.3","kind":"furniture","name":"Sample Seat"},
-             {"id":"recipe.50","kind":"recipe","name":"Sample Bench"}]
-            """#
-        case "/v1/entities?ids=furniture.1&langs=eng":
+        case "/v1/furniture?langs=eng":
             body = #"""
             [{"id":"furniture.1","kind":"furniture","name":{"eng":"Sample Bench"},"buyPrice":{"value":21},
-              "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Town shop"}}]}]
+              "setTheme":{"value":"Hearthside"},"subCategory":"Seating","footprint":{"value":{"w":2,"h":1}},
+              "colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]},
+              "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Town shop"}}]},
+             {"id":"furniture.2","kind":"furniture","name":{"eng":"Sample Seat"}},
+             {"id":"furniture.3","kind":"furniture","name":{"eng":"Sample Seat"}},
+             {"id":"furniture.7","kind":"furniture","name":{"eng":"Sample Arch"},"buyPrice":{"value":900},
+              "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Redeemed at Giftarium"}}]},
+             {"id":"furniture.8","kind":"furniture","name":{"eng":"Sample Lamp"},"setTheme":{"value":"Hearthside"},
+              "subCategory":"Lighting","colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]},
+              "extra":[{"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods"}}]},
+             {"id":"furniture.9","name":{"eng":"Hearthside Bed"},"subCategory":"Beds","footprint":{"value":{"w":3,"h":2}},
+              "setTheme":{"value":"Hearthside"},"colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}},
+             {"id":"furniture.10","name":{"eng":"Wicker Chair"},"materials":{"value":["material:natural-fiber"]}},
+             {"id":"furniture.11","name":{"eng":"Garden Pond"},"category":"outdoor","setTheme":{"value":"Hearthside"}}]
             """#
-        case "/v1/entities?ids=furniture.7&langs=eng":
+        case "/v1/furniture/sample-bench?langs=eng":
+            body = #"{"id":"furniture.1","buyPrice":{"value":21},"name":{"eng":"Sample Bench"}}"#
+        case "/v1/datasets/home-rating?langs=eng":
             body = #"""
-            [{"id":"furniture.7","kind":"furniture","name":{"eng":"Sample Arch"},"buyPrice":{"value":900},
-              "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Redeemed at Giftarium"}}]}]
-            """#
-        case "/v1/entities?ids=furniture.8&langs=eng":
-            body = #"""
-            [{"id":"furniture.8","kind":"furniture","name":{"eng":"Sample Lamp"},
-              "extra":[{"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods"}}]}]
+            {"sections":[{"id":"criteria","rows":[
+              {"criterion":{"eng":"Pieces from one set"},"check":{"eng":"2 or more pieces"},"points":20,"cap":80},
+              {"criterion":{"eng":"Pieces from one set"},"check":{"eng":"3 or more pieces"},"points":50,"cap":80},
+              {"criterion":{"eng":"Matching style"},"check":{"eng":"2 or more pieces"},"points":35}]},
+              {"id":"star-levels","rows":[{"rank":{"eng":"Decor ★2"},"score":350,"unlocks":{"eng":"Bigger houses"}}]}]}
             """#
         case "/v1/entities?ids=material.10&langs=eng":
             body = #"[{"id":"material.10","name":{"eng":"Fixture wood"}}]"#
         case "/v1/recipe?langs=eng":
             body = #"""
-            [{"id":"recipe.50","slug":"bench","name":{"eng":"Bench"},"output":{"id":"furniture.1"},"outputQty":2},
+            [{"id":"recipe.50","slug":"bench","name":{"eng":"Bench"},"output":{"id":"furniture.1"},"outputQty":2,
+              "materials":[{"qty":3,"item":{"id":"material.10","name":{"eng":"Fixture wood"}}}]},
              {"id":"recipe.51","slug":"lookalike","name":{"eng":"Lookalike"},"output":{"id":"furniture.4"},"outputQty":1},
              {"id":"recipe.52","slug":"stool","name":{"eng":"Stool"},"output":{"id":"furniture.5"},"outputQty":1}]
             """#
@@ -67,7 +74,15 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             """#
         case "/v1/datasets/shops?langs=eng":
             body = #"""
-            {"sections":[{"id":"glenn-offers","columns":[{"key":"item","type":"items"},{"key":"price"},{"key":"currency"},{"key":"limit"},{"key":"level"}],"rows":[
+            {"sections":[{"id":"glenn-furniture","title":{"eng":"Glenn’s Goods"},"rows":[
+              {"item":[{"ref":"furniture.1"}],"price":300,"currency":{"eng":"Dough"}},
+              {"item":[{"ref":"furniture.8"}],"price":50,"currency":{"eng":"Dough"}},
+              {"item":[{"ref":"furniture.9"}],"price":900,"currency":{"eng":"Dough"}},
+              {"item":[{"ref":"furniture.1"}],"price":13},
+              {"item":[{"ref":"furniture.1"}],"price":17,"currency":{"eng":" "}}]},
+              {"id":"loomix","title":{"eng":"Loomix Mart"},"rows":[
+              {"item":[{"ref":"furniture.10"}],"price":700,"currency":{"eng":"Footprint"}}]},
+              {"id":"glenn-offers","rows":[
               {"item":[{"ref":"furniture.8"}],"price":25,"currency":{"eng":"Dough"},"level":2,"limit":10}]}]}
             """#
         default:
@@ -88,7 +103,7 @@ final class NativeToolParityTests: XCTestCase {
         return RecipeGuide(session: URLSession(configuration: config))
     }
 
-    func testFurnitureResolvesExactNamesOnDeviceAndKeepsBuyValueSeparateFromCrafting() async throws {
+    func testFurnitureUsesCurrencyBearingShopRowsInsteadOfBuyValue() async throws {
         let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
         let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: PlayGoalJournal(), recipes: guide())
         let tools = try await session.catalogue()
@@ -97,7 +112,8 @@ final class NativeToolParityTests: XCTestCase {
         let bench = try await tools.perform("plan_furniture", argumentsJSON: #"{"item":"sample bench","quantity":3}"#)
         XCTAssertTrue(bench.contains("Sample Bench [furniture.1] · 3 wanted"), bench)
         XCTAssertTrue(bench.contains("Catalogue clues: Town shop"), bench)
-        XCTAssertTrue(bench.contains("Listed buy value: 21. The catalogue does not name its currency."), bench)
+        XCTAssertTrue(bench.contains("300 Dough each · 900 Dough for 3"), bench)
+        XCTAssertFalse(bench.contains("21") || bench.contains("13") || bench.contains("17"), bench)
         XCTAssertTrue(bench.contains("Bench [bench] · 2 per craft · 2 crafts for 3"), bench)
         XCTAssertFalse(bench.contains("lookalike"), bench)
         XCTAssertTrue(bench.contains("Materials for 2 × Bench · makes 4"), bench)
@@ -121,14 +137,53 @@ final class NativeToolParityTests: XCTestCase {
         // The guides-only session reads the shared recipe guide, so check the offers through the same core with the fixture.
         let catalogue = guide()
         let arch = try await catalogue.furniture("furniture.7", quantity: 3).report
-        XCTAssertTrue(arch.contains("Listed buy value: 900."), arch)
+        XCTAssertFalse(arch.contains("900"), arch)
         XCTAssertTrue(arch.contains("No published recipe makes this piece. Other sources remain possible."), arch)
-        XCTAssertTrue(arch.contains("Giftarium · 15 Omni-Vouchers each · 45 for 3 · https://miracleparade.com/data/neighbor-services"), arch)
+        XCTAssertTrue(arch.contains("Giftarium · 15 Omni-Vouchers each · 45 Omni-Vouchers for 3 · https://miracleparade.com/data/neighbor-services"), arch)
 
         let lamp = try await catalogue.furniture("furniture.8", quantity: 12).report
-        XCTAssertFalse(lamp.contains("Listed buy value"), lamp)
-        XCTAssertTrue(lamp.contains("Glenn’s Goods · 25 Dough each if the offer is open · 300 Dough for 12 · 2 purchases of up to 10 · Shop level 2"), lamp)
-        XCTAssertTrue(lamp.contains("Glenn’s offers are temporary. Check the shop in game."), lamp)
+        XCTAssertTrue(lamp.contains("50 Dough each · 600 Dough for 12"), lamp)
+        XCTAssertTrue(lamp.contains("25 Dough each · temporary offer, check in game · 300 Dough for 12"), lamp)
+        XCTAssertTrue(lamp.contains("Shop level 2 · up to 10 per purchase"), lamp)
+    }
+
+    func testDecoratingUsesWholeTablesAndKeepsOwnershipAndCurrenciesSeparate() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: guide().reader)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.contains("plan_decorating"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools).contains("plan_decorating"))
+        let ideas = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"cozy cottage","place":"room"}"#)
+        XCTAssertTrue(ideas.contains("Set · Hearthside · 3 of 4 pieces fit"), ideas)
+        XCTAssertTrue(ideas.contains("Why I suggest it · 3 of 4 pieces are brown"), ideas)
+        XCTAssertTrue(ideas.contains("700 Footprint each"), ideas)
+        XCTAssertFalse(ideas.contains("Home Rating"), ideas)
+
+        let look = try await tools.perform("plan_decorating", argumentsJSON: #"""
+        {"set_name":"hearthside","pieces":["Wicker Chair"],"have":["Sample Bench","Sample Seat"],"place":"room",
+         "max_size":"1x2","budget":{"amount":40,"currency":"Dough"},"home_rating":true}
+        """#)
+        XCTAssertTrue(look.contains("Which piece did you mean by “Sample Seat”"), look)
+        XCTAssertTrue(look.contains("Have\nSample Bench"), look)
+        XCTAssertTrue(look.contains("Left out · Hearthside Bed · too big"), look)
+        XCTAssertTrue(look.contains("Left out · Garden Pond · suits a garden"), look)
+        XCTAssertTrue(look.contains("Missing · 2 of 3 fitting pieces"), look)
+        XCTAssertTrue(look.contains("Standing shop total · 50 Dough"), look)
+        XCTAssertTrue(look.contains("Standing shop total · 700 Footprint"), look)
+        XCTAssertTrue(look.contains("Budget covers 0 of 2"), look)
+        XCTAssertTrue(look.contains("Pieces from one set · 2 in this look · 20 points"), look)
+        XCTAssertFalse(look.contains("35 points"), look)
+        XCTAssertTrue(look.contains("Decor ★2 · 350 points · Bigger houses"), look)
+
+        let entry = try await tools.perform("get_catalogue_entry", argumentsJSON: #"{"kind":"furniture","slug":"sample-bench"}"#)
+        XCTAssertTrue(entry.contains("Sample Bench"), entry)
+        XCTAssertFalse(entry.contains("buyPrice") || entry.contains("21"), entry)
+        for invalid in [#"{"budget":{"amount":12}}"#, #"{"max_size":"2x0"}"#, #"{"place":"attic"}"#] {
+            do {
+                _ = try await tools.perform("plan_decorating", argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid)")
+            } catch {}
+        }
+        await session.close()
     }
 
     func testCraftingSessionSharesOneBagAcrossPublicRecipesAndOpenGoals() async throws {

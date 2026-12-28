@@ -141,11 +141,16 @@ extension CatalogueReader {
         let segment = #"^[a-z0-9][a-z0-9-]{0,119}\z"#
         guard kind.range(of: segment, options: .regularExpression) != nil,
               slug.range(of: segment, options: .regularExpression) != nil else { throw Failure.invalidSlug }
-        let entry: PublishedValue
+        var entry: PublishedValue
         do {
             entry = try await read(PublishedValue.self, path: "\(kind)/\(slug)", route: "entry", params: [])
         } catch Failure.missing {
             return nil
+        }
+        // Furniture buyPrice has no currency and can disagree with the shop table.
+        if kind == "furniture", case .fields(var fields) = entry {
+            fields.removeValue(forKey: "buyPrice")
+            entry = .fields(fields)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

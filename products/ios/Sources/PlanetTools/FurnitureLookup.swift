@@ -4,7 +4,7 @@ import PlanetCore
 
 enum FurnitureLookup {
     static let tool = Tool(name: "plan_furniture", title: "How do I get this furniture?",
-        description: "Find one furniture piece by exact catalogue name or furniture ID. Shows the catalogue’s acquisition clues and listed buy value, recipes that make it and, when one recipe has a known yield, its materials for the requested quantity. Includes published Giftarium voucher prices and temporary Glenn’s Goods offers. The typed name is matched on the device. Use search_catalogue for a partial name and plan_crafting_session to compare the materials with a planet’s bag.",
+        description: "Find one furniture piece by exact catalogue name or furniture ID. Shows acquisition clues, published shop prices with their currencies, temporary offers, Giftarium vouchers and recipes. When one recipe has a known yield, see its materials for the requested quantity. Name matching stays on this device. Use plan_decorating for a look and plan_crafting_session to compare materials with the bag.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["item"],
                       "properties": ["item": ["type": "string", "minLength": 1, "maxLength": 300],
                                      "quantity": ["type": "integer", "minimum": 1,
