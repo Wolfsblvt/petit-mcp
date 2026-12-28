@@ -508,6 +508,11 @@ final class NativeToolParityTests: XCTestCase {
         let rules = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"How do I get more stars?","home_rating":true}"#)
         XCTAssertTrue(rules.contains("Pieces from one set · up to 80 points"), rules)
         XCTAssertTrue(rules.contains("Decor ★2 · 350 points · Bigger houses"), rules)
+        let indoors = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"cozy cottage","home_rating":true}"#)
+        XCTAssertTrue(indoors.contains("3 of 4 pieces suit a room"), indoors)
+        XCTAssertFalse(indoors.contains("Garden Pond"), indoors)
+        let pond = try await tools.perform("plan_decorating", argumentsJSON: #"{"pieces":["Sample Bench","Garden Pond"],"home_rating":true}"#)
+        XCTAssertTrue(pond.contains("Garden pieces not counted · 1"), pond)
 
         let cheap = try await tools.perform("plan_decorating", argumentsJSON: #"{"budget":{"amount":800,"currency":"Footprint"}}"#)
         XCTAssertTrue(cheap.contains("700 Footprint each"), cheap)

@@ -236,6 +236,14 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         ideas = await self.call("plan_decorating", {"feel": "cozy", "home_rating": True})
         self.assertEqual(ideas["home_rating"]["criteria"], rules["home_rating"]["criteria"])
 
+    async def test_a_better_rating_never_suggests_or_counts_garden_pieces(self):
+        rated = await self.call("plan_decorating", {"feel": "cozy", "home_rating": True})
+        self.assertTrue(rated["pieces"])
+        self.assertTrue(all(p["suits"] != "garden" for p in rated["pieces"]))
+        look = await self.call("plan_decorating", {"pieces": ["Hearthside Bed", "Garden Pond"], "home_rating": True})
+        self.assertEqual(look["home_rating"]["garden_pieces_not_counted"], 1)
+        self.assertEqual({row["criterion"]: row["this_look"] for row in look["home_rating"]["criteria"]}["Pieces from one set"], 1)
+
     async def test_the_players_words_work_in_another_language_and_stay_off_the_source(self):
         result = await self.call("plan_decorating", {"feel": "Mein Zimmer soll wie die Kaminecke aussehen", "language": "deu"})
         self.assertEqual(result["sets"][0]["set"], "Kaminecke")

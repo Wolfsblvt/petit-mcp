@@ -113,8 +113,13 @@ public struct DecoratingGuide: Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// The evaluator only looks inside the home, so a garden fence is no cheap way to a better rating.
+    private var wantedPlace: String? {
+        question.place ?? (question.homeRating && question.setName == nil && question.pieces.isEmpty ? "room" : nil)
+    }
+
     private func exclusion(_ piece: FurniturePiece, checkKind: Bool = true) -> String? {
-        if let place = question.place, piece.place != place && piece.place != "either" { return "suits a " + piece.place }
+        if let place = wantedPlace, piece.place != place && piece.place != "either" { return "suits a " + piece.place }
         if checkKind, !kinds.isEmpty && !kinds.contains(piece.kind) { return "another kind" }
         if let limit = question.maxSize, let size = piece.size, !size.fits(limit) { return "too big" }
         return nil
@@ -147,7 +152,7 @@ public struct DecoratingGuide: Sendable {
             let match = reading.match(reading.names(theme) ? theme : members.first?.displayTheme ?? theme, pieces: members)
             guard !needsMatch || match.score > 0 else { continue }
             var reasons = match.reasons
-            if let place = question.place { reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)") }
+            if let place = wantedPlace { reasons.append("\(fitting.count) of \(members.count) pieces suit a \(place)") }
             if !kinds.isEmpty { reasons.append("includes " + members.filter { kinds.contains($0.kind) }.map(\.name).joined(separator: ", ")) }
             ranked.append((theme, fitting, match.score * Double(fitting.count) / Double(members.count), reasons))
         }

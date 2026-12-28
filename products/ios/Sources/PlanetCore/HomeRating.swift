@@ -29,7 +29,7 @@ enum HomeRating {
         lines += names.map { name in ([name] + (checks[name] ?? [])).joined(separator: " · ") }
         if names.isEmpty { lines.append("No readable criteria in the table.") }
         lines += starLines(table)
-        lines.append("Tiers of one criterion don’t stack. Sprout can’t see what stands in the home. The Home Rating screen shows the current score.")
+        lines.append("The evaluator looks inside the home. A garden piece doesn’t count. Tiers of one criterion don’t stack. Sprout can’t see what stands in the home. The Home Rating screen shows the current score.")
         return lines
     }
 
@@ -41,7 +41,8 @@ enum HomeRating {
         }
     }
 
-    static func lines(_ table: CatalogueValue, pieces members: [FurniturePiece]) -> [String] {
+    static func lines(_ table: CatalogueValue, pieces: [FurniturePiece]) -> [String] {
+        let members = pieces.filter { $0.place != "garden" }
         let sections = table["sections"]?.array ?? []
         let criteria = sections.first { $0["id"]?.string == "criteria" }?["rows"]?.array ?? []
         let themes = members.compactMap(\.theme)
@@ -70,7 +71,8 @@ enum HomeRating {
         }
         if lines.count == 1 { lines.append("No readable matching tiers in the table.") }
         lines += starLines(table)
-        lines.append("If every fitting piece stood in one home. Tiers don’t stack. Style, rarity, decorations, repeats and the rest of the home are uncounted. Check the in-game rating.")
+        if members.count < pieces.count { lines.append("Garden pieces not counted · \(pieces.count - members.count)") }
+        lines.append("If every fitting piece stood inside one home. Tiers don’t stack. Style, rarity, decorations, repeats and the rest of the home are uncounted. Check the in-game rating.")
         return lines
     }
 }

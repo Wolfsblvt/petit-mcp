@@ -418,14 +418,16 @@ def rating_rules(table: dict, language: str) -> dict:
     """Everything the Home Rating counts, for a player who asks how to raise it before naming a style."""
     return {"criteria": list(rating_tiers(table, language).values()), "star_levels": star_levels(table, language),
             "reference_url": catalogue.SOURCE + "/data/home-rating",
-            "coverage": "The public table of what the evaluator counts. Tiers of one criterion do not stack: only the highest one "
-                        "reached pays. This companion cannot see what stands in the home. The Home Rating screen in game shows "
-                        "the current score."}
+            "coverage": "The public table of what the evaluator counts inside the home; a garden piece is not one of them. "
+                        "Tiers of one criterion do not stack: only the highest one reached pays. This companion cannot see what "
+                        "stands in the home. The Home Rating screen in game shows the current score."}
 
 
 def home_rating(table: dict, pieces: list[dict], language: str) -> dict:
     """What the public Home Rating table says, and where this look would stand if every piece were placed in one home."""
     criteria = rating_tiers(table, language)
+    outdoors = sum(p["suits"] == "garden" for p in pieces)
+    pieces = [p for p in pieces if p["suits"] != "garden"]
     largest = lambda field: max(Counter(v for p in pieces for v in p[field]).values(), default=0)
     sets = Counter(p["set_key"] for p in pieces if p["set_key"])
     counts = {"Pieces from one set": max(sets.values(), default=0), "Variety of sets": len(sets),
@@ -444,8 +446,9 @@ def home_rating(table: dict, pieces: list[dict], language: str) -> dict:
             "not_counted": ["Matching style: the catalogue lists no style for any piece",
                             "Rare furniture and Decorations: the catalogue does not say how each piece counts",
                             "Furniture count and repeats: they depend on everything in the home"],
+            **({"garden_pieces_not_counted": outdoors} if outdoors else {}),
             "star_levels": star_levels(table, language), "reference_url": catalogue.SOURCE + "/data/home-rating",
-            "coverage": "Counted as if every piece of this look stood in one home. The rating counts everything placed there, "
+            "coverage": "Counted as if every piece of this look stood inside one home. The rating counts everything placed there, "
                         "and tiers of one criterion do not stack. Check the Home Rating screen in game."}
 
 
@@ -548,6 +551,8 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
         return {**base, "status": "tell_me_more", "known_moods": [words[0] for words in MOODS],
                 "action": "Ask how the room or garden should feel, or which colours, materials or pieces the player imagines. "
                           "Pass their words as feel, with English mood words for another language."}
+    # The evaluator only looks inside the home, so a garden fence is no cheap way to a better rating.
+    place = place or ("room" if rating else None)
     return _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, chosen_kinds,
                   limit, budget, rating, language)
 
