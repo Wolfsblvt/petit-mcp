@@ -3433,6 +3433,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
                 trial = await answer(reader, "get_crop_price_history", {
                     "label": "garden", "crop": "9", "minimum_unit_bid": 8})
+                self.assertEqual(trial["price_updates"]["server_time"], ["12:00", "20:00"])
                 self.assertEqual(trial["price_periods"]["target"], {
                     "minimum_unit_bid": 8, "periods_met": 1, "last_unit_bid": 8,
                     "last_observed_at": timeline["timeline"][-1]["observed_at"]})
@@ -3511,7 +3512,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "get_shop_stock_changes", shelf))["status"], "no_newer_reading")
                 self.assertEqual((await answer(bob, "get_shop_stock_changes", {"label": "garden", "section": "goods"}))["status"],
                                  "needs_stock_reading")
-                table = {"sections": [{"rows": [{"item": [{"ref": "crop.9"}], "grade": {"eng": "Regular"},
+                table = {"sections": [{"rows": [{"item": [{"ref": "crop.9", "name": {"eng": "Wheat"}}], "grade": {"eng": "Regular"},
                                                   "sell": 6, "market_low": 3, "market_high": 12}]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
                     for token, bid, difference in [(reader, 8, 2), (bob, 4, -2)]:
@@ -3520,6 +3521,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual((result["bids"][0]["observed_unit_bid"], result["bids"][0]["difference_from_base"]),
                                          (bid, difference))
                         fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
+                    heard = await answer(bob, "assess_home_crop_bids", {"crop": "9"})
+                    self.assertEqual((heard["status"], heard["published_price"]["greenmarket_range"]), ("no_shared_shop", [3, 12]))
                 self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"][0]["bids"][0]["unit_price"], 8)
                 self.assertEqual((await answer(alice, "remove_shared_shop", {"label":"garden"}))["removed_observations"], 2)
                 self.assertEqual((await answer(bob, "get_shared_shop", {"label": "garden"}))["facts"]["crops"][0]["unit_price"], 4)
