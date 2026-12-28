@@ -96,7 +96,8 @@ def settle(records: list[dict], items: list[dict], reports: GiftReports | None =
             outcomes.append({**base, "status": "not_saved", "reason": "would_go_below_zero", "counted": counted,
                              "counted_at": row["observed_at"],
                              "action": f"The saved count of {item['name']} is {counted}, so using {-net} does not fit. "
-                                       "Nothing was changed. Ask the player to check the real count and save it as it is."})
+                                       "Nothing was changed. Ask how many are in the bag now and save that number. It already "
+                                       "includes this use, so do not subtract it again."})
         elif counted + net > 2**63 - 1:
             outcomes.append({**base, "status": "not_saved", "reason": "too_large", "counted": counted,
                              "action": "That total is larger than the bag can hold. Ask the player to check the count."})
