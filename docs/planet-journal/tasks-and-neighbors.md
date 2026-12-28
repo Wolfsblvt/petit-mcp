@@ -108,11 +108,19 @@ Try it offline on the sample planet. Open **Resident roster → Resident birthda
 
 In Sprout chat, try “What can I bring everyone for Gifts for Neighbors? Keep two oats for tomorrow.” Give your game-day or round start and its time zone. Sprout compares the saved roster, gifts you reported giving and one shared bag. It can suggest an individually listed favorite or a dish you’ve marked learned, with ingredients kept for other open goals. A suggestion based on dish type remains a possibility to check in game. If you ask for a different gift, treat it as a swap for one stop, then check the in-game task counter after giving it.
 
+When the only learned dish that fits a stop needs ingredients another stop's dish already uses, Sprout still names it as one you could cook and says which stop it competes with. Your counted bag covers one of the two, so choose which stop gets it. Nothing is set aside for the second one.
+
 Give the game server or the next reset shown in game to check saved **Gifts for Neighbors** counters against that game day. Sprout shows the individual Footprints or Starter Footprints sets you reported open or done. It asks you to recheck older screenshots and those without a capture time. A custom round start only filters gifts.
 
 In **Plan Neighbor visits**, tap **Check gifts for this round** to compare the remaining stops with one bag. If two Neighbors need the same gift and you counted only one, the first stop gets it in the preview. You can update your counts there. Marking a visit takes it out of the round without deducting an item or finishing the gift goal. Undo brings it back.
 
 The round matches a displayed name to one open gift goal, ignoring letter case. If several goals match, it flags the stop and leaves those gifts out of the check. **What should I do first?** keeps gift visits in your timed plan so a skipped visit or one that won’t fit can’t come back as an extra suggestion. If you’ve already reported a visit today, the scheduled gift still appears with a reminder that it’s open.
+
+### Who would like this?
+
+Start from the item instead of the Neighbor. Ask Sprout “Who should I give my strawberries to?” and the local tool `find_who_likes_item` lists who loves, likes or dislikes it, and why. The reason is either an exact gift listing or one of the Neighbor's published traits that the item has, such as a red fruit or a dish with fruit in it. The two are shown apart. A Neighbor who likes one thing about it and dislikes another is mixed, and one with no listed reaction is unknown rather than neutral. Shopkeepers are left out.
+
+On a planet, the Neighbors on its saved roster come first with their dated Card favor. Tell Sprout your game server or the next reset to see who you already reported a gift to this game day. Item names are matched in English, as elsewhere on the phone. Sprout translates the item when you ask in another language. Plurals work, and a name that fits several items comes back as a choice. The phone reads the public Neighbor list, the name index and the item's whole table, so Miracle Parade never learns which item, Neighbor or planet you asked about.
 
 ### Choose a gift
 

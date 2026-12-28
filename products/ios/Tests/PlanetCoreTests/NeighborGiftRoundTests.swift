@@ -431,6 +431,11 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(ready.contains("Bring Shared Button"), ready)
         XCTAssertEqual(ready.components(separatedBy: "Recount Dried Pear [material.9]").count, 2, ready)
         XCTAssertFalse(ready.contains("Late\nCook"), ready)
+        // Late's loved Oat Broth needs the Oats Fern's dish already uses. It is still named, with the competing stop.
+        XCTAssertTrue(ready.contains("Late\nCould cook 1 × Oat Broth [recipe.19] · learned recipe · Listed loved gift."), ready)
+        XCTAssertTrue(ready.contains("Competes for ingredients with the dish for Fern."), ready)
+        XCTAssertNil(native.stops.first { $0.name == "Late" }?.suggestedGiftName)
+        XCTAssertEqual(native.stops.first { $0.name == "Fern" }?.suggestedGiftName, "Oat Broth")
         XCTAssertNil(native.stops.first { $0.name == "Linden" }?.suggestedGiftName)
         XCTAssertEqual(native.needsGiftCheck.map(\.name), ["Mallow"])
         XCTAssertTrue(held.contains("Fern\nRecount Dried Pear [material.9]"), held)
@@ -521,7 +526,9 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertFalse(report.contains("Not Brook's Memo"), report)
         XCTAssertTrue(report.contains("Bring Pocket Bell"), report)
         XCTAssertTrue(report.contains("Cook\nCook 1 × Oat Broth"), report)
-        XCTAssertTrue(report.contains("Late\nNo gift confirmed"), report)
+        // Cook's Oat Broth uses the two Oats left after keep_in_bag. Late's loved Oat Broth is named with that competition.
+        XCTAssertTrue(report.contains("Late\nCould cook 1 × Oat Broth"), report)
+        XCTAssertTrue(report.contains("Competes for ingredients with the dish for Cook."), report)
         XCTAssertFalse(report.contains("2 × Shared Button"), report)
         let cutoff = try XCTUnwrap(PlanetReading.instant("2026-03-08T08:00:00Z"))
         let native = try await neighbors.planGiftRound(card: card, in: journal.read(scope), recipes: recipes, since: cutoff,
@@ -533,7 +540,9 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertEqual(native.alreadyReported.count, 1)
         XCTAssertEqual(native.needsGiftCheck.map(\.name), ["Overlap"])
         let explicit = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early","Cook"]}"#)
-        XCTAssertTrue(explicit.contains("Early\nNo individual favorites listed"), explicit)
+        // Early has only a category clue. Its dish keeps that caution and names the stop it competes with.
+        XCTAssertTrue(explicit.contains("Early\nPossible cook after confirming the gift: 1 × Oat Broth"), explicit)
+        XCTAssertTrue(explicit.contains("Category clue (stews) · individual reaction unknown.\nCompetes for ingredients with the dish for Cook."), explicit)
         XCTAssertTrue(explicit.contains("Cook\nCook 1 × Oat Broth"), explicit)
         let category = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"candidates":["Early"]}"#)
         XCTAssertTrue(category.contains("Possible cook after confirming the gift: 1 × Oat Broth"), category)

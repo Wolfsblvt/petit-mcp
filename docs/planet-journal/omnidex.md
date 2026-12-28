@@ -80,6 +80,12 @@ In chat, ask “I saw a small shadow in the river. Give me a hint first.” The 
 
 If you’re offline or the catalogue asks you to wait, the phone can use public guide responses still in its cache when their policy permits it. **Saved reference** gives the response date. Creature and islet lists can have different dates. If the islet list is unavailable, you can still check creature clues and mainland conditions. Try **Retry islet routes** when you reconnect. Saved goals and your own notes remain available even if neither list is cached.
 
+## What can I catch?
+
+Ask Sprout “What can I fish in winter, and where?” or “Which bugs only come in spring?” The local tool `find_what_to_catch` narrows the public creature list by kind (fish, bugs or shore creatures), season, in-game hour, weather, region or habitat. Each creature comes with the windows the catalogue lists and its catch notes, such as shadow size, islets and exhibit. **listed** means a listed window includes what you asked. **open** means the catalogue lists no limit on it, and **unconfirmed** means the listing could not be compared, including an exact changeover hour. **only in the asked season** marks what appears in no other season.
+
+On a planet, creatures you marked discovered or donated are told apart from ones still on your wanted list. A creature without a saved mark stays unknown, because Omnidex totals cannot name one. Ask Sprout to skip the ones you have to see only the rest. This question never gives away a sighting mystery: it takes no description of what you saw and shows no catalogue descriptions. For “What was that shadow?”, Sprout uses `narrow_creature_sighting`, which gives a hint before any names. The phone reads the whole public creature list once. Your marks and the conditions you asked about stay on the phone.
+
 ## Plan a creature outing
 
 Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.
