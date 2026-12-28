@@ -140,6 +140,8 @@ extension PlayGoals {
     /// recorded at the same instant are contradictory evidence.
     public enum RecipeKnowledge: String, Sendable {
         case learned, locked, conflicting, wanted, unrecorded, pending
+
+        func label(copy: AdviceLanguage) -> String { copy.core(rawValue) }
     }
 
     public static func recipeKnowledge(_ observation: RecipeBookEntry?, legacy: CollectionNote?, at now: Date = .now) -> RecipeKnowledge {
@@ -160,7 +162,7 @@ extension PlayGoals {
     }
 
     /// Keep a later mark visible even when the learned-only list omits the dish.
-    public func recipeTimeWarning(at now: Date) -> String? {
+    public func recipeTimeWarning(at now: Date, copy: AdviceLanguage = .tool) -> String? {
         let marks = recipeBookEntries.compactMap { entry -> String? in
             guard let date = entry.instant, date > now else { return nil }
             return "\(entry.name) · \(entry.observedAt)"
@@ -171,7 +173,7 @@ extension PlayGoals {
             return "\(note.name) · \(PlanetReading.exportTimestamp(date))"
         }
         guard !marks.isEmpty || !notes.isEmpty else { return nil }
-        return "Check recipe observations dated after this plan: " + (marks + notes).joined(separator: ", ") + "."
+        return copy.core("Check recipe observations dated after this plan: %@.", copy.names(marks + notes))
     }
 
     /// Keep the player's clue on the phone and apply it before ranking stops and later catch windows.

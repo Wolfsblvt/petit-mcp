@@ -77,9 +77,11 @@ enum PantryLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func report(_ arguments: [String: Value], guide: RecipeGuide, plan saved: PlayGoals,
-                       discoveries: Bool, sample: Bool) async throws -> String {
+                       discoveries: Bool, sample: Bool, copy: AdviceLanguage = .tool,
+                       names: GameNames = .init()) async throws -> String {
         var filters = arguments
-        let language = try CatalogueLanguage.read(filters.removeValue(forKey: "language"))
+        let requestedLanguage = try CatalogueLanguage.read(filters.removeValue(forKey: "language"))
+        let language = copy == .player ? names.code : requestedLanguage
         let saidValue = filters.removeValue(forKey: "said_counts")
         guard saidValue == nil || !discoveries else { throw MCPError.invalidParams("Said counts belong to the bag check.") }
         let said = try saidValue.map(saidStacks).flatMap { $0.isEmpty ? nil : $0 }
@@ -138,7 +140,7 @@ enum PantryLookup {
                 throw MCPError.invalidParams("Give a food group, an ingredient name or a crop, forage or critter ID.")
             }
             if !sample && query.range(of: #"^(crop|forage|critter)\.[0-9]+$"#, options: .regularExpression) == nil {
-                group = try? await guide.ingredientGroup(query, language: language)
+                group = try? await guide.ingredientGroup(query, language: language, copy: copy)
                 try Task.checkCancellation()
             }
             if group == nil {
@@ -147,8 +149,9 @@ enum PantryLookup {
                     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
                     let exact = options.filter { $0.matchesName(term) }
                     let candidates = (exact.isEmpty ? options.filter { $0.name.localizedCaseInsensitiveContains(term) } : exact).prefix(8)
-                    guard !candidates.isEmpty else { return "No exact ingredient or food group match." }
-                    return "Which ingredient did you mean? " + candidates.map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
+                    guard !candidates.isEmpty else { return copy.tools("No exact ingredient or food group match.") }
+                    let choices = copy.names(candidates.map { "\($0.name) [\($0.id)]" })
+                    return copy.tools("Which ingredient did you mean? %@", choices)
                 }
                 ingredient = match
             }
@@ -159,85 +162,87 @@ enum PantryLookup {
             do { saidCounts = try await guide.saidCounts(said, language: language).enoughForADish(in: saved) }
             catch {
                 try Task.checkCancellation()
-                return "The public catalogue is unavailable. Try again shortly, or name a dish to check by hand."
+                return copy.tools("The public catalogue is unavailable. Try again shortly, or name a dish to check by hand.")
             }
         }
         if oneAway {
             let plan = saidCounts.map { saved.saying($0, only: onlySaid, at: now) } ?? saved
             let result = try await guide.oneIngredientAway(in: plan, chefLevel: level, cookware: station,
                 ingredient: ingredient, mealEffect: mealEffect, dishType: type, learnedOnly: learnedOnly,
-                language: language, at: now, groupRecipes: group?.ids)
-            let report = oneAwayReport(result)
+                language: language, at: now, groupRecipes: group?.ids, copy: copy)
+            let report = oneAwayReport(result, names: names, copy: copy)
             guard let saidCounts else { return report }
-            var notes = ["Counts from this chat apply to this answer only. Nothing was saved."]
-            if !saidCounts.assumed.isEmpty { notes.append("For a named item without a count, \(SaidCounts.enoughForOneDish) was assumed.") }
-            if !saidCounts.unresolved.isEmpty { notes.append("Some items didn’t match. Ask for their exact game names before relying on the result.") }
+            var notes = [copy.tools("Counts from this chat apply to this answer only. Nothing was saved.")]
+            if !saidCounts.assumed.isEmpty { notes.append(copy.tools("For a named item without a count, %@ was assumed.", SaidCounts.enoughForOneDish)) }
+            if !saidCounts.unresolved.isEmpty { notes.append(copy.tools("Some items didn’t match. Ask for their exact game names before relying on the result.")) }
             return ([report] + notes).joined(separator: "\n")
         }
-        let (named, nameNote) = await guide.naming(saved, language: language)
+        let (named, nameNote) = await guide.naming(saved, language: language, copy: copy)
         let plan = saidCounts.map { named.saying($0, only: onlySaid, at: now) } ?? named
         let evidence = plan.chefLevelEvidence(stated: level, at: now)
         if discoveries {
             let table: DishGuide
             if sample { table = .sample }
             else { table = try await guide.dishGuide(language: language) }
-            if let choices = table.effectChoices(for: mealEffect) { return choices }
+            if let choices = table.effectChoices(for: mealEffect, copy: copy) { return choices }
             let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient,
                                     mealEffect: mealEffect, dishType: type, bestPaidFirst: paid, at: now, groupRecipes: group?.ids)
             let page = ideas.dropFirst(offset).prefix(8)
-            let source = sample ? "Sample menu" : "Miracle Parade"
-            var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
-                         "Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game."]
+            let source = sample ? copy.tools("Sample menu") : "Miracle Parade"
+            var lines = [copy.tools("%@ · %@ dish ideas across all pages.", source, ideas.count),
+                         copy.tools("Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game.")]
             if let group { lines += group.notes }
-            if let evidence { lines.append(evidence.line) }
-            if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
-            if page.isEmpty { lines.append("No dish ideas on this page.") }
+            if let evidence { lines.append(evidence.line(copy: copy)) }
+            if let warning = plan.recipeTimeWarning(at: now, copy: copy) { lines.append(warning) }
+            if page.isEmpty { lines.append(copy.tools("No dish ideas on this page.")) }
             for idea in page {
                 let key = idea.dish.slug.map { "slug: " + $0 } ?? idea.id
-                var line = [idea.title, idea.status, idea.dish.conditions, key].joined(separator: " · ")
+                let title = copy == .player ? names.playerName(idea.id, fallback: idea.title) : idea.title
+                var line = [title, idea.status(copy: copy), idea.dish.conditions(copy: copy), key].joined(separator: " · ")
                 if let kind = idea.dish.displayType { line += " · " + kind }
+                let currency = GameMoney.name("Dough", language: language)
                 if let price = idea.dish.fixedSellPrice {
-                    line += " · Fixed \(price.formatted()) \(GameMoney.name("Dough", language: language)) if a Miracle Feast appears"
+                    line += copy.tools(" · Fixed %@ %@ if a Miracle Feast appears", price.formatted(), currency)
                 } else if let price = idea.dish.listedMinSellPrice {
                     let range = idea.dish.listedMaxSellPrice.map { $0 == price ? price.formatted() : "\(price.formatted())–\($0.formatted())" }
                         ?? "from \(price.formatted())"
-                    line += " · Catalogue base \(range) \(GameMoney.name("Dough", language: language))"
+                    line += copy.tools(" · Catalogue base %@ %@", range, currency)
                 }
-                if let lead = idea.ingredientLead { line += " · " + lead + ". Check the listed options before cooking." }
-                if idea.conditionsUnknown { line += " · filter unconfirmed" }
-                if let check = evidence?.mark(required: idea.dish.level) { line += " · " + check }
-                if let entry = idea.entry { line += "\nYour collection report: " + entry.description }
+                if let lead = idea.ingredientLead { line += copy.tools(" · %@. Check the listed options before cooking.", lead) }
+                if idea.conditionsUnknown { line += copy.tools(" · filter unconfirmed") }
+                if let check = evidence?.mark(required: idea.dish.level, copy: copy) { line += " · " + check }
+                if let entry = idea.entry { line += copy.tools("\nYour collection report: %@", entry.description) }
                 lines.append(line)
-                lines += idea.dish.mealEffects.map(\.report)
+                lines += idea.dish.mealEffects.map { $0.report(copy: copy) }
             }
             let end = offset + page.count
-            if end < ideas.count { lines.append("Next offset: \(end). Keep the same filters.") }
+            if end < ideas.count { lines.append(copy.tools("Next offset: %@. Keep the same filters.", end)) }
             return lines.joined(separator: "\n")
         }
         let menu: PantryMenu
         if browse {
             menu = try await guide.menu(chefLevel: level, cookware: station, offset: offset, ingredient: ingredient,
                                         mealEffect: mealEffect, dishType: type, bestPaidFirst: paid,
-                                        plan: plan, learnedOnly: learnedOnly, language: language, groupRecipes: group?.ids)
+                                        plan: plan, learnedOnly: learnedOnly, language: language, groupRecipes: group?.ids, copy: copy)
         }
         else { menu = .saved(in: plan) }
         if let choices = menu.effectChoices { return choices }
-        var lines = [browse ? "Miracle Parade · \(menu.total) possible dishes across all pages."
-                            : "Offline · \(menu.total) saved cooking goals, including completed ones."]
-        lines.append("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed.")
+        var lines = [browse ? copy.tools("Miracle Parade · %@ possible dishes across all pages.", menu.total)
+                            : copy.tools("Offline · %@ saved cooking goals, including completed ones.", menu.total)]
+        lines.append(copy.tools("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed."))
         if let group { lines += group.notes }
         if paid {
-            lines.append("Short ingredient lists guide paging. Card estimates use the allocated stacks at normal prices and assume a successful cook. Check grades and today’s price.")
+            lines.append(copy.tools("Short ingredient lists guide paging. Card estimates use the allocated stacks at normal prices and assume a successful cook. Check grades and today’s price."))
         }
         if let nameNote { lines.append(nameNote) }
-        if browse, let evidence { lines.append(evidence.line) }
-        if let saidCounts { lines += Self.saidLines(saidCounts) }
-        if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
+        if browse, let evidence { lines.append(evidence.line(copy: copy)) }
+        if let saidCounts { lines += Self.saidLines(saidCounts, copy: copy) }
+        if let warning = plan.recipeTimeWarning(at: now, copy: copy) { lines.append(warning) }
         if menu.dishes.isEmpty {
-            lines.append(browse ? "No dishes checked on this page." : "Save a cooking goal or use browse to check the public menu.")
+            lines.append(browse ? copy.tools("No dishes checked on this page.") : copy.tools("Save a cooking goal or use browse to check the public menu."))
         }
         var shown = 0
-        for choice in menu.choices(in: plan, bestPaidFirst: paid, chefLevel: level) {
+        for choice in menu.choices(in: plan, bestPaidFirst: paid, names: names, chefLevel: level, copy: copy) {
             let dish = choice.dish
             let observation = plan.recipeBookEntries.first { $0.recipeID == (dish.recipe.recipeID ?? dish.id) }
             let legacy = plan.recipeCollectionEntry(named: dish.recipe.title, recipeID: dish.recipe.recipeID,
@@ -248,64 +253,69 @@ enum PantryLookup {
             if learnedOnly && knowledge != .learned { continue }
             shown += 1
             let key = dish.goalID.map { "saved_goal_id: " + $0.uuidString } ?? "slug: " + dish.recipe.slug
-            if browse && dish.detail == nil { lines.append("Saved recipe · \(dish.recipe.savedAt.ISO8601Format()). Check current ingredients in game.") }
-            let parts = [dish.recipe.title, key, dish.conditions, dish.ingredientEvidence ?? "", choice.packing.nextAction]
+            if browse && dish.detail == nil { lines.append(copy.tools("Saved recipe · %@. Check current ingredients in game.", copy.stamp(dish.recipe.savedAt))) }
+            let title = copy == .player ? names.playerRecipe(dish.recipe) : dish.recipe.title
+            let parts = [title, key, dish.conditions(copy: copy), dish.ingredientEvidence(copy: copy) ?? "", choice.packing.nextAction]
             var line = parts.filter { !$0.isEmpty }.joined(separator: " · ")
-            if let check = evidence?.mark(required: dish.level) { line += " · " + check }
+            if let check = evidence?.mark(required: dish.level, copy: copy) { line += " · " + check }
             lines.append(line)
-            if paid { lines.append(choice.saleComparison(language: language)) }
-            if knowledge == .conflicting { lines.append("Conflicting recipe book and collection reports. Check the recipe in game.") }
-            if let observation { lines.append("Recipe book: \(observation.mark.rawValue) · \(observation.observedAt)") }
-            if let legacy { lines.append("Collection report: " + legacy.description) }
-            lines += dish.mealEffects.map(\.report)
-            if mealEffect != nil && !choice.packing.covered { lines.append("Check missing counts before cooking.") }
+            if paid { lines.append(choice.saleComparison(language: language, copy: copy)) }
+            if knowledge == .conflicting { lines.append(copy.tools("Conflicting recipe book and collection reports. Check the recipe in game.")) }
+            if let observation { lines.append(copy.tools("Recipe book: %@ · %@", copy.tools(observation.mark.rawValue), observation.observedAt)) }
+            if let legacy { lines.append(copy.tools("Collection report: %@", legacy.description)) }
+            lines += dish.mealEffects.map { $0.report(copy: copy) }
+            if mealEffect != nil && !choice.packing.covered { lines.append(copy.tools("Check missing counts before cooking.")) }
         }
-        if learnedOnly && shown == 0 { lines.append("No dishes on this page have uncontradicted learned evidence.") }
+        if learnedOnly && shown == 0 { lines.append(copy.tools("No dishes on this page have uncontradicted learned evidence.")) }
         if !menu.unavailable.isEmpty {
-            lines.append("Missing recipe details: " + menu.unavailable.joined(separator: ", "))
-            if mealEffect != nil { lines.append("Use plan_dish_discoveries with the activity for menu effects and Chef Levels. Check ingredients in game.") }
+            lines.append(copy.tools("Missing recipe details: %@", copy.names(menu.unavailable)))
+            if mealEffect != nil { lines.append(copy.tools("Use plan_dish_discoveries with the activity for menu effects and Chef Levels. Check ingredients in game.")) }
         }
-        if let next = menu.nextOffset { lines.append("Next offset: \(next). Keep the same filters and browse enabled.") }
-        if saidCounts != nil { lines.append("Nothing was saved. To keep these counts, record them in the bag.") }
+        if let next = menu.nextOffset { lines.append(copy.tools("Next offset: %@. Keep the same filters and browse enabled.", next)) }
+        if saidCounts != nil { lines.append(copy.tools("Nothing was saved. To keep these counts, record them in the bag.")) }
         return lines.joined(separator: "\n")
     }
 
-    private static func oneAwayReport(_ answer: OneIngredientAway) -> String {
+    private static func oneAwayReport(_ answer: OneIngredientAway, names: GameNames, copy: AdviceLanguage) -> String {
         switch answer {
         case .guidance(let message): return message
         case .matches(let groups, let level):
             let total = groups.reduce(0) { $0 + $1.dishes.count + $1.aboveChefLevel.count }
-            var lines = ["Miracle Parade · \(total) dishes one ingredient away across the whole menu.", OneIngredientAway.coverage]
-            if let level { lines.append(level.line) }
-            if groups.isEmpty { lines.append("No dishes are exactly one ingredient away with these counts.") }
+            var lines = [copy.tools("Miracle Parade · %@ dishes one ingredient away across the whole menu.", total), OneIngredientAway.coverage(copy: copy)]
+            if let level { lines.append(level.line(copy: copy)) }
+            if groups.isEmpty { lines.append(copy.tools("No dishes are exactly one ingredient away with these counts.")) }
             var dishes: [String] = []
             for group in groups {
-                var summary = "\(group.ingredient) · Opens \(group.dishes.count) \(group.dishes.count == 1 ? "dish" : "dishes")"
-                if !group.aboveChefLevel.isEmpty { summary += " · \(group.aboveChefLevel.count) above your saved Chef Level" }
+                var summary = group.dishes.count == 1 ? copy.tools("%@ · Opens 1 dish", group.ingredient)
+                    : copy.tools("%@ · Opens %@ dishes", group.ingredient, group.dishes.count)
+                if !group.aboveChefLevel.isEmpty { summary += copy.tools(" · %@ above your saved Chef Level", group.aboveChefLevel.count) }
                 lines.append(summary)
-                let names = group.dishes.prefix(8).map { $0.name ?? $0.slug ?? $0.id }
-                if names.isEmpty { continue }
-                let more = group.dishes.count - names.count
-                let ending = more > 0 ? " and \(more) more" : ""
-                dishes.append("\(group.ingredient) · " + names.joined(separator: ", ") + ending)
+                let dishesShown = group.dishes.prefix(8).map { dish in
+                    let fallback = dish.name ?? dish.slug ?? dish.id
+                    return copy == .player ? names.playerName(dish.id, fallback: fallback) : fallback
+                }
+                if dishesShown.isEmpty { continue }
+                let more = group.dishes.count - dishesShown.count
+                let ending = more > 0 ? copy.tools(" and %@ more", more) : ""
+                dishes.append("\(group.ingredient) · " + copy.names(dishesShown) + ending)
             }
             // Give the model the whole ranking first when the on-device context can only keep leading lines.
-            if !dishes.isEmpty { lines += ["Dishes by ingredient"] + dishes }
+            if !dishes.isEmpty { lines += [copy.tools("Dishes by ingredient")] + dishes }
             return lines.joined(separator: "\n")
         }
     }
 
-    private static func saidLines(_ said: SaidCounts) -> [String] {
-        var lines = ["Counts you said, used for this answer only · " + (said.counts.isEmpty ? "none matched" :
-            said.counts.sorted { $0.key < $1.key }.map { "\($0.value) × \(said.names[$0.key] ?? $0.key) [\($0.key)]" }.joined(separator: ", "))]
+    private static func saidLines(_ said: SaidCounts, copy: AdviceLanguage) -> [String] {
+        let counts = said.counts.sorted { $0.key < $1.key }.map { "\($0.value) × \(said.names[$0.key] ?? $0.key) [\($0.key)]" }
+        var lines = [copy.tools("Counts you said, used for this answer only · %@", counts.isEmpty ? copy.tools("none matched") : copy.names(counts))]
         if !said.assumed.isEmpty {
-            lines.append("No amount given or saved, so \(SaidCounts.enoughForOneDish) each is assumed · "
-                + said.assumed.map { said.names[$0] ?? $0 }.sorted().joined(separator: ", ") + ". Say so and ask.")
+            let labels = copy.names(said.assumed.map { said.names[$0] ?? $0 }.sorted())
+            lines.append(copy.tools("No amount given or saved, so %@ each is assumed · %@. Say so and ask.", SaidCounts.enoughForOneDish, labels))
         }
         let kept = said.named.subtracting(said.assumed)
-        if !kept.isEmpty { lines.append("Saved count used · " + kept.map { said.names[$0] ?? $0 }.sorted().joined(separator: ", ")) }
+        if !kept.isEmpty { lines.append(copy.tools("Saved count used · %@", copy.names(kept.map { said.names[$0] ?? $0 }.sorted()))) }
         if !said.unresolved.isEmpty {
-            lines.append("Not matched · " + said.unresolved.joined(separator: "; ") + ". Ask which item each means, or use its exact in-game name.")
+            lines.append(copy.tools("Not matched · %@. Ask which item each means, or use its exact in-game name.", said.unresolved.joined(separator: "; ")))
         }
         return lines
     }

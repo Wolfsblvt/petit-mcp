@@ -255,4 +255,19 @@ final class EverydayAnswersTests: XCTestCase {
                        "how much dough does the next house upgrade cost")
         XCTAssertNil(CatalogueLookup.publicQuery("What did Rosalind say?"))
     }
+
+    func testOnlyReadsMayRunAgainForThePlayersLanguage() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let session = try await LocalPlanetSession.open(in: PlayGoalScope(journalID: UUID(), role: role), readings: [],
+                                                        goals: PlayGoalJournal())
+        let catalogue = try await session.catalogue()
+        for name in LocalPlanetSession.playerWordedReads where catalogue.contains(name) {
+            XCTAssertTrue(catalogue.isReadOnly(name), "\(name) could write twice")
+        }
+        for name in LocalPlanetSession.playerWordedChanges where catalogue.contains(name) {
+            XCTAssertFalse(catalogue.isReadOnly(name), name)
+        }
+        XCTAssertTrue(LocalPlanetSession.playerWordedReads.isDisjoint(with: LocalPlanetSession.playerWordedChanges))
+        await session.close()
+    }
 }

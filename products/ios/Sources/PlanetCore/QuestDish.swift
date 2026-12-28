@@ -3,37 +3,37 @@ import Foundation
 extension RecipeGuide {
     /// Compare a quest clue with the public recipe and Memo indexes. The clue, bag and journal stay on the device.
     public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, ingredientGrade: String? = nil, reward: Int?,
-                          chefLevel: Int? = nil, in plan: PlayGoals, reserving: [String: Int], language: String = "eng") async throws -> String {
+                          chefLevel: Int? = nil, in plan: PlayGoals, reserving: [String: Int], language: String = "eng", copy: AdviceLanguage = .tool) async throws -> String {
         try await questDish(clue, memoQuery: memoQuery, ingredients: [ingredientClue].compactMap { $0 },
                             language: language, ingredientGrade: ingredientGrade, reward: reward, chefLevel: chefLevel,
-                            in: plan, reserving: reserving)
+                            in: plan, reserving: reserving, copy: copy)
     }
 
     /// The chat tool can also identify dishes from ingredients alone.
     public func questDish(_ clue: String, memoQuery: String?, ingredients: [String], language: String,
                           ingredientGrade: String?, reward: Int?, chefLevel: Int?, in plan: PlayGoals,
-                          reserving: [String: Int]) async throws -> String {
+                          reserving: [String: Int], copy: AdviceLanguage = .tool) async throws -> String {
         let now = Date.now
-        let (plan, warning) = plan.planningBag(at: now)
+        let (plan, warning) = plan.planningBag(at: now, copy: copy)
         var lines: [String] = []
         if let warning { lines.append(warning) }
         let readings = CookingReadings(plan.cookingReports, at: now)
-        if let warning = readings.timeWarning { lines.append(warning) }
+        if let warning = readings.timeWarning(copy: copy) { lines.append(warning) }
         let chefEvidence = plan.chefLevelEvidence(stated: chefLevel, at: now)
-        if let chefEvidence { lines.append(chefEvidence.line) }
-        if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
+        if let chefEvidence { lines.append(chefEvidence.line(copy: copy)) }
+        if let warning = plan.recipeTimeWarning(at: now, copy: copy) { lines.append(warning) }
         let cookware = readings.cookware
         var memoText: [String] = []
         if let memoQuery {
             if let guide = try? await MemoGuide.load(using: reader, language: language) {
                 let matches = Array(guide.search(memoQuery).prefix(10))
                 memoText = matches.flatMap(\.recipeClues).map { " " + Self.questKey($0) + " " }
-                if matches.isEmpty { lines.append("No Memo or feature matched the supplied quest clue.") }
+                if matches.isEmpty { lines.append(copy.core("No Memo or feature matched the supplied quest clue.")) }
                 lines += matches.map { "\($0.category) · \($0.title)\n\($0.details)" }
-                lines.append("Memo reference: " + MemoGuide.source.absoluteString)
+                lines.append(copy.core("Memo reference: %@", MemoGuide.source.absoluteString))
             } else {
                 try Task.checkCancellation()
-                lines.append("Memo reference unavailable. Recipe matches below use the catalogue.")
+                lines.append(copy.core("Memo reference unavailable. Recipe matches below use the catalogue."))
             }
         }
         let index: [(row: IndexName, english: IndexName?)]
@@ -42,6 +42,10 @@ extension RecipeGuide {
             index = rows.map { ($0, nil) }
         } else {
             index = try await reader.nameIndex(language: language)
+        }
+        let names = GameNames(language: GameLanguage(rawValue: language) ?? .eng, rows: index)
+        func title(_ candidate: QuestCandidate) -> String {
+            copy == .player ? names.playerName(candidate.id, fallback: candidate.name) : candidate.name
         }
         let key = Self.questKey(clue)
         guard !key.isEmpty else { throw Failure.invalidQuery }
@@ -70,17 +74,18 @@ extension RecipeGuide {
         let exactNames = unique.filter(\.exact)
         let memoNames = unique.filter(\.memo)
         if exactNames.count > 1 {
-            lines.append("Which recipe do you mean? " + exactNames.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
+            let labels = copy.names(exactNames.map { "\(title($0)) [\($0.id)]" })
+            lines.append(copy.core("Which recipe do you mean? %@", labels))
         }
         if !exactNames.isEmpty, !memoNames.isEmpty, Set(exactNames.map(\.id)).isDisjoint(with: memoNames.map(\.id)) {
-            let supplied = exactNames.map(\.name).joined(separator: ", ")
-            let mentioned = memoNames.map(\.name).joined(separator: ", ")
-            lines.insert("Dish clues disagree. The supplied title matches \(supplied). A matching Memo names \(mentioned). Check the current objective and recipe card before cooking.", at: 0)
+            let supplied = copy.names(exactNames.map(title))
+            let mentioned = copy.names(memoNames.map(title))
+            lines.insert(copy.core("Dish clues disagree. The supplied title matches %@. A matching Memo names %@. Check the current objective and recipe card before cooking.", supplied, mentioned), at: 0)
         }
         if !reserving.isEmpty {
-            lines.append("Set aside in each comparison: " + reserving.sorted { $0.key < $1.key }
-                .map { "\($0.value) × \(plan.stackLabel($0.key))" }.joined(separator: ", "))
-            lines += plan.reserveChecks(reserving, at: now)
+            let held = copy.names(reserving.sorted { $0.key < $1.key }.map { "\($0.value) × \(plan.stackLabel($0.key))" })
+            lines.append(copy.core("Set aside in each comparison: %@", held))
+            lines += plan.reserveChecks(reserving, at: now, copy: copy)
         }
         var candidates = unique
         var byIngredients = false
@@ -88,7 +93,7 @@ extension RecipeGuide {
         if exactNames.isEmpty && memoNames.isEmpty {
             do {
                 let pantry = try await QuestPantry.read(using: reader, language: language)
-                if let result = pantry.answer(clue: clue, ingredients: ingredients, plan: plan, guide: listedDishes) {
+                if let result = pantry.answer(clue: clue, ingredients: ingredients, plan: plan, guide: listedDishes, copy: copy) {
                     byIngredients = true
                     lines += result.lines
                     takesAll = Set(result.dishes.map(\.listing.id))
@@ -102,7 +107,7 @@ extension RecipeGuide {
                 }
             } catch {
                 try Task.checkCancellation()
-                if !ingredients.isEmpty { lines.append("The public ingredient tables are unavailable. I can only check possible titles and their cards.") }
+                if !ingredients.isEmpty { lines.append(copy.core("The public ingredient tables are unavailable. I can only check possible titles and their cards.")) }
             }
         }
         let ingredient = Self.questKey(ingredients.count == 1 ? ingredients[0] : "")
@@ -124,58 +129,59 @@ extension RecipeGuide {
             matches.sort { $0.candidate.rank(slotMatch: !$0.slots.isEmpty) < $1.candidate.rank(slotMatch: !$1.slots.isEmpty) }
         }
         for (row, card, matchingSlots) in matches {
-            let match = takesAll.contains(row.id) ? "takes the named ingredients" : (row.exact ? "exact catalogue name" : "possible name match")
-            let evidence = [match, row.memo ? "named in a matching Memo" : nil]
+            let match = takesAll.contains(row.id) ? copy.core("takes the named ingredients") : (row.exact ? copy.core("exact catalogue name") : copy.core("possible name match"))
+            let evidence = [match, row.memo ? copy.core("named in a matching Memo") : nil]
                 .compactMap { $0 }.joined(separator: ", ")
-            lines.append("\n\(row.name) [\(row.id)] · \(evidence)")
+            lines.append("\n\(title(row)) [\(row.id)] · \(evidence)")
             guard let detail = card else {
-                lines.append("Exact cooking card unavailable.")
+                lines.append(copy.core("Exact cooking card unavailable."))
                 continue
             }
             guard detail.dish != nil else {
-                lines.append("The catalogue lists this title as a craft. Confirm the quest asks for a cooked dish.")
+                lines.append(copy.core("The catalogue lists this title as a craft. Confirm the quest asks for a cooked dish."))
                 continue
             }
             let saved = SavedRecipe(detail)
             let recorded = plan.recipeBookEntries.first { $0.recipeID == row.id }
             let legacy = plan.recipeCollectionEntry(named: row.name, recipeID: row.id, uniqueName: false)
-            lines.append("Recipe book: " + String(describing: PlayGoals.recipeKnowledge(recorded, legacy: legacy, at: now)))
-            if let check = chefEvidence?.check(required: detail.chefLevel) { lines.append("Recipe source · " + check) }
-            lines += saved.instructions.dropFirst()
-            if let teacher = detail.neighborTeacher { lines.append("Recipe teacher: " + teacher) }
-            else if let source = detail.sourceText ?? detail.sourceType { lines.append("Listed recipe source: " + source) }
+            let knowledge = PlayGoals.recipeKnowledge(recorded, legacy: legacy, at: now).label(copy: copy)
+            lines.append(copy.core("Recipe book: %@", knowledge))
+            if let check = chefEvidence?.check(required: detail.chefLevel, copy: copy) { lines.append(copy.core("Recipe source · %@", check)) }
+            lines += saved.instructions(copy: copy, names: names).dropFirst()
+            if let teacher = detail.neighborTeacher { lines.append(copy.core("Recipe teacher: %@", teacher)) }
+            else if let source = detail.sourceText ?? detail.sourceType { lines.append(copy.core("Listed recipe source: %@", source)) }
             let teachers = listedDishes?.recipeBookDish(id: row.id)?.secretTeachers ?? []
             if !teachers.isEmpty {
-                lines.append("Secret recipe teacher: " + teachers.joined(separator: ", ") + " · Miracle Parade cooking table")
+                lines.append(copy.core("Secret recipe teacher: %@ · Miracle Parade cooking table", copy.names(teachers)))
                 if let teacher = detail.neighborTeacher, !teachers.contains(teacher) {
-                    lines.append("The card and cooking table name different teachers. Check the in-game event.")
+                    lines.append(copy.core("The card and cooking table name different teachers. Check the in-game event."))
                 }
             }
-            if let check = CookingReadings.cookwareCheck(for: saved.station, in: cookware) {
-                lines.append(check + " The pantry and reward figures below are estimates for after that check.")
+            if let check = CookingReadings.cookwareCheck(for: saved.station, in: cookware, copy: copy) {
+                lines.append(check + copy.core(" The pantry and reward figures below are estimates for after that check."))
             }
             if hasSlotClue {
-                lines.append(matchingSlots.isEmpty ? "The listed slots leave this ingredient clue unconfirmed." :
-                    "Ingredient clue matches: " + matchingSlots.map(\.title).joined(separator: ", "))
+                lines.append(matchingSlots.isEmpty ? copy.core("The listed slots leave this ingredient clue unconfirmed.") :
+                    copy.core("Ingredient clue matches: %@", copy.names(matchingSlots.map(\.title))))
             }
-            let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)
+            let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving, names: names, copy: copy)
             lines.append(packing.report)
             if let reward {
+                let unit = GameMoney.name("Dough", language: language)
                 if let value = detail.rawValue(for: packing) {
-                    let unit = GameMoney.name("Dough", language: language)
-                    lines.append("Reported order reward: \(reward) \(unit). Listed raw sell value for allocated ingredients: \(value.formatted()) \(unit). Difference before other costs: \((Double(reward) - value).formatted()) \(unit).")
+                    lines.append(copy.core("Reported order reward: %@ %@. Listed raw sell value for allocated ingredients: %@ %@. Difference before other costs: %@ %@.", reward, unit, value.formatted(.number.locale(copy.usesLocalizedProse ? PlayerLanguage.locale : .current)), unit, (Double(reward) - value).formatted(.number.locale(copy.usesLocalizedProse ? PlayerLanguage.locale : .current)), unit))
                 } else {
-                    lines.append("Reported order reward: \(reward) \(GameMoney.name("Dough", language: language)). Raw sell value stays unknown until the allocation and all its prices are known.")
+                    lines.append(copy.core("Reported order reward: %@ %@. Raw sell value stays unknown until the allocation and all its prices are known.", reward, unit))
                 }
             }
             if (row.exact || row.memo), packing.canLookUpStops {
-                if let stops = try? await gathering(for: packing) { lines.append(stops.report) }
+                if let stops = try? await gathering(for: packing, copy: copy, names: names) { lines.append(stops.report) }
                 else { try Task.checkCancellation() }
             }
         }
-        if !byIngredients && unique.isEmpty { lines.append("No recipe matched that clue in the public index.") }
-        else if takesAll.isEmpty && unique.count > 8 { lines.append("\(unique.count) candidates matched. A more exact title or Memo can narrow the list.") }
-        lines.append("Confirm the exact objective and card in game. Candidate matches never change learned marks or ingredient counts.")
+        if !byIngredients && unique.isEmpty { lines.append(copy.core("No recipe matched that clue in the public index.")) }
+        else if takesAll.isEmpty && unique.count > 8 { lines.append(copy.core("%@ candidates matched. A more exact title or Memo can narrow the list.", unique.count)) }
+        lines.append(copy.core("Confirm the exact objective and card in game. Candidate matches never change learned marks or ingredient counts."))
         return lines.joined(separator: "\n")
     }
 

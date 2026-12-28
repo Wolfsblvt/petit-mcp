@@ -16,6 +16,7 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     public var isPersonalItem: Bool { itemID.hasPrefix("personal.") }
     public var sourceLabel: String { sourceLabel(copy: .tool) }
 
+    /// Describe the evidence behind the displayed count.
     public func sourceLabel(copy: AdviceLanguage) -> String {
         switch origin {
         case .screenshot: copy.core("confirmed screenshot")
@@ -53,7 +54,7 @@ extension PlayGoals {
 
     public func backpackReport(names: GameNames) -> String {
         let crops = cropBag.map { crop in
-            stackReport(crop, displayName: names.stack(crop))
+            stackReport(crop, displayName: copy == .player ? names.playerStack(crop) : names.stack(crop), copy: copy)
         }
         var lines = [crops.isEmpty ? "No crop counts recorded for this planet." :
                      (["Player-reported crop bag"] + crops).joined(separator: "\n")]
@@ -93,10 +94,10 @@ extension PlayGoals {
 
     /// Keep observations visible while excluding uncertain stacks from a current comparison.
     public func countWarning(_ stack: BagCrop, ingredientID: String, ingredientName: String?,
-                             at date: Date = .now) -> String? {
-        if stack.observedAt > date { return "Check the count dated after this plan." }
+                             at date: Date = .now, copy: AdviceLanguage = .tool) -> String? {
+        if stack.observedAt > date { return copy.core("Check the count dated after this plan.") }
         if needsRecount(stack, ingredientID: ingredientID, ingredientName: ingredientName) {
-            return "Recount after finishing a recipe or gift."
+            return copy.core("Recount after finishing a recipe or gift.")
         }
         return nil
     }
@@ -107,21 +108,21 @@ extension PlayGoals {
     }
 
     /// Keep a stack's date and recount warning with the quantity in a focused answer.
-    func cropReport(_ crop: BagCrop, names: GameNames = .init()) -> String {
-        stackReport(crop, displayName: names.stack(crop))
+    func cropReport(_ crop: BagCrop, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
+        stackReport(crop, displayName: copy == .player ? names.playerStack(crop) : names.stack(crop), copy: copy)
     }
 
-    private func stackReport(_ stack: BagCrop, ingredientID: String? = nil, displayName: String? = nil) -> String {
-        let reference = stack.catalogueItemID.map { " · catalogue \($0)" } ?? ""
+    private func stackReport(_ stack: BagCrop, ingredientID: String? = nil, displayName: String? = nil, copy: AdviceLanguage = .tool) -> String {
+        let reference = stack.catalogueItemID.map { copy.core(" · catalogue %@", $0) } ?? ""
         let item = ingredientID ?? stack.catalogueItemID
         let check: String
         if stack.quantity > 0, let gift = possibleGiftUse(of: stack, ingredientID: item) {
-            check = " · Recount after the reported gift for \(gift.timing.description). The remaining quantity is unknown."
+            check = copy.core(" · Recount after the reported gift for %@. The remaining quantity is unknown.", gift.timing.description)
         } else {
             check = needsRecount(stack, ingredientID: item)
-                ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
+                ? copy.core(" · Recount after finishing a recipe or gift. The remaining quantity is unknown.") : ""
         }
-        return "\(displayName ?? stack.label) [\(stack.itemID)] · \(stack.quantity) counted · \(stack.observedAt.ISO8601Format()) · \(stack.sourceLabel)\(reference)\(check)"
+        return copy.core("%@ [%@] · %@ counted · %@ · %@%@%@", displayName ?? stack.label, stack.itemID, stack.quantity, copy.stamp(stack.observedAt), stack.sourceLabel(copy: copy), reference, check)
     }
 
     public var openPackingGoals: [PlayGoal] {
@@ -218,8 +219,8 @@ extension PlayGoals {
                       at: now, targetDough: targetDough, travel: travel, names: names).text
     }
 
-    static func packingReasons(_ uses: [String: Int]) -> [String] {
-        uses.sorted { $0.key < $1.key }.map { "\($0.value) for \($0.key)" }
+    static func packingReasons(_ uses: [String: Int], copy: AdviceLanguage = .tool) -> [String] {
+        uses.sorted { $0.key < $1.key }.map { copy.core("%@ for %@", $0.value, $0.key) }
     }
 
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: [String: Int]] = [:],

@@ -1996,6 +1996,7 @@ struct SetupBagReviewButton: View {
 }
 
 struct SetupGatheringReport: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let targets: [String: Int]
@@ -2019,7 +2020,7 @@ struct SetupGatheringReport: View {
             failed = false
             do {
                 let plan = try await journal.read(scope)
-                let report = try await RecipeGuide.shared.gathering(targets: targets, in: plan)
+                let report = try await RecipeGuide.shared.gathering(targets: targets, in: plan, gameNames: gameNames, copy: .player)
                 try Task.checkCancellation()
                 guide = report
             } catch is CancellationError {

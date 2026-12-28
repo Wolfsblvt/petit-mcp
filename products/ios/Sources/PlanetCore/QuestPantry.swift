@@ -154,10 +154,10 @@ struct QuestPantry: Sendable {
         return examples
     }
 
-    func groupDishes(_ words: String) -> (ids: Set<String>, notes: [String])? {
+    func groupDishes(_ words: String, copy: AdviceLanguage = .tool) -> (ids: Set<String>, notes: [String])? {
         guard let group = group(words) else { return nil }
         let matches = taking([labels(words)])
-        let notes = ["\(words) · matched the public ingredient lines. Check exact choices and grades on the recipe card."]
+        let notes = [copy.core("%@ · matched the public ingredient lines. Check exact choices and grades on the recipe card.", words)]
             + whereToGet(group)
         return (Set(matches.map(\.listing.id)), notes)
     }
@@ -236,42 +236,42 @@ struct QuestPantry: Sendable {
         return result
     }
 
-    func answer(clue: String, ingredients: [String], plan: PlayGoals, guide: DishGuide?) -> (lines: [String], dishes: [Dish])? {
+    func answer(clue: String, ingredients: [String], plan: PlayGoals, guide: DishGuide?, copy: AdviceLanguage = .tool) -> (lines: [String], dishes: [Dish])? {
         for word in ingredients {
             let ids = named[RecipeGuide.catalogueNameKey(word)] ?? []
             if group(word) == nil && ids.count > 1 {
                 let choices = ids.sorted().map { "\(displayNames[$0] ?? $0) [\($0)]" }
-                return (["Which ingredient is “\(word)”? " + choices.joined(separator: ", ")], [])
+                return ([copy.core("Which ingredient is “%@”? %@", word, copy.names(choices))], [])
             }
         }
         let (named, unknown) = foods(in: clue, listed: ingredients)
         guard !named.isEmpty || !unknown.isEmpty else { return nil }
         var lines: [String] = []
         if !unknown.isEmpty {
-            lines.append("Unrecognised ingredient: " + unknown.joined(separator: ", ") + ". Check the name before choosing a dish.")
+            lines.append(copy.core("Unrecognised ingredient: %@. Check the name before choosing a dish.", copy.names(unknown)))
             return (lines, [])
         }
         let matches = taking(Array(named.values))
-        let names = named.keys.sorted().joined(separator: ", ")
+        let names = copy.names(named.keys.sorted())
         if matches.isEmpty {
-            lines.append("No listed dish has a separate slot for every named ingredient: \(names).")
+            lines.append(copy.core("No listed dish has a separate slot for every named ingredient: %@.", names))
             if named.count > 1 {
                 for key in named.keys.sorted() {
                     let alone = taking([named[key]!])
-                    lines.append("\(key) alone · \(alone.count) dishes · " + alone.prefix(3).map(title).joined(separator: ", "))
+                    lines.append(copy.core("%@ alone · %@ dishes · %@", key, alone.count, copy.names(alone.prefix(3).map(title))))
                 }
             }
         } else {
-            lines.append("\(matches.count) dishes take all of \(names) · one slot per ingredient. Check grades on the card.")
+            lines.append(copy.core("%@ dishes take all of %@ · one slot per ingredient. Check grades on the card.", matches.count, names))
             for dish in matches.prefix(10) {
                 let listing = dish.listing
                 let publicDish = guide?.recipeBookDish(id: listing.id)
                 let station = listing.fact("Cooked in", language: language) ?? publicDish?.localStation ?? publicDish?.cookware
-                let level = publicDish?.level.map { "Chef Level \($0)" }
+                let level = publicDish?.level.map { copy.core("Chef Level %@", $0) }
                 let mark = plan.recipeBookEntries.first { $0.recipeID == listing.id }
                 let legacy = plan.recipeCollectionEntry(named: listing.name?["eng"] ?? title(dish), recipeID: listing.id)
                 let state = PlayGoals.recipeKnowledge(mark, legacy: legacy)
-                let details = [title(dish), dish.line, station, level, "Recipe book: \(state)"].compactMap { $0 }
+                let details = [title(dish), dish.line, station, level, copy.core("Recipe book: %@", state.label(copy: copy))].compactMap { $0 }
                 lines.append(details.joined(separator: " · "))
             }
         }

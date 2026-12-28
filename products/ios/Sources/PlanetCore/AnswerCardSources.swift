@@ -145,40 +145,41 @@ extension AnswerCard {
     ///   - notes: What the operation said about this check, such as a preview that saves nothing.
     ///   - savedGoal: The saved goal this recipe was read from, for the goal's own bag page.
     public static func recipe(_ recipe: SavedRecipe, packing: RecipePacking? = nil, largestBatch: Int? = nil,
-                              notes: [String] = [], savedGoal: UUID? = nil) -> AnswerCard {
-        var summary = [recipe.station.map { "Cooked in: " + $0 }, recipe.quality.map { "Quality: " + $0 }].compactMap { $0 }
+                              notes: [String] = [], savedGoal: UUID? = nil, names: GameNames = .init(),
+                              copy: AdviceLanguage = .tool) -> AnswerCard {
+        var summary = [recipe.station.map { copy.core("Cooked in: %@", $0) }, recipe.quality.map { copy.core("Quality: %@", $0) }].compactMap { $0 }
         summary += notes
         var evidence: [Evidence] = []
-        if savedGoal != nil { evidence.append(.init("Recipe saved on this device", recipe.savedAt)) }
-        else if recipe.source != nil { evidence.append(.init("Miracle Parade recipe catalogue", nil)) }
+        if savedGoal != nil { evidence.append(.init(copy.core("Recipe saved on this device"), recipe.savedAt)) }
+        else if recipe.source != nil { evidence.append(.init(copy.core("Miracle Parade recipe catalogue"), nil)) }
         var actions = [Action.openRecipes]
         if let savedGoal { actions.insert(.checkGoalBag(savedGoal), at: 0) }
         guard let packing, let checklist = packing.checklist else {
-            var cautions = recipe.ingredients.isEmpty ? ["No ingredient list was supplied."] : []
+            var cautions = recipe.ingredients.isEmpty ? [copy.core("No ingredient list was supplied.")] : []
             // A check that could not run says why. The list above it is still the recipe.
             if let packing { cautions.append(packing.nextAction) }
-            return AnswerCard(kind: .recipe, eyebrow: recipe.isMaterialCraft ? "Crafting recipe" : "Recipe", headline: recipe.title,
-                              summary: summary, sections: [Section("Ingredients", rows: recipe.ingredients.map { Row($0) })],
+            return AnswerCard(kind: .recipe, eyebrow: recipe.isMaterialCraft ? copy.core("Crafting recipe") : copy.core("Recipe"), headline: copy == .player ? names.playerRecipe(recipe) : recipe.title,
+                              summary: summary, sections: [Section(copy.core("Ingredients"), rows: (copy == .player ? names.playerIngredients(recipe, copy: copy) : recipe.ingredients).map { Row($0) })],
                               cautions: cautions, evidence: evidence, actions: actions)
         }
         let sections = checklist.groups.map { group -> Section in
-            Section(checklist.groups.count > 1 ? group.label : "Ingredients", rows: group.slots.map { slot -> Row in
-                guard let needed = slot.needed else { return Row(slot.label, mark: .check, value: "Check in game") }
+            Section(checklist.groups.count > 1 ? group.label : copy.core("Ingredients"), rows: group.slots.map { slot -> Row in
+                guard let needed = slot.needed else { return Row(slot.label, mark: .check, value: copy.core("Check in game")) }
                 var details = slot.stacks.map { stack -> Detail in
-                    Detail("Keep \(stack.kept) × \(stack.title) · \(stack.counted) counted · \(stack.source)", counted: stack.observedAt)
+                    Detail(copy.core("Keep %@ × %@ · %@ counted · %@", stack.kept, stack.title, stack.counted, stack.source), counted: stack.observedAt)
                 }
                 if slot.missing > 0 {
                     details.append(.init(checklist.hasUncheckedOptions
-                        ? "Look for \(slot.missing) more. Some alternatives are uncounted or unlisted."
-                        : "Still need \(slot.missing)."))
+                        ? copy.core("Look for %@ more. Some alternatives are uncounted or unlisted.", slot.missing)
+                        : copy.core("Still need %@.", slot.missing)))
                 }
                 let mark: Mark = slot.missing == 0 ? .ready : checklist.hasUncheckedOptions ? .check : .short
-                return Row(slot.label, mark: mark, value: "\(slot.allocated) of \(needed)", details: details)
+                return Row(slot.label, mark: mark, value: copy.core("%@ of %@", slot.allocated, needed), details: details)
             })
         }
-        if let oldest = checklist.oldestCount { evidence.insert(.init("Oldest count used", oldest), at: 0) }
-        return AnswerCard(kind: .recipe, eyebrow: "Bag check", headline: checklist.headline,
-                          figure: largestBatch.flatMap { $0 > 0 ? "Enough for \($0)" : nil }, summary: summary, sections: sections,
+        if let oldest = checklist.oldestCount { evidence.insert(.init(copy.core("Oldest count used"), oldest), at: 0) }
+        return AnswerCard(kind: .recipe, eyebrow: copy.core("Bag check"), headline: checklist.headline,
+                          figure: largestBatch.flatMap { $0 > 0 ? copy.core("Enough for %@", $0) : nil }, summary: summary, sections: sections,
                           cautions: checklist.cautions, evidence: evidence, actions: actions)
     }
 }

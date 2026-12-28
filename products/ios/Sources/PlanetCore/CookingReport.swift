@@ -53,6 +53,40 @@ public struct CookingReport: Codable, Equatable, Sendable {
         case milestoneNotes = "milestone_notes", dishes
     }
 
+    /// A readable native receipt for the report. Raw tool and export data remain numeric and structured.
+    public func playerSummary(names: GameNames) -> String {
+        let copy = AdviceLanguage.player
+        let date = instant.map(copy.stamp) ?? observedAt
+        let origin = source == .screenshot ? copy.core("From a screenshot") : copy.core("Reported by you")
+        var lines = [copy.core("Cooking report %@ · %@ · %@", reportID, date, origin)]
+        if let gameDay { lines.append(copy.core("Confirmed game day: %@", gameDay)) }
+        if let chefLevel { lines.append(copy.core("Chef Level %@", chefLevel)) }
+        if let chefXP { lines.append(copy.core("Displayed Chef XP: %@", chefXP)) }
+        if let chefXPTarget { lines.append(copy.core("Displayed XP target: %@", chefXPTarget)) }
+        if let chefXPBasis { lines.append(copy.core("XP basis: %@", copy.core(chefXPBasis.rawValue))) }
+        if let learnedTotal { lines.append(copy.core("Recipes learned: %@", learnedTotal)) }
+        if let cookedTotal { lines.append(copy.core("Dishes cooked: %@", cookedTotal)) }
+        if let proficientTotal { lines.append(copy.core("Reported proficient dishes: %@", proficientTotal)) }
+        if let repeatXPCapReached {
+            lines.append(copy.core("Repeat Chef XP cap today: %@", repeatXPCapReached ? copy.core("yes") : copy.core("no")))
+        }
+        if let cookware, !cookware.isEmpty { lines.append(copy.core("Reported cookware: %@", copy.names(cookware))) }
+        if let lockedCookware, !lockedCookware.isEmpty {
+            lines.append(copy.core("Reported locked cookware: %@", copy.names(lockedCookware)))
+        }
+        if let milestoneNotes { lines.append(copy.core("Promotion note: %@", milestoneNotes)) }
+        for (id, dish) in (dishes ?? [:]).sorted(by: { $0.key < $1.key }) {
+            lines.append(names.playerName(id, fallback: id))
+            if let tier = dish.proficiencyTier { lines.append(copy.core("Observed proficiency tier: %@", tier)) }
+            if let percent = dish.proficiencyPercent { lines.append(copy.core("Proficiency: %@%%", percent)) }
+            if let cooked = dish.cookedToday { lines.append(copy.core("Cooks reported today: %@", cooked)) }
+            if let cap = dish.dailyCapReached { lines.append(copy.core("Daily limit reached: %@", cap ? copy.core("yes") : copy.core("no"))) }
+            lines.append(dish.remainingToday.map { copy.core("Reported cooks remaining today: %@", $0) }
+                         ?? copy.core("Remaining cooks today are unknown."))
+        }
+        return lines.joined(separator: "\n")
+    }
+
     public var instant: Date? { PlanetReading.instant(observedAt) }
 
     public static func validID(_ id: String) -> Bool {

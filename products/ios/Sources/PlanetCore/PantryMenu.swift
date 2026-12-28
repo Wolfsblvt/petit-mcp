@@ -1,7 +1,7 @@
 import Foundation
 
-private func cookingConditions(level: Int?, cookware: String?) -> String {
-    (level.map { "Chef Lv. \($0)" } ?? "Check Chef Level") + " · " + (cookware ?? "Check cookware")
+private func cookingConditions(level: Int?, cookware: String?, copy: AdviceLanguage) -> String {
+    (level.map { copy.core("Chef Lv. %@", $0) } ?? copy.core("Check Chef Level")) + " · " + (cookware ?? copy.core("Check cookware"))
 }
 
 /// A public ingredient can have recipe links, broader ingredient classes, or both.
@@ -72,14 +72,20 @@ public struct PantryMenu: Sendable {
             return recipe.ingredientChoices.contains { $0.id == ingredient.id }
         }
 
-        public var ingredientEvidence: String? {
+        public var ingredientEvidence: String? { ingredientEvidence(copy: .tool) }
+
+        /// Keep a listed ingredient separate from a suggestion to verify it.
+        public func ingredientEvidence(copy: AdviceLanguage) -> String? {
             guard let ingredient else { return nil }
-            return ingredient.name + (ingredientListed ? " · Listed ingredient option" : " · Check this ingredient in game")
+            return ingredientListed ? copy.core("%@ · Listed ingredient option", ingredient.name) : copy.core("%@ · Check this ingredient in game", ingredient.name)
         }
 
-        public var conditions: String {
+        public var conditions: String { conditions(copy: .tool) }
+
+        /// Present listed cooking requirements for this result.
+        public func conditions(copy: AdviceLanguage) -> String {
             if goalID != nil { return recipe.station ?? "" }
-            return [dishType, cookingConditions(level: level, cookware: cookware)].compactMap { $0 }.joined(separator: " · ")
+            return [dishType, cookingConditions(level: level, cookware: cookware, copy: copy)].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
@@ -93,7 +99,7 @@ public struct PantryMenu: Sendable {
 
         public var showsSaleComparison: Bool { dish.sale != nil }
 
-        public func saleComparison(language: String) -> String {
+        public func saleComparison(language: String, copy: AdviceLanguage = .tool) -> String {
             let unit = GameMoney.name("Dough", language: language)
             let raw = normalRaw
             let sale = dish.sale ?? DishSale()
@@ -101,11 +107,11 @@ public struct PantryMenu: Sendable {
                 let name = dish.recipe.ingredientChoices.first { $0.id == id }?.name ?? id
                 return "\(packing.ingredientUses[id, default: 0]) × \(name)"
             }.joined(separator: ", ")
-            let line = sale.line(normalRaw: raw, sellRaw: raw, currency: unit, stacks: stacks)
+            let line = sale.line(normalRaw: raw, sellRaw: raw, currency: unit, stacks: stacks, language: copy)
             guard sale.fixed == nil, let low = dish.minimumPrice else { return line }
             let range = dish.maximumPrice.map { $0 == low ? low.formatted() : "\(low.formatted())–\($0.formatted())" }
                 ?? "from \(low.formatted())"
-            return line + " · Catalogue base \(range) \(unit)"
+            return line + copy.core(" · Catalogue base %@ %@", range, unit)
         }
 
         private var normalRaw: Double? { dish.detail?.rawValue(for: packing) }
@@ -138,12 +144,12 @@ public struct PantryMenu: Sendable {
     }
 
     public func choices(in plan: PlayGoals, bestPaidFirst: Bool = false, names: GameNames = .init(),
-                        chefLevel: Int? = nil) -> [Choice] {
+                        chefLevel: Int? = nil, copy: AdviceLanguage = .tool) -> [Choice] {
         let level = bestPaidFirst ? plan.chefLevelEvidence(stated: chefLevel)?.level : nil
         return dishes.map { dish in
             let packing = bestPaidFirst
-                ? RecipePacking.cooking([(dish.recipe, 1)], in: plan, reserving: [:])
-                : dish.recipe.packing(in: plan, names: names)
+                ? RecipePacking.cooking([(dish.recipe, 1)], in: plan, reserving: [:], names: copy == .player ? names : .init(), copy: copy)
+                : dish.recipe.packing(in: plan, names: names, copy: copy)
             return Choice(dish: dish, packing: packing)
         }.sorted {
             if $0.dish.ingredientListed != $1.dish.ingredientListed { return $0.dish.ingredientListed }
@@ -213,14 +219,22 @@ public struct DishGuide: Sendable {
                 englishDescription?.localizedCaseInsensitiveContains(query) == true
         }
 
-        public var label: String {
-            let chance = chancePercent.map { $0.formatted() + "% chance" }
-            return [name, whenGifted ? "When gifted" : "When eaten", chance]
+        public var label: String { label(copy: .tool) }
+
+        /// Present reported meal-effect conditions along with their listed chance.
+        public func label(copy: AdviceLanguage) -> String {
+            let chance = chancePercent.map { percent in
+                let shown = copy.usesLocalizedProse ? percent.formatted(.number.locale(PlayerLanguage.locale)) : percent.formatted()
+                return copy.core("%@%% chance", shown)
+            }
+            return [name, whenGifted ? copy.core("When gifted") : copy.core("When eaten"), chance]
                 .compactMap { $0 }.joined(separator: " · ")
         }
 
-        public var report: String {
-            [label, description, durationOrGain].compactMap { $0 }.joined(separator: " · ")
+        public var report: String { report(copy: .tool) }
+
+        public func report(copy: AdviceLanguage) -> String {
+            [label(copy: copy), description, durationOrGain].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
@@ -246,8 +260,11 @@ public struct DishGuide: Sendable {
         var secretTeachers: [String] = []
         public internal(set) var mealEffects: [MealEffect] = []
 
-        public var conditions: String {
-            cookingConditions(level: level, cookware: localStation ?? cookware)
+        public var conditions: String { conditions(copy: .tool) }
+
+        /// Present the level and cookware requirements from the public menu.
+        public func conditions(copy: AdviceLanguage) -> String {
+            cookingConditions(level: level, cookware: localStation ?? cookware, copy: copy)
         }
     }
 
@@ -260,15 +277,17 @@ public struct DishGuide: Sendable {
         public let ingredientLead: String?
         public var id: String { dish.id }
         public var observation: RecipeBookEntry? = nil
-        public var status: String {
+        public var status: String { status(copy: .tool) }
+
+        public func status(copy: AdviceLanguage) -> String {
             let state = PlayGoals.recipeKnowledge(observation, legacy: entry)
-            if state == .pending { return "Check the recipe observation time" }
+            if state == .pending { return copy.core("Check the recipe observation time") }
             if let observation, state == .conflicting {
-                return "Conflicting recipe book and collection reports · \(observation.observedAt)"
+                return copy.core("Conflicting recipe book and collection reports · %@", observation.observedAt)
             }
-            if let observation { return "Observed \(observation.mark.rawValue) · \(observation.observedAt)" }
-            if ambiguous { return "Several recipes share this name" }
-            return entry == nil ? "Unrecorded" : "Wanted"
+            if let observation { return copy.core("Observed %@ · %@", copy.core(observation.mark.rawValue), observation.observedAt) }
+            if ambiguous { return copy.core("Several recipes share this name") }
+            return entry == nil ? copy.core("Unrecorded") : copy.core("Wanted")
         }
     }
 
@@ -338,7 +357,7 @@ public struct DishGuide: Sendable {
     }
 
     /// When the player's words don't match a title or description literally, let Sprout choose by meaning.
-    public func effectChoices(for query: String?) -> String? {
+    public func effectChoices(for query: String?, copy: AdviceLanguage = .tool) -> String? {
         guard let query, !query.isEmpty else { return nil }
         let effects = dishes.flatMap(\.mealEffects)
         guard !effects.contains(where: { $0.matches(query) }) else { return nil }
@@ -348,12 +367,12 @@ public struct DishGuide: Sendable {
             if let description = effect.description, !description.isEmpty, choices[name]?.isEmpty != false { choices[name] = description }
             else if choices[name] == nil { choices[name] = "" }
         }
-        guard !choices.isEmpty else { return "No eating effects available in this menu. Check the cooking guide in game." }
+        guard !choices.isEmpty else { return copy.core("No eating effects available in this menu. Check the cooking guide in game.") }
         let lines = choices.keys.sorted().map { name in
-            guard let detail = choices[name], !detail.isEmpty else { return name + " · Check in game" }
+            guard let detail = choices[name], !detail.isEmpty else { return name + " · " + copy.core("Check in game") }
             return name + " · " + detail
         }
-        return (["Miracle Parade · When eaten. Match the activity to a description, then ask again with that effect name."] + lines)
+        return ([copy.core("Miracle Parade · When eaten. Match the activity to a description, then ask again with that effect name.")] + lines)
             .joined(separator: "\n")
     }
 
@@ -596,8 +615,8 @@ extension RecipeGuide {
     }
 
     /// Resolve a food group and acquisition examples locally from the same tables used for quest clues.
-    public func ingredientGroup(_ words: String, language: String) async throws -> (ids: Set<String>, notes: [String])? {
-        try await QuestPantry.read(using: reader, language: language).groupDishes(words)
+    public func ingredientGroup(_ words: String, language: String, copy: AdviceLanguage = .tool) async throws -> (ids: Set<String>, notes: [String])? {
+        try await QuestPantry.read(using: reader, language: language).groupDishes(words, copy: copy)
     }
 
     /// Use public links to choose cards to check. Only the exact recipe slots can cover a cook.
@@ -694,7 +713,13 @@ extension RecipeGuide {
         }
         let milestones = (table.sections.first { $0.id == "chef-levels" }?.rows ?? []).compactMap { row -> CookingMilestone? in
             guard let level = row.level, level > 0 else { return nil }
-            return CookingMilestone(level: level, title: row.title?.eng, requirement: row.requirement?.eng, unlocks: row.unlocks?.eng)
+            let displayFacts = [row.title, row.requirement, row.unlocks].compactMap { fact -> String? in
+                if let name = fact?.names[language], !name.isEmpty { return name }
+                guard let fallback = fact?.eng else { return nil }
+                return language == "eng" ? fallback : AdviceLanguage.player.core("%@ (catalogue wording unconfirmed)", fallback)
+            }
+            return CookingMilestone(level: level, title: row.title?.eng, requirement: row.requirement?.eng,
+                                    unlocks: row.unlocks?.eng, displayFacts: displayFacts)
         }.sorted { $0.level < $1.level }
         var thresholds: [Int: Int] = [:]
         var bonuses: [Int: Double] = [:]
@@ -757,10 +782,10 @@ extension RecipeGuide {
     public func menu(chefLevel: Int?, cookware: String?, offset: Int, ingredient: CookingIngredient? = nil,
                      mealEffect: String? = nil, dishType: String? = nil, bestPaidFirst: Bool = false,
                      plan: PlayGoals? = nil, learnedOnly: Bool = false, language: String = "eng",
-                     groupRecipes: Set<String>? = nil) async throws -> PantryMenu {
+                     groupRecipes: Set<String>? = nil, copy: AdviceLanguage = .tool) async throws -> PantryMenu {
         guard offset >= 0, chefLevel.map({ $0 > 0 }) ?? true else { throw Failure.invalidQuery }
         let guide = try await dishGuide(language: language)
-        if let choices = guide.effectChoices(for: mealEffect) {
+        if let choices = guide.effectChoices(for: mealEffect, copy: copy) {
             return PantryMenu(dishes: [], total: 0, nextOffset: nil, unavailable: [], effectChoices: choices)
         }
         var matches = guide.matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient,

@@ -231,48 +231,53 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     /// Keep a saved request, setup, recipe or gift recognizable after the player renames the goal.
     public var savedPlanDetail: String? { savedPlanDetail(names: .init()) }
 
-    public func savedPlanDetail(names: GameNames) -> String? {
+    public func savedPlanDetail(names: GameNames, copy: AdviceLanguage = .tool) -> String? {
         if let moveIn { return "Move-in wish · \(names.name(moveIn.id, fallback: moveIn.name)) · \(moveIn.savedAt.formatted(date: .abbreviated, time: .omitted))" }
         if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
-        if let setup { return "Setup · \(setup.items.count) requirements" }
+        if let setup {
+            if copy.usesLocalizedProse && setup.items.count == 1 { return copy.core("Setup · one requirement") }
+            return copy.core("Setup · %@ requirements", setup.items.count)
+        }
         if let gift = giftVisit {
             let name = names.name(gift.giftID, fallback: gift.giftName)
             let item = name == gift.giftID ? gift.giftID : "\(name) [\(gift.giftID)]"
             return "Gift for \(names.neighbor(gift)) · " + item
         }
         guard let recipe, title != recipe.defaultGoalTitle, title != recipe.title else { return nil }
-        return "Recipe · " + names.recipe(recipe)
+        return copy.core("Recipe · %@", copy == .player ? names.playerRecipe(recipe) : names.recipe(recipe))
     }
 
     /// Show why a recipe surfaced without claiming the player needs this particular substitute.
-    public func ingredientMatch(_ query: String, names: GameNames = .init()) -> String? {
+    public func ingredientMatch(_ query: String, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String? {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return nil }
-        return ingredientMatch(names: names) { item in words.contains { item.matches($0) || names.matches(item.id, query: $0) } }
+        return ingredientMatch(names: names, copy: copy) { item in words.contains { item.matches($0) || names.matches(item.id, query: $0) } }
     }
 
     /// Only list alternatives that have a confirmed link to this market grade.
-    public func ingredientMatch(marketID: String, names: GameNames = .init()) -> String? {
+    public func ingredientMatch(marketID: String, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String? {
         ingredientMatch(names: names) { marketIDs?[$0.id] == marketID }
     }
 
-    private func ingredientMatch(names: GameNames = .init(), _ matches: (RecipeIngredient) -> Bool) -> String? {
+    private func ingredientMatch(names: GameNames, copy: AdviceLanguage, _ matches: (RecipeIngredient) -> Bool) -> String? {
         guard let recipe else { return nil }
         let lines = (recipe.requirements ?? []).compactMap { slot -> String? in
             let items = slot.choices.filter(matches)
             guard let first = items.first else { return nil }
-            let name = names.name(first.id, fallback: first.name)
+            let name = copy == .player ? names.playerName(first.id, fallback: first.name) : names.name(first.id, fallback: first.name)
             let label = name == first.id ? first.id : "\(name) [\(first.id)]"
-            let quantity = slot.quantity.map { "\($0) × " } ?? "Check quantity · "
+            let quantity = slot.quantity.map { "\($0) × " } ?? copy.core("Check quantity · ")
             let requirement = quantity + names.requirement(slot)
-            let check = slot.requiresGradeCheck == true ? " · Check grade" : ""
+            let check = slot.requiresGradeCheck == true ? copy.core(" · Check grade") : ""
             if items.count > 1 {
-                return "\(requirement) · \(items.count) matching options" + check
+                return copy.core("%@ · %@ matching options", requirement, items.count) + check
             }
-            let option = slot.partial || slot.choices.count > 1 ? " as an option for " : " · "
-            return label + option + requirement + check
+            if slot.partial || slot.choices.count > 1 {
+                return copy.core("%@ as an option for %@", label, requirement) + check
+            }
+            return label + " · " + requirement + check
         }
-        return lines.isEmpty ? nil : "Recipe options · " + lines.joined(separator: "\n")
+        return lines.isEmpty ? nil : copy.core("Recipe options · %@", lines.joined(separator: "\n"))
     }
 
     /// Only a published market link ties a counted grade to an ingredient or gift.

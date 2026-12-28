@@ -27,9 +27,9 @@ struct PlayPlanView: View {
             if let plan, !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let matches = plan.findGoals(search, names: gameNames)
                 if matches.isEmpty { Text("No matching goals in this plan. Try fewer words.") }
-                if scope.role != nil, let check = plan.packingForMatches(matches, names: gameNames), let first = check.goals.first {
+                if scope.role != nil, let check = plan.packingForMatches(matches, names: gameNames, copy: .player), let first = check.goals.first {
                     Section {
-                        Text(check.goals.map(gameNames.goal).joined(separator: ", "))
+                        Text(check.goals.map(gameNames.playerGoal).joined(separator: ", "))
                         Text(check.step)
                         NavigationLink("Check these goals together") {
                             RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
@@ -48,7 +48,7 @@ struct PlayPlanView: View {
                 if open.count == 1, let goal = open.first { visitLink(for: goal) }
                 if matches.count == 1, let goal = matches.first { questionLink(for: goal) }
                 if open.count == 1, let goal = open.first, scope.role != nil,
-                   let step = plan.packingStep(for: goal.id, names: gameNames) {
+                   let step = plan.packingStep(for: goal.id, names: gameNames, copy: .player) {
                     GuideSection("For this goal alone") {
                         Text(step)
                         GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample,
@@ -64,7 +64,7 @@ struct PlayPlanView: View {
                     GuideSection("Where I left it") {
                         Button { editing = recent } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(gameNames.goal(recent)).font(.headline)
+                                Text(gameNames.playerGoal(recent)).font(.headline)
                                 Text(bookmark.text)
                                 if let note = recent.note {
                                     Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
@@ -72,7 +72,7 @@ struct PlayPlanView: View {
                                 if let detail = recent.savedPlanDetail {
                                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                                 }
-                                if scope.role != nil, let step = plan.packingStep(for: recent.id, names: gameNames) {
+                                if scope.role != nil, let step = plan.packingStep(for: recent.id, names: gameNames, copy: .player) {
                                     Text("For this goal alone: \(step)").font(.callout)
                                 }
                                 Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
@@ -191,13 +191,13 @@ struct PlayPlanView: View {
     }
 
     private func questionLink(for goal: PlayGoal) -> some View {
-        NavigationLink("Ask about “\(gameNames.goal(goal))”") {
+        NavigationLink("Ask about “\(gameNames.playerGoal(goal))”") {
             PlanetChat(scope: scope, cards: readings, goals: journal, sample: sample, savedGoal: goal)
         }
     }
 
     private func visitLink(for goal: PlayGoal) -> some View {
-        NavigationLink("Try “\(gameNames.goal(goal))” first in a new visit") {
+        NavigationLink("Try “\(gameNames.playerGoal(goal))” first in a new visit") {
             FirstMoveView(goals: journal, scope: scope, cards: readings, sample: sample, firstGoalID: goal.id)
         }
     }
@@ -319,14 +319,14 @@ struct GoalSummary: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text(gameNames.goal(goal))
-            if let detail = goal.savedPlanDetail(names: gameNames) {
+            Text(gameNames.playerGoal(goal))
+            if let detail = goal.savedPlanDetail(names: gameNames, copy: .player) {
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
             if let request = goal.neighborRequest {
                 Text(request.objective).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
             }
-            if let match = goal.ingredientMatch(search, names: gameNames) {
+            if let match = goal.ingredientMatch(search, names: gameNames, copy: .player) {
                 Text(match).font(.footnote).foregroundStyle(.secondary)
             }
             if let bookmark = goal.bookmark {
@@ -503,7 +503,7 @@ struct PlayPlanFiles: View {
                     if !preview.incoming.goals.isEmpty {
                         DisclosureGroup("Goals in this file") {
                             ForEach(preview.incoming.goals) { goal in
-                                Text(goal.isPutAway ? gameNames.goal(goal) + " · Put away" : gameNames.goal(goal))
+                                Text(goal.isPutAway ? String(localized: "\(gameNames.playerGoal(goal)) · Put away") : gameNames.playerGoal(goal))
                             }
                         }
                     }
@@ -868,13 +868,15 @@ struct PlayGoalEditor: View {
     @ViewBuilder private var setupSection: some View {
         if let setup = goal.setup {
             Section("Saved setup checklist") {
-                Text(setup.sourceLabel)
+                Text(setup.sourceLabel(copy: .player))
                     .font(.footnote).foregroundStyle(.secondary)
                 ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(gameNames.name(item.selectedID, fallback: item.label))
+                        Text(AdviceLanguage.player.usesLocalizedProse
+                             ? item.label(copy: .player, names: gameNames)
+                             : gameNames.name(item.selectedID, fallback: item.label))
                         if let setupBag {
-                            Text(item.comparison(in: setupBag)).font(.footnote).foregroundStyle(.secondary)
+                            Text(item.comparison(in: setupBag, copy: .player)).font(.footnote).foregroundStyle(.secondary)
                         }
                         if !goal.completed, !sample {
                             NavigationLink(item.selectedID == nil ? String(localized: "Choose exact item") : String(localized: "Change item choice")) {

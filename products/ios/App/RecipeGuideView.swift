@@ -58,7 +58,7 @@ struct RecipeGuideView: View {
                                              replacing: replacing, choose: choose)
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(gameNames.name(recipe.id, fallback: recipe.title))
+                                Text(gameNames.playerName(recipe.id, fallback: recipe.title))
                                 if let ingredients = recipe.ingredients { Text(ingredients).font(.footnote).foregroundStyle(.secondary) }
                             }
                             .accessibilityElement(children: .combine)
@@ -231,7 +231,7 @@ struct CookingPlanView: View {
         func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int,
                  previousGameDayStart: Date?, language: String) async throws -> (text: String, nextOffset: Int?, gameDayStart: Date?) {
             // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
-            let (plan, nameNote) = await guide.naming(plan, language: language)
+            let (plan, nameNote) = await guide.naming(plan, language: language, copy: .player)
             let noted = { (text: String) in [nameNote, text].compactMap { $0 }.joined(separator: "\n") }
             switch self {
             case .progress(let target, let day, let reserve):
@@ -243,21 +243,21 @@ struct CookingPlanView: View {
                     clock = nil
                 case .server(let server):
                     label = nil
-                    clock = BeforeResetGuide(now: .now, server: server, localZone: .current, reportedReset: nil)
+                    clock = BeforeResetGuide(now: .now, server: server, localZone: .current, reportedReset: nil, language: .player)
                 case .reportedReset(let reset):
-                    let reported = BeforeResetGuide(now: .now, server: nil, localZone: .current, reportedReset: reset)
+                    let reported = BeforeResetGuide(now: .now, server: nil, localZone: .current, reportedReset: reset, language: .player)
                     guard reported.usedReportedReset else { throw ReportedResetExpired() }
                     label = nil
                     clock = reported
                 }
                 let page = try await guide.cookingProgressPage(in: plan, gameDay: label, target: target,
                                                                reserving: reserve, offset: offset, clock: clock,
-                                                               previousGameDayStart: previousGameDayStart, language: language)
+                                                               previousGameDayStart: previousGameDayStart, language: language, copy: .player)
                 return (noted(page.text), page.nextOffset, page.gameDayStart)
             case .quest(let clue, let memo, let ingredient, let grade, let reward, let reserve):
                 let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient,
                                                      ingredientGrade: grade, reward: reward,
-                                                     in: plan, reserving: reserve, language: language)
+                                                     in: plan, reserving: reserve, language: language, copy: .player)
                 return (noted(text), nil, nil)
             }
         }
@@ -553,7 +553,7 @@ private struct RecipeDetailView: View {
     var body: some View {
         let recipe = full ?? summary
         let planName = scope.role == nil ? "My play plan" : "This planet’s plan"
-        GuidePage(.cooking, title: gameNames.name(recipe.id, fallback: recipe.title)) {
+        GuidePage(.cooking, title: gameNames.playerName(recipe.id, fallback: recipe.title)) {
             Section {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
@@ -1049,7 +1049,7 @@ struct DishDiscoveryView: View {
         DisclosureGroup {
             if let note = idea.entry?.note, !note.isEmpty { Text(note) }
             ForEach(idea.dish.mealEffects.indices, id: \.self) { index in
-                Text(idea.dish.mealEffects[index].report).font(.footnote)
+                Text(idea.dish.mealEffects[index].report(copy: .player)).font(.footnote)
             }
             if idea.conditionsUnknown { Text("Check the missing conditions in game.") }
             if idea.ingredientLead != nil { Text("Check the ingredient options before cooking. A match can refer to a group of items.") }
@@ -1067,7 +1067,7 @@ struct DishDiscoveryView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(idea.title).font(.headline)
-                Text(idea.status + " · " + idea.dish.conditions).font(.subheadline).foregroundStyle(.secondary)
+                Text(idea.status(copy: .player) + " · " + idea.dish.conditions(copy: .player)).font(.subheadline).foregroundStyle(.secondary)
                 if let lead = idea.ingredientLead { Text(lead).font(.footnote) }
                 if idea.ambiguous { Text(idea.id).font(.footnote) }
             }
@@ -1114,7 +1114,7 @@ struct CatalogueRecipeView: View {
                 GuidePage(.cooking, title: menuDish.name ?? slug) {
                     Section {
                         if let ingredients = menuDish.displayIngredients { Text(ingredients) }
-                        if !menuDish.conditions.isEmpty { Text(menuDish.conditions) }
+                        if !menuDish.conditions.isEmpty { Text(menuDish.conditions(copy: .player)) }
                     } header: {
                         GuideHeading("From the public menu")
                     }
@@ -1174,7 +1174,7 @@ struct PantryView: View {
                     if saved.dishes.isEmpty {
                         Text("Save a cooking goal to compare it offline.")
                     }
-                    ForEach(saved.choices(in: plan, names: gameNames)) { choice in
+                    ForEach(saved.choices(in: plan, names: gameNames, copy: .player)) { choice in
                         if let id = choice.dish.goalID {
                             NavigationLink {
                                 RecipeBagView(goalID: id, journal: journal,
@@ -1214,7 +1214,7 @@ struct PantryView: View {
             oneAwayFailure = nil
             do {
                 let saved = try await journal.read(scope)
-                let result = try await RecipeGuide.shared.oneIngredientAway(in: saved, language: gameNames.code)
+                let result = try await RecipeGuide.shared.oneIngredientAway(in: saved, language: gameNames.code, copy: .player)
                 try Task.checkCancellation()
                 oneAway = result
             } catch {
@@ -1228,7 +1228,7 @@ struct PantryView: View {
             do {
                 let menu = try await RecipeGuide.shared.menu(chefLevel: Int(level),
                     cookware: station.isEmpty ? nil : station, offset: start, ingredient: ingredient, mealEffect: mealEffect,
-                    bestPaidFirst: bestPaidFirst, plan: plan, language: gameNames.code)
+                    bestPaidFirst: bestPaidFirst, plan: plan, language: gameNames.code, copy: .player)
                 try Task.checkCancellation()
                 page = menu
                 offset = start
@@ -1240,16 +1240,16 @@ struct PantryView: View {
 
     private func row(_ choice: PantryMenu.Choice, evidence: ChefLevelEvidence? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(gameNames.recipe(choice.dish.recipe)).font(.headline)
-            if !choice.dish.conditions.isEmpty { Text(choice.dish.conditions).font(.subheadline) }
-            if let mark = evidence?.mark(required: choice.dish.level) { Text(mark).font(.footnote) }
-            if let evidence = choice.dish.ingredientEvidence { Text(evidence).font(.footnote) }
+            Text(gameNames.playerRecipe(choice.dish.recipe)).font(.headline)
+            if !choice.dish.conditions.isEmpty { Text(choice.dish.conditions(copy: .player)).font(.subheadline) }
+            if let mark = evidence?.mark(required: choice.dish.level, copy: .player) { Text(mark).font(.footnote) }
+            if let evidence = choice.dish.ingredientEvidence(copy: .player) { Text(evidence).font(.footnote) }
             ForEach(choice.dish.mealEffects.indices, id: \.self) { index in
-                Text(choice.dish.mealEffects[index].report).font(.footnote)
+                Text(choice.dish.mealEffects[index].report(copy: .player)).font(.footnote)
             }
             Text(choice.packing.nextAction).font(.footnote).foregroundStyle(.secondary)
             if choice.showsSaleComparison {
-                Text(choice.saleComparison(language: gameNames.code)).font(.footnote)
+                Text(choice.saleComparison(language: gameNames.code, copy: .player)).font(.footnote)
             }
         }
     }
@@ -1282,7 +1282,7 @@ struct PantryView: View {
         if let page {
             Section {
                 if page.total == 0 { Text("No dishes listed for these filters.") }
-                ForEach(page.choices(in: plan, bestPaidFirst: bestPaidFirst, names: gameNames, chefLevel: Int(level))) { choice in
+                ForEach(page.choices(in: plan, bestPaidFirst: bestPaidFirst, names: gameNames, chefLevel: Int(level), copy: .player)) { choice in
                     if let detail = choice.dish.detail {
                         NavigationLink {
                             RecipeDetailView(summary: detail, journal: journal, scope: scope, sample: false, loaded: true)
@@ -1299,7 +1299,7 @@ struct PantryView: View {
                     GuideHeading("Dishes \(offset + 1)–\(page.nextOffset ?? page.total) of \(page.total)", figures: true)
                 }
             } footer: {
-                if let levelEvidence { Text(levelEvidence.line) }
+                if let levelEvidence { Text(levelEvidence.line(copy: .player)) }
             }
             .disabled(requested != nil)
         }
@@ -1344,16 +1344,16 @@ private struct OneIngredientAwaySection: View {
             GuideHeading("One ingredient away")
         } footer: {
             if case .matches(_, let evidence) = answer {
-                Text("Compares the whole public menu with your saved Bag. \(OneIngredientAway.coverage)")
-                if let evidence { Text(evidence.line) }
+                Text("Compares the whole public menu with your saved Bag. \(OneIngredientAway.coverage(copy: .player))")
+                if let evidence { Text(evidence.line(copy: .player)) }
             }
         }
     }
 
     @ViewBuilder private func dishRow(_ dish: DishGuide.Dish, aboveLevel: Bool) -> some View {
         let label = VStack(alignment: .leading, spacing: 4) {
-            Text(dish.name ?? dish.slug ?? dish.id)
-            if !dish.conditions.isEmpty { Text(dish.conditions).font(.footnote) }
+            Text(gameNames.playerName(dish.id, fallback: dish.name ?? dish.slug ?? dish.id))
+            if !dish.conditions.isEmpty { Text(dish.conditions(copy: .player)).font(.footnote) }
             if aboveLevel { Text("Above your saved Chef Level").font(.footnote).foregroundStyle(.secondary) }
         }
         if let slug = dish.slug {

@@ -117,9 +117,10 @@ public struct MemoGuide: Decodable, Sendable {
     }
 
     /// Keep a useful answer even when the public quest table is unavailable.
-    public static func applianceClues(in query: String, language: GameLanguage = .eng) -> [String] {
+    public static func applianceClues(in query: String, language: GameLanguage = .eng, copy: AdviceLanguage = .tool) -> [String] {
         appliances(in: query, language: language).map {
-            "\($0.name(in: language)) · Talk to Mobai. Check the Memo “\($0.memo)” for your current stage.\nhttps://miracleparade.com/data/quests"
+            copy.core("%@ · Talk to Mobai. Check the Memo “%@” for your current stage.\nhttps://miracleparade.com/data/quests",
+                      $0.name(in: language), $0.memo)
         }
     }
 

@@ -40,7 +40,7 @@ struct RecipeBagPreview: View {
         GuidePage(.cooking, title: "Check before saving") {
             if let plan {
                 let preview = plan.previewRecipe(recipe, crafts: crafts, replacing: replacing,
-                                                 includeVisit: includeVisit, extraIDs: extraIDs, names: gameNames)
+                                                 includeVisit: includeVisit, extraIDs: extraIDs, names: gameNames, copy: .player)
                 let packing = preview.packing
                 Section {
                     Stepper("Crafts · \(crafts)", value: $crafts, in: 1...Int.max)
@@ -52,7 +52,7 @@ struct RecipeBagPreview: View {
                                           explanation: "Choose goals for this check. Temporary choices on other screens stay there.")
                     }
                     if !preview.included.isEmpty {
-                        Text("One each · \(preview.included.map(gameNames.goal).formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote)
+                        Text("One each · \(preview.included.map(gameNames.playerGoal).formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote)
                     }
                 } header: {
                     GuideHeading(gameNames.recipe(recipe))
@@ -138,7 +138,7 @@ struct RecipeBagView: View {
                 let orders: [(UUID, Int)] = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
                     + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)
-                let packing = plan.packRecipes(orders, giftGoals: visits, names: gameNames)
+                let packing = plan.packRecipes(orders, giftGoals: visits, names: gameNames, copy: .player)
                 GuideSection(recipe.map { $0.isMaterialCraft ? String(localized: "Crafting plan") : String(localized: "Cooking plan") } ?? String(localized: "Gift plan")) {
                     if let gift = primary.giftVisit {
                         let item = gameNames.name(gift.giftID, fallback: gift.giftName)
@@ -160,7 +160,7 @@ struct RecipeBagView: View {
                     if !others.isEmpty {
                         DisclosureGroup(selected.isEmpty ? String(localized: "Make other recipes too") : String(localized: "Also making · \(selected.count)", locale: PlayerLanguage.locale)) {
                             ForEach(others) { goal in
-                                craftCount(gameNames.goal(goal), text: Binding(get: { extras[goal.id] ?? "" },
+                                craftCount(gameNames.playerGoal(goal), text: Binding(get: { extras[goal.id] ?? "" },
                                                                      set: { extras[goal.id] = $0 }), prompt: "Skip")
                             }
                             Text("Enter how many crafts to make for each open goal. Clear a field to leave it out. These choices last for this visit.")
@@ -227,7 +227,7 @@ struct RecipeBagView: View {
                                     if plan.needsRecount(record, ingredientID: item.id, ingredientName: item.name) {
                                         Text("You may have used some for a recipe or gift. Tap to check the count.").font(.footnote)
                                     }
-                                    Text("\(record.sourceLabel) · \(record.observedAt.formatted())")
+                                    Text("\(record.sourceLabel(copy: .player)) · \(record.observedAt.formatted())")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -386,6 +386,7 @@ struct IngredientCountSheet: View {
 }
 
 private struct GatheringStopsView: View {
+    @Environment(\.gameNames) private var gameNames
     let packing: RecipePacking
     let sample: Bool
     @State private var guide: GatheringGuide?
@@ -426,7 +427,7 @@ private struct GatheringStopsView: View {
         }
         .task(id: attempt) {
             error = nil
-            do { guide = try await RecipeGuide.shared.gathering(for: packing, sample: sample) }
+            do { guide = try await RecipeGuide.shared.gathering(for: packing, sample: sample, copy: .player, names: gameNames) }
             catch let failure as CatalogueReader.Failure { error = failure.localizedDescription }
             catch { self.error = String(localized: "Couldn’t load gathering stops. Your packing list is still available.") }
         }

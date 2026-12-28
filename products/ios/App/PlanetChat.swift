@@ -329,7 +329,12 @@ struct JournalMessage: Identifiable {
     var localReminder = false
     var playerText: String?
 
-    var displayText: String { playerText ?? text }
+    var displayText: String {
+        if let playerText { return playerText }
+        guard speaker == "Journal", !readings.isEmpty,
+              text == readings.map(\.text).joined(separator: "\n") else { return text }
+        return readings.map(\.displayText).joined(separator: "\n")
+    }
 
     var priceChecks: [LocalPlanetSession.PriceCheck] {
         var seen = Set<LocalPlanetSession.PriceCheck>()

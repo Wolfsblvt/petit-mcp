@@ -29,15 +29,21 @@ public struct SavedSetup: Codable, Equatable, Sendable {
             }
         }
 
-        public var label: String {
-            let identity = selectedID.map { " · \(selectedName ?? $0) [\($0)]" } ?? " · exact item unconfirmed"
-            return "\(name) × \(quantity) required" + identity
+        public var label: String { label(copy: .tool) }
+
+        /// Keep the recorded requirement and the confirmed item distinguishable.
+        public func label(copy: AdviceLanguage, names: GameNames = .init()) -> String {
+            let identity = selectedID.map { id in
+                let item = copy == .player ? names.playerName(id, fallback: selectedName ?? id) : selectedName ?? id
+                return " · \(item) [\(id)]"
+            } ?? copy.core(" · exact item unconfirmed")
+            return copy.core("%@ × %@ required", name, quantity) + identity
         }
 
-        public func comparison(in plan: PlayGoals) -> String {
-            if requiresChoice == true, selectedID == nil { return "Choose an item you confirmed qualifies for this category in game." }
+        public func comparison(in plan: PlayGoals, copy: AdviceLanguage = .tool) -> String {
+            if requiresChoice == true, selectedID == nil { return copy.core("Choose an item you confirmed qualifies for this category in game.") }
             let requirement = ScreenshotText.SetupRequirement(name: name, quantity: quantity)
-            return requirement.backpackComparison(in: plan, selectedID: selectedID, marketID: marketID, selectedName: selectedName)
+            return requirement.backpackComparison(in: plan, selectedID: selectedID, marketID: marketID, selectedName: selectedName, copy: copy)
         }
 
         public mutating func choose(_ item: CatalogueReader.BackpackItem?) {
@@ -84,41 +90,49 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         }
     }
 
-    public var report: String {
-        return (["Saved setup checklist · " + sourceLabel] + items.map(\.label)).joined(separator: "\n")
+    public var report: String { report(copy: .tool) }
+
+    /// Show the requirement checklist without changing its saved source or selections.
+    public func report(copy: AdviceLanguage, names: GameNames = .init()) -> String {
+        return ([copy.core("Saved setup checklist · %@", sourceLabel(copy: copy))] + items.map { $0.label(copy: copy, names: names) }).joined(separator: "\n")
     }
 
-    public var sourceLabel: String {
+    public var sourceLabel: String { sourceLabel(copy: .tool) }
+
+    /// Keep a published reference, a captured screenshot and an unknown capture time distinct.
+    public func sourceLabel(copy: AdviceLanguage) -> String {
         if let referenceURL {
-            let date = referenceReadAt.map { " · Read " + $0.ISO8601Format() } ?? ""
-            return "Published reference" + date + " · " + referenceURL.absoluteString
+            let date = referenceReadAt.map { copy.core(" · Read %@", copy.stamp($0)) } ?? ""
+            return copy.core("Published reference%@ · %@", date, referenceURL.absoluteString)
         }
-        return capturedAt.map { "Captured " + $0.ISO8601Format() } ?? "Capture time unknown"
+        return capturedAt.map { copy.core("Captured %@", copy.stamp($0)) } ?? copy.core("Capture time unknown")
     }
 
-    public func comparisonReport(in plan: PlayGoals) -> String {
-        (["Current saved bag comparison"] + items.map {
-            $0.label + " · " + $0.comparison(in: plan)
+    public func comparisonReport(in plan: PlayGoals, copy: AdviceLanguage = .tool, names: GameNames = .init()) -> String {
+        ([copy.core("Current saved bag comparison")] + items.map {
+            $0.label(copy: copy, names: names) + " · " + $0.comparison(in: plan, copy: copy)
         }).joined(separator: "\n")
     }
 }
 
 extension ScreenshotText.SetupRequirement {
-    public var label: String { "\(name) × \(quantity) required" }
+    public var label: String { label(copy: .tool) }
+
+    public func label(copy: AdviceLanguage) -> String { copy.core("%@ × %@ required", name, quantity) }
 
     /// A setup label can refer to a category or variant. A selected public item uses its exact ID, otherwise compare names.
     public func backpackComparison(in plan: PlayGoals, selected item: CatalogueReader.BackpackItem? = nil) -> String {
-        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID, selectedName: item?.name)
+        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID, selectedName: item?.name, copy: .tool)
     }
 
-    fileprivate func backpackComparison(in plan: PlayGoals, selectedID: String?, marketID: String?, selectedName: String?) -> String {
+    fileprivate func backpackComparison(in plan: PlayGoals, selectedID: String?, marketID: String?, selectedName: String?, copy: AdviceLanguage) -> String {
         let stack: BagCrop
         let identity: String
         if let selectedID {
             let ingredient = RecipeIngredient(id: selectedID, name: name)
             let recordedMarket = plan.cropBag.first { $0.catalogueItemID == selectedID }?.itemID
             guard let count = plan.count(for: ingredient, marketID: marketID ?? recordedMarket) else {
-                return "No count saved for the selected item. Check this item in game."
+                return copy.core("No count saved for the selected item. Check this item in game.")
             }
             stack = count
             identity = selectedID
@@ -126,22 +140,23 @@ extension ScreenshotText.SetupRequirement {
             let matches = (plan.cropBag + plan.ingredientBag).filter {
                 $0.label.localizedCaseInsensitiveCompare(name) == .orderedSame
             }
-            guard !matches.isEmpty else { return "No matching count saved. Check this item in game." }
+            guard !matches.isEmpty else { return copy.core("No matching count saved. Check this item in game.") }
             let identified = matches.filter { !$0.isPersonalItem }
             guard identified.count == 1, let match = identified.first else {
-                return "\(identified.isEmpty ? "Personal label only" : "Several identified stacks match"). Confirm the exact item in game."
+                return identified.isEmpty ? copy.core("Personal label only. Confirm the exact item in game.")
+                    : copy.core("Several identified stacks match. Confirm the exact item in game.")
             }
             stack = match
             identity = stack.catalogueItemID ?? stack.itemID
         }
-        let date = stack.observedAt.ISO8601Format()
-        let saved = "\(stack.quantity) counted on \(date) · \(stack.sourceLabel) · ID \(identity)"
-        if let warning = plan.countWarning(stack, ingredientID: identity, ingredientName: selectedName ?? name) {
+        let date = copy.stamp(stack.observedAt)
+        let saved = copy.core("%@ counted on %@ · %@ · ID %@", stack.quantity, date, stack.sourceLabel(copy: copy), identity)
+        if let warning = plan.countWarning(stack, ingredientID: identity, ingredientName: selectedName ?? name, copy: copy) {
             return saved + " · " + warning
         }
         let shortfall = max(0, quantity - stack.quantity)
-        let estimate = shortfall == 0 ? "Recorded count covers this number" : "Recorded count is \(shortfall) short"
-        return saved + " · " + estimate + ". Verify item and current count in game."
+        let estimate = shortfall == 0 ? copy.core("Recorded count covers this number") : copy.core("Recorded count is %@ short", shortfall)
+        return saved + " · " + estimate + copy.core(". Verify item and current count in game.")
     }
 }
 

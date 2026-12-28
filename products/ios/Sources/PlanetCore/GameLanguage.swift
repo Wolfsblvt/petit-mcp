@@ -180,6 +180,22 @@ public struct GameNames: Codable, Sendable {
         }
     }
 
+    /// Format confirmed ingredient names and mark fallback names without rewriting the saved recipe.
+    func playerIngredients(_ recipe: SavedRecipe, copy: AdviceLanguage) -> [String] {
+        guard copy.usesLocalizedProse || language != .eng else { return recipe.ingredients }
+        guard let slots = recipe.requirements, slots.count == recipe.ingredients.count else { return recipe.ingredients }
+        return zip(slots, recipe.ingredients).map { slot, original in
+            let title = slot.choices.first.map { item in
+                slot.label == item.name || slot.label == item.id ? playerName(item.id, fallback: slot.label) : slot.label
+            } ?? slot.label
+            let quantity = slot.quantity.map { "\($0) × " } ?? ""
+            let examples = slot.choices.prefix(slot.examples ?? slot.choices.count)
+            guard original.contains(" — options: "), !examples.isEmpty else { return quantity + title }
+            return copy.core("%@%@ — options: %@", quantity, title,
+                             copy.names(examples.map { playerName($0.id, fallback: $0.name) }))
+        }
+    }
+
     public func neighbor(_ visit: SavedGiftVisit) -> String {
         name(slugs["neighbor/" + visit.neighborSlug], fallback: visit.neighborName)
     }
@@ -231,6 +247,17 @@ public struct GameNames: Codable, Sendable {
         return goal.title
     }
 
+    /// A recipe title from the selected game catalogue, with an explicit fallback.
+    public func playerRecipe(_ recipe: SavedRecipe) -> String {
+        playerName(recipe.recipeID ?? slugs["recipe/" + recipe.slug], fallback: recipe.title)
+    }
+
+    /// Name a recipe search result whose locator is a public slug.
+    public func playerRecipe(slug: String, fallback: String) -> String {
+        playerName(slugs["recipe/" + slug], fallback: fallback)
+    }
+
+    /// Show a catalogue label with its selected-language evidence.
     public func playerName(_ id: String?, fallback: String) -> String {
         let entry = id.flatMap { entries[$0] }
         let label = entry?.display ?? fallback

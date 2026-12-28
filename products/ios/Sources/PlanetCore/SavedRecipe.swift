@@ -44,15 +44,19 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
         }
     }
 
-    public var instructions: [String] {
-        var lines = [title]
+    public var instructions: [String] { instructions(copy: .tool) }
+
+    /// Render a recipe with its reference and catalogue-labelled requirements.
+    public func instructions(copy: AdviceLanguage, names: GameNames = .init()) -> [String] {
+        let displayedIngredients = copy == .player ? names.playerIngredients(self, copy: copy) : ingredients
+        var lines = [copy == .player ? names.playerRecipe(self) : title]
         if let station {
-            lines.append("Cooked in: " + station)
-            if source != nil { lines += MemoGuide.applianceClues(in: station) }
+            lines.append(copy.core("Cooked in: %@", station))
+            if source != nil { lines += MemoGuide.applianceClues(in: station, language: names.language, copy: copy) }
         }
-        if let quality { lines.append("Quality: " + quality) }
-        lines += ingredients.isEmpty ? ["No ingredient list was supplied."] : ingredients
-        lines.append(source.map { "Community recipe reference: " + $0.absoluteString } ?? "Synthetic recipe for the sample planet.")
+        if let quality { lines.append(copy.core("Quality: %@", quality)) }
+        lines += displayedIngredients.isEmpty ? [copy.core("No ingredient list was supplied.")] : displayedIngredients
+        lines.append(source.map { copy.core("Community recipe reference: %@", $0.absoluteString) } ?? copy.core("Synthetic recipe for the sample planet."))
         return lines
     }
 
