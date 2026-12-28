@@ -1176,7 +1176,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == VoyageLookup.tool.name {
                 let saved = guidesOnly ? nil : try await goals.read(scope)
-                let report = try await VoyageLookup.report(request.arguments ?? [:], reader: gradeReader, saved: saved)
+                let report = try await VoyageLookup.report(request.arguments ?? [:], reader: gradeReader, saved: saved, readings: selected)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.reference.name {
@@ -1397,10 +1397,9 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CatchAndGiveLookup.catchTool.name {
                 // Marks belong to a planet. The personal plan and the public guides answer without them.
-                var plan: PlayGoals?
-                if scope.role != nil { plan = try await goals.read(scope) }
+                let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await CatchAndGiveLookup.catchReport(request.arguments ?? [:], plan: plan,
-                                                                      reader: gradeReader, sample: samplePrices)
+                                                                      reader: gradeReader, sample: samplePrices, readings: selected)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.giftTool.name {
@@ -1412,7 +1411,7 @@ public struct LocalPlanetSession: Sendable {
             if request.name == CreatureOutingTool.tool.name {
                 let plan = try await goals.read(scope)
                 let report = try await CreatureOutingTool.report(request.arguments ?? [:], plan: plan,
-                                                                 reader: gradeReader, sample: samplePrices)
+                                                                 reader: gradeReader, sample: samplePrices, readings: selected)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CollectionTools.compareBook.name {
@@ -1449,9 +1448,9 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
             }
             if request.name == BagReviewLookup.earnings.name {
-                let plan: PlayGoals? = scope.role == nil ? nil : try await goals.read(scope)
+                let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await BagReviewLookup.earn(request.arguments ?? [:], reader: gradeReader,
-                                                            plan: plan, shop: homeShop, priceTime: priceTime)
+                                                            plan: plan, shop: homeShop, priceTime: priceTime, readings: selected)
                 let warning = shopUnavailable ? "\nShop unavailable. Check current prices before selling." : ""
                 return .init(content: [.text(text: report + warning, annotations: nil, _meta: nil)])
             }

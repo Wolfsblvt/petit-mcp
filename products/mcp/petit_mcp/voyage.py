@@ -1,7 +1,6 @@
 """Plan a Starsea trip from the player's departure screen and public catalogue."""
 
 import asyncio
-import re
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -10,7 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
-from . import catalogue, catching, gathering, hunting, ingredient_groups, ingredients, recipes, reference_tables, snowfall
+from . import catalogue, catching, galaxy, gathering, hunting, ingredient_groups, ingredients, recipes, reference_tables, snowfall
 from .visits import GiftReports
 
 PREPARATION = "https://tooltip.gg/petit-planet/guides/starsea-travel/"
@@ -25,7 +24,7 @@ SKILL_FOR_KIND = {
     "Ore": "mining", "Crop": "harvesting", "Insect": "bug-catching", "Shore-Dweller": "beachcombing",
     "Freshwater Fish": "fishing", "Saltwater Fish": "fishing", "Freshwater and Saltwater Fish": "fishing",
 }
-HOME_TREES = {"planetoid.hexia": "Hexia", "planetoid.tafa": "Taffeh"}
+HOME_TREES = {"planetoid." + key: name for name, key in galaxy.REGIONS.items()}
 OTHER_LEADS = 8
 
 Skill = Literal["mining", "woodcutting", "fishing", "bug-catching", "beachcombing", "harvesting"]
@@ -59,6 +58,7 @@ DESCRIPTION = (
     "wanted creatures, not-donated marks and open goals, or just what the player says. Use report.want for "
     "creatures or materials, craft for a dish or craft name, and planet_hour (tonight = 22), season and weather "
     "when known. Give the reported voyage unlock, anchors, chart, selectable crew and capture time. "
+    "Use galaxy for a one-question choice when checking wood and trees. "
     "For a specific islet, resource, creature or Neighbor use destination. Check access before spending. "
     "One anchor per docking, listed finds are leads. Read only.")
 
@@ -324,7 +324,7 @@ def _creature_lead(row: dict, report: Report) -> dict:
             **({"leaving_after": leaving} if leaving else {})}
 
 
-async def _add_chopped(targets: list[dict], report: Report, needs: dict, language: str, warnings: list[str]) -> set[str]:
+async def _add_chopped(targets: list[dict], report: Report, needs: dict, language: str, warnings: list[str], home: galaxy.Home) -> set[str]:
     """Islets list trees. Join the wood, sap and fibre each tree drops, and return the asked names this explains."""
     langs = "eng" if language == "eng" else f"{language},eng"
     table = await catalogue.fetch("/forage", langs=langs)
@@ -337,7 +337,7 @@ async def _add_chopped(targets: list[dict], report: Report, needs: dict, languag
         names = catalogue.title_keys(row.get("name"), language) | {row["id"]}
         if not dropped or not (asked & names or row["id"] in needs):
             continue
-        sources = [catalogue.name_key(re.sub(r"\s*[\d.]+%$", "", part.strip())) for part in dropped.split(",")]
+        sources = galaxy.tree_names(dropped)
         name = catalogue.localized(row.get("name"), language) or row["id"]
         found = False
         for target in targets:
@@ -350,9 +350,16 @@ async def _add_chopped(targets: list[dict], report: Report, needs: dict, languag
         if (asked & names or crafting) and not found:
             explained |= asked & names
             listed = ingredient_groups.recipe_fact(row, "Dropped when chopping", language)
-            homes = {HOME_TREES[place["id"]] for tree in sources for place in trees.get(tree, {}).get("locations") or []
-                     if place.get("id") in HOME_TREES}
-            where = homes.pop() if len(homes) == 1 else None
+            places = galaxy.tree_locations(trees, sources)
+            where = HOME_TREES.get(next(iter(places))) if len(places) == 1 else None
+            if home.name and "planetoid." + home.region in places:
+                local = [catalogue.localized(trees[key]["name"], language) for key in sources
+                         if "planetoid." + home.region in galaxy.locations(trees[key])]
+                warnings.append(f"{name} · {home.note()}. Check {', '.join(local)} at home before spending an anchor.")
+                continue
+            if where and where == home.other:
+                warnings.append(f"{name} drops when you chop {listed} in {where}. {home.note()}. {galaxy.TRAVEL}")
+                continue
             warnings.append(f"{name} drops when you chop {listed}." + (f" The catalogue places these trees in the {where} galaxy." if where else "") +
                             " No islet here lists them, so look for one before you spend an anchor on it.")
     return explained
@@ -470,7 +477,7 @@ def _rank(targets: list[dict], report: Report, journal: Journal, needs: dict, cr
 
 async def plan(report: Report, *, at: datetime | None = None, language: str = "eng",
                journal: Journal | None = None, planet: ingredients.PlanetRole | None = None,
-               choice: dict | None = None) -> dict:
+               choice: dict | None = None, home: galaxy.Home = galaxy.Home()) -> dict:
     """Use fixed public tables. Keep player names, inventory and chart reports on this service."""
     now = at or datetime.now(UTC)
     if report.observed_at and report.observed_at > now:
@@ -503,7 +510,7 @@ async def plan(report: Report, *, at: datetime | None = None, language: str = "e
             warnings.append("Creature windows unavailable. Check hours, season and weather in game.")
         if journal.collection or journal.donations or report.want or report.craft:
             await _fill_creatures(targets, creatures, language, warnings)
-    explained = await _add_chopped(targets, report, needs, language, warnings) if targets and (report.want or needs) else set()
+    explained = await _add_chopped(targets, report, needs, language, warnings, home) if targets and (report.want or needs) else set()
     matched = len(targets)
     recommendation = _rank(targets, report, journal, needs, creatures, language, warnings, explained)
     first = recommendation.get("first")
@@ -519,7 +526,7 @@ async def plan(report: Report, *, at: datetime | None = None, language: str = "e
     anchors = report.anchors
     valid_count = anchors is not None and anchors <= ANCHOR_CAPACITY
     shortfall = max(0, report.planned_landings - anchors) if valid_count else None
-    return {"status": "ok", "player_report": reported, "season": season, "season_basis": season_basis,
+    return {"status": "ok", "player_report": reported, "galaxy_basis": home.note(), "season": season, "season_basis": season_basis,
             "planet": planet.model_dump() if planet else None, "planet_choice": choice,
             "recommendation": recommendation, "warnings": warnings,
             "anchor_budget": {"needed": report.planned_landings, "reported": anchors, "shortfall": shortfall,

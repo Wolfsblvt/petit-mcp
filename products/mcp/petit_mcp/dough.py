@@ -4,7 +4,7 @@ import asyncio
 from collections import Counter
 from datetime import UTC, datetime
 
-from . import catalogue, catching, cooking_progress, farming, harvest, ingredient_groups, neighbors, recipe_book, spare, starting
+from . import catalogue, catching, galaxy, cooking_progress, farming, harvest, ingredient_groups, neighbors, recipe_book, spare, starting
 from .ingredients import PlanetRole, compare_stock
 from .visits import GiftReports
 
@@ -12,6 +12,7 @@ DESCRIPTION = (
     "How do I earn the most Dough tonight? What sells best right now? Compare the spare bag, catches, "
     "gathering and cooking. Pass minutes, known game conditions, language and said_counts by name for this "
     "answer only. Season defaults to the current calendar. Use year for all seasons. Keep collection needs. "
+    "Use galaxy for a one-question choice or region for an islet. Explain galaxy_basis. "
     "Use keep_in_bag for extra holds by ID, including gifts. "
     "Give dated prices per item, not an hourly rate or evening total. Cooking replaces selling its ingredients."
 )
@@ -30,12 +31,12 @@ def collection_needs(marks: list[dict]) -> list[str]:
     return needs
 
 
-def outings(items: dict, asked: dict, language: str, collection: list | None, donations: list | None) -> tuple[dict, dict]:
+def outings(items: dict, asked: dict, language: str, collection: list | None, donations: list | None, home: galaxy.Home = galaxy.Home()) -> tuple[dict, dict]:
     """Keep the first needed specimen even when it is off-season or outside this shortlist."""
     creatures = [item for item in items.values() if item["kind"] == "critter"]
     marks, unmatched = catching.player_marks(creatures, language, collection or [], donations or [])
     holds = {key: needs for key, evidence in marks.items() if (needs := collection_needs(evidence))}
-    result = catching.from_table(creatures, {}, asked, language, limit=len(creatures), best_paid_first=True,
+    result = catching.from_table(creatures, {}, asked, language, limit=len(creatures), best_paid_first=True, home=home,
                                  collection=collection, donations=donations)
     catches = []
     for row in result["creatures"]:
@@ -57,7 +58,10 @@ def outings(items: dict, asked: dict, language: str, collection: list | None, do
             entry.update(keep_first_for=holds[key], evidence=marks[key])
         catches.append(entry)
 
-    gathering = []
+    gathering, away = [], []
+    trees = {catalogue.name_key(catalogue.localized(item.get("name"), "eng")): item
+             for item in items.values() if item["kind"] == "forage"}
+    region = asked["region"]
     for key, item in items.items():
         if item["kind"] != "forage" or not (price := starting.normal_unit_price(item)):
             continue
@@ -73,11 +77,24 @@ def outings(items: dict, asked: dict, language: str, collection: list | None, do
         seasons = catching._season_names(item.get("seasons"))
         if seasons and asked["season"] and asked["season"] not in seasons:
             continue
-        gathering.append({"item_id": key, "action": "gather", "name": catalogue.localized(item.get("name"), language) or key,
+        name = catalogue.localized(item.get("name"), language) or key
+        places = galaxy.locations(item)
+        if not places:
+            sources = fact(item, "Grows on") or fact(item, "Dropped when chopping") or fact(item, "Picked from")
+            if sources:
+                places = galaxy.tree_locations(trees, galaxy.tree_names(sources))
+        if region and places and "planetoid." + region not in places:
+            if home.other and places == {"planetoid." + galaxy.REGIONS[home.other]}:
+                away.append(name)
+            continue
+        gathering.append({"item_id": key, "action": "gather", "name": name,
                           "normal_dough": price, "where": clue, "seasons": seasons, "fit": "check_access"})
     gathering.sort(key=lambda row: (-row["normal_dough"], row["item_id"]))
-    result = {"catch": catches[:SHORTLIST], "gather": gathering[:SHORTLIST],
+    result = {**{key: result[key] for key in ("other_galaxy", "islets_only") if key in result},
+              "catch": catches[:SHORTLIST], "gather": gathering[:SHORTLIST],
               "keep_first": [row for row in catches[SHORTLIST:] if "keep_first_for" in row][:SHORTLIST]}
+    if away:
+        result["other_galaxy_gathering"] = home.elsewhere(away)
     if unmatched:
         result["unmatched_creature_notes"] = unmatched
     return result, holds
@@ -143,11 +160,14 @@ def cooking(bag: spare.Allocation, stock: dict, table: dict, states: dict, repor
 async def plan(planet: PlanetRole | None, records: list, goals: list, states: dict, gifts: GiftReports,
                collection: list | None, donations: list | None, reports: list, *, language: str,
                said_counts, keep: dict | None, shop: dict, board: dict, minutes: int | None,
-               season: str | None, planet_hour: int | None, weather: str | None, region: str | None) -> dict:
+               season: str | None, planet_hour: int | None, weather: str | None, region: str | None,
+               home: galaxy.Home = galaxy.Home()) -> dict:
     """Read only fixed public tables. Counts, reservations, marks and the comparison stay local."""
     now = datetime.now(UTC)
     records, uncertain, said = await spare.chat_counts(records, said_counts, language, now)
     season, basis = await catching.resolve_season(season)
+    home = galaxy.for_region(region, home)
+    region = region or home.region
     asked = {"season": season, "planet_hour": planet_hour, "weather": weather, "region": region}
     checks = {"season": "Which catches and forage are in season?", "planet_hour": "Which windows are open now?",
               "weather": "Rain, snow or dry can change what appears.", "region": "Unlocked regions and islets limit where you can go."}
@@ -157,6 +177,8 @@ async def plan(planet: PlanetRole | None, records: list, goals: list, states: di
               "coverage": "Prices per item. No catch or gathering rates or session total. Confirm unlocked places, grades and bids. "
                           "Keep the first needed catch and check unmarked ones. Each dish replaces selling its ingredients.",
               "sell": [], "cook_instead": []}
+    if region != "starsea":
+        answer["galaxy_basis"] = home.note()
     if planet:
         answer["role"] = planet.model_dump()
     if said:
@@ -172,7 +194,7 @@ async def plan(planet: PlanetRole | None, records: list, goals: list, states: di
     if answer["unavailable"]:
         answer = {"incomplete": "Some Miracle Parade tables did not load, so prices or whole choices are missing here. "
                                 "Missing is not zero. Ask again in a moment before deciding.", **answer}
-    outside, holds = outings(items, asked, language, collection, donations)
+    outside, holds = outings(items, asked, language, collection, donations, home)
     answer.update(outside)
     if not records:
         answer["bag"] = "Tell me your counted stacks and any gifts to keep."

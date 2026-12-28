@@ -9,6 +9,7 @@ enum CatchAndGiveLookup {
         description: "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
             + "Use same_spot true, kind fish, planet_hour tonight. Rank needed kinds and name what leaves. "
             + "Season defaults to the current calendar. Use year for all seasons. For rain use weather rain. "
+            + "Use galaxy for a one-question choice. Otherwise use the saved galaxy or last reading. Say which. "
             + "Use language for creature names. List fish, bugs or shore creatures by season, hour, weather, region "
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
@@ -25,6 +26,7 @@ enum CatchAndGiveLookup {
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
                                      ["type": "string", "description": "Day, by day, morning, evening, night or tonight"]]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
+            "galaxy": galaxyField,
             "region": ["type": "string", "enum": .array(CatchGuide.Region.allCases.map { .string($0.rawValue) })],
             "habitat": ["type": "string", "description": .string("A catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ")
                 + ", or river, sea, high lake.")],
@@ -47,10 +49,21 @@ enum CatchAndGiveLookup {
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    private static let catchFields: Set = ["language", "kind", "season", "planet_hour", "weather", "region", "habitat",
+    static let galaxyField: Value = ["type": "string", "enum": ["Hexia", "Taffeh"],
+                                     "description": "Use only for this question. Otherwise use the saved galaxy."]
+
+    static func home(_ value: Value?, plan: PlayGoals?, readings: [PlanetReading]) throws -> HomeGalaxy {
+        guard let value else { return HomeGalaxy(plan: plan, readings: readings) }
+        guard case .string(let name) = value, ["Hexia", "Taffeh"].contains(name) else {
+            throw MCPError.invalidParams("Use Hexia or Taffeh.")
+        }
+        return HomeGalaxy(asked: name)
+    }
+
+    private static let catchFields: Set = ["language", "kind", "season", "planet_hour", "weather", "region", "galaxy", "habitat",
                                            "best_paid_first", "same_spot", "skip_ones_i_have", "limit", "offset"]
 
-    static func question(_ arguments: [String: Value]) throws -> CatchGuide.Question {
+    static func question(_ arguments: [String: Value], plan: PlayGoals? = nil, readings: [PlanetReading] = []) throws -> CatchGuide.Question {
         guard arguments.keys.allSatisfy({ catchFields.contains($0) }) else {
             throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, best_paid_first, skip_ones_i_have, limit or offset.")
         }
@@ -117,11 +130,13 @@ enum CatchAndGiveLookup {
             }
             question.habitat = habitat
         }
+        question.useHome(try home(arguments["galaxy"], plan: plan, readings: readings))
         return question
     }
 
-    static func catchReport(_ arguments: [String: Value], plan: PlayGoals?, reader: CatalogueReader, sample: Bool) async throws -> String {
-        let asked = try question(arguments)
+    static func catchReport(_ arguments: [String: Value], plan: PlayGoals?, reader: CatalogueReader, sample: Bool,
+                            readings: [PlanetReading] = []) async throws -> String {
+        let asked = try question(arguments, plan: plan, readings: readings)
         guard case .bool(let skip) = arguments["skip_ones_i_have"] ?? .bool(false),
               case .int(let limit) = arguments["limit"] ?? .int(CatchGuide.pageSize), (1...50).contains(limit),
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {

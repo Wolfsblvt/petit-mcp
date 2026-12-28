@@ -28,6 +28,7 @@ extension BagReview {
         }
         let catches = CatchGuide.answer(question, table: creatures, plan: earning.hasPlanet ? plan : nil,
                                         skipOnesIHave: false, limit: creatures.count, offset: 0, notice: nil)
+        result.lines += catches.elsewhere
         let priced = catches.rows.filter { ($0.sellPrice ?? 0) > 0 && $0.kind != nil }
         for row in priced.prefix(3) {
             let rules = items[row.id]?["spawn"]?.array ?? []
@@ -49,6 +50,8 @@ extension BagReview {
         if priced.isEmpty { result.lines.append("No priced catches matched these conditions.") }
 
         // The forage table includes crops, planted flowers and wardrobe rewards. Require a gathering clue.
+        let goods = items.values.filter { $0["kind"]?.string == "forage" }
+        var away: [String] = []
         var gathering: [(price: Double, id: String, line: String)] = []
         for (id, item) in items where id.hasPrefix("forage.") {
             guard let price = unitPrice(id), price > 0 else { continue }
@@ -57,10 +60,20 @@ extension BagReview {
                                         language: language).first else { continue }
             let seasons = CatchGuide.seasonNames(item["seasons"])
             if let season = question.season, let seasons, !seasons.contains(season.rawValue) { continue }
+            var places = HomeGalaxy.places(item)
+            if places.isEmpty, let source = item.facts(["Grows on", "Dropped when chopping", "Picked from"], language: "eng").first {
+                let trees = HomeGalaxy.treePlaces(goods, sources: HomeGalaxy.treeNames(source))
+                places = Set(trees.values.flatMap { $0 })
+            }
+            if let region = question.region, !places.isEmpty, !places.contains(region) {
+                if let other = question.home.other, places == [other] { away.append(name(id) ?? id) }
+                continue
+            }
             let season = seasons.map { " · " + $0.joined(separator: ", ") } ?? ""
             let line = "Gather \(name(id) ?? id) · \(price.formatted()) \(currency) each · \(clue)\(season) · check access"
             gathering.append((price, id, line))
         }
+        if let line = question.home.elsewhere(away) { result.lines.append(line) }
         gathering.sort { (-$0.price, $0.id) < (-$1.price, $1.id) }
         result.lines += gathering.prefix(3).map(\.line)
         if gathering.isEmpty { result.lines.append("No priced gathering clues matched.") }
@@ -160,6 +173,7 @@ extension BagReview {
         }
         for id in recount.keys.sorted().prefix(3) { lines.append("\(name(id) ?? id) · \(recount[id] ?? "Recount")") }
         lines += checks.prefix(3)
+        if question.region != .starsea { lines.append(question.home.note) }
         if !question.labels.isEmpty { lines.append(question.labels.joined(separator: " · ")) }
         var unknown: [String] = []
         if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }

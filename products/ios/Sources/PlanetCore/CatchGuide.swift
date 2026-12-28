@@ -55,6 +55,17 @@ public enum CatchGuide {
         public var sameSpot = false
         public var wholeYear = false
         var seasonNotice: String?
+        var home = HomeGalaxy()
+
+        /// An explicit region, including a trip to an islet, wins over the home preference.
+        public mutating func useHome(_ preference: HomeGalaxy) {
+            if let region {
+                home = HomeGalaxy(asked: region.title)
+            } else {
+                home = preference
+                region = preference.region
+            }
+        }
 
         /// Use the same published day for catch lists and earnings. Future rotations cannot fill a calendar gap.
         public func resolvingSeason(using reader: CatalogueReader, sample: Bool = false) async -> Question {
@@ -83,6 +94,7 @@ public enum CatchGuide {
             self.kind = kind
             self.habitat = habitat
             self.region = region
+            if let region { home = HomeGalaxy(asked: region.title) }
             self.season = season
             self.hour = hour
             self.weather = weather
@@ -164,10 +176,13 @@ public enum CatchGuide {
         public let nextOffset: Int?
         public let notice: String?
         let spotReport: String?
+        let elsewhere: [String]
 
         public var text: String {
-            if let spotReport { return spotReport }
+            let basis = question.region == .starsea ? [] : [question.home.note]
+            if let spotReport { return (basis + [spotReport] + elsewhere).joined(separator: "\n") }
             var lines = ["What can I catch · " + (question.labels.isEmpty ? "Any creature" : question.labels.joined(separator: " · "))]
+            lines += basis + elsewhere
             if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
             var counts = ["Matching \(matching)"]
             counts += Kind.allCases.compactMap { kind in byKind[kind].map { "\(kind.rawValue) \($0)" } }
@@ -273,15 +288,34 @@ public enum CatchGuide {
         let joined = plan.map { marks(for: creatures, plan: $0, language: question.language) }
         var found: [Row] = []
         var candidates: [CatalogueValue] = []
+        var away: [String] = []
+        var islets = 0
         for creature in creatures {
             let kind = creature["category"]?.string.flatMap { categoryKind[$0] }
             if let asked = question.kind, kind != asked { continue }
             if let asked = question.habitat, creature["habitat"]?.string != asked { continue }
             let rules = creature["spawn"]?.array ?? []
             let fit = question.hasConditions ? creatureFit(rules, question) : nil
-            if question.hasConditions && fit == nil { continue }
             let id = creature["id"]?.string ?? ""
             let evidence = joined?.evidence[id] ?? []
+            if question.hasConditions && fit == nil {
+                if let other = question.home.other,
+                   !(skipOnesIHave && [.discovered, .donated].contains(status(evidence))),
+                   !question.sameSpot || needsCatch(evidence) || status(evidence) == .unknown {
+                    let biomes = rules.compactMap { biomeIDs($0["biomes"]) }
+                    let places = Set(biomes.flatMap { $0 })
+                    if biomes.count == rules.count && places == ["planetoid." + other.rawValue] {
+                        var visit = question
+                        visit.region = other
+                        if creatureFit(rules, visit) != nil { away.append(creature["name"]?.localized(question.language) ?? id) }
+                    } else if biomes.count == rules.count && places == ["planetoid.starsea"] {
+                        var visit = question
+                        visit.region = .starsea
+                        if creatureFit(rules, visit) != nil { islets += 1 }
+                    }
+                }
+                continue
+            }
             if question.sameSpot {
                 if needsCatch(evidence) || status(evidence) == .unknown { candidates.append(creature) }
                 continue
@@ -327,13 +361,16 @@ public enum CatchGuide {
         }
         let page = Array(found.dropFirst(offset).prefix(limit))
         let end = offset + page.count
+        var elsewhere = [question.home.elsewhere(away)].compactMap { $0 }
+        if islets > 0 { elsewhere.append("\(islets) only on Starsea islets. Use plan_starsea_voyage to choose one.") }
         return Answer(question: question, rows: page, matching: matching, byKind: byKind, byFit: byFit,
                       onlyInAskedSeason: onlyCount, onlyAtAskedTime: timeCount, onlyInAskedWeather: weatherCount,
                       youHave: youHave, unmatchedNotes: joined?.unmatched ?? 0,
                       shownWithoutOnesYouHave: shownWithout, skipNeedsPlanet: skipOnesIHave && joined == nil,
                       nextOffset: end < found.count ? end : nil, notice: notice,
                       spotReport: question.sameSpot ? sharedSpots(candidates, question: question, marks: joined?.evidence ?? [:],
-                                                                  limit: limit, offset: offset, notice: notice) : nil)
+                                                                  limit: limit, offset: offset, notice: notice) : nil,
+                      elsewhere: elsewhere)
     }
 
     // MARK: One place and time
@@ -471,12 +508,15 @@ public enum CatchGuide {
         if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
         func order(_ region: Region) -> Int { Region.allCases.firstIndex(of: region) ?? 0 }
         var covered: Set<String> = []
+        var shownRegions: Set<Region> = []
         var shown = 0
         while shown < 3 {
-            // After the best stop, an alternative earns its place by what it adds.
+            // Reserve a stop for the other galaxy if it adds a catch.
             func rank(_ entry: (key: Stop, value: [Region])) -> [Int] {
-                [-entry.key.ids.subtracting(covered).count, -entry.key.ids.count, -entry.key.length,
-                 entry.value.map(order).min() ?? 0]
+                let added = entry.key.ids.subtracting(covered).count
+                let newRegion = added > 0 && !shownRegions.isSuperset(of: entry.value)
+                return [newRegion ? 0 : 1, -added, -entry.key.ids.count, -entry.key.length,
+                        entry.value.map(order).min() ?? 0]
             }
             func title(_ stop: Stop) -> String {
                 [stop.habitat, stop.season.rawValue, stop.weather?.rawValue ?? ""].joined(separator: " ") + " \(100 + stop.start)"
@@ -490,6 +530,7 @@ public enum CatchGuide {
             let regions = best.value.sorted { order($0) < order($1) }
             stops[stop] = nil
             covered.formUnion(stop.ids)
+            shownRegions.formUnion(regions)
             shown += 1
             let hour = question.hour ?? stop.start
             let skies = regions.first.flatMap { table[Place(habitat: stop.habitat, region: $0, season: stop.season)] } ?? [:]

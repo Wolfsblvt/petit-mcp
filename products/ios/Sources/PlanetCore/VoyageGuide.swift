@@ -21,12 +21,11 @@ extension VoyageGuide {
         let names, trees: Set<String>
     }
 
-    private static let homes = ["planetoid.hexia": "Hexia", "planetoid.tafa": "Taffeh"]
     private static let otherLeads = 8
 
     /// Keep the materials asked for or needed and say which trees drop them.
     private func chopped(_ report: Report, needed: Set<String>, crafting: Set<String>, destinations: [Destination],
-                         reader: CatalogueReader, language: String) async -> (rows: [Chopped], notes: [String]) {
+                         reader: CatalogueReader, language: String, home: HomeGalaxy) async -> (rows: [Chopped], notes: [String]) {
         let wanted = Set((report.want ?? []).map(Self.key))
         guard !wanted.isEmpty || !needed.isEmpty,
               let goods = try? await reader.read([CatalogueValue].self, path: "forage", route: "forage-table",
@@ -40,16 +39,24 @@ extension VoyageGuide {
             let names = Set([row["name"]?.localized(language), row["name"]?.label, id].compactMap { $0 }.map(Self.key))
             let asked = !names.isDisjoint(with: wanted)
             guard asked || needed.contains(id) else { continue }
-            let trees = Set(sources.split(separator: ",").map {
-                Self.key($0.replacingOccurrences(of: #"\s*[\d.]+%\s*$"#, with: "", options: .regularExpression))
-            })
+            let trees = HomeGalaxy.treeNames(sources)
             let name = row["name"]?.localized(language) ?? id
             rows.append(Chopped(id: id, name: name, names: names, trees: trees))
             guard asked || crafting.contains(id), listed.isDisjoint(with: trees) else { continue }
-            let places = Set(goods.filter { $0["name"]?.label.map { trees.contains(Self.key($0)) } == true }
-                .flatMap { $0["locations"]?.array ?? [] }.compactMap { $0["id"]?.string.flatMap { Self.homes[$0] } })
-            let first = places.count == 1 ? places.first.map { " The catalogue places these trees in the \($0) galaxy." } ?? "" : ""
+            let locations = HomeGalaxy.treePlaces(goods, sources: trees)
+            let places = Set(locations.values.flatMap { $0 })
             let from = row.facts(["Dropped when chopping"], language: language).first ?? sources
+            if let region = home.region, places.contains(region) {
+                let local = locations.keys.filter { locations[$0]?.contains(region) == true }.sorted()
+                notes.append("\(name) · Check \(local.joined(separator: ", ")) at home before spending an anchor.")
+                continue
+            }
+            if let other = home.other, places == [other] {
+                notes.append("\(name) drops when you chop \(from) in \(other.title). " + HomeGalaxy.travel)
+                continue
+            }
+            let first = places.count == 1 && !places.contains(.starsea)
+                ? places.first.map { " The catalogue places these trees in the \($0.title) galaxy." } ?? "" : ""
             notes.append("\(name) drops when you chop \(from).\(first) No islet here lists them, so look for one before you spend an anchor on it.")
         }
         return (rows, notes)
@@ -62,7 +69,7 @@ extension VoyageGuide {
 
     /// Use the same access checks and departure budget as a named trip. Only this tool asks for a ranking.
     public func tonight(_ asked: Report, saved: PlayGoals?, reader: CatalogueReader,
-                        language: String, at now: Date) async throws -> Tonight {
+                        language: String, at now: Date, home: HomeGalaxy = HomeGalaxy()) async throws -> Tonight {
         let question = await CatchGuide.Question(region: .starsea, season: asked.season, hour: asked.planetHour,
                                                  weather: asked.weather).resolvingSeason(using: reader)
         var report = asked.changing(season: question.season)
@@ -151,7 +158,7 @@ extension VoyageGuide {
 
         let crafting = Set((preview?.requirements ?? []).flatMap { $0.choices.map(\.id) })
         let chopping = await chopped(report, needed: Set(reasons.keys), crafting: crafting,
-                                     destinations: base.destinations, reader: reader, language: language)
+                                     destinations: base.destinations, reader: reader, language: language, home: home)
         warnings += chopping.notes
         let items = base.destinations.flatMap { $0.islet.creatures + $0.islet.specialties }
         var requested = Set<String>()

@@ -65,6 +65,18 @@ class InvitationsAndCatches(unittest.IsolatedAsyncioTestCase):
 
         self.enterContext(patch("petit_mcp.catalogue.fetch", side_effect=fetch))
 
+    async def test_saved_map_and_a_favorite_away_from_home(self):
+        server.journal().tell_planet(**ROLE, name=None, galaxy="Hexia")
+        answer = await call(INVITE, {})
+        self.assertEqual(answer["suggestion"]["names"], ["Vale"])
+        self.assertIn("saved from you", answer["galaxy_basis"])
+        self.assertIn("Fern", answer["other_galaxy"])
+        favorite = await call(INVITE, {"favorite": "Fern"})
+        self.assertEqual(favorite["suggestion"]["name"], "Fern")
+        visit = await call(INVITE, {"galaxy": "Taffeh"})
+        self.assertEqual(visit["suggestion"]["names"], ["Fern"])
+        self.assertIn("this question", visit["galaxy_basis"])
+
     async def test_no_planet_perk_and_house_costs(self):
         answer = await call(INVITE, {"perk": "concert", "language": "de"})
         self.assertIn("permanent", answer["warning"])
@@ -171,7 +183,10 @@ class InvitationsAndCatches(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((player, uid, server), ("reader", "42", "garden"))
             return {"status": "observed", "observed_at": STAMP, "entries": [{"name": "Vale"}]}
 
-        with patch.object(CommunityJournal, "roster", roster), patch.object(CommunityJournal, "record_catch",
+        from petit_mcp.galaxy import Home
+
+        with patch.object(CommunityJournal, "home", return_value=Home()), \
+                patch.object(CommunityJournal, "roster", roster), patch.object(CommunityJournal, "record_catch",
                 return_value={"status": "ok"}) as save:
             async with hosted.running():
                 answer = await hosted.call(reader, INVITE, {"planet": ROLE})

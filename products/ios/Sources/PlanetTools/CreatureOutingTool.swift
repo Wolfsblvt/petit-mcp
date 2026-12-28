@@ -22,6 +22,7 @@ enum CreatureOutingTool {
         description: "Match wanted creatures with Miracle Parade by game name with language. With an empty wanted list and reported conditions, show possible catches instead. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Set include_vignettes to check published setups that attract the matched creatures. Use only reported game conditions. Missing rules are uncertain.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": .object(conditionFields.merging([
+                        "galaxy": CatchAndGiveLookup.galaxyField,
                         "language": CatalogueLanguage.schema, "query": ["type": "string", "minLength": 1], "include_vignettes": ["type": "boolean"]
                       ]) { _, new in new })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -47,7 +48,7 @@ enum CreatureOutingTool {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func selection(_ arguments: [String: Value]) throws -> CreatureOutingSelection {
-        guard arguments.keys.allSatisfy(["query", "biome", "season", "weather", "planet_hour", "include_vignettes"].contains),
+        guard arguments.keys.allSatisfy(["query", "biome", "season", "weather", "planet_hour", "include_vignettes", "galaxy"].contains),
               case .bool(let includeVignettes) = arguments["include_vignettes"] ?? .bool(false) else {
             throw MCPError.invalidParams("Use a name or clue, game conditions, and true or false for include_vignettes.")
         }
@@ -153,9 +154,10 @@ enum CreatureOutingTool {
     }
 
     static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader,
-                       sample: Bool) async throws -> String {
+                       sample: Bool, readings: [PlanetReading] = []) async throws -> String {
         var options = arguments
         let language = try CatalogueLanguage.read(options.removeValue(forKey: "language"))
+        let home = try CatchAndGiveLookup.home(options.removeValue(forKey: "galaxy"), plan: plan, readings: readings)
         let filters = try selection(options)
         let query = filters.query
         let conditions = filters.conditions
@@ -178,6 +180,7 @@ enum CreatureOutingTool {
             let region = conditions.biome.flatMap { CatchGuide.Region(rawValue: $0.rawValue.replacingOccurrences(of: "planetoid.", with: "")) }
             var question = CatchGuide.Question(region: region, season: conditions.season, hour: conditions.hour,
                                                weather: conditions.weather)
+            question.useHome(home)
             question.language = language
             let catches = try await CatchGuide.answer(question, using: reader, sample: sample, plan: plan)
             return "No wanted creatures on this planet. Here’s what could come out in those conditions.\n" + catches.text
@@ -199,8 +202,17 @@ enum CreatureOutingTool {
             lines.append(later.suggestion + " Check the weather and season again before you go.")
             if let unlock = later.stop.unlock { lines.append("Access · " + unlock) }
         }
+        var local = conditions
+        if conditions.biome == nil {
+            lines.append(home.note)
+            local.biome = home.region.flatMap { CreatureGuide.Biome(rawValue: "planetoid." + $0.rawValue) }
+            if let other = home.other {
+                let away = outing.targets.filter { $0.onlyIn(other) }.map(\.title)
+                if let line = home.elsewhere(away) { lines.append(line) }
+            }
+        }
         for creature in outing.targets {
-            lines.append("\(creature.title) · \(creature.fit(conditions).rawValue)\n" + creature.clues)
+            lines.append("\(creature.title) · \(creature.fit(local).rawValue)\n" + creature.clues)
             if let record = plan.collectionEntry(named: creature.title, category: .creatures) ?? plan.collectionEntry(named: creature.english, category: .creatures), !record.note.isEmpty {
                 lines.append("Your note · " + record.note)
             }

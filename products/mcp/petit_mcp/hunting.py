@@ -7,7 +7,8 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
-from . import catalogue, museum, vignettes
+from . import catalogue, galaxy, museum, vignettes
+from .galaxy import Galaxy
 from .collection import Name
 from .ingredients import ItemId, PlanetRole
 from .visits import GiftReports
@@ -59,6 +60,7 @@ class Outing(BaseModel):
     weather: Weather | None = None
     planet_hour: Hour | None = None
     biome: ItemId | None = None
+    galaxy: Galaxy | None = None
     query: Name | None = None
     offset: Annotated[int, Field(ge=0, strict=True)] = 0
 
@@ -174,6 +176,14 @@ def listed_window(rule: dict, biome: str | None, season: Season | None, hour: in
     if None in results or not results:
         return "unconfirmed"
     return "matches"
+
+
+def only_in(rules: list, biome: str) -> bool:
+    """Every window must explicitly restrict the creature to this one biome."""
+    return bool(rules) and all(
+        isinstance(rule, dict) and isinstance(rule.get("biomes"), list) and rule["biomes"]
+        and all(isinstance(place, dict) and place.get("id") == biome for place in rule["biomes"])
+        for rule in rules)
 
 
 def condition_fit(rules, biome, season, hour, weather):
@@ -575,13 +585,15 @@ def museum_bag(plan: dict, planet: PlanetRole, records: list[dict], gifts: GiftR
 
 
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
-                 language: str, weather: Weather | None = None, *, include_vignettes: bool = False) -> dict:
+                 language: str, weather: Weather | None = None, *, include_vignettes: bool = False,
+                 home: galaxy.Home = galaxy.Home()) -> dict:
     entries = page["entries"]
     source, refs, names = await creature_references(entries, language)
     # Keep every note visible, but count a catch only once per page. Prefer its explicit ID.
     primary = {row["entry_id"]: row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])}
 
     targets = []
+    local = biome or ("planetoid." + home.region if home.region else None)
     for entry in entries:
         key = entry["entry_id"]
         match = {}
@@ -599,8 +611,8 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
         ref = refs.get(key) or {}
         raw = ref.get("spawn")
         rules = raw if isinstance(raw, list) else []
-        fit = condition_fit(rules, biome, season, hour, weather)
-        later = next_check(rules, biome, season, hour, weather) if rules and hour is not None and fit != "matches" else None
+        fit = condition_fit(rules, local, season, hour, weather)
+        later = next_check(rules, local, season, hour, weather) if rules and hour is not None and fit != "matches" else None
         targets.append({**match, "entry_id": entry["entry_id"], "name": entry["name"], "player_note": entry["note"],
                         "player_recorded_at": entry["observed_at"], "catalogue_slug": ref.get("slug"),
                         "habitat": catalogue.localized(ref.get("habitat"), language), "catch_clues": catch_clues(ref, language),
@@ -617,6 +629,13 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
                         "published spawn rules. A next check is an in-game hour inside a listed window if the other "
                         "reported conditions hold. Confirm access, local conditions and sightings in game."}
+    if not biome:
+        trip["galaxy_basis"] = home.note()
+        if home.other:
+            other = "planetoid." + galaxy.REGIONS[home.other]
+            away = [row["name"] for row in distinct if only_in(row["spawn"], other)]
+            if away:
+                trip["other_galaxy"] = home.elsewhere(away)
     if include_vignettes:
         ids = {row.get("catalogue_id", row["entry_id"]) for row in distinct}
         ids = {item_id for item_id in ids if PUBLIC_ID.fullmatch(item_id)}
@@ -641,9 +660,9 @@ def wants_nothing(page: dict, report: Outing) -> bool:
     return not page["entries"] and not report.query and not report.offset
 
 
-async def include(suggestions: list[dict], page: dict, report: Outing, language: str) -> dict:
+async def include(suggestions: list[dict], page: dict, report: Outing, language: str, home: galaxy.Home = galaxy.Home()) -> dict:
     """Pick a conditional first stop without blending mainland and islet rules."""
-    trip = await outing(page, report.biome, report.season, report.planet_hour, language, report.weather)
+    trip = await outing(page, report.biome, report.season, report.planet_hour, language, report.weather, home=home)
     targets = {row["entry_id"]: row for row in trip["targets"] if "duplicate_of" not in row}
     stops = trip["islet_stops"]["stops"]
     best = stops[0] if stops else None
@@ -651,7 +670,8 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
     confirmed_stop = best["matching_conditions"] if best and has_conditions else []
     matched = [row for row in targets.values() if row["fit"] == "matches"]
     possible = [row for row in targets.values() if row["fit"] == "unconfirmed"]
-    details = {"report": report.model_dump(exclude_none=True), "next_offset": trip["next_offset"],
+    details = {**{key: trip[key] for key in ("galaxy_basis", "other_galaxy") if key in trip},
+               "report": report.model_dump(exclude_none=True), "next_offset": trip["next_offset"],
                "islet_count": len(stops),
                "catalogue_status": trip["catalogue"]["status"], "islet_status": trip["islet_stops"]["status"],
                "outside": [row["name"] for row in targets.values() if row["fit"] == "outside"]}

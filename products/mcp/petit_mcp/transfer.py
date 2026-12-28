@@ -132,7 +132,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                     FROM neighbor_gift_days ORDER BY uid,server,name_key,gifted_on,time_zone""")]
                 interactions = [json.loads(row[0]) for row in db.execute("SELECT payload FROM neighbor_reports ORDER BY uid,server,kind,report_id")]
                 crop_fields = [json.loads(row[0]) for row in db.execute("SELECT payload FROM crop_field_reports ORDER BY uid,server,report_id")]
-                told_planets = [dict(row) for row in db.execute("SELECT uid,server,name,told_at FROM told_planets ORDER BY uid,server")]
+                told_planets = [dict(row) for row in db.execute("SELECT uid,server,name,told_at,galaxy FROM told_planets ORDER BY uid,server")]
             observations = [json.loads(row[0]) for row in db.execute("SELECT payload FROM observations ORDER BY at,uid,server")]
             imported = {row["kind"]: json.loads(row["payload"]) for row in db.execute("SELECT kind,payload FROM market_imports")}
             history = price_history.saved(db)
@@ -142,6 +142,9 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         record = newer_market(local[kind], imported.get(kind))
         if record:
             markets[kind] = record
+    for row in told_planets:
+        if row["galaxy"] is None:
+            del row["galaxy"]
     if not directory.is_dir() or not (database.is_file() or markets):
         raise ValueError("No journal or market observations were found at this location.")
     history = price_history.combine(history, imported.get("shop"), local["shop"])
@@ -440,7 +443,7 @@ def restore_player(source: Path, directory: Path) -> dict:
                            [DayGift.model_validate(report).values() for report in gift_days])
             db.executemany("INSERT INTO neighbor_reports VALUES (?,?,?,?,?)", [report.values() for report in interactions])
             db.executemany("INSERT INTO crop_field_reports VALUES (?,?,?,?)", [report.values() for report in crop_fields])
-            db.executemany("INSERT INTO told_planets VALUES (?,?,?,?)", [planet.values() for planet in told_planets])
+            db.executemany("INSERT INTO told_planets (uid,server,name,told_at,galaxy) VALUES (?,?,?,?,?)", [planet.values() for planet in told_planets])
             if version == 7 or (version >= 8 and "web_check_in" in backup):
                 checkin.remember(db, backup["web_check_in"])
             db.executemany("INSERT INTO play_preferences VALUES (?,?)",

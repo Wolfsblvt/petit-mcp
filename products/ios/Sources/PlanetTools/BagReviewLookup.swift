@@ -13,12 +13,13 @@ enum BagReviewLookup {
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
                                      ["type": "string", "description": "Tonight (22) or by day (12)"]]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
+            "galaxy": CatchAndGiveLookup.galaxyField,
             "region": ["type": "string", "enum": ["hexia", "tafa", "starsea"]]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func earn(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
-                     shop: HomeShopReading?, priceTime: Date) async throws -> String {
-        let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "region"]
+                     shop: HomeShopReading?, priceTime: Date, readings: [PlanetReading] = []) async throws -> String {
+        let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "region", "galaxy"]
         guard args.keys.allSatisfy(conditions.union(["minutes", "said_counts", "keep_in_bag"]).contains) else {
             throw MCPError.invalidParams("Use game conditions, minutes, counts or reserves.")
         }
@@ -29,7 +30,7 @@ enum BagReviewLookup {
             }
             minutes = count
         }
-        var question = try CatchAndGiveLookup.question(args.filter { conditions.contains($0.key) })
+        var question = try CatchAndGiveLookup.question(args.filter { conditions.contains($0.key) }, plan: plan, readings: readings)
         question.bestPaidFirst = true
         let said = try args["said_counts"].map(PantryLookup.saidStacks) ?? []
         let keep = try NeighborGiftRoundLookup.reserves(args["keep_in_bag"])

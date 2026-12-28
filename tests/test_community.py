@@ -24,7 +24,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 
-from petit_mcp import neighbor_reports, snowfall
+from petit_mcp import galaxy, neighbor_reports, snowfall
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
 from petit_mcp.owner_journal import OwnerJournal, OwnerOAuth
 from petit_mcp.journal import Journal
@@ -312,7 +312,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             return {"cove": "2026-12-28T00:30:00+00:00"} if player == "player-one" else {}
 
         async with self.running():
+            def home(player, selected, asked):
+                if selected is None:
+                    return galaxy.Home()
+                self.assertEqual(selected.model_dump(), planet)
+                return galaxy.resolve(asked, "Hexia" if player == "player-one" else None)
+
             with patch("petit_mcp.catalogue.fetch", side_effect=catalogue.fetch), \
+                    patch.object(CommunityJournal, "home", side_effect=home), \
+                    patch.object(CommunityJournal, "planning_roles", return_value=[]), \
                     patch.object(CommunityJournal, "collection_entries", collection), \
                     patch.object(CommunityJournal, "list_museum_donations", donations), \
                     patch.object(CommunityJournal, "roster", roster_of), \
@@ -330,10 +338,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 owned = await answer("player-one", "find_what_to_catch", query)
                 other = await answer("player-two", "find_what_to_catch", query)
                 self.assertEqual(owned["spots"][0]["unknown"], ["Eel"])
+                self.assertIn("saved from you", owned["galaxy_basis"])
+                self.assertIn("Tell me", other["galaxy_basis"])
                 self.assertEqual(other["spots"][0]["unknown"], ["Eel", "Frost Trout"])
                 del catalogue.tables["/critter"]
                 mine = await answer("player-one", "find_what_to_catch", catch)
-                self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["Frost Trout"], "discovered")
+                self.assertNotIn("Frost Trout", str(mine["creatures"]))
+                self.assertIn("Frost Trout", mine["other_galaxy"])
                 self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["River Minnow"], "donated")
                 theirs = await answer("player-two", "find_what_to_catch", catch)
                 self.assertEqual({row["you"]["status"] for row in theirs["creatures"]}, {"unknown"})
@@ -809,6 +820,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
         with patch("petit_mcp.catalogue.fetch", side_effect=tables), \
                 patch.object(CommunityJournal, "planning_roles", return_value=[PLANET]) as roles, \
+                patch.object(CommunityJournal, "home", return_value=galaxy.Home()), \
                 patch.object(CommunityJournal, "collection_entries", return_value={"entries": []}), \
                 patch.object(CommunityJournal, "list_museum_donations") as marks, \
                 patch.object(CommunityJournal, "list", return_value=[]), \
@@ -1423,6 +1435,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved["status"], "remembered")
             told, = (await answer(alice, "list_planets"))["roles"]
             self.assertEqual(told, {**role, "name": "Quiet Landing", "source": "told by the player", "readings": "none yet"})
+            await answer(alice, "remember_my_planet", {"planet": {"uid": role["uid"], "game_server": "europe",
+                                                                  "galaxy": "Hexia"}})
+            self.assertEqual((await answer(alice, "list_planets"))["roles"], [{**told, "galaxy": "Hexia"}])
             self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
             self.assertFalse((await answer(bob, "forget_told_planet", role))["removed"])
             self.assertEqual(len((await answer(alice, "list_planets"))["roles"]), 1)
@@ -1442,6 +1457,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(rainy["recommendations"][0]["action"], "Look for Tide Crab.")
             review = await answer(alice, "export_workspace_data")
             self.assertEqual(review["counts"]["told_planets"], 1)
+            self.assertEqual(review["records"]["told_planets"][0]["galaxy"], "Hexia")
             self.assertNotIn("told_planets", (await answer(bob, "export_workspace_data"))["counts"])
             workspace = (await answer(alice, "get_workspace"))["workspace_id"]
             cleared = await answer(alice, "clear_workspace_data", {"expected_workspace": workspace,

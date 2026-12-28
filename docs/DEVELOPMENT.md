@@ -336,7 +336,7 @@ Version 31 keeps the original `journal_page` and ordered `supporting_journal_pag
 
 Version 30 adds the later originals of a journal page, in order.
 
-Version 28 adds `told_planets`: the UID, server, optional name and date of each planet the player named in a conversation. Restore keeps them. The phone lists them as staying in the source file.
+Version 28 and later carry `told_planets` with UID, server, date, optional name and optional reported galaxy. Older rows open without a galaxy. Restore keeps both fields. The phone transfers the galaxy for the matching planet in either direction and leaves the planet name in the source file. A conflicting saved galaxy stays on the phone and appears in the import preview.
 
 The v20 packet introduced `recipe_book_entries` with `uid`, `server`, `recipe_id`, `name`, `mark` (`learned` or `locked`) and offset-bearing `observed_at`. It includes all required earlier full-backup fields, even when empty. These observations are separate from collection entries. Restore preserves the selected planet and the recorded time, and readings-only export and ingest omit the recipe book.
 

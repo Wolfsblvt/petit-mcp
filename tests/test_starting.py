@@ -117,9 +117,21 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         counted, = (await server.list_ingredient_counts(**role))["counts"]
         self.assertEqual((counted["name"], counted["quantity"], counted["source"]), ("Wheat", 9, "player_report"))
 
+    async def test_old_journal_keeps_a_name_when_a_galaxy_is_added(self):
+        import sqlite3
+
+        path = private_dir() / "companion.sqlite3"
+        with sqlite3.connect(path) as db:
+            db.execute("""CREATE TABLE told_planets (uid TEXT, server TEXT, name TEXT, told_at TEXT, PRIMARY KEY(uid,server))""")
+            db.execute("INSERT INTO told_planets VALUES ('42','os_euro','Pond','2026-03-01T10:00:00Z')")
+        planet = starting.ToldPlanet(uid="42", game_server="europe", galaxy="Hexia")
+        server.remember_my_planet(planet)
+        self.assertEqual(Journal(path).told_planets(), [{"uid": "42", "server": "os_euro", "name": "Pond", "galaxy": "Hexia"}])
+
     async def test_a_named_planet_survives_a_full_backup_and_no_readings_export_carries_it(self):
         server.remember_my_planet(starting.ToldPlanet(uid="100000042", game_server="europe", name="Quiet Landing"))
         server.remember_my_planet(starting.ToldPlanet(uid="100000043", game_server="asia"))
+        server.remember_my_planet(starting.ToldPlanet(uid="100000042", game_server="europe", galaxy="Hexia"))
         with TemporaryDirectory() as root:
             path, restored = Path(root) / "player.json", Path(root) / "restored"
             self.assertEqual(export_player(private_dir(), path)["told_planets"], 2)
@@ -132,6 +144,11 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
             packet, repeated = json.loads(path.read_text(encoding="utf-8")), json.loads(again.read_text(encoding="utf-8"))
             self.assertEqual(packet["format"], "petit-player-v28")
             self.assertEqual(repeated["told_planets"], packet["told_planets"])
+            self.assertEqual(packet["told_planets"][0]["galaxy"], "Hexia")
+            self.assertEqual(packet["told_planets"][0]["name"], "Quiet Landing")
+            self.assertNotIn("galaxy", packet["told_planets"][1])
+            book.forget_told_planet("100000042", "os_euro")
+            self.assertEqual(len(book.told_planets()), 1)
             # A backup with a named planet still opens for the single-planet report imports.
             self.assertEqual(import_crop_field_reports(path, restored, ("100000042", "os_euro"))["added"], 0)
             for change in ({"format": "petit-player-v27"}, {"told_planets": [{"uid": "x", "server": "os_euro", "name": None}]}):

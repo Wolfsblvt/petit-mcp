@@ -55,6 +55,22 @@ extension PlayGoalJournal {
         var goals = current.goals
         var added: [String] = []
         var skipped = packet.unmapped
+        let reports = packet.rows("told_planets").compactMap { $0 as? [String: Any] }.filter {
+            $0["uid"] as? String == role.uid && $0["server"] as? String == role.server && $0["galaxy"] != nil
+        }
+        if !reports.isEmpty {
+            if reports.count == 1, let name = reports[0]["galaxy"] as? String, let stamp = reports[0]["told_at"] as? String,
+               let date = PlanetReading.instant(stamp), MoveInGalaxy(name: name, observedAt: date).valid {
+                if let existing = current.moveInGalaxy {
+                    if existing.name != name { skipped.append("Galaxy · Keep your saved \(existing.name). The file says \(name).") }
+                } else {
+                    merged.moveInGalaxy = MoveInGalaxy(name: name, observedAt: date)
+                    added.append("Galaxy · " + name)
+                }
+            } else {
+                skipped.append("Galaxy · Check the name and date in the source file.")
+            }
+        }
         let pagePreview = packet.pages.isEmpty ? nil : try await memories.previewPortablePages(packet.pages, in: scope)
         let conflicts = Set(pagePreview?.conflicts.map(\.id) ?? [])
         for page in pagePreview?.additions ?? [] {
@@ -647,6 +663,17 @@ extension PlayGoalJournal {
             }
             included.append("\(plan.omnidexCounts.count) Omnidex reports")
         }
+        if let galaxy = plan.moveInGalaxy {
+            if includedPages.isEmpty && plan.omnidexCounts.isEmpty {
+                packet["format"] = goalRows.isEmpty ? "petit-player-v28" : "petit-player-v29"
+            }
+            for key in ["journal_taken_back", "cooking_reports", "neighbor_gift_days", "neighbor_reports", "crop_field_reports"] {
+                if packet[key] == nil { packet[key] = [Any]() }
+            }
+            packet["told_planets"] = [["uid": role.uid, "server": role.server, "galaxy": galaxy.name,
+                                        "told_at": PlanetReading.exportTimestamp(galaxy.observedAt)]]
+            included.append("Galaxy · " + galaxy.name)
+        }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
                      "\(collection.count) collection note\(collection.count == 1 ? "" : "s")",
@@ -914,8 +941,9 @@ private struct PortablePlayerPacket {
                 continue
             }
             if key == "told_planets", let rows = value as? [Any] {
-                if !rows.isEmpty {
-                    let names = rows.count == 1 ? "1 planet named in a conversation stays" : "\(rows.count) planets named in a conversation stay"
+                let named = rows.filter { ($0 as? [String: Any])?["galaxy"] == nil || ($0 as? [String: Any])?["name"] is String }
+                if !named.isEmpty {
+                    let names = named.count == 1 ? "1 planet named in a conversation stays" : "\(named.count) planets named in a conversation stay"
                     unmapped.append("Planet names · \(names) in the source file.")
                 }
                 continue

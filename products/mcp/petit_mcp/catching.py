@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BeforeValidator
 
-from . import catalogue, ingredient_groups
+from . import catalogue, galaxy, hunting, ingredient_groups
 from .hunting import (HABITAT_NAMES, Outing, PUBLIC_ID, REGION_NAMES, Habitat, Hour, Season, Weather, catch_clues,
                       hour_matches, weather_matches)
 
@@ -34,6 +34,7 @@ DESCRIPTION = (
     "(hexia, tafa, starsea) or habitat (river, sea, lake...). For planet_hour, “tonight” is 22 and “by day” is 12. "
     "Use it for “What can I fish in winter, and where?”, "
     "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
+    "Use galaxy for a one-question choice. Otherwise use the saved galaxy or latest reading. Explain galaxy_basis. "
     "Season defaults to the current published one. Use year for all seasons. Give planet for saved marks. "
     "Unmarked means unknown. Set skip_ones_i_have to hide discoveries and donations. "
     "For “Which fish sell for the most?” set best_paid_first; sell_price is the listed price of a one-star catch. "
@@ -277,20 +278,27 @@ def _runs(hours: dict[int, set[str]], requested: int | None):
             yield start, length, ids
 
 
+def _spot_status(evidence: list[dict] | None) -> str:
+    """A discovery can still need a gallery donation. A donation supersedes that need."""
+    kinds = {mark["kind"] for mark in evidence or []}
+    if "donated" in kinds:
+        return "done"
+    if kinds & {"wanted", "not_donated"}:
+        return "needed"
+    return "done" if "discovered" in kinds else "unknown"
+
+
 def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limit: int, offset: int) -> dict:
     """Compare the whole table before paging names. Each creature counts once at any one place and hour."""
     places = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     names, rules, needed, checks, islets_only = {}, {}, set(), set(), set()
     for row in rows:
         key = row["id"]
-        # A discovery can still need a gallery donation. A donation supersedes that need.
-        kinds = {mark["kind"] for mark in marks.get(key, [])}
-        if "donated" in kinds:
+        status = _spot_status(marks.get(key))
+        if status == "done":
             continue
-        if kinds & {"wanted", "not_donated"}:
+        if status == "needed":
             needed.add(key)
-        elif "discovered" in kinds:
-            continue
         names[key] = catalogue.localized(row.get("name"), language) or key
         rules[key] = row["spawn"] if isinstance(row.get("spawn"), list) else []
         found = set()
@@ -326,16 +334,18 @@ def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limi
             for start, length, ids in _runs(hours, asked["planet_hour"]):
                 choices[habitat, season, weather, start, length, frozenset(ids)].append(region)
 
-    spots, covered = [], set()
+    spots, covered, shown_regions = [], set(), set()
     while choices and len(spots) < 3:
-        # After the best stop, an alternative earns its place by what it adds.
-        choice = min(choices, key=lambda c: (-len(c[5] - covered), -len(c[5]), -c[4],
+        # With no home selected, reserve a stop for the other galaxy if it adds a catch.
+        choice = min(choices, key=lambda c: (not (c[5] - covered and set(choices[c]) - shown_regions),
+                                             -len(c[5] - covered), -len(c[5]), -c[4],
                                              min(map(REGIONS.index, choices[c])), c[0], c[1], c[2] or "", c[3]))
         habitat, season, weather, start, length, targets = choice
         if not targets - covered:
             break
         regions = sorted(choices.pop(choice), key=REGIONS.index)
         covered |= targets
+        shown_regions.update(regions)
         hour = start if asked["planet_hour"] is None else asked["planet_hour"]
         skies = places[habitat, regions[0], season]
         flags = {key: special_to(rules[key], season, hour, weather) for key in targets}
@@ -382,7 +392,7 @@ def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limi
 async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: SeasonChoice | None,
                     hour: int | None, weather: Weather | None, language: str, *, limit: int = PAGE, offset: int = 0,
                     skip_have: bool = False, best_paid_first: bool = False, collection: list[dict] | None = None,
-                    donations: list[dict] | None = None, same_spot: bool = False) -> dict[str, Any]:
+                    donations: list[dict] | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home()) -> dict[str, Any]:
     """List catchable creatures for the asked conditions. Pass the player's saved rows to tell what is new to them.
 
     Only the public creature table is requested. Marks never leave this host. Catalogue descriptions and trivia can
@@ -392,6 +402,10 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
     season, basis = await resolve_season(season)
     source = await catalogue.fetch("/critter", langs=langs)
     source["season_basis"] = basis
+    home = galaxy.for_region(region, home)
+    if region != "starsea":
+        source["galaxy_basis"] = home.note()
+    region = region or home.region
     asked = {"kind": kind, "habitat": habitat, "region": region, "season": season, "planet_hour": hour, "weather": weather}
     source["asked"] = asked
     if source["status"] != "ok":
@@ -401,12 +415,12 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
         return {**source, "status": "source_schema_changed"}
 
     return from_table(rows, source, asked, language, limit=limit, offset=offset, skip_have=skip_have,
-                      best_paid_first=best_paid_first, collection=collection, donations=donations, same_spot=same_spot)
+                      best_paid_first=best_paid_first, collection=collection, donations=donations, same_spot=same_spot, home=home)
 
 
 def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: int, offset: int = 0,
                skip_have: bool = False, best_paid_first: bool = False, collection: list | None = None,
-               donations: list | None = None, same_spot: bool = False) -> dict:
+               donations: list | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home()) -> dict:
     """Apply the same window and mark checks to a whole creature table already read for another plan."""
     kind, habitat, region = asked.get("kind"), asked.get("habitat"), asked.get("region")
     season, hour, weather = asked.get("season"), asked.get("planet_hour"), asked.get("weather")
@@ -418,6 +432,8 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
     conditions = any(value is not None for value in (region, season, hour, weather))
     found = []
     candidates = []
+    away, islets = [], []
+    other = galaxy.REGIONS.get(home.other)
     for row in creatures:
         if kind is not None and CATEGORY_KIND.get(row.get("category")) != kind:
             continue
@@ -426,12 +442,26 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
         rules = row["spawn"] if isinstance(row.get("spawn"), list) else []
         fit = creature_fit(rules, region, season, hour, weather) if conditions else None
         if conditions and fit is None:
+            evidence = (marks or {}).get(row["id"])
+            if skip_have and mark_status(evidence) in ("donated", "discovered"):
+                continue
+            if same_spot and _spot_status(evidence) == "done":
+                continue
+            if other and hunting.only_in(rules, "planetoid." + other) and creature_fit(rules, other, season, hour, weather):
+                away.append(catalogue.localized(row.get("name"), language) or row["id"])
+            elif other and hunting.only_in(rules, "planetoid.starsea") and creature_fit(
+                    rules, "starsea", season, hour, weather):
+                islets.append(row["id"])
             continue
         if same_spot:
             candidates.append(row)
         else:
             found.append(_row(row, language, fit, rules, special_to(rules, season, hour, weather), marks))
 
+    if away:
+        source["other_galaxy"] = home.elsewhere(away)
+    if islets:
+        source["islets_only"] = f"{len(islets)} only on Starsea islets. Use plan_starsea_voyage to choose one."
     if same_spot:
         result = {**source, "asked": asked, "catalogue": "Miracle Parade",
                   **shared_spots(candidates, asked, marks or {}, language, limit, offset)}
@@ -481,7 +511,7 @@ CHANCES = {"only_in_asked_weather": "come out only in this weather", "only_at_as
            "only_in_asked_season": "come out only in this season"}
 
 
-async def open_hunt(suggestions: list[dict], report: Outing, language: str, collection: list[dict], donations: list[dict]) -> dict:
+async def open_hunt(suggestions: list[dict], report: Outing, language: str, collection: list[dict], donations: list[dict], home: galaxy.Home = galaxy.Home()) -> dict:
     """Name creatures worth looking for right now when the player wants none in particular.
 
     A reported rain or hour passes, so an empty wanted list must not end the answer."""
@@ -490,7 +520,7 @@ async def open_hunt(suggestions: list[dict], report: Outing, language: str, coll
     region = (report.biome or "").removeprefix("planetoid.")
     found = await catchable(None, None, region if region in get_args(Region) else None,
                             report.season, report.planet_hour, report.weather, language,
-                            limit=OPEN_HUNT, skip_have=True, collection=collection, donations=donations)
+                            limit=OPEN_HUNT, skip_have=True, collection=collection, donations=donations, home=home)
     creatures = found.get("creatures")
     if not creatures:
         return {}
@@ -503,5 +533,5 @@ async def open_hunt(suggestions: list[dict], report: Outing, language: str, coll
     index = next((i for i, row in enumerate(suggestions) if row.get("creature_outing")), len(suggestions))
     suggestions[index:index + 1] = []
     suggestions.insert(0 if best else index, move)
-    return {"open_hunt": {**{key: found[key] for key in ("asked", "observed_at", "matching", "coverage") if key in found},
+    return {"open_hunt": {**{key: found[key] for key in ("asked", "observed_at", "matching", "coverage", "galaxy_basis", "other_galaxy", "islets_only") if key in found},
                           "creatures": creatures, "more": "find_what_to_catch"}}

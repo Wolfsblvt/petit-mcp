@@ -8,6 +8,7 @@ from typing import Annotated, Literal, get_args
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PastDatetime
 
 from . import catalogue, farming, reference_tables, snowfall, visits
+from .galaxy import Galaxy, Home
 from .collection import Name
 from .ingredients import ItemCount
 
@@ -18,7 +19,6 @@ DESCRIPTION = ("Who should I invite to move in next? Compare all Neighbors, even
 WARNING = ("Treat moving in as permanent. Slots are limited and players know no way to ask a Neighbor "
            "to leave. Check Starcove and a free slot in game before choosing. The decision is yours.")
 GUIDE = "https://miracleparade.com/guides/inviting-neighbors"
-Galaxy = Literal["Hexia", "Taffeh"]
 MOVE_IN_BOND = 3
 # The invitation guide describes the starting residents as player reports.
 STARTERS = {"Yunguo": "Either galaxy", "Isaki": "Hexia", "Msafiri": "Taffeh"}
@@ -129,6 +129,9 @@ def _suggest(candidates: list, favorite: str | None, perk: str | None, galaxy: s
             return {"reason": "No matching perk among the other Neighbors. Try a skill or a shorter perk name."}
     if not options:
         return {"reason": "Check the current residents in Starcove."}
+    if galaxy:
+        nearby = [row for row in options if row["galaxy"] in (None, galaxy)]
+        options = nearby or options
     best = min(options, key=lambda row: _priority(row, galaxy))
     priority = _priority(best, galaxy)
     if perk:
@@ -136,7 +139,8 @@ def _suggest(candidates: list, favorite: str | None, perk: str | None, galaxy: s
     elif best["bond_levels_missing"] is not None and not priority[0]:
         reason = "Fewest Bond levels left among the reported routes with no outstanding seasonal check."
     else:
-        letters = [row["name"] for row in options if row.get("letter_route")]
+        letters = [row["name"] for row in options if row.get("letter_route")
+                   and (not galaxy or row["galaxy"] in (None, galaxy))]
         if letters:
             return {"names": letters, "reason": "Check PuffPost for a letter that starts a Memo. "
                     "These routes can begin without a voyage. Check Starcove for unsettled contacts and compare Bond."}
@@ -245,4 +249,13 @@ async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | 
                                "not move-in fees. Co-build costs are for later house work.",
                    "unmatched_reports": [report.neighbor for report in progress or [] if report.neighbor not in used],
                    "suggestion": _suggest(candidates, favorite, perk, galaxy), "neighbors": candidates})
+    if galaxy:
+        home = Home(galaxy)
+        away = [row["name"] for row in candidates if row["galaxy"] == home.other and row["residency"] != "seen_on_card"]
+        if away:
+            answer["other_galaxy"] = home.elsewhere(away)
+        # Keep a favorite, perk match or reported contact even on the other map.
+        answer["neighbors"] = [row for row in candidates if row["galaxy"] != home.other
+                               or row.get("favorite") or row.get("perk_matches") or row.get("report")
+                               or row["residency"] == "seen_on_card"]
     return answer

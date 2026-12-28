@@ -106,6 +106,40 @@ class FixtureJournal(unittest.IsolatedAsyncioTestCase):
 
 
 class WhatCanICatch(FixtureJournal):
+    async def test_latest_exact_name_saved_preference_and_one_trip(self):
+        uid = "42"
+        planet = {"uid": uid, "server": "os_euro"}
+        def reading(day, label):
+            self.book.remember({"role": planet, "source": "Fixture", "observed_at": f"2026-03-0{day}T12:00:00Z",
+                                "facts": {"profile": {"galaxy": label}}})
+
+        args = {"kind": "fish", "season": "winter", "same_spot": True}
+        reading(1, "禾夏")
+        first = await self.call("find_what_to_catch", args)
+        self.assertIn("latest reading", first["galaxy_basis"])
+        self.assertTrue(all(spot["regions"] == ["Hexia"] for spot in first["spots"]))
+        self.assertIn("Frost Trout", first["other_galaxy"])
+        self.assertNotIn("Winter Eel", first["other_galaxy"])
+        reading(2, "Hexia Gardens")
+        unknown = await self.call("find_what_to_catch", args)
+        self.assertIn("Tell me", unknown["galaxy_basis"])
+        self.assertIn("Taffeh", str(unknown["spots"]))
+
+        await self.call("remember_my_planet", {"planet": {"uid": uid, "game_server": "europe", "galaxy": "Taffeh"}})
+        reading(3, "Hexia")
+        local = await self.call("find_what_to_catch", {"season": "winter", "limit": 1})
+        self.assertIn("saved from you", local["galaxy_basis"])
+        self.assertEqual(local["asked"]["region"], "tafa")
+        self.assertIn("River Minnow", local["other_galaxy"])
+        self.assertEqual(local["next_offset"], 1)
+        visit = await self.call("find_what_to_catch", {**args, "galaxy": "Hexia"})
+        self.assertIn("this question", visit["galaxy_basis"])
+        islet = await self.call("find_what_to_catch", {"region": "starsea", "season": "winter"})
+        self.assertIn("Tide Crab", str(islet["creatures"]))
+        self.assertNotIn("galaxy_basis", islet)
+        self.assertEqual(self.book.told_planets()[0]["galaxy"], "Taffeh")
+        self.assertNotIn(uid, self.public_requests())
+
     async def test_one_spot_counts_needed_kinds_across_the_table_before_paging(self):
         self.catalogue.calendar["seasons"] = [
             {"start": "2000-01-01T06:00:00", "end": "2100-01-01T05:59:59", "season": "winter"}]

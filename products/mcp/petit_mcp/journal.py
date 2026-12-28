@@ -92,7 +92,7 @@ class Journal:
                     END;
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS told_planets (
-                        uid TEXT NOT NULL, server TEXT NOT NULL, name TEXT, told_at TEXT NOT NULL, PRIMARY KEY(uid,server)
+                        uid TEXT NOT NULL, server TEXT NOT NULL, name TEXT, told_at TEXT NOT NULL, galaxy TEXT, PRIMARY KEY(uid,server)
                     );
                     CREATE TABLE IF NOT EXISTS saved_task_boards (scope TEXT PRIMARY KEY, payload TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
@@ -240,12 +240,13 @@ class Journal:
                         DELETE FROM journal_page_pictures WHERE scope=OLD.scope AND entry_id=OLD.id;
                     END;
                 """)
-                # Existing pages predate save receipts and places. They remain readable and explicitly forgettable.
-                for column in ("undo_id", "place"):
-                    if column not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
+                # Recheck under the write lock in case another connection upgraded the journal first.
+                for table, column in (("journal_pages", "undo_id"), ("journal_pages", "place"), ("told_planets", "galaxy")):
+                    info = f"PRAGMA table_info({table})"
+                    if column not in {row["name"] for row in db.execute(info)}:
                         db.execute("BEGIN IMMEDIATE")
-                        if column not in {row["name"] for row in db.execute("PRAGMA table_info(journal_pages)")}:
-                            db.execute(f"ALTER TABLE journal_pages ADD COLUMN {column} TEXT")
+                        if column not in {row["name"] for row in db.execute(info)}:
+                            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
                         db.commit()
                 yield db
         finally:
@@ -1058,17 +1059,24 @@ class Journal:
                 UNION SELECT uid,server FROM told_planets
                 ORDER BY uid,server""")]
 
-    def tell_planet(self, uid: str, server: str, name: str | None) -> dict:
+    def tell_planet(self, uid: str, server: str, name: str | None, galaxy: str | None = None) -> dict:
         """Remember a planet the player named. Telling it again corrects the name."""
         with self.open() as db:
             existed = db.execute("SELECT 1 FROM told_planets WHERE uid=? AND server=?", (uid, server)).fetchone()
-            db.execute("""INSERT INTO told_planets VALUES (?,?,?,?) ON CONFLICT(uid,server)
-                DO UPDATE SET name=excluded.name""", (uid, server, name, datetime.now(UTC).isoformat()))
+            db.execute("""INSERT INTO told_planets (uid,server,name,told_at,galaxy) VALUES (?,?,?,?,?)
+                ON CONFLICT(uid,server) DO UPDATE SET name=coalesce(excluded.name,told_planets.name),
+                galaxy=coalesce(excluded.galaxy,told_planets.galaxy), told_at=excluded.told_at""",
+                (uid, server, name, datetime.now(UTC).isoformat(), galaxy))
         return {"status": "updated" if existed else "remembered"}
+
+    def told_galaxy(self, uid: str, server: str) -> str | None:
+        with self.open() as db:
+            row = db.execute("SELECT galaxy FROM told_planets WHERE uid=? AND server=?", (uid, server)).fetchone()
+            return row["galaxy"] if row else None
 
     def told_planets(self) -> list[dict]:
         with self.open() as db:
-            return [dict(row) for row in db.execute("SELECT uid,server,name FROM told_planets ORDER BY uid,server")]
+            return [dict(row) for row in db.execute("SELECT uid,server,name,galaxy FROM told_planets ORDER BY uid,server")]
 
     def forget_told_planet(self, uid: str, server: str) -> dict:
         """Forget only the player's naming. Counts and readings for the planet stay until removed separately."""
