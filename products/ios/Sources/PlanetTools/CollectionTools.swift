@@ -148,6 +148,100 @@ enum CollectionTools {
                                      "note": ["type": "string"]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
+    private static let namesSchema: Value = ["type": "array", "minItems": 1, "maxItems": 50,
+                                              "items": ["type": "string", "minLength": 1]]
+
+    static let catchNames = Tool(name: "record_catch", title: "I caught it!",
+        description: "Save named catches together when asked. Give names in the player's game language. Keep earlier clues. Ask about ambiguous names. Only include unlisted names in keep_as_said when the player asks. Use take_back_catch with the returned undo_id to reverse this batch.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["names"],
+                      "properties": ["names": namesSchema, "language": CatalogueLanguage.schema, "keep_as_said": namesSchema]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    static let page = Tool(name: "record_collection_page", title: "Save a page of named entries",
+        description: "Save confirmed wanted or discovered names with catalogue IDs. Supply names in the game language or entries keyed by exact IDs from match_catalogue_names. Never infer names from totals.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["category", "state"],
+                      "properties": ["category": categorySchema, "state": stateSchema, "language": CatalogueLanguage.schema,
+                                     "names": namesSchema, "entries": ["type": "object", "minProperties": 1, "maxProperties": 50,
+                                                                         "additionalProperties": ["type": "string", "minLength": 1]]]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    static let undoCatch = Tool(name: "take_back_catch", title: "Undo a batch of discoveries",
+        description: "Use the undo_id from record_catch or record_collection_page to restore earlier entries or remove new ones. Later edits win.",
+        inputSchema: PlayGoalTools.undoSchema, annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    static func recordPage(_ operation: String, args: [String: Value], journal: PlayGoalJournal,
+                           scope: PlayGoalScope, reader: CatalogueReader) async throws -> String {
+        if operation == undoCatch.name {
+            let restored = try await journal.undoCatch(PlayGoalTools.undoID(args), in: scope)
+            return restored.isEmpty ? "Nothing to undo on this planet. Later edits stay." : "Restored · " + restored.joined(separator: ", ")
+        }
+        let catchReport = operation == catchNames.name
+        let permitted = catchReport ? ["names", "language", "keep_as_said"] : ["names", "language", "entries", "state", "category"]
+        guard args.keys.allSatisfy(permitted.contains) else { throw MCPError.invalidParams("Give one page of confirmed names.") }
+        let category: CollectionNote.Category
+        let state: CollectionNote.State
+        if catchReport {
+            category = .creatures
+            state = .discovered
+        } else {
+            guard case .string(let group) = args["category"], let selected = CollectionNote.Category(rawValue: group),
+                  case .string(let status) = args["state"], let chosen = CollectionNote.State(rawValue: status) else {
+                throw MCPError.invalidParams("Choose a category and wanted or discovered.")
+            }
+            category = selected
+            state = chosen
+        }
+        func names(_ value: Value) throws -> [String] {
+            guard case .array(let rows) = value, (1...50).contains(rows.count) else {
+                throw MCPError.invalidParams("Give one to fifty names.")
+            }
+            return try rows.map { row in
+                guard case .string(let text) = row, !text.contains(where: \.isNewline),
+                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw MCPError.invalidParams("Give one nonempty name per entry.")
+                }
+                return text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        let language = try CatalogueLanguage.read(args["language"])
+        let ids: [String: String]
+        let titles: [String]
+        if case .object(let rows) = args["entries"], args["names"] == nil {
+            let ordered = rows.keys.sorted()
+            titles = try names(.array(ordered.compactMap { rows[$0] }))
+            guard Set(titles).count == titles.count else { throw MCPError.invalidParams("Choose one ID per name.") }
+            ids = Dictionary(uniqueKeysWithValues: zip(titles, ordered))
+        } else if let supplied = args["names"], args["entries"] == nil {
+            titles = try names(supplied)
+            ids = [:]
+        } else {
+            throw MCPError.invalidParams("Give names or a map of IDs to names.")
+        }
+        let keep = Set(try args["keep_as_said"].map(names) ?? [])
+        guard keep.isSubset(of: titles) else { throw MCPError.invalidParams("Include each spelling to keep in names too.") }
+        let kinds: [CollectionNote.Category: String] = [.creatures: "critter", .dishes: "recipe", .furniture: "furniture", .clothing: "clothing"]
+        let result = try await reader.matchNames(titles, kind: kinds[category], language: language, close: 5)
+        var entries: [(name: String, id: String?)] = []
+        var lines: [String] = []
+        for title in titles {
+            if let exact = result.matched[title], ids[title] == nil || ids[title] == exact.id {
+                entries.append((exact.name, exact.id))
+            } else if let open = result.unresolved.first(where: { $0.name == title }) {
+                if let id = ids[title], open.reason == .ambiguous, let exact = open.candidates.first(where: { $0.id == id }) {
+                    entries.append((exact.name, id))
+                } else if open.reason == .noExactMatch, keep.contains(title) {
+                    entries.append((title, nil))
+                } else {
+                    lines.append("Choose a match for \(title) · " + open.candidates.map(\.line).joined(separator: ", "))
+                }
+            } else {
+                lines.append("Check the ID for \(title). Nothing saved for this name.")
+            }
+        }
+        lines += try await journal.recordPage(entries, category: category, state: state, in: scope)
+        return lines.joined(separator: "\n")
+    }
+
     static let addNames = Tool(name: "add_collection_names", title: "Add several collection names",
         description: "Add new names the player explicitly reports together in one category and state. One name per array item. Keep existing entries unchanged. Never infer names or discoveries from counts or an image.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["category", "names", "state"],

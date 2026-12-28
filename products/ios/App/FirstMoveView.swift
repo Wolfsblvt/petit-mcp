@@ -4,9 +4,35 @@ import PlanetTools
 import SwiftUI
 import UIKit
 
+/// Keep a slow reward lookup from delaying the rest of the visit.
+private struct RewardFirstMove: View {
+    let scope: PlayGoalScope
+    let readings: [PlanetReading]
+    let plan: PlayGoals
+    let sample: Bool
+    @State private var advice: String?
+
+    var body: some View {
+        Group {
+            if let advice {
+                Text(advice).textSelection(.enabled)
+            } else {
+                ProgressView("Checking Omnidex rewards…")
+            }
+        }
+        .task(id: plan) {
+            advice = nil
+            let result = await LocalPlanetSession.rewardAdvice(scope: scope, readings: readings, plan: plan, sample: sample)
+            if !Task.isCancelled { advice = result }
+        }
+        .id(readings)
+    }
+}
+
 /// Freeze the visit the player opened, excluding estimates for goals already finished or removed.
 struct VisitQuestion {
     let lowestFavorFirst: Bool
+    let prioritizeReward: Bool?
     let minutes: Int?
     let collectionFocus: CollectionFocus?
     let skipped: [String]
@@ -17,8 +43,9 @@ struct VisitQuestion {
 
     init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int],
          firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>, lowestFavorFirst: Bool,
-         notFarming: Bool = false) {
+         notFarming: Bool = false, prioritizeReward: Bool? = nil) {
         self.lowestFavorFirst = lowestFavorFirst
+        self.prioritizeReward = prioritizeReward
         self.minutes = minutes ?? plan.minutes
         self.collectionFocus = collectionFocus
         let open = plan.goals.filter { $0.isOpen }
@@ -29,6 +56,9 @@ struct VisitQuestion {
         var times: [String: Int] = [:]
         var lines: [String] = []
         if notFarming { lines.append("I am not farming during this visit.") }
+        if let prioritizeReward {
+            lines.append(prioritizeReward ? "Put the closest Omnidex reward first this visit." : "Skip reward priority this visit.")
+        }
         let preferred = open.first { $0.id == firstGoalID && !ids.contains($0.id) }
         self.firstGoalID = preferred?.id.uuidString
         if let preferred { lines.append("Try “\(preferred.title)” first if it fits.") }
@@ -379,6 +409,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @State private var saved: Visit?
     @State private var unavailableChoice = false
     @State private var choosingFirst = false
+    @State private var rewardOverride: Bool?
     @State private var estimating: (goal: PlayGoal, resume: Bool)?
     @State private var duration = ""
     @State private var editing: PlayGoal?
@@ -563,7 +594,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                    visit: VisitQuestion(plan: saved.plan, minutes: Int(draft.minutes), skipping: draft.allSkipped,
                                         estimates: draft.estimates, firstGoalID: draft.firstGoalID, collectionFocus: draft.focus,
                                         reserving: draft.reserveGoalIDs, lowestFavorFirst: draft.lowestFavorFirst,
-                                        notFarming: draft.notFarming))
+                                        notFarming: draft.notFarming, prioritizeReward: rewardOverride))
     }
 
     @ViewBuilder private var standaloneDock: some View {
@@ -899,6 +930,17 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
                     personalSteps(at: now, agenda: agenda, inline: inBook || wide)
                 } else if let visit, let agenda {
+                    if saved.scope.role != nil {
+                        let rewardFirst = rewardOverride ?? saved.plan.prioritizeReward ?? false
+                        // The visit itself stays on top. Its choices sit behind Change the plan, like the others.
+                        if !compactVisit || draft.showRouteChoices || !saved.plan.goals.contains(where: \.isOpen) {
+                            Toggle("Omnidex reward first", isOn: Binding(get: { rewardFirst }, set: { rewardOverride = $0 }))
+                                .accessibilityHint("Changes this visit only. Your scheduled goals stay in order.")
+                        }
+                        if rewardFirst {
+                            RewardFirstMove(scope: saved.scope, readings: saved.readings, plan: saved.plan, sample: sample)
+                        }
+                    }
                     if agenda.selected.isEmpty {
                         firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                     }
@@ -1229,6 +1271,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             }
         }
+        .onChange(of: saved?.scope) { _ in rewardOverride = nil }
         .onChange(of: saved?.plan) { plan in
             if let plan {
                 if draft.scope == saved?.scope { draft.lastPlan = plan }

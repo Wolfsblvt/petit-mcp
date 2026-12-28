@@ -44,7 +44,7 @@ enum FarmingLookup {
     }
 
     static let shopping = Tool(name: "plan_seed_shopping", title: "How much Dough for these seeds?",
-        description: "Estimate a seed list at Miracle Parade reference prices. Give English crop or seed names and quantities. A one-trip budget overrides the selected planet’s last Dough count. No live stock check.",
+        description: "Estimate a seed list at Miracle Parade reference prices. Give English crop or seed names and quantities. A one-trip budget overrides the selected planet’s last Dough count. Check dated saved shelf and board sightings. No live stock check.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crops"], "properties": [
             "language": CatalogueLanguage.schema,
             "crops": ["type": "object", "minProperties": 1, "additionalProperties": ["type": "integer", "minimum": 1]],
@@ -52,7 +52,7 @@ enum FarmingLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func shoppingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
-                               canPriceBag: Bool) async throws -> String {
+                               canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now) async throws -> String {
         guard args.keys.allSatisfy({ ["crops", "available_dough", "language"].contains($0) }),
               case .object(let crops) = args["crops"], !crops.isEmpty else {
             throw MCPError.invalidParams("Give a list of crops and seed quantities.")
@@ -74,7 +74,8 @@ enum FarmingLookup {
         }
         let currency = GameMoney.name("Dough", language: try CatalogueLanguage.read(args["language"]))
         let table = try await CropTable.load(using: reader)
-        let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency)
+        let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency,
+                                          shop: shop, at: now)
         var lines = estimate.report
         if let budget { lines.append("Trip budget · \(budget) \(currency)") }
         else if let saved { lines.append("Using " + balanceReport(saved, currency: currency)) }
@@ -124,7 +125,7 @@ enum FarmingLookup {
     }
 
     static let planting = Tool(name: "plan_seed_planting", title: "Which seeds do I still need to buy?",
-        description: "Plan seed purchases for planting targets. Give targets by English crop or seed name and seed_counts keyed by the same names, from stacks the player actually counted. Use 0 when they counted none and leave out a stack they did not check. The estimate prices only the known shortages at Miracle Parade reference prices. A one-trip budget overrides the selected planet’s last Dough count. Saves nothing and makes no live stock check.",
+        description: "Plan seed purchases for planting targets. Give targets by English crop or seed name and seed_counts keyed by the same names, from stacks the player actually counted. Use 0 when they counted none and leave out a stack they did not check. The estimate prices only the known shortages at Miracle Parade reference prices. A one-trip budget overrides the selected planet’s last Dough count. Uses saved home seeds and board codes when available, with their dates. Saves nothing and makes no live stock check.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["targets", "seed_counts"], "properties": [
             "language": CatalogueLanguage.schema,
             "targets": ["type": "object", "minProperties": 1, "maxProperties": 100,
@@ -141,7 +142,7 @@ enum FarmingLookup {
     }
 
     static func plantingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
-                               canPriceBag: Bool) async throws -> String {
+                               canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now) async throws -> String {
         guard args.keys.allSatisfy({ ["targets", "seed_counts", "available_dough", "language"].contains($0) }),
               case .object(let targetValues) = args["targets"], !targetValues.isEmpty, targetValues.count <= 100,
               case .object(let countValues) = args["seed_counts"], countValues.count <= 100 else {
@@ -164,7 +165,7 @@ enum FarmingLookup {
             shopping["language"] = args["language"]
             if let budget = args["available_dough"] { shopping["available_dough"] = budget }
             lines.append("")
-            lines.append(try await shoppingReport(shopping, reader: reader, saved: saved, canPriceBag: canPriceBag))
+            lines.append(try await shoppingReport(shopping, reader: reader, saved: saved, canPriceBag: canPriceBag, shop: shop, at: now))
         }
         return (lines + [SeedPlanting.coverage]).joined(separator: "\n")
     }

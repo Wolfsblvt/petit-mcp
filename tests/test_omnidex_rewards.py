@@ -1,17 +1,57 @@
 """Verify reward thresholds against dated, uneven player readings."""
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from petit_mcp import omnidex_rewards, transfer
 from petit_mcp.journal import Journal
 from petit_mcp.planning import PlayPreferences
 from petit_mcp.collection import CollectionPage
-from petit_mcp.server import get_collection_progress, plan_omnidex_rewards, what_should_i_do_next
+from petit_mcp.server import (get_collection_progress, list_omnidex_counts, plan_omnidex_rewards,
+                              record_omnidex_count, what_should_i_do_next)
 
 
 class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
+    async def test_player_count_survives_transfer_and_yields_to_an_official_track(self):
+        role = {"uid": "42", "server": "test"}
+        sections = [{"id": "collection-milestones", "rows": [{"category": {"eng": "Fish"}, "count": 65}]},
+                    {"id": "archivist-ranks", "rows": [{"score": 30}]}]
+        reference = {"status": "ok", "data": {"sections": sections}}
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: reference.copy()):
+            report = dict(role, track="fish", collected=62, total=120, observed_at="2025-01-03T10:00:00+02:00")
+            self.assertEqual(record_omnidex_count(omnidex_rewards.CountReport(**report))["status"], "recorded")
+            older = dict(report, collected=10, observed_at="2025-01-01T10:00:00Z")
+            self.assertEqual(record_omnidex_count(omnidex_rewards.CountReport(**older))["status"], "newer_report_kept")
+            self.assertFalse(list_omnidex_counts("43", "test")["reports"])
+            with self.assertRaises(ValueError):
+                omnidex_rewards.CountReport(**dict(report, collected=121))
+            with self.assertRaises(ValueError):
+                omnidex_rewards.CountReport(**dict(report, observed_at="2025-01-01T12:00:00"))
+            self.assertEqual((await plan_omnidex_rewards())["collection_tracks"][0]["current"], 62)
+            self.assertEqual(get_collection_progress()["player_reports"][0]["collected"], 62)
+            plan = await what_should_i_do_next(prioritize_reward=True)
+            milestone = plan["recommendations"][0]["milestones"][0]
+            self.assertEqual((milestone["count"], milestone["remaining"], milestone["count_source"]), (62, 3, "player report"))
+            packet, _ = transfer.player_packet(Path(state), readings_only=False)
+            self.assertEqual(packet["format"], "petit-player-v32")
+            backup = Path(state) / "player.json"
+            backup.write_text(json.dumps(packet))
+            transfer.restore_player(backup, Path(state) / "restored")
+            restored = Journal(Path(state) / "restored" / "companion.sqlite3")
+            self.assertEqual(restored.omnidex_counts(**role), list_omnidex_counts(**role)["reports"])
+            book = Journal(Path(state) / "companion.sqlite3")
+            book.remember({"role": role, "source": "card", "observed_at": "2025-01-02T10:00:00Z",
+                           "facts": {"omnidex": {"categories": [{"type": "fish", "collected": 63, "total": 120}]}}})
+            rewards = await plan_omnidex_rewards(**role, subgroup_counts={"fish": 64})
+            self.assertEqual(rewards["collection_tracks"][0]["current"], 63)
+            self.assertEqual(rewards["player_reports"][0]["collected"], 62)
+            self.assertEqual(rewards["player_reports"][0]["observed_at"], "2025-01-03T08:00:00.000000+00:00")
+            self.assertEqual(get_collection_progress(**role)["player_reports"], rewards["player_reports"])
+
     async def test_conflicting_dish_counts_cannot_drive_the_first_move_or_reward(self):
         role = {"uid": "42", "server": "test"}
         sections = [{"id": "collection-milestones", "rows": [

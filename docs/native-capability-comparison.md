@@ -36,8 +36,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 - **Saved batch size**: same evidence, same fit. A recipe goal saved with 3 crafts reserves three crafts in visit packing, bag checks, `plan_crafting_session` and `lookup_cooking_recipe` unless that check names its own crafts. One craft is stored as absent, so older goals and backups open unchanged.
 - **Counts for this check only**: same evidence, same result. `lookup_cooking_recipe` takes `counts_for_this_check` by catalogue item ID, as `plan_recipe_from_journal` does on the server. A given count replaces the saved count for that answer, including zero, is labelled as not saved and never triggers a recount reminder. Nothing is written to the journal. Personal labels and `price_surplus` cannot use one-off counts.
-- **Visit notes**: the phone keeps the player’s note with today’s visit (`set_neighbor_visited` note, or **Add a note to today’s visit** on a visited Neighbor in **Plan Neighbor visits**) and reads notes back with `list_neighbor_visits`. Notes travel in the portable player file both ways. The server can record a note for any visit time; the phone notes today’s visit, which is when a player reports it.
-- **Reward priority**: `plan_play_session` takes `prioritize_reward` and `subgroup_counts`, and `update_play_preferences` can remember `prioritize_reward` on a planet. Counts imply it and refusing it while giving counts is an error, as on the server. The phone opens the visit with the same “Open … in your Omnidex” move and the same closest-gap reason. For Dishes the server picks a candidate dish; the phone points to `plan_dish_discoveries` with the planet’s recipe notes instead.
+- **Visit notes**. Tell Sprout “I visited Tika yesterday” or give a date or exact time. `set_neighbor_visited` keeps a day-only report in the device’s time zone with the time unknown. `list_neighbor_visits` recalls it and the player’s note. **Plan Neighbor visits** still offers today’s mark and note. Exact visits travel in the portable player file. Day-only visits stay in the native plan.
+- **Reward priority**. Choose **Omnidex reward first** in **First move** or ask Sprout for `plan_play_session` with `prioritize_reward`. The choice applies to this visit. A saved preference supplies the starting choice. One-visit `subgroup_counts` imply priority. When Dishes is closest, Sprout names candidates from the menu, skipping learned dishes and asking the player to check the Omnidex before cooking. The servers can also check ingredients against visit reservations.
 - **Private pages**: this was never a gap. Since the page editors gained “Just for you”, a private page has stayed out of Sprout’s recall, outings, landmarks, Sprout’s picture access and shared albums unless the player includes private pages. It stays readable in the journal and can be opened to Sprout again from the same switch. An earlier version of this page listed it as missing.
 
 ## Questions Sprout can now answer
@@ -71,7 +71,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Find goals and bookmarks | `list_goals` | `list_play_goals` | Same |
 | Remember why a goal mattered | `save_goal` with `journal_page`, `edit_goal` with `add_journal_page`, `list_goals` | Goal editor, `search_journal_pages` with `goal_id` | Both follow the original and later pages. The phone transfers links from the selected planet in v31 |
 | Which goals use this ingredient | `find_goals_by_ingredient` | `list_play_goals` with ingredient words or an exact item ID | Same ability |
-| Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Differs: with `prioritize_reward`, a Dishes reward points to `plan_dish_discoveries` instead of naming a dish. The First move screen has no reward switch; ask Sprout or save the preference |
+| Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Both name dish candidates for a nearby Dishes reward. The phone offers a one-visit switch and checks recipe notes. The servers also consider available ingredients |
 | Remember play preferences | `get_play_preferences`, `update_play_preferences` | Same names | Differs: per plan; `prioritize_reward` on planet plans only |
 | Before the next reset | `plan_before_reset` | Same name | Same |
 | Setup or blueprint checklist | `plan_setup_requirements`, `plan_saved_setup_goal` | Screenshot importer saves the checklist on a goal; `list_play_goals` with a goal ID compares it with the bag | App for capture, Sprout for the comparison |
@@ -126,7 +126,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Price alert delivery history | `get_crop_alert_history` | None | No phone meaning while the phone delivers no price alerts |
 | Seed shopping | `plan_seed_shopping` | Same name | Same |
 | Decide what to plant | `compare_crops_to_plant` | Same name | Both compare seed costs, seedling stages, regular and Dreamcrown prices, Greenmarket ranges and featured weeks. The phone can also show the seeds you counted and crops you already planted alongside the comparison. Neither source gives growing hours |
-| Seed purchases for planting targets | `plan_seed_planting` | Same name | Differs: the phone prices shortages at catalogue reference prices and has no shop sightings or board routes. A stack the player did not count stays unknown on both sides. Without a trip budget the phone uses the planet’s last recorded Dough |
+| Seed purchases for planting targets | `plan_seed_planting` | Same name | Both price counted shortages. The phone shows the dated saved home shelf and seed board, checks home first and suggests visit codes covering the most remaining names. Expired and unconfirmed periods give no stop. Without a trip budget it uses the planet’s last recorded Dough |
 | Crop grades, care and breeding | `plan_crop_care`, `plan_crop_breeding` | Same names, plus `lookup_crop_grade` | Same |
 | Crown bed reports | `record_crop_field_report`, `list_crop_field_reports`, `forget_crop_field_report` | Same names | Same |
 | Seasons and featured crops | `get_game_calendar` | Same name | Same |
@@ -143,7 +143,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | Both add a separate game recap with `away_days` or `include_game`, even without a comparison reading. The phone uses `offset` for more collection reports |
 | Sources and refresh options | `get_connection_status` | `get_reading_coverage` and the account screen | Same ability |
 | Residents and favor | `get_observed_neighbors` | `get_resident_roster`, `compare_neighbor_rosters` | Same ability |
-| Omnidex progress and rewards | `get_collection_progress`, `plan_omnidex_rewards` | Same names, plus `next_collection_visit` | Same |
+| Omnidex progress and rewards | `get_collection_progress`, `plan_omnidex_rewards` | Same names, plus `next_collection_visit` | Both give a valid official reading priority for the same track, then a one-visit count, then the saved player report. A combined Creatures total leaves fish unknown |
+| Remember “62 of 120 fish” | `record_omnidex_count`, `list_omnidex_counts` | Same names | Both keep the latest dated player report per track and planet. The servers take a report with UID, server and observation time. The phone uses the open planet and defaults to now. Counts identify no individual entries |
 | Luca Arbor | `plan_luca_arbor` | Same name | Same |
 | Web check-in | `get_web_check_in`, `get_web_check_in_calendar` | `check_web_check_in_now`, `get_saved_web_check_in`, `get_web_check_in_calendar` | Same ability |
 
@@ -153,7 +154,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | --- | --- | --- | --- |
 | Find and record collection entries | `list_collection_entries`, `record_collection_entry`, `add_collection_names` | Same names | Same |
 | Mark a saved entry discovered or wanted | `set_collection_state` | `record_collection_entry` with a state | Same ability |
-| Record a page of named entries with catalogue IDs | `record_collection_page` | `add_collection_names` keeps names without IDs | Differs |
+| Record a page of named entries with catalogue IDs | `record_collection_page` | Same name, with names and game language or matched IDs | Both preserve earlier clues. The phone resolves exact matches locally and asks about ambiguous names. `add_collection_names` still accepts personal labels |
+| Tick off caught creatures | `record_catch`, `take_back_catch` | Same names | Sprout matches the game language and English, counts known named discoveries by kind with `list_omnidex_counts` and uses IDs for catch suggestions. Undo uses an in-app receipt and skips later edits |
 | Forget a collection entry | `forget_collection_entry` | Same name, Collection notes screen | The phone uses category and exact name. The servers use planet and entry ID |
 | Bring back a forgotten entry | `undo_collection_forget` | Same name in Sprout | Restores the original report time and note. The servers also require the planet and entry ID |
 | Match transcribed Omnidex names to the catalogue | `match_catalogue_names` | Same name; `compare_recipe_book` matches recipe labels | Matching runs on the device and saves nothing, as on the server |
@@ -167,7 +169,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
 | Chats, requests and Snowfall reports | `record_neighbor_report`, `list_neighbor_reports`, `forget_neighbor_report` | `record_neighbor_chat`, `list_neighbor_chats`, `forget_neighbor_chat`, `record_neighbor_request`, `list_neighbor_requests`, `record_snowfall_report`, `list_snowfall_reports`, `forget_snowfall_report` | Same ability, split by kind |
-| Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited`, `list_neighbor_visits` | Differs: the phone notes today’s visit rather than any visit time |
+| Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited`, `list_neighbor_visits` | Both keep dated visits and notes. The phone also accepts a day with unknown time. The servers use exact times for visits |
 | One Neighbor’s guide | `plan_neighbor_visit` | `lookup_neighbor_gifts` | Same ability |
 | Gift plans and rounds | `plan_neighbor_gift_from_journal`, `plan_neighbor_gift_round`, `plan_neighbor_round`, `plan_neighbor_chats`, `plan_resident_birthdays` | Same names, plus `plan_neighbor_gift` and `record_neighbor_gift_count` | Same, including a varied dish per stop and the Neighbor a competing dish is shared with |
 | Who would like an item | `find_who_likes_item` | Same name | The open planet stands for the `planet` argument |
@@ -215,4 +217,4 @@ For game names, Sprout can pass the optional `language` field to the tools above
 
 ## Remaining gaps
 
-Chat saves text-only pages. Deleting a goal or forgetting a collection entry has no undo.
+Chat saves text-only pages. The phone’s reward advice checks recipe knowledge and conditions. It leaves ingredient availability for a separate cooking check.

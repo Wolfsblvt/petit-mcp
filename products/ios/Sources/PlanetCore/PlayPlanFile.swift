@@ -69,7 +69,7 @@ extension PlayGoalJournal {
         var plan = try read(scope)
         plan.bagChanges = nil
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if plan.hasMoveInRecords { "petit-play-plan-v9" }
+        let format = if plan.hasMoveInRecords || plan.usesDatedReports { "petit-play-plan-v9" }
             else if plan.usesEverydayAnswers { "petit-play-plan-v8" }
             else if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
             else if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
@@ -94,6 +94,7 @@ extension PlayGoalJournal {
               (1...9).contains(version), file.format == "petit-play-plan-v\(version)",
               !file.plan.hasMoveInRecords || version >= 9,
               file.plan.bagChanges == nil,
+              !file.plan.usesDatedReports || version >= 9,
               !file.plan.usesEverydayAnswers || version >= 8,
               file.plan.cropFields.isEmpty || version >= 7,
               version >= 6 || !file.plan.goals.contains(where: { $0.neighborRequest != nil }),
@@ -113,7 +114,7 @@ extension PlayGoalJournal {
         }
         if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
-            !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty || !file.plan.giftReports.isEmpty ||
+            !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty || !file.plan.omnidexCounts.isEmpty || !file.plan.giftReports.isEmpty ||
             !file.plan.cookingReports.isEmpty || !file.plan.snowfallReports.isEmpty || !file.plan.neighborChats.isEmpty ||
             !file.plan.cropFields.isEmpty || file.plan.prioritizeReward != nil {
             throw PlayPlanFileError.unreadable
@@ -123,6 +124,10 @@ extension PlayGoalJournal {
 }
 
 private extension PlayGoals {
+    var usesDatedReports: Bool {
+        !omnidexCounts.isEmpty || visits.contains { $0.day != nil } || collectionNotes.contains { $0.matchedID != nil }
+    }
+
     /// Saved batch sizes, visit notes and the reward preference arrived together in format 8.
     var usesEverydayAnswers: Bool {
         prioritizeReward != nil || visits.contains { $0.note != nil } || goals.contains { $0.batchSize > 1 }
@@ -151,7 +156,8 @@ private extension PlayGoals {
               neighborChats.allSatisfy(\.valid) else { return false }
         guard Set(cropFields.map(\.id)).count == cropFields.count,
               cropFields.allSatisfy({ (try? $0.validate(at: .now)) != nil }) else { return false }
-        guard Set(collectionNotes.map(\.id)).count == collectionNotes.count,
+        guard Set(omnidexCounts.map(\.track)).count == omnidexCounts.count, omnidexCounts.allSatisfy(\.valid),
+              Set(collectionNotes.map(\.id)).count == collectionNotes.count,
               collectionNotes.allSatisfy({ !$0.name.isEmpty && $0.name == $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }) else {
             return false
         }

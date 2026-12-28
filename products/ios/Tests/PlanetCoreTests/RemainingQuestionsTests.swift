@@ -26,6 +26,18 @@ private final class RemainingCatalogue: URLProtocol, @unchecked Sendable {
               {"crop":{"eng":"Sunbean"},"seed":[{"name":{"eng":"Sun seeds"}}],"stages":2,"seed_price":7,"limit":4},
               {"crop":{"eng":"Wheat"},"seed":[{"name":{"eng":"Wheat Seeds"}}],"seed_price":2,"limit":9}]}]}
             """#
+        case "/v1/search-index?lang=deu&langs=deu%2Ceng", "/v1/search-index?lang=deu&langs=deu,eng", "/v1/search-index?lang=deu&langs=deu":
+            body = #"""
+            [{"id":"critter.4","kind":"critter","name":"Flussfisch"},
+             {"id":"critter.5","kind":"critter","name":"Sonnenfisch"}]
+            """#
+        case "/v1/critter?langs=eng":
+            body = #"""
+            [{"id":"critter.4","category":"fish","name":{"eng":"River Fish"}},
+             {"id":"critter.5","category":"fish","name":{"eng":"Sun Fish"}}]
+            """#
+        case "/v1/datasets/omnidex?langs=eng":
+            body = #"{"sections":[{"id":"collection-milestones","rows":[{"category":{"eng":"Dishes"},"count":5},{"category":{"eng":"Fish"},"count":65}]}]}"#
         case "/v1/search-index?lang=eng&langs=eng":
             body = #"""
             [{"id":"item.10","kind":"item","name":"Glow Moss","slug":"glow-moss"},
@@ -33,14 +45,20 @@ private final class RemainingCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"item.12","kind":"item","name":"Twin Reed"},
              {"id":"furniture.12","kind":"furniture","name":"Twin Reed"},
              {"id":"recipe.9","kind":"recipe","name":"Moss Tart","slug":"moss-tart"},
+             {"id":"critter.4","kind":"critter","name":"River Fish"},
+             {"id":"critter.5","kind":"critter","name":"Sun Fish"},
              {"id":"critter.3","kind":"critter","name":"Sample Moth","slug":"sample-moth","catalogNo":42}]
             """#
+        case "/v1/recipe?langs=eng":
+            body = #"[]"#
         case "/v1/datasets/cooking?langs=eng":
             body = #"""
             {"sections":[{"id":"chef-levels","rows":[
               {"level":4,"requirement":"Current requirement","unlocks":"Current unlock"},
               {"level":5,"requirement":"Next requirement","unlocks":"Next unlock"},
-              {"level":7,"unlocks":"Later unlock"}]}]}
+              {"level":7,"unlocks":"Later unlock"}]},
+             {"id":"dishes","rows":[{"chef":1,"cookware":{"eng":"Oven"},"dish":[
+              {"ref":"recipe.9","name":{"eng":"Moss Tart"}},{"ref":"recipe.10","name":{"eng":"Berry Pie"}}]}]}]}
             """#
         case "/v1/critter/sample-moth?langs=eng":
             body = #"{"id":"critter.3","kind":"critter","slug":"sample-moth","name":{"eng":"Sample Moth"},"sellPrice":{"value":12}}"#
@@ -67,6 +85,88 @@ final class RemainingQuestionsTests: XCTestCase {
     }
 
     private let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+
+    func testDishPriorityNamesAnUnlearnedCandidate() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RemainingCatalogue.self]
+        let recipes = RecipeGuide(session: URLSession(configuration: config))
+        let card = PlanetReading(role: try XCTUnwrap(planet.role), source: "Fixture", observedAt: .now, counters: [
+            "omnidex.categories.dishes.collected": 4, "omnidex.categories.dishes.total": 20])
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordPage([("Moss Tart", "recipe.9")], category: .dishes, state: .discovered, in: planet)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [card], goals: journal, recipes: recipes, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let move = try await tools.perform("plan_play_session", argumentsJSON: #"{"prioritize_reward":true}"#)
+        XCTAssertTrue(move.contains("Berry Pie") && move.contains("Oven"), move)
+        XCTAssertFalse(move.contains("Moss Tart"), move)
+        await session.close()
+    }
+
+    func testNamedCatchesJoinByIDAndKeepLaterEditsOnUndo() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let first = try await tools.perform("record_catch", argumentsJSON:
+            #"{"names":["Flussfisch","Sun Fish","Unknown"],"language":"deu"}"#)
+        XCTAssertTrue(first.contains("critter.4") && first.contains("critter.5") && first.contains("Choose a match for Unknown"), first)
+        let saved = try await journal.read(planet)
+        XCTAssertEqual(Set(saved.collectionNotes.compactMap(\.catalogueID)), ["critter.4", "critter.5"])
+        let counts = try await tools.perform("list_omnidex_counts", argumentsJSON: "{}")
+        XCTAssertTrue(counts.contains("Fish · 2 named discoveries"), counts)
+        _ = try await tools.perform("record_catch", argumentsJSON: #"{"names":["River Fish"]}"#)
+        let retried = try await journal.read(planet)
+        XCTAssertEqual(retried.collectionNotes, saved.collectionNotes)
+        _ = try await tools.perform("record_collection_entry", argumentsJSON:
+            #"{"name":"Flussfisch","category":"creatures","state":"discovered","note":"Still here"}"#)
+        let receipt = try XCTUnwrap(first.components(separatedBy: "undo_id ").last).prefix(36)
+        _ = try await tools.perform("take_back_catch", argumentsJSON: #"{"undo_id":"\#(receipt)"}"#)
+        let remaining = try await journal.read(planet)
+        XCTAssertEqual(remaining.collectionNotes.map(\.note), ["Still here"])
+        await session.close()
+    }
+
+    func testPlayerCountAndOfficialReadingSurviveAsDistinctEvidence() async throws {
+        let journal = PlayGoalJournal()
+        let role = try XCTUnwrap(planet.role)
+        let card = PlanetReading(role: role, source: "Card", observedAt: .now, counters: [
+            "omnidex.categories.fish.collected": 63, "omnidex.categories.fish.total": 120])
+        let session = try await LocalPlanetSession.open(in: planet, readings: [card], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let saved = try await tools.perform("record_omnidex_count", argumentsJSON:
+            #"{"track":"fish","collected":62,"total":120,"observed_at":"2025-01-03T08:00:00Z"}"#)
+        XCTAssertTrue(saved.contains("62 of 120") && saved.contains("Your report"), saved)
+        let comparison = try await tools.perform("plan_omnidex_rewards", argumentsJSON: "{}")
+        XCTAssertTrue(comparison.contains("Fish · 63 of 65") && comparison.contains("Card"), comparison)
+        let backup = try await journal.exportPortablePlayer(in: planet)
+        let imported = try await PlayGoalJournal().previewPortablePlayer(backup.data, in: planet)
+        XCTAssertEqual(imported.plan.incoming.omnidexCounts.first?.collected, 62)
+        await session.close()
+    }
+
+    func testSeedRouteUsesDatedShelfAndCurrentBoardOnlyForShortages() async throws {
+        let date = Date.now.addingTimeInterval(-60)
+        let end = Int(date.timeIntervalSince1970) + 600
+        let home: [String: Any] = ["kind": "shop", "source": "Starmigo", "visit": "joint", "observed_at": date.ISO8601Format(),
+                                  "facts": ["crops": [["id": 41, "name": "Wheat", "unit_price": 17]],
+                                            "seeds": [["id": "10", "name": "Sun seeds"]], "seed_refresh_end_unix": end] as [String: Any]]
+        let board: [String: Any] = ["kind": "seed_list", "source": "Starmigo", "visit": "joint", "observed_at": date.ISO8601Format(),
+                                   "facts": ["entries": [["id": "11", "name": "Wheat Seeds", "visit_code": "Vale",
+                                                          "stale_period": false] as [String: Any]], "board_refresh_end_unix": end] as [String: Any]]
+        let packet = try JSONSerialization.data(withJSONObject: ["format": "petit-readings-v4", "markets": ["shop": home, "seed_list": board]] as [String: Any])
+        let shop = try HomeShopJournal.latestDisplay(in: packet)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: PlayGoalJournal(),
+                                                        homeShop: shop, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("plan_seed_planting", argumentsJSON:
+            #"{"targets":{"Sunbean":3,"Wheat":5,"Mystery":2},"seed_counts":{"Sunbean":1,"Wheat":4}}"#)
+        XCTAssertTrue(answer.contains(date.ISO8601Format()) && answer.contains("Check home first · Sunbean"), answer)
+        XCTAssertTrue(answer.contains("Visit Vale · Wheat"), answer)
+        XCTAssertFalse(answer.contains("No confirmed stop · Mystery"), answer)
+        let table = try await CropTable.load(using: reader())
+        let stale = table.seedEstimate(["Wheat": 1], availableDough: nil, shop: shop, at: date.addingTimeInterval(600))
+        XCTAssertFalse(stale.report.joined().contains("Visit Vale"))
+        await session.close()
+    }
 
     func testSeedPlanningPricesOnlyCountedShortagesAndKeepsUncountedStacksUnknown() async throws {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())

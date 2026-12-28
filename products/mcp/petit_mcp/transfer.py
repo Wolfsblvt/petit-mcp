@@ -12,7 +12,7 @@ import tempfile
 from pydantic import TypeAdapter
 
 from .account import now
-from . import (checkin, cooking_progress, crop_breeding, museum, neighbor_reports, pages, price_history, recipe_book, saved_tasks,
+from . import (checkin, cooking_progress, crop_breeding, museum, neighbor_reports, omnidex_rewards, pages, price_history, recipe_book, saved_tasks,
                shop_stock, starting)
 from .connect import save
 from .journal import Journal, utc_instant
@@ -28,7 +28,7 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 32))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 33))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -84,6 +84,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     watches = []
     ingredients = []
     collection = []
+    omnidex_counts = []
     book_entries = []
     cooking_reports = []
     donations = []
@@ -112,6 +113,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                 cooking_reports = [json.loads(row[0]) for row in db.execute("SELECT payload FROM cooking_reports ORDER BY uid,server,report_id")]
                 donations = museum.rows_for_transfer(db.execute("SELECT * FROM museum_donations ORDER BY uid,server,creature_id"))
                 preferences = Journal.read_preferences(db)
+                omnidex_counts = [dict(row) for row in db.execute("SELECT * FROM omnidex_counts ORDER BY uid,server,track")]
                 goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
                 finished = dict(db.execute("SELECT id, finished_at FROM goal_finished"))
                 for goal in goals:
@@ -180,6 +182,10 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                           journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
                           told_planets=told_planets)
+        if omnidex_counts:
+            backup.update(format="petit-player-v32", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+                          neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
+                          told_planets=told_planets, omnidex_counts=omnidex_counts)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:
             backup.update(format="petit-readings-v2", home_price_history=history)
@@ -190,6 +196,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     if web_status:
         backup["web_check_in"] = web_status
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
+    if omnidex_counts:
+        result["omnidex_counts"] = len(omnidex_counts)
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
     if collection:
@@ -369,6 +377,8 @@ def restore_player(source: Path, directory: Path) -> dict:
     if not isinstance(backup, dict) or backup.get("format") not in PLAYER_FORMATS:
         raise ValueError("Unknown player export format.")
     version = PLAYER_FORMATS.index(backup["format"]) + 1
+    if version < 32 and "omnidex_counts" in backup:
+        raise ValueError("Omnidex reports require a version 32 player backup.")
     if version < 25 and "neighbor_reports" in backup:
         raise ValueError("Neighbor reports require a version 25 player backup.")
     if version < 27 and "crop_field_reports" in backup:
@@ -380,6 +390,7 @@ def restore_player(source: Path, directory: Path) -> dict:
     ingredients = backup["ingredient_counts"] if version >= 3 else []
     collection = backup["collection_entries"] if version >= 5 else []
     visits = backup["neighbor_visits"] if version >= 9 else []
+    counts = TypeAdapter(list[omnidex_rewards.CountReport]).validate_python(backup["omnidex_counts"]) if version >= 32 else []
     gift_days = backup["neighbor_gift_days"] if version >= 24 else []
     if not isinstance(gift_days, list):
         raise ValueError("Invalid date-only gift reports.")
@@ -423,6 +434,7 @@ def restore_player(source: Path, directory: Path) -> dict:
                            [museum.MuseumDonation.model_validate(row).values() for row in donations])
             history_count = restore_price_history(db, backup)
             stock_count = restore_stock_history(db, backup)
+            db.executemany("INSERT INTO omnidex_counts VALUES (?,?,?,?,?,?)", [report.values() for report in counts])
             db.executemany("INSERT INTO neighbor_visits VALUES (?,?,?,?,?,?,?)", [Visit.model_validate(v).values() for v in visits])
             db.executemany("INSERT INTO neighbor_gift_days VALUES (?,?,?,?,?,?,?,?,?)",
                            [DayGift.model_validate(report).values() for report in gift_days])
@@ -551,6 +563,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["museum_donations"] = len(donations)
     if collection:
         result["collection_entries"] = len(collection)
+    if counts:
+        result["omnidex_counts"] = len(counts)
     if preferences:
         result["play_preferences"] = len(preferences)
     return result

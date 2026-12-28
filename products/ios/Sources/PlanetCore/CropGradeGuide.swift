@@ -263,9 +263,11 @@ public struct CropTable: Decodable, Sendable {
     }
 
     /// The native editor applies a chosen change by crop name without parsing the chat report.
-    public func seedEstimate(_ crops: [String: Int], availableDough: Int?, currency: String = "Dough") -> SeedEstimate {
+    public func seedEstimate(_ crops: [String: Int], availableDough: Int?, currency: String = "Dough",
+                             shop: HomeShopReading? = nil, at now: Date = .now) -> SeedEstimate {
         var lines: [String] = []
         var priced: [SeedOrderLine] = []
+        var requests: [SeedRequest] = []
         guard !crops.isEmpty else { return .init(lines: ["Choose a crop first."]) }
         if let availableDough, availableDough < 0 { return .init(lines: ["Use a nonnegative \(currency) budget."]) }
         var used = Set<Int>()
@@ -284,6 +286,12 @@ public struct CropTable: Decodable, Sendable {
                 continue
             }
             let name = row.crop?["eng"] ?? term
+            let labels = (row.seed ?? []).compactMap { $0.name?.eng }
+            let ids = (row.seed ?? []).compactMap { seed -> String? in
+                guard let ref = seed.ref, let suffix = ref.split(separator: ".").last else { return nil }
+                return String(suffix)
+            }
+            requests.append(SeedRequest(name: name, labels: labels, ids: ids))
             guard used.insert(index).inserted else { return .init(lines: ["Combine the quantities for \(name) into one entry."]) }
             var line = "\(count) × \(name)"
             if let price = row.seed_price?.value, price >= 0 {
@@ -326,7 +334,8 @@ public struct CropTable: Decodable, Sendable {
             }
         }
         let note = "Reference prices for the requested quantities. Check stock and purchase limits in game."
-        return SeedEstimate(lines: [summary] + lines + [note], options: options, mix: mix, fundingGap: fundingGap, currency: currency)
+        let route = shop?.seedRoute(requests, at: now) ?? []
+        return SeedEstimate(lines: [summary] + lines + [note] + route, options: options, mix: mix, fundingGap: fundingGap, currency: currency)
     }
 
     public func details(for crop: String, grade: FarmingGuide.Grade, currency: String = "Dough") -> [String] {

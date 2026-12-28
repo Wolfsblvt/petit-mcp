@@ -3011,7 +3011,7 @@ struct NeighborVisitMove: View {
                             Text(card.roster?.favorLevel(for: next.name).map { "Recorded favor · \($0)" } ?? "Favor unknown")
                                 .font(.subheadline)
                         }
-                        Text(next.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
+                        Text(next.lastVisit.map { "Last reported visit: \($0.displayDate)" } ?? "No visit recorded")
                         Text("\(card.source) · \(card.observedAt.formatted()) · Time needed unknown")
                             .font(.footnote).foregroundStyle(.secondary)
                         NeighborVisitButton(stop: next, journal: journal, scope: scope, saving: $saving) { plan in
@@ -3170,7 +3170,7 @@ struct NeighborRoundView: View {
                         ForEach(round.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(card.roster?.label(for: stop.name) ?? stop.name).font(.headline)
-                                Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
+                                Text(stop.lastVisit.map { "Last reported visit: \($0.displayDate)" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let visit = stop.lastNote, let words = visit.note {
                                     Text("Your note · \(visit.reportedAt.formatted(date: .abbreviated, time: .omitted))\n" + words)
@@ -3489,7 +3489,8 @@ private struct JournalAnswer: View {
             reserveGoalIDs: visit?.reserveGoalIDs,
             goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel,
             lowestFavorFirst: question.id == "plan_play_session" && visit?.lowestFavorFirst == true ? true : nil,
-            reportOffset: question.id == "get_returning_player_brief" && options.reportOffset > 0 ? options.reportOffset : nil)
+            reportOffset: question.id == "get_returning_player_brief" && options.reportOffset > 0 ? options.reportOffset : nil,
+            prioritizeReward: question.id == "plan_play_session" ? visit?.prioritizeReward : nil)
     }
 
     var body: some View {
@@ -3826,7 +3827,7 @@ struct JournalAnswerLinks: View {
             }
         }
         if let role = scope.role {
-            if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "add_collection_names",
+            if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "add_collection_names", "record_collection_page", "record_catch", "take_back_catch",
                                        "next_collection_visit", "plan_play_session"]) {
                 ForEach(searches.isEmpty ? [CollectionSearch()] : searches, id: \.self) { search in
                     let label = searches.count > 1 && !search.summary.isEmpty
@@ -3851,7 +3852,7 @@ struct JournalAnswerLinks: View {
                     PantryView(journal: goals, scope: scope, sample: sample)
                 }
             }
-            if !used.isDisjoint(with: ["get_collection_progress", "next_collection_visit", "plan_omnidex_rewards"]) {
+            if !used.isDisjoint(with: ["get_collection_progress", "next_collection_visit", "plan_omnidex_rewards", "record_omnidex_count", "list_omnidex_counts"]) {
                 NavigationLink("Find my next reward") {
                     RewardVisit(readings: cards, journal: goals, scope: scope, sample: sample)
                 }

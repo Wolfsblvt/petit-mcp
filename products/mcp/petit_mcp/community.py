@@ -318,6 +318,10 @@ class CommunityJournal:
                 PRIMARY KEY (issuer, player, uid, server, item_id))""")
             await conn.execute("""ALTER TABLE petit_ingredient_counts ADD COLUMN IF NOT EXISTS
                 source text NOT NULL DEFAULT 'player_report' CHECK(source IN ('player_report','screenshot'))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_omnidex_counts (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                track text NOT NULL, collected bigint NOT NULL, total bigint NOT NULL, observed_at timestamptz NOT NULL,
+                PRIMARY KEY (issuer,player,uid,server,track))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_collection_entries (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 entry_id text NOT NULL, name text NOT NULL, state text NOT NULL, category text, note text NOT NULL,
@@ -471,6 +475,22 @@ class CommunityJournal:
                 if result.rowcount:
                     changed.add(row.entry_id)
         return catch_log.undo_result(undo, changed)
+
+    async def record_omnidex_count(self, player: str, report: omnidex_rewards.CountReport) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""INSERT INTO petit_omnidex_counts VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT(issuer,player,uid,server,track) DO UPDATE SET collected=excluded.collected,
+                total=excluded.total, observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= petit_omnidex_counts.observed_at""",
+                (self.settings.issuer, player, *report.values()))
+        return {"status": "recorded" if result.rowcount else "newer_report_kept", "source": "player report"}
+
+    async def omnidex_counts(self, player: str, uid: str, server: str) -> list[dict]:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT track,collected,total,observed_at FROM petit_omnidex_counts
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY track""",
+                (self.settings.issuer, player, uid, server))
+            return [{**row, "observed_at": row["observed_at"].astimezone(UTC).isoformat()} for row in await result.fetchall()]
 
     async def record_collection(self, player: str, entry: CollectionEntry):
         check_observation_time(entry.observed_at)
@@ -884,6 +904,7 @@ class CommunityJournal:
         async with self.connect() as conn:
             result = await conn.execute("""SELECT uid,server,MAX(card_at) AS last_seen FROM (
                 SELECT uid,server,observed_at AS card_at FROM petit_submitted_cards WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_omnidex_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_collection_entries WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_cooking_reports WHERE issuer=%s AND player=%s
@@ -900,7 +921,7 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND recall AND scope LIKE '%%/%%'
                 UNION ALL SELECT setup->'planet'->>'uid',setup->'planet'->>'server',NULL FROM petit_goals
                 WHERE issuer=%s AND player=%s AND setup IS NOT NULL
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 15)
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", owner * 16)
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -1683,6 +1704,10 @@ class CommunityJournal:
             data = {"goals": await self._goal_rows(goals), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
             data["collection_entries"] = await entries.fetchall()
+            reports = await conn.execute("""SELECT uid,server,track,collected,total,observed_at FROM petit_omnidex_counts
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,track""", owner)
+            if counts := await reports.fetchall():
+                data["omnidex_counts"] = [{**row, "observed_at": row["observed_at"].astimezone(UTC).isoformat()} for row in counts]
             book = await conn.execute("""SELECT uid,server,recipe_id,name,mark,observed_at FROM petit_recipe_book_entries
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,recipe_id""", owner)
             data["recipe_book_entries"] = recipe_book.rows_for_transfer(await book.fetchall())
@@ -1764,6 +1789,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_bag_changes WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_omnidex_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_recipe_book_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_cooking_reports WHERE issuer=%s AND player=%s", owner)
@@ -3379,16 +3405,27 @@ def application(settings: CommunitySettings, keys=None):
         """Forget a planet the player named in this workspace, for example a mistyped UID. Saved counts and readings stay."""
         return await journal.forget_told_planet(player_subject(write=True), uid, server)
 
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def record_omnidex_count(report: omnidex_rewards.CountReport) -> dict:
+        """Remember a player-reported track count and total with its observation time. Never infer entries."""
+        return await journal.record_omnidex_count(player_subject(write=True), report)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_omnidex_counts(uid: PlanetUid, server: Region) -> dict:
+        """Read the latest player report for each track, separate from shared Planet Cards."""
+        return {"source": "player report", "reports": await journal.omnidex_counts(player_subject(), uid, server)}
+
     @app.tool(annotations=READ_LOCAL)
     async def get_collection_progress(uid: PlanetUid, server: Region, focus: CollectionFocus | None = None) -> dict:
         """Rank unfinished Omnidex categories from your latest shared reading for this planet."""
         player = player_subject()
         card = await journal.latest_card(player, uid, server, prefer_categories=True)
+        reports = await journal.omnidex_counts(player, uid, server)
         if card["status"] != "saved_observation":
-            return card
+            return {**card, "player_reports": reports} if reports else card
         if focus is None:
             focus = (await journal.preferences(player)).get("collection_focus", "nearest_finish")
-        return {**collection_progress(card, focus), "role": card["role"], "reported_source": card["reported_source"]}
+        return {**collection_progress(card, focus), "player_reports": reports, "role": card["role"], "reported_source": card["reported_source"]}
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_luca_arbor(planet: Role | None = None, current_level: farming.SkillLevel | None = None,
@@ -3406,10 +3443,14 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_omnidex_rewards(uid: PlanetUid, server: Region, subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
                                   language: Language = "eng") -> dict:
         """Find nearby collection rewards and archivist ranks from the Planet Card you shared."""
-        latest, categories = await journal.card_readings(player_subject(), uid, server, prefer_categories=True)
-        if latest["status"] != "saved_observation" and not subgroup_counts:
-            return latest
-        return await omnidex_rewards.plan(latest, categories, subgroup_counts, language)
+        player = player_subject()
+        latest, categories = await journal.card_readings(player, uid, server, prefer_categories=True)
+        reports = await journal.omnidex_counts(player, uid, server)
+        if latest["status"] != "saved_observation":
+            if not subgroup_counts and not reports:
+                return latest
+            latest, categories = {"role": {"uid": uid, "server": server}}, {}
+        return await omnidex_rewards.plan(latest, categories, subgroup_counts, language, reports)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,

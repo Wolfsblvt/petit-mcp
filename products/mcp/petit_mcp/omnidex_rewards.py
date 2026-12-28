@@ -1,15 +1,36 @@
 """Compare dated Planet Card counts with the community Omnidex reward table."""
 
-from typing import Annotated, Literal
+from datetime import UTC, datetime
+from typing import Annotated, Literal, get_args
 
-from pydantic import Field
+from pydantic import AwareDatetime, ConfigDict, Field, model_validator
 
 from . import catalogue
+from .ingredients import ItemCount, PlanetRole
 from .progress import collection_progress, count
 
 Subgroup = Literal["fish", "insects", "shore-dwellers", "crops", "flowers"]
 SubgroupCounts = dict[Subgroup, Annotated[int, Field(ge=0, strict=True)]]
-CARD_TRACKS = {"dishes", "furniture", "clothing"}
+CARD_TRACKS = {"dishes", "furniture", "clothing", *get_args(Subgroup)}
+
+
+class CountReport(PlanetRole):
+    """The player's dated reading for one track, independent of the Planet Card."""
+
+    model_config = ConfigDict(extra="forbid")
+    track: Literal["fish", "insects", "shore-dwellers", "crops", "flowers", "dishes", "furniture", "clothing"]
+    collected: ItemCount
+    total: Annotated[int, Field(gt=0, le=2**63 - 1, strict=True)]
+    observed_at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC), description="Omit when the player reads it out now.")
+
+    @model_validator(mode="after")
+    def check_count(self):
+        if self.collected > self.total or self.observed_at > datetime.now(UTC):
+            raise ValueError("Check the count, total and observation time. Use a past or current reading.")
+        return self
+
+    def values(self):
+        return self.uid, self.server, self.track, self.collected, self.total, self.observed_at.astimezone(UTC).isoformat(timespec="microseconds")
 
 
 class ConflictingRewardOptions(ValueError):
@@ -88,7 +109,8 @@ def thresholds(rows: list, current: int | None, key: str, language: str) -> dict
     return {"current": current, "last_threshold_reached": reached, "next_threshold": upcoming}
 
 
-async def plan(latest: dict, categories: dict, subgroup_counts: SubgroupCounts | None, language: str) -> dict:
+async def plan(latest: dict, categories: dict, subgroup_counts: SubgroupCounts | None, language: str,
+               reports: list[dict] | None = None) -> dict:
     """Only public dataset and language parameters leave the service."""
     reference = await catalogue.fetch("/datasets/omnidex", langs=language)
     if reference["status"] != "ok":
@@ -112,16 +134,22 @@ async def plan(latest: dict, categories: dict, subgroup_counts: SubgroupCounts |
     direct = {row["category"]: row["collected"] for row in [*progress["unfinished"], *progress["complete"], *progress["unranked"]]
               if "reason" not in row and row["category"] in CARD_TRACKS and row["collected"] is not None
               and (row["total"] is None or row["collected"] <= row["total"])}
+    saved = {row["track"]: row for row in reports or []}
     tracks = []
     for track, rows in by_track.items():
         if track in direct:
             current, source, stamp = direct[track], categories.get("source"), categories.get("observed_at")
         elif track in (subgroup_counts or {}):
             current, source, stamp = subgroup_counts[track], "player supplied for this request", None
+        elif track in saved:
+            report = saved[track]
+            current, source, stamp = report["collected"], "player report", report["observed_at"]
         else:
             current, source, stamp = None, None, None
         entry = {"track": track, "count_source": source, "count_observed_at": stamp,
                  **thresholds(rows, current, "count", language)}
+        if source == "player report":
+            entry["reported_total"] = saved[track]["total"]
         if track == "dishes" and entry["next_threshold"]:
             entry["recipe_lookup"] = "plan_dish_discoveries"
         tracks.append(entry)
@@ -135,7 +163,7 @@ async def plan(latest: dict, categories: dict, subgroup_counts: SubgroupCounts |
         score = count((categories.get("facts", {}).get("omnidex") or {}).get("score"))
     gaps = {row["track"]: row["next_threshold"]["remaining"] for row in tracks if row["next_threshold"]}
     nearest = min(gaps.values(), default=None)
-    return {**reference, "role": latest.get("role"), "latest_card_at": latest.get("observed_at"),
+    return {**reference, "role": latest.get("role"), "player_reports": reports or [], "latest_card_at": latest.get("observed_at"),
             "category_card_at": categories.get("observed_at"), "collection_tracks": tracks,
             "nearest_known_collection_rewards": [track for track, gap in gaps.items() if gap == nearest],
             "archivist_score": {**thresholds(ranks, score, "score", language),

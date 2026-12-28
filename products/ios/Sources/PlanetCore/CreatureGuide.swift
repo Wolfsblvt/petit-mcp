@@ -370,7 +370,7 @@ public struct CreatureGuide: Decodable, Sendable {
         var matched: [Creature] = []
         var unmatched: [String] = []
         for note in notes where note.category == .creatures && note.state == .wanted {
-            if let id = note.portableEntryID, id.hasPrefix("critter.") {
+            if let id = note.catalogueID, id.hasPrefix("critter.") {
                 let found = creatures.filter { $0.id == id }
                 if found.count == 1 { matched.append(found[0]) } else { unmatched.append(note.name) }
             } else {

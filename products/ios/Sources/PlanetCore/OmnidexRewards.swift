@@ -1,5 +1,27 @@
 import Foundation
 
+/// One dated reading of a track in the player's own Omnidex.
+public struct OmnidexCount: Codable, Equatable, Sendable {
+    public let track: String
+    public let collected, total: Int
+    public let observedAt: Date
+
+    public init(track: String, collected: Int, total: Int, observedAt: Date) {
+        self.track = track
+        self.collected = collected
+        self.total = total
+        self.observedAt = observedAt
+    }
+
+    var valid: Bool {
+        OmnidexRewards.tracks.contains(track) && total > 0 && (0...total).contains(collected) && observedAt <= .now
+    }
+
+    public var line: String {
+        "\(track.capitalized) · \(collected) of \(total) · Your report · \(observedAt.ISO8601Format())"
+    }
+}
+
 /// Public discovery milestones and Archivist ranks. Progress stays on the selected planet.
 public struct OmnidexRewards: Decodable, Sendable {
     private struct Section: Decodable {
@@ -77,6 +99,7 @@ public struct OmnidexRewards: Decodable, Sendable {
     }
 
     public static let subgroups = ["fish", "insects", "shore-dwellers", "crops", "flowers"]
+    public static let tracks = subgroups + ["dishes", "furniture", "clothing"]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/omnidex?langs=eng")!
     private let milestones: [String: [Row]]
     private let ranks: [Row]
@@ -108,21 +131,25 @@ public struct OmnidexRewards: Decodable, Sendable {
     }
 
     /// The latest score may come from a different observation than the category breakdown.
-    public func plan(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int]) -> Plan {
+    public func plan(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int],
+                     saved: PlayGoals? = nil) -> Plan {
         let progress = role.flatMap { OmnidexProgress(for: $0, in: readings) }
         var known: [Track] = []
         var unknown: [String] = []
         for (key, rows) in milestones {
             let current: Int
             let source: String
-            if Self.subgroups.contains(key), let count = counts[key], count >= 0 {
-                current = count
-                source = "Your count for this visit"
-            } else if ["dishes", "furniture", "clothing"].contains(key), let progress,
+            if Self.tracks.contains(key), let progress,
                       let category = progress.categories.first(where: { $0.id == key }),
                       let count = category.collected, count >= 0, count <= (category.total ?? .max) {
                 current = count
                 source = "\(progress.source) · \(progress.observedAt.ISO8601Format())"
+            } else if Self.subgroups.contains(key), let count = counts[key], count >= 0 {
+                current = count
+                source = "Your count for this visit"
+            } else if let report = saved?.omnidexCounts.first(where: { $0.track == key }) {
+                current = report.collected
+                source = report.line
             } else {
                 unknown.append(key)
                 continue
