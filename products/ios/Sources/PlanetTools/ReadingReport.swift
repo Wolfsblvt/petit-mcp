@@ -18,8 +18,8 @@ struct ReadingReport {
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
-    static let returning = Tool(name: "get_returning_player_brief", title: "I’m back after a break. What did I miss?",
-        description: "For two weeks away use away_days 14. For a dated visit use since with a time zone and include_game true. For recent news alone use include_game true. Pass language and the game_date if known. See what to check first, announcements, events and codes even without old readings. Separately compare saved progress, Neighbor names, home bids, shelves and collection reports. For saved changes alone omit game options. For more reports keep the returned since and pass offset.",
+    static let returning = Tool(name: "get_returning_player_brief", title: "What changed since I last played?",
+        description: "Use for “I’m back after a break, what did I miss?” For two weeks away use away_days 14. For a dated visit use since with a time zone and include_game true. For recent news alone use include_game true. Pass language and the game_date if known. See what to check first, announcements, events and codes even without old readings. Separately compare saved progress, Neighbor names, home bids, shelves and collection reports. For saved changes alone omit game options. For more reports keep the returned since and pass offset.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "since": ["type": "string", "format": "date-time"],
             "away_days": ["type": "integer", "minimum": 1, "maximum": 36500],
@@ -27,7 +27,7 @@ struct ReadingReport {
             "game_date": ["type": "string", "format": "date"],
             "source": ["type": "string"],
             "offset": ["type": "integer", "minimum": 0]]],
-        annotations: .init(readOnlyHint: true, openWorldHint: false))
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     /// The public recap and the private comparisons share one visit boundary.
     static func catchUp(_ selected: [PlanetReading], arguments: [String: Value], scope: PlayGoalScope,
@@ -46,10 +46,8 @@ struct ReadingReport {
             }
             saved["since"] = .string(now.addingTimeInterval(-Double(days) * 86400).ISO8601Format())
         }
-        let game = include || away != nil || gameDate != nil
-        if guidesOnly && !game {
-            throw MCPError.invalidParams("Use include_game true or away_days for a public recap.")
-        }
+        // Without an open journal the public recap is the whole answer.
+        let game = include || away != nil || gameDate != nil || guidesOnly
         var report = Self(text: "")
         if !guidesOnly {
             report = try await returningBrief(selected, arguments: saved, scope: scope, journal: journal,

@@ -211,6 +211,8 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(answer.contains("TRYME") && answer.contains("Events unavailable"), answer)
         XCTAssertTrue(answer.contains("Notices unavailable"), answer)
         XCTAssertFalse(answer.contains("Your changes"), answer)
+        let plain = try await tools.perform("get_returning_player_brief", argumentsJSON: "{}")
+        XCTAssertTrue(plain.contains("TRYME"), plain)
         await session.close()
     }
 

@@ -214,8 +214,8 @@ public struct LocalPlanetSession: Sendable {
             }
         }
 
-        /// These read the public calendar only when asked to add selling weeks. A plain question stays on this device.
-        private static let localUntilAsked: Set<String> = ["get_home_crop_bids", CropBagTools.sale.name]
+        /// These read public pages only when asked to add selling weeks or game news. A plain question stays on this device.
+        private static let localUntilAsked: Set<String> = ["get_home_crop_bids", CropBagTools.sale.name, ReadingReport.returning.name]
 
         private func readQuestions(accepting accept: ([String: Value]) -> Bool) -> [Question] {
             tools.filter { tool in
