@@ -36,6 +36,7 @@ struct PlanetJournalView: View {
     @State private var loading = true
     @State private var importing = false
     @State private var choosingFile = false
+    @StateObject private var sharedFiles = SharedFilePresenter()
     @State private var errorMessage: String?
     @ObservedObject private var requests = JournalRequest.shared
     @State private var atHome = false
@@ -335,6 +336,15 @@ struct PlanetJournalView: View {
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil && !showingPlanetOverview }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
+        }
+        .background {
+            SharedFilePresentation(presenter: sharedFiles, files: journal, cards: cardJournal) { all, imported in
+                readingsImported(all, imported: imported)
+            }
+        }
+        .onOpenURL { url in
+            if url.isFileURL { sharedFiles.open(url) }
+            else { requests.openWidgetLink(url) }
         }
         .onChange(of: readyRequest) { request in
             guard let request else { return }
@@ -816,7 +826,7 @@ struct PlanetJournalView: View {
             }
             Section {
                 JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
-                                    select: importReadings, choosing: $choosingFile)
+                                    select: importReadings, choosing: $choosingFile, fileKind: .readings)
                     .disabled(loading || importing)
             } footer: {
                 Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
@@ -1367,7 +1377,7 @@ struct PlanetJournalView: View {
                 }
                 Section("Bring in readings") {
                     JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
-                                        select: importReadings, choosing: $choosingFile)
+                                        select: importReadings, choosing: $choosingFile, fileKind: .readings)
                         .disabled(loading || importing)
                 }
             }
@@ -1944,10 +1954,7 @@ struct PlanetJournalView: View {
             do {
                 let url = try result.get()
                 let receipt = try await journal.importProgress(from: url)
-                roles = receipt.all
-                recentPlanet = receipt.imported.count == 1
-                    ? receipt.imported.first.map { .init(origin: .files, role: $0) } : nil
-                orbitReadingRevision += 1
+                readingsImported(receipt.all, imported: receipt.imported)
                 // Return to the newly imported planet after a successful import from Your planet.
                 if showingPlanetOverview { showingPlanetOverview = false }
             }
@@ -1957,6 +1964,12 @@ struct PlanetJournalView: View {
                 }
             }
         }
+    }
+
+    private func readingsImported(_ all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {
+        roles = all
+        recentPlanet = imported.count == 1 ? imported.first.map { .init(origin: .files, role: $0) } : nil
+        orbitReadingRevision += 1
     }
 }
 
@@ -2003,6 +2016,7 @@ struct JournalImportButton: View {
     let title: String
     let select: (Result<URL, Error>) -> Void
     var choosing: Binding<Bool>? = nil
+    var fileKind: SharedFileFormat? = nil
     private struct FolderListing: Identifiable {
         let id = UUID()
         let files: [URL]
@@ -2017,7 +2031,8 @@ struct JournalImportButton: View {
             let contents = try? FileManager.default.contentsOfDirectory(at: .documentsDirectory,
                 includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
             let files = (contents ?? []).filter { url in
-                guard url.pathExtension.lowercased() == "json",
+                let suffix = url.pathExtension.lowercased()
+                guard suffix == "json" || suffix == fileKind?.filenameExtension,
                       let values = try? url.resourceValues(forKeys: keys) else { return false }
                 return values.isRegularFile == true && values.isSymbolicLink != true
             }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
@@ -2040,7 +2055,8 @@ struct JournalImportButton: View {
             }
         }
         // The app folder was already offered above. Let Files reopen the player's other location.
-        .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
+        .fileImporter(isPresented: $browsing, allowedContentTypes: [.json] + (fileKind.map { [$0.contentType] } ?? []),
+                      onCompletion: select)
         .onChange(of: listing != nil || browsing || browseAfterDismiss) { choosing?.wrappedValue = $0 }
     }
 }

@@ -23,6 +23,38 @@
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Dear Little Planet document</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.wolfsblvt.petitplanet.journal-backup</string>
+                <string>com.wolfsblvt.petitplanet.shared-recipe</string>
+                <string>com.wolfsblvt.petitplanet.shared-postcard</string>
+                <string>com.wolfsblvt.petitplanet.shared-invitation</string>
+                <string>com.wolfsblvt.petitplanet.shared-plan</string>
+                <string>com.wolfsblvt.petitplanet.shared-readings</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Legacy Dear Little Planet JSON export</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.json</string>
+            </array>
+        </dict>
+    </array>
     <key>UTExportedTypeDeclarations</key>
     <array>
         <dict>
@@ -40,6 +72,96 @@
                 <key>public.filename-extension</key>
                 <array>
                     <string>petitjournal</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.wolfsblvt.petitplanet.shared-recipe</string>
+            <key>UTTypeDescription</key>
+            <string>Dear Little Planet traveling recipe</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+                <string>public.content</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>petitrecipe</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.wolfsblvt.petitplanet.shared-postcard</string>
+            <key>UTTypeDescription</key>
+            <string>Dear Little Planet traveling postcard</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+                <string>public.content</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>petitpostcard</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.wolfsblvt.petitplanet.shared-invitation</string>
+            <key>UTTypeDescription</key>
+            <string>Dear Little Planet traveling invitation</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+                <string>public.content</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>petitinvitation</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.wolfsblvt.petitplanet.shared-plan</string>
+            <key>UTTypeDescription</key>
+            <string>Dear Little Planet play plan</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+                <string>public.content</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>petitplan</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.wolfsblvt.petitplanet.shared-readings</string>
+            <key>UTTypeDescription</key>
+            <string>Dear Little Planet saved readings</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+                <string>public.content</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>petitreadings</string>
                 </array>
             </dict>
         </dict>

@@ -62,7 +62,9 @@ To take the same selected moments to the phone, add `--phone-packet moments.json
 
 Run the command below on the machine with your single-player journal. Replace the ID with one from the local browse list and use a new filename. For planet pages, add the same UID and server you used when saving.
 
-`uv run python -m petit_mcp.pages --state-dir PATH --entry-id UUID --export-page bench.json`
+`uv run python -m petit_mcp.pages --state-dir PATH --entry-id UUID --export-page bench.petitjournal`
+
+Tap the file to choose a destination journal in the newer phone app. Use a `.json` filename and the journal’s **Choose a journal backup** button in an older build.
 
 The unencrypted file contains only the selected page, both voices, the current correction, its recall setting and the original picture if present. Transfer it privately to Files. In the phone’s matching journal, [preview and add the page](planet-journal/README.md#take-your-pages-to-another-device). An existing copy with a changed correction or privacy setting is skipped. The phone and server copies evolve independently.
 
@@ -368,7 +370,7 @@ After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --f
 
 A full `export-readings` file can also carry a saved HoYoLAB check-in. In Planet Journal, [import the check-in separately](planet-journal/tasks-and-neighbors.md#web-check-in-rewards) to review its original date and count before saving. The app reads `web_check_in` from `petit-readings-v3` and `petit-readings-v4` files. A progress-only import never selects an account.
 
-To move a single planet to the iPhone journal, add `--uid UID --server SERVER` to `export-readings`. The file contains just that planet’s dated observations, including any recorded residents. A missing match leaves the output file uncreated. The selector leaves account-wide check-in, market readings and other planets behind. In the portable Windows folder, run `Runtime\python.exe companion.py export-readings --uid UID --server SERVER --file my-planet.json`, transfer the file privately, then choose **Import progress readings** on the phone.
+To move a single planet to the iPhone journal, add `--uid UID --server SERVER` to `export-readings`. The file contains just that planet’s dated observations, including any recorded residents. A missing match leaves the output file uncreated. The selector leaves account-wide check-in, market readings and other planets behind. In the portable Windows folder, run `Runtime\python.exe companion.py export-readings --uid UID --server SERVER --file my-planet.petitreadings`, transfer the file privately, then tap it to review in the newer phone app. Use a `.json` filename and **Import progress readings** in an older build.
 
 If you already operate both installations over SSH, you can pipe a readings update into the same player's server without creating a packet file. Both installations need the pipe options. Use your established service account and its installed executable. For example, in a shell with a byte-preserving pipe:
 

@@ -68,9 +68,6 @@ struct PlanetCompanionApp: App {
                     else if saved != nil { return }
                     await HomeScreenPlanUpdate.shared.use(names)
                 }
-                .onOpenURL { url in
-                    JournalRequest.shared.openWidgetLink(url)
-                }
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
             await BackgroundReadings.refresh()
@@ -620,8 +617,12 @@ actor DeviceJournal {
     func importProgress(from url: URL) throws -> (all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try importProgress(PlanetHistory.readProgress(Data(contentsOf: url)))
+    }
+
+    func importProgress(_ readings: [PlanetReading]) throws -> (all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {
         let store = try open()
-        let imported = try store.importProgress(Data(contentsOf: url))
-        return (try store.roles(), imported)
+        try store.remember(readings)
+        return (try store.roles(), Set(readings.map(\.role)))
     }
 }

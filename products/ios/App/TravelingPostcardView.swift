@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct TravelingPostcardView: View {
-    let scope: PlayGoalScope
+    let scope: PlayGoalScope?
     var stored: MemoryPage?
     @State private var received: TravelingPostcard?
     @State private var selectedPhoto: PhotosPickerItem?
@@ -20,16 +20,18 @@ struct TravelingPostcardView: View {
         let showReply: Bool
     }
 
-    init(scope: PlayGoalScope, picture: CGImage? = nil, caption: String = "", stored: MemoryPage? = nil) {
+    init(scope: PlayGoalScope?, picture: CGImage? = nil, caption: String = "", stored: MemoryPage? = nil,
+         startingCard: TravelingPostcard? = nil) {
         self.scope = scope
         self.stored = stored
         _image = State(initialValue: picture)
         _caption = State(initialValue: caption)
+        _received = State(initialValue: startingCard)
     }
 
     var body: some View {
         Form {
-            JournalImportButton(title: "Open a postcard from Files", select: open)
+            JournalImportButton(title: "Open a postcard from Files", select: open, fileKind: .postcard)
             if let received {
                 Section("The postcard that reached you") {
                     if let image = UIImage(data: received.front.picture) {
@@ -66,7 +68,7 @@ struct TravelingPostcardView: View {
             TravelingPostcardShare(scope: scope, card: current.card, includeReply: current.showReply)
         }
         .task(id: stored?.id) {
-            guard let stored, received == nil else { return }
+            guard let stored, let scope, received == nil else { return }
             do { received = try await MemoryBook.device.openPostcard(on: stored, in: scope) }
             catch { problem = "Couldn’t open the postcard saved with this page." }
         }
@@ -121,7 +123,7 @@ private func postcardSide(_ image: UIImage, caption: String, heading: String) ->
 }
 
 private struct TravelingPostcardShare: View {
-    let scope: PlayGoalScope
+    let scope: PlayGoalScope?
     let card: TravelingPostcard
     @State var includeReply: Bool
     @Environment(\.dismiss) private var dismiss
@@ -162,9 +164,11 @@ private struct TravelingPostcardShare: View {
                             exporting = true
                         } catch { message = "Couldn’t prepare this postcard." }
                     }
-                    Button("Keep a private journal copy") { keepPage() }.disabled(saving)
-                    if let saved {
-                        NavigationLink("Open the saved postcard page") { ReviewMemoryPage(scope: scope, page: saved) }
+                    if let scope {
+                        Button("Keep a private journal copy") { keepPage(in: scope) }.disabled(saving)
+                        if let saved {
+                            NavigationLink("Open the saved postcard page") { ReviewMemoryPage(scope: scope, page: saved) }
+                        }
                     }
                     if let message { Text(message).font(.footnote) }
                 }
@@ -172,7 +176,8 @@ private struct TravelingPostcardShare: View {
             .navigationTitle("Share paired postcard")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
-            .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "Traveling postcard") { result in
+            .fileExporter(isPresented: $exporting, document: document, contentType: SharedFileFormat.postcard.contentType,
+                          defaultFilename: "Traveling postcard") { result in
                 switch result {
                 case .success: message = "Saved traveling postcard."
                 case .failure: message = "Couldn’t save the postcard to Files."
@@ -202,7 +207,7 @@ private struct TravelingPostcardShare: View {
         renderedReply = included
     }
 
-    private func keepPage() {
+    private func keepPage(in scope: PlayGoalScope) {
         let card = selectedCard
         saving = true
         Task { @MainActor in
@@ -218,6 +223,9 @@ private struct TravelingPostcardShare: View {
 private struct PostcardAttachment: Transferable {
     let card: TravelingPostcard
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .json) { try $0.card.file() }.suggestedFileName("Traveling postcard.json")
+        DataRepresentation(exportedContentType: SharedFileFormat.postcard.contentType) { try $0.card.file() }
+            .suggestedFileName(SharedFileFormat.postcard.filename("Traveling postcard"))
+        DataRepresentation(exportedContentType: .json) { try $0.card.file() }
+            .suggestedFileName("Traveling postcard.json")
     }
 }

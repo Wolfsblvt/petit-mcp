@@ -34,6 +34,13 @@ public final class PlanetHistory {
     /// Return the planets in this file, including unchanged readings, only after the whole import succeeds.
     @discardableResult
     public func importProgress(_ data: Data) throws -> Set<PlanetReading.Role> {
+        let readings = try Self.readProgress(data)
+        try remember(readings)
+        return Set(readings.map(\.role))
+    }
+
+    /// Validate the complete packet for a read-only import preview.
+    public static func readProgress(_ data: Data) throws -> [PlanetReading] {
         struct Packet: Decodable {
             let format: String
             let observations: [PlanetReading]
@@ -42,8 +49,7 @@ public final class PlanetHistory {
         guard ["petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4"].contains(packet.format)
         else { throw ImportError.unsupportedFormat }
         guard !packet.observations.isEmpty else { throw ImportError.noPlanetReadings }
-        try remember(packet.observations)
-        return Set(packet.observations.map(\.role))
+        return packet.observations
     }
 
     /// Save a group from one source visit or import together. A failed save commits none of it.
