@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp import server
-from petit_mcp.compact import money_names
+from petit_mcp.compact import money_names, plain_schema
 from petit_mcp.ingredients import reserve_checks
 
 
@@ -28,6 +28,29 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
             found, _ = await server.mcp.call_tool("search_journal_pages", {"query": "river"})
         self.assertNotIn("\n", content[0].text)
         self.assertIn("By the river.\nSunset!", json.dumps(json.loads(found[0].text), ensure_ascii=False).replace("\\n", "\n"))
+
+    async def test_the_tool_list_drops_filler_and_keeps_every_field(self):
+        listed = {tool.name: tool.inputSchema for tool in await server.mcp.list_tools()}
+        for tool in server.mcp._tool_manager.list_tools():
+            shown = listed[tool.name]
+            self.assertEqual(shown["properties"].keys(), tool.parameters["properties"].keys(), tool.name)
+            self.assertEqual(shown.get("required"), tool.parameters.get("required"), tool.name)
+            self.assertNotIn("title", shown)
+        page = listed["remember_journal_page"]["properties"]
+        self.assertEqual(page["title"], {"default": "", "type": "string"})
+        self.assertEqual(page["image_base64"], {"type": "string"})
+        with tempfile.TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            found, _ = await server.mcp.call_tool("search_journal_pages", {"query": "river", "since": None})
+        self.assertEqual(json.loads(found[0].text)["pages"], [])
+
+    def test_a_field_that_must_be_given_may_still_be_null(self):
+        choice = {"anyOf": [{"type": "integer"}, {"type": "null"}], "title": "Level"}
+        self.assertEqual(plain_schema(choice), {"anyOf": [{"type": "integer"}, {"type": "null"}]})
+        either = {"anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}], "default": None}
+        self.assertEqual(plain_schema(either), {"anyOf": [{"type": "integer"}, {"type": "string"}]})
+        self.assertEqual(plain_schema({**either, "title": "Level"}, answer=True), either)
+        described = {"anyOf": [{"$ref": "#/$defs/Look"}, {"type": "null"}], "default": None, "description": "A look."}
+        self.assertEqual(plain_schema(described), {"$ref": "#/$defs/Look", "description": "A look."})
 
     async def test_an_amount_in_dough_says_what_the_player_calls_it(self):
         plan = {"total_dough": 540, "note": "Ask for Omni-Vouchers too."}
