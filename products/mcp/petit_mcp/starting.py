@@ -147,7 +147,7 @@ async def dishes_from_said_counts(readings: bag_names.Readings, states: dict, re
             "saving": "Nothing was saved. If the player asks to keep these counts, save them for their planet."}
 
 
-def _unit_price(item: dict) -> int | None:
+def normal_unit_price(item: dict) -> int | None:
     price = item.get("sellPrice", item.get("sell_price"))
     if isinstance(price, dict):
         price = price.get("value", price.get("game"))
@@ -215,7 +215,7 @@ async def normal_price_guide(stacks: list[dict], language: str, keep: dict | Non
     rows, unpriced = [], []
     for stack in positive:
         item = items.get(stack["item_id"], {})
-        unit = _unit_price(item)
+        unit = normal_unit_price(item)
         held = keep.get(stack["item_id"], {})
         keep_quantity = min(stack["quantity"], max(held.get("quantity", 0), stack.get("keep_quantity", 0)))
         row = {"item_id": stack["item_id"], "name": catalogue.localized(item.get("name"), language) or stack.get("name"),

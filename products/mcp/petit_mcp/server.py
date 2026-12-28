@@ -11,7 +11,7 @@ import os
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP, Image
@@ -20,6 +20,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
+from . import catch_up, spare
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -53,29 +54,31 @@ BAG_GUIDANCE = (
 PLAYER_QUESTIONS = (
     "Nothing needs connecting first. Check dated levels, counts and rosters before asking. "
     "Find a planet with list_planets. Without one, answer from chat. "
+    "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game=true. "
+    "Use their language. "
     "Shops and prices, browse_shops with currency and budget or affordable=true for saved funds; "
     "what to wear, plan_outfit with feel, wearing and have; "
-    "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides; "
+    "first steps, what_should_i_do_next and search_game_guides; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress; "
-    "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
-    "a quest dish, order or a Neighbor asking for food, resolve_quest_dish with the clue, Memo title or ingredient; "
-    "who a Neighbor or shopkeeper is, plan_neighbor_visit with their name; "
+    "what to cook, find_dishes_from_my_bag with said_counts; "
+    "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
+    "Neighbor or shopkeeper, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
-    "better crop grades, plan_crop_breeding with the confirmed layout or a saved report; "
+    "crop grades, plan_crop_breeding with layout or saved report; "
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
-    "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
+    "selling, plan_recorded_harvest_sale for saved or plan_harvest_sale for named stacks; "
     "decorating \"my house\", a room or garden, plan_decorating, feel in their words; "
-    "what can I craft, find_crafts_from_my_bag with said_counts or a planet; "
+    "crafting, find_crafts_from_my_bag with said_counts or planet; "
     "furniture, plan_furniture per piece, plan_crafting_session for the list; "
     "a cozy outing or \"take me somewhere\", suggest_journal_outing with that planet, hint first; "
     "what to fish or catch and where, find_what_to_catch; "
     "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
     "who would like an item, find_who_likes_item; "
-    "what they did over any stretch, \"last week\", what_did_i_do. "
-    "To save reports, use record_cooking_report for Chef Level, XP or proficiency, "
-    "change_bag_by_name for gains or uses (\"3 pumpkins from a friend\"), record_named_bag_counts for totals, "
-    "record_neighbor_visit for a gift or visit, and remember_journal_page for a moment or detail, "
+    "my last week, what_did_i_do. "
+    "To save, record_cooking_report for Chef Level, XP or proficiency, "
+    "change_bag_by_name for gains or uses, record_named_bag_counts for totals, "
+    "record_neighbor_visit for gifts or visits, remember_journal_page for a moment or detail, "
     "such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
@@ -1623,6 +1626,21 @@ async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagIt
     return await bag_names.label_counts(dated_ingredient_counts(uid, server, item_ids), language)
 
 
+@mcp.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)
+async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.Readings | None = None,
+                           keep_in_bag: BagCounts | None = None, language: Language = "eng") -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    role = planet.model_dump() if planet else {}
+    return await spare.review(planet, book.ingredient_counts(**role) if planet else [], book.list_goals(),
+                              book.recipe_planning_evidence(**role) if planet else {},
+                              _planning_roster(book, **role) if planet else {},
+                              book.gift_reports(**role) if planet else visits.GiftReports({}),
+                              language, said_counts, keep_in_bag)
+
+
 @mcp.tool(annotations=READ_SOURCE)
 async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:
     """Read this planet's dated currency counts. Use record_bag_counts to save a balance you checked in game."""
@@ -1927,9 +1945,9 @@ class ReturningBrief(TypedDict):
     market_refresh_available: bool
     planet_card_refresh_available: bool
     coverage: str
+    game: NotRequired[dict | None]
 
 
-@mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
 def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
                                server: Region | None = None, source: ReadingSource | None = None,
                                collection_offset: ReportOffset = 0) -> ReturningBrief:
@@ -1972,6 +1990,22 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
             "home_crop_bids": home_bids, "home_shelves": shelves,
             "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "
                         "collector and has no planet identifier. Events between readings are unknown."}
+
+
+@mcp.tool(name="get_returning_player_brief", title="What did I miss since I last played?",
+          description=catch_up.DESCRIPTION, annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHANGES_VIEW}})
+async def returning_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
+                          server: Region | None = None, source: ReadingSource | None = None,
+                          collection_offset: ReportOffset = 0, away_days: catch_up.AwayDays | None = None,
+                          include_game: StrictBool = False, game_date: date | None = None,
+                          language: Language = "eng") -> ReturningBrief:
+    """Keep terminal and saved-reading comparisons local. Add public events for a conversational catch-up."""
+    now = datetime.now(UTC)
+    since = catch_up.visit_start(since, away_days, now)
+    result = get_returning_player_brief(since, uid, server, source, collection_offset)
+    if include_game or away_days or game_date:
+        result["game"] = await catch_up.game(since, game_date, language, now)
+    return result
 
 
 @mcp.tool(title="Plan seed shopping", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SEED_VIEW}})

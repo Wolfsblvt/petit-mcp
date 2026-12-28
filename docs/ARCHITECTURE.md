@@ -34,6 +34,8 @@ The Python application serves a single player's journal over stdio or authentica
 | `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list. A stop without a packed gift can suggest a learned dish that fits a documented like, without reserving its ingredients |
 | `journal.py` | Local goals shared across planets and observations scoped to a verified role |
 | `bag_changes.py` | Keep up with me: match said item names, change each saved count from its own count, repeat safely by `change_id` and take a change back |
+| `spare.py` | Both MCP servers compare one bag with open goals and learned recipes, then show uses for the remaining items. The same public tables serve every bag in a language. Counts, recipe choices, goals and Neighbor matches stay on the server |
+| `catch_up.py` | The returning brief can add a public game recap. Read the latest news page, event index and code table independently. Apply visit dates locally, even for an empty journal |
 | `week.py` | Tell me my week: join pages, places, visits, cooking, donations, discoveries, finished goals and profile readings for a stretch, separating when it happened from when it was written down |
 | `pages.py` and `community_pages.py` | Dated journal pages with both voices, an optional place and an original picture. Private pages stay out of recall |
 | `outings.py` | Take me somewhere: the phone's outing selection over recallable pages and open goals with a creature clue, hint first |

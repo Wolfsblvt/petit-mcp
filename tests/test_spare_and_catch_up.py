@@ -1,0 +1,219 @@
+"""Player questions through both MCP servers, with synthetic public tables and private journals."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from petit_mcp import server
+from petit_mcp.community import CommunityJournal, READ
+from petit_mcp.visits import GiftReports
+import test_community
+from test_personal_answers import call
+
+
+ROLE = {"uid": "42", "server": "garden"}
+BRIEF = "get_returning_player_brief"
+BAG = "review_bag_space"
+STAMP = "2025-01-02T10:00:00+00:00"
+ROSTER = {"status": "observed", "observed_at": STAMP, "entries": [{"name": "Vale"}], "unnamed_rows": 0}
+COUNTS = {"crop.1": 8, "forage.2": 1, "forage.3": 3, "item.4": 0, "local.5": 1}
+GOAL = {"id": "lunch", "title": "Secret picnic", "crafts": {"berry-pie": 2}, "done": False}
+TABLES = {
+    "/crop": [{"id": "crop.1", "kind": "crop", "name": {"eng": "Berry", "deu": "Beere"},
+               "sellPrice": {"game": 6}, "countsAs": [{"key": "fruit", "name": "Fruit"}]}],
+    "/forage": [{"id": "forage.2", "kind": "forage", "name": {"eng": "Milk", "deu": "Milch"}},
+                {"id": "forage.3", "kind": "forage", "name": {"eng": "Wheat", "deu": "Weizen"}}],
+    "/recipe": [
+        {"id": "recipe.1", "kind": "recipe", "slug": "berry-pie", "name": {"eng": "Pie", "deu": "Kuchen"},
+         "dish": {"slots": [{"label": "Fruit", "qty": 2, "options": [
+             {"classKey": "fruit", "count": 1, "fits": []}]}]}},
+        {"id": "recipe.2", "kind": "recipe", "slug": "milk", "name": {"eng": "Milkshake", "deu": "Milchshake"},
+         "extra": [{"label": "Ingredients", "value": "Milk + Fruit"}]},
+        {"id": "recipe.3", "kind": "recipe", "slug": "bread", "name": {"eng": "Bread", "deu": "Brot"},
+         "extra": [{"label": "Ingredients", "value": "Wheat + Egg"}]},
+    ],
+    "/neighbor": [
+        {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale", "deu": "Tal"},
+         "lovedGifts": [{"id": "crop.1"}]},
+        {"id": "neighbor.2", "kind": "neighbor", "name": "Other", "likedGifts": [{"id": "crop.1"}]},
+    ],
+    "/search-index": [{"id": "crop.1", "name": "Beere", "kind": "crop"}],
+    "/news": [{"date": "2025-01-02", "officialId": "123", "title": {"eng": "News", "deu": "Neu"}},
+              {"date": "2024-12-31", "officialId": "456", "title": "Old"}],
+    "/datasets/events": {"sections": [{"rows": [
+        {"name": "Old", "start": "2024-12-01", "end": "2024-12-31"},
+        {"name": "Missed", "start": "2024-12-01", "end": "2025-01-02"},
+        {"name": {"deu": "Heute", "eng": "Today"}, "start": "2025-01-01", "end": "2025-01-15T16:00:00+08:00"},
+        {"name": "Long", "start": "2025-01-03", "end": "2025-01-22"},
+        {"name": "Tomorrow", "start": "2025-01-16", "end": "2025-01-18"},
+        {"name": "Mail", "start": "2025-01-01", "untilClaimed": "yes"},
+    ]}]},
+    "/datasets/redeem-codes": {"sections": [{"id": "codes", "rows": [
+        {"code": "TRYME", "reward": {"deu": "Blume"}}, {"code": "CLOSED", "state": "expired"}]}]},
+}
+
+
+class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        state = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict("os.environ", {"PETIT_STATE_DIR": state}))
+        self.requests = []
+
+        async def fetch(path, **params):
+            self.requests.append((path, params))
+            return {"status": "ok", "source": "fixture", "data": TABLES.get(path, [])}
+
+        self.enterContext(patch("petit_mcp.catalogue.fetch", side_effect=fetch))
+
+    async def test_one_bag_reserves_batches_once_and_names_spare_uses(self):
+        book = server.journal()
+        book.record_bag_counts(**ROLE, counts=COUNTS, observed_at=datetime.fromisoformat(STAMP))
+        book.remember({"role": ROLE, "source": "fixture", "observed_at": STAMP, "facts": {"neighbors": ROSTER}})
+        await call("save_goal", GOAL)
+        await call("save_goal", {**GOAL, "id": "finished", "done": True})
+        await call("record_recipe_book", {"entries": [
+            {**ROLE, "recipe_id": key, "mark": "learned", "name": key, "observed_at": STAMP}
+            for key in ("recipe.1", "recipe.2")]})
+        result = await call(BAG, {"language": "de", "keep_in_bag": {"crop.1": 1}})
+        stacks = {row["item_id"]: row for row in result["stacks"]}
+        self.assertEqual(stacks.keys(), COUNTS.keys())
+        berry = stacks["crop.1"]
+        self.assertEqual((berry["name"], berry["spare"], berry["dough_for_spare"]), ("Beere", 2, 12))
+        self.assertEqual([r["quantity"] for r in berry["keep_for"]], [4, 1, 1])
+        self.assertEqual(berry["neighbor_preferences"][0]["neighbor"], "Tal")
+        self.assertEqual(berry["gift_options"], ["Tal"])
+        dishes = {row["recipe_id"]: row for row in result["dishes"]}
+        self.assertEqual(dishes[berry["dish_options"][0]]["name"], "Kuchen")
+        self.assertEqual(dishes[berry["dish_options"][0]]["uses"], {"crop.1": 2})
+        self.assertEqual(stacks["forage.2"]["spare"], 0)
+        self.assertEqual(dishes[stacks["forage.3"]["dish_options"][0]]["check_ingredients"], ["Egg"])
+        self.assertEqual(stacks["item.4"]["spare"], 0)
+        self.assertNotIn("dish_options", stacks["local.5"])
+        self.assertNotIn("dough_for_spare", stacks["local.5"])
+        self.assertEqual({row["item_id"]: row["quantity"] for row in book.ingredient_counts(**ROLE)}, COUNTS)
+        self.assertTrue(all(set(params) <= {"langs"} and path.count("/") == 1 for path, params in self.requests))
+        requests = self.requests.copy()
+        self.requests.clear()
+        await call(BAG, {"planet": {"uid": "77", "server": "island"}, "language": "de"})
+        self.assertEqual(self.requests, [])
+        await call(BAG, {"language": "de"})
+        self.assertEqual(requests, self.requests)
+
+    async def test_a_full_bag_with_many_recipes_fits_in_one_reply(self):
+        def named(kind, number, **more):
+            return {"id": f"{kind}.{number}", "kind": kind, "name": f"Synthetic {kind} number {number}", **more}
+
+        forage = [named("forage", n, sellPrice={"game": 6}) for n in range(90)]
+        cooked = [named("recipe", n, slug=f"dish-{n}", extra=[{"label": "Ingredients", "value": " + ".join(
+            forage[(n * step) % 90]["name"] for step in (1, 7, 11))}]) for n in range(300)]
+        book = server.journal()
+        book.record_bag_counts(**ROLE, counts={row["id"]: 40 for row in forage}, observed_at=datetime.fromisoformat(STAMP))
+        await call("record_recipe_book", {"entries": [
+            {**ROLE, "recipe_id": f"recipe.{n}", "mark": "learned", "name": f"dish {n}", "observed_at": STAMP}
+            for n in range(40)]})
+        with patch.dict(TABLES, {"/forage": forage, "/recipe": cooked}):
+            result = await call(BAG, {})
+        self.assertEqual(len(result["stacks"]), 90)
+        self.assertEqual(datetime.fromisoformat(result["counted_at"]), datetime.fromisoformat(STAMP))
+        self.assertTrue(all(row["dish_options"] and row["more_dishes"] for row in result["stacks"]))
+        self.assertLess(len(json.dumps(result)), 45_000)
+
+    async def test_both_questions_are_visible_in_a_short_introduction(self):
+        tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+        for name in (BAG, BRIEF):
+            self.assertIn(name, server.instructions[:2000])
+            self.assertTrue(tools[name].annotations.readOnlyHint)
+            self.assertIn("language", tools[name].inputSchema["properties"])
+
+    async def test_chat_only_and_ambiguous_planets(self):
+        result = await call(BAG, {"said_counts": [{"name": "Beere", "quantity": 3}], "language": "de"})
+        self.assertEqual(result["stacks"][0]["spare"], 3)
+        self.assertEqual(server.journal().planning_roles(), [])
+        for uid in ("52", "53"):
+            server.journal().tell_planet(uid, "test", None)
+        self.assertEqual((await call(BAG, {}))["status"], "choose_planet")
+
+    async def test_missing_recipe_and_conflicting_chat_counts_are_visible(self):
+        book = server.journal()
+        book.record_bag_counts(**ROLE, counts=COUNTS, observed_at=datetime.fromisoformat(STAMP))
+        await call("save_goal", GOAL)
+        with patch.dict(TABLES, {"/recipe": []}):
+            result = await call(BAG, {"language": "de", "said_counts": [
+                {"name": "Beere", "quantity": 3}, {"name": "Beere", "quantity": 5}]})
+        berry = next(row for row in result["stacks"] if row["item_id"] == "crop.1")
+        self.assertIsNone(berry["spare"])
+        self.assertNotIn("dough_for_spare", berry)
+        self.assertEqual(result["unchecked_plans"][0]["goal"], GOAL["title"])
+        self.assertEqual(result["allocation_scope"], "known requirements only")
+
+    async def test_public_recap_without_a_baseline_and_without_sending_dates(self):
+        args = {"since": STAMP, "game_date": "2025-01-15", "language": "de", "include_game": True}
+        with patch("petit_mcp.server.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.fromisoformat("2025-01-15T07:00:00Z")
+            result = await call(BRIEF, args)
+        game = result["game"]
+        self.assertEqual(game["first_check"]["name"], "Heute")
+        self.assertEqual([n["title"] for n in game["announcements"]["announcements"]], ["Neu"])
+        events = game["events"]
+        self.assertEqual([e["name"] for e in events["ended_since_visit"]], ["Missed"])
+        self.assertEqual([e["name"] for e in events["running"]], ["Long"])
+        self.assertEqual(events["ending_soon"][0]["ends"], "2025-01-15T16:00:00+08:00")
+        self.assertEqual(events["check_in_game"][0]["name"], "Mail")
+        self.assertEqual([c["code"] for c in game["codes_to_try"]["entries"]], ["TRYME"])
+        requests = self.requests.copy()
+        self.requests.clear()
+        result = await call(BRIEF, {"away_days": 14, "language": "de"})
+        self.assertEqual(requests, self.requests)
+        self.assertEqual(self.requests[0], ("/news", {"limit": 20}))
+        self.assertEqual(result["game"]["codes_to_try"]["entries"][0]["reward"], "Blume")
+        self.assertEqual(result["game"]["since_date"], (datetime.now(UTC) - timedelta(days=14)).date().isoformat())
+        self.requests.clear()
+        await call(BRIEF, {"since": STAMP})
+        self.assertEqual(self.requests, [])
+
+    async def test_same_day_cutoff_and_code_deadline(self):
+        codes = {"sections": [{"id": "codes", "rows": [{"code": "QUICK", "until": "2025-01-15T12:00:00Z"}]}]}
+        with patch.dict(TABLES, {"/datasets/redeem-codes": codes}), patch("petit_mcp.server.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.fromisoformat("2025-01-15T08:00:00Z")
+            game = (await call(BRIEF, {"away_days": 14}))["game"]
+        self.assertEqual(game["first_check"]["code"], "QUICK")
+        self.assertFalse(game["events"]["ending_soon"])
+        self.assertEqual(game["events"]["ended_since_visit"][0]["ends"], "2025-01-15T16:00:00+08:00")
+
+    async def test_hosted_read_scope_and_partial_public_results(self):
+        hosted = test_community.HostedPlayerJourney()
+        hosted.setUp()
+        self.addCleanup(hosted.doCleanups)
+        reader = hosted.token("reader", READ)
+        other = hosted.token("other", READ)
+
+        async def counts(journal, player, uid, server):
+            if player != "reader":
+                return []
+            return [{"item_id": "crop.1", "quantity": 5, "observed_at": STAMP},
+                    {"item_id": "forage.2", "quantity": 9, "observed_at": "2099-01-01T10:00:00Z"}]
+
+        with patch.object(CommunityJournal, "ingredient_counts", counts), \
+                patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({"Berry": datetime.now(UTC)})), \
+                patch.object(CommunityJournal, "list", return_value=[]), \
+                patch.object(CommunityJournal, "recipe_planning_evidence", return_value={}), \
+                patch.object(CommunityJournal, "roster", return_value=ROSTER), \
+                patch.object(CommunityJournal, "planets", return_value=[]), \
+                patch.object(CommunityJournal, "shops", return_value=[]):
+            async with hosted.running():
+                result = await hosted.call(reader, BAG, {"planet": ROLE, "language": "de"})
+                stacks = result["structuredContent"]["stacks"]
+                self.assertIn("recount_before_use", stacks[0])
+                self.assertTrue(all(row["spare"] is None for row in stacks))
+                self.assertEqual((await hosted.call(other, BAG, {"planet": ROLE}))["structuredContent"]["stacks"], [])
+                with patch.dict(TABLES, {"/news": None}):
+                    brief = (await hosted.call(reader, BRIEF, {"away_days": 14}))["structuredContent"]
+                    self.assertEqual(brief["shop_status"], "no_matching_shared_shop")
+                    self.assertEqual(brief["game"]["announcements"]["status"], "source_schema_changed")
+                    self.assertEqual(brief["game"]["codes_to_try"]["entries"][0]["code"], "TRYME")
+                    response = await hosted.http.get("/mcp/v1/returning-brief", headers={"Authorization": "Bearer " + reader},
+                                                     params={"include_game": "true", "language": "de"})
+                    self.assertEqual(response.json()["game"]["codes_to_try"]["entries"][0]["reward"], "Blume")
+                    self.assertEqual(response.headers["cache-control"], "private, no-store")

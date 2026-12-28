@@ -51,7 +51,7 @@ def _names(row: dict, language: str) -> set[str]:
             if (name := catalogue.localized(row.get("name"), lang))}
 
 
-def _requirements(recipe: dict) -> dict[str, int] | None:
+def material_requirements(recipe: dict) -> dict[str, int] | None:
     """Add repeated lines before checking a stack. An empty or partial card can't prove a fit."""
     lines = recipe.get("materials")
     if not isinstance(lines, list) or not lines:
@@ -218,7 +218,7 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
         if not isinstance(card.get("id"), str) or not isinstance(output.get("id"), str):
             continue
         listed += 1
-        needs = _requirements(card)
+        needs = material_requirements(card)
         for key, amount in (needs or {}).items():
             materials[key] = items.get(key, {})
             targets[key] = max(targets.get(key, 0), amount * crafts)

@@ -144,6 +144,8 @@ Ask “Which crops will be featured next week?” or “When does spring begin?�
 
 In a compatible MCP Apps client, `show_game_calendar` opens the same schedule as an interactive timeline. Change the in-game date and choose **Show date** to compare another period. The card keeps the previous successful schedule visible if the new lookup fails.
 
+Ask “I’m back after two weeks. What did I miss, and what should I do first?” On either MCP server, `get_returning_player_brief` with `away_days: 14` adds a separate `game` section. For an exact visit, use `since` with a time zone and `include_game: true`. Give the game date if known. The recap includes announcements from the latest 20 entries, events that finished since the visit, running events, deadlines in the next seven game days and codes to try. It names a first check even with no personal readings. Open-ended rewards and eligibility need checking in game. The visit date stays on the server.
+
 Ask “What new announcements have I missed?” `get_game_news` returns recent official notice links indexed by Miracle Parade, optionally from a specified date. Published titles and dates are accompanied by community summaries when available. Open the official notice to verify event dates, complete terms and eligibility. The companion cannot determine participation from a notice.
 
 For detailed questions beyond the specialist tools, `lookup_game_reference` browses [Miracle Parade data tables](https://miracleparade.com/data). Omit the table key to discover available tables, then search a specific table. For example, use `bond-levels` with a Neighbor name, `vignettes` with a setup name, or `achievements` with part of an activity. The selection and search happen locally after fetching the public table. The returned columns preserve source names, quantities and reference IDs when present. A listed requirement does not establish the player's progress.
@@ -195,6 +197,14 @@ In both the desktop and hosted MCP, `plan_neighbor_gift_round` includes every na
 The desktop and hosted gift planners, birthday preview and recorded harvest sale list counts dated after the plan in `future_counts`. Check the observation times before packing or selling. The combined Play Plan uses the same eligible counts for gifts, recipes and surplus sales. Even a preview of next week’s birthdays uses the bag as of now. A later plan can use the saved observation once its original timestamp arrives.
 
 The December 20 [Miracle Parade gift guide](https://miracleparade.com/guides/neighbor-gift-guide) reports that wearable clothing with the appropriate icon and size can be given as a daily gift. The December 18 [Neighbor Wardrobe guide](https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide) describes unlocking the wardrobe through Glenn's bonfire outfit Memo and buying Neighbor-sized clothes with outfit tokens. Gift the purchased item from the clothing tab of the daily gift interaction to add it to their wardrobe. At Bond 5 the outfit suggestion interaction lets you choose from clothing they already own. [Miracle Parade’s appearance guide](https://miracleparade.com/guides/change-clothes-hair-eyes) documents hair dye via flowers and Spellbubbles at Nimue's salon. [Gameta’s appearance guide](https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/) reports that clothing has fixed color variants and dye applies to furniture and hair. These are community references checked December 22. Check current in-game instructions and the clothing size, and count only gifts actually given.
+
+## Make room in your bag
+
+Ask “My bag is full. What can I let go of?” Both MCP servers use `review_bag_space` with your only known planet or the one you choose. You can also say what you counted in chat. Those counts replace matching saved counts for this answer alone.
+
+The review sets aside the listed needs of open goals and one batch of each learned recipe. A batch already planned counts once. It shows the date, reasons and spare quantity for each recorded stack. A later gift or a future count calls for a check. A recipe summary can suggest ingredients even when exact quantities are unavailable. Check the actual card, grades and unlocks before cooking.
+
+Each possible dish, gift or sale uses the same remainder. Look for an exact favorite on your dated Neighbor list, and check the normal Dough price against the game. A liked trait is a clue. Unrecorded stacks and other uses stay unknown, so the review never recommends discarding anything.
 
 ## Cooking and crafting
 
