@@ -707,7 +707,8 @@ public struct LocalPlanetSession: Sendable {
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
-                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool]
+                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
+                      OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
                  description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. " +
@@ -921,6 +922,11 @@ public struct LocalPlanetSession: Sendable {
                 SnowfallLookup.journalTools.contains(where: { $0.name == request.name }) {
                 let report = try await SnowfallLookup.run(request.name, request.arguments ?? [:], reader: gradeReader,
                                                            journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == OutfitAndCraftLookup.outfit.name || request.name == OutfitAndCraftLookup.crafts.name {
+                let report = try await OutfitAndCraftLookup.run(request.name, request.arguments ?? [:],
+                                                               reader: gradeReader, journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == ShoppingLookup.tool.name {

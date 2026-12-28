@@ -5,14 +5,15 @@ struct ShopListing: Sendable {
     let shelf, name: String
     let id: String?
     let price: FurniturePrice
+    let displayCurrency: String
 
     var conditional: Bool { price.temporary || price.amount == 0 }
 
-    static func read(_ table: CatalogueValue) -> [Self] {
+    static func read(_ table: CatalogueValue, language: String = "eng") -> [Self] {
         var listings: [Self] = []
         for section in table["sections"]?.array ?? [] {
             guard let shelf = section["id"]?.label, shelf != "box-contents" else { continue }
-            let shop = section["title"]?.label ?? (shelf == "glenn-offers" ? "Glenn’s Goods" : shelf)
+            let shop = section["title"]?.localized(language) ?? (shelf == "glenn-offers" ? "Glenn’s Goods" : shelf)
             for row in section["rows"]?.array ?? [] {
                 guard let items = row["item"]?.array, items.count == 1, let item = items.first,
                       let name = item["name"]?.label ?? item["ref"]?.label,
@@ -22,7 +23,8 @@ struct ShopListing: Sendable {
                 let temporary = shelf == "glenn-offers" || terms.hasPrefix("temporary") || terms.hasPrefix("limited time")
                 let price = FurniturePrice(shop: shop, currency: currency, amount: amount, temporary: temporary,
                                            restocks: restocks, level: row["level"]?.whole, limit: row["limit"]?.whole)
-                listings.append(Self(shelf: shelf, name: name, id: item["ref"]?.label, price: price))
+                listings.append(Self(shelf: shelf, name: name, id: item["ref"]?.label, price: price,
+                                     displayCurrency: row["currency"]?.localized(language) ?? currency))
             }
         }
         return listings

@@ -2,6 +2,7 @@ import Foundation
 
 /// Public Miracle Parade catalogue requests, with a separate retry window per API route.
 public actor CatalogueReader {
+    public static let languageCodes = ["eng", "deu", "fra", "spa", "por", "ita", "rus", "tur", "vie", "tha", "jpn", "kor", "chs", "cht"]
     public static let shared = CatalogueReader(session: .shared)
     private let session: URLSession
     private var resumeAt: [String: Date] = [:]
