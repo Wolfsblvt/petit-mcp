@@ -207,6 +207,8 @@ The estimate is your own. The plan fits open goals into the time you give it. Re
 
 For a custom folder, put `--state-dir PATH` before `goal` or the session options on each `petit-plan` command. Pass that same path to `petit-connect --state-dir PATH` and set `PETIT_STATE_DIR` in your MCP client's server environment. A portable Windows build uses its adjacent `Player` folder by default.
 
+The `public-tables` folder inside it holds the last copy of each whole Miracle Parade table your server read, such as shops or crops. When the catalogue does not answer, the server uses a copy up to seven days old and keeps its original reading time. Searches and single entries are never written there. You can delete the folder at any time.
+
 ### Starmigo market
 
 On the play plan, seed shopping and changes cards, **Copy code** copies the displayed visit code without a server call. Only these resources request [MCP Apps clipboard write access](https://apps.extensions.modelcontextprotocol.io/api/interfaces/app.McpUiResourcePermissions.html). If the host declines, the card selects the code for manual copying. Expired crop bids lose their copy actions. Seed stops are dated sightings and may have changed.

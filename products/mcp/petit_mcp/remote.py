@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass
 import os
+from pathlib import Path
 import re
 from typing import Any
 from urllib.parse import urlsplit
@@ -15,7 +16,7 @@ from pydantic import AwareDatetime
 from starlette.responses import JSONResponse
 import uvicorn
 
-from . import book, invitations, pages, traveling_recipes
+from . import book, catalogue, invitations, pages, traveling_recipes
 from .attachments import ChatAttachment, read_attachment, read_card_attachment
 from .server import books, journal, mcp, remember_journal_page
 
@@ -145,4 +146,5 @@ def main():
         port = int(os.environ.get("PETIT_PORT", "8186"))
     except (KeyError, ValueError) as error:
         raise SystemExit(f"Private origin configuration incomplete: {error}") from None
+    catalogue.table_folder = Path(os.environ["PETIT_STATE_DIR"]) / "public-tables"
     uvicorn.run(application(settings), host="127.0.0.1", port=port, proxy_headers=False, access_log=False)
