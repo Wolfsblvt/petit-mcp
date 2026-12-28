@@ -458,9 +458,14 @@ enum CatalogueLookup {
             guard let memo else { throw error }
             return memo
         }
-        guard !matches.isEmpty else { return memo ?? "Miracle Parade returned no entries for this search." }
+        let exact = matches.contains { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }
+        let house = exact ? nil : try await reader.houseAnswer(query, language: language)
+        let clues = [memo, house].compactMap { $0 }
+        guard !matches.isEmpty else {
+            return clues.isEmpty ? "Miracle Parade returned no entries for this search." : clues.joined(separator: "\n\n")
+        }
         let heading = matches.count > 1 ? "Which entry do you mean?" : "Miracle Parade · public catalogue results"
-        return ((memo.map { [$0, ""] } ?? []) + [heading] + matches.map(\.line)).joined(separator: "\n")
+        return (clues.flatMap { [$0, ""] } + [heading] + matches.map(\.line)).joined(separator: "\n")
     }
 
     static let entry = Tool(name: "get_catalogue_entry", title: "Show one catalogue entry in full",

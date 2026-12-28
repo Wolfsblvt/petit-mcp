@@ -212,7 +212,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
-| Search the catalogue | `search_catalogue` | Same name | The phone searches the whole public index locally, with exact matches first |
+| Search the catalogue | `search_catalogue` | Same name | The phone searches the whole public index locally, with exact matches first. Both name a house the player can order, with its cost and Home Rating |
 | Read one full catalogue entry | `get_catalogue_entry` | Same name | Same: the entry as the catalogue publishes it, or a note that it lists none |
 | Game tables, guides, news, events, codes, launch rules | `lookup_game_reference`, `search_game_guides`, `get_game_news`, `get_event_calendar`, `list_redeem_codes`, `get_launch_reward_rules` | Same names | Phone chat sends only the plain game words in a question. The Game guides screen sends the search text as typed |
 
