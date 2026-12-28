@@ -302,7 +302,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             {"neighbor": [{"ref": "neighbor.1"}], "level": 5, "memo": {"eng": "Later Memo"}},
         ]
         table = {"sections": [{"id": "bond-memos", "columns": columns, "rows": rows}]}
-        with patch("petit_mcp.catalogue.detail", side_effect=lambda *args: {
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.detail", side_effect=lambda *args: {
                 "status": "ok", "source": "fixture", "data": resident}), \
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
                     "status": "ok", "source": "fixture", "data": table}) as fetch:
@@ -315,9 +316,20 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             _, plan = await server.mcp.call_tool("plan_neighbor_visit", {**request, "bond_level": 2})
             fetch.assert_awaited_with("/datasets/bond-levels", langs="deu,eng")
             _, gap = await server.mcp.call_tool("plan_neighbor_visit", {**request, "bond_level": 3})
+            roles = [{"uid": uid, "server": "test"} for uid in ("42", "43")]
+            for role in roles:
+                await server.mcp.call_tool("record_neighbor_report", {**role, "report_id": str(uuid4()), "report": {
+                    "type": "bond", "neighbor": "Aster", "bond_level": 2, "source": "player_report",
+                    "observed_at": "2026-03-01T10:00:00Z"}})
+            _, several = await server.mcp.call_tool("plan_neighbor_visit", request)
+            _, chosen = await server.mcp.call_tool("plan_neighbor_visit", {**request, "planet": roles[0]})
 
         self.assertEqual(plan["next_bond"]["requirements"], ["Beispielnotiz"])
         self.assertEqual(plan["next_bond"]["target_bond_level"], 3)
+        # Several planets leave the gift answer whole and only the saved Bond open.
+        self.assertEqual((several["status"], several["saved_bond"]["status"]), ("ok", "choose_planet"))
+        self.assertNotIn("next_bond", several)
+        self.assertEqual(chosen["next_bond"]["target_bond_level"], 3)
         self.assertEqual(gap["next_bond"]["status"], "no_listed_requirement")
         self.assertEqual(gap["next_bond"]["requirements"], [])
 

@@ -86,10 +86,8 @@ struct NeighborGuideView: View {
                     }
                 }
             }
-            if !sample, scope.role != nil, !query.isEmpty, !loading,
-               !matches.contains(where: { neighbor in
-                   neighbor.bondNames.contains { RecipeGuide.catalogueNameKey($0) == RecipeGuide.catalogueNameKey(query) }
-               }) {
+            // The guide may not list someone the player has met. Their Bond can still be kept.
+            if !sample, scope.role != nil, !query.isEmpty, !loading, matches.isEmpty {
                 NavigationLink("Bond for \(query)") {
                     List { NeighborBondSection(name: query, names: [query], journal: journal, scope: scope) }
                         .navigationTitle(query)
@@ -999,7 +997,14 @@ private struct NeighborBondSection: View {
             } else if plan != nil {
                 Text("No Bond reading saved.")
             }
+            // List hands a section's modifiers to every row, so the sheet and the first read stay on this one.
             Button("Record Bond level") { editor = Editor() }
+                .task(id: name) { await reload() }
+                .sheet(item: $editor) { selection in
+                    NeighborBondEditor(name: name, previous: selection.previous, journal: journal, scope: scope) {
+                        await reload()
+                    }
+                }
             if !reports.isEmpty {
                 DisclosureGroup("Saved Bond readings") {
                     ForEach(reports) { report in
@@ -1020,12 +1025,6 @@ private struct NeighborBondSection: View {
             Text("Bond")
         } footer: {
             Text("Record the level you saw in Starcove. The favor shown on the Planet Card is separate.")
-        }
-        .task(id: name) { await reload() }
-        .sheet(item: $editor) { selection in
-            NeighborBondEditor(name: name, previous: selection.previous, journal: journal, scope: scope) {
-                await reload()
-            }
         }
     }
 

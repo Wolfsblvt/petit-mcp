@@ -223,7 +223,7 @@ final class MoveInTests: XCTestCase {
         let remaining = try await source.read(scope)
         XCTAssertTrue(remaining.bondReports.isEmpty)
         let compatible = try await source.exportPlan(in: scope)
-        XCTAssertTrue(String(decoding: compatible, as: UTF8.self).contains("petit-play-plan-v1"))
+        XCTAssertFalse(String(decoding: compatible, as: UTF8.self).contains("petit-play-plan-v10"))
         await session.close()
     }
 

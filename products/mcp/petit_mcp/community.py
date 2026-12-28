@@ -1909,10 +1909,9 @@ def application(settings: CommunitySettings, keys=None):
         Pass candidate item IDs to compare gifts or bond_level for a current player report for this answer only."""
         player = player_subject()
         role, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
-        if choice and bond_level is None:
-            return choice
         rows = await journal.list_neighbor_reports(player, **role.model_dump()) if role else []
-        return await _neighbor_visit(slug, candidates, language, bond_level, neighbor_reports.bond_reports(rows))
+        visit = await _neighbor_visit(slug, candidates, language, bond_level, neighbor_reports.bond_reports(rows))
+        return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
     async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,

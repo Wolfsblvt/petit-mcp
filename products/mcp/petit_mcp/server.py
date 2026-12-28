@@ -1083,10 +1083,9 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
     Uses the selected planet's saved Bond. Pass bond_level for a current player report for this answer only."""
     book = journal()
     role, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
-    if choice and bond_level is None:
-        return choice
     saved = neighbor_reports.bond_reports(book.list_neighbor_reports(**role.model_dump())) if role else []
-    return await _neighbor_visit(slug, candidates, language, bond_level, saved)
+    visit = await _neighbor_visit(slug, candidates, language, bond_level, saved)
+    return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
 
 
 async def _neighbor_visit(slug, candidates, language, bond_level, saved=()) -> dict:
