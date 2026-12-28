@@ -1,5 +1,6 @@
 """A visit between two players: what to set out or bring, what the guest can do, and the community's reported limits."""
 
+import re
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Literal
@@ -11,13 +12,21 @@ from .visits import GiftReports
 TITLE = "Get ready for a friend's visit"
 DESCRIPTION = (
     "My friend is coming over to my planet, can you help me get it ready? I'm visiting a friend, what should I bring? "
+    "Can we visit each other from different servers? Answer from same_server. "
     "Use hosting when they come here and visiting when the player goes there. Call it right away, without asking who the "
     "friend is. Pass language, counts said in chat, and conditions the player knows. Galaxy is where the visit happens, so name the friend's when visiting. "
     "It checks the bag for a gift, spare things and flowers, keeps what plans need, and names one catching stop to share. "
     "For hosting, show has the player's own places and memories. Give a short plan and do not repeat every step. "
     "Limits are community reports, and unknown ones say so. Nothing about the friend is saved or sent."
 )
-GUIDES = ["https://miracleparade.com/guides/trading-and-gifting", "https://miracleparade.com/guides/best-friends"]
+GUIDES = ["https://miracleparade.com/guides/trading-and-gifting", "https://miracleparade.com/guides/best-friends",
+          "https://miracleparade.com/guides/things-you-cannot-undo"]
+SAME_SERVER = ("Both players need the same server, such as America or Europe. Player reports say it decides who you can play with, "
+               "and it cannot be changed later.")
+# A question about playing together from two servers. "Server" is the same word in most of the catalogue's languages.
+ACROSS_SERVERS = re.compile(r"\bcross[- ]?(server|region)|\bservers?\b|\bservidor|\bserveur|\bсервер|サーバー|서버|伺服器|服务器")
+TOGETHER = re.compile(r"cross|friend|visit|together|multiplayer|co-?op|different|other|transfer|change|switch|freund|besuch|zusammen|wechsel"
+                      r"|amig|visita|ami\b|друз|フレンド|친구|好友")
 Part = Literal["hosting", "visiting"]
 LISTED = 5
 SHOW = 3
@@ -47,6 +56,12 @@ VISITING = [
      "why": "Prices and demand differ. There is a daily limit. The number is not known.", "uses": "offer"},
     {"do": "Ask before gathering with your tools."},
 ]
+
+
+def server_asked_about(query: str) -> dict:
+    """The passage search misses the page that answers this, so a question about two servers also gets the fact."""
+    said = query.casefold()
+    return {"same_server": {"answer": SAME_SERVER, "url": GUIDES[-1]}} if ACROSS_SERVERS.search(said) and TOGETHER.search(said) else {}
 
 
 def gift_box(items: dict, bag: spare.Allocation | None, language: str) -> dict:
@@ -117,7 +132,7 @@ async def plan(part: Part, planet: PlanetRole | None, records: list, goals: list
     items, sources = await neighbors.public_gift_corpus(language, kinds=kinds)
     hosting = part == "hosting"
     answer = {"status": "ok", "part": part, "role": planet.model_dump() if planet else None, "season_basis": basis,
-              "steps": HOSTING if hosting else VISITING, "sources": GUIDES,
+              "same_server": SAME_SERVER, "steps": HOSTING if hosting else VISITING, "sources": GUIDES,
               "limits": "Reported by Miracle Parade's community guides. Check them in game."}
     if unavailable := [source["kind"] for source in sources if source["status"] != "ok"]:
         answer["incomplete"] = f"These public tables did not load: {', '.join(unavailable)}. Missing is not zero. Try again in a moment."

@@ -62,8 +62,24 @@ extension CatalogueReader {
     /// Match the player's words locally. A failed name lookup must never silently restore an older count.
     public func reviewBag(plan stored: PlayGoals?, card: PlanetReading?, said: [HarvestStack], keep: [String: Int],
                           language: String, offset: Int, at now: Date = .now) async throws -> String {
-        try await readBag(plan: stored, card: card, said: said, keep: keep, language: language,
-                          offset: offset, now: now, earnings: nil)
+        let review = try await readBag(plan: stored, card: card, said: said, keep: keep, language: language,
+                                       offset: offset, now: now, earnings: nil)
+        guard offset == 0 else { return review }
+        return review + "\n" + (try await largerStorage(language: language))
+    }
+
+    /// Clearing out helps once. A larger house is the only listed upgrade that adds room.
+    private func largerStorage(language: String) async throws -> String {
+        do {
+            let table = try await read(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", params: [], language: language)
+            let houses = BiggerProject.houseLines(table, language: language).dropFirst()
+            guard !houses.isEmpty else { return "More room · The house table is unavailable, so what each house adds to Storage is unknown." }
+            return (["More room · Each larger house raises Storage. No listed upgrade enlarges the bag itself. Ask which house they live in."]
+                    + houses + ["https://miracleparade.com/data/upgrades"]).joined(separator: "\n")
+        } catch {
+            try Task.checkCancellation()
+            return "More room · The house table is unavailable, so what each house adds to Storage is unknown."
+        }
     }
 
     /// The same protected remainder for a friend's visit. Only fixed public tables are requested.

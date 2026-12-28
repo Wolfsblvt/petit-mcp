@@ -242,6 +242,7 @@ final class KeepingUpTests: XCTestCase {
         XCTAssertFalse(gallery.contains("Red Minnow"), gallery)
         let named = try await tools.perform("plan_saved_museum_donations", argumentsJSON: #"{"name_unmarked":true}"#)
         XCTAssertTrue(named.contains("Red Minnow"), named)
+        XCTAssertTrue(named.contains("Use find_what_to_catch for what is out now"), named)
         let plan = try await journal.read(scope)
         XCTAssertTrue(plan.museumDonations.isEmpty)
         XCTAssertTrue(plan.recipeBookEntries.isEmpty)

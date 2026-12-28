@@ -81,6 +81,10 @@ class MuseumMemory(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(plan["saved_donations"], saved)
             self.assertEqual(plan["bag"]["bring_from_saved_bag"], ["critter.1"])
             self.assertEqual(plan["islet_outing"]["targets_checked"], 1)
+            self.assertNotIn("ask_instead", plan["islet_outing"])
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}):
+                unmarked = await call("plan_saved_museum_donations", {"planet": {**ROLE, "uid": "77"}, "islet_outing": {"weather": "snow"}})
+            self.assertIn("find_what_to_catch", unmarked["islet_outing"]["ask_instead"])
             self.assertEqual({row["catalogue_id"] for group in plan["exhibits"] for row in group["creatures"]},
                              {"critter.1", "critter.2"})
             with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": refs}):

@@ -362,7 +362,7 @@ final class NativeToolParityTests: XCTestCase {
             #"{"language":"deu","said_counts":[{"name":"Birne","quantity":4},{"name":"Unkraut","quantity":11},{"name":"Veilchen","quantity":3}],"keep_in_bag":{"crop.1":1}}"#)
         for expected in ["Show · Old Dock", "check counts · Unkraut 11 of 5, Broken Seashell ? of 2", "Trading Rack · Birne ×3 (said now, unsaved)",
                          "Flowers to give · Veilchen ×3", "Keep for your plans · Birne ×1", "Catch together · Sea", "Aal",
-                         "Hexia · saved from you", "Planetmaker", "Welcome Gift Stand"] {
+                         "Hexia · saved from you", "Planetmaker", "Welcome Gift Stand", "Same server · Both players need the same one"] {
             XCTAssertTrue(host.contains(expected), host)
         }
         XCTAssertFalse(host.contains("secret"), host)
@@ -507,7 +507,8 @@ final class NativeToolParityTests: XCTestCase {
         let name = "review_bag_space"
         let answer = try await tools.perform(name, argumentsJSON:
             #"{"language":"deu","said_counts":[{"name":"Birne","quantity":6}],"keep_in_bag":{"crop.1":1}}"#)
-        for expected in ["keep 2 for Kuchen", "keep 1 for your reserve", "3 spare", "5 Moneten each, 15 total", "Saft", "unsaved", "Gift Farn"] {
+        for expected in ["keep 2 for Kuchen", "keep 1 for your reserve", "3 spare", "5 Moneten each, 15 total", "Saft", "unsaved", "Gift Farn",
+                         "More room · Each larger house raises Storage", "Gemütliche Villa · Home Rating 1000 · Storage 300"] {
             XCTAssertTrue(answer.contains(expected), answer)
         }
         XCTAssertFalse(answer.contains("Cove"), answer)
@@ -730,6 +731,9 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(memo.contains("Mobai") && memo.contains("More New Kitchen Appliances") && memo.contains("Visit the workshop"), memo)
         let guide = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"How do I unlock the oven?"}"#)
         XCTAssertTrue(guide.contains("Try Out New Kitchen Appliances") && guide.contains("Mobai"), guide)
+        XCTAssertFalse(guide.contains("Same server"), guide)
+        XCTAssertTrue(try XCTUnwrap(ServerQuestion.answer("Can my friend on another server visit me?")).contains("Both players need the same one"))
+        XCTAssertNil(ServerQuestion.answer("When does the server day reset?"))
         await session.close()
     }
 

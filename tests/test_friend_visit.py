@@ -143,6 +143,7 @@ class FriendVisits(JournalFixture):
         answer = await call(VISIT, {"part": "visiting", "language": "de", "season": "winter",
                                     "said_counts": [{"name": "Unkraut", "quantity": 4}, {"name": "Veilchen", "quantity": 3}]})
         self.assertEqual([(row["name"], row["kind"]) for row in answer["offer"]], [("Weizen", "crop")])
+        self.assertIn("Both players need the same server", answer["same_server"])
         self.assertEqual([(row["name"], row["spare"]) for row in answer["flowers"]], [("Veilchen", 3)])
         gift = answer["gift"]
         self.assertEqual(gift["status"], "short")

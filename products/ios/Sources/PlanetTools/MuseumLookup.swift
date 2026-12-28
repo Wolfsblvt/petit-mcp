@@ -153,6 +153,9 @@ enum MuseumLookup {
         if !reports.isEmpty { lines.insert("Saved marks before this comparison", at: 0) }
         if let notice = guide.directory.offlineNotice { lines.append(notice) }
         if let notice = guide.isletNotice { lines.append(notice) }
+        if gallery.targets.isEmpty {
+            lines.append("Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks.")
+        }
         for creature in outing.targets {
             let stack = saved.recordedIngredients.first { $0.itemID == creature.id }
             lines.append(creature.title + " · " + creature.clues)

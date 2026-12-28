@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from . import catalogue, crafting, gift_finder, ingredient_groups, neighbors, recipe_book, recipes, sample, starting
+from . import catalogue, crafting, decorating, gift_finder, ingredient_groups, neighbors, recipe_book, recipes, sample, starting
 from .ingredients import PlanetRole, bag_counts_at, compare_stock
 from .planning import goals_for_planet
 from .visits import GiftReports
@@ -19,6 +19,7 @@ DESCRIPTION = (
     "Check unchecked_plans and the sources. Ingredient lines are leads, and a liked trait alone is a clue. "
     "dish_options name the best few entries in dishes, and find_dishes_from_my_bag lists the rest. "
     "Never recommend throwing anything away. Nothing is saved or spent. "
+    "For more room, more_room lists what each larger house adds to Storage. "
     "Examples: Mein Beutel ist voll, was kann ich verkaufen? ¿Qué me sobra en la mochila?"
 )
 
@@ -248,6 +249,18 @@ def allocate(planet: PlanetRole | None, records: list, goals: list, states: dict
     return Allocation(spare, reasons, recount, cards, slots, unchecked, gaps, short, future)
 
 
+async def larger_storage(language: str) -> dict:
+    """Clearing out helps once. A larger house is the only listed upgrade that adds room."""
+    langs = "eng" if language == "eng" else f"{language},eng"
+    table = await catalogue.fetch("/datasets/upgrades", langs=langs)
+    rows = decorating.houses(table.get("data"), language) if table["status"] == "ok" else []
+    houses = [{key: row[key] for key in ("house", "storage", "home_rating", "cost")} for row in rows if row["storage"]]
+    if not houses:
+        return {"status": "unavailable", "action": "The house table did not load, so what each house adds to Storage is unknown."}
+    return {"status": "ok", "houses": houses, "reference_url": catalogue.SOURCE + "/data/upgrades",
+            "coverage": "Order from Housing Services on Loomix Mart. No listed upgrade enlarges the bag itself. Ask which house they live in."}
+
+
 async def review(planet: PlanetRole | None, records: list, goals: list, states: dict, roster: dict,
                  reports: GiftReports, language: str, said_counts, keep: dict | None) -> dict:
     """Join private evidence only after reading public lists with language as the sole input."""
@@ -262,6 +275,7 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
     records, uncertain, said = await chat_counts(records, said_counts, language, now)
     if said:
         answer["said_counts"] = said
+    answer["more_room"] = await larger_storage(language)
     if not records:
         return {**answer, "status": "needs_bag_counts", "stacks": [],
                 "action": "Tell me a few item names and counts, or choose a planet with saved counts."}
