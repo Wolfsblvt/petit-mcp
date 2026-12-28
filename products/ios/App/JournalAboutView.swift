@@ -3,7 +3,7 @@ import SwiftUI
 /// Show the build, public help and the license texts that travel with the app.
 struct JournalAboutView: View {
     var body: some View {
-        List {
+        GuideRoom {
             Section {
                 Text("Every little world has a story.").font(.headline)
                 Text("An independent companion for Petit Planet.")
@@ -15,17 +15,17 @@ struct JournalAboutView: View {
                 Link("Source code on GitHub", destination: Self.sourceCode)
                 license("Dear Little Planet · AGPL-3.0-or-later", file: "LICENSE")
             }
-            Section("Help and privacy") {
+            GuideSection("Help and privacy") {
                 Link("Dear Little Planet support", destination: Self.documentation.appendingPathComponent("support.md"))
                 Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
             }
-            Section("Quick actions") {
+            GuideSection("Quick actions") {
                 Text("Touch and hold Dear Planet on your Home Screen, then choose Add Screenshots, Write a Page, or Catch Now.")
                 if #available(iOS 18.0, *) {
                     Text("In Control Center, tap Add a Control in edit mode and find Dear Planet. To add one on the Lock Screen, touch and hold the screen and choose Customize, or go to Settings → Action Button → Controls on an iPhone with an Action button.")
                 }
             }
-            Section("Third-party licenses") {
+            GuideSection("Third-party licenses") {
                 license("Shantell Sans", file: "shantell-sans", in: "OpenSourceNotices")
                 license("Swift MCP SDK", file: "swift-sdk", in: "OpenSourceNotices")
                 license("EventSource", file: "eventsource", in: "OpenSourceNotices")

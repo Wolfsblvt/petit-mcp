@@ -52,6 +52,9 @@ enum GuidePagePalette {
     static let mark = adaptive(honeyTone.withAlphaComponent(0.85), honeyTone.withAlphaComponent(0.32))
     /// The honey note keeps its colour in both appearances, like the paper slip of an answer card.
     static let note = Color(red: 1, green: 230.0 / 255, blue: 168.0 / 255)
+    /// The slip of the row that is open beside its list. A solid colour, so the words on it keep their contrast.
+    static let chosen = adaptive(UIColor(red: 1, green: 230.0 / 255, blue: 168.0 / 255, alpha: 1),
+                                 UIColor(red: 86.0 / 255, green: 82.0 / 255, blue: 94.0 / 255, alpha: 1))
     static let skyEdge = adaptive(.clear, UIColor.white.withAlphaComponent(0.25))
     /// The red ink of a row's “still needed” stamp. Readable on the slip in both appearances.
     static let stampRed = adaptive(UIColor(red: 0.69, green: 0.20, blue: 0.16, alpha: 1),
@@ -168,6 +171,106 @@ struct GuideReadingPage<Content: View>: View {
             }
         }
         .modifier(GuidePageChrome(title: title, skyVisible: skyVisible, ownsBar: true))
+    }
+}
+
+/// A working room of the book in the guide pages' colours: the journal, the play plan, the Market and their pages.
+///
+/// It takes the place of the room's `List` or `Form` and stays a list, so search, selection, swipe actions and
+/// VoiceOver behave as they did. A room has no sky card, because the book already shows the sky beside or above it,
+/// and it keeps its own title bar and toolbar.
+struct GuideRoom<Content: View>: View {
+    private let readingColumn: Bool
+    private let plain: Bool
+    private let content: Content
+
+    /// `readingColumn` keeps the rows in their reading column on iPad while the ground reaches the edges.
+    /// `plain` is for a list that is a room only some of the time, as the Almanac is while it is the phone's cover.
+    init(readingColumn: Bool = false, plain: Bool = false, @ViewBuilder content: () -> Content) {
+        self.readingColumn = readingColumn
+        self.plain = plain
+        self.content = content()
+    }
+
+    var body: some View {
+        let onSky = GuideLook.rooms && !plain
+        let list = List {
+            if onSky {
+                content
+                    .listRowBackground(GuidePagePalette.slip)
+                    .listRowSeparatorTint(GuidePagePalette.rule)
+                    // The ink and the tint sit on the rows and not on the list. A sheet takes the colours of the view
+                    // that presents it, and white words on a honey button could not be read at night.
+                    // Text marked secondary takes the quiet ink, as on a guide page.
+                    .foregroundStyle(GuidePagePalette.ink, GuidePagePalette.quiet)
+                    .tint(GuidePagePalette.action)
+                    .environment(\.onGuidePage, true)
+            } else {
+                content.environment(\.onGuidePage, false)
+            }
+        }
+        Group {
+            if readingColumn {
+                list.tabletReadingWidth(onSky: onSky)
+            } else {
+                list
+            }
+        }
+        .modifier(GuideRoomGround(plain: plain))
+    }
+}
+
+/// The ground of a room. It sets no colours for what stands on it, so nothing follows into a sheet.
+private struct GuideRoomGround: ViewModifier {
+    var plain = false
+
+    func body(content: Content) -> some View {
+        if GuideLook.rooms && GuideLook.roomGround && !plain {
+            content
+                .scrollContentBackground(.hidden)
+                .background { GuidePageGround().ignoresSafeArea() }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// The ground behind what stands around a room's list: a picker above it, the page beside it on iPad,
+    /// the line shown while it loads. The list paints the same ground over its own part.
+    func guideRoomGround() -> some View {
+        modifier(GuideRoomGround())
+    }
+
+    /// A row that can be the chosen one, as a journal page is while it is read beside its list on iPad.
+    func guideRoomRow(chosen: Bool) -> some View {
+        let onSky: Color? = chosen ? GuidePagePalette.chosen : GuidePagePalette.slip
+        let plain: Color? = chosen ? Color.accentColor.opacity(0.18) : nil
+        return listRowBackground(GuideLook.rooms ? onSky : plain)
+    }
+
+    /// Words that keep the ink: a row's own words inside a button, which would take the colour of an action,
+    /// and a line that stands beside the list.
+    @ViewBuilder func guideRoomInk() -> some View {
+        if GuideLook.rooms {
+            foregroundStyle(GuidePagePalette.ink, GuidePagePalette.quiet)
+        } else {
+            foregroundStyle(Color.primary)
+        }
+    }
+
+    /// A control that stands beside the list takes the room's colour for an action.
+    func guideRoomTint() -> some View {
+        tint(GuideLook.rooms ? GuidePagePalette.action : nil)
+    }
+
+    /// The one filled button of a room. The system's filled button writes white on the tint, which is honey at night.
+    @ViewBuilder func guideRoomMainButton() -> some View {
+        if GuideLook.rooms {
+            buttonStyle(GuideMainButtonStyle())
+        } else {
+            buttonStyle(.borderedProminent)
+        }
     }
 }
 
@@ -510,8 +613,14 @@ extension GuideSection where Footer == EmptyView {
     }
 }
 
-/// The two parts of the look that can each be taken out here, without touching a page.
+/// The parts of the look that can each be taken out here, without touching a page.
 enum GuideLook {
+    /// `false` gives the journal, the play plan, the Market and the other working rooms their plain lists back.
+    /// The guide pages keep their look.
+    static let rooms = true
+    /// `false` leaves a room's slips, ink and tint and takes the ground away from behind them. Inside the book the
+    /// slips then stand on the book's own blue panel, and elsewhere on the system's background.
+    static let roomGround = true
     /// `false` gives every condition its own picker row again, as at the largest text sizes.
     static let conditionsTwoByTwo = true
     /// `false` removes the small stamp in front of a row. The headings above the rows keep saying the same.

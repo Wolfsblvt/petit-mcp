@@ -830,7 +830,7 @@ struct PlanetJournalView: View {
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
                           openingHeight: CGFloat? = nil) -> some View {
         let cover = openingHeight != nil
-        return List {
+        return GuideRoom(plain: cover) {
             if let openingHeight {
                 orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
                     .listRowInsets(EdgeInsets())
@@ -885,10 +885,10 @@ struct PlanetJournalView: View {
                     } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
                     .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
                 }
-            } header: { Text("Planet Cards") } footer: {
+            } header: { GuideHeading("Planet Cards") } footer: {
                 Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
             }
-            Section("Imported planets") {
+            GuideSection("Imported planets") {
                 if loading {
                     ProgressView()
                 } else if roles.isEmpty {
@@ -983,7 +983,7 @@ struct PlanetJournalView: View {
 
     private func sharedScreenshotList(planets: [FirstMoveView.Planet],
         openInBook: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = nil) -> some View {
-        List {
+        GuideRoom {
             sharedScreenshotRows(planets: planets, showHeading: false, openInBook: openInBook)
             if !loading && batches.isEmpty && !sharedPicturesUnavailable {
                 Text("No shared pictures to review.").foregroundStyle(.secondary)
@@ -1027,6 +1027,7 @@ struct PlanetJournalView: View {
                 MemoryBookView(files: files, cards: cards, planets: planets, openScreenshotReview: openScreenshotReview,
                                showRoomChrome: showChrome)
             }
+            .guideRoomGround()
             .navigationTitle("My journal")
             .navigationDestination(isPresented: $showingReview, destination: review)
         }
@@ -1046,18 +1047,18 @@ struct PlanetJournalView: View {
             Button("Your planet", action: openPlanetOverview)
         }
         TonightLinks(context: TonightContext())
-        Section("Cook and give") {
+        GuideSection("Cook and give") {
             NavigationLink("Recipe guide") { RecipeGuideView() }
             NavigationLink("Neighbor gift guide") { NeighborGuideView() }
             NavigationLink("Who would like this?") {
                 GiftFinderView(journal: .device, scope: .personal, sample: false, readings: [])
             }
         }
-        Section("Plans") {
+        GuideSection("Plans") {
             NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
             if includeOuting { outingLink(planets: planets, initial: initial) }
         }
-        Section("Grow") {
+        GuideSection("Grow") {
             NavigationLink("What should I plant?") {
                 PlantingView(journal: .device, scope: .personal, sample: false)
             }
@@ -1066,7 +1067,7 @@ struct PlanetJournalView: View {
             }
             NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
         }
-        Section("This season") {
+        GuideSection("This season") {
             NavigationLink("Game calendar") { GameEventCalendarView() }
             NavigationLink("Seasons and crop calendar") { GameCalendarView() }
             NavigationLink("Resident birthdays") { PublicBirthdaysView() }
@@ -1080,7 +1081,7 @@ struct PlanetJournalView: View {
             }
             NavigationLink("Web check-in rewards") { WebCheckInView() }
         }
-        Section("Collect") {
+        GuideSection("Collect") {
             NavigationLink("What can I catch?") {
                 CatchGuideView(journal: .device, scope: .personal, sample: false)
             }
@@ -1089,11 +1090,11 @@ struct PlanetJournalView: View {
                 RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
             }
         }
-        Section("Shop and make") {
+        GuideSection("Shop and make") {
             NavigationLink("Where do I buy it?") { ShopGuideView(journal: .device, scope: .personal) }
             NavigationLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
         }
-        Section("Look it up") {
+        GuideSection("Look it up") {
             NavigationLink("Game guides") { GameGuidesView() }
             NavigationLink("Memos and unlocks") {
                 MemoGuideView(journal: .device, scope: .personal, sample: false)
@@ -1440,7 +1441,7 @@ struct PlanetJournalView: View {
     @ViewBuilder private func overviewDestination(_ page: PlanetOverviewPage, planets: [FirstMoveView.Planet]) -> some View {
         switch page {
         case .readings:
-            List {
+            GuideRoom {
                 if planets.isEmpty { Text("No planet readings have been kept here.").foregroundStyle(.secondary) }
                 ForEach(planets, id: \.self) { planet in
                     let source = planet.origin == .planetCard ? cardJournal : journal
@@ -1460,8 +1461,8 @@ struct PlanetJournalView: View {
         case .shop:
             HomeShopView(screenshots: ScreenshotButton(planets: planets, files: journal, cards: cardJournal))
         case .copies:
-            List {
-                Section("Save or restore") {
+            GuideRoom {
+                GuideSection("Save or restore") {
                     NavigationLink("Device plan copies") {
                         PlayPlanFiles(journal: .device, scope: .personal, readings: [], sample: false) { _ in }
                     }
@@ -1474,7 +1475,7 @@ struct PlanetJournalView: View {
                         }
                     }
                 }
-                Section("Bring in readings") {
+                GuideSection("Bring in readings") {
                     JournalImportButton(title: importing ? String(localized: "Importing…") : String(localized: "Import progress readings"),
                                         select: importReadings, choosing: $choosingFile, fileKind: .readings)
                         .disabled(loading || importing)
@@ -1482,7 +1483,7 @@ struct PlanetJournalView: View {
             }
             .navigationTitle("Copies")
         case .sprout:
-            Form {
+            GuideRoom {
                 Section {
                     Picker("Sprout chat provider", selection: $sproutEntry) {
                         ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
@@ -1671,7 +1672,7 @@ struct PlanetJournalView: View {
                 // The phone book already provides an import action in its navigation bar.
                 HomeShopView(screenshots: nil, receivesReminders: false)
                     .tag(BookRoom.market)
-                List {
+                GuideRoom {
                     almanacSections(planets: planets, initial: initial)
                     NavigationLink("About Dear Little Planet") { JournalAboutView() }
                 }
@@ -2181,11 +2182,11 @@ private struct SproutJournals: View {
     var focusDraftOnOpen = false
 
     var body: some View {
-        List {
+        GuideRoom {
             NavigationLink("My journal") {
                 PlanetChat(scope: .personal, cards: [], goals: .device, entry: entry, focusDraftOnOpen: focusDraftOnOpen)
             }
-            Section("Planet journals") {
+            GuideSection("Planet journals") {
                 ForEach(planets, id: \.self) { planet in
                     let journal = planet.origin == .planetCard ? cards : files
                     NavigationLink {
@@ -2304,7 +2305,7 @@ private struct SavedGoalSearch: View {
     }
 
     var body: some View {
-        List {
+        GuideRoom {
             if failed {
                 Text("Couldn’t read your saved plans. Go back and open the search again.")
             } else if let matches {
@@ -2316,7 +2317,7 @@ private struct SavedGoalSearch: View {
                     }
                 }
                 if !clues.isEmpty {
-                    Section("Collection notes") {
+                    GuideSection("Collection notes") {
                         ForEach(clues) { match in
                             if let planet = sources[match.scope] {
                                 NavigationLink {
@@ -2510,7 +2511,7 @@ private struct ReadingStatusView: View {
     @AppStorage(BackgroundReadings.foregroundCardChoiceKey) private var foregroundCardChoice: Bool?
 
     var body: some View {
-        List {
+        GuideRoom {
             Section {
                 if loading && readings.isEmpty { ProgressView() }
                 else if cardError { Text("Couldn’t open the saved Planet Cards.") }
@@ -2540,7 +2541,7 @@ private struct ReadingStatusView: View {
                                           foregroundCardChoice == false ? "Off" : "Visits and chat")
                     }
                 }
-            } header: { Text("Planet Cards") }
+            } header: { GuideHeading("Planet Cards") }
             Section {
                 if loading && shop == nil { ProgressView() }
                 else if shopError { Text("Couldn’t open the saved market display.") }
@@ -2568,7 +2569,7 @@ private struct ReadingStatusView: View {
                 }
                 .disabled(loading || refreshingMarket || marketRefresh.checking)
                 NavigationLink("Open Starmigo market") { HomeShopView(screenshots: screenshots) }
-            } header: { Text("Starmigo market") } footer: {
+            } header: { GuideHeading("Starmigo market") } footer: {
                 Text("The shop display has no planet identifier. Compare home and away prices only while both periods are open.")
             }
             Section {
@@ -2576,7 +2577,7 @@ private struct ReadingStatusView: View {
                 else if checkInError { Text("Couldn’t open the saved web check-in.") }
                 else { dateRow("Reward status", checkIn?.observedAt) }
                 NavigationLink("Open web check-in rewards") { WebCheckInView() }
-            } header: { Text("HoYoLAB web check-in") }
+            } header: { GuideHeading("HoYoLAB web check-in") }
             Section {
                 Button("Check saved readings") { check += 1 }.disabled(loading)
                 Button("Reading refresh settings", action: openSettings)
@@ -2722,6 +2723,9 @@ private struct SavedPlanetView: View {
             } else if failed { Text("Couldn’t read this planet’s history.") }
             else { ProgressView() }
         }
+        // The ground is there while the history loads, so the page does not change colour when its list arrives.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .guideRoomGround()
         .navigationTitle(saved?.cards.first?.planetName ?? "Planet \(role.uid)")
         .toolbar {
             if let saved, request == nil {
@@ -2784,7 +2788,7 @@ private struct PlanetTimeline: View {
     @State private var showingCatchUp = false
 
     var body: some View {
-        List {
+        GuideRoom(plain: sample) {
             let agenda = plan?.agenda()
             if sample, let role = cards.first?.role {
                 VStack(alignment: .leading, spacing: 10) {
@@ -2813,7 +2817,7 @@ private struct PlanetTimeline: View {
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             if let plan, let agenda, let nextGoal = agenda.selected.first {
-                Section("Your next goal") {
+                GuideSection("Your next goal") {
                     Text(gameNames.goal(nextGoal)).font(.headline)
                     if let bookmark = nextGoal.bookmark { Text("Where I left it · " + bookmark.text) }
                     if let note = nextGoal.note { Text(note) }
@@ -2821,7 +2825,7 @@ private struct PlanetTimeline: View {
                     if let gift = nextGoal.giftVisit { Text(gameNames.packingNote(gift)) }
                 }
                 if let packing = agenda.packingGoals.first, let role = cards.first?.role {
-                    Section("Pack for this visit") {
+                    GuideSection("Pack for this visit") {
                         if packing.id != nextGoal.id { Text(gameNames.goal(packing)).font(.headline) }
                         Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals, names: gameNames).nextAction)
                         RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
@@ -2830,7 +2834,7 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role, let checklist = plan?.checklist {
-                Section("Your checklist") {
+                GuideSection("Your checklist") {
                     ChecklistMove(journal: goals, scope: .init(journalID: journalID, role: role),
                                   checklist: checklist, sample: sample) { self.plan = $0 }
                         .id(checklist.savedAt)
@@ -2858,7 +2862,7 @@ private struct PlanetTimeline: View {
                         OmnidexView(progress: progress, focus: $focus, journal: goals,
                                      scope: .init(journalID: journalID, role: role), readings: cards, sample: sample)
                     }
-                } header: { Text("Collection visit") }
+                } header: { GuideHeading("Collection visit") }
             }
             if !sample, let role = cards.first?.role {
                 NavigationLink("What should I do first?") {
@@ -2870,12 +2874,12 @@ private struct PlanetTimeline: View {
                 Section {
                     CounterChanges(progress: progress)
                 } header: {
-                    Text(progress.comparisonNote == nil ? "Since the previous reading" : "Reading differences")
+                    GuideHeading(progress.comparisonNote == nil ? "Since the previous reading" : "Reading differences")
                 } footer: {
                     Text("\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())\n\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
                 }
             }
-            Section("Saved readings") {
+            GuideSection("Saved readings") {
                 if let cardJournal, let role = cards.first?.role, let cardsChanged {
                     RefreshPlanetCardButton(journal: cardJournal, role: role, changed: cardsChanged)
                 }
@@ -2908,7 +2912,7 @@ private struct PlanetTimeline: View {
                 }
                 if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
                     NavigationLink("Resident roster") {
-                        List {
+                        GuideRoom {
                             Section {
                                 ForEach(roster.names, id: \.self) { name in
                                     NavigationLink(roster.label(for: name, names: gameNames)) {
@@ -2917,11 +2921,11 @@ private struct PlanetTimeline: View {
                                     }
                                 }
                                 if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
-                            } header: { Text("Listed on this card") } footer: {
+                            } header: { GuideHeading("Listed on this card") } footer: {
                                 Text("\(card.source) · \(card.observedAt.formatted())")
                             }
                             if let change = RosterComparison(for: role, in: cards) {
-                                Section("Since the previous resident list") { Text(change.report(names: gameNames)).textSelection(.enabled) }
+                                GuideSection("Since the previous resident list") { Text(change.report(names: gameNames)).textSelection(.enabled) }
                             }
                             NavigationLink("Plan Neighbor visits") {
                                 NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
@@ -3064,9 +3068,9 @@ private struct ReadingBrowser: View {
         let visible = matching.filter { index in
             day.map { calendar.isDate(cards[index].observedAt, inSameDayAs: $0) } ?? true
         }
-        List {
+        GuideRoom {
             if let comparing {
-                Section("Compare with") { ReadingLabel(card: comparing) }
+                GuideSection("Compare with") { ReadingLabel(card: comparing) }
             }
             Section {
                 if sources.count > 1 {
@@ -3084,7 +3088,7 @@ private struct ReadingBrowser: View {
                     Button("Filter by day") { day = cards[first].observedAt }
                 }
             }
-            Section("Readings (\(visible.count))") {
+            GuideSection("Readings (\(visible.count))", figures: true) {
                 if visible.isEmpty {
                     Text("No readings match. Try another day or show all dates.")
                 }
@@ -3118,7 +3122,7 @@ private struct SavedReadingView: View {
     var timeline: [PlanetReading] = []
 
     var body: some View {
-        List {
+        GuideRoom {
             Text(card.observedAt.formatted())
             if let latest = timeline.first, latest != card,
                let progress = try? PlanetProgress(earlier: card, latest: latest) {
@@ -3137,7 +3141,7 @@ private struct SavedReadingView: View {
                 NavigationLink("Compare with another reading") { ReadingBrowser(cards: timeline, comparing: card) }
             }
             if card.planetName != nil || card.galaxyName != nil {
-                Section("At this reading") { ProfileNameRows(reading: card) }
+                GuideSection("At this reading") { ProfileNameRows(reading: card) }
             }
             ProfileActivitySection(activity: card.activity)
             if let progress = card.recordCardOmnidexProgress {
@@ -3145,7 +3149,7 @@ private struct SavedReadingView: View {
             }
             if card.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
             if let roster = card.roster {
-                Section("Neighbors listed at this reading") {
+                GuideSection("Neighbors listed at this reading") {
                     ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name, names: gameNames)) }
                     if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
                 }
@@ -3161,8 +3165,8 @@ private struct ReadingComparisonView: View {
     let progress: PlanetProgress
 
     var body: some View {
-        List {
-            Section("Compared readings") {
+        GuideRoom {
+            GuideSection("Compared readings") {
                 NavigationLink {
                     SavedReadingView(card: progress.earlier)
                 } label: {
@@ -3174,7 +3178,7 @@ private struct ReadingComparisonView: View {
                     LabeledContent("To", value: "\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
                 }
             }
-            Section("Changed counters") {
+            GuideSection("Changed counters") {
                 CounterChanges(progress: progress)
             }
             if !progress.onlyInEarlier.isEmpty || !progress.onlyInLatest.isEmpty {
@@ -3332,7 +3336,7 @@ struct NeighborRoundView: View {
 
     var body: some View {
         TimelineView(.everyMinute) { clock in
-            List {
+            GuideRoom {
                 if let failure {
                     Text(failure)
                     Button("Reload visit journal") { Task { await load() } }
@@ -3383,7 +3387,7 @@ struct NeighborRoundView: View {
                             Text("One planned gift per remaining stop, matched by name. Check availability in game. Marking a visit leaves the gift goal open.")
                         }
                     }
-                    Section("Visit journal") {
+                    GuideSection("Visit journal") {
                         ForEach(round.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(card.roster?.label(for: stop.name, names: gameNames) ?? gameNames.neighbor(named: stop.name)).font(.headline)

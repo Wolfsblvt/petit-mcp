@@ -16,10 +16,10 @@ struct CropBagView: View {
     @State private var error: String?
 
     var body: some View {
-        List {
+        GuideRoom {
             if let plan, let current = Binding($plan) {
                 if let seedGap {
-                    Section("Seed shopping") {
+                    GuideSection("Seed shopping") {
                         Text("You need \(seedGap) more Dough for the full order.")
                         if plan.cropBag.isEmpty && plan.harvestCountsWithoutMarketGrade.isEmpty {
                             Text("Count a crop below to check how much of it you’d need to sell.")
@@ -69,12 +69,12 @@ struct CropBagView: View {
                             .accessibilityIdentifier("bag-uses-\(crop.itemID)")
                         }
                     }
-                } header: { Text("Counts you reported") } footer: {
+                } header: { GuideHeading("Counts you reported") } footer: {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }
                 }
                 let ingredients = plan.recordedIngredients
                 if !ingredients.isEmpty {
-                    Section("Ingredients and gifts") {
+                    GuideSection("Ingredients and gifts") {
                         ForEach(ingredients) { stack in
                             if !sample && RecipeGuide.isGatheringItemID(stack.itemID) {
                                 NavigationLink {
@@ -89,7 +89,7 @@ struct CropBagView: View {
                     }
                 }
                 if !plan.namedStacks.isEmpty {
-                    Section("Items you named") {
+                    GuideSection("Items you named") {
                         ForEach(plan.namedStacks) { stack in
                             VStack(alignment: .leading) {
                                 LabeledContent(gameNames.stack(stack), value: "\(stack.quantity)")
@@ -188,7 +188,7 @@ private struct ItemUsesView: View {
     @State private var shown: [Int: Int] = [:]
 
     var body: some View {
-        List {
+        GuideRoom {
             Section {
                 LabeledContent("Last count", value: "\(stack.quantity)")
                     .accessibilityIdentifier("item-uses-last-count")
@@ -200,7 +200,7 @@ private struct ItemUsesView: View {
                 }
                 ForEach(Array(report.groups.enumerated()), id: \.offset) { index, group in
                     if !group.entities.isEmpty {
-                        Section(relationTitle(group.relation)) {
+                        GuideSection(relationTitle(group.relation)) {
                             let count = shown[index, default: 12]
                             ForEach(Array(group.entities.prefix(count).enumerated()), id: \.offset) { _, entry in
                                 destination(entry, labelOnly: group.relation == "cooksInto" && report.cookingLabels.contains(entry.id))
@@ -494,7 +494,7 @@ struct ScreenshotReview: View {
     }
 
     private var fields: some View {
-        Form {
+        GuideRoom(plain: backInBook == nil) {
             if original == nil {
                 PhotosPicker(selection: Binding<PhotosPickerItem?>(get: {
                     if case .photo(let item) = input { return item }
@@ -520,7 +520,7 @@ struct ScreenshotReview: View {
                                 dismiss()
                             }
                         }
-                    } header: { Text("Select a line for the entry name") } footer: {
+                    } header: { GuideHeading("Select a line for the entry name") } footer: {
                         Text("Check the name, category and status on the next screen. Only the entry you save goes into your notes.")
                     }
                 case .names(let choose):
@@ -535,7 +535,7 @@ struct ScreenshotReview: View {
                             choose(names.filter { selectedNames.contains($0) })
                             dismiss()
                         }.disabled(selectedNames.isEmpty)
-                    } header: { Text("Which lines are entry names?") } footer: {
+                    } header: { GuideHeading("Which lines are entry names?") } footer: {
                         Text("Select names from one category. You can correct them before saving.")
                     }
                 case .count(let choose):
@@ -609,7 +609,7 @@ struct ScreenshotReview: View {
                         saveError = nil
                     }
                 }
-            } header: { Text(item.name) } footer: { Text(item.id) }
+            } header: { GuideHeading(item.name) } footer: { Text(item.id) }
         }
         let filled = amounts.filter { !$0.value.isEmpty }
         let counts = filled.compactMapValues { Int($0) }
@@ -637,7 +637,7 @@ struct ScreenshotReview: View {
 
     @ViewBuilder private func countFields(_ candidates: [ScreenshotCount], choose: @escaping (Int, Date) -> Void) -> some View {
         if !candidates.isEmpty {
-            Section("Select the count beside your item") {
+            GuideSection("Select the count beside your item") {
                 ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
                     Button(candidate.line) { units = String(candidate.quantity) }
                         .accessibilityIdentifier("screenshot-quantity-\(candidate.quantity)")
@@ -652,7 +652,7 @@ struct ScreenshotReview: View {
                 choose(quantity, takenAt)
                 dismiss()
             }.disabled((Int(units) ?? -1) < 0)
-        } header: { Text("Check the quantity and capture time") } footer: {
+        } header: { GuideHeading("Check the quantity and capture time") } footer: {
             Text("Save the item on the next screen. Only the confirmed count and time enter your bag.")
         }
     }
@@ -806,7 +806,7 @@ struct BagSaleView: View {
         let visit = plan.agenda(availableMinutes: availableMinutes, skipping: skipped, firstGoalID: firstGoalID)
         let packed = reserveVisit ? Set(visit.selected.map(\.id)) : []
         let otherGoals = plan.openPackingGoals.filter { !packed.contains($0.id) }
-        List {
+        GuideRoom {
             if let minutes = availableMinutes ?? plan.minutes {
                 LabeledContent("Visit budget", value: "\(minutes) min")
             }
@@ -850,11 +850,11 @@ struct BagSaleView: View {
                             .accessibilityLabel("Keep \(gameNames.stack(crop))")
                     }
                 }
-            } header: { Text("Units to keep") } footer: {
+            } header: { GuideHeading("Units to keep") } footer: {
                 Text("Use this device’s home shop prices for the selected bag. Starmigo supplies no planet ID for the shop.")
             }
             HarvestTarget(target: $target, editing: $editing)
-            Section(sample ? "Sample sale at the reading time" : "Sale estimate") {
+            GuideSection(sample ? "Sample sale at the reading time" : "Sale estimate") {
                 if !sample {
                     Button("Read current Starmigo prices") {
                         editing = nil

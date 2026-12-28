@@ -26,7 +26,7 @@ struct TravelingInvitationView: View {
     }
 
     var body: some View {
-        Form {
+        GuideRoom {
             JournalImportButton(title: "Open an invitation from Files", select: open, fileKind: .invitation)
             if let received {
                 Section {
@@ -35,7 +35,7 @@ struct TravelingInvitationView: View {
                         .lineLimit(4...9)
                         .accessibilityIdentifier("invitation-reply")
                 } header: {
-                    Text("The invitation that reached you")
+                    GuideHeading("The invitation that reached you")
                 }
                 Button("Make another invitation") {
                     self.received = nil
@@ -54,7 +54,7 @@ struct TravelingInvitationView: View {
                 }
             }
             if let problem { Text(problem).foregroundStyle(.secondary) }
-            Button("Review invitation") { prepareReview() }.buttonStyle(.borderedProminent)
+            Button("Review invitation") { prepareReview() }.guideRoomMainButton()
         }
         .navigationTitle("Traveling invitations")
         .sheet(item: $review) { current in

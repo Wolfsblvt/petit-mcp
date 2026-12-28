@@ -103,7 +103,7 @@ struct HomeScreenPlanView: View {
     @State private var loaded = false
 
     var body: some View {
-        List {
+        GuideRoom {
             Section {
                 VStack(spacing: 14) {
                     preview(wide: true)
@@ -128,7 +128,7 @@ struct HomeScreenPlanView: View {
                     Text("Choose your server to see the time until the daily reset on the medium widget.")
                 }
             }
-            Section("Add it") {
+            GuideSection("Add it") {
                 Text("Touch and hold an empty place on your Home Screen, choose Edit, then Add Widget. Search for Dear Planet and pick Your next step.")
                 Text("For the Lock Screen, touch and hold it, choose Customize, then tap the row below the clock or the line above it.")
             }
