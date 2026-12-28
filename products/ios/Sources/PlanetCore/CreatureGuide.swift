@@ -177,18 +177,21 @@ public struct CreatureGuide: Decodable, Sendable {
         }
 
         /// Explain what could change a Starsea decision, ignoring mainland-only windows.
-        func voyageWindow(_ question: CatchGuide.Question) -> (fit: CatchGuide.Fit?, notes: [String], leaving: Bool) {
+        func voyageWindow(_ question: CatchGuide.Question, copy: AdviceLanguage = .tool) -> (fit: CatchGuide.Fit?, notes: [String], leaving: Bool) {
             let rules = (spawn ?? []).filter { $0.biomes?.contains(Biome.starsea.rawValue) != false }
             let fit = CatchGuide.creatureFit((spawn ?? []).map(\.raw), question)?.fit
             let leaving = CatchGuide.onlyIn(question.season, rules: rules.map(\.raw))
             var notes: [String] = []
-            if question.hour == nil && rules.contains(where: { $0.hours?.isEmpty == false }) { notes.append("in-game hour") }
-            if question.season == nil && rules.contains(where: { $0.seasons?.isEmpty == false }) { notes.append("season") }
-            if question.weather == nil && rules.contains(where: { $0.weather?.isEmpty == false }) { notes.append("weather") }
-            if !notes.isEmpty { notes = ["Check " + notes.joined(separator: ", ")] }
-            if fit == .unconfirmed { notes.append("Window uncertain") }
-            if leaving, let season = question.season { notes.append("Leaving after " + season.rawValue) }
-            notes += rules.filter(\.isLimited).map(\.label)
+            if question.hour == nil && rules.contains(where: { $0.hours?.isEmpty == false }) { notes.append(copy.core("in-game hour")) }
+            if question.season == nil && rules.contains(where: { $0.seasons?.isEmpty == false }) { notes.append(copy.core("season")) }
+            if question.weather == nil && rules.contains(where: { $0.weather?.isEmpty == false }) { notes.append(copy.core("weather")) }
+            if !notes.isEmpty { notes = [copy.core("Check %@", copy.names(notes))] }
+            if fit == .unconfirmed { notes.append(copy.core("Window uncertain")) }
+            if leaving, let season = question.season {
+                notes.append(copy.core("Leaving after %@", copy.isTool ? season.rawValue : copy.core(season.rawValue.capitalized)))
+            }
+            let limited = rules.filter(\.isLimited)
+            notes += copy.usesLocalizedProse ? CatchGuide.listedWindows(limited.map(\.raw), localized: true) : limited.map(\.label)
             return (fit, notes, leaving)
         }
     }
@@ -392,6 +395,12 @@ public struct CreatureGuide: Decodable, Sendable {
     public struct Directory: Sendable {
         public let creatures: [Creature]
         public let offlineNotice: String?
+        fileprivate let savedAt: Date?
+
+        public func notice(copy: AdviceLanguage) -> String? {
+            guard !copy.isTool, let savedAt else { return offlineNotice }
+            return copy.core("Creatures · Saved reference from %@. Check sightings in game.", copy.stamp(savedAt))
+        }
     }
 
     public static let creatureSource = URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!
@@ -399,11 +408,19 @@ public struct CreatureGuide: Decodable, Sendable {
     public let creatures: [Creature]
     private let islets: [Islet]
     private var creatureNotice: String?
+    private var creatureSavedAt: Date?
+    private var isletSavedAt: Date?
     public private(set) var isletNotice: String?
     public private(set) var missingIslets = false
     private enum CodingKeys: CodingKey { case creatures, islets }
 
-    public var directory: Directory { Directory(creatures: creatures, offlineNotice: creatureNotice) }
+    public var directory: Directory { Directory(creatures: creatures, offlineNotice: creatureNotice, savedAt: creatureSavedAt) }
+
+    public func isletNotice(copy: AdviceLanguage) -> String? {
+        guard !copy.isTool else { return isletNotice }
+        if missingIslets { return copy.core("Islet routes unavailable. Check access in game.") }
+        return isletSavedAt.map { copy.core("Islets · Saved reference from %@. Check access in game.", copy.stamp($0)) }
+    }
 
     /// Only join a map row to the separate directory when its place name is unique.
     func voyageCreatures(named name: String) -> [Creature] {
@@ -416,6 +433,7 @@ public struct CreatureGuide: Decodable, Sendable {
     private init(directory: Directory, islets: [Islet]) {
         self.creatures = directory.creatures
         self.creatureNotice = directory.offlineNotice
+        self.creatureSavedAt = directory.savedAt
         self.islets = islets
     }
 
@@ -429,7 +447,7 @@ public struct CreatureGuide: Decodable, Sendable {
         }
         return Directory(creatures: creatures, offlineNotice: date.map {
             copy.core("Creatures · Saved reference from %@. Check sightings in game.", copy.stamp($0))
-        })
+        }, savedAt: date)
     }
 
     static func creatureRows(using reader: CatalogueReader, language: String) async throws -> ([CatalogueValue], Date?) {
@@ -453,6 +471,7 @@ public struct CreatureGuide: Decodable, Sendable {
         do {
             let (islets, date) = try await reader.guide([Islet].self, from: isletSource, route: "islet")
             var guide = Self(directory: directory, islets: islets)
+            guide.isletSavedAt = date
             guide.isletNotice = date.map { copy.core("Islets · Saved reference from %@. Check access in game.", copy.stamp($0)) }
             return guide
         } catch {

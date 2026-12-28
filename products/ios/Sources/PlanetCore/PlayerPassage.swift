@@ -2,9 +2,12 @@ import Foundation
 
 /// Builds native answer text from one complete set of templates. A missing template
 /// leaves the entire answer to the caller's original-wording fallback.
-public final class PlayerPassage {
+public final class PlayerPassage: @unchecked Sendable {
     private let identifier: String
     private let locale: Locale
+    // A renderer may compose existing guide helpers across an async read. Only
+    // the missing-template flag is mutable, and all access takes this lock.
+    private let lock = NSLock()
     private var complete = true
     private static let missing = "\u{FFFF}"
 
@@ -20,8 +23,26 @@ public final class PlayerPassage {
     static func render(identifier: String, locale: Locale, _ body: (PlayerPassage) -> String) -> String? {
         let copy = Self(identifier: identifier, locale: locale)
         let text = body(copy)
-        return copy.complete ? text : nil
+        return copy.finish(text)
     }
+
+    /// Share a passage with guide renderers that already take an AdviceLanguage.
+    public static func answer(showPlayer: Bool, _ body: (AdviceLanguage) -> String)
+        -> (text: String, display: String?) {
+        let text = body(.tool)
+        let display = showPlayer ? render { body(.passage($0)) } : nil
+        return (text, display)
+    }
+
+    public static func begin() -> PlayerPassage {
+        Self(identifier: PlayerLanguage.identifier, locale: PlayerLanguage.locale)
+    }
+
+    public func finish(_ text: String) -> String? {
+        lock.withLock { complete ? text : nil }
+    }
+
+    var usesLocalizedProse: Bool { Locale.Language(identifier: identifier).languageCode?.identifier != "en" }
 
     /// Arguments are already selected evidence, not localization keys.
     public func message(_ source: String, _ arguments: [String], in bundle: Bundle) -> String {
@@ -38,7 +59,7 @@ public final class PlayerPassage {
             template = Self.missing
         }
         guard template != Self.missing else {
-            complete = false
+            lock.withLock { complete = false }
             return ""
         }
         let values: [any CVarArg] = arguments.map { $0 }
