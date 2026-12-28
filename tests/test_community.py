@@ -258,6 +258,41 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reply["structuredContent"]["achievements"][1]["remaining"], 8)
                 public.assert_called_with("/datasets/achievements", langs="eng")
 
+    async def test_hosted_neighbor_visit_reads_private_gift_context_with_read_scope(self):
+        fixture = CookingCatalogue()
+        role = fixture.role
+        count = {"item_id": "recipe.12", "quantity": 3, "observed_at": "2026-03-01T10:00:00Z"}
+        gift = {"name": "Cove", "gift": "Cloud Tart", "visited_at": "2026-03-02T10:00:00Z", "note": "Loved it"}
+
+        async def public(path, **params):
+            if path == "/datasets/neighbor-routines":
+                return {"status": "ok", "data": {"sections": []}}
+            return await fixture.fetch(path, **params)
+
+        with (patch.object(CommunityJournal, "list_neighbor_reports", return_value=[]),
+              patch.object(CommunityJournal, "ingredient_counts", side_effect=lambda player, **_: [count] if player == "reader" else []) as bag,
+              patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({})),
+              patch.object(CommunityJournal, "visit_history", side_effect=lambda player, **_: {"visits": [gift]} if player == "reader" else {}) as history,
+              patch.object(CommunityJournal, "record_visit") as record,
+              patch("petit_mcp.catalogue.fetch", side_effect=public)):
+            async with self.running():
+                request = {"planet": role, "slug": "fixture",
+                           "gift_given": {"gift": "Silver Bun", "reaction": "She smiled"}}
+                reply = await self.call(self.token("reader", READ), "plan_neighbor_visit", request)
+                self.assertFalse(reply["isError"], reply)
+                journal = json.loads(reply["content"][0]["text"])["visit_journal"]
+                self.assertEqual(journal["gifts"], [gift])
+                self.assertEqual(journal["bag_gifts"][0]["name"], "Dish 12")
+                self.assertEqual(journal["save_gift"]["arguments"]["note"], "She smiled")
+                bag.assert_awaited_once_with("reader", **role)
+                self.assertEqual(set(history.await_args.kwargs["gift_names"]), {"fixture", "cove", "neighbor.1"})
+                other = await self.call(self.token("another", READ), "plan_neighbor_visit", request)
+                self.assertFalse(other["isError"], other)
+                self.assertEqual(json.loads(other["content"][0]["text"])["visit_journal"]["status"], "nothing_saved")
+                record.assert_not_awaited()
+                self.assertNotIn("Silver Bun", str(fixture.calls))
+                self.assertNotIn("Cloud Tart", str(fixture.calls))
+
     async def test_hosted_bonds_use_only_the_callers_roster_and_discoveries(self):
         from test_neighbor_bonds import ROSTER, references
 

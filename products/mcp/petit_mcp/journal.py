@@ -1031,17 +1031,23 @@ class Journal:
                 (uid, server, name.strip().casefold(), gifted_on.isoformat(), time_zone)).rowcount
         return {"removed": bool(deleted)}
 
-    def visits(self, uid, server, name=None, limit=20, offset=0):
+    def visits(self, uid, server, name=None, limit=20, offset=0, *, gift_names: tuple[str, ...] = ()):
         key = name.strip().casefold() if name else None
+        if gift_names:
+            where = "name_key IN (" + ",".join("?" for _ in gift_names) + ")"
+            names = gift_names
+        else:
+            where = "(? IS NULL OR name_key=?)"
+            names = (key, key)
+        filters = (uid, server, *names, limit + 1, offset)
+        actual_gift = "AND TRIM(gift)<>''" if gift_names else ""
         with self.open() as db:
             db.execute("BEGIN")
-            rows = db.execute("""SELECT name,visited_at,gift,note FROM neighbor_visits WHERE uid=? AND server=?
-                AND (? IS NULL OR name_key=?) ORDER BY visited_at DESC,name_key LIMIT ? OFFSET ?""",
-                (uid, server, key, key, limit + 1, offset)).fetchall()
-            days = db.execute("""SELECT name,gifted_on,time_zone,gift,source,note FROM neighbor_gift_days
-                WHERE uid=? AND server=? AND (? IS NULL OR name_key=?)
-                ORDER BY gifted_on DESC,name_key,time_zone LIMIT ? OFFSET ?""",
-                (uid, server, key, key, limit + 1, offset)).fetchall()
+            rows = db.execute(f"""SELECT name,visited_at,gift,note FROM neighbor_visits WHERE uid=? AND server=?
+                AND {where} {actual_gift} ORDER BY visited_at DESC,name_key LIMIT ? OFFSET ?""", filters).fetchall()
+            days = db.execute(f"""SELECT name,gifted_on,time_zone,gift,source,note FROM neighbor_gift_days
+                WHERE uid=? AND server=? AND {where}
+                ORDER BY gifted_on DESC,name_key,time_zone LIMIT ? OFFSET ?""", filters).fetchall()
         result = {"source": "player visit journal", "visits": [dict(row) for row in rows[:limit]],
                   "next_offset": offset + limit if len(rows) > limit else None}
         if days:

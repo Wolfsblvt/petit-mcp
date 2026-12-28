@@ -1101,26 +1101,26 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
     return await catalogue.item_uses(item_id, language, relation, limit, offset)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, description=neighbors.VISIT_DESCRIPTION)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
-                              bond_level: ItemCount | None = None, planet: PlanetRole | None = None) -> dict[str, Any]:
-    """What gift does this Neighbor like? Look one up by the name the player uses, including shopkeepers and other planet staff: who they are,
-    birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available.
-    pastimes answers what they do all day and at which hours, for a player who can't find them.
-    Supply candidate IDs to compare individual reactions.
-    Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
-    Report catalogue_category_matches as catalogue category clues and category_hint_matches as dated guide clues. Preserve likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
-    unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal.
-    Uses the selected planet's saved Bond. Pass bond_level for a current player report for this answer only."""
+                              bond_level: ItemCount | None = None, planet: PlanetRole | None = None,
+                              gift_given: neighbors.GiftGiven | None = None) -> dict[str, Any]:
     book = journal()
     role, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
-    saved = neighbor_reports.bond_reports(book.list_neighbor_reports(**role.model_dump())) if role else []
-    visit = await _neighbor_visit(slug, candidates, language, bond_level, saved)
+    scope = role.model_dump() if role else {}
+    saved = neighbor_reports.bond_reports(book.list_neighbor_reports(**scope)) if role else []
+    at = datetime.now(UTC)
+    bag, _ = bag_counts_at(book.ingredient_counts(**scope), at) if role else ([], [])
+    reports = book.gift_reports(**scope, at=at) if bag else None
+    visit = await _neighbor_visit(slug, candidates, language, bond_level, saved, bag=bag, gift_reports=reports)
+    history = book.visits(**scope, limit=neighbors.VISIT_GIFT_LIMIT,
+                          gift_names=neighbors.visit_names(slug, visit)) if role else {}
+    visit = neighbors.visit_journal(visit, role, choice, bag, history, gift_given)
     return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
 
 
-async def _neighbor_visit(slug, candidates, language, bond_level, saved=()) -> dict:
-    plan = await neighbors.visit(slug, language, candidates)
+async def _neighbor_visit(slug, candidates, language, bond_level, saved=(), *, bag=(), gift_reports=None) -> dict:
+    plan = await neighbors.visit(slug, language, candidates, bag=bag, gift_reports=gift_reports)
     bond = neighbors.visit_bond(slug, plan.get("neighbor"), saved, bond_level)
     if bond.get("bond_source"):
         plan["reported_bond"] = bond
