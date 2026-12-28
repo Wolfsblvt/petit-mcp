@@ -184,7 +184,8 @@ def variety_option(lines: list[dict], total: int | None, budget: dict) -> dict |
 
 
 async def plan(requests: dict[str, int], shop: dict, board: dict, language: str, *, available_dough: int | None = None,
-               records: list[dict] | None = None, future_counts: list[dict] | None = None) -> dict:
+               records: list[dict] | None = None, future_counts: list[dict] | None = None,
+               dough_counts: list[dict] | None = None) -> dict:
     """Only the fixed public table and its requested languages leave the installation."""
     reference = await catalogue.fetch("/datasets/crop-grades", langs="eng" if language == "eng" else f"{language},eng")
     table = farming.rows(reference.pop("data", {}), "crops")
@@ -244,6 +245,10 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
     priced = sum(line["reference_cost_dough"] is not None for line in lines)
     total = subtotal if priced == len(lines) else None
     budget = wallet.seed_budget(subtotal, total, available_dough, records or [], future_counts=future_counts)
+    if available_dough is None and dough_counts and budget.get("short_by_at_least_dough"):
+        budget["dough_outlook"] = wallet.dough_outlook(dough_counts, target=total if total is not None else subtotal)
+        if total is None:
+            budget["dough_outlook"]["target_is_known_subtotal"] = True
     changes = smaller_lists(lines, total, budget)
     mixed = None if changes else variety_option(lines, total, budget)
     shelves = await published_shelves(lines, seed_names, language)
