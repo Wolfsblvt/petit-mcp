@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -38,6 +38,16 @@ class NeighborJournal(unittest.TestCase):
             card.update(observed_at=recent.isoformat(), facts={"neighbors": {"entries": []}})
             book.remember(card)
             self.assertEqual(server.plan_neighbor_round(**role)["suggestions"], [])
+
+    def test_a_gift_given_just_now_needs_no_exact_time(self):
+        role = {"uid": "1", "server": "test"}
+        with TemporaryDirectory() as temp, patch("petit_mcp.server.private_dir", return_value=Path(temp)):
+            before = datetime.now(UTC)
+            server.record_neighbor_visit(**role, name="Vale", gift="Apple")
+            visit, = server.list_neighbor_visits(**role)["visits"]
+            self.assertTrue(before <= datetime.fromisoformat(visit["visited_at"]) <= datetime.now(UTC))
+            with self.assertRaisesRegex(ValueError, "gifted_on"):
+                server.record_neighbor_visit(**role, name="Vale", gift="Apple", gift_source="screenshot")
 
     def test_full_restore_preserves_private_gifts_and_readings_import_omits_them(self):
         with TemporaryDirectory() as temp:

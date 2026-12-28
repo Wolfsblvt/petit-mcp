@@ -909,7 +909,7 @@ private struct NeighborGiftComparisonView: View {
             defer { if !Task.isCancelled && searchRequest == request { searchRequest = nil } }
             searchError = nil
             do {
-                let results = try await CatalogueReader.shared.searchEntries(request, limit: 25)
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: CatalogueReader.searchLimit)
                 try Task.checkCancellation()
                 matches = results.filter(\.canLinkBackpack).map { .init(id: $0.id, name: $0.name, icon: $0.iconURL) }
             } catch {

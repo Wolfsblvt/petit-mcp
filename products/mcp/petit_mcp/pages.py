@@ -7,11 +7,11 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from mcp.server.fastmcp import Image
-from pydantic import AwareDatetime, BaseModel, StrictBool
+from pydantic import AwareDatetime, BaseModel, Field, StrictBool
 
 from .ingredients import PlanetRole
 from .journal import Journal
@@ -27,8 +27,29 @@ def scope(planet: PlanetRole | None) -> str:
     return f"{planet.server}/{planet.uid}" if planet else "personal"
 
 
-def fingerprint(title: str, player_text: str, agent_note: str, event: str | None, digest: str | None) -> str:
-    return sha256(json.dumps([title, player_text, agent_note, event, digest]).encode()).hexdigest()
+def fingerprint(title: str, player_text: str, agent_note: str, event: str | None, digest: str | None,
+                place: str | None = None) -> str:
+    # A page without a place keeps the retry identity it had before places existed.
+    fields = [title, player_text, agent_note, event, digest] + ([place] if place is not None else [])
+    return sha256(json.dumps(fields).encode()).hexdigest()
+
+
+MAX_PLACE_LENGTH = 120
+Place = Annotated[str, Field(max_length=MAX_PLACE_LENGTH, description="A corner of the planet the player named")]
+# A Neighbor's words kept in the personal book would be missing when the player plans that planet.
+PagePlanet = Annotated[PlanetRole | None, Field(description=(
+    "The planet this belongs to. Use the one from list_planets for anything that happened on it, and for what a Neighbor "
+    "said, likes or fears, whichever pronoun the player uses for them. Omit it only for the player's personal book."))]
+
+
+def place_name(place: str | None) -> str | None:
+    """A named corner of the planet. Blank means no place."""
+    if place is None or not place.strip():
+        return None
+    name = " ".join(place.split())
+    if len(name) > MAX_PLACE_LENGTH:
+        raise ValueError(f"Name the place in at most {MAX_PLACE_LENGTH} characters. No page was saved.")
+    return name
 
 
 def taken_back_receipt(scope: str, entry_id: str, storage: str) -> dict:
@@ -65,13 +86,15 @@ def picture(encoded: str | None) -> tuple[bytes | None, str | None, str | None]:
 
 
 def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, player_text: str,
-         agent_note: str, happened_at: datetime | None, image_base64: str | None, *, recall: bool = True) -> dict:
+         agent_note: str, happened_at: datetime | None, image_base64: str | None, *, recall: bool = True,
+         place: str | None = None) -> dict:
     """Commit both voices and the picture together. Reuse an ID only for the same save."""
     image, kind, digest = picture(image_base64)
+    place = place_name(place)
     if not (player_text.strip() or agent_note.strip() or image):
         raise ValueError("Include words or an original picture. A title alone is not a page.")
     event = happened_at.isoformat() if happened_at else None
-    request_hash = fingerprint(title, player_text, agent_note, event, digest)
+    request_hash = fingerprint(title, player_text, agent_note, event, digest, place)
     key = scope(planet), str(entry_id)
     undo_id = str(uuid4()) if recall else None
     with book.open() as db:
@@ -81,10 +104,10 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
             return taken_back_receipt(*key, "single_player_journal")
         created = db.execute("""
             INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,
-                                      player_text,agent_note,image,image_format,image_sha256,recall,undo_id)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO NOTHING
+                                      player_text,agent_note,image,image_format,image_sha256,recall,undo_id,place)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO NOTHING
         """, (*key, request_hash, datetime.now(UTC).isoformat(), event, title, player_text, agent_note,
-              image, kind, digest, recall, undo_id)).rowcount
+              image, kind, digest, recall, undo_id, place)).rowcount
         row = db.execute("""SELECT request_hash,recorded_at,recall,player_text,agent_note,correction
             FROM journal_pages WHERE scope=? AND id=?""", key).fetchone()
         if not row["recall"] and recall:
@@ -93,7 +116,8 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
             raise ValueError("This page ID already holds a different memory. Choose a new ID for a new page.")
     return {"status": "saved" if created else "already_saved", "scope": key[0], "entry_id": key[1],
             "recorded_at": row["recorded_at"], "happened_at": event, "image_sha256": digest,
-            "image_saved": image is not None, "title": title, "recall": recall, "storage": "single_player_journal",
+            "image_saved": image is not None, "title": title, "place": place, "recall": recall,
+            "storage": "single_player_journal",
             "player_text": row["player_text"], "agent_note": row["agent_note"], "correction": row["correction"],
             "undo_id": undo_id if created else None}
 
@@ -128,7 +152,7 @@ def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
     """Search only the visible contributions. A result points to a picture without sending it."""
     with book.open() as db:
         rows = db.execute("""
-            SELECT id AS entry_id,title,recorded_at,happened_at,player_text,agent_note,
+            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,
                    image_format,image_sha256,correction,corrected_at,recall
             FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND (? IS NULL OR id=?)
             ORDER BY utc_instant(coalesce(happened_at,recorded_at)) DESC,recorded_at DESC,id
@@ -144,7 +168,7 @@ def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, li
         raise ValueError("Choose a since time earlier than before.")
     matches = []
     terms = query.casefold().split()
-    fields = ("title", "player_text", "agent_note", "correction")
+    fields = ("title", "place", "player_text", "agent_note", "correction")
     for row in rows:
         page = dict(row)
         if pictures_only and not page["image_format"]:
@@ -177,6 +201,32 @@ def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, li
     return {"scope": scope(planet), "voice": voice, "pages": matches[:limit], "has_more": len(matches) > limit,
             "coverage": "Text and picture references only. Use open_journal_picture to inspect an original. "
                         "A player correction supersedes the earlier account. Memories do not verify game state."}
+
+
+def recallable(book: Journal, planet: PlanetRole | None) -> list[dict]:
+    """Pages an assistant may draw on. A page kept private never shapes a suggestion."""
+    with book.open() as db:
+        return [dict(row) for row in db.execute("""
+            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,image_format,recall
+            FROM journal_pages WHERE scope=? AND recall=1""", (scope(planet),))]
+
+
+def book_rows(book: Journal, planet: PlanetRole | None, *, include_private: bool = False) -> list[dict]:
+    """Pages for a keepsake, with each picture's stored size but no picture. Only the local player may include withheld pages."""
+    with book.open() as db:
+        return [dict(row) for row in db.execute("""
+            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
+                   length(image) AS image_size,image_format,image_sha256,recall
+            FROM journal_pages WHERE scope=? AND (recall=1 OR ?)""", (scope(planet), include_private))]
+
+
+def book_pictures(book: Journal, planet: PlanetRole | None, entry_ids: list[str], *,
+                  include_private: bool = False) -> dict[str, bytes]:
+    """The originals of the chosen pages only, keyed by lower-case page ID."""
+    with book.open() as db:
+        return {row["id"].lower(): row["image"] for entry_id in entry_ids for row in db.execute(
+            "SELECT id,image FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?) AND image IS NOT NULL",
+            (scope(planet), entry_id, include_private))}
 
 
 def open_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False,
@@ -246,6 +296,7 @@ class ArchivedPage(BaseModel):
     image_sha256: str | None
     request_hash: str
     recall: StrictBool
+    place: str | None = None
 
 
 def export_pages(db: sqlite3.Connection) -> list[dict]:
@@ -294,17 +345,20 @@ def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
             PlanetRole(uid=uid, server=server)
         data, kind, digest = picture(page.image)
         event = page.happened_at.isoformat() if page.happened_at else None
-        if digest != page.image_sha256 or fingerprint(page.title, page.player_text, page.agent_note, event, digest) != page.request_hash:
+        if page.place is not None and place_name(page.place) != page.place:
+            raise ValueError("The journal page has an unreadable place name.")
+        if digest != page.image_sha256 or fingerprint(page.title, page.player_text, page.agent_note, event, digest,
+                                                      page.place) != page.request_hash:
             raise ValueError("The journal page or its picture has changed since capture.")
         if (page.correction is None) != (page.corrected_at is None):
             raise ValueError("Incomplete journal correction.")
         db.execute("""
             INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,player_text,
-                                      agent_note,image,image_format,image_sha256,correction,corrected_at,recall)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                      agent_note,image,image_format,image_sha256,correction,corrected_at,recall,place)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, (page.scope, str(page.id), page.request_hash, page.recorded_at.isoformat(), event, page.title,
               page.player_text, page.agent_note, data, kind, digest, page.correction,
-              page.corrected_at.isoformat() if page.corrected_at else None, page.recall))
+              page.corrected_at.isoformat() if page.corrected_at else None, page.recall, page.place))
 
 
 def export_phone_pages(book: Journal, planet: PlanetRole | None, entry_ids: list[UUID], destination: Path,
@@ -340,6 +394,7 @@ def export_phone_pages(book: Journal, planet: PlanetRole | None, entry_ids: list
             records.append({"id": str(entry_id).upper(), "title": row["title"], "playerText": row["player_text"],
                             "agentNote": row["agent_note"], "agentName": "MCP assistant" if row["agent_note"] else None,
                             "correction": row["correction"], "pictures": list(originals), "allowsRecall": bool(row["recall"]),
+                            "place": row["place"],
                             "recordedAt": apple_date(row["recorded_at"]),
                             "happenedAt": apple_date(row["happened_at"]) if row["happened_at"] else None})
     if not records:

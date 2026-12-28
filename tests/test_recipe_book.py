@@ -53,6 +53,16 @@ class RecipeBookJournal(unittest.IsolatedAsyncioTestCase):
             near = learned.model_copy(update={"observed_at": now + timedelta(minutes=1)})
             self.assertEqual(book.record_recipe_book([near])["entries"][0]["status"], "recorded")
 
+    async def test_a_recipe_learned_just_now_needs_no_time(self):
+        told = {key: value for key, value in ENTRY.items() if key != "observed_at"}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            before = datetime.now(UTC)
+            await server.mcp.call_tool("record_recipe_book", {"entries": [told]})
+            _, saved = await server.mcp.call_tool("list_recipe_book", ROLE)
+            self.assertGreaterEqual(datetime.fromisoformat(saved["entries"][0]["observed_at"]), before)
+        with self.assertRaises(ValueError):
+            RecipeBookEntry.model_validate(told)
+
     async def test_recipes_are_current_per_planet_and_corrections_are_explicit(self):
         async def call(name, arguments):
             _, result = await server.mcp.call_tool(name, arguments)

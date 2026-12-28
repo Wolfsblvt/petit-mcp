@@ -22,9 +22,9 @@ from .progress import ReadingSource
 from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag, find_goals_by_ingredient,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
-                     journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, list_ingredient_counts,
+                     journal, list_collection_entries, list_crop_field_reports, list_crop_watches, list_goals, dated_ingredient_counts,
                      list_neighbor_reports, list_neighbor_visits, narrow_creature_sighting, plan_before_reset, plan_crafting_session, plan_creature_outing,
-                     plan_crop_breeding, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_gift_round, plan_neighbor_round,
+                     plan_crop_breeding, plan_dish_discoveries, compare_harvest_sale, plan_neighbor_gift_round, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_invitation, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
@@ -709,7 +709,7 @@ def selected_role(args, parser) -> dict:
 
 def show_bag(role: dict) -> None:
     """List saved quantities offline, including known zeroes."""
-    rows = validate_call(list_ingredient_counts)(**role)["counts"]
+    rows = validate_call(dated_ingredient_counts)(**role)["counts"]
     for row in rows:
         print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
     if not rows:
@@ -1819,17 +1819,16 @@ def kitchen_ingredient(value: str) -> str:
     """Resolve a displayed name locally. Only an exact public ingredient ID leaves the journal."""
     if not value:
         raise ValueError("Give an ingredient, for example 'discover with Egg'.")
-    if catalogue.PUBLIC_ITEM.fullmatch(value) and value.startswith("forage."):
+    if recipes.FOOD_ID.fullmatch(value):
         return value
-    result = asyncio.run(catalogue.match_names([value], "eng", kind="forage"))
-    if result["status"] != "ok":
-        raise ValueError("Couldn’t load ingredient names. Try a forage ID or retry later.")
-    if result["unresolved"]:
-        options = ", ".join(item["id"] for item in result["unresolved"][0]["candidates"])
-        if options:
+    result = asyncio.run(recipes.ingredient_named(value, "eng"))
+    if result["status"] == "choose_ingredient":
+        if options := ", ".join(item["id"] for item in result["candidates"]):
             raise ValueError("Several ingredients match. Try one ID: " + options)
-        raise ValueError("No matching ingredient. Use its English name or forage ID.")
-    return result["matched"][value]["id"]
+        raise ValueError("No matching ingredient. Use its English name or item ID.")
+    if result["status"] != "ok":
+        raise ValueError("Couldn’t load ingredient names. Try an item ID or retry later.")
+    return result["id"]
 
 
 def show_dishes(page: dict, *, discoveries: bool = False) -> None:
@@ -2408,7 +2407,7 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
     # The displayed full-harvest route can omit the best buyer for just the seed money.
     # Reuse the visit's post-packing quantities and check the same dated market.
     stacks = [HarvestStack(crop=row["crop"], quantity=row["quantity"]) for row in sale["home"]["lines"]]
-    comparison = plan_harvest_sale(stacks, limit=1, target_dough=short,
+    comparison = compare_harvest_sale(stacks, limit=1, target_dough=short,
                                    home_only=args.home_only, skip_buyer_codes=args.skip_buyer_codes)
     if comparison["status"] != "compared" or any(
             comparison[key] != sale[key] for key in ("home_observed_at", "board_observed_at", "period_ends_unix")):
@@ -3312,7 +3311,7 @@ def main(argv=None):
                          help="Compare against the last reading at or before this time, including its UTC offset")
     recipe = commands.add_parser("recipe", help="See how many crafts your recorded bag covers and what to gather next")
     recipe.add_argument("dish", help="A recipe name or catalogue slug")
-    recipe.add_argument("--language", default="eng", help="Recipe language, such as eng or deu")
+    recipe.add_argument("--language", type=catalogue.language_code, default="eng", help="Recipe language, such as eng or deu")
     recipe.add_argument("--find-stops", action="store_true", help="Look up gathering locations for one more craft")
     bag = commands.add_parser("bag", help="Record, read or forget dated bag counts for one planet")
     bag_actions = bag.add_subparsers(dest="bag_action", required=True)
@@ -3323,7 +3322,7 @@ def main(argv=None):
     count.add_argument("item")
     count.add_argument("quantity", type=int)
     count.add_argument("--id", dest="by_id", action="store_true", help="Use an exact catalogue ID offline")
-    count.add_argument("--language", default="eng", help="Language of the displayed name, such as eng or deu")
+    count.add_argument("--language", type=catalogue.language_code, default="eng", help="Language of the displayed name, such as eng or deu")
     count.add_argument("--source", choices=("player_report", "screenshot"), default="player_report")
     count.add_argument("--at", type=datetime.fromisoformat, help="Count time including its UTC offset. Required for a screenshot.")
     visits = commands.add_parser("visit", help="Record a Neighbor visit, read reports or undo one")
@@ -3344,7 +3343,7 @@ def main(argv=None):
     undo.add_argument("at", type=datetime.fromisoformat)
     fields = commands.add_parser("fields", help="List or reopen confirmed Crown beds")
     fields.add_argument("report_id", nargs="?", help="Exact field report UUID")
-    fields.add_argument("--language", default="eng", help="Language for the crop-care reference")
+    fields.add_argument("--language", type=catalogue.language_code, default="eng", help="Language for the crop-care reference")
     reset = commands.add_parser("before-reset", help="Order this planet’s saved work and market choices by deadline")
     reset.add_argument("--game-server", choices=get_args(before_reset.GameServer))
     reset.add_argument("--next-reset-at", type=datetime.fromisoformat, help="Reported reset time with UTC offset")
