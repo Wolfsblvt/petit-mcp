@@ -175,6 +175,7 @@ PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
 SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 CROP_QUOTE_VIEW = "ui://petit-planet/crop-quote-v1.html"
+HARVEST_SALE_VIEW = "ui://petit-planet/harvest-sale-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
@@ -2665,7 +2666,7 @@ def compare_harvest_sale(harvest: Harvest, limit: int = 5, target_dough: DoughTa
     return with_market_warning(result, shop, board)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
 async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
                             target_dough: DoughTarget | None = None,
                             home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
@@ -2739,7 +2740,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
     return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
 async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCounts | None = None,
                                      language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                      crafts_by_recipe: recipes.CraftingList | None = None,
@@ -3243,6 +3244,11 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def crop_quote_view() -> str:
         """Recalculate a crop quote locally until its dated prices expire."""
         return _assistant_card("crop-quote.html")
+
+    @app.resource(HARVEST_SALE_VIEW, title="Where to sell", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
+    def harvest_sale_view() -> str:
+        """Show the returned sale comparison and let the player reprice the same sale."""
+        return _assistant_card("harvest-sale.html")
 
     @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def seed_view() -> str:

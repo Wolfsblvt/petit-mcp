@@ -211,7 +211,9 @@ The `public-tables` folder inside it holds the last copy of each whole Miracle P
 
 ### Starmigo market
 
-On the play plan, seed shopping and changes cards, **Copy code** copies the displayed visit code without a server call. Only these resources request [MCP Apps clipboard write access](https://apps.extensions.modelcontextprotocol.io/api/interfaces/app.McpUiResourcePermissions.html). If the host declines, the card selects the code for manual copying. Expired crop bids lose their copy actions. Seed stops are dated sightings and may have changed.
+In an assistant that supports MCP Apps, **Where to sell** puts the recommended harvest sale alongside the home estimate and shows which stacks go where. **Stay home this time** and **Skip** reprice the same sale through the connected server. These choices apply to this sale. The play-plan card shows a segment for each timed step and calls out steps whose time is unknown.
+
+On the harvest sale, play plan, seed shopping, changes and crop quote cards, **Copy code** copies the displayed visit code without a server call. These resources request [MCP Apps clipboard write access](https://apps.extensions.modelcontextprotocol.io/api/interfaces/app.McpUiResourcePermissions.html). If the host declines, the card selects the code for manual copying. Expired crop bids lose their copy actions. Seed stops are dated sightings and may have changed.
 
 Ask “Did my sign-in work?” to inspect `get_connection_status`. It lists the sections actually saved for each role and the age and period of market observations. A browser profile on disk by itself does not establish a successful read.
 

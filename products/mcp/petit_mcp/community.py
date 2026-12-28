@@ -52,7 +52,7 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
-from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
+from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, HARVEST_SALE_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
                      get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
@@ -3385,7 +3385,7 @@ def application(settings: CommunitySettings, keys=None):
             raise PermissionError("The signed-in workspace changed.")
         return await journal.share_board(player, board)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
     async def plan_harvest_sale(harvest: Harvest, label: ShopLabel | None = None, limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                 target_dough: DoughTarget | None = None,
                                 home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
@@ -3500,7 +3500,7 @@ def application(settings: CommunitySettings, keys=None):
             result["saved_board"] = saved_board.reference()
         return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel | None = None, keep: BagCounts | None = None,
                                          language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                          crafts_by_recipe: recipes.CraftingList | None = None,

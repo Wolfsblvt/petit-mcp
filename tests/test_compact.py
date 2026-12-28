@@ -9,6 +9,17 @@ from petit_mcp.ingredients import reserve_checks
 
 
 class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_harvest_sales_share_a_card_and_keep_the_single_crop_quote(self):
+        tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+        sale_uri = "ui://petit-planet/harvest-sale-v1.html"
+        for name in ("plan_harvest_sale", "plan_recorded_harvest_sale"):
+            self.assertEqual(tools[name].meta["ui"]["resourceUri"], sale_uri)
+        self.assertEqual(tools["find_crop_buyers"].meta["ui"]["resourceUri"], "ui://petit-planet/crop-quote-v1.html")
+        sale, = await server.mcp.read_resource(sale_uri)
+        self.assertEqual(sale.mime_type, "text/html;profile=mcp-app")
+        self.assertIn("Where to sell", sale.content)
+        self.assertIn("function appendSlots", sale.content)
+
     async def test_the_text_answer_carries_the_same_facts_without_indentation(self):
         with tempfile.TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
             content = await server.mcp.call_tool("remember_my_planet", {"planet": {
