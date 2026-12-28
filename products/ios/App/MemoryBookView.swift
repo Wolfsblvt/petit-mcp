@@ -683,6 +683,8 @@ private struct PictureGallery: View {
                     message = "A picture is missing. Choose another backup."
                 } catch MemoryBook.ArchiveProblem.newerVersion {
                     message = "Update Dear Little Planet to open this newer backup."
+                } catch MemoryBook.ArchiveProblem.tooLarge {
+                    message = "This backup is too large to open. For an older JSON backup, try exporting the book again as a streamed backup."
                 } catch {
                     if (error as NSError).code != NSUserCancelledError {
                         message = "Couldn’t verify this backup. No pages were added."

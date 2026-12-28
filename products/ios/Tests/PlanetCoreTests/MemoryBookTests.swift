@@ -1151,6 +1151,104 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testJournalFileAndIndexLimitsAreCheckedBeforeDecoding() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let file = directory.appendingPathComponent("large.petitjournal")
+        try Data("{}".utf8).write(to: file)
+        let legacy = try FileHandle(forWritingTo: file)
+        try legacy.truncate(atOffset: UInt64(JournalBackupFile.maximumLegacyBytes) + 1)
+        try legacy.close()
+        do {
+            _ = try await book.preview(from: file, in: .personal)
+            XCTFail("Accepted an oversized legacy file")
+        } catch MemoryBook.ArchiveProblem.tooLarge {}
+
+        let indexSize = UInt64(JournalBackupFile.maximumIndexBytes) + 1
+        var header = JournalBackupFile.signature
+        for number in [JournalBackupFile.version, indexSize] {
+            var bigEndian = number.bigEndian
+            withUnsafeBytes(of: &bigEndian) { header.append(contentsOf: $0) }
+        }
+        try header.write(to: file)
+        let streamed = try FileHandle(forWritingTo: file)
+        try streamed.truncate(atOffset: UInt64(header.count) + 32 + indexSize)
+        try streamed.close()
+        do {
+            _ = try await book.preview(from: file, in: .personal)
+            XCTFail("Accepted an oversized index inside a streamed file")
+        } catch MemoryBook.ArchiveProblem.tooLarge {}
+    }
+
+    @MainActor
+    func testInterruptedInstallAndDeletionRecoverFromCommittedReferences() async throws {
+        enum Interrupted: Error { case simulated }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = MemoryBook(directory: directory)
+        let targetDirectory = directory.appendingPathComponent("target")
+        let originals = targetDirectory.appendingPathComponent("PlanetJournal/RestoredOriginals")
+        let manager = FileManager.default
+        let scope = PlayGoalScope.personal
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let otherPicture = png + Data([1])
+        let page = try await source.save(id: UUID(), in: scope, playerText: "My bridge", pictures: [png])
+        let kept = try await source.save(id: UUID(), in: scope, playerText: "My garden", pictures: [otherPicture])
+        let file = directory.appendingPathComponent("book.petitjournal")
+        let reviewed = try await source.pages(in: scope)
+        try await source.writeBackup(to: file, in: scope, matching: reviewed)
+        let key = try XCTUnwrap(page.pictures.first)
+        let keptKey = try XCTUnwrap(kept.pictures.first)
+
+        do {
+            let target = MemoryBook(directory: targetDirectory) { checkpoint in
+                if case .installed = checkpoint { throw Interrupted.simulated }
+            }
+            let preview = try await target.preview(from: file, in: scope)
+            do {
+                try await target.restore(preview, in: scope)
+                XCTFail("Restore passed the interruption")
+            } catch Interrupted.simulated {}
+            let pages = try await target.pages(in: scope)
+            XCTAssertTrue(pages.isEmpty)
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: originals.path).count, 1)
+        }
+
+        do {
+            let target = MemoryBook(directory: targetDirectory) { checkpoint in
+                if case .referencesRetired = checkpoint { throw Interrupted.simulated }
+            }
+            let pages = try await target.pages(in: scope)
+            XCTAssertTrue(pages.isEmpty)
+            await target.recoverOriginalFiles()
+            XCTAssertTrue(try manager.contentsOfDirectory(atPath: originals.path).isEmpty)
+
+            let preview = try await target.preview(from: file, in: scope)
+            try await target.restore(preview, in: scope)
+            do {
+                try await target.forget(page, in: scope)
+                XCTFail("Deletion passed the interruption")
+            } catch Interrupted.simulated {}
+            let remaining = try await target.pages(in: scope)
+            XCTAssertEqual(remaining, [kept])
+            let group = try XCTUnwrap(manager.contentsOfDirectory(atPath: originals.path).first)
+            XCTAssertTrue(manager.fileExists(atPath: originals.appendingPathComponent(group).appendingPathComponent(key).path))
+        }
+
+        let reopened = MemoryBook(directory: targetDirectory)
+        let remaining = try await reopened.pages(in: scope)
+        XCTAssertEqual(remaining, [kept])
+        await reopened.recoverOriginalFiles()
+        let group = try XCTUnwrap(manager.contentsOfDirectory(atPath: originals.path).first)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: originals.appendingPathComponent(group).path), [keptKey])
+        let retained = try await reopened.picture(keptKey, on: kept, in: scope, forAssistant: false)
+        XCTAssertEqual(retained, otherPicture)
+    }
+
+    @MainActor
     func testStoppingBackupAndRestoreLeavesNeitherPartialOutputNorPages() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

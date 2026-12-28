@@ -6,9 +6,14 @@ import Foundation
 enum JournalBackupFile {
     static let signature = Data("petit-journal\n".utf8)
     static let version: UInt64 = 2
+    // The index contains words and picture keys. Original bytes have no aggregate limit.
+    static let maximumIndexBytes = 16 * 1024 * 1024
+    // Legacy JSON embeds base64 originals, including up to 20 MiB on a multi-picture page.
+    static let maximumLegacyBytes = 64 * 1024 * 1024
     private static let chunkSize = 256 * 1024
 
     static func writeHeader(index: Data, to file: FileHandle) throws {
+        guard index.count <= maximumIndexBytes else { throw MemoryBook.ArchiveProblem.tooLarge }
         try file.write(contentsOf: signature)
         try writeNumber(version, to: file)
         try writeNumber(UInt64(index.count), to: file)
@@ -61,6 +66,7 @@ enum JournalBackupFile {
 
         func readIndex() throws -> Data {
             let size = try recordSize()
+            guard size <= JournalBackupFile.maximumIndexBytes else { throw MemoryBook.ArchiveProblem.tooLarge }
             let digest = try readExactly(32)
             let bytes = try readExactly(size)
             guard Data(SHA256.hash(data: bytes)) == digest else { throw MemoryBook.ArchiveProblem.damagedArchive }
@@ -109,6 +115,24 @@ enum JournalBackupFile {
             }
             return result
         }
+    }
+}
+
+struct FileReadLimitExceeded: Error {}
+
+extension FileHandle {
+    /// Reject a large document before allocating its contents, and bound reads if it changes size.
+    func readWholeFile(upTo limit: Int) throws -> Data {
+        let length = try seekToEnd()
+        guard length <= UInt64(limit) else { throw FileReadLimitExceeded() }
+        try seek(toOffset: 0)
+        var result = Data()
+        while let chunk = try read(upToCount: min(256 * 1024, limit + 1 - result.count)), !chunk.isEmpty {
+            try Task.checkCancellation()
+            result.append(chunk)
+            guard result.count <= limit else { throw FileReadLimitExceeded() }
+        }
+        return result
     }
 }
 
