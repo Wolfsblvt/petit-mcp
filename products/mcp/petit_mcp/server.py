@@ -1247,7 +1247,7 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
             result["cooking"] = await neighbors.cooking_gifts(result, role, states, usable_records, gift_times, language,
                 cooking_offset, learned_only=learned_only, gift_effect=gift_effect,
                 category_offset=category_cooking_offset, cookware=cookware)
-        else:
+        if not result.get("cooking") or result.get("taste_unknown"):
             result.update(await neighbors.dishes_to_give(result, role, states, usable_records, gift_times, language, cookware))
     result.update(budget)
     return result

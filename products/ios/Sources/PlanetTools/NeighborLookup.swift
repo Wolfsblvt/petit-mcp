@@ -71,6 +71,9 @@ enum NeighborLookup {
         // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
         let (playerPlan, nameNote) = await recipes.naming(try await journal.read(scope))
         let (favorites, reserves, checks) = visit.giftComparison(in: playerPlan, keeping: requested)
+        let tasteUnknown = favorites.isEmpty && visit.hints == nil && !visit.profileFacts.contains { fact in
+            ["also likes: ", "also dislikes: "].contains { fact.lowercased().hasPrefix($0) }
+        }
         var lines = [visit.neighbor.title(in: GameLanguage.selected.rawValue) + " · " + (visit.source?.absoluteString ?? "Sample planet")]
         if let nameNote { lines.append(nameNote) }
         if !reserves.isEmpty {
@@ -91,16 +94,18 @@ enum NeighborLookup {
         } else {
             lines.append(favorites.isEmpty ? "No unambiguous loved or liked gifts listed."
                          : "Check your bag before choosing. The saved counts can’t confirm a favorite to bring.")
-            if favorites.isEmpty, visit.hints == nil, !visit.profileFacts.contains(where: { $0.lowercased().hasPrefix("also likes: ") }) {
-                lines.append("No source lists anything \(visit.neighbor.title) likes, so any gift is a test. Don’t stop here: "
-                             + "find_dishes_from_my_bag shows what the counted bag can cook now. Save the reaction with record_neighbor_gift.")
+            if tasteUnknown {
+                lines.append("No source lists anything \(visit.neighbor.title) likes, so any gift is a test. Name the dishes below if there are any, "
+                             + "or ask for a bag count. Save the reaction with record_neighbor_gift.")
             }
         }
         for choice in favorites {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
         }
         if let hints = visit.hints { lines.append(hints.report) }
-        if includeCooking || learnedOnly || !effect.isEmpty || arguments["cooking_offset"] != nil || arguments["category_cooking_offset"] != nil {
+        let showsCooking = includeCooking || learnedOnly || !effect.isEmpty || arguments["cooking_offset"] != nil
+            || arguments["category_cooking_offset"] != nil
+        if showsCooking {
             let now = Date.now
             if let warning = playerPlan.recipeTimeWarning(at: now) { lines.append(warning) }
             let book = try await recipes.dishGuide(language: GameLanguage.selected.rawValue)
@@ -139,7 +144,10 @@ enum NeighborLookup {
             if categoryOffset < alternatives.count - categoryPage.count {
                 lines.append("Next category alternatives: category_cooking_offset=\(categoryOffset + categoryPage.count).")
             }
-        } else if !favorites.contains(where: \.canSuggest) {
+        }
+        if tasteUnknown {
+            lines += try await dishesToTry(besides: Set(visit.gifts.map(\.id)), plan: playerPlan, reserves: reserves, recipes: recipes)
+        } else if !showsCooking, !favorites.contains(where: \.canSuggest) {
             lines += try await dishesToCook(visit, favorites: favorites, plan: playerPlan, reserves: reserves, recipes: recipes)
         }
         if !visit.profileFacts.isEmpty { lines += visit.profileFacts }
@@ -199,6 +207,31 @@ enum NeighborLookup {
         }
         guard !ready.isEmpty else { return [] }
         return ["You could cook one of these · your counted ingredients cover one of each, compared separately"] + ready
+    }
+
+    /// Nothing connects these dishes to the Neighbor. They give the player something to try with what the bag holds.
+    private static func dishesToTry(besides disliked: Set<String>, plan: PlayGoals, reserves: [String: Int],
+                                    recipes: RecipeGuide) async throws -> [String] {
+        guard !plan.cropBag.isEmpty || !plan.recordedIngredients.isEmpty else { return [] }
+        let language = GameLanguage.selected.rawValue
+        guard let book = try? await recipes.dishGuide(language: language) else {
+            try Task.checkCancellation()
+            return []
+        }
+        let known = Set(book.learned(in: plan, at: .now).map(\.id))
+        guard let menu = try? await recipes.menu(chefLevel: nil, cookware: nil, offset: 0, bestPaidFirst: true, plan: plan,
+                                                 learnedOnly: !known.isEmpty, language: language) else {
+            try Task.checkCancellation()
+            return []
+        }
+        let skipped = disliked.union(plan.recipeBookEntries.filter { $0.mark == .locked }.map(\.recipeID))
+        let ready = menu.dishes.filter { !skipped.contains($0.id) }.compactMap { dish -> String? in
+            let packing = RecipePacking.cooking([(dish.recipe, 1)], in: plan, reserving: reserves)
+            guard packing.covered, plan.cookwareCheck(for: dish.recipe.station ?? dish.cookware) == nil else { return nil }
+            return "\(dish.recipe.title) [\(dish.id)] · reaction unknown\(known.contains(dish.id) ? "" : " · check that you know the recipe") · \(packing.nextAction)"
+        }
+        guard !ready.isEmpty else { return [] }
+        return ["Dishes to try as a test gift · your counted ingredients cover one of each, compared separately"] + ready.prefix(3)
     }
 
     private static func cookingStock(_ slug: String, id: String, station: String?, recipes: RecipeGuide,

@@ -391,9 +391,11 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             "check_bag_for": unchecked, "recorded_zero": counted_zero, "reserved_choices": reserved_choices,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
     source_hints = plan["catalogue_category_hints"]
-    if not (plan["gifts"]["loved"] or plan["gifts"]["liked"] or source_hints["likes"] or (plan["category_hints"] or {}).get("likes")):
-        result["next"] = (f"No source lists anything {name or 'this Neighbor'} likes, so any gift is a test. Don't stop here: "
-                          "find_dishes_from_my_bag shows what the counted bag can cook now. Save the reaction with record_neighbor_visit.")
+    guide = plan["category_hints"] or {}
+    if not any(plan["gifts"][key] for key in ("loved", "liked")) and not any(
+            hints.get(key) for hints in (guide, source_hints) for key in ("likes", "avoids")):
+        result["taste_unknown"] = (f"No source lists anything {name or 'this Neighbor'} likes, so any gift is a test. Name the dishes_to_cook "
+                                   "if there are any, or ask for a bag count. Save the reaction with record_neighbor_visit.")
     if records and (plan["category_hints"] or any(source_hints.values())):
         reactions = {item["id"]: reaction for reaction, items in plan["gifts"].items() for item in items}
         corpus = await public_gift_corpus(language)
@@ -405,6 +407,10 @@ async def _compare_gift_dishes(candidates, records, role, language, gift_times, 
     """Keep the ingredient comparison visible when a saved appliance report prevents cooking."""
     dishes = await recipes.compare_dishes(candidates, records, role["uid"], role["server"], language,
                                          reports=visits.GiftReports.for_times(gift_times))
+    return _check_cookware(dishes, cookware)
+
+
+def _check_cookware(dishes, cookware):
     for dish in dishes:
         station = dish.get("cookware")
         evidence = (cookware or {}).get(catalogue.name_key(station))
@@ -487,10 +493,18 @@ async def dishes_to_give(gifts: dict, role: dict, states: recipes.PlanningStates
     if gifts["status"] != "ok" or not records or gifts["recorded_choices"] or gifts.get("category_candidates"):
         return {}
     learned = any(recipe_book.state_of(state) == "discovered" for state in states.values())
-    page = await cooking_gifts(gifts, role, states, records, gift_times, language, 0, learned_only=learned, cookware=cookware)
-    names = {row["item_id"]: row.get("name", row["item_id"]) for dish in _all_dishes(page) for row in dish.get("counts_used", [])}
+    if gifts.get("taste_unknown"):
+        labelled, _ = await bag_names.labelled(records, language)
+        page = await recipes.pantry_dishes(states, labelled, role["uid"], role["server"], None, None, language, 6, 0,
+                                           reports=visits.GiftReports.for_times(gift_times), learned_only=learned)
+        avoided = {item["id"] for items in gifts["exact_avoid_items"].values() for item in items}
+        candidates = _check_cookware([dish for dish in page.get("dishes", []) if dish["recipe_id"] not in avoided], cookware)
+    else:
+        page = await cooking_gifts(gifts, role, states, records, gift_times, language, 0, learned_only=learned, cookware=cookware)
+        candidates = _all_dishes(page)
+    names = {row["item_id"]: row.get("name", row["item_id"]) for dish in candidates for row in dish.get("counts_used", [])}
     dishes = []
-    for dish in _all_dishes(page):
+    for dish in candidates:
         if dish["stock_status"] not in {"covered_by_recorded_counts", "check_ingredient_grades", "check_recent_gifts"}:
             continue
         if not dish.get("plausible", True) or "cookware_action" in dish or dish["journal_state"] == "locked":
@@ -506,6 +520,10 @@ async def dishes_to_give(gifts: dict, role: dict, states: recipes.PlanningStates
                        **({"because_they_like": sorted({hint.casefold(): hint for hint in likes}.values())} if likes else {})})
     if not dishes:
         return {}
+    if gifts.get("taste_unknown"):
+        return {"dishes_to_cook": {"dishes": dishes[:3], "coverage":
+            "Counted ingredients cover one of each dish, compared separately. Nothing connects these dishes to this Neighbor, "
+            "so each is a test gift. Check counts, recipe, grades and cookware in game."}}
     return {"dishes_to_cook": {"dishes": dishes[:3], "coverage":
         "Counted ingredients cover one of each dish, compared separately. Unless a dish is marked loved or liked, it only fits "
         "something the Neighbor likes and the reaction is unknown. Check counts, recipe, grades and cookware in game. "

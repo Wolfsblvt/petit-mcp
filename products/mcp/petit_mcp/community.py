@@ -2769,7 +2769,7 @@ def application(settings: CommunitySettings, keys=None):
                 result["cooking"] = await neighbors.cooking_gifts(result, role, states, usable_records, reports, language,
                     cooking_offset, learned_only=learned_only, gift_effect=gift_effect,
                     category_offset=category_cooking_offset, cookware=cookware)
-            else:
+            if not result.get("cooking") or result.get("taste_unknown"):
                 result.update(await neighbors.dishes_to_give(result, role, states, usable_records, reports, language, cookware))
         return {**result, **budget, "role": role}
 
