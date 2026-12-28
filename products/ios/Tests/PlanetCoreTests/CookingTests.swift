@@ -346,6 +346,7 @@ final class CookingTests: XCTestCase {
         let sameDay = try await reopenedTools.perform("plan_cooking_progress", argumentsJSON:
             #"{"game_day":"March day","set_aside":{"material.101":2}}"#)
         XCTAssertTrue(sameDay.contains("wait for the in-game reset before progressing this dish"), sameDay)
+        XCTAssertTrue(sameDay.contains("Reported at its daily cap. Cook it after the reset that follows that report."), sameDay)
         XCTAssertTrue(sameDay.contains("Proficiency first\n1 × Pear Soup"), sameDay)
         let guidePage = try await guide.cookingProgressPage(in: journal.read(scope), gameDay: "March day",
                                                            target: 8, reserving: ["material.101": 2])
