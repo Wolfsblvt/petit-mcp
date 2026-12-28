@@ -1568,6 +1568,52 @@ public actor PlayGoalJournal {
         }
     }
 
+    /// What a batch of named stack counts did. A stack with a newer count keeps it and is only reported.
+    public struct NamedCountResult: Sendable {
+        public let recorded: [BagCrop]
+        public let keptNewerCount: [String]
+    }
+
+    /// Record counts for public items the player named, each in the bag that holds its kind of item.
+    /// One transaction: an invalid row leaves the whole bag unchanged.
+    @discardableResult
+    public func recordNamedStacks(_ stacks: [(item: CatalogueReader.BackpackItem, quantity: Int)], in scope: PlayGoalScope,
+                                  now: Date = .now, screenshotTakenAt: Date? = nil) throws -> NamedCountResult {
+        guard scope.role != nil, !stacks.isEmpty, stacks.allSatisfy({ $0.quantity >= 0 }) else { throw InputError.invalidBagCount }
+        var recorded: [BagCrop] = []
+        var keptNewer: [String] = []
+        _ = try update(scope) { plan in
+            var seen = Set<String>()
+            for (item, quantity) in stacks {
+                let market = item.marketGrade
+                let id = market?.itemID ?? item.id
+                guard seen.insert(id).inserted else { throw InputError.invalidBagCount }
+                let isCrop = market != nil
+                guard !(isCrop ? plan.ingredientBag : plan.cropBag).contains(where: { $0.itemID == id }) else {
+                    throw InputError.changedPlan
+                }
+                let previous = (plan.cropBag + plan.ingredientBag).first { $0.itemID == id }
+                var stack: BagCrop
+                do {
+                    stack = try Self.stack(itemID: id, name: market?.name ?? item.name, quantity: quantity,
+                                           previous: previous, now: now, screenshotTakenAt: screenshotTakenAt)
+                } catch InputError.supersededCount {
+                    keptNewer.append(market?.name ?? item.name)
+                    continue
+                }
+                if let market { stack.catalogueItemID = market.id }
+                if isCrop {
+                    plan.reportedCrops = (plan.cropBag.filter { $0.itemID != id } + [stack])
+                        .sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+                } else {
+                    plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != id } + [stack]
+                }
+                recorded.append(stack)
+            }
+        }
+        return NamedCountResult(recorded: recorded, keptNewerCount: keptNewer)
+    }
+
     public func forgetNamedStack(_ stack: BagCrop, in scope: PlayGoalScope) throws -> PlayGoals {
         try update(scope) { plan in
             guard stack.isPersonalItem, plan.namedStacks.contains(stack) else { throw InputError.changedPlan }

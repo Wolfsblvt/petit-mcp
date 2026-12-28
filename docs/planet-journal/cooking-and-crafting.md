@@ -28,6 +28,8 @@ If a cooking report is dated ahead of the plan, check the capture time. The jour
 
 The same applies to a recipe marked learned ahead of the plan. Check its time in the journal. If you have an earlier independent discovery for that recipe, the guide can still use it.
 
+You can also ask Sprout what the next Chef Levels need without opening a planet. Try “What does Chef Level 5 need?” Sprout reads the published milestones around the level you give (`plan_chef_progress`). The level is your report, a level the table skips stays unlisted, and the answer never uses your bag or saved progress. For a plan that does, use **Plan Chef progress**.
+
 For discoveries, the phone checks public cooking links for up to three of your largest unreserved crop or forage stacks before choosing the first page. With Pineapple and Carrot, for example, look for Pinecarrot Blaze and check the Blender. The recipe card and your counts decide whether the dish fits the rotation. The phone matches the public lists locally.
 
 If two readings from the same time disagree about a dish’s daily limit, check that dish in game. Both rotations leave it out and show the report IDs. A newer reading of the limit or a new game day lets you plan again.
@@ -95,6 +97,8 @@ To try it offline, open **Explore a sample planet → Recipe guide for this plan
 Open an ingredient or crafting material and choose **Read a bag screenshot**. Check that the selected line belongs to that item, correct the amount and capture time, then choose **Use this count** and **Save**. Your packing list shows the source and date. An exact market-grade match also updates the crop bag. An older image leaves newer counts alone. In the sample recipe, confirming the screenshot’s twelve wheat raises the largest batch to three loaves.
 
 When one image covers several ingredients or gifts, open **Review counts from one screenshot** on the packing list. Check the capture time, choose a recognized line or enter a quantity for each visible stack, then use **Save counts**. Blank fields leave saved counts alone. Zero records an empty stack. A conflict with a newer count stops the whole save. Clear that row to save just the others, or correct the capture time.
+
+In planet chat you can also read stacks out by the names the game shows: “I have 4 Glow Moss and no Bark.” Sprout matches each English name with the public catalogue on your device, then records the matched stacks together with the date of your report (`record_named_bag_counts`). For a screenshot, Sprout asks for its capture time. A name that matches several entries, or none, is listed as not recorded and its count stays as it was. Two different counts for one item record nothing for it. A newer count already saved for a stack is kept, and the older reading is reported rather than applied. If a named stack is already kept in another part of the bag, Sprout stops and asks you to review the Backpack screen.
 
 ## Pack gifts and several recipes
 

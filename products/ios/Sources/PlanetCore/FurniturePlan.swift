@@ -130,22 +130,6 @@ public struct FurniturePlan: Sendable {
 }
 
 extension RecipeGuide {
-    private struct IndexRow: Decodable, Sendable {
-        let id: String
-        let name: String
-        let alt: String?
-        let kind: String?
-        private enum CodingKeys: String, CodingKey { case id, name, alt, kind }
-
-        init(from decoder: Decoder) throws {
-            let fields = try decoder.container(keyedBy: CodingKeys.self)
-            id = try fields.decode(String.self, forKey: .id)
-            name = try fields.decode(String.self, forKey: .name)
-            alt = try? fields.decodeIfPresent(String.self, forKey: .alt)
-            kind = try? fields.decodeIfPresent(String.self, forKey: .kind)
-        }
-    }
-
     private struct FurnitureEntity: Decodable, Sendable {
         struct Text: Decodable, Sendable { let eng: String? }
         struct Fact: Decodable, Sendable { let label, value: Text? }
@@ -185,24 +169,17 @@ extension RecipeGuide {
         value.range(of: #"^furniture\.[0-9]{1,24}\z"#, options: .regularExpression) != nil
     }
 
-    private static func isPublicItemID(_ value: String) -> Bool {
+    static func isPublicItemID(_ value: String) -> Bool {
         value.range(of: #"^(forage|item|recipe|clothing|furniture|crop|critter|currency)\.[0-9]{1,24}\z"#,
                     options: .regularExpression) != nil
     }
 
     /// Match a typed name against the full public index on device. The name itself is never sent.
     private func furnitureID(named name: String) async throws -> IndexMatch {
-        let rows = try await reader.read([IndexRow].self, path: "search-index", route: "search-index",
-                                         params: [.init(name: "lang", value: "eng")])
-        guard !rows.isEmpty else { throw Failure.unavailable }
-        let key = Self.catalogueNameKey(name)
-        var matches: [(id: String, name: String)] = []
-        for row in rows where row.kind == "furniture" && Self.isPublicItemID(row.id) {
-            let aliases = [row.name, row.alt].compactMap { $0 }.map(Self.catalogueNameKey)
-            if aliases.contains(key), !matches.contains(where: { $0.id == row.id }) { matches.append((row.id, row.name)) }
-        }
-        if matches.count == 1, let match = matches.first { return .id(match.id) }
-        return matches.isEmpty ? .unmatched : .several(matches)
+        let found = try await reader.matchNames([name], kind: "furniture", inventoryOnly: true)
+        if let entry = found.matched[name] { return .id(entry.id) }
+        guard let open = found.unresolved.first, !open.candidates.isEmpty else { return .unmatched }
+        return .several(open.candidates.map { ($0.id, $0.name) })
     }
 
     private enum IndexMatch {

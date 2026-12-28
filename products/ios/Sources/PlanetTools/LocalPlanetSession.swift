@@ -620,6 +620,7 @@ public struct LocalPlanetSession: Sendable {
                                 cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil,
                                 checkInRefresh: (@Sendable () async -> String)? = nil) async throws -> Self {
         let readingState = ReadingState(readings.filter { $0.role == scope.role }.sorted(by: Self.newestFirst))
+        let pageReceipts = JournalPageReceipts()
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
         var planProperties: [String: Value] = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema,
@@ -644,7 +645,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
-            CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CreatureOutingTool.tool,
+            CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CollectionTools.forget, CreatureOutingTool.tool,
             MuseumLookup.list, MuseumLookup.preview, MuseumLookup.record, MuseumLookup.forget, MuseumLookup.plan,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering, CraftingSessionLookup.tool,
             NeighborGiftHistory.record, NeighborGiftHistory.list, NeighborGiftHistory.forget, NeighborGiftRoundLookup.tool,
@@ -702,7 +703,8 @@ public struct LocalPlanetSession: Sendable {
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
-                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping,
+                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
+                      CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -710,10 +712,10 @@ public struct LocalPlanetSession: Sendable {
                     (checkInRefresh == nil ? "For a fresh reading open Web check-in rewards on the device." : "Use check_web_check_in_now when current status matters."),
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool]
+        let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool] + JournalPageTools.all
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
         let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
-                                   PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
+                                   PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change, PlayGoalTools.delete,
                                    CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates,
                                    PlayPreferenceTools.read, PlayPreferenceTools.update(onPlanet: scope.role != nil)]
         let canReadShop = homeShop != nil || shopJournal != nil
@@ -770,7 +772,7 @@ public struct LocalPlanetSession: Sendable {
                     "harvest": CropBagTools.harvestSchema
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
-        let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool, PantryLookup.discover] + (canReadShop ? [CropBagTools.sale] : [])
+        let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, PantryLookup.tool, PantryLookup.discover] + (canReadShop ? [CropBagTools.sale] : [])
         let refresh = Tool(name: "refresh_market", title: "Check current Starmigo prices",
             description: "Request a fresh Starmigo display when accurate right-now prices or listings matter. Uses the game's existing sign-in and the player's live-check permission, saves the dated reading and reports the outcome. Then use the saved bid or listing tools for the new result. If sign-in or permission is missing, explain the returned next step. Never assume a refresh succeeded.",
             inputSchema: schema, annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true))
@@ -822,6 +824,20 @@ public struct LocalPlanetSession: Sendable {
             if NeighborChatLookup.tools.contains(where: { $0.name == request.name }) {
                 let report = try await NeighborChatLookup.run(request.name, request.arguments ?? [:], journal: goals,
                                                                 scope: scope, card: rosterCard)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if let memories, JournalPageTools.all.contains(where: { $0.name == request.name }) {
+                let result = try await JournalPageTools.run(request.name, request.arguments ?? [:], in: scope,
+                                                            memories: memories, receipts: pageReceipts)
+                let metadata = result.page.map { Metadata(additionalFields: [Self.pageKey: .array([.string($0.uuidString)])]) }
+                return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
+            }
+            if request.name == PlayGoalTools.delete.name {
+                let report = try await PlayGoalTools.remove(request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CollectionTools.forget.name {
+                let report = try await CollectionTools.remove(request.arguments ?? [:], journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == "search_journal_pages", let memories {
@@ -902,14 +918,16 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await ArborLookup.run(request.arguments ?? [:], readings: selected, role: scope.role, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if request.name == FarmingLookup.shopping.name {
+            if request.name == FarmingLookup.shopping.name || request.name == FarmingLookup.planting.name {
                 let args = request.arguments ?? [:]
-                var saved: BagCrop?
-                if scope.role != nil && args["available_dough"] == nil {
-                    saved = try await goals.read(scope).dough
+                let saved = try await FarmingLookup.savedDough(args, goals: goals, scope: scope)
+                let canPriceBag = tools.contains { $0.name == CropBagTools.sale.name }
+                let report: String
+                if request.name == FarmingLookup.planting.name {
+                    report = try await FarmingLookup.plantingReport(args, reader: gradeReader, saved: saved, canPriceBag: canPriceBag)
+                } else {
+                    report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved, canPriceBag: canPriceBag)
                 }
-                let report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved,
-                    canPriceBag: tools.contains { $0.name == CropBagTools.sale.name })
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.tool.name {
@@ -927,6 +945,22 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CatalogueLookup.tool.name {
                 let report = try await CatalogueLookup.report(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == FarmingLookup.compareBids.name {
+                let report = try FarmingLookup.compareBidsReport(request.arguments ?? [:])
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatalogueLookup.entry.name {
+                let report = try await CatalogueLookup.entryReport(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatalogueLookup.matchNames.name {
+                let report = try await CatalogueLookup.matchReport(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatalogueLookup.chefProgress.name {
+                let report = try await CatalogueLookup.chefReport(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.guides.name {
