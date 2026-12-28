@@ -43,23 +43,24 @@ public struct FurniturePlan: Sendable {
     let name: String
     let quantity: Int
     let clues: [String]
-    let listedBuyValue: Double?
+    let prices: [FurniturePrice]
     /// Nil when the public recipe list could not be read.
     let craftingOptions: [CraftingOption]?
     let materials: Materials?
     let materialsUnavailable: Bool
     let giftarium: ReferenceTable.FurnitureOffer?
-    let glenn: ReferenceTable.FurnitureOffer?
     let unreadOffers: [String]
 
     public var report: String {
         var lines = ["\(name) [\(id)] · \(quantity) wanted"]
         lines.append(clues.isEmpty ? "The catalogue lists no acquisition clue for this piece."
                                    : "Catalogue clues: " + clues.joined(separator: " · "))
-        if let value = listedBuyValue {
-            let shown = value.rounded() == value && abs(value) < 1e15 ? String(Int(value)) : String(value)
-            lines.append("Listed buy value: \(shown). The catalogue does not name its currency.")
+        for price in prices where !price.temporary { lines.append(price.line(quantity: quantity)) }
+        if prices.allSatisfy(\.temporary) && giftarium == nil && unreadOffers.isEmpty {
+            lines.append("No standing shop price listed here.")
         }
+        for price in prices where price.temporary { lines.append(price.line(quantity: quantity)) }
+        if !prices.isEmpty { lines.append(ReferenceTable.source("shops").absoluteString) }
         if let options = craftingOptions {
             if options.isEmpty {
                 lines.append("No published recipe makes this piece. Other sources remain possible.")
@@ -106,57 +107,18 @@ public struct FurniturePlan: Sendable {
         if let offer = giftarium {
             var line = "Giftarium · \(offer.unitPrice) Omni-Vouchers each"
             let (total, overflow) = offer.unitPrice.multipliedReportingOverflow(by: quantity)
-            if !overflow { line += " · \(total) for \(quantity)" }
+            if !overflow { line += " · \(total) Omni-Vouchers for \(quantity)" }
             lines.append(line + " · " + ReferenceTable.source("neighbor-services").absoluteString)
-        }
-        if let offer = glenn {
-            var line = "Glenn’s Goods · \(offer.unitPrice) Dough each if the offer is open"
-            let (total, overflow) = offer.unitPrice.multipliedReportingOverflow(by: quantity)
-            if !overflow { line += " · \(total) Dough for \(quantity)" }
-            if let limit = offer.limit, limit > 0 {
-                let purchases = (quantity + limit - 1) / limit
-                line += " · \(purchases) \(purchases == 1 ? "purchase" : "purchases") of up to \(limit)"
-            }
-            if let level = offer.level, level > 0 { line += " · Shop level \(level)" }
-            lines.append(line + " · " + ReferenceTable.source("shops").absoluteString)
-            lines.append("Glenn’s offers are temporary. Check the shop in game.")
         }
         if !unreadOffers.isEmpty {
             lines.append("Published prices could not be read for " + unreadOffers.joined(separator: " and ") + ".")
         }
-        lines.append("Acquisition clues and values come from the public catalogue. Check the currency, price, availability and recipe unlock in game.")
+        lines.append("Check today’s shelf, price and recipe unlock in game.")
         return lines.joined(separator: "\n")
     }
 }
 
 extension RecipeGuide {
-    private struct FurnitureEntity: Decodable, Sendable {
-        struct Text: Decodable, Sendable { let eng: String? }
-        struct Fact: Decodable, Sendable { let label, value: Text? }
-        struct Price: Decodable, Sendable {
-            let value: Double?
-            private enum CodingKeys: String, CodingKey { case value }
-            init(from decoder: Decoder) throws {
-                value = try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Double.self, forKey: .value)
-            }
-        }
-        let id: String
-        let kind: String?
-        let name: Text?
-        let extra: [Fact]?
-        let buyPrice: Price?
-        private enum CodingKeys: String, CodingKey { case id, kind, name, extra, buyPrice }
-
-        init(from decoder: Decoder) throws {
-            let fields = try decoder.container(keyedBy: CodingKeys.self)
-            id = try fields.decode(String.self, forKey: .id)
-            kind = try? fields.decodeIfPresent(String.self, forKey: .kind)
-            name = try? fields.decodeIfPresent(Text.self, forKey: .name)
-            extra = try? fields.decodeIfPresent([Fact].self, forKey: .extra)
-            buyPrice = try? fields.decodeIfPresent(Price.self, forKey: .buyPrice)
-        }
-    }
-
     /// Typographic apostrophes and letter case do not distinguish catalogue names.
     static func catalogueNameKey(_ text: String) -> String {
         text.precomposedStringWithCompatibilityMapping
@@ -174,56 +136,30 @@ extension RecipeGuide {
                     options: .regularExpression) != nil
     }
 
-    /// Match a typed name against the full public index on device. The name itself is never sent.
-    private func furnitureID(named name: String) async throws -> IndexMatch {
-        let found = try await reader.matchNames([name], kind: "furniture", inventoryOnly: true)
-        if let entry = found.matched[name] { return .id(entry.id) }
-        guard let open = found.unresolved.first, !open.candidates.isEmpty else { return .unmatched }
-        return .several(open.candidates.map { ($0.id, $0.name) })
-    }
-
-    private enum IndexMatch {
-        case id(String)
-        case several([(id: String, name: String)])
-        case unmatched
-    }
-
     /// Resolve one piece by exact name or furniture ID, then gather its published crafting and shop information.
     public func furniture(_ item: String, quantity: Int) async throws -> FurniturePlan.Resolution {
         let typed = item.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty, quantity > 0 else { throw Failure.invalidQuery }
-        let key: String
-        if Self.isFurnitureID(typed) {
-            key = typed
-        } else {
-            switch try await furnitureID(named: typed) {
-            case .id(let id): key = id
-            case .several(let options): return .choose(name: typed, candidates: options)
-            case .unmatched: return .noExactMatch(typed)
-            }
+        let table = try await reader.furnitureTable()
+        let keyName = Self.catalogueNameKey(typed)
+        let matches = table.pieces.filter {
+            $0.id == typed || Self.catalogueNameKey($0.name) == keyName
         }
-        let rows = try await reader.read([FurnitureEntity].self, path: "entities", route: "entities",
-                                         params: [.init(name: "ids", value: key)])
-        guard let entity = rows.first(where: { $0.id == key && $0.kind == "furniture" }) else { throw Failure.missing }
-
-        var clues: [String] = []
-        var atGiftarium = false
-        var atGlenn = false
-        for fact in entity.extra ?? [] {
-            guard let label = fact.label?.eng, ["How to get", "Obtained from"].contains(label),
-                  let value = fact.value?.eng, !value.isEmpty else { continue }
-            clues.append(value)
-            if value.localizedCaseInsensitiveContains("giftarium") { atGiftarium = true }
-            if value == "Glenn's Goods" || value.hasPrefix("Glenn's Goods: ") { atGlenn = true }
+        guard let entity = matches.first else { return .noExactMatch(typed) }
+        guard matches.count == 1 else {
+            return .choose(name: typed, candidates: matches.map { ($0.id, $0.name) })
         }
+        let key = entity.id
 
         var options: [FurniturePlan.CraftingOption]?
+        var indexMaterials: [String: [Recipe.Material]] = [:]
         do {
             let index = try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [])
             var bySlug: [String: (title: String, yield: Int?, conflicting: Bool)] = [:]
             var order: [String] = []
             for lead in index where lead.outputID == key
                 && lead.slug.range(of: #"^[a-z0-9][a-z0-9-]{0,119}\z"#, options: .regularExpression) != nil {
+                if let materials = lead.materials { indexMaterials[lead.slug] = materials }
                 if let prior = bySlug[lead.slug] {
                     bySlug[lead.slug]?.conflicting = prior.conflicting || prior.yield != lead.outputQty
                 } else {
@@ -235,7 +171,7 @@ extension RecipeGuide {
                 guard let row = bySlug[slug] else { return nil }
                 let yield = row.conflicting ? nil : row.yield
                 return FurniturePlan.CraftingOption(slug: slug, title: row.title, outputPerCraft: yield,
-                             craftsForQuantity: yield.map { (quantity + $0 - 1) / $0 })
+                             craftsForQuantity: yield.flatMap { $0 > 0 ? 1 + (quantity - 1) / $0 : nil })
             }
         } catch {
             try Task.checkCancellation()
@@ -246,40 +182,38 @@ extension RecipeGuide {
         var materialsUnavailable = false
         if let options, options.count == 1, let only = options.first, let crafts = only.craftsForQuantity {
             do {
-                let recipe = try await self.recipe(only.slug)
-                let saved = SavedRecipe(recipe)
-                let output = recipe.outputQty.flatMap { per -> Int? in
-                    let (total, overflow) = per.multipliedReportingOverflow(by: crafts)
-                    return per > 0 && !overflow ? total : nil
+                let requirements: [RecipeRequirement]
+                if let rows = indexMaterials[only.slug], !rows.isEmpty {
+                    requirements = Recipe.requirements(rows, names: [:])
+                } else {
+                    // The index can omit materials. Only the catalogue's own recipe slug identifies the detail.
+                    let recipe = try await self.recipe(only.slug)
+                    requirements = SavedRecipe(recipe).requirements ?? []
                 }
-                materials = FurniturePlan.Materials(slug: only.slug, title: recipe.title, crafts: crafts, expectedOutput: output,
-                                  requirements: saved.requirements ?? [])
+                let output = only.outputPerCraft.flatMap { per -> Int? in
+                    let (total, overflow) = per.multipliedReportingOverflow(by: crafts)
+                    return overflow ? nil : total
+                }
+                materials = FurniturePlan.Materials(slug: only.slug, title: only.title, crafts: crafts,
+                                                    expectedOutput: output, requirements: requirements)
             } catch {
                 try Task.checkCancellation()
                 materialsUnavailable = true
             }
         }
 
-        // Returns the offer, or `unread` when the listed shop table could not be read.
-        func offer(_ shop: ReferenceTable.FurnitureShop, listed: Bool) async throws
-            -> (offer: ReferenceTable.FurnitureOffer?, unread: Bool) {
-            guard listed else { return (nil, false) }
-            do { return (try await reader.referenceTable(shop.dataset).furnitureOffers(at: shop, ids: [key])[key], false) }
-            catch {
+        var unread: [String] = table.pricesAvailable ? [] : ["the shop table"]
+        var giftarium: ReferenceTable.FurnitureOffer?
+        if entity.sources.contains(where: { $0.localizedCaseInsensitiveContains("giftarium") }) {
+            do {
+                giftarium = try await reader.referenceTable("neighbor-services").furnitureOffers(at: .giftarium, ids: [key])[key]
+            } catch {
                 try Task.checkCancellation()
-                return (nil, true)
+                unread.append("the Giftarium")
             }
         }
-        let giftariumRead = try await offer(.giftarium, listed: atGiftarium)
-        let glennRead = try await offer(.glenn, listed: atGlenn)
-        let giftarium = giftariumRead.offer
-        let glenn = glennRead.offer
-        var unread: [String] = []
-        if giftariumRead.unread { unread.append("the Giftarium") }
-        if glennRead.unread { unread.append("Glenn’s Goods") }
-        return .found(FurniturePlan(id: key, name: entity.name?.eng ?? key, quantity: quantity, clues: clues,
-                                    listedBuyValue: entity.buyPrice?.value, craftingOptions: options,
-                                    materials: materials, materialsUnavailable: materialsUnavailable,
-                                    giftarium: giftarium, glenn: glenn, unreadOffers: unread))
+        return .found(FurniturePlan(id: key, name: entity.name, quantity: quantity, clues: entity.sources,
+                                    prices: entity.prices, craftingOptions: options, materials: materials,
+                                    materialsUnavailable: materialsUnavailable, giftarium: giftarium, unreadOffers: unread))
     }
 }

@@ -16,9 +16,10 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 
 ## Planner parity added with Sprout's planners
 
-`plan_furniture`, `plan_crafting_session`, `get_play_preferences` and `update_play_preferences` now exist on the phone. Offline tests on both sides (`tests/test_native_parity.py` and `products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift`) feed the same synthetic catalogue and bag to each runtime and check that they agree on the furniture ID, clues, listed value, recipe yields, craft counts, materials, Giftarium and Glenn’s Goods prices, whether a crafting list fits, and which single change makes it fit.
+The phone offers `plan_furniture`, `plan_decorating`, `plan_crafting_session`, `get_play_preferences` and `update_play_preferences`. The [native fixtures](../products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift) exercise shop currencies, temporary offers, owned pieces, Home Rating tiers and shared crafting counts.
 
-- **Furniture**: same evidence, same answer. A name with several catalogue matches asks the player to choose. A name with no exact match stays unmatched; neither runtime guesses. Neither runtime sends the typed name: both match it against the downloaded catalogue index and request entries by ID. Clues come from the catalogue and are not a player’s ownership.
+- **Furniture**. The phone matches exact names and IDs against the whole public furniture table. A shared name asks the player to choose. It uses currency-bearing shop rows and keeps temporary offers apart. The server in this checkout also returns a bare catalogue value.
+- **Decorating**. Sprout suggests sets and pieces from the player’s words and explains each match. Open a set or name pieces, tell Sprout what you have and ask for a budget in one currency or Home Rating. The phone uses English catalogue names and keeps this answer in the conversation.
 - **Crafting session**: same fit and the same smaller-batch or extra-craft suggestion. A saved recipe goal uses its saved batch size on both sides: `save_goal` crafts on the server, `change_play_goal` crafts or the goal editor’s Batch stepper on the phone. With one recipe, the phone says the largest batch the recorded counts cover where the server suggests trying that batch.
 - **Play preferences**: the server keeps one default visit length, collection focus and reward priority per player. The phone keeps them per play plan, because each planet already owns its usual visit length, collection focus and Omnidex rewards, and the personal plan has a visit length only. Omitting a field keeps it and null forgets it, as on the server. Every change reports the previous values and the exact call that restores them.
 
@@ -46,7 +47,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 `find_what_to_catch` and `find_who_likes_item` exist on the phone with the servers' names and meaning. `products/ios/Tests/PlanetCoreTests/CatchAndGiveTests.swift` feeds the phone the same synthetic catalogue as `tests/test_catch_and_give.py` and checks the same answers.
 
-- **What can I catch**: same fits, order and marks for the same evidence. “Listed”, “open” and “unconfirmed” keep their server meaning, and a creature with no saved mark stays unknown. The question takes no description of a sighting and returns no descriptions, so a hint-first mystery stays unspoiled. The open planet's collection notes and gallery marks join on the device; there is no planet argument. Names are English.
+- **What can I catch**: the phone accepts “tonight” and “by day” and ranks time and weather matches alongside seasonal ones. The corresponding server change is in [#330](https://github.com/Wolfsblvt/petit-mcp/pull/330). “Listed”, “open” and “unconfirmed” keep their server meaning, and a creature with no saved mark stays unknown. The question takes no description of a sighting and returns no descriptions, so a hint-first mystery stays unspoiled. The open planet's collection notes and gallery marks join on the device; there is no planet argument. Names are English.
 - **Who would like this**: same reactions and reasons for the same evidence. An exact gift listing and a liked or disliked trait stay labelled apart, a Neighbor with both is mixed, a Neighbor with no listed reaction is unknown, and shopkeepers are left out. The open planet's roster comes first with Card favor, and `clock` checks the gifts reported this game day. Item names are matched in English with plurals and close-name choices; Sprout translates the player's words. The phone reads the whole Neighbor list, name index and item table, so no item, Neighbor or roster name reaches the source.
 - **Varied gift dishes**: the phone's gift round already reserved each suggested dish's ingredients for the stops after it, so it never suggested one dish to everyone. It now also names a dish that only fits if an earlier stop's dish is dropped, as one the player could cook, with the stop it competes for ingredients with and nothing set aside for it.
 - **Cook a Dish Footprint**: this was never a gap. A task on the phone's board always carries its objective from the English public task table, so recognising an open “Cook a Dish” task never depends on a display language. Fish or seafood cooking tasks still get no dish.
@@ -74,7 +75,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | --- | --- | --- | --- |
 | Plan one recipe against the bag | `plan_recipe`, `plan_recipe_from_journal` | `lookup_cooking_recipe` | Same for `counts_for_this_check`; a saved goal also uses its saved batch |
 | Plan several crafts from one bag | `plan_crafting_session` | Same name | Same; see above |
-| Plan a furniture piece | `plan_furniture` | Same name | Same |
+| Plan a furniture piece | `plan_furniture` | Same name | Differs. Phone prices come from currency-bearing shop rows |
+| Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Differs. English catalogue names and a read-only look |
 | What can I cook from my bag | `find_dishes_from_my_bag` | Same name | Same |
 | Undiscovered dishes | `plan_dish_discoveries` | Same name | Same |
 | Chef Level plan from saved progress | `plan_cooking_progress` | Same name | Same |

@@ -32,6 +32,7 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
     }
 
     static let creatures = "[" + [
+        #"{"id":42,"name":false}"#,
         creature(1, "Frost Trout", "fish", "InlandRiver", #"{"biomes":\#(biome("tafa")),"seasons":["winter"]}"#),
         creature(2, "Winter Eel", "fish", "Sea", #"{"biomes":\#(biome("hexia", "tafa")),"seasons":["winter","spring"],"hours":[[20,24]]}"#),
         creature(3, "River Minnow", "fish", "InlandRiver", #"{"biomes":\#(biome("hexia"))}"#),
@@ -143,6 +144,16 @@ final class CatchAndGiveTests: XCTestCase {
 
     // MARK: What can I catch?
 
+    func testOddRowAndUnreadableWindowKeepTheCreatureDirectoryUsable() async throws {
+        let directory = try await CreatureGuide.loadDirectory(using: reader())
+        XCTAssertEqual(directory.creatures.count, 7)
+        let odd = try XCTUnwrap(directory.creatures.first { $0.title == "Odd Carp" })
+        XCTAssertEqual(odd.fit(.init(season: .winter)), .unknown)
+        let trout = try XCTUnwrap(directory.creatures.first { $0.title == "Frost Trout" })
+        XCTAssertEqual(trout.fit(.init(season: .winter)), .possible)
+        XCTAssertEqual(trout.exhibit("eng"), "Fixture Gallery")
+    }
+
     func testWinterFishShowWhereAndWhatOnlyComesInWinter() async throws {
         let (session, tools) = try await personal()
         let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
@@ -161,11 +172,17 @@ final class CatchAndGiveTests: XCTestCase {
     func testHourWeatherRegionAndKindNarrowTheList() async throws {
         let (session, tools) = try await personal()
         let night = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":22,"region":"hexia"}"#)
-        XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "River Minnow", "Winter Eel", "Odd Carp"], night)
+        XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "Winter Eel", "River Minnow", "Odd Carp"], night)
+        let tonight = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":"tonight","region":"hexia"}"#)
+        XCTAssertEqual(tonight, night)
+        XCTAssertTrue(tonight.contains("Winter Eel · fish · Sea · listed · only at the asked time"), tonight)
         let late = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter","planet_hour":12}"#)
+        let day = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter","planet_hour":"by day"}"#)
+        XCTAssertEqual(day, late)
         XCTAssertEqual(names(late, among: fish), ["Frost Trout", "River Minnow", "Odd Carp"], late)
         let snowing = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"insects","weather":"snow"}"#)
         XCTAssertEqual(names(snowing, among: fish), ["Snow Beetle"], snowing)
+        XCTAssertTrue(snowing.contains("only in the asked weather 1"), snowing)
         let shore = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"shore","weather":"dry"}"#)
         XCTAssertEqual(names(shore, among: fish), [], shore)
         XCTAssertTrue(shore.contains("Nothing listed matches."), shore)

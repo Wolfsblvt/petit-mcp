@@ -705,7 +705,7 @@ public struct LocalPlanetSession: Sendable {
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress,
-                      CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
+                      CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -1043,6 +1043,10 @@ public struct LocalPlanetSession: Sendable {
             if CookingLookup.tools.contains(where: { $0.name == request.name }) {
                 let report = try await CookingLookup.run(request.name, args: request.arguments ?? [:],
                                                          journal: goals, scope: scope, recipes: recipes)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == DecoratingLookup.tool.name {
+                let report = try await DecoratingLookup.run(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FurnitureLookup.tool.name {

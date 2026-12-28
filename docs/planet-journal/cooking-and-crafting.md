@@ -81,7 +81,11 @@ Choose **Add cooking goal** to keep those instructions on the phone. Open the go
 
 For furniture and other crafting recipes, **Crafting materials** shows the quantity of each fixed material. Choose **Add crafting goal** in a planet’s guide to save the list and compare multiple crafts with its recorded bag offline. The phone looks up material names by their public catalogue IDs. When no name is available it keeps the ID so you can still record the matching stack.
 
-For a piece of furniture, ask “How do I get a Sample Bench?” Sprout uses `plan_furniture` with the exact catalogue name or furniture ID. It shows the catalogue’s clues, the recipes that make the piece with their yield per craft, the materials when one recipe fits, and Giftarium or Glenn’s Goods prices when the catalogue names those sources. A name with several matches asks you to choose, and a name with no exact match stays unmatched. The catalogue clues describe where the piece can come from, not what you own.
+Ask “How much is a Sample Bench?” or “How do I make three?” Sprout uses `plan_furniture` with the exact catalogue name or furniture ID. It shows acquisition clues, recipes and the materials for a single recipe with a known yield. Shop prices name their currency. Temporary offers and Giftarium vouchers appear separately. Check the shelf in game. If several pieces share a name, choose by ID.
+
+Ask “I want a cozy cottage room. What should I get?” Sprout uses `plan_decorating` to suggest sets and individual pieces. It explains the colours, materials and names behind each suggestion. Room and garden fit is an estimate from kind and slot. The catalogue gives no style or placement rule.
+
+Open a set by name or choose pieces by name or ID. Tell Sprout which ones you own, the largest footprint that fits and how much you want to spend in Dough, Footprint or Bazaar Jelly. The budget starts with the cheapest missing pieces priced in that currency. Temporary offers stay outside the total. Ask about Home Rating to see the applicable tiers if the fitting pieces stood in one home. The rest of the home can change the result. This question saves nothing.
 
 ## Find and count ingredients
 

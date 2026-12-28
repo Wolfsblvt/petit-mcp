@@ -55,20 +55,24 @@ public actor RecipeGuide {
         public var quality: String? { fact("Quality") }
         public var isMaterialCraft: Bool { dish == nil && materials?.isEmpty == false }
         public var materialRequirements: [RecipeRequirement] {
-            (materials ?? []).map { row in
+            Self.requirements(materials ?? [], names: materialNames)
+        }
+
+        static func requirements(_ materials: [Material], names: [String: String]) -> [RecipeRequirement] {
+            materials.map { row in
                 guard let id = row.item?.id, !id.isEmpty else {
                     return RecipeRequirement(label: row.item?.name?.eng ?? "Material", quantity: row.qty, choices: [], partial: true)
                 }
-                let name = materialNames[id] ?? row.item?.name?.eng ?? id
+                let name = names[id] ?? row.item?.name?.eng ?? id
                 return RecipeRequirement(label: name, quantity: row.qty, choices: [.init(id: id, name: name)], partial: false)
             }
         }
         public var source: URL { URL(string: "https://miracleparade.com/recipes/")!.appendingPathComponent(slug) }
 
         private func fact(_ label: String) -> String? { extra?.first { $0.label.eng == label }?.value.eng }
-        fileprivate struct LocalText: Decodable, Sendable { let eng: String? }
-        fileprivate struct Material: Decodable, Sendable { let qty: Int?; let item: MaterialItem? }
-        fileprivate struct MaterialItem: Decodable, Sendable { let id: String?; let name: LocalText? }
+        struct LocalText: Decodable, Sendable { let eng: String? }
+        struct Material: Decodable, Sendable { let qty: Int?; let item: MaterialItem? }
+        struct MaterialItem: Decodable, Sendable { let id: String?; let name: LocalText? }
         private struct Fact: Decodable, Sendable { let label, value: LocalText }
         public struct Dish: Decodable, Sendable {
             public fileprivate(set) var slots: [Slot]?
@@ -226,7 +230,8 @@ public actor RecipeGuide {
         /// Units made by one craft. Only a positive whole number is a published yield.
         public let outputQty: Int?
         private struct Output: Decodable, Sendable { let id: String? }
-        private enum CodingKeys: String, CodingKey { case id, slug, name, output, outputQty }
+        let materials: [Recipe.Material]?
+        private enum CodingKeys: String, CodingKey { case id, slug, name, output, outputQty, materials }
         public var outputID: String? { output?.id }
         public var title: String { name?["eng"] ?? slug }
 
@@ -239,6 +244,7 @@ public actor RecipeGuide {
             // An unusual yield leaves this recipe listed with an unknown output.
             let yield = try? fields.decodeIfPresent(Int.self, forKey: .outputQty)
             outputQty = yield.flatMap { $0 > 0 ? $0 : nil }
+            materials = try? fields.decodeIfPresent([Recipe.Material].self, forKey: .materials)
         }
     }
 

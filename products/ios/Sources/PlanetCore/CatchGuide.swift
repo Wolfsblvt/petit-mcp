@@ -82,6 +82,12 @@ public enum CatchGuide {
         public let fit: Fit?
         public let unconfirmed: [String]
         public let onlyInAskedSeason: Bool
+        public let onlyAtAskedTime: Bool
+        public let onlyInAskedWeather: Bool
+
+        var specialCount: Int {
+            [onlyInAskedSeason, onlyAtAskedTime, onlyInAskedWeather].filter { $0 }.count
+        }
         public let status: Status?
         public let marks: [Mark]
 
@@ -91,6 +97,8 @@ public enum CatchGuide {
             if let habitat { head.append(CreatureGuide.habitatTitle(habitat)) }
             if let fit { head.append(unconfirmed.isEmpty ? fit.rawValue : "unconfirmed (" + unconfirmed.joined(separator: ", ") + ")") }
             if onlyInAskedSeason { head.append("only in the asked season") }
+            if onlyAtAskedTime { head.append("only at the asked time") }
+            if onlyInAskedWeather { head.append("only in the asked weather") }
             if let status { head.append("you: " + status.rawValue) }
             var lines = [head.joined(separator: " · ")]
             lines += windows.map { "Listed window · " + $0 }
@@ -110,6 +118,8 @@ public enum CatchGuide {
         public let byKind: [Kind: Int]
         public let byFit: [Fit: Int]
         public let onlyInAskedSeason: Int?
+        public let onlyAtAskedTime: Int?
+        public let onlyInAskedWeather: Int?
         public let youHave: [Status: Int]?
         public let unmatchedNotes: Int
         public let shownWithoutOnesYouHave: Int?
@@ -123,6 +133,8 @@ public enum CatchGuide {
             counts += Kind.allCases.compactMap { kind in byKind[kind].map { "\(kind.rawValue) \($0)" } }
             counts += [Fit.listed, .open, .unconfirmed].compactMap { fit in byFit[fit].map { "\(fit.rawValue) \($0)" } }
             if let onlyInAskedSeason { counts.append("only in the asked season \(onlyInAskedSeason)") }
+            if let onlyAtAskedTime { counts.append("only at the asked time \(onlyAtAskedTime)") }
+            if let onlyInAskedWeather { counts.append("only in the asked weather \(onlyInAskedWeather)") }
             lines.append(counts.joined(separator: " · "))
             if let youHave {
                 lines.append("On this planet · " + Status.allCases.compactMap { status in
@@ -207,11 +219,23 @@ public enum CatchGuide {
             found.append(Row(id: id, name: creature["name"]?.english ?? id, kind: kind, habitat: creature["habitat"]?.string,
                              windows: listedWindows(rules), clues: clues(creature), fit: fit?.fit, unconfirmed: fit?.unclear ?? [],
                              onlyInAskedSeason: onlyIn(question.season, rules: rules),
+                             onlyAtAskedTime: question.hour.map { hour in
+                                 !rules.isEmpty && rules.allSatisfy { rule in
+                                     rule["hours"].flatMap { hourMatches($0, hour: hour) } == true
+                                 }
+                             } ?? false,
+                             onlyInAskedWeather: question.weather.map { weather in
+                                 !rules.isEmpty && rules.allSatisfy { rule in
+                                     rule["weather"].flatMap { weatherMatches($0, weather: weather) } == true
+                                 }
+                             } ?? false,
                              status: joined.map { _ in status(evidence) }, marks: evidence))
         }
         let byKind = Dictionary(grouping: found.compactMap(\.kind), by: { $0 }).mapValues(\.count)
         let byFit = question.hasConditions ? Dictionary(grouping: found.compactMap(\.fit), by: { $0 }).mapValues(\.count) : [:]
-        let onlyCount = question.season != nil && question.hasConditions ? found.filter(\.onlyInAskedSeason).count : nil
+        let onlyCount = question.season != nil ? found.filter(\.onlyInAskedSeason).count : nil
+        let timeCount = question.hour != nil ? found.filter(\.onlyAtAskedTime).count : nil
+        let weatherCount = question.weather != nil ? found.filter(\.onlyInAskedWeather).count : nil
         let youHave = joined != nil ? Dictionary(grouping: found.compactMap(\.status), by: { $0 }).mapValues(\.count) : nil
         let matching = found.count
         var shownWithout: Int?
@@ -220,14 +244,15 @@ public enum CatchGuide {
             shownWithout = found.count
         }
         found.sort { left, right in
-            let a = (left.fit.flatMap { fitOrder[$0] } ?? 0, left.status.flatMap { statusOrder[$0] } ?? 0, left.onlyInAskedSeason ? 0 : 1)
-            let b = (right.fit.flatMap { fitOrder[$0] } ?? 0, right.status.flatMap { statusOrder[$0] } ?? 0, right.onlyInAskedSeason ? 0 : 1)
+            let a = (left.fit.flatMap { fitOrder[$0] } ?? 0, left.status.flatMap { statusOrder[$0] } ?? 0, -left.specialCount)
+            let b = (right.fit.flatMap { fitOrder[$0] } ?? 0, right.status.flatMap { statusOrder[$0] } ?? 0, -right.specialCount)
             return a != b ? a < b : left.name < right.name
         }
         let page = Array(found.dropFirst(offset).prefix(limit))
         let end = offset + page.count
         return Answer(question: question, rows: page, matching: matching, byKind: byKind, byFit: byFit,
-                      onlyInAskedSeason: onlyCount, youHave: youHave, unmatchedNotes: joined?.unmatched ?? 0,
+                      onlyInAskedSeason: onlyCount, onlyAtAskedTime: timeCount, onlyInAskedWeather: weatherCount,
+                      youHave: youHave, unmatchedNotes: joined?.unmatched ?? 0,
                       shownWithoutOnesYouHave: shownWithout, skipNeedsPlanet: skipOnesIHave && joined == nil,
                       nextOffset: end < found.count ? end : nil, notice: notice)
     }

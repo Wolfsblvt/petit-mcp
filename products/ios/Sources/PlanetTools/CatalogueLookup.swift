@@ -383,7 +383,7 @@ enum CatalogueLookup {
     }
 
     static let entry = Tool(name: "get_catalogue_entry", title: "Show one catalogue entry in full",
-        description: "Read everything the public catalogue lists for one entry, using the kind and slug that search_catalogue returned. Use it for an entry's published facts, such as prices, sources and links. Only the kind and slug are sent. Sell prices are static vendor references and say nothing about the player's bag.",
+        description: "Read the public catalogue details for one entry, using the kind and slug that search_catalogue returned. Use it for an entry's published facts, such as prices, sources and links. Only the kind and slug are sent. For furniture prices use plan_furniture. Sell prices are static vendor references and say nothing about the player's bag.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["kind", "slug"],
                       "properties": ["kind": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"],
                                      "slug": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"]]],
