@@ -1875,12 +1875,13 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
-                                 ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
+                                 ingredient_clue: cooking_progress.IngredientClue | None = None, set_aside: BagCounts | None = None,
                                  language: Language = "eng", order_reward_dough: ItemCount | None = None,
                                  ingredient_grade: Name | None = None,
                                  chef_level: recipes.ChefLevel | None = None) -> dict[str, Any]:
         """Compare a confusing dish clue with exact catalogue slots and a named Memo. Protect reserves and use saved learned marks.
-        Use ingredient_clue for a visible ingredient and ingredient_grade for a slot grade such as stellar.
+        Use ingredient_clue for each ingredient the quest shows or names, such as ["egg", "tomato"], and ingredient_grade for
+        a slot grade such as stellar. Without a dish title, by_ingredients lists the dishes that take all of them.
         A matching slot helps order the shortlisted dishes while preserving exact title and Memo evidence.
         If clue_conflict is present, ask the player to check the current objective before choosing a dish.
         Give chef_level only when the player states it; otherwise chef_level_check uses the saved level named in
