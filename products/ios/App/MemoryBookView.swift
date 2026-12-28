@@ -332,7 +332,7 @@ struct DatedPages: View {
         pageList
         // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
         .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
-            ScreenshotInbox(scope: scope, name: name, place: place) { addingScreenshots = false }
+            ScreenshotInbox(scope: scope, name: name, shared: nil, place: place) { addingScreenshots = false }
                 .preferredColorScheme(colorScheme)
         }
         #if canImport(FoundationModels) && compiler(>=6.4)
