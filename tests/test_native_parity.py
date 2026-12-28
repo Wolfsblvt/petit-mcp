@@ -60,7 +60,7 @@ class NativeParity(unittest.IsolatedAsyncioTestCase):
             seat = await self.call("plan_furniture", {"item": "Sample Seat"})
             arch = await self.call("plan_furniture", {"item": "furniture.7", "quantity": 3})
             lamp = await self.call("plan_furniture", {"item": "furniture.8", "quantity": 12})
-        self.assertEqual((bench["furniture"]["id"], bench["acquisition_clues"], bench["listed_buy_value"]),
+        self.assertEqual((bench["furniture"]["id"], bench["acquisition_clues"], bench["value_without_currency"]),
                          ("furniture.1", ["Town shop"], 21))
         option, = bench["crafting_options"]
         self.assertEqual((option["slug"], option["output_per_craft"], option["crafts_for_quantity"]), ("bench", 2, 2))
@@ -71,7 +71,7 @@ class NativeParity(unittest.IsolatedAsyncioTestCase):
                          ("Fixture wood", 6, "material.10"))
         self.assertEqual(seat["status"], "choose_furniture")
         self.assertEqual({row["id"] for row in seat["unresolved"][0]["candidates"]}, {"furniture.2", "furniture.3"})
-        self.assertEqual((arch["listed_buy_value"], arch["crafting_options"]), (900, []))
+        self.assertEqual((arch["value_without_currency"], arch["crafting_options"]), (900, []))
         self.assertEqual(arch["giftarium_offer"]["total_omni_vouchers"], 45)
         offer = lamp["glenn_temporary_offer"]
         self.assertEqual((offer["total_dough_if_available"], offer["purchases_if_available"], offer["minimum_shop_level"]),

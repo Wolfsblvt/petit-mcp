@@ -68,12 +68,17 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         didSet {
             if oldValue != completed {
                 paused = nil
+                portableFinishedAt = nil
                 packingFinishedAt = completed && (recipe != nil || giftVisit != nil) ? .now : nil
             }
         }
     }
     /// Old plans have no completion time. Never date them from the moment they were opened.
     private(set) var packingFinishedAt: Date?
+    // Desktop IDs are slugs. Keep their original spelling and timestamp precision across native saves.
+    var portableID: String?
+    var portableFinishedAt: String?
+    var decoratingLook: PortableDecoratingLook?
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
     /// What the player saw in game, independent of the local completion checkmark.

@@ -12,6 +12,11 @@ public struct RecipeRequirement: Codable, Equatable, Sendable {
     public let choices: [RecipeIngredient]
     public let partial: Bool
     public internal(set) var requiresGradeCheck: Bool?
+
+    /// How many leading choices the recipe card named itself. A completed group appends the rest of the public table.
+    public internal(set) var examples: Int?
+    /// Where-to-find lines name the card's own examples, not every item that fits.
+    var gatheringChoices: [RecipeIngredient] { examples.map { Array(choices.prefix($0)) } ?? choices }
 }
 
 public struct RecipePacking: Sendable {

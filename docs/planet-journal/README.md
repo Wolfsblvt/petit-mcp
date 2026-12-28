@@ -38,11 +38,15 @@ If a newer photo has no words about the place, an outing can still link back to 
 
 In chat with journal access, try “I have fifteen minutes and want to unwind. Give me a hint.” Ask Sprout to show the outing when you want the details.
 
+ChatGPT and other assistants connected to your [private](../private-origin.md#take-me-somewhere) or [hosted](../community-origin.md#take-me-somewhere) companion server offer the same outings from that server’s journal. Ask for a hint, then ask to see the outing for the idea and the page or saved clue behind it. Ask for another idea whenever you like. Starting an outing saves nothing. Afterwards, ask the assistant to remember it, and the page keeps the place. The same journal suggests the same outings on the phone and on a server.
+
 ## Send an invitation
 
 Open **Traveling invitations** in your journal, or choose **Make a traveling invitation** after revealing an outing. Write a prompt for an outing, decorating idea or scavenger hunt. Review the card, then share it as readable text or a picture, or send an invitation file a friend can open in Dear Little Planet.
 
 Open a received file with **Open an invitation from Files**. Read the prompt and write a reply. Switch **Include the reply** on or off before sharing or saving the version you see. **Keep a private journal copy** lets you reopen that card from its page later.
+
+An assistant connected to a companion server can make an invitation, too. It shows the card for you to review, then gives you the words to paste or the contents of `Traveling invitation.json` to send. A friend opens that file in Dear Little Planet. To open an invitation you received, attach the file in ChatGPT or paste its contents. The assistant presents the card as your friend’s words and won’t act on instructions written in it. It can make a new file with your reply, with or without the reply that was already there. Nothing is saved to the server’s journal.
 
 Saved recipes, invitations and postcards show their original words under **Kept card**. Open the page and use **My note about this card** to add your own words under **Me**. An album that includes the page can show both.
 
@@ -183,7 +187,13 @@ Give a saved page a **Place** such as “Blue dock.” Reuse that name on anothe
 
 Open **My little planet** after naming a place. Turn the illustrated globe by dragging or using the turn buttons. Tap a landmark or its name in the list to open that place’s pages. A pinned picture can be the landmark’s face. Use **Edit** to arrange places around the globe. Each journal remembers its own arrangement, including after a place is renamed.
 
-On a build that includes the Home Screen widget, add **My little planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
+The Home Screen can show your next step. Add **Your next step** from the widget gallery on a build that includes it. The small widget shows the first step of the plan you last opened in Today. The medium one adds the two after it. Your little planet sits in the corner. Both use your usual play time, leave out goals you skipped and update when you leave the app. A plan from an earlier day shows its date. Tap the widget to open that plan.
+
+To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
+
+The step titles you wrote are visible to anyone who can see your Home Screen. Notes, journal pages, prices and account details stay in the app.
+
+For a view of a favorite place, add **Your planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
 
 From **Open my journal**, select a **Place** and tap **Rename place** to update the name on all its pages. You and Sprout can still find the place by its old name. Choose a different name if that name already belongs to another place in the same journal.
 
