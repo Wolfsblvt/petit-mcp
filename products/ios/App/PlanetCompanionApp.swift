@@ -19,9 +19,11 @@ extension EnvironmentValues {
 
 @main
 struct PlanetCompanionApp: App {
+    @UIApplicationDelegateAdaptor(JournalAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var phase
     @AppStorage(GameLanguage.preferenceKey) private var language = GameLanguage.selected
     @State private var names = GameNames(language: GameLanguage.selected)
+    @ObservedObject private var requests = JournalRequest.shared
 
     init() {
         #if targetEnvironment(simulator)
@@ -81,6 +83,15 @@ struct PlanetCompanionApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
                     if let scope = change.object as? PlayGoalScope { JournalSearch.shared.changed(scope) }
+                }
+                .task(id: phase == .active ? requests.quickAction : nil) {
+                    JournalQuickActionPresentation.openPending(names: names)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in
+                    Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                    Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
                 }
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
@@ -317,6 +328,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
 
     static let shared = JournalRequest()
     @Published var pending: Destination?
+    @Published var quickAction: JournalQuickAction?
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification

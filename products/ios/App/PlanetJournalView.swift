@@ -352,6 +352,12 @@ struct PlanetJournalView: View {
                 sharedFiles.open(URL(fileURLWithPath: url.path))
                 return
             }
+            if ProcessInfo.processInfo.arguments.contains("-JournalTestQuickActions"),
+               url.scheme == "planetjournal-widget", url.host == "quick-action",
+               let action = JournalQuickAction(rawValue: url.lastPathComponent) {
+                requests.quickAction = action
+                return
+            }
             #endif
             if url.isFileURL { sharedFiles.open(url) }
             else { requests.openWidgetLink(url) }

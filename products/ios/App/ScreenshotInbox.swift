@@ -176,6 +176,7 @@ struct ScreenshotInbox: View {
     let name: String
     let place: String?
     let inBook: Bool
+    let screenshotsOnly: Bool
     // Close only this import, preserving the journal or chat that opened it.
     let close: () -> Void
     @State private var photos: [PhotosPickerItem] = []
@@ -206,11 +207,13 @@ struct ScreenshotInbox: View {
     @State private var momentReceipt: String?
 
     init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil, inBook: Bool = false,
+         screenshotsOnly: Bool = false,
          close: @escaping () -> Void) {
         self.scope = scope
         self.name = name
         self.place = place
         self.inBook = inBook
+        self.screenshotsOnly = screenshotsOnly
         self.close = close
         _sources = State(initialValue: shared?.pictures.map(ScreenshotSource.shared) ?? [])
     }
@@ -220,6 +223,7 @@ struct ScreenshotInbox: View {
         self.name = name
         place = nil
         inBook = false
+        screenshotsOnly = false
         self.close = close
         _sources = State(initialValue: [.pasted(picture)])
     }
@@ -270,7 +274,7 @@ struct ScreenshotInbox: View {
                         Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
                              : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
                         PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
-                                     matching: .images, preferredItemEncoding: .current)
+                                     matching: screenshotsOnly ? .screenshots : .images, preferredItemEncoding: .current)
                             .buttonStyle(.borderedProminent)
                         Button("Choose from Files") { choosingFiles = true }
                         PasteButton(payloadType: DroppedScreenshot.self) { accept($0.map { .pasted($0.data) }) }

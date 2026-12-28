@@ -359,6 +359,12 @@ Open **Almanac → Reminders** to see, change or cancel your calendar reminders.
 
 In **Ask Sprout**, try “Remind me three days before the Lantern Walk ends at 6 pm”, “Remind me one day before Tansy’s birthday”, “List my reminders” or “Cancel my reminder for Lantern Walk”. Lantern Walk and Tansy are example names. Sprout uses 9 am if you leave out the time, then tells you what was scheduled. Open **Reminders** from Ask Sprout to make the same requests without a model. Reminder requests and their answers stay on the phone.
 
+## Open a quick action
+
+After opening the app once, touch and hold **Dear Planet** on your Home Screen and choose **Add Screenshots**, **Write a Page**, or **Catch Now**. On iOS 18 or later, edit Control Center, tap **Add a Control**, and find **Dear Planet**. You can also replace a Lock Screen control through **Customize** or assign one in **Settings → Action Button → Controls** on a supported iPhone.
+
+**Add Screenshots** opens the personal journal’s import screen so you can choose recent screenshots. **Write a Page** opens a new personal journal page. **Catch Now** opens **Creature outing** with the current local hour filled in. Unlock your device to open any of these controls. Close the quick action to return to the page you were using.
+
 ## Ask or save from Shortcuts
 
 These actions are in the iOS source preview. Open **Dear Planet** in Shortcuts, or try the phrases below in Siri. Each action returns text you can use in another shortcut step. Nothing opens by itself. On iOS 17 or later, **Open in Dear Little Planet** under the answer takes you to the guide, reading, page or goal.

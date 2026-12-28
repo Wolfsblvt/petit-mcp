@@ -1891,6 +1891,7 @@ struct WriteMemoryPage: View {
     var resume: MemoryPage?
     var moveDestinations: [PageMoveDestination] = []
     var didMove: ((PageMoveDestination) -> Void)? = nil
+    var close: (() -> Void)? = nil
     var onSave: (MemoryPage) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -1921,9 +1922,12 @@ struct WriteMemoryPage: View {
         NavigationStack {
             if let saved {
                 ReviewMemoryPage(scope: scope, page: saved, moveDestinations: moveDestinations, didMove: didMove)
+                    .toolbar {
+                        if let close { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }
+                    }
             } else if !ready, let problem {
                 Text(problem).padding()
-                Button("Close") { dismiss() }
+                Button("Close", action: closeEditor)
             } else {
                 Form {
                     Section(name) {
@@ -1989,7 +1993,7 @@ struct WriteMemoryPage: View {
                     if let problem { Text(problem) }
                     if draftFailure {
                         Text("Couldn’t update the draft. Keep this page open and check available space or changes in another window.")
-                        Button("Close without the latest changes", role: .destructive) { dismiss() }
+                        Button("Close without the latest changes", role: .destructive, action: closeEditor)
                     } else if checkpoint != nil && storedEdits == changes && !saving && selection.isEmpty {
                         Text("Draft on this device · Excluded from Sprout and journal exports").font(.footnote)
                             .accessibilityIdentifier("memory-draft-saved")
@@ -2002,7 +2006,7 @@ struct WriteMemoryPage: View {
                 .toolbar {
                     Button(ready && hasContent ? "Keep draft" : "Close") {
                         if ready && (hasContent || checkpoint != nil) { save(finish: false) }
-                        else { dismiss() }
+                        else { closeEditor() }
                     }.disabled(saving || reading || (ready && !selection.isEmpty))
                 }
                 .disabled(saving || !ready)
@@ -2038,6 +2042,10 @@ struct WriteMemoryPage: View {
 
     private var hasContent: Bool {
         !words.isEmpty || !title.isEmpty || !agentNote.isEmpty || !pictures.isEmpty
+    }
+
+    private func closeEditor() {
+        if let close { close() } else { dismiss() }
     }
 
     private func prepare() async {
@@ -2118,7 +2126,7 @@ struct WriteMemoryPage: View {
             defer { saving = false }
             await pending?.value
             guard !draftFailure else { return }
-            if !finish { dismiss(); return }
+            if !finish { closeEditor(); return }
             guard let checkpoint else { return }
             do {
                 let result = try await MemoryBook.device.finishDraft(checkpoint, in: scope)

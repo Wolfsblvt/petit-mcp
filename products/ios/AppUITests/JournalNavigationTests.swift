@@ -2325,6 +2325,42 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testQuickActionsOpenOnLaunchAndReturnToAnUnfinishedNote() throws {
+        guard #available(iOS 27, *) else {
+            throw XCTSkip("This journey uses the simulator's warm system URL delivery.")
+        }
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-JournalTestQuickActions"]
+
+        // The simulator URL exercises the shared route without depending on SpringBoard layout.
+        let screenshots = try XCTUnwrap(URL(string: "planetjournal-widget://quick-action/screenshots"))
+        app.open(screenshots)
+        XCTAssertTrue(app.buttons["Choose screenshots"].waitForExistence(timeout: 10), app.debugDescription)
+        closeScreenshotImport(in: app)
+
+        let note = try XCTUnwrap(URL(string: "planetjournal-widget://quick-action/note"))
+        XCUIDevice.shared.system.open(note)
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10), app.debugDescription)
+        input.tap()
+        let words = "A quiet evening " + String(UUID().uuidString.prefix(6))
+        input.typeText(words)
+
+        let catches = try XCTUnwrap(URL(string: "planetjournal-widget://quick-action/catches"))
+        XCUIDevice.shared.system.open(catches)
+        let outing = app.navigationBars["Creature outing"].firstMatch
+        XCTAssertTrue(outing.waitForExistence(timeout: 10), app.debugDescription)
+        outing.buttons["Close"].tap()
+
+        let editor = app.navigationBars["New page"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(input.value as? String, words)
+        editor.buttons["Keep draft"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
     func testWidgetLinkWaitsForFirstPageEditor() throws {
         guard #available(iOS 27, *) else {
             throw XCTSkip("This journey opens a system URL during first-page editing.")
