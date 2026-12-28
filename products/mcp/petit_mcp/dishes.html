@@ -27,6 +27,18 @@
               <option>Secret</option>
               <option>Miracle Feast</option>
             </select>
+            <label for="dish-type">Kind of dish</label>
+            <select id="dish-type">
+              <option value="">Any kind</option>
+              <option>Dessert</option>
+              <option>Drink</option>
+              <option>Fried Food</option>
+              <option>Grilled Dish</option>
+              <option>Main Dish</option>
+              <option>Soup</option>
+              <option>Stew</option>
+              <option>Stir-Fry</option>
+            </select>
             <div class="options"><button type="submit">Apply filters</button></div>
             <div id="ingredients" class="options"></div>
           </fieldset>
@@ -76,6 +88,9 @@
       const category = byId("dish-category").value;
       if (category) filters.category = category;
       else delete filters.category;
+      const kind = byId("dish-type").value;
+      if (kind) filters.dish_type = kind;
+      else delete filters.dish_type;
       const effect = byId("meal-effect").value.trim();
       if (effect) filters.meal_effect = effect;
       else delete filters.meal_effect;
@@ -282,7 +297,7 @@
       byId("card").hidden = false;
       byId("kitchen-source").textContent = "Miracle Parade · " + role.uid + " · " + role.server;
       byId("menu-title").textContent = bag ? "What can I cook?" : "Discover a dish";
-      const filters = [menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level,
+      const filters = [menu.dish_type, menu.category, ingredient, menu.chef_level && "Chef Lv. " + menu.chef_level,
         menu.cookware, menu.meal_effect].filter(Boolean);
       if (menu.learned_only) filters.unshift("Learned recipes from your journal");
       const countCheck = byId("menu-count-check");
@@ -311,6 +326,7 @@
       byId("chef").value = menu.chef_level ?? "";
       byId("cookware").value = menu.cookware ?? "";
       byId("dish-category").value = menu.category ?? "";
+      byId("dish-type").value = menu.dish_type ?? "";
       byId("meal-effect").value = menu.meal_effect ?? "";
       byId("ingredients").replaceChildren();
       byId("dish-filters").open = false;
