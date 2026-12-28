@@ -606,7 +606,9 @@ private struct DiscoverDeviceTools: FoundationModels.Tool {
         let result: String
         if let operation = arguments.operation, !operation.isEmpty {
             guard catalogue.contains(operation) else { return "Unknown operation. List the index to find its exact ID." }
-            result = try catalogue.schemas(for: [operation])
+            let whole = try catalogue.schemas(for: [operation])
+            if await budget.admit(await DeviceContextTokens.text(whole) + OnDeviceChatContext.toolCallFraming) { return whole }
+            result = try catalogue.schemas(for: [operation], brief: true)
         } else {
             let entries = catalogue.selectionIndex.split(separator: "\n")
             let offset = max(0, arguments.offset ?? 0)
@@ -650,6 +652,8 @@ private struct PerformDeviceTool: FoundationModels.Tool {
         let cost = await DeviceContextTokens.text(result.text)
         if await budget.admit(max(0, cost - noticeCost)) { return result.text }
         await evidence.noteLongReading()
+        if let excerpt = OnDeviceChatContext.excerpt(of: result.text, operation: result.operation, allowance: await budget.excerptRoom),
+           await budget.admit(max(0, await DeviceContextTokens.text(excerpt) - noticeCost)) { return excerpt }
         return notice
     }
 }

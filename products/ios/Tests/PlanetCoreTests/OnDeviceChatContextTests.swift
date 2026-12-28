@@ -29,6 +29,16 @@ final class OnDeviceChatContextTests: XCTestCase {
 
         let count: @Sendable (String) -> Int = OnDeviceChatContext.estimatedTokens
         let window = OnDeviceChatContext.legacyWindow
+
+        // A question can only use an operation whose schema fits beside the instructions.
+        let schemaRoom = window - count(OnDeviceChatContext.answerInstructions(guidesOnly: false)) - 320 - 200
+            - OnDeviceChatContext.answerReply - OnDeviceChatContext.framing - OnDeviceChatContext.toolRoom
+        let schemas = try entries.compactMap { $0.split(separator: " ").first.map(String.init) }.filter(catalogue.contains).map {
+            ($0, count(try catalogue.schemas(for: [$0])), count(try catalogue.schemas(for: [$0], brief: true)))
+        }
+        XCTAssertGreaterThan(schemas.count, 100)
+        print("Longest schemas, whole/brief: " + schemas.sorted { $0.1 > $1.1 }.prefix(12).map { "\($0.0) \($0.1)/\($0.2)" }.joined(separator: ", "))
+        XCTAssertEqual(schemas.filter { $0.2 > schemaRoom }.map { $0.0 }, [], "Room for a schema: \(schemaRoom)")
         let plan = "plan_play_session"
         let counter = "latest_planet_reading"
         let first = try await catalogue.reply(plan, argumentsJSON: #"{"available_minutes":25}"#)
@@ -54,12 +64,12 @@ final class OnDeviceChatContextTests: XCTestCase {
 
             let instructions = try await OnDeviceChatContext.answerInstructions(base: base, catalogue: catalogue,
                 ids: ids, allowance: window - count(request) - answerReserve - OnDeviceChatContext.toolRoom, count: count)
-            let schemas = try catalogue.schemas(for: ids)
-            XCTAssertTrue(instructions.contains(schemas), "The selected operations need their complete schemas.")
+            let whole = try catalogue.schemas(for: ids)
+            XCTAssertTrue(instructions.contains(whole), "The selected operations need their complete schemas.")
             let replyCost = replies.map { count($0.text) }.reduce(0, +)
             // Counted text sections before/after, with the old turn's text charged again on the follow-up.
             let olderAnswer = count(SproutVoice.conversation) + count(SproutVoice.gameplayInstructions(in: catalogue, selected: Set(ids)))
-                + count(schemas) + count(request) + replyCost + priorTurn
+                + count(whole) + count(request) + replyCost + priorTurn
             let answerCost = count(instructions) + count(request) + replyCost
             print("Estimated tokens (not Apple tokenizer): \(entries.count) tools, unpaged index \(count(catalogue.selectionIndex)), selector peak instructions \(peakSelector), prior/new answer text \(olderAnswer)/\(answerCost), replies \(replyCost)")
             XCTAssertLessThanOrEqual(answerCost + answerReserve + 128, window,
@@ -81,5 +91,17 @@ final class OnDeviceChatContextTests: XCTestCase {
         XCTAssertTrue(noticeAdmitted)
         XCTAssertTrue(notice.contains("Journal evidence"))
         XCTAssertTrue(large.hasSuffix("Full source: Fixture Planet Card."))
+    }
+
+    func testLongReadingKeepsItsLeadingLinesAndSaysWhatIsLeftOut() throws {
+        let lines = ["Cook Oats Soup · you have everything", "Sells for 40 Dough"] + (1...30).map { "Other dish \($0) · 1 ingredient missing" }
+            + ["Counted 2026-01-01. Prices can change."]
+        let text = lines.joined(separator: "\n")
+        let excerpt = try XCTUnwrap(OnDeviceChatContext.excerpt(of: text, operation: "find_dishes_from_my_bag", allowance: 120))
+        XCTAssertLessThanOrEqual(OnDeviceChatContext.estimatedTokens(excerpt), 120)
+        XCTAssertTrue(excerpt.hasPrefix(lines[0] + "\n" + lines[1] + "\n"), excerpt)
+        let kept = excerpt.split(separator: "\n").count - 1
+        XCTAssertTrue(excerpt.contains("Excerpt · \(lines.count - kept) more lines are in Journal evidence."), excerpt)
+        XCTAssertNil(OnDeviceChatContext.excerpt(of: text, operation: "find_dishes_from_my_bag", allowance: 30))
     }
 }

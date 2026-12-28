@@ -272,14 +272,29 @@ public struct LocalPlanetSession: Sendable {
         }
 
         /// Omit operations already described by native tools for this request. Discovery still sees every schema.
-        public func schemas(for ids: [String], excluding native: Set<String> = []) throws -> String {
+        public func schemas(for ids: [String], excluding native: Set<String> = [], brief: Bool = false) throws -> String {
             let selected = Set(ids).subtracting(native)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return try tools.filter { selected.contains($0.name) }.map { tool in
-                let schema = String(decoding: try encoder.encode(tool.inputSchema), as: UTF8.self)
+                let input = brief ? Self.withoutNotes(tool.inputSchema) : tool.inputSchema
+                let schema = String(decoding: try encoder.encode(input), as: UTF8.self)
                 return "\(tool.name): \(tool.description ?? "")\n\(schema)"
             }.joined(separator: "\n")
+        }
+
+        /// The same names, types and choices without the notes on each argument.
+        static func withoutNotes(_ schema: Value) -> Value {
+            switch schema {
+            case .object(let fields):
+                return .object(fields.filter { key, value in
+                    // An argument can itself be called “description”. Only a note is a plain string.
+                    if key == "description", case .string = value { return false }
+                    return true
+                }.mapValues(withoutNotes))
+            case .array(let entries): return .array(entries.map(withoutNotes))
+            default: return schema
+            }
         }
 
         /// Execute a newly discovered operation on the same planet that advertised it.

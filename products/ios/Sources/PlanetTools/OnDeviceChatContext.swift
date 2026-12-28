@@ -1,3 +1,5 @@
+import Foundation
+
 /// The on-device text turn's prompts and headroom. Cloud and MCP always use the full results.
 public enum OnDeviceChatContext {
     public static let legacyWindow = 4_096
@@ -24,7 +26,7 @@ public enum OnDeviceChatContext {
             Recheck bids or the Card when current values matter. If a refresh fails, give the saved date and unknowns. Keep each game currency distinct.
             Change player records only on request. Never repeat a completed or uncertain change, including from earlier chat. Ground saves in receipts.
             For a saved picture, search this turn for its page before opening it.
-            When a full result is only in Journal evidence, say so and do not infer its contents. Keep the answer brief.
+            Answer from the lines you received. When a result is an excerpt, say that the rest is in Journal evidence and never call an unlisted item absent. Keep the answer brief.
             """
     }
 
@@ -46,9 +48,38 @@ public enum OnDeviceChatContext {
         return count + (wordBytes + 2) / 3
     }
 
-    /// Keep a complete result or give its location. Dropping arbitrary lines can change advice.
+    /// The location of a result when not even its first line fits.
     public static func evidenceNotice(for operation: String) -> String {
         "\(operation) returned a longer reading. Its complete result is in Journal evidence. Do not infer the omitted details."
+    }
+
+    /// Whole leading lines, where a reply gives its answer, then how much is left out. The full text stays in Journal evidence.
+    public static func excerpt(of text: String, operation: String, allowance: Int) -> String? {
+        var lines = text.components(separatedBy: "\n")
+        func closing(_ omitted: Int) -> String {
+            "Excerpt · \(omitted) more lines are in Journal evidence. They can hold limits, dates and other choices. Check them before acting."
+        }
+        var room = allowance - estimatedTokens(closing(lines.count))
+        var guide: [String] = []
+        // A guide answer lists the saved bag first. Keep the best passage and its source as well.
+        if operation == "search_game_guides", let link = lines.firstIndex(where: { $0.hasPrefix("https://miracleparade.com/guides/") }) {
+            let passage = Array(lines[max(0, link - 1)...min(link + 1, lines.count - 1)])
+            let cost = passage.map { estimatedTokens($0) + 1 }.reduce(0, +)
+            if cost <= room {
+                guide = passage
+                room -= cost
+                lines.removeSubrange(max(0, link - 1)...min(link + 1, lines.count - 1))
+            }
+        }
+        var kept: [String] = []
+        for line in lines {
+            let cost = estimatedTokens(line) + 1
+            guard cost <= room else { break }
+            kept.append(line)
+            room -= cost
+        }
+        guard !(kept + guide).allSatisfy(\.isEmpty) else { return nil }
+        return (kept + guide + [closing(lines.count - kept.count)]).joined(separator: "\n")
     }
 
     /// Partition only between entries so the selector still sees every ID and its cue.
@@ -64,18 +95,20 @@ public enum OnDeviceChatContext {
         return first + second
     }
 
-    /// Add each selected schema whole. Any omitted ID remains available from discovery.
+    /// Add each selected schema, without its argument notes if the whole one is too long. Any omitted ID remains available from discovery.
     public static func answerInstructions(base: String, catalogue: LocalPlanetSession.Catalogue, ids: [String],
                                           allowance: Int, count: @Sendable (String) async -> Int) async throws -> String {
         var seen = Set<String>()
         var loaded = Set<String>()
         var instructions = base
         for id in ids where catalogue.contains(id) && seen.insert(id).inserted {
-            let schema = try catalogue.schemas(for: [id])
-            let candidate = instructions + "\n" + schema
-            guard await count(candidate) <= allowance else { continue }
-            instructions = candidate
-            loaded.insert(id)
+            for brief in [false, true] {
+                let candidate = try instructions + "\n" + catalogue.schemas(for: [id], brief: brief)
+                guard await count(candidate) <= allowance else { continue }
+                instructions = candidate
+                loaded.insert(id)
+                break
+            }
         }
         let guidance = SproutVoice.gameplayInstructions(in: catalogue, selected: loaded, compact: true)
         let withGuidance = instructions + "\n" + guidance
@@ -87,6 +120,9 @@ public enum OnDeviceChatContext {
         private var remaining: Int
 
         public init(_ remaining: Int) { self.remaining = remaining }
+
+        /// A long reading leaves half the space for another lookup in the same turn.
+        public var excerptRoom: Int { remaining / 2 }
 
         public func admit(_ count: Int) -> Bool {
             guard count <= remaining else { return false }
