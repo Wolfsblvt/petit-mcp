@@ -120,6 +120,17 @@ class TheBagFollows(Fixture):
         self.assertIn("Offer to recount", answer["stacks"][0]["recount"]["action"])
         self.assertEqual(self.count("crop.1"), 7)
 
+        # Picking more says nothing about the gift, so a second gain still finds the stack unchecked.
+        change_id = uuid4()
+        more = await self.change([("pumpkin", "gained", 2)], change_id)
+        self.assertIn("recount", more["stacks"][0])
+        self.assertEqual(self.book.take_back_bag_change(**PLANET, change_id=change_id)["restored"][0]["now"], 7)
+        # Taking the given pumpkin out of the bag answers the question.
+        await self.change([("pumpkin", "used", 1)])
+        settled = await self.change([("pumpkin", "gained", 1)])
+        self.assertNotIn("recount", settled["stacks"][0])
+        self.assertEqual(self.count("crop.1"), 7)
+
 
 class RepeatsAndMistakes(Fixture):
     async def test_the_same_call_twice_changes_the_bag_once(self):

@@ -31,7 +31,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
 from .compact import CompactMCP
-from . import before_reset, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes
+from . import before_reset, book, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -836,7 +836,7 @@ class CommunityJournal:
             for outcome in outcomes:
                 if outcome["status"] != "saved":
                     continue
-                written = max(now, datetime.fromisoformat(before[outcome["item_id"]]["observed_at"]))
+                written = bag_changes.dated(outcome, before[outcome["item_id"]]["observed_at"], now)
                 await conn.execute("""UPDATE petit_ingredient_counts SET quantity=%s, observed_at=%s, source='player_report'
                     WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""",
                                    (writes[outcome["item_id"]], written, *owner, outcome["item_id"]))
@@ -1753,7 +1753,8 @@ def application(settings: CommunitySettings, keys=None):
                           section=section, offset=offset, limit=limit)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
-    community_pages.register(app, journal, player_subject)
+    books = community_pages.register(app, journal, player_subject)
+    books.public_base = f"{public.scheme}://{public.netloc}/books/"
 
     @app.resource("petit://guide", name="Player workspace guide", mime_type="text/plain")
     def workspace_guide() -> str:
@@ -2013,12 +2014,13 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
-                                 ingredient_clue: Name | None = None, set_aside: BagCounts | None = None,
+                                 ingredient_clue: cooking_progress.IngredientClue | None = None, set_aside: BagCounts | None = None,
                                  language: Language = "eng", order_reward_dough: ItemCount | None = None,
                                  ingredient_grade: Name | None = None,
                                  chef_level: recipes.ChefLevel | None = None) -> dict[str, Any]:
         """Compare a confusing dish clue with exact catalogue slots and a named Memo. Protect reserves and use saved learned marks.
-        Use ingredient_clue for a visible ingredient and ingredient_grade for a slot grade such as stellar.
+        Use ingredient_clue for each ingredient the quest shows or names, such as ["egg", "tomato"], and ingredient_grade for
+        a slot grade such as stellar. Without a dish title, by_ingredients lists the dishes that take all of them.
         A matching slot helps order the shortlisted dishes while preserving exact title and Memo evidence.
         If clue_conflict is present, ask the player to check the current objective before choosing a dish.
         Give chef_level only when the player states it; otherwise chef_level_check uses the saved level named in
@@ -2370,10 +2372,11 @@ def application(settings: CommunitySettings, keys=None):
 
     async def museum_plan(reports: list[hunting.MuseumReport], language: Language,
                           planet: PlanetRole | None, islet_outing: hunting.MuseumOuting | None,
-                          *, use_saved: bool = False, include_vignettes: bool = False) -> dict:
+                          *, use_saved: bool = False, include_vignettes: bool = False,
+                          name_unmarked: bool = False) -> dict:
         player = player_subject() if planet is not None else None
         saved = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"] if use_saved else None
-        plan = await hunting.museum_donations(reports, language, saved=saved)
+        plan = await hunting.museum_donations(reports, language, saved=saved, name_unmarked=name_unmarked)
         if planet is not None:
             records = await journal.ingredient_counts(player, planet.uid, planet.server)
             gifts = await journal.gift_reports(player, planet.uid, planet.server)
@@ -2411,13 +2414,16 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_saved_museum_donations(planet: PlanetRole, language: Language = "eng",
                                           reports: hunting.MuseumReports | None = None,
                                           islet_outing: hunting.MuseumOuting | None = None,
-                                          include_vignettes: bool = False) -> dict[str, Any]:
+                                          include_vignettes: bool = False,
+                                          name_unmarked: bool = False) -> dict[str, Any]:
         """Plan from the selected planet's remembered donations and dated bag, with optional additional reports.
         Omitted creatures remain unknown. Equally dated and undated conflicts need checking.
+        gallery_progress counts the marks in each published exhibit. When the player asks what is still missing and has few
+        marks, offer name_unmarked. It names the rest, including creatures they may not have met, so they can answer “all except”.
         Use islet_outing={} or known game conditions for Starsea stops and include_vignettes for attraction leads.
         This comparison writes nothing."""
         return await museum_plan(reports or [], language, planet, islet_outing, use_saved=True,
-                                 include_vignettes=include_vignettes)
+                                 include_vignettes=include_vignettes, name_unmarked=name_unmarked)
 
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -2519,7 +2525,11 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject(write=True)
         if expected_workspace != workspace_id(settings.issuer, player):
             raise PermissionError("Confirm the currently signed-in workspace before clearing its data.")
-        return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        cleared = await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
+        if cleared.get("status") == "cleared_reviewed_data":
+            # No file made from the cleared pages may stay waiting, and neither may its links.
+            books.drop((settings.issuer, player))
+        return cleared
 
     @app.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
     async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None,
@@ -3341,10 +3351,11 @@ def application(settings: CommunitySettings, keys=None):
                 "action": action,
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 
-    return workspace_http(app, settings, journal, what_should_i_do_next, get_returning_player_brief)
+    return workspace_http(app, settings, journal, what_should_i_do_next, get_returning_player_brief, books)
 
 
-def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: CommunityJournal, plan_session, returning_brief):
+def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: CommunityJournal, plan_session, returning_brief,
+                   books: book.Shelf):
     """Expose the same session planner and journal to clients using JSON over HTTPS."""
     app = mcp.streamable_http_app()
     # A function adapter validates the actual MCP handler's parameters and returns its pending call.
@@ -3473,6 +3484,10 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
     async def connect_page(request):
         return HTMLResponse(instructions, headers={"Referrer-Policy": "no-referrer"})
     app.router.routes.append(Route("/", connect_page, methods=["GET"]))
+    async def collect_book(request):
+        # A browser carries no bearer token. The single-use ticket was minted for this player inside their own session.
+        return book.download_response(books, request.path_params["ticket"], head=request.method == "HEAD")
+    app.router.routes.append(Route("/books/{ticket}", collect_book, methods=["GET"]))
     # FastMCP 1.x advertises only required scopes. Publish the optional scopes
     # to clients that discover the service before registering with the issuer.
     collector = document(settings.resource, offline_access=settings.offline_access)

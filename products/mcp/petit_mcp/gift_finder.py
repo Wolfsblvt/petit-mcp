@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from . import catalogue, neighbors, sample, visits
+from .catalogue import singular_forms
 
 PUBLIC_ITEM = catalogue.PUBLIC_ITEM
 COLOR_GROUP = re.compile(r"^([a-z]+)-(?:fruit|vegetable)$")
@@ -19,20 +20,6 @@ DESCRIPTION = (
     "and the two are shown apart. Give planet to put the Neighbors on it first with their dated Favor level; add clock "
     "(game server or next reset) to see which gifts are already reported today. A Neighbor with no listed reaction is unknown. "
     "The player's bag and roster stay on this server. To compare gifts from the saved bag, use plan_neighbor_gift_from_journal.")
-
-
-def singular_forms(text: str) -> list[str]:
-    """English plurals the catalogue does not carry: strawberries, tomatoes, carrots."""
-    word = text.strip()
-    lowered = word.casefold()
-    forms = []
-    if lowered.endswith("ies") and len(word) > 4:
-        forms.append(word[:-3] + "y")
-    if lowered.endswith("es") and len(word) > 3:
-        forms.append(word[:-2])
-    if lowered.endswith("s") and len(word) > 3:
-        forms.append(word[:-1])
-    return forms
 
 
 def plural_pick(said: str, candidates) -> dict | None:

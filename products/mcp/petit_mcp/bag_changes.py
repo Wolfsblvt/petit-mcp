@@ -36,19 +36,12 @@ def fingerprint(changes: list[Change]) -> str:
 
 def _spellings(name: str) -> list[str]:
     """The name as said, then its other English number: players say "3 pumpkins" for the item "Pumpkin"."""
-    key = " ".join(name.split())
-    forms = [key]
-    lower = key.casefold()
-    if lower.endswith("ies") and len(lower) > 4:
-        forms.append(key[:-3] + "y")
-    if lower.endswith("es") and len(lower) > 3:
-        forms.append(key[:-2])
-    if lower.endswith("s") and not lower.endswith("ss") and len(lower) > 2:
-        forms.append(key[:-1])
-    if lower.endswith("y") and len(lower) > 2:
-        forms.append(key[:-1] + "ies")
-    if not lower.endswith("s"):
-        forms.append(key + "s")
+    said = " ".join(name.split())
+    forms = [said, *catalogue.singular_forms(said)]
+    if said.casefold().endswith("y") and len(said) > 2:
+        forms.append(said[:-1] + "ies")
+    if not said.casefold().endswith("s"):
+        forms.append(said + "s")
     return list(dict.fromkeys(forms))
 
 
@@ -116,6 +109,15 @@ def settle(records: list[dict], items: list[dict], reports: GiftReports | None =
                                       "already have used some. Offer to recount it in game."}
             outcomes.append(outcome)
     return writes, outcomes
+
+
+def dated(outcome: dict, counted_at: str, now: datetime) -> datetime:
+    """The date a changed stack carries. It is now, and never before the count it started from.
+
+    A gain says nothing about a gift that may still need subtracting. That stack keeps its count's date,
+    so every later plan still asks for the recount."""
+    counted = datetime.fromisoformat(counted_at)
+    return counted if outcome["change"] > 0 and "recount" in outcome else max(now, counted)
 
 
 def receipt(change_id: UUID, saved_at: str, outcomes: list[dict], unresolved: list[dict]) -> dict:

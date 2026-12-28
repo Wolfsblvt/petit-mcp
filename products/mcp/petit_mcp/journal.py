@@ -469,8 +469,7 @@ class Journal:
             for outcome in outcomes:
                 if outcome["status"] != "saved":
                     continue
-                # A count dated a moment ahead by a small clock difference keeps its order.
-                written = max(now, datetime.fromisoformat(before[outcome["item_id"]]["observed_at"])).astimezone(UTC)
+                written = bag_changes.dated(outcome, before[outcome["item_id"]]["observed_at"], now).astimezone(UTC)
                 stamp = written.isoformat(timespec="microseconds")
                 db.execute("UPDATE ingredient_counts SET quantity=?, observed_at=? WHERE uid=? AND server=? AND item_id=?",
                            (writes[outcome["item_id"]], stamp, uid, server, outcome["item_id"]))
