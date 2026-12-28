@@ -639,7 +639,7 @@ public struct LocalPlanetSession: Sendable {
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
             CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CreatureOutingTool.tool,
             MuseumLookup.list, MuseumLookup.preview, MuseumLookup.record, MuseumLookup.forget, MuseumLookup.plan,
-            NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering,
+            NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering, CraftingSessionLookup.tool,
             NeighborGiftHistory.record, NeighborGiftHistory.list, NeighborGiftHistory.forget, NeighborGiftRoundLookup.tool,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by recorded visits, or set lowest_favor_first for low Card levels first. For a gift task, give gifted_since with an offset to check actual gift reports since the round started. Visit marks do not confirm gifts.",
@@ -689,7 +689,7 @@ public struct LocalPlanetSession: Sendable {
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping,
-                      CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
+                      CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
                  description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. " +
@@ -700,7 +700,8 @@ public struct LocalPlanetSession: Sendable {
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
         let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
-                                   CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates]
+                                   CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates,
+                                   PlayPreferenceTools.read, PlayPreferenceTools.update(onPlanet: scope.role != nil)]
         let canReadShop = homeShop != nil || shopJournal != nil
         let watchTools = scope == .personal ? [
             Tool(name: "get_reading_coverage", title: "How fresh are my personal readings?",
@@ -982,6 +983,24 @@ public struct LocalPlanetSession: Sendable {
             if CookingLookup.tools.contains(where: { $0.name == request.name }) {
                 let report = try await CookingLookup.run(request.name, args: request.arguments ?? [:],
                                                          journal: goals, scope: scope, recipes: recipes)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == FurnitureLookup.tool.name {
+                let report = try await FurnitureLookup.run(request.arguments ?? [:], guide: recipes)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CraftingSessionLookup.tool.name {
+                let report = try await CraftingSessionLookup.run(request.arguments ?? [:], guide: recipes, goals: goals,
+                                                                 scope: scope, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == PlayPreferenceTools.read.name {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                let report = try await PlayPreferenceTools.readReport(journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == "update_play_preferences" {
+                let report = try await PlayPreferenceTools.change(request.arguments ?? [:], journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             // Read a single display for the whole answer, including its validity and next boundary.

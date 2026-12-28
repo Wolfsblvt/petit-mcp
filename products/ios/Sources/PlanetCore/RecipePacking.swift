@@ -27,6 +27,13 @@ public struct RecipePacking: Sendable {
         public let crafts: Int
     }
 
+    /// The largest quantity of one unsaved recipe that keeps everything else in the check.
+    public struct SmallerPreview: Sendable {
+        public let slug: String
+        public let title: String
+        public let crafts: Int
+    }
+
     public let covered: Bool
     public let report: String
     public let nextAction: String
@@ -34,8 +41,10 @@ public struct RecipePacking: Sendable {
     fileprivate let marketUses: [String: [String: Int]]
     public var marketReserves: [String: Int] { marketUses.mapValues { $0.values.reduce(0, +) } }
     public private(set) var smallerBatches: [SmallerBatch] = []
-    /// Largest smaller quantity for the unsaved recipe while keeping the rest of the visit.
-    public private(set) var smallerPreview: Int? = nil
+    /// Largest smaller quantities for unsaved recipes, each while keeping the rest of the visit.
+    public private(set) var smallerPreviews: [SmallerPreview] = []
+    /// The single unsaved recipe's smaller quantity, when the check has exactly one.
+    public var smallerPreview: Int? { smallerPreviews.count == 1 ? smallerPreviews[0].crafts : nil }
     fileprivate var unresolvedMarketItems: [String] = []
     var ingredientUses: [String: Int] = [:]
     var gaps: [Gap] = []
@@ -280,6 +289,7 @@ extension PlayGoals {
     /// Reserve one item per chosen visit and share the remaining stacks between the selected crafts.
     public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)], giftGoals: [UUID] = [],
                             preview: (recipe: SavedRecipe, crafts: Int)? = nil,
+                            previews: [(recipe: SavedRecipe, crafts: Int)] = [],
                             confirmedBy stockDate: Date? = nil, at now: Date = .now) -> RecipePacking {
         var selected: [(UUID?, SavedRecipe, Int)] = []
         var seen = Set<UUID>()
@@ -289,8 +299,9 @@ extension PlayGoals {
             }
             selected.append((id, recipe, crafts))
         }
-        // The extra craft competes for the same stacks without acquiring a saved goal ID.
+        // Extra crafts compete for the same stacks without acquiring a saved goal ID.
         if let preview { selected.append((nil, preview.recipe, preview.crafts)) }
+        for extra in previews { selected.append((nil, extra.recipe, extra.crafts)) }
         var gifts: [SavedGiftVisit] = []
         for id in giftGoals {
             guard seen.insert(id).inserted, let gift = goals.first(where: { $0.id == id && $0.isOpen })?.giftVisit else {
@@ -472,7 +483,7 @@ extension RecipePacking {
         if let reminder { lines.insert(reminder, at: 0) }
         if let gradeCheck { lines.insert(gradeCheck, at: 0) }
         var alternatives: [SmallerBatch] = []
-        var smallerPreview: Int?
+        var previewAlternatives: [SmallerPreview] = []
         let targets = needed.compactMap { $0 }
         if cookingReserves == nil, stockDate == nil, !covered, groups.count > 1, targets.count == requirements.count,
            orders.contains(where: { $0.crafts > 1 }) {
@@ -490,7 +501,7 @@ extension RecipePacking {
                 }
                 guard best > 0 else { continue }
                 guard let id = order.goalID else {
-                    smallerPreview = best
+                    previewAlternatives.append(SmallerPreview(slug: order.recipe.slug, title: order.recipe.title, crafts: best))
                     continue
                 }
                 let title = plan.goals.first { $0.id == id }?.title ?? order.recipe.title
@@ -501,7 +512,7 @@ extension RecipePacking {
         if let warning { lines.insert(warning, at: 0) }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
-                     smallerBatches: alternatives, smallerPreview: smallerPreview,
+                     smallerBatches: alternatives, smallerPreviews: previewAlternatives,
                      unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps)
     }
 }

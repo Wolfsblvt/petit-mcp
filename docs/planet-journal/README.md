@@ -398,6 +398,8 @@ For a catch-up after time away, choose **What changed since I last played?** und
 
 From **What should I do next?**, choose **Open this play plan**. Add a five-minute goal and go back. A twelve-minute visit now has seven minutes left if that’s your only goal. The direct answer reads your edits and keeps the visit length you entered. Answers about crop counts and Neighbor rounds also link to those records on the current planet. Try **How is my Omnidex coming along?** and then **Find my next reward** on the sample planet. The milestones use the bundled sample table.
 
+To change the length a visit starts with, tell Sprout “Plan 25 minutes for my usual visit.” `update_play_preferences` saves it for the current play plan, and on a planet it can also save the collection focus. Sprout says what was saved before and how to undo the change. A single visit can still use other minutes without changing the saved length.
+
 Tap **Ask about this visit** to open an unsent question with your time, skipped goals, reserved supplies and temporary estimates. For a direct answer without a model, choose **Ask the journal → Check original visit**. On a planet with a saved shop, **Check surplus for this visit** uses those same choices for packing. Both questions use the original goal IDs and the latest journal. Edits to the chat draft stay separate. If you finish or delete a goal while chatting, return to **First move** to open the revised visit.
 
 ### Chat on this device
