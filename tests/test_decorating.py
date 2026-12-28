@@ -114,6 +114,29 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         result = await server.mcp.call_tool(name, arguments)
         return result[1] if isinstance(result, tuple) else result
 
+    async def test_moods_match_whole_words_and_the_players_own_words_find_a_piece(self):
+        extra = [furniture(31, "Fresh Start Seat", colors=("teal",)), furniture(32, "Starry Lamp", kind="Lighting"),
+                 furniture(33, "Snowdrift Rug", kind="Rugs"), furniture(34, "Bow-Tied Cat", kind="Home Goods"),
+                 furniture(35, "Beach Chair")]
+        with patch(f"{__name__}.FURNITURE", FURNITURE + extra):
+            beach = await self.call("plan_decorating", {"feel": "a beach house"})
+            starry = await self.call("plan_decorating", {"feel": "starry night"})
+            snowy = await self.call("plan_decorating", {"feel": "snowy"})
+            cats = await self.call("plan_decorating", {"feel": "my room with cats"})
+            nothing = await self.call("plan_decorating", {"feel": "a room with dragons"})
+        why = {row["name"]: row["suggested_because"] for row in beach["pieces"]}
+        self.assertIn({"basis": "name", "detail": "its name or description suggests beach"}, why["Beach Chair"])
+        # Teal is a beach colour, but a seat is not the sea and a fresh start is not a star.
+        self.assertEqual([row["basis"] for row in why["Fresh Start Seat"]], ["colour"])
+        self.assertIn("Starry Lamp", [row["name"] for row in starry["pieces"]])
+        self.assertNotIn("Fresh Start Seat", [row["name"] for row in starry["pieces"]])
+        self.assertIn({"basis": "name", "detail": "its name or description suggests snow"},
+                      next(row for row in snowy["pieces"] if row["name"] == "Snowdrift Rug")["suggested_because"])
+        self.assertEqual([(row["name"], row["suggested_because"]) for row in cats["pieces"]],
+                         [("Bow-Tied Cat", [{"basis": "your words", "detail": "its name has “cat”"}])])
+        self.assertEqual(cats["sets"], [])
+        self.assertEqual(nothing["status"], "tell_me_more")
+
     async def test_a_mood_gets_sets_and_pieces_with_the_suggestion_kept_apart_from_the_catalogue(self):
         result = await self.call("plan_decorating", {"feel": "I want to decorate my house in a cozy cottage style"})
         self.assertEqual(result["status"], "ok")

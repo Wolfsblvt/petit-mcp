@@ -181,8 +181,7 @@ def dishes_to_try(items: dict[str, dict], quantities: dict[str, int], recipes: l
     for recipe in recipes:
         if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str):
             continue
-        line = next((catalogue.localized(row.get("value"), "eng") for row in recipe.get("extra") or []
-                     if isinstance(row, dict) and catalogue.localized(row.get("label"), "eng") == "Ingredients"), None)
+        line = recipe_fact(recipe, "Ingredients")
         parts = Counter(line.split(" + ")) if line else Counter()
         open_parts = 0
         for part, needed in parts.items():
@@ -194,3 +193,110 @@ def dishes_to_try(items: dict[str, dict], quantities: dict[str, int], recipes: l
         if recipe["id"] in linked or parts and open_parts < parts.total():
             missing[recipe["id"]] = open_parts
     return {**dict.fromkeys(linked, max(missing.values(), default=0)), **missing}
+
+
+LISTED_DISHES = 10
+# A graded slot reads "Rice (Stellar)", in the player's language too.
+SLOT_GRADE = re.compile(r"\s*[(（][^()（）]*[)）]$")
+
+
+def recipe_fact(recipe: dict, label: str, language: str = "eng") -> str | None:
+    """One line of a public recipe's summary, such as its Ingredients or where it is Cooked in."""
+    return next((catalogue.localized(row.get("value"), language) for row in recipe.get("extra") or []
+                 if isinstance(row, dict) and catalogue.localized(row.get("label"), "eng") == label), None)
+
+
+def _slots(line: str) -> list[list[str]]:
+    """"Vegetable / Meat Dish + Rice (Stellar)" as the labels each slot takes, without grades."""
+    return [SLOT_GRADE.sub("", part).split(" / ") for part in line.split(" + ")]
+
+
+class Pantry:
+    """What each food in the public tables counts as, and which dishes have a slot for it."""
+
+    def __init__(self, foods: list[dict], recipes: list[dict], language: str):
+        self.language = language
+        self.members: dict[str, set[str]] = {}
+        self.named: dict[str, set[str]] = {}
+        self.titles: dict[str, str] = {}
+        self.dishes = []
+        for food in foods:
+            for label in _food_labels(food):
+                self.members.setdefault(label, set()).add(food["id"])
+            for key in catalogue.title_keys(food.get("name"), language):
+                self.named.setdefault(key, set()).add(food["id"])
+        for food in foods:
+            for group in [*(food.get("countsAs") or []), {"name": food.get("creatureClass")}]:
+                if isinstance(group, dict) and (label := catalogue.localized(group.get("name"), "eng")):
+                    self._title(label, catalogue.localized(group["name"], language))
+        for recipe in recipes:
+            if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str) or not (line := recipe_fact(recipe, "Ingredients")):
+                continue
+            slots, shown = _slots(line), recipe_fact(recipe, "Ingredients", language) or line
+            here = _slots(shown)
+            if [len(slot) for slot in slots] == [len(slot) for slot in here]:
+                for label, title in zip(sum(slots, []), sum(here, []), strict=True):
+                    self._title(label, title)
+            self.dishes.append((recipe, slots, shown))
+
+    def _title(self, label: str, title: str | None) -> None:
+        for name in (label, title):
+            if name:
+                self.titles.setdefault(catalogue.name_key(name), label)
+
+    def labels(self, said: str) -> set[str]:
+        """Slot labels the named food can fill: its own, every wider group it belongs to, and any kind inside a named group."""
+        for key in map(catalogue.name_key, (said, *catalogue.singular_forms(said))):
+            group = self.titles.get(key)
+            foods = self.members.get(group, set()) if group else self.named.get(key, set())
+            if group or foods:
+                return {label for label, members in self.members.items()
+                        if foods and (foods <= members or members <= foods)} | ({group} if group else set())
+        return set()
+
+    def taking(self, wanted: dict[str, set[str]]) -> list[dict]:
+        """Dishes with a separate slot for every named food. Those that name the foods most closely and need little else come first."""
+        found = []
+        for recipe, slots, shown in self.dishes:
+            if (fit := self._place(list(wanted.values()), slots)) is not None:
+                found.append((fit, len(slots), recipe, shown))
+        return [{"recipe_id": recipe["id"], "slug": recipe.get("slug"), "name": catalogue.localized(recipe.get("name"), self.language),
+                 "ingredients": shown,
+                 **({"cooked_in": cooked} if (cooked := recipe_fact(recipe, "Cooked in", self.language)) else {})}
+                for *_, recipe, shown in sorted(found, key=lambda row: (row[0], row[1], row[2]["id"]))]
+
+    def _place(self, wanted: list[set[str]], slots: list[list[str]]) -> int | None:
+        """The smallest total group size over all ways to give each food its own slot. A wide group is a looser fit."""
+        if not wanted:
+            return 0
+        first, rest = wanted[0], wanted[1:]
+        fits = []
+        for index, slot in enumerate(slots):
+            if hits := first.intersection(slot):
+                after = self._place(rest, slots[:index] + slots[index + 1:])
+                if after is not None:
+                    fits.append(after + min(len(self.members.get(label, ())) for label in hits))
+        return min(fits, default=None)
+
+
+async def read_pantry(language: str) -> Pantry | None:
+    """The whole public food and recipe tables, so no clue leaves this server."""
+    langs = "eng" if language == "eng" else f"{language},eng"
+    answers = await asyncio.gather(*(catalogue.fetch(f"/{name}", langs=langs) for name in (*FOOD_TABLES, "recipe")))
+    if any(answer["status"] != "ok" or not isinstance(answer.get("data"), list) for answer in answers):
+        return None
+    *foods, recipes = (answer["data"] for answer in answers)
+    return Pantry([row for table in foods for row in table if isinstance(row, dict) and isinstance(row.get("id"), str)],
+                  recipes, language)
+
+
+def dishes_with(pantry: Pantry, named: dict[str, set[str]], unread: list[str]) -> dict:
+    """Which listed dishes have a slot for each food the player named."""
+    dishes = pantry.taking(named) if named else []
+    alone = {} if dishes or len(named) < 2 else {said: pantry.taking({said: labels}) for said, labels in named.items()}
+    return {"named": list(named), **({"not_recognised": unread} if unread else {}), "total": len(dishes),
+            "dishes": dishes[:LISTED_DISHES],
+            **({"no_dish_takes_all": {said: {"total": len(rows), "closest": rows[:3]} for said, rows in alone.items()}} if alone else {}),
+            "coverage": "Matched on each dish's public ingredient line, closest first. A food also fits a slot for its wider "
+                        "group, such as a tomato in Vegetables. A named quest dish can still be a different one. "
+                        "Check slot grades and the recipe card in game."}

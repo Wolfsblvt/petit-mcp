@@ -16,7 +16,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import DayGift, GiftReports, Visit, compare_rosters, days_begun, gifts_since, later_days, latest_gifts
-from . import cooking_progress, crop_breeding, museum, neighbor_reports, recipe_book
+from . import bag_changes, cooking_progress, crop_breeding, museum, neighbor_reports, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -72,6 +72,17 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS goal_looks (id TEXT PRIMARY KEY, look TEXT NOT NULL);
                     CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_look AFTER DELETE ON goals BEGIN
                         DELETE FROM goal_looks WHERE id=OLD.id;
+                    END;
+                    CREATE TABLE IF NOT EXISTS goal_finished (id TEXT PRIMARY KEY, finished_at TEXT NOT NULL);
+                    CREATE TRIGGER IF NOT EXISTS stamp_finished_goal AFTER UPDATE OF done ON goals WHEN NEW.done AND NOT OLD.done BEGIN
+                        INSERT INTO goal_finished VALUES (NEW.id, strftime('%Y-%m-%dT%H:%M:%f000+00:00','now'))
+                            ON CONFLICT(id) DO UPDATE SET finished_at=excluded.finished_at;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS clear_reopened_goal_finish AFTER UPDATE OF done ON goals WHEN NOT NEW.done AND OLD.done BEGIN
+                        DELETE FROM goal_finished WHERE id=NEW.id;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_finish AFTER DELETE ON goals BEGIN
+                        DELETE FROM goal_finished WHERE id=OLD.id;
                     END;
                     CREATE TABLE IF NOT EXISTS goal_stories (id TEXT PRIMARY KEY, story_entries TEXT NOT NULL);
                     CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_story AFTER DELETE ON goals BEGIN
@@ -148,6 +159,11 @@ class Journal:
                     CREATE TRIGGER IF NOT EXISTS reset_bag_source_on_delete AFTER DELETE ON ingredient_counts BEGIN
                         DELETE FROM screenshot_stacks WHERE uid=OLD.uid AND server=OLD.server AND item_id=OLD.item_id;
                     END;
+                    CREATE TABLE IF NOT EXISTS bag_changes (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, change_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+                        status TEXT NOT NULL, saved_at TEXT NOT NULL, receipt TEXT NOT NULL, stacks TEXT NOT NULL,
+                        PRIMARY KEY(uid,server,change_id)
+                    );
                     CREATE TABLE IF NOT EXISTS collection_entries (
                         uid TEXT NOT NULL, server TEXT NOT NULL, entry_id TEXT NOT NULL,
                         name TEXT NOT NULL, state TEXT NOT NULL, category TEXT, note TEXT NOT NULL,
@@ -239,9 +255,13 @@ class Journal:
                   note: str | None = None, bookmark: str | None = None, crafts: CraftingList | None = None,
                   setup: SavedSetup | None = None, look: DecoratingLook | None = None):
         with self.open() as db:
+            existed = db.execute("SELECT 1 FROM goals WHERE id=?", (key,)).fetchone()
             db.execute("""INSERT INTO goals VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
                        (key, title, priority, minutes, done))
+            if done and not existed:
+                # A goal told as already finished is finished now. Finishing an open goal is dated by its trigger.
+                db.execute("INSERT OR IGNORE INTO goal_finished VALUES (?, strftime('%Y-%m-%dT%H:%M:%f000+00:00','now'))", (key,))
             if note is not None:
                 self._write_goal_note(db, key, note)
             if bookmark is not None:
@@ -439,6 +459,70 @@ class Journal:
             removed = db.execute("DELETE FROM ingredient_counts WHERE uid=? AND server=? AND item_id=?",
                                  (uid, server, item_id)).rowcount
         return {"item_id": item_id, "removed": bool(removed)}
+
+    @staticmethod
+    def _stored_bag_change(db, uid, server, change_id) -> dict | None:
+        row = db.execute("SELECT * FROM bag_changes WHERE uid=? AND server=? AND change_id=?", (uid, server, str(change_id))).fetchone()
+        return None if row is None else {**dict(row), "receipt": json.loads(row["receipt"]), "stacks": json.loads(row["stacks"])}
+
+    def replay_bag_change(self, uid: str, server: str, change_id, request: str) -> dict | None:
+        """The earlier answer for a repeated call, read before anything is looked up."""
+        if not self.path.is_file():
+            return None
+        with self.open() as db:
+            return bag_changes.replay(self._stored_bag_change(db, uid, server, change_id), request)
+
+    def change_bag(self, uid: str, server: str, change_id, request: str, items: list[dict], unresolved: list[dict]) -> dict:
+        """Add and subtract what the player just did, each stack from its own saved count, in one step."""
+        reports = self.gift_reports(uid, server)
+        now = datetime.now(UTC)
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if repeated := bag_changes.replay(self._stored_bag_change(db, uid, server, change_id), request):
+                return repeated
+            rows = [dict(row) for row in db.execute("""SELECT item_id,quantity,observed_at,source FROM dated_bag_counts
+                WHERE uid=? AND server=? AND item_id IN (SELECT value FROM json_each(?))""",
+                                                     (uid, server, json.dumps([item["item_id"] for item in items])))]
+            before = {row["item_id"]: row for row in rows}
+            writes, outcomes = bag_changes.settle(rows, items, reports)
+            stacks = []
+            for outcome in outcomes:
+                if outcome["status"] != "saved":
+                    continue
+                written = bag_changes.dated(outcome, before[outcome["item_id"]]["observed_at"], now).astimezone(UTC)
+                stamp = written.isoformat(timespec="microseconds")
+                db.execute("UPDATE ingredient_counts SET quantity=?, observed_at=? WHERE uid=? AND server=? AND item_id=?",
+                           (writes[outcome["item_id"]], stamp, uid, server, outcome["item_id"]))
+                stacks.append(bag_changes.stored_stack(outcome, stamp, before[outcome["item_id"]]))
+            answer = bag_changes.receipt(change_id, now.isoformat(timespec="microseconds"), outcomes, unresolved)
+            if stacks:
+                db.execute("INSERT INTO bag_changes VALUES (?,?,?,?,?,?,?,?)",
+                           (uid, server, str(change_id), request, "applied", answer["saved_at"], json.dumps(answer), json.dumps(stacks)))
+        return answer
+
+    def take_back_bag_change(self, uid: str, server: str, change_id) -> dict:
+        """Put back each stack the change left alone since, and say plainly which ones were counted again."""
+        if not self.path.is_file():
+            return {"status": "unknown_change", "change_id": str(change_id)}
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            stored = self._stored_bag_change(db, uid, server, change_id)
+            if stored is None:
+                return {"status": "unknown_change", "change_id": str(change_id),
+                        "action": "No saved change has this ID for this planet. Nothing was changed."}
+            if stored["status"] == "taken_back":
+                return {"status": "already_taken_back", "change_id": str(change_id)}
+            current = {row["item_id"]: dict(row) for row in db.execute(
+                """SELECT item_id,quantity,observed_at FROM dated_bag_counts WHERE uid=? AND server=? AND item_id IN (SELECT value FROM json_each(?))""",
+                (uid, server, json.dumps([stack["item_id"] for stack in stored["stacks"]])))}
+            restore, kept = bag_changes.restorable(stored["stacks"], current)
+            for stack in restore:
+                db.execute("UPDATE ingredient_counts SET quantity=?, observed_at=? WHERE uid=? AND server=? AND item_id=?",
+                           (stack["was"], stack["was_counted_at"], uid, server, stack["item_id"]))
+                if stack["was_source"] == "screenshot":
+                    db.execute("INSERT OR IGNORE INTO screenshot_stacks VALUES (?,?,?)", (uid, server, stack["item_id"]))
+            db.execute("UPDATE bag_changes SET status='taken_back' WHERE uid=? AND server=? AND change_id=?", (uid, server, str(change_id)))
+        return bag_changes.take_back_receipt(change_id, restore, kept)
 
     def record_collection(self, entry: CollectionEntry):
         with self.open() as db:
@@ -837,6 +921,35 @@ class Journal:
                     return {"status": "no_later_observation", "last_seen": baseline["at"]}
         latest, earlier = json.loads(rows[0]["payload"]), json.loads(baseline["payload"])
         return compare_rosters(earlier, latest) if neighbor_roster else compare_readings(earlier, latest)
+
+    def week_records(self, uid: str | None, server: str | None, since: datetime, before: datetime) -> dict:
+        """Everything this journal saved for a stretch of time: the planet's records, finished goals and the profile."""
+        lower, upper = utc_instant(since.isoformat()), utc_instant(before.isoformat())
+        planet = (uid, server)
+        with self.open() as db:
+            db.execute("BEGIN")
+            goals = [dict(row) for row in db.execute("""SELECT goals.id,title,finished_at FROM goals JOIN goal_finished USING(id)
+                WHERE done AND utc_instant(finished_at)>=? AND utc_instant(finished_at)<? ORDER BY utc_instant(finished_at)""",
+                                                      (lower, upper))]
+            undated = db.execute("SELECT COUNT(*) FROM goals WHERE done AND id NOT IN (SELECT id FROM goal_finished)").fetchone()[0]
+            records = {"goals": goals, "goals_undated": undated, "visits": [], "day_gifts": [], "cooking_reports": [],
+                       "recipe_marks": [], "donations": [], "discoveries": [], "profile": {}}
+            if uid is None:
+                return records
+            records["visits"] = [dict(row) for row in db.execute("""SELECT name,visited_at,gift,note FROM neighbor_visits
+                WHERE uid=? AND server=? AND utc_instant(visited_at)>=? AND utc_instant(visited_at)<?""", (*planet, lower, upper))]
+            records["day_gifts"] = [dict(row) for row in db.execute("""SELECT name,gifted_on,time_zone,gift,note FROM neighbor_gift_days
+                WHERE uid=? AND server=?""", planet)]
+            records["cooking_reports"] = [json.loads(row[0]) for row in db.execute(
+                "SELECT payload FROM cooking_reports WHERE uid=? AND server=? ORDER BY report_id", planet)]
+            for key, query in (("recipe_marks", "SELECT name,observed_at FROM recipe_book_entries WHERE mark='learned'"),
+                               ("donations", "SELECT name,observed_at FROM museum_donations WHERE mark='donated'"),
+                               ("discoveries", "SELECT name,observed_at FROM collection_entries WHERE state='discovered'")):
+                records[key] = [dict(row) for row in db.execute(
+                    f"{query} AND uid=? AND server=? AND utc_instant(observed_at)>=? AND utc_instant(observed_at)<?",
+                    (*planet, lower, upper))]
+        records["profile"] = self.changes(uid, server, since, until=before)
+        return records
 
     def timeline(self, uid: str, server: str, since: datetime | None, limit: int, source: ReadingSource | None = None) -> dict:
         with self.open() as db:

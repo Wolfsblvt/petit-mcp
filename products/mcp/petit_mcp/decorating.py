@@ -89,45 +89,50 @@ PIECES_SHOWN = 5
 CLOSE = 6
 
 # The companion's reading of common mood words. It suggests; it never stands in for what the catalogue lists.
+# A name word counts whole or as a plural. One that ends in * also counts as the start of a longer word, such as snow* in
+# "snowdrift". Short words stay whole, so "sea" is not found in "seat" or "star" in "start".
 MOODS: dict[tuple[str, ...], dict[str, tuple[str, ...]]] = {
     ("cozy", "cosy", "snug", "warm", "comfy", "homey", "homely", "gemütlich", "hygge"): {
         "colors": ("brown", "yellow", "orange"), "materials": ("wood", "fabric", "plush", "natural-fiber"),
-        "words": ("cozy", "cuddly", "nook", "home", "fluffy", "warm")},
+        "words": ("cozy", "cuddly", "nook", "home", "fluffy", "warm", "toasty")},
     ("cottage", "cottagecore", "farmhouse", "countryside", "country", "rustic", "village", "cabin"): {
         "colors": ("brown", "green", "white"), "materials": ("wood", "natural-fiber", "stone"),
-        "words": ("cottage", "rustic", "harvest", "grain", "farm", "wooden")},
+        "words": ("cottage", "rustic", "harvest*", "grain*", "farm*", "wooden")},
     ("modern", "minimal", "minimalist", "sleek", "clean", "urban", "city"): {
         "colors": ("white", "black", "gray", "silver"), "materials": ("metal", "glass", "plastic"),
-        "words": ("modern", "urban", "street", "laneway")},
+        "words": ("modern", "minimalist", "urban", "street", "laneway")},
     ("natural", "nature", "fresh", "forest", "woodland", "green", "plants", "botanical"): {
         "colors": ("green", "brown"), "materials": ("wood", "bamboo", "natural-fiber"),
-        "words": ("grove", "garden", "leaf", "forest", "greenhouse", "sprout", "reed")},
+        "words": ("grove", "garden", "leaf", "forest", "greenhouse", "sprout*", "woodland", "meadow", "moss*")},
     ("romantic", "cute", "sweet", "pretty", "girly", "kawaii", "lovely", "floral", "flowery"): {
         "colors": ("pink", "white", "red", "purple"), "materials": ("fabric", "plush"),
-        "words": ("heart", "flower", "floral", "daisy", "peach", "plushie", "blossom")},
+        "words": ("heart", "flower*", "floral", "daisy", "rose", "peach", "plushie", "blossom")},
     ("elegant", "classy", "luxury", "luxurious", "fancy", "royal", "chic"): {
         "colors": ("gold", "white", "silver"), "materials": ("ceramic", "glass", "metal"),
-        "words": ("golden", "marble", "radiant", "elegant")},
+        "words": ("golden", "marble", "radiant", "elegant", "refined", "ornate")},
     ("winter", "wintry", "snowy", "frosty", "icy", "christmas", "festive", "holiday"): {
         "colors": ("white", "blue", "red"), "materials": ("snow-ice",),
-        "words": ("snow", "frost", "icy", "winter", "holiday", "snowdrift")},
+        "words": ("snow*", "frost*", "icy", "winter", "holiday", "glacial")},
     ("colorful", "colourful", "playful", "fun", "bright", "cheerful", "happy", "sunny"): {
         "colors": ("multicolor", "yellow", "orange"), "materials": (),
-        "words": ("play", "balloon", "sun", "sunflower", "bright", "patchwork")},
+        "words": ("colorful", "balloon", "sunflower", "sunny", "bright", "patchwork")},
     ("beach", "seaside", "ocean", "coastal", "summer", "nautical", "harbor", "harbour"): {
         "colors": ("blue", "teal", "white"), "materials": (),
-        "words": ("harbor", "sea", "shell", "beach", "wave")},
+        "words": ("harbor*", "sea", "seaside", "shell", "seashell", "beach", "wave", "tidepool")},
     ("starry", "cosmic", "space", "night", "dreamy", "magical", "celestial", "fairy"): {
         "colors": ("blue", "purple", "gold"), "materials": (),
-        "words": ("star", "night", "moon", "cloud", "radiant", "starry")},
+        "words": ("star", "starry", "starlight", "night", "moon*", "cloud*", "radiant")},
     ("japanese", "zen", "calm", "tea", "oriental", "peaceful", "quiet"): {
         "colors": ("brown", "green"), "materials": ("bamboo", "wood", "stone", "paper"),
-        "words": ("bamboo", "tea", "stone", "plum", "lotus", "nelumbra", "pause")},
+        "words": ("bamboo", "tea", "teapot", "stone", "plum", "lotus", "nelumbra", "leisurely", "pagoda")},
     ("cafe", "café", "shop", "market", "bakery", "store"): {
         "colors": (), "materials": (), "words": ("market", "bazaar", "store", "café", "supermarket")},
     ("library", "study", "bookish", "reading", "studio", "artsy", "creative"): {
-        "colors": ("brown",), "materials": ("wood", "paper"), "words": ("reading", "book", "art", "studio")},
+        "colors": ("brown",), "materials": ("wood", "paper"), "words": ("reading", "book*", "art", "studio")},
 }
+# Everyday words in "a room with cats" that say nothing about which piece to look for.
+PLAIN_WORDS = {"the", "and", "with", "all", "this", "that", "for", "can", "own", "your", "get", "set", "way", "far", "two", "good",
+               "real", "first", "free", "his", "room", "house", "home", "garden", "left", "right", "life", "day"}
 # Kinds whose pieces belong indoors or outdoors. Other kinds, such as seating or lamps, can suit either.
 ROOM_KINDS = {"Beds", "Cabinets", "Racks & Shelves", "Storage Containers", "Rugs", "Home Goods", "Hanging Decor",
               "Bathroom", "Home Appliances", "Kitchen Appliances", "Hanging Plants"}
@@ -232,7 +237,23 @@ def piece(row: dict, language: str, offers: dict[str, list[dict]], set_names: di
     entry["_text"] = " ".join(catalogue.name_key(text) for lang in {language, "eng"}
                               for text in (catalogue.localized(row.get("name"), lang), catalogue.localized(row.get("description"), lang))
                               if text)
+    entry["_name"] = catalogue.name_key(catalogue.localized(row.get("name"), "eng") or "")
     return entry
+
+
+def own_words(feel: str | None, entries: list[dict]) -> list[str]:
+    """The player's own words that name something in the catalogue, such as "cat" in "something with cats"."""
+    moods = {word for words in MOODS for word in words}
+    known = moods | set(COLOUR_WORDS) | set(MATERIAL_WORDS) | set(Colour.__args__) | set(Material.__args__) | PLAIN_WORDS
+    found = []
+    for word in re.findall(r"[^\W\d_]{3,}", catalogue.name_key(feel or "")):
+        for form in (word, *catalogue.singular_forms(word)):
+            if word in known or form in known or form in found:
+                break
+            if any(mentions(entry["_name"], form) for entry in entries):
+                found.append(form)
+                break
+    return found
 
 
 def reading(feel: str | None, colors: list[str] | None, materials: list[str] | None) -> dict:
@@ -256,8 +277,21 @@ def reading(feel: str | None, colors: list[str] | None, materials: list[str] | N
 
 
 def mentions(text: str, word: str) -> bool:
-    """A whole word or the start of one: "star" in "starry night", not in "mustard"."""
-    return re.search(r"(?<!\w)" + re.escape(word), text) is not None
+    """A whole word or its plural. A trailing * also accepts a longer word that starts with it."""
+    tail = "" if word.endswith("*") else r"(?:s|es)?(?!\w)"
+    return re.search(r"(?<!\w)" + re.escape(word.rstrip("*")) + tail, text) is not None
+
+
+def _spoken(words: list[str]) -> str:
+    return ", ".join(word.rstrip("*") for word in words)
+
+
+def _said(words: list[str]) -> str:
+    return " and ".join(f"“{word}”" for word in words)
+
+
+def understood(wanted: dict) -> bool:
+    return any(wanted[key] for key in ("colors", "materials", "words", "said"))
 
 
 def _share(pieces: list[dict], field: str, value: str) -> int:
@@ -273,13 +307,17 @@ def set_fit(name_keys: set[str], pieces: list[dict], wanted: dict, feel_key: str
         why.append({"basis": "named", "detail": "you named this set"})
     in_name = [word for word in wanted["words"] if any(mentions(key, word) for key in name_keys)]
     if in_name:
-        score += 2 + (len(in_name) - 1) / 2
-        why.append({"basis": "set name", "detail": f"its name suggests {', '.join(in_name)}"})
+        score += 2 * len(in_name)
+        why.append({"basis": "set name", "detail": f"its name suggests {_spoken(in_name)}"})
     for field, label in (("colors", "colour"), ("materials", "material")):
         for value in wanted[field]:
             if (k := _share(pieces, field, value)) and k * 3 >= count:
                 score += k / count
                 why.append({"basis": label, "detail": f"{k} of {count} pieces are {value.replace('-', ' ')}"})
+    for word in wanted["said"]:
+        if k := sum(mentions(p["_name"], word) for p in pieces):
+            score += 2 * k / count
+            why.append({"basis": "your words", "detail": f"{k} of {count} pieces have {_said([word])} in their name"})
     named = sum(any(mentions(p["_text"], word) for word in wanted["words"]) for p in pieces)
     if named and not any(row["basis"] == "set name" for row in why):
         score += named / count
@@ -297,7 +335,10 @@ def piece_fit(entry: dict, wanted: dict) -> tuple[float, list[dict]]:
     words = [word for word in wanted["words"] if mentions(entry["_text"], word)]
     if words:
         score += 1.5 * len(words)
-        why.append({"basis": "name", "detail": f"its name or description suggests {', '.join(words)}"})
+        why.append({"basis": "name", "detail": f"its name or description suggests {_spoken(words)}"})
+    if said := [word for word in wanted["said"] if mentions(entry["_name"], word)]:
+        score += 4 * len(said)
+        why.insert(0, {"basis": "your words", "detail": f"its name has {_said(said)}"})
     return score, why
 
 
@@ -518,6 +559,7 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     chosen_kinds, unknown_kinds = kind_matches(kinds, all_kinds)
     limit = parse_size(max_size) if max_size else None
     wanted = reading(feel, colors, materials)
+    wanted["said"] = [word for word in own_words(feel, entries) if word not in wanted["words"]]
     asked = {key: value for key, value in (("place", place), ("kinds", kinds), ("max_size", max_size),
                                             ("budget", budget.model_dump() if budget else None)) if value}
     base = {"status": "ok", "source": catalogue.SOURCE, "observed_at": furniture.get("observed_at"),
@@ -540,7 +582,7 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
                      kept_set)
     feel_key = catalogue.name_key(feel or "")
     named = any(len(key) > 1 and key in feel_key for keys in set_keys.values() for key in keys)
-    if not (wanted["colors"] or wanted["materials"] or wanted["words"] or place or chosen_kinds or named):
+    if not (understood(wanted) or place or chosen_kinds or named):
         return {**base, "status": "tell_me_more", "known_moods": [words[0] for words in MOODS],
                 "action": "Ask how the room or garden should feel, or which colours, materials or pieces the player imagines. "
                           "Pass their words as feel, with English mood words for another language."}
@@ -551,7 +593,7 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
 def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limit, budget, rating, language) -> dict:
     # With a mood, colour or set name to go on, only sets that fit it are suggested. With only a place or kind, the
     # sets with the most fitting pieces come first.
-    understood = bool(wanted["colors"] or wanted["materials"] or wanted["words"]) or any(
+    fit_needed = understood(wanted) or any(
         len(key) > 1 and key in feel_key for keys in set_keys.values() for key in keys)
     ranked = []
     for key, members in by_set.items():
@@ -561,7 +603,7 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
         score, why = set_fit(set_keys.get(key, set()), members, wanted, feel_key)
         if place:
             why.append({"basis": "place", "detail": f"{len(fitting)} of {len(members)} pieces suit a {place}"})
-        if score <= 0 and understood:
+        if score <= 0 and fit_needed:
             continue
         ranked.append((score * len(fitting) / len(members), len(fitting), key, members, fitting, why))
     ranked.sort(key=lambda row: (-row[0], -row[1], row[2]))
@@ -585,7 +627,7 @@ def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, kinds, limi
         if entry["set_key"] in in_shown or left_out(entry, place, kinds, limit, budget) is not None:
             continue
         score, why = piece_fit(entry, wanted)
-        if score > 0 or (kinds and not (wanted["colors"] or wanted["materials"] or wanted["words"])):
+        if score > 0 or (kinds and not understood(wanted)):
             scored.append((score, entry["name"] or "", entry, why))
     scored.sort(key=lambda row: (-row[0], row[1]))
     per_set: Counter[str | None] = Counter()

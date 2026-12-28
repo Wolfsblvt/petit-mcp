@@ -36,6 +36,8 @@ Ask “I want to decorate my house in a cozy cottage style, what should I get?�
 
 Traveling invitations and **Pass the Bowl** recipes work the same as on the [private origin](private-origin.md#take-me-somewhere). Making or opening a card stores nothing in the workspace.
 
+A [little book to keep](private-origin.md#a-little-book-to-keep) and a postcard work as on the private origin, from your own recallable pages only. A read-only connection can make one. Only the session that made the file can collect it through the card. In hosts that can only open links, the card makes a link under `/books/` that works once and expires after ten minutes. A browser carries no workspace token, so this link is the one handover that the owner's sign-in does not guard. The link is made inside the owner's session and never reaches the assistant, because the file's handle goes to the card alone. In an app that shows no card, this server cannot hand the file over, and the assistant is told to say so plainly and suggest an app that shows cards. A link check or preview that only asks for the headers does not use the link up. Files are made one at a time, so a second request waits its turn. Made files stay in the server's memory only. A restart or a second server instance forgets them, and you can ask for the book again. Each player has their own share of the waiting space, so another player's files never push yours out. Taking a page back, keeping it private, removing it or clearing the workspace also drops any waiting file that holds it, and its link. A file that was being made at that moment is not kept, and the player is asked to try again. A postcard's pictures are new copies without the original photo's capture details, such as where and when it was taken. A book keeps your originals, which can carry that data.
+
 ## Look up a web check-in reward
 
 Ask for this month’s HoYoLAB web rewards. In the card, choose **Find a reward** to see its first appearance. Enter the number you’ve claimed this month to find the next occurrence and how many more check-ins it takes. The workspace uses the public calendar. It can’t check your account or claim rewards. Edits inside the card stay there.
@@ -261,6 +263,12 @@ For Omni-Gallery donations, use `plan_museum_donations` with a selected planet a
 For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.
 
 Ask “I want three White Daisies and two Pink Mooncycle Roses in my bag. Where could I gather both?” The companion compares the target quantities with your last counts, then groups the outstanding items by their catalogue locations. If a location covers several known shortages it appears first. An unchecked stack is a reminder to look in your bag before making the trip.
+
+## Keep up with what you did, and tell me my week
+
+With write access, `change_bag_by_name` keeps a planet's saved bag in step with “My friend gave me 3 pumpkins” or “I used two eggs” and answers with what each stack is now. A stack without a saved count stays unknown, a use larger than the count is not saved, and repeating the same `change_id` never changes the bag twice. `undo_bag_change` takes a mistaken change back once. Bag changes for one planet take turns, so two calls never start from the same count. The change records that make this safe belong to your workspace, and a reviewed workspace clear removes them with everything else. See [Keep up with what I just did](private-origin.md#keep-up-with-what-i-just-did).
+
+With read access, `what_did_i_do` tells your week from your workspace's pages, places, visits, cooking, donations, discoveries, finished goals and shared readings, keeping private pages out. See [Tell me my week](private-origin.md#tell-me-my-week). The workspace dates a goal when it is finished, so goals finished before this feature have no date.
 
 ## Share a home shop
 

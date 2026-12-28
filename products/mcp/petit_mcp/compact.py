@@ -3,7 +3,7 @@
 import json
 
 from mcp.server.fastmcp import FastMCP
-from mcp.types import TextContent
+from mcp.types import CallToolResult, TextContent
 
 
 class CompactMCP(FastMCP):
@@ -11,6 +11,8 @@ class CompactMCP(FastMCP):
 
     async def call_tool(self, name, arguments):
         answer = await super().call_tool(name, arguments)
+        if isinstance(answer, CallToolResult):
+            return answer
         if isinstance(answer, tuple):
             content, structured = answer
             return [_without_indentation(block) for block in content], structured
