@@ -188,6 +188,35 @@ struct GuidePaper<Content: View>: View {
     }
 }
 
+/// The words of a link or a button on a slip of a reading page, with its sign at the end of the line.
+/// A list page draws the same row itself.
+struct GuidePaperRow: View {
+    private let title: Text
+    private let symbol: String
+
+    init(_ key: LocalizedStringKey, symbol: String = "chevron.right") {
+        title = Text(key)
+        self.symbol = symbol
+    }
+
+    @_disfavoredOverload
+    init<Words: StringProtocol>(_ words: Words, symbol: String = "chevron.right") {
+        title = Text(words)
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        HStack {
+            title.multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            Image(systemName: symbol).font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary).accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
 /// A working room of the book in the guide pages' colours: the journal, the play plan, the Market and their pages.
 ///
 /// It takes the place of the room's `List` or `Form` and stays a list, so search, selection, swipe actions and

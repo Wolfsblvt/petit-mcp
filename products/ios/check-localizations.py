@@ -23,7 +23,7 @@ STRING_ROW = re.compile(r'("(?:[^"\\]|\\.)*")\s*=\s*("(?:[^"\\]|\\.)*")\s*;')
 SWIFT_STATIC_COPY = re.compile(
     r'(?<![\w.])(?:Text|Label|Toggle|Picker|Button|Menu|GroupBox|Section|TextField|SecureField|Link|NavigationLink'
     r'|ProgressView|ShareLink|LabeledContent|ContentUnavailableView|Summary|IntentDescription'
-    r'|GuideHeading|GuideLinkLabel|GuideCondition|GuideSection|GuideAnswer'
+    r'|GuideHeading|GuideLinkLabel|GuidePaperRow|GuideCondition|GuideSection|GuideAnswer'
     r'|DatePicker|Stepper|SharePreview|DisplayRepresentation|DisclosureGroup|PhotosPicker)\s*\(\s*(?:title:\s*)?'
     r'|\bGuide(?:Reading)?Page\(\.\w+,\s*title:\s*'
     r'|@Parameter\(\s*title:\s*'
