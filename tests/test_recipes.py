@@ -307,12 +307,15 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             args = {"uid": "42", "server": "one", "best_paid_first": True}
             _, best = await server.mcp.call_tool("find_dishes_from_my_bag", args)
             _, berries = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "berries"})
+            _, first = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "berries", "limit": 2})
             _, unknown = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "moon dust"})
         self.assertEqual([(dish["name"], dish.get("ingredients_sell_for")) for dish in best["dishes"]],
                          [("cake", 24), ("tea", 24), ("stew", 24), ("roast", 24), ("feast", None)])
         self.assertTrue(best["menu"]["best_paid_first"])
         self.assertEqual(berries["menu"]["ingredient_id"], "crop.1")
         self.assertEqual({dish["ingredient_match"] for dish in berries["dishes"]}, {"listed_alternative"})
+        # The dearest dish needs a truffle nobody counted, so it waits behind the ones this bag can make.
+        self.assertEqual([dish["name"] for dish in first["dishes"]], ["cake", "tea"])
         self.assertEqual((unknown["status"], unknown["candidates"]), ("choose_ingredient", []))
 
     async def test_pantry_without_counted_stock_can_answer_locally(self):

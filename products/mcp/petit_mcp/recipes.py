@@ -330,7 +330,10 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
         above = saved_level is not None and (c["chef_level"] or 0) > saved_level
         return above, -c.get("listed_min_sell_price", -1)
 
-    choices.sort(key=lambda c: ((recipe_priority or {}).get(c["recipe_id"], 0), pay(c),
+    priority = recipe_priority or {}
+    # A dish the bag feeds nothing into comes after every dish it does.
+    last = max(priority.values(), default=-1) + 1
+    choices.sort(key=lambda c: (priority.get(c["recipe_id"], last), pay(c),
                                 bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted" and
                                 c.get("recipe_evidence", {}).get("collection", {}).get("state") != "wanted",
                                 c.get("listed_min_sell_price", float("inf")) if prefer_low_cost else 0,
@@ -730,14 +733,17 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
     if not any(row["quantity"] > 0 for row in records):
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
-    fed = await dishes_fed_by(records, language) if ingredient_id is None else None
+    fed = await dishes_fed_by(records, language)
     scope = "at least one stack in this bag"
     if fed and asked_about and any(row["item_id"] not in asked_about for row in records):
         named = await dishes_fed_by([row for row in records if row["item_id"] in asked_about], language)
         if about := {key: missing for key, missing in fed.items() if key in (named or {})}:
             fed, scope = about, "something the player just named, with this bag for the rest"
-    if fed:
+    if fed and ingredient_id is None:
         recipe_ids = set(fed) if recipe_ids is None else recipe_ids & set(fed)
+    elif fed:
+        # A chosen ingredient may be one the player has yet to get, so its other dishes stay on the menu.
+        scope = "the chosen ingredient"
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
                              ingredient_id=ingredient_id, category=category, dish_type=dish_type, recipe_ids=recipe_ids,
                              meal_effect=meal_effect, recipe_priority=fed, best_paid_first=best_paid_first,

@@ -291,6 +291,23 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             await catalogue.fetch(path, langs="eng")
             self.assertCountEqual(requests, ["eng", "eng", "deu"])
 
+    async def test_one_stalled_answer_is_asked_for_again_and_a_lasting_outage_is_reported(self):
+        stalls = {"/v1/recipe/once": 1, "/v1/recipe/always": 9}
+        asked = []
+
+        def respond(request):
+            asked.append(request.url.path)
+            if asked.count(request.url.path) <= stalls[request.url.path]:
+                raise httpx.ReadTimeout("no answer", request=request)
+            return httpx.Response(200, json={"name": "Congee"}, headers={"Cache-Control": "no-store"})
+
+        real_client = httpx.AsyncClient
+        transport = httpx.MockTransport(respond)
+        with patch.object(catalogue.httpx, "AsyncClient", side_effect=lambda **kw: real_client(transport=transport, **kw)):
+            self.assertEqual((await catalogue.fetch("/recipe/once", langs="eng"))["data"], {"name": "Congee"})
+            self.assertEqual((await catalogue.fetch("/recipe/always", langs="eng"))["status"], "source_unavailable")
+        self.assertEqual([path.rsplit("/", 1)[1] for path in asked], ["once"] * 2 + ["always"] * 2)
+
     async def test_reported_item_uses_are_paged_by_relation_and_local_ids_stay_local(self):
         def result(path, **params):
             if path == "/forage":

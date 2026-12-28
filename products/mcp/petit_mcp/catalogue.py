@@ -76,9 +76,13 @@ async def fetch(path: str, **params) -> dict[str, Any]:
 
 
 async def _read_public_reference(path: str, params: dict, key: tuple, endpoint: str) -> dict:
-    async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "PetitPlanetMCP/0.1 (+https://github.com/Wolfsblvt/petit-mcp)"}) as client:
+    async with httpx.AsyncClient(headers={"User-Agent": "PetitPlanetMCP/0.1 (+https://github.com/Wolfsblvt/petit-mcp)"}) as client:
         try:
-            response = await client.get(BASE + path, params=params)
+            try:
+                response = await client.get(BASE + path, params=params, timeout=8)
+            except httpx.TransportError:
+                # The source answers in about a second and now and then stalls once. A second try usually succeeds.
+                response = await client.get(BASE + path, params=params, timeout=12)
             if response.status_code == 429:
                 retry = response.headers.get("Retry-After")
                 seconds = retry_seconds(retry)
