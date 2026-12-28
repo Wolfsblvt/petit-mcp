@@ -13,7 +13,7 @@ enum ShoppingLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let weeks = Tool(name: "get_greenmarket_weeks", title: "When is a good week to sell this crop?",
-        description: "Find the current and next featured Greenmarket weeks for a crop, such as tomatoes, even without saved bids. Pass the crop name with language and the game server if known. A featured week is a chance to compare prices. Use get_home_crop_bids for actual offers.",
+        description: "Find the current and next featured Greenmarket weeks for a crop, such as tomatoes, and when today’s prices change, even without saved bids. Pass the crop name with language and the game server if known. A featured week is a chance to compare prices. Use get_home_crop_bids for actual offers.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"], "properties": [
             "language": CatalogueLanguage.schema, "crop": text, "game_server": BeforeResetLookup.clockFields["game_server"]!
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -63,7 +63,7 @@ enum ShoppingLookup {
         return server ?? gameServer(role)
     }
 
-    private static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {
+    static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {
         guard let region = role?.server else { return nil }
         switch region {
         case "os_usa": return .america

@@ -768,6 +768,11 @@ final class NativeToolParityTests: XCTestCase {
         let america = try await reader.greenmarketWeeks(for: ["Plump Tomatoes"], server: .america, at: now)
         XCTAssertTrue(america.contains("Featured now · through 2026-03-08T05:59:59"), america)
         XCTAssertTrue(america.contains("Next featured · 2026-05-01"), america)
+        XCTAssertTrue(america.contains("Crop prices change at 12:00 and 20:00 server time"), america)
+        XCTAssertFalse(america.contains("Europe"), america)
+        // 00:30 in America, 06:30 in Europe and 13:30 in Asia.
+        let changes = BeforeResetGuide.priceChanges(server: nil, at: now, localZone: TimeZone(secondsFromGMT: 0)!)
+        XCTAssertTrue(changes.contains("America Sun 17:00 · Europe Sun 11:00 · Asia, TW / HK / MO, Heart of Luca Sun 12:00"), changes)
         let europe = try await reader.greenmarketWeeks(for: ["Tomatoes"], server: .europe, at: now)
         XCTAssertFalse(europe.contains("Featured now"), europe)
         XCTAssertTrue(europe.contains("Next featured · 2026-05-01") && europe.contains("compare bids"), europe)
