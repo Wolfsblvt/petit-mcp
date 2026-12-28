@@ -366,7 +366,7 @@ struct ReadingRefreshSettings: View {
                     }
                     if let attempt = try? JSONDecoder().decode(BackgroundReadings.MarketAttempt.self, from: lastMarketAttempt) {
                         LabeledContent("Last background Market check", value: attempt.finishedAt.formatted())
-                        Text(attempt.message).font(.footnote).foregroundStyle(.secondary)
+                        Text(AnswerCardView.playerLine(attempt.message)).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("While you’re away")

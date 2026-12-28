@@ -249,13 +249,12 @@ import WebKit
         guard allowed(), !Task.isCancelled,
               let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else { return nil }
         let revision = reviewRevision
-        let check = await checkIfDue(grant: grant, allowed: allowed, backgroundReceipt: true)
+        let check = await checkIfDue(grant: grant, allowed: allowed)
         guard allowed(), !Task.isCancelled, reviewRevision == revision else { return nil }
         return check.result
     }
 
-    private func checkIfDue(grant: String, allowed: @escaping @Sendable () -> Bool = { true },
-                            backgroundReceipt: Bool = false)
+    private func checkIfDue(grant: String, allowed: @escaping @Sendable () -> Bool = { true })
         async -> (delay: TimeInterval, result: String?) {
         guard allowed(), !checking, !reviewing, !clearingSession else { return (interval, nil) }
         if lastGrant != grant {
@@ -275,18 +274,18 @@ import WebKit
             guard delay <= 0 else { return (max(1, delay), nil) }
             guard allowed(), !checking, !reviewing,
                   UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else { return (interval, nil) }
-            let result = await performCheck(previous, grant: grant, allowed: allowed, backgroundReceipt: backgroundReceipt)
+            let result = await performCheck(previous, grant: grant, allowed: allowed)
             return (nextRequest == .distantPast ? 1 : interval, result)
         } catch {
             guard !Task.isCancelled else { return (interval, nil) }
             let result = String(localized: "Couldn’t open the saved display.")
             message = result
-            return (interval, backgroundReceipt ? "Couldn’t open the saved display." : result)
+            return (interval, result)
         }
     }
 
     private func performCheck(_ previous: HomeShopReading, grant: String,
-                              allowed: @escaping @Sendable () -> Bool = { true }, backgroundReceipt: Bool = false) async -> String {
+                              allowed: @escaping @Sendable () -> Bool = { true }) async -> String {
         let permission = OSAllocatedUnfairLock(initialState: true)
         activePermission = permission
         defer {
@@ -294,16 +293,14 @@ import WebKit
             activePermission = nil
         }
         return await withTaskCancellationHandler {
-            await performAdmittedCheck(previous, grant: grant, allowed: { allowed() && permission.withLock { $0 } },
-                                        backgroundReceipt: backgroundReceipt)
+            await performAdmittedCheck(previous, grant: grant, allowed: { allowed() && permission.withLock { $0 } })
         } onCancel: { permission.withLock { $0 = false } }
     }
 
     private func performAdmittedCheck(_ previous: HomeShopReading, grant: String,
-                                      allowed: @escaping @Sendable () -> Bool, backgroundReceipt: Bool) async -> String {
+                                      allowed: @escaping @Sendable () -> Bool) async -> String {
         guard allowed(), !Task.isCancelled else {
-            return backgroundReceipt ? "The live check was interrupted. Your saved display is still available."
-                : String(localized: "The live check was interrupted. Your saved display is still available.")
+            return String(localized: "The live check was interrupted. Your saved display is still available.")
         }
         checking = true
         checkingGrant = grant
@@ -311,7 +308,6 @@ import WebKit
         nextRequest = .now.addingTimeInterval(interval)
         message = nil
         let result: String
-        var savedResult: String? = nil
         var requiresReview = false
         let startedBeforeReview = reviewRevision
         do {
@@ -330,13 +326,6 @@ import WebKit
                 let time = updated.observedAt.ISO8601Format()
                 let now = Date.now
                 let period = updated.period(at: now, language: .player)
-                if backgroundReceipt {
-                    let originalBoards = (updated.unavailableBoards ?? []).map(\.title)
-                    savedResult = String(localized: "Saved a fresh Starmigo display at \(time). ", locale: PlayerLanguage.locale)
-                        + updated.period(at: now)
-                        + (originalBoards.isEmpty ? "" : ". Unavailable: " + originalBoards.joined(separator: ", "))
-                        + ". Read current saved bids or seed listings for the updated results."
-                }
                 if unavailable.isEmpty {
                     result = String(localized: "Saved a fresh Starmigo display at \(time). \(period). Read current saved bids or seed listings for the updated results.")
                 } else {
@@ -368,11 +357,6 @@ import WebKit
         let validReceipt = requiresReview || UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
         let receipt = validReceipt ? result : String(localized: "Live price-check permission changed. Open Market to check it.")
         for recipient in recipients { recipient.resume(returning: receipt) }
-        if backgroundReceipt {
-            // The background receipt is saved as a historical snapshot. Its storage text remains stable.
-            if !validReceipt { return "Live price-check permission changed. Open Market to check it." }
-            return savedResult ?? result
-        }
         return receipt
     }
 

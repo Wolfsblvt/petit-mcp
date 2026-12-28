@@ -2572,7 +2572,7 @@ private struct ReadingStatusView: View {
                 if marketRefresh.checking || refreshingMarket {
                     ProgressView("Checking Starmigo…")
                 } else if let message = refreshMessage ?? marketRefresh.message {
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                    Text(AnswerCardView.playerLine(message)).font(.footnote).foregroundStyle(.secondary)
                 }
                 Button("Refresh market now") {
                     refreshingMarket = true

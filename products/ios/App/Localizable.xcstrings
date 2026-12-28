@@ -31963,17 +31963,6 @@
         }
       }
     },
-    "Saved a fresh Starmigo display at %@. ": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Starmigo-Ansicht gespeichert: %@. "
-          }
-        }
-      }
-    },
     "Saved a fresh Starmigo display at %@. %@. Read current saved bids or seed listings for the updated results.": {
       "extractionState": "manual",
       "localizations": {

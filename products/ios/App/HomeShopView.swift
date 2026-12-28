@@ -319,7 +319,7 @@ struct HomeShopView: View {
                             .font(.footnote)
                         if automaticGrant != nil {
                             if foregroundMarket.checking { ProgressView("Checking prices…") }
-                            else if let message = foregroundMarket.message { Text(message).font(.footnote) }
+                            else if let message = foregroundMarket.message { Text(AnswerCardView.playerLine(message)).font(.footnote) }
                         }
                     }
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
