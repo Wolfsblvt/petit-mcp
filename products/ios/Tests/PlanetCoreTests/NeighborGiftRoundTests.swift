@@ -118,6 +118,32 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGiftRoundTests: XCTestCase {
+    func testNoRosterStartsWithSpareStacksAndWhoLikesThem() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftRoundCatalogue.self]
+        let transport = URLSession(configuration: config)
+        let neighbors = NeighborGuide(session: transport)
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let visit = try await neighbors.visit("aster")
+        let empty = try await journal.read(scope)
+        let oats = try XCTUnwrap(visit.favorites(in: empty).first)
+        _ = try await journal.countFavorite(oats, quantity: 3, in: scope)
+        _ = try await journal.planGiftVisit(visit, giftID: oats.id, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+                                                      recipes: RecipeGuide(session: transport), neighbors: neighbors)
+        let tools = try await session.catalogue()
+        let ideas = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"keep_in_bag":{"material.3":1}}"#)
+        XCTAssertTrue(ideas.contains("Oats · 1 spare of 3 counted"), ideas)
+        XCTAssertTrue(ideas.contains("Loved by Aster") && ideas.contains("Who lives here?"), ideas)
+        XCTAssertFalse(ideas.contains("Bring "), ideas)
+        let held = try await tools.perform("plan_neighbor_gift_round", argumentsJSON: #"{"keep_in_bag":{"material.3":2}}"#)
+        XCTAssertFalse(held.contains("Loved by Aster"), held)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.recordedIngredients.first?.quantity, 3)
+        await session.close()
+    }
+
     func testNativeGiftCounterCanBeConfirmedAgainWithoutChangingItsCheckmark() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftRoundCatalogue.self]

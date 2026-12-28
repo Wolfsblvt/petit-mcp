@@ -290,7 +290,7 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertFalse(answer.contains("Dough"), answer)
 
         let french = try await tools.perform(name, argumentsJSON: #"{"language":"fra"}"#)
-        XCTAssertTrue(french.contains("Regular 10 Sous") && french.contains("Greenmarket calendar unavailable"), french)
+        XCTAssertTrue(french.contains("Regular 10 Sous") && french.contains("near a changeover. A featured week"), french)
         XCTAssertFalse(french.contains("Private crop") || french.contains("You counted") || french.contains("You reported"), french)
         for invalid in [#"{"language":"Private crop"}"#, #"{"seed_counts":{"Wheat":-1}}"#,
                         #"{"planted":[" "]}"#, #"{"game_server":"somewhere"}"#, #"{"query":"Wheat"}"#] {

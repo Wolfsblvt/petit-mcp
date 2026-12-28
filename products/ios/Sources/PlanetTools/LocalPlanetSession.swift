@@ -174,6 +174,36 @@ public struct LocalPlanetSession: Sendable {
         public var collections: Set<CollectionNote.Category> {
             Set([collection, wantedCategory].compactMap { $0 })
         }
+
+        /// Keep the complete evidence in the journal. Send the small model whole lines and a guide link
+        /// even when the saved bag, recipe list or gift round fills the available space.
+        public var onDeviceText: String {
+            guard ["search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
+                   "plan_neighbor_gift_round"].contains(operation), text.utf8.count > 1800 else { return text }
+            let lines = text.components(separatedBy: "\n")
+            var excerpt: [String] = []
+            var remaining = 1650
+            let guide = operation == "search_game_guides" ? lines.firstIndex { $0.hasPrefix("https://miracleparade.com/guides/") } : nil
+            let end = guide.map { max(0, $0 - 1) } ?? lines.count
+            if let guide {
+                let source = lines[max(0, guide - 1)...guide].joined(separator: "\n")
+                let tip = lines.dropFirst(guide + 1).first ?? ""
+                let passage = source + "\n" + String(tip.prefix(200))
+                if passage.utf8.count < 800 {
+                    remaining -= passage.utf8.count
+                    excerpt.append(passage)
+                }
+            }
+            var evidence: [String] = []
+            for line in lines.prefix(end) {
+                let size = line.utf8.count + 1
+                guard size <= remaining else { break }
+                evidence.append(line)
+                remaining -= size
+            }
+            return (evidence + excerpt + ["Excerpt · see Journal evidence for the full reading. Check omitted counts and holds before acting."])
+                .joined(separator: "\n")
+        }
     }
 
     public struct Question: Identifiable, Sendable {
@@ -189,6 +219,20 @@ public struct LocalPlanetSession: Sendable {
 
         public var index: String {
             tools.map { "\($0.name) — \($0.description ?? $0.title ?? $0.name)" }.joined(separator: "\n")
+        }
+
+        /// The selector needs a short cue for every operation. Full descriptions travel with the selected schemas.
+        public var selectionIndex: String {
+            tools.map { tool in
+                let cue: String
+                switch tool.name {
+                case "search_game_guides": cue = "Earn more Dough from my bag, then guide tips. Also Bond, progression and events."
+                case "find_dishes_from_my_bag": cue = "What to eat before fishing or another activity, ingredients, Chef Level"
+                case "plan_neighbor_gift_round": cue = "Who can I give something to today, even without a roster?"
+                default: cue = tool.title ?? tool.description?.components(separatedBy: ". ").first ?? ""
+                }
+                return cue.isEmpty ? tool.name : "\(tool.name) · \(cue)"
+            }.joined(separator: "\n")
         }
 
         /// A question must work on its first tap. Tools needing input stay in the full catalogue.
@@ -1065,10 +1109,6 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CatalogueLookup.chefReport(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if request.name == CatalogueLookup.guides.name {
-                let report = try await CatalogueLookup.guideReport(request.arguments ?? [:], reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
-            }
             if request.name == CatalogueLookup.events.name {
                 let report = try await CatalogueLookup.eventReport(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
@@ -1199,12 +1239,13 @@ public struct LocalPlanetSession: Sendable {
                         (request.arguments?["harvest"] != nil || resetPlan?.cropBag.isEmpty == false ||
                             resetPlan?.harvestCountsWithoutMarketGrade.isEmpty == false))
                     || ["check_price_watches", "change_price_watch", CropBagTools.sale.name].contains(request.name)
+                    || (request.name == CatalogueLookup.guides.name && scope.role != nil && CatalogueLookup.isEarningQuestion(request.arguments))
                     || request.name == "get_reading_coverage"
                     || (scope == .personal && request.name == planTool.name)
                     || (request.name == RecipeLookup.tool.name && request.arguments?["price_surplus"] == .bool(true))
                 do {
                     currentShop = needsShop ? try await shopJournal.read() : nil
-                } catch where [planTool.name, ReadingReport.returning.name, BeforeResetLookup.tool.name, "get_reading_coverage"].contains(request.name) {
+                } catch where [planTool.name, ReadingReport.returning.name, BeforeResetLookup.tool.name, CatalogueLookup.guides.name, "get_reading_coverage"].contains(request.name) {
                     currentShop = nil
                     shopUnavailable = true
                 }
@@ -1214,6 +1255,12 @@ public struct LocalPlanetSession: Sendable {
             let homeShop = currentShop
             // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
             let priceTime = sampleDate ?? Date.now
+            if request.name == CatalogueLookup.guides.name {
+                let plan = scope.role == nil ? nil : try await goals.read(scope)
+                let report = try await CatalogueLookup.guideReport(request.arguments ?? [:], reader: gradeReader,
+                    plan: plan, shop: homeShop, role: scope.role, sampleDate: sampleDate)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             if request.name == BeforeResetLookup.tool.name {
                 let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, recipes: recipes, shop: homeShop,
                                                             playerPlan: resetPlan,

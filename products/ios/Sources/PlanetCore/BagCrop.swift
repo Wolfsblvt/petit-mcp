@@ -32,6 +32,18 @@ extension PlayGoals {
     /// Recorded ingredients and gifts keyed by catalogue ID, independent of the market crop bag.
     public var recordedIngredients: [BagCrop] { ingredientBag.filter { !$0.isPersonalItem } }
 
+    /// A later count of a linked market grade replaces its ingredient count, including a reported zero.
+    var latestCatalogueStacks: [String: BagCrop] {
+        var latest: [String: BagCrop] = [:]
+        for stack in recordedIngredients + cropBag {
+            let id = stack.catalogueItemID ?? stack.itemID
+            guard RecipeGuide.isGatheringItemID(id), !id.hasPrefix("currency.") else { continue }
+            if let previous = latest[id], previous.observedAt > stack.observedAt { continue }
+            latest[id] = stack
+        }
+        return latest
+    }
+
     public var backpackReport: String { backpackReport(names: .init()) }
 
     public func backpackReport(names: GameNames) -> String {
@@ -109,6 +121,34 @@ extension PlayGoals {
 
     public var openPackingGoals: [PlayGoal] {
         goals.filter { $0.packingTarget != nil }
+    }
+
+    /// Lead an earning guide with saved evidence, including stacks that have no confirmed market grade.
+    public func earningReport(shop: HomeShopReading?, at now: Date) -> String {
+        let (plan, warning) = planningBag(at: now)
+        let linked = Set(plan.cropBag.compactMap(\.catalogueItemID))
+        let other = plan.recordedIngredients.filter { !$0.itemID.hasPrefix("currency.") && $0.quantity > 0 &&
+            !linked.contains($0.itemID) }
+        guard !plan.cropBag.isEmpty || !other.isEmpty || warning != nil else { return "" }
+        var lines = ["Your counted bag · check current stock before selling."]
+        if let warning { lines.append(warning) }
+        if !plan.cropBag.isEmpty {
+            if shop != nil { lines.append("Saved Starmigo display on this device · no planet ID.") }
+            let sale = plan.bagSale(using: shop, reserveGoalIDs: Set(plan.openPackingGoals.map(\.id)), at: now)
+            lines.append(sale)
+            if !plan.openPackingGoals.isEmpty { lines.append("Check open recipes and gifts before selling any surplus.") }
+        }
+        if !other.isEmpty {
+            let held = plan.giftReserves(keeping: [:], otherGifts: plan.openPackingGoals.compactMap(\.giftVisit), at: now)
+            lines += held.checks
+            for stack in other {
+                let keep = held.reserves[stack.itemID] ?? 0
+                let count = plan.stackReport(stack, ingredientID: stack.itemID)
+                lines.append(count + (keep > 0 ? " · keep \(keep) for open plans" : ""))
+            }
+            lines.append("Check grades and normal sell prices for these stacks before choosing what to sell.")
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// Protect selected later goals without changing the visit or packing a scheduled goal twice.

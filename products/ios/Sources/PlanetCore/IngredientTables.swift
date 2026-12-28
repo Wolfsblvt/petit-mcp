@@ -63,7 +63,7 @@ struct IngredientTables: Sendable {
     }
 
     static func rows(using reader: CatalogueReader, table: Table, language: String = "eng") async throws -> [Row] {
-        try await reader.read([Row].self, path: table.rawValue, route: table.rawValue + "-table", params: [], language: language)
+        try await reader.read([Row].self, path: table.rawValue, route: table.rawValue + "-list", params: [], language: language, publicGuide: true)
     }
 
     /// Read the public tables, or return nil when one cannot be read so the examples stay the whole answer.

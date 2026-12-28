@@ -6,7 +6,7 @@ enum NeighborGiftRoundLookup {
     static let reserveSchema: Value = ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]
 
     static let tool = Tool(name: "plan_neighbor_gift_round", title: "What gifts can I bring everyone today?",
-        description: "Use for today's Neighbor gifts or Gifts for Neighbors tasks. Plan loved or liked gifts and learned dishes for the selected planet's dated roster in one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Give the game server or reported reset in clock, or an exact round start in gifted_since. A visit alone does not count. Use candidates for an explicit list, or lowest_favor_first to order by the saved Card. Use single-stop alternatives as swaps. For a date-only report that overlaps the start, verify the gift counter before using its possible gift. Read the game's current eligibility, counts and task credit before acting.",
+        description: "Who can I give something to today? Plan loved or liked gifts and learned dishes from one shared bag, protecting other gifts, open recipes and keep_in_bag counts. Without saved residents, name spare stacks and who likes them, then ask who lives here. Use clock for the server or reset, or gifted_since for a custom round. Use candidates for named stops or lowest_favor_first to order by the Card. Check date-only reports, eligibility, counts and task credit in game. Alternatives are swaps.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "gifted_since": ["type": "string", "format": "date-time"],
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)],
@@ -43,7 +43,7 @@ enum NeighborGiftRoundLookup {
             }
             cutoff = start
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
-            dateEvidence = "Game day started \(clock.local(start)) · \(basis).\n"
+            dateEvidence += "Game day started \(clock.local(start)) · \(basis).\n"
             if let words = clock.inWords { dateEvidence += words + "\n" }
             if let counters = plan.checklist?.giftFootprints(since: start, through: now), !counters.isEmpty {
                 dateEvidence += counters.joined(separator: "\n") + "\nCheck task credit in game. Gift reports are separate.\n"

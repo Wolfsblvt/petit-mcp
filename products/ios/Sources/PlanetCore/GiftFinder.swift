@@ -238,9 +238,79 @@ public enum GiftFinder {
 
     /// The whole public Neighbor table, the same request for every player.
     static func neighbors(using reader: CatalogueReader, language: String = "eng") async throws -> [Neighbor] {
-        let rows = try await reader.read([CatalogueValue].self, path: "neighbor", route: "neighbor-list", params: [], language: language)
+        let rows = try await reader.read([CatalogueValue].self, path: "neighbor", route: "neighbor-list", params: [], language: language, publicGuide: true)
         guard !rows.isEmpty, rows.allSatisfy({ $0["kind"]?.string == "neighbor" }) else { throw CatalogueReader.Failure.unavailable }
         return rows.map { Neighbor(row: $0, language: language) }
+    }
+
+    /// Without a roster, show alternatives from the uncommitted bag. A liking says nothing about residence.
+    static func bagIdeas(in plan: PlayGoals, reserving reserves: [String: Int], using reader: CatalogueReader,
+                         language: String, limit: Int) async throws -> [String] {
+        let spare = plan.latestCatalogueStacks.filter { id, stack in stack.quantity > (reserves[id] ?? 0) }
+        guard !spare.isEmpty else { return [] }
+        let neighbors: [Neighbor]
+        do {
+            neighbors = try await Self.neighbors(using: reader, language: language)
+        } catch {
+            try Task.checkCancellation()
+            let saved = plan.goals.compactMap(\.giftVisit).compactMap { gift -> String? in
+                guard let stack = spare[gift.giftID], gift.reaction == .loved || gift.reaction == .liked,
+                      !plan.needsRecount(stack, ingredientID: gift.giftID, ingredientName: gift.giftName) else { return nil }
+                let count = stack.quantity - (reserves[gift.giftID] ?? 0)
+                return "\(gift.giftName) · \(count) spare of \(stack.quantity) counted \(stack.observedAt.ISO8601Format()) · \(gift.neighborName) · \(gift.reaction.rawValue) on saved visit \(gift.savedAt.ISO8601Format())"
+            }
+            return ["Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game."] + Array(saved.prefix(min(6, limit)))
+        }
+        // Read fixed lists even for one stack. The public source receives no bag IDs or names.
+        var items: [String: CatalogueValue] = [:]
+        var incomplete = false
+        for kind in ["crop", "forage", "critter", "recipe", "item", "material", "furniture", "clothing"] {
+            do {
+                let rows = try await reader.read([CatalogueValue].self, path: kind, route: kind + "-list",
+                                                 params: [], language: language, publicGuide: true)
+                for row in rows {
+                    if let id = row["id"]?.string, spare[id] != nil { items[id] = row }
+                }
+            } catch {
+                try Task.checkCancellation()
+                incomplete = true
+            }
+        }
+        var ideas: [(loved: Int, liked: Int, line: String)] = []
+        var recounts: [String] = []
+        for (id, stack) in spare {
+            let item = items[id]
+            let name = item?["name"]?.localized(language) ?? stack.label
+            if plan.needsRecount(stack, ingredientID: id, ingredientName: name) {
+                recounts.append(name)
+                continue
+            }
+            let tags = item.map { itemTags($0) } ?? []
+            var loved: [String] = [], liked: [String] = [], clues: [String] = []
+            var seen = Set<String>()
+            for neighbor in neighbors where neighbor.row["role"]?.string != "npc" && seen.insert(neighbor.id).inserted {
+                let (reaction, reasons) = neighbor.reaction(to: id, tags: tags)
+                if reaction == .loved { loved.append(neighbor.name) }
+                if reaction == .liked {
+                    if reasons.contains(where: \.exact) { liked.append(neighbor.name) }
+                    else { clues.append(neighbor.name) }
+                }
+            }
+            guard !loved.isEmpty || !liked.isEmpty || !clues.isEmpty else { continue }
+            let quantity = stack.quantity - (reserves[id] ?? 0)
+            var parts = ["\(name) · \(quantity) spare of \(stack.quantity) counted \(stack.observedAt.ISO8601Format())"]
+            if !loved.isEmpty { parts.append("Loved by " + loved.sorted().joined(separator: ", ")) }
+            if !liked.isEmpty { parts.append("Liked by " + liked.sorted().joined(separator: ", ")) }
+            if !clues.isEmpty { parts.append("Liked trait · " + clues.sorted().joined(separator: ", ")) }
+            ideas.append((loved.count, liked.count + clues.count, parts.joined(separator: " · ")))
+        }
+        ideas.sort { (-$0.loved, -$0.liked, $0.line) < (-$1.loved, -$1.liked, $1.line) }
+        var lines = ["Miracle Parade · possible gifts from your bag. These are alternatives. Residence is unknown."]
+        if incomplete { lines.append("Some item tables were unavailable. Check for other traits before gifting.") }
+        if !recounts.isEmpty { lines.append("Recount before gifting: " + recounts.sorted().joined(separator: ", ")) }
+        if ideas.isEmpty { lines.append("No matching likes found for the spare counts.") }
+        lines += ideas.prefix(min(6, limit)).map(\.line)
+        return lines
     }
 
     /// The item's whole public table, so the source never learns which item the player asked about.

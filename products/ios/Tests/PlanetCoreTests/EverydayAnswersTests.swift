@@ -177,4 +177,14 @@ final class EverydayAnswersTests: XCTestCase {
         } catch {}
         await session.close()
     }
+
+    func testGuideSearchKeepsNamesAndCountsOnThePhone() {
+        XCTAssertEqual(CatalogueLookup.publicQuery("How do I get bond faster with Rosalind? I gave her 7 pears for her birthday"),
+                       "how do i get bond faster with i for birthday")
+        XCTAssertEqual(CatalogueLookup.publicQuery("Where do I get wood quickly?"), "where do i get wood quickly")
+        XCTAssertEqual(CatalogueLookup.publicQuery("Wie bekomme ich mehr Moneten für Rosalind?"), "how to earn Dough")
+        XCTAssertEqual(CatalogueLookup.publicQuery("How much Dough does the next house upgrade cost?"),
+                       "how much dough does the next house upgrade cost")
+        XCTAssertNil(CatalogueLookup.publicQuery("What did Rosalind say?"))
+    }
 }

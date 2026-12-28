@@ -27,6 +27,9 @@ The phone offers `plan_furniture`, `plan_decorating`, `plan_crafting_session`, `
 
 - **Shop prices**. Ask Sprout what Loomix sells, open a shelf by ID or ask what fits 500 Footprints. `browse_shops` gives the cheapest priced listing per currency on each shelf. A budget checks one offer at a time. With `affordable` and a currency it uses the open planet’s dated count. Check stock in game. The phone matches game names and reads the whole shops and currency tables on device.
 - **Selling**. `get_greenmarket_weeks` finds the current and next featured weeks for a crop across the whole calendar. Use `include_weeks` on a harvest or bag sale to add the dates to a saved price comparison. The phone uses the game server when known and labels the UTC fallback. Compare bids for the grade before selling.
+- **Earning Dough**. Ask how to earn more and Sprout starts with this planet’s counts, planned uses and any saved bids before the guide tips. The bag still works offline. The phone keeps a chat question to itself and sends the catalogue only the plain game words in it. **Game guides** searches exactly what you type.
+- **Eating before an activity**. Ask what to eat before fishing. `find_dishes_from_my_bag` accepts an activity in `meal_effect`, reads the game language and English, and checks Chef Level and the bag. When the wording differs, Sprout can match the activity to a listed eating effect and check again. A gift effect has its own trigger and chance.
+- **Gifts without a roster**. `plan_neighbor_gift_round` checks spare counts after reserves, open recipes and other gifts. It names possible recipients and asks who lives here. The phone can use cached public tables and saved visit choices offline. Check eligibility and recount spent stacks in game.
 - **Cooking**. `plan_memo` links the oven and blender to Mobai’s Memos. A later gift report can put a recipe count in doubt. The bag check names the stack, its count and the gift. Give Sprout an updated count for this check or save a fresh count to reuse it.
 - **Rain**. Ask what comes out in the rain without a wanted list. `find_what_to_catch` names creatures and habitats using the conditions you give. With an empty list, `plan_creature_outing` can also answer a question about those conditions.
 
@@ -199,7 +202,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | --- | --- | --- | --- |
 | Search the catalogue | `search_catalogue` | Same name | The phone searches the whole public index locally, with exact matches first |
 | Read one full catalogue entry | `get_catalogue_entry` | Same name | Same: the entry as the catalogue publishes it, or a note that it lists none |
-| Game tables, guides, news, events, codes, launch rules | `lookup_game_reference`, `search_game_guides`, `get_game_news`, `get_event_calendar`, `list_redeem_codes`, `get_launch_reward_rules` | Same names | Same |
+| Game tables, guides, news, events, codes, launch rules | `lookup_game_reference`, `search_game_guides`, `get_game_news`, `get_event_calendar`, `list_redeem_codes`, `get_launch_reward_rules` | Same names | Phone chat sends only the plain game words in a question. The Game guides screen sends the search text as typed |
 
 ### Hosted workspace and sharing
 
