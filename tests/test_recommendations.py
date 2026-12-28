@@ -94,6 +94,10 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         book.remember({**common, "observed_at": newer, "facts": {"neighbors": {"entries": [{"name": "Vale"}]}}})
         plan = await what_should_i_do_next()
         self.assertEqual(plan["reading_times"], {"omnidex": older, "neighbors": newer})
+        self.assertNotIn("saved_bag", plan)
+        book.record_bag_counts(**role, counts={"crop.1": 5, "forage.1": 0}, observed_at=datetime.fromisoformat(newer))
+        bag = (await what_should_i_do_next())["saved_bag"]
+        self.assertEqual((bag["stacks"], datetime.fromisoformat(bag["last_counted_at"])), (2, datetime.fromisoformat(newer)))
         self.assertNotIn("refresh_warnings", plan)
         book.finish_refresh("planet_card", "sign_in_required")
         for result in (get_collection_progress(**role), server.get_observed_neighbors(**role),

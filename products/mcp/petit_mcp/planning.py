@@ -222,6 +222,7 @@ class PlayPlan(GoalPlan):
     outing_plan: NotRequired[dict[str, Any] | None]
     birthday_plan: NotRequired[dict[str, Any] | None]
     neighbor_round: NotRequired[dict[str, Any] | None]
+    saved_bag: NotRequired[dict[str, Any] | None]
 
 
 class HomeCropPeriod(TypedDict):
