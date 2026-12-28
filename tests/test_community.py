@@ -237,7 +237,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(answer["suggestion"]["name"], "Fern")
                         self.assertEqual(answer["neighbors"][1]["rewards"]["recipe"]["ownership"], "owned")
                     else:
-                        self.assertEqual(answer["status"], "roster_needed")
+                        # Another player sees only the level they gave, with nothing from the first player's roster.
+                        self.assertEqual([row["name"] for row in answer["neighbors"]], ["Fern"])
+                        self.assertEqual(answer["neighbors"][0]["rewards"]["recipe"]["ownership"], "unknown")
                     named = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Glenn"})
                     self.assertFalse(named["structuredContent"]["neighbors"][0]["listed"])
                     fern = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Fern"})
