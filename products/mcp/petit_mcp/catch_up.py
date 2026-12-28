@@ -14,8 +14,9 @@ DESCRIPTION = (
     "include_game=true with since for a dated visit or without it for recent news. Pass language and "
     "the current game_date if known. Lead with first_check, then explain announcements, ended and "
     "running events, deadlines and codes to try separately from the player's saved changes. "
-    "Even without old readings, check the game. Keep dates and offsets, check eligibility and claims "
-    "in game. For my readings alone, omit away_days, game_date and include_game. Keep since for collection paging. "
+    "Even without old readings, check the game. With saved_bag, plan the first session with "
+    "what_should_i_do_next. Keep dates and offsets, check eligibility and claims in game. For my readings alone, "
+    "omit away_days, game_date and include_game. Keep since for collection paging. "
     "Examples: Was habe ich in den letzten zwei Wochen verpasst? ¿Qué me perdí mientras no jugaba?"
 )
 

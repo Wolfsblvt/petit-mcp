@@ -1,5 +1,6 @@
 """What did I do on my planet? One true account of a stretch of time, built from what the journal actually holds."""
 
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
@@ -19,6 +20,8 @@ WRITTEN = "when it was only written down"
 READING = ("Each entry says whether its date is when it happened (the player said so) or only when it was written down "
            "(a saved page, mark or reading, which says nothing about when the thing itself took place). "
            "Nothing saved for a stretch does not mean nothing happened. Say what is missing in plain words and never fill it in.")
+SPREAD = ("{shown} of {total}, picked from across the whole stretch. Tell the player so. These can't show what came most often, "
+          "first or last, or how things changed. Read all of them with see_more before saying that.")
 EMPTY = {
     "pages": "No journal pages are saved for these days.",
     "gifts_and_visits": "No gifts or Neighbor visits were saved for these days.",
@@ -200,6 +203,20 @@ def _slice(events: list[dict], section: str, offset: int, limit: int) -> dict:
     return result
 
 
+def _overview(events: list[dict], section: str, limit: int) -> dict:
+    """A busy section opens with entries from its first to its last, so a season isn't told from its first weeks."""
+    if len(events) <= limit:
+        return _slice(events, section, 0, limit)
+    last = len(events) - 1
+    chosen = [events[round(step * last / (limit - 1))] for step in range(limit)] if limit > 1 else [events[last]]
+    result = {"total": len(events), "events": chosen, "more": len(events) - limit, "shown": SPREAD.format(shown=limit, total=len(events)),
+              "see_more": {"section": section, "offset": 0}}
+    months = Counter(event["when"][:7] for event in events)
+    if len(months) > 1:
+        result["by_month"] = dict(sorted(months.items()))
+    return result
+
+
 def build(records: dict, pages: list[dict], since: datetime, before: datetime, *, planet: PlanetRole | None,
           section: str | None, offset: int, limit: int | None) -> dict:
     """Join every source into one account. A source with nothing says so; nothing is invented to fill it."""
@@ -228,7 +245,7 @@ def build(records: dict, pages: list[dict], since: datetime, before: datetime, *
             continue
         if section is None and not events[name] and not (name == "goals_finished" and records.get("goals_undated")):
             continue  # An empty section is said once, in nothing_saved.
-        part = _slice(events[name], name, offset if section else 0, shown_limit)
+        part = _slice(events[name], name, offset, shown_limit) if section else _overview(events[name], name, shown_limit)
         if name == "pages":
             part["places"] = place_summary(events["pages"])[:10]
         if name == "goals_finished" and records.get("goals_undated"):
@@ -256,5 +273,6 @@ TOOL = (
     "last week?”, “recap my month”, “was habe ich diese Woche gemacht?”. Give since (start; default seven days before the end) "
     "and before (end, not included; default now) with the player's UTC offset. Each entry says whether its date is when it happened or only when it was "
     "written down. nothing_saved names what was never recorded: say so plainly and never fill it in. Pages kept private are "
-    "left out and not counted. A long stretch shows the first entries of each section; follow see_more with section and offset. "
+    "left out and not counted. A busy section shows a few entries from across the stretch, with by_month counts. "
+    "Follow see_more with section and offset to read them all in order. "
     "The player's only planet is used when planet is omitted. With several, ask which.")

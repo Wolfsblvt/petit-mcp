@@ -75,6 +75,31 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertFalse(check.contains("Try building"), check)
     }
 
+    func testTheOpenPlanetSetsTheClockUntilThePlayerNamesAnother() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ResetJournalCatalogue.self]
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "os_euro"))
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(),
+                                                       homeShop: HomeShopReading(observedAt: now, endsAt: nil, bids: []),
+                                                       gradeReader: CatalogueReader(session: URLSession(configuration: config)),
+                                                       samplePrices: true)
+        let tools = try await local.catalogue()
+        let home = try await tools.perform("plan_before_reset", argumentsJSON: #"{"clock":{"local_timezone":"UTC"}}"#)
+        let abroad = try await tools.perform("plan_before_reset", argumentsJSON:
+            #"{"clock":{"game_server":"asia","local_timezone":"UTC"}}"#)
+        let typedOnly = try await tools.perform("plan_before_reset", argumentsJSON:
+            #"{"clock":{"local_timezone":"UTC"},"use_saved_plan":false}"#)
+        let chats = try await tools.perform("plan_neighbor_chats", argumentsJSON: "{}")
+        await local.close()
+
+        XCTAssertTrue(home.contains("published server schedule"), home)
+        XCTAssertTrue(home.contains("in 0 h 10 min"), home)
+        XCTAssertTrue(abroad.contains("in 17 h 10 min"), abroad)
+        XCTAssertFalse(typedOnly.contains("Next game reset"), typedOnly)
+        XCTAssertTrue(chats.contains("Checking chats since"), chats)
+    }
+
     func testNativeBeforeResetRechecksADoneCounterFromAnotherGameDay() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T05:10:00Z"))
         let config = URLSessionConfiguration.ephemeral
