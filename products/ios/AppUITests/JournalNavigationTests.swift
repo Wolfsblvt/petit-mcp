@@ -7691,87 +7691,87 @@ final class JournalNavigationTests: XCTestCase {
     ///
     /// Run this on a narrow iPhone, the Duo and an iPad. Each picture is attached as “Room · name · appearance”.
     /// The journal's pages are the app's sample pages, the goal is invented and the bids are the bundled sample shop.
-    @MainActor func testPhotographBookRooms() {
+    @MainActor func testPhotographBookRoomsByDay() { photographBookRooms("light", .light) }
+
+    @MainActor func testPhotographBookRoomsAtNight() { photographBookRooms("dark", .dark) }
+
+    @MainActor private func photographBookRooms(_ label: String, _ appearance: XCUIDevice.Appearance) {
         continueAfterFailure = false
-        executionTimeAllowance = 480
-        let passes: [(label: String, appearance: XCUIDevice.Appearance)] = [("light", .light), ("dark", .dark)]
+        executionTimeAllowance = 420
         addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-        for pass in passes {
-            XCUIDevice.shared.appearance = pass.appearance
-            let app = screenshotJournalApp()
-            app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-            app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
-            app.launch()
-            func photograph(_ room: String) {
-                let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-                picture.name = "Room · \(room) · \(pass.label)"
-                picture.lifetime = .keepAlways
-                add(picture)
-            }
-            func labelled(_ words: String) -> XCUIElement {
-                app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-            }
-
-            // A cold simulator can take minutes before automation connects.
-            let today = app.buttons["Today"].firstMatch
-            XCTAssertTrue(today.waitForExistence(timeout: 180), app.debugDescription)
-            today.tap()
-            // A first evening without a planet shows its own cover here, with no goal to add yet.
-            let addGoal = app.buttons.matching(identifier: "first-move-add-goal")
-            _ = addGoal.firstMatch.waitForExistence(timeout: 20)
-            photograph("Today before the first goal")
-            XCTAssertLessThanOrEqual(addGoal.count, 1, "Today offers a new goal once. " + app.debugDescription)
-
-            openJournalRow("Open my journal", in: app)
-            XCTAssertTrue(labelled("An afternoon harvest").waitForExistence(timeout: 20), app.debugDescription)
-            photograph("Journal")
-            let row = app.buttons.matching(identifier: "journal-page-row").firstMatch
-            if row.exists && row.isHittable {
-                // On iPad the page opens beside its list, and its row is the chosen one.
-                row.tap()
-                XCTAssertTrue(app.buttons["Back to journal pages"].waitForExistence(timeout: 10), app.debugDescription)
-                photograph("Journal with a page beside its list")
-            } else {
-                let open = app.buttons["Open page"].firstMatch
-                for _ in 0..<4 where !canTap(open, in: app) { app.swipeUp() }
-                XCTAssertTrue(canTap(open, in: app), app.debugDescription)
-                open.tap()
-                let page = app.navigationBars["Journal page"]
-                XCTAssertTrue(page.waitForExistence(timeout: 10), app.debugDescription)
-                photograph("Journal page")
-                page.buttons["Done"].tap()
-                XCTAssertTrue(page.waitForNonExistence(timeout: 10), app.debugDescription)
-            }
-
-            openPersonalPlayPlan(in: app)
-            XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10), app.debugDescription)
-            app.buttons["Add goal"].firstMatch.tap()
-            let title = app.textFields["Goal title"]
-            XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
-            title.tap()
-            title.typeText("Plant the pear trees")
-            photograph("Goal editor")
-            openJournalSheetRow("Save", in: app)
-            XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
-            XCTAssertTrue(labelled("Plant the pear trees").waitForExistence(timeout: 10), app.debugDescription)
-            photograph("Play plan")
-            goBack(in: app)
-
-            let market = app.buttons["Market"].firstMatch
-            XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
-            market.tap()
-            XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
-            let sample = app.buttons["Explore a sample shop"].firstMatch
-            XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
-            for _ in 0..<4 where !canTap(sample, in: app) { app.swipeUp() }
-            sample.tap()
-            XCTAssertTrue(sample.waitForNonExistence(timeout: 10), app.debugDescription)
-            for _ in 0..<2 { app.swipeDown() }
-            photograph("Market")
-            app.swipeUp()
-            photograph("Market further down")
-            app.terminate()
+        XCUIDevice.shared.appearance = appearance
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launch()
+        func photograph(_ room: String) {
+            let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            picture.name = "Room · \(room) · \(label)"
+            picture.lifetime = .keepAlways
+            add(picture)
         }
+        func labelled(_ words: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        }
+
+        // A cold simulator can take minutes before automation connects.
+        let today = app.buttons["Today"].firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 180), app.debugDescription)
+        today.tap()
+        // A first evening without a planet shows its own cover here, with no goal to add yet.
+        let addGoal = app.buttons.matching(identifier: "first-move-add-goal")
+        _ = addGoal.firstMatch.waitForExistence(timeout: 20)
+        photograph("Today before the first goal")
+        XCTAssertLessThanOrEqual(addGoal.count, 1, "Today offers a new goal once. " + app.debugDescription)
+
+        openJournalRow("Open my journal", in: app)
+        XCTAssertTrue(labelled("An afternoon harvest").waitForExistence(timeout: 20), app.debugDescription)
+        photograph("Journal")
+        let row = app.buttons.matching(identifier: "journal-page-row").firstMatch
+        if row.exists && row.isHittable {
+            // On iPad the page opens beside its list, and its row is the chosen one.
+            row.tap()
+            XCTAssertTrue(app.buttons["Back to journal pages"].waitForExistence(timeout: 10), app.debugDescription)
+            photograph("Journal with a page beside its list")
+        } else {
+            let open = app.buttons["Open page"].firstMatch
+            for _ in 0..<4 where !canTap(open, in: app) { app.swipeUp() }
+            XCTAssertTrue(canTap(open, in: app), app.debugDescription)
+            open.tap()
+            let page = app.navigationBars["Journal page"]
+            XCTAssertTrue(page.waitForExistence(timeout: 10), app.debugDescription)
+            photograph("Journal page")
+            page.buttons["Done"].tap()
+            XCTAssertTrue(page.waitForNonExistence(timeout: 10), app.debugDescription)
+        }
+
+        openPersonalPlayPlan(in: app)
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Add goal"].firstMatch.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        title.tap()
+        title.typeText("Plant the pear trees")
+        photograph("Goal editor")
+        openJournalSheetRow("Save", in: app)
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(labelled("Plant the pear trees").waitForExistence(timeout: 10), app.debugDescription)
+        photograph("Play plan")
+        goBack(in: app)
+
+        let market = app.buttons["Market"].firstMatch
+        XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
+        market.tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 10), app.debugDescription)
+        let sample = app.buttons["Explore a sample shop"].firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !canTap(sample, in: app) { app.swipeUp() }
+        sample.tap()
+        XCTAssertTrue(sample.waitForNonExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<2 { app.swipeDown() }
+        photograph("Market")
+        app.swipeUp()
+        photograph("Market further down")
     }
 
     func testBrowseReadingsByDayAndCompareAnOlderPair() {
