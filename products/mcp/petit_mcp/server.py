@@ -21,7 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
-from . import catch_log, catch_up, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, spare
+from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -56,14 +56,14 @@ PLAYER_QUESTIONS = (
     "Nothing needs connecting first. Check records before asking. Use list_planets or answer from chat. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game. "
     "Use their language. "
-    "Earn Dough or what sells best, plan_earn_dough. "
-    "For easy achievements tonight, plan_achievements. "
+    "Earn Dough or what sells best, plan_earn_dough; "
+    "easy achievements tonight, plan_achievements. "
     "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
     "Days off, plan_bigger_project. "
     "Whose friendship first or Glenn's next unlock, plan_neighbor_bonds. "
     "Which islet, plan_starsea_voyage. "
-    "Who to invite to move in, plan_neighbor_invitation. Say it's permanent. "
-    "On request record_catch by name, undo with take_back_catch. "
+    "Who moves in, plan_neighbor_invitation. Say it's permanent. "
+    "On request record_catch, undo with take_back_catch. "
     "Shops, browse_shops with currency, budget, affordable; "
     "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
@@ -71,17 +71,17 @@ PLAYER_QUESTIONS = (
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
     "what to cook, find_dishes_from_my_bag with said_counts; "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
-    "one visit, plan_neighbor_visit by name; "
+    "one visit, plan_neighbor_visit; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before reset, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
     "decorating \"my house\", a room, garden, plan_decorating, feel in their words; "
-    "crafting, find_crafts_from_my_bag with said_counts or planet; "
+    "crafting, find_crafts_from_my_bag with said_counts; "
     "furniture, plan_furniture per piece, plan_crafting_session for a list; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
     "catching, find_what_to_catch (together: same_spot); "
-    "unknown creature, narrow_creature_sighting; "
+    "what did I find, identify_what_i_found; sighting hint, narrow_creature_sighting; "
     "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
     "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
@@ -1648,6 +1648,19 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
     trip = await hunting.outing(page, biome, season, planet_hour, language, weather,
                                 include_vignettes=include_vignettes, home=home)
     return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
+
+
+@mcp.tool(title=finds.TITLE, description=finds.DESCRIPTION, annotations=READ_SOURCE)
+async def identify_what_i_found(looks: finds.Looks, kind: finds.FoundKind | None = None,
+                                habitat: catching.HabitatWord | None = None, planet: PlanetRole | None = None,
+                                language: Language = "eng") -> dict[str, Any]:
+    book, collection, donations = journal(), None, None
+    if not planet and book.path.is_file():
+        planet, _ = week.resolve_planet(None, book.planning_roles())
+    if planet:
+        collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
+        donations = book.list_museum_donations(planet.uid, planet.server)["entries"]
+    return await finds.identify(looks, kind, habitat, language, collection, donations)
 
 
 @mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)

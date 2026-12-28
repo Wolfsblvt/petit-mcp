@@ -80,6 +80,12 @@ In chat, ask “I saw a small shadow in the river. Give me a hint first.” The 
 
 If you’re offline or the catalogue asks you to wait, the phone can use public guide responses still in its cache when their policy permits it. **Saved reference** gives the response date. Creature and islet lists can have different dates. If the islet list is unavailable, you can still check creature clues and mainland conditions. Try **Retry islet routes** when you reconnect. Saved goals and your own notes remain available even if neither list is cached.
 
+## What did I find?
+
+Tell Sprout how something looks, such as “I found something dark red on the beach with little arms.” She compares your words with the public descriptions of creatures, gathered things and crops, then names the likeliest ones with where they live, what they sell for and your saved mark. One more detail usually settles it. A match is a possibility. If you’d rather keep the mystery, ask for a hint and she uses the clue search above.
+
+Your words and marks are compared on the phone. The tool is `identify_what_i_found`. Descriptions are English, and some never mention a color.
+
 ## What can I catch?
 
 Ask Sprout “What can I fish in winter, and where?” or “Which bugs only come in spring?” The local tool `find_what_to_catch` narrows the public creature list by kind (fish, bugs or shore creatures), season, in-game hour, weather, region or habitat. Each creature comes with the windows the catalogue lists and its catch notes, such as shadow size, islets and exhibit. **listed** means a listed window includes what you asked. **open** means the catalogue lists no limit on it, and **unconfirmed** means the listing could not be compared, including an exact changeover hour. Ask “What can I catch tonight?” for a check at 22:00 in game, or “by day” for noon. Among equally good fits with the same saved status, creatures that match the asked season, time or weather in every listed window come first.

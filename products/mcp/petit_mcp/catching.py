@@ -38,7 +38,7 @@ DESCRIPTION = (
     "Season defaults to the current published one. Use year for all seasons. Give planet for saved marks. "
     "Unmarked means unknown. Set skip_ones_i_have to hide discoveries and donations. "
     "For “Which fish sell for the most?” set best_paid_first; sell_price is the listed price of a one-star catch. "
-    "Not for a creature the player saw and wants to identify: use narrow_creature_sighting, which gives hints before names.")
+    "To name something they describe, use identify_what_i_found. For a hint before names, use narrow_creature_sighting.")
 # Evidence strength of a creature's listed window, best first. A window that is listed beats one that is merely absent.
 FIT_ORDER = {"listed": 0, "open": 1, "unconfirmed": 2}
 # The rarer the chance, the earlier a creature is named: weather passes in hours, a season lasts months.
@@ -501,8 +501,8 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
         + ("Marks come from this planet's saved discoveries and donation reports; a creature without a mark is unknown, "
            "and Omnidex totals cannot identify one. " if marks is not None else
            "Without a planet nothing is known about what the player already has. ")
-        + "This answers what can be caught. To identify a creature the player saw and wants a hint about, use "
-          "narrow_creature_sighting, which gives hints before any names.")
+        + "This answers what can be caught. To name one from its looks use identify_what_i_found. For a hint before "
+          "any names use narrow_creature_sighting.")
     return result
 
 

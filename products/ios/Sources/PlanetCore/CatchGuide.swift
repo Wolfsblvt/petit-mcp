@@ -222,8 +222,8 @@ public enum CatchGuide {
                 + (withMarks ? "Marks come from this planet's saved collection notes and gallery marks; a creature without a mark "
                     + "is unknown, and Omnidex totals cannot identify one. "
                     : "Without a planet nothing is known about what the player already has. ")
-                + "This answers what can be caught. To identify a creature the player saw and wants a hint about, use "
-                + "narrow_creature_sighting, which gives hints before any names."
+                + "This answers what can be caught. To name one from its looks use identify_what_i_found. "
+                + "For a hint before any names use narrow_creature_sighting."
         }
     }
 

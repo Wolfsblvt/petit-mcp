@@ -17,8 +17,8 @@ enum CatchAndGiveLookup {
             + "For planet_hour, use tonight (22) or by day (12). Creatures listed only in the asked season, time or weather "
             + "come first among equally good fits with the same saved status. On a planet, what they already discovered or donated is told apart from what "
             + "is new to them; a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set "
-            + "skip_ones_i_have to hide the rest. Not for a creature the player saw and wants to identify: use "
-            + "narrow_creature_sighting, which gives hints before names.",
+            + "skip_ones_i_have to hide the rest. To name something they describe, use identify_what_i_found. "
+            + "For a hint before names, use narrow_creature_sighting.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "language": CatalogueLanguage.schema, "kind": ["type": "string", "enum": ["fish", "bug", "shore"]],
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
