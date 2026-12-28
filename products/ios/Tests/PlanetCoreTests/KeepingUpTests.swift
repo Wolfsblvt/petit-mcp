@@ -218,6 +218,32 @@ final class KeepingUpTests: XCTestCase {
         await session.close()
     }
 
+    func testASeasonIsToldFromAllItsMonths() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        // Mid-month days, so the month is the same in every time zone.
+        let days = (1...9).map { "2026-09-1\($0 - 1)" } + ["2026-10-10", "2026-10-11", "2026-10-12", "2026-11-10"]
+        for day in days {
+            let date = try XCTUnwrap(PlanetReading.instant(day + "T12:00:00Z"))
+            _ = try await book.save(id: UUID(), in: scope, playerText: "Page \(day)", happenedAt: date)
+        }
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let window = #""since":"2026-09-01T00:00:00Z","before":"2026-12-01T00:00:00Z""#
+        let season = try await tools.perform("what_did_i_do", argumentsJSON: "{\(window)}")
+        for words in ["pages · 13 saved", "6 of 13, picked from across the whole stretch", "2026-09: 9, 2026-10: 3, 2026-11: 1",
+                      "Page 2026-09-10", "Page 2026-11-10", "see_more · section pages, offset 0"] {
+            XCTAssertTrue(season.contains(words), season)
+        }
+        let ordered = try await tools.perform("what_did_i_do", argumentsJSON: "{\(window),\"section\":\"pages\"}")
+        XCTAssertTrue(ordered.contains("Page 2026-09-11"), ordered)
+        XCTAssertFalse(ordered.contains("Page 2026-11-10"), ordered)
+        XCTAssertTrue(ordered.contains("see_more · section pages, offset 10"), ordered)
+        await session.close()
+    }
+
     func testIngredientGroupsAndGalleryCountsUseSeparateEvidence() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()
