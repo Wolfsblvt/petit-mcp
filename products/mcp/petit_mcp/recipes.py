@@ -37,7 +37,8 @@ def _dish_type(value):
 
 
 DishType = Annotated[DishKind, BeforeValidator(_dish_type)]
-IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
+IngredientId = Annotated[str, Field(min_length=1, max_length=160, description="An in-game name or an item ID.")]
+FOOD_ID = re.compile(r"(?:crop|forage|critter)\.[0-9]{1,24}")
 IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
 RecipeMarks = Annotated[dict[Name, Literal["learned", "locked", "unknown"]], Field(min_length=1, max_length=200)]
 PlanningStates = dict[str, str | dict]
@@ -236,8 +237,10 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                       dish_type: DishType | None = None, recipe_ids: set[str] | None = None, known_items: dict[str, dict] | None = None,
                       meal_effect: Name | None = None, gifted_effects_only: bool = False,
                       recipe_priority: dict[str, int] | None = None, minimum_chef_level: int | None = None,
-                      prefer_low_cost: bool = False) -> dict:
-    """Choose dishes from the public discovery table using the player's stated conditions and journal."""
+                      prefer_low_cost: bool = False, best_paid_first: bool = False, saved_level: int | None = None) -> dict:
+    """Choose dishes from the public discovery table using the player's stated conditions and journal.
+
+    Best paid first puts the dearest dishes first among those equally far from ready. Dishes above the saved Chef Level follow."""
     result = await catalogue.fetch("/datasets/cooking", langs=language if language == "eng" else f"{language},eng")
     if result["status"] != "ok":
         return result
@@ -321,7 +324,13 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                             **({"meal_effects": effects[key]} if key in effects else {}),
                             **({"listed_recipe_teachers": teachers[key]} if key in teachers else {}),
                             **_cookware_guidance(row.get("cookware"))})
-    choices.sort(key=lambda c: ((recipe_priority or {}).get(c["recipe_id"], 0),
+    def pay(c):
+        if not best_paid_first:
+            return ()
+        above = saved_level is not None and (c["chef_level"] or 0) > saved_level
+        return above, -c.get("listed_min_sell_price", -1)
+
+    choices.sort(key=lambda c: ((recipe_priority or {}).get(c["recipe_id"], 0), pay(c),
                                 bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted" and
                                 c.get("recipe_evidence", {}).get("collection", {}).get("state") != "wanted",
                                 c.get("listed_min_sell_price", float("inf")) if prefer_low_cost else 0,
@@ -637,20 +646,28 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
                     cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None,
                     *, category: DishCategory | None = None, dish_type: DishType | None = None,
                     reports: GiftReports | None = None, learned_only: bool = False, meal_effect: Name | None = None,
-                    chef_evidence: dict | None = None) -> dict:
+                    chef_evidence: dict | None = None, best_paid_first: bool = False) -> dict:
     """Keep the menu’s planet and applied filters with the result, including an empty bag.
 
     A stated level filters the menu. A saved level marks each dish instead, because the player may have
     levelled since that report and may be asking about higher dishes on purpose."""
+    saved_level = (chef_evidence or {}).get("level")
+    if ingredient_id is not None and not FOOD_ID.fullmatch(ingredient_id):
+        named = await ingredient_named(ingredient_id, language)
+        if named["status"] != "ok":
+            return {**named, "role": {"uid": uid, "server": server}}
+        ingredient_id = named["id"]
     if records is None:
         page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
-                                 category=category, dish_type=dish_type, meal_effect=meal_effect)
+                                 category=category, dish_type=dish_type, meal_effect=meal_effect,
+                                 best_paid_first=best_paid_first, saved_level=saved_level)
     else:
         records, future_counts = bag_counts_at(records, datetime.now(UTC))
         records, names = await bag_names.labelled(records, language)
         page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
                                    category=category, dish_type=dish_type, reports=reports,
-                                   learned_only=learned_only, meal_effect=meal_effect)
+                                   learned_only=learned_only, meal_effect=meal_effect,
+                                   best_paid_first=best_paid_first, saved_level=saved_level)
         if future_counts:
             page["future_counts"] = future_counts
         if names:
@@ -668,14 +685,37 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
                      **({"category": category} if category is not None else {}),
                      **({"dish_type": dish_type} if dish_type is not None else {}),
                      **({"meal_effect": meal_effect} if meal_effect is not None else {}),
+                     **({"best_paid_first": True} if best_paid_first else {}),
                      **({"learned_only": True} if learned_only else {})}}
+
+
+async def ingredient_named(name: str, language: str) -> dict:
+    """Turn the player's word for a food into its public ID on this host, or offer the close names."""
+    said = re.sub(r"^(?:crop|forage|critter)\.", "", name.strip()).replace("-", " ")
+    forms = list(dict.fromkeys((said, *catalogue.singular_forms(said))))
+    options = {}
+    for lang in dict.fromkeys((language, "eng")):
+        found = await catalogue.match_names(forms, lang, inventory_only=True, close=8)
+        if found["status"] != "ok":
+            return found
+        close = {row["name"]: row.get("candidates", []) for row in found["unresolved"]}
+        for form in forms:
+            exact = [found["matched"][form]] if form in found["matched"] else close.get(form, [])
+            foods = {row["id"]: row for row in exact if FOOD_ID.fullmatch(row["id"])}
+            same = [key for key, row in foods.items() if catalogue.name_key(form) in
+                    {catalogue.name_key(row[label]) for label in ("name", "alt") if row.get(label)}]
+            if len(same) == 1:
+                return {"status": "ok", "id": same[0]}
+            options |= foods
+    return {"status": "choose_ingredient", "source": catalogue.SOURCE, "candidates": list(options.values()),
+            "action": "Choose the ingredient the player means, by its in-game name or ID."}
 
 
 async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, server: str, chef_level: int | None,
                         cookware: str | None, language: str, limit: int, offset: int,
                         ingredient_id: IngredientId | None = None, *, category: DishCategory | None = None,
                         dish_type: DishType | None = None, reports: GiftReports | None = None, learned_only: bool = False,
-                        meal_effect: Name | None = None) -> dict:
+                        meal_effect: Name | None = None, best_paid_first: bool = False, saved_level: int | None = None) -> dict:
     """Compare alternative dishes separately against one planet's recorded bag."""
     recipe_ids = None
     if learned_only:
@@ -692,13 +732,15 @@ async def pantry_dishes(states: PlanningStates, records: list[dict], uid: str, s
         recipe_ids = set(fed) if recipe_ids is None else recipe_ids & set(fed)
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
                              ingredient_id=ingredient_id, category=category, dish_type=dish_type, recipe_ids=recipe_ids,
-                             meal_effect=meal_effect, recipe_priority=fed)
+                             meal_effect=meal_effect, recipe_priority=fed, best_paid_first=best_paid_first,
+                             saved_level=saved_level)
     if page["status"] != "ok":
         return page
     alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id,
                                          reports=reports)
     return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
-            **({"menu_scope": "Dishes that use at least one stack in this bag, those with the fewest missing ingredients first."} if fed else {}),
+            **({"menu_scope": "Dishes that use at least one stack in this bag, those with the fewest missing ingredients first"
+                              + (", then the highest listed price." if best_paid_first else ".")} if fed else {}),
             "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
                         "options come first, then stock coverage within each group. Check grades, cookware and "
                         "unlocks in game. Continue at next_offset for more dishes.",
@@ -723,6 +765,15 @@ async def dishes_fed_by(records: list[dict], language: str) -> dict[str, int] | 
     return ingredient_groups.dishes_to_try(lookup["items"], held, listed if isinstance(listed, list) else []) or None
 
 
+def _raw_value(detail: dict, comparison: dict) -> int | float | None:
+    """What the counted ingredients of one dish would sell for uncooked, or None while any is missing or unpriced."""
+    prices = {item["id"]: item.get("sell_price") for slot in detail["requirements"] for item in slot["alternatives"]}
+    used = [(prices.get(item_id), count) for slot in comparison["slots"] for item_id, count in slot["use"].items()]
+    if not used or any(slot["unfilled"] for slot in comparison["slots"]) or any(price is None for price, _ in used):
+        return None
+    return sum(price * count for price, count in used)
+
+
 async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, server: str, language: str,
                          *, first_covered: bool = False, ingredient_id: IngredientId | None = None,
                          reports: GiftReports | None = None, set_aside: dict | None = None) -> list[dict]:
@@ -737,8 +788,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
                                  **({"lookup_action": detail["action"]} if detail.get("action") else {})})
             continue
         if ingredient_id is not None:
-            listed = any(item["id"] == ingredient_id for slot in detail["requirements"] for item in slot["alternatives"])
-            candidate = {**candidate, "ingredient_match": "listed_alternative" if listed else "unconfirmed"}
+            fits = any(item["id"] == ingredient_id for slot in detail["requirements"] for item in slot["alternatives"])
+            candidate = {**candidate, "ingredient_match": "listed_alternative" if fits else "unconfirmed"}
         comparison = plan_from_records(detail, uid, server, records, reports=reports, set_aside=set_aside)["stock_comparison"]
         grades = [{"ingredient": slot["label"], "grade": slot["grade"]} for slot in detail["requirements"] if slot.get("grade")]
         status = comparison["status"]
@@ -753,6 +804,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
                   "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"],
                   **({"other_fits": row["other_fits"]} if row.get("other_fits") else {})}
                  for row in comparison["slots"]]
+        if (raw := _raw_value(detail, comparison)) is not None:
+            candidate = {**candidate, "ingredients_sell_for": raw}
         if recipe_source := detail.get("recipe_source"):
             candidate = {**candidate, "recipe_source": recipe_source}
         if station := detail.get("station"):

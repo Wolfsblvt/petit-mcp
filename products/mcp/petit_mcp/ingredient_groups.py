@@ -42,19 +42,19 @@ def holding(item_ids) -> Listed:
     return lambda item: item["id"] in wanted
 
 
-def _price(value) -> int | float | None:
+def listed_price(value) -> int | float | None:
     value = value.get("value") if isinstance(value, dict) else value
     return value if type(value) in (int, float) and value >= 0 else None
 
 
 def _summary(item: dict, language: str) -> dict:
-    price = _price(item.get("sellPrice"))
+    price = listed_price(item.get("sellPrice"))
     return {**catalogue.item_summary(item, language), **({"sell_price": price} if price is not None else {})}
 
 
 def _grade(row: dict, table: str):
     """Plants record the grade they cook at. Creatures record it as their star rarity."""
-    value = row.get("cookingGrade") if table != "critter" else _price(row.get("rarity"))
+    value = row.get("cookingGrade") if table != "critter" else listed_price(row.get("rarity"))
     return value if type(value) is int else None
 
 

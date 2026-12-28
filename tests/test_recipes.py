@@ -275,6 +275,46 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["dishes"][-2]["lookup_status"], "recipe_card_mismatch")
         self.assertNotIn("slots", answer["dishes"][-2])
 
+    async def test_best_paid_dishes_come_first_with_the_price_of_their_raw_ingredients(self):
+        dishes = {"stew": (14, 1), "cake": (38, 6), "tea": (26, 1), "feast": (90, 1), "roast": (64, 9)}
+        rows = [{"chef": level, "cookware": "Pot", "priceLow": price, "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, (name, (price, level)) in enumerate(dishes.items(), 1)]
+        table = [{"id": f"recipe.{i}", "slug": name, "name": {"eng": name}, "extra": [
+                     {"label": {"eng": "Ingredients"}, "value": {"eng": "Berry + Truffle" if name == "feast" else "Berry"}}]}
+                 for i, name in enumerate(dishes, 1)]
+        berry = {"id": "crop.1", "kind": "crop", "slug": "berry", "name": {"eng": "Berry"}, "sellPrice": {"value": 24},
+                 "countsAs": [{"key": "berry", "name": {"eng": "Berry"}}]}
+        # A decoration can share a food's name. Only the food is an ingredient.
+        index = [{"id": "crop.1", "kind": "crop", "name": "Berry"}, {"id": "furniture.1", "kind": "furniture", "name": "Berry"}]
+        answers = {"/datasets/cooking": {"sections": [{"id": "dishes", "rows": rows}]}, "/recipe": table, "/crop": [berry],
+                   "/search-index": index, "/entities": [berry]}
+
+        def recipe(slug, crafts, language, *, dish_only, listed=None):
+            self.assertTrue(listed is None or listed(berry))
+            slots = [{"label": "Berry", "quantity": 1, "alternatives": [{"id": "crop.1", "sell_price": 24}]}]
+            if slug == "feast":
+                slots.append({"label": "Truffle", "quantity": 1, "alternatives": [{"id": "forage.2", "sell_price": 50}]})
+            return {"status": "ok", "recipe_id": f"recipe.{list(dishes).index(slug) + 1}", "requirements": slots}
+
+        names = {f"recipe.{i}": {"slug": name, "name": name} for i, name in enumerate(dishes, 1)}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {"status": "ok", "source": "fixture", "data": answers[path]}), \
+                patch("petit_mcp.catalogue.describe_items", return_value=names), \
+                patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_ingredient_count("42", "one", "crop.1", 2)
+            await server.mcp.call_tool("record_cooking_report", {"report": {
+                "uid": "42", "server": "one", "report_id": "level", "chef_level": 6}})
+            args = {"uid": "42", "server": "one", "best_paid_first": True}
+            _, best = await server.mcp.call_tool("find_dishes_from_my_bag", args)
+            _, berries = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "berries"})
+            _, unknown = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "ingredient_id": "moon dust"})
+        self.assertEqual([(dish["name"], dish.get("ingredients_sell_for")) for dish in best["dishes"]],
+                         [("cake", 24), ("tea", 24), ("stew", 24), ("roast", 24), ("feast", None)])
+        self.assertTrue(best["menu"]["best_paid_first"])
+        self.assertEqual(berries["menu"]["ingredient_id"], "crop.1")
+        self.assertEqual({dish["ingredient_match"] for dish in berries["dishes"]}, {"listed_alternative"})
+        self.assertEqual((unknown["status"], unknown["candidates"]), ("choose_ingredient", []))
+
     async def test_pantry_without_counted_stock_can_answer_locally(self):
         with patch("petit_mcp.catalogue.fetch") as lookup:
             answer = await recipes.pantry_dishes({}, [{"item_id": "crop.1", "quantity": 0}], "42", "test", None, None, "eng", 4, 0)
