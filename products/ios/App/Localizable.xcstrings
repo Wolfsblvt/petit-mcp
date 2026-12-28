@@ -29141,6 +29141,24 @@
               }
             }
           }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Save %lld as discovered"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Save %lld as discovered"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -29160,6 +29178,24 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld Einträge als gesucht speichern"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Save %lld as wanted"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Save %lld as wanted"
                 }
               }
             }
