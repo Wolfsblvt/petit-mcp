@@ -174,6 +174,20 @@ struct GuideReadingPage<Content: View>: View {
     }
 }
 
+/// One slip of paper on a reading page, for what belongs together there. A list page gets the same from its sections.
+struct GuidePaper<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) { content }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(GuidePagePalette.slip, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
 /// A working room of the book in the guide pages' colours: the journal, the play plan, the Market and their pages.
 ///
 /// It takes the place of the room's `List` or `Form` and stays a list, so search, selection, swipe actions and
