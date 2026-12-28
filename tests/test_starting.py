@@ -54,6 +54,12 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, json=[ITEMS[key] for key in request.url.params["ids"].split(",") if key in ITEMS])
             if path == "/recipe/sample-porridge":
                 return httpx.Response(200, json=CARD)
+            if path == "/retrieve":
+                asked = request.url.params["q"]
+                return httpx.Response(200, json={"chunks": [
+                    {"title": "Sample beginner guide", "path": "/guides/beginner-guide", "text": "Water the sample wheat."},
+                    {"title": "Sample choices", "path": "/guides/things-you-cannot-undo", "text": f"Sample answer to {asked}."},
+                    {"title": "Another page", "path": "/guides/hair-dye", "text": "Not for the first day."}]})
             return httpx.Response(404)
 
         for patcher in (patch.dict("os.environ", {"PETIT_STATE_DIR": state.name}),
@@ -71,6 +77,19 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertIn("beginner guide", planets["next"])
         self.assertIn("Nothing needs connecting first", server.PLAYER_QUESTIONS)
         self.assertIn("said_counts", server.PLAYER_QUESTIONS)
+
+    async def test_the_first_plan_of_a_new_player_brings_the_beginner_pages_and_a_goal_replaces_them(self):
+        _, plan = await server.mcp.call_tool("what_should_i_do_next", {"minutes": 20})
+        excerpts = [row["excerpt"] for row in plan["first_days"]["passages"]]
+        self.assertEqual(excerpts.count("Water the sample wheat."), 1)
+        self.assertEqual(len(excerpts), 1 + len(starting.FIRST_DAYS))
+        self.assertNotIn("Not for the first day.", excerpts)
+        asked = [url for url in self.requests if "/retrieve" in url]
+        self.assertEqual(len(asked), len(starting.FIRST_DAYS))
+        await server.mcp.call_tool("save_goal", {"id": "orchard", "title": "Visit the sample orchard", "minutes": 5})
+        _, plan = await server.mcp.call_tool("what_should_i_do_next", {"minutes": 20})
+        self.assertNotIn("first_days", {key for key, value in plan.items() if value is not None})
+        self.assertEqual(len([url for url in self.requests if "/retrieve" in url]), len(asked))
 
     async def test_counts_said_in_chat_answer_a_cooking_question_without_a_planet_or_saving(self):
         _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {"said_counts": [
