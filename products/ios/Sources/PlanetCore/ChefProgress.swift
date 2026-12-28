@@ -88,7 +88,7 @@ private struct ChefTable: Decodable, Sendable {
 }
 
 extension CatalogueReader {
-    /// The published Chef Level rows, joined with the proficiency tiers. Same table and result as `plan_chef_progress`.
+    /// The published Chef Level rows, joined with the proficiency tiers. Same table and result as `get_chef_level_requirements`.
     public func chefProgress(level: Int) async throws -> ChefProgress {
         guard level > 0 else { throw Failure.invalidQuery }
         let table = try await read(ChefTable.self, path: "datasets/cooking", route: "cooking", params: [])

@@ -34,7 +34,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 ## Questions Sprout can now answer
 
-`plan_seed_planting`, `compare_crop_bids`, `plan_chef_progress`, `get_catalogue_entry`, `match_catalogue_names` and `record_named_bag_counts` give Sprout the same answers the servers give for the same evidence, and `delete_play_goal`, `forget_collection_entry`, `remember_journal_page`, `correct_journal_page`, `forget_journal_page` and `undo_journal_save` let Sprout carry out those changes when the player asks. `tests/test_native_remaining_parity.py` and `products/ios/Tests/PlanetCoreTests/RemainingQuestionsTests.swift` feed the same synthetic evidence to each runtime.
+`plan_seed_planting`, `compare_crop_bids`, `get_chef_level_requirements`, `get_catalogue_entry`, `match_catalogue_names` and `record_named_bag_counts` give Sprout the same answers the servers give for the same evidence, and `delete_play_goal`, `forget_collection_entry`, `remember_journal_page`, `correct_journal_page`, `forget_journal_page` and `undo_journal_save` let Sprout carry out those changes when the player asks. `tests/test_native_remaining_parity.py` and `products/ios/Tests/PlanetCoreTests/RemainingQuestionsTests.swift` feed the same synthetic evidence to each runtime.
 
 - **Reading answers** stay reading answers. Names the player typed or transcribed are matched against the downloaded catalogue index on the device, and only fixed public tables or entries are requested.
 - **A change names the exact thing.** Deleting or forgetting needs the goal’s ID and title, or the note’s category and name. A wrong or missing match changes nothing and says so.
@@ -69,7 +69,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | What can I cook from my bag | `find_dishes_from_my_bag` | Same name | Same |
 | Undiscovered dishes | `plan_dish_discoveries` | Same name | Same |
 | Chef Level plan from saved progress | `plan_cooking_progress` | Same name | Same |
-| Published Chef Level milestones without a planet | `plan_chef_progress` | Same name | Same: the level is the player’s report, and a level the table skips stays unlisted |
+| Published Chef Level milestones without a planet | `get_chef_level_requirements` | Same name | Same: the level is the player’s report, and a level the table skips stays unlisted |
 | Quest dish names | `resolve_quest_dish` | Same name | Same |
 | Cooking screen reports | `record_cooking_report`, `list_cooking_reports`, `forget_cooking_report` | Same names | Same |
 | Recipe book marks | `compare_recipe_book`, `record_recipe_book`, `list_recipe_book`, `forget_recipe_book_entry` | Same names | Same |

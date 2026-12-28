@@ -68,12 +68,14 @@ enum NeighborLookup {
         let requested = try NeighborGiftRoundLookup.reserves(arguments["keep_in_bag"])
         let effect = rawEffect.trimmingCharacters(in: .whitespacesAndNewlines)
         let visit = try await guide.visit(slug)
-        let playerPlan = try await journal.read(scope)
+        // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
+        let (playerPlan, nameNote) = await recipes.naming(try await journal.read(scope))
         let (favorites, reserves, checks) = visit.giftComparison(in: playerPlan, keeping: requested)
         var lines = [visit.neighbor.title + " · " + (visit.source?.absoluteString ?? "Sample planet")]
+        if let nameNote { lines.append(nameNote) }
         if !reserves.isEmpty {
             lines.append("Held outside this visit: " + reserves.sorted { $0.key < $1.key }
-                .map { "\($0.value) × \($0.key)" }.joined(separator: ", "))
+                .map { "\($0.value) × \(playerPlan.stackLabel($0.key))" }.joined(separator: ", "))
         }
         lines += checks
         let history = playerPlan.possibleLastGifts(for: visit.neighbor.title)

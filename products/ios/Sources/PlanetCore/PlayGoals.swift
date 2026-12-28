@@ -492,7 +492,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         var plan = self
         plan.reportedIngredients = ingredientBag.filter { !ids.contains($0.itemID) }
         plan.reportedCrops = cropBag.filter { !ids.contains($0.catalogueItemID ?? $0.itemID) }
-        let warning = "Check counts dated after this plan: " + ids.sorted().joined(separator: ", ") + "."
+        let warning = "Check counts dated after this plan: " + ids.sorted().map(stackLabel).joined(separator: ", ") + "."
         return (plan, warning)
     }
 
@@ -521,6 +521,30 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         }
         sale.reportedCrops = crops
         return sale
+    }
+
+    /// Recorded ingredient stacks that carry only a catalogue ID, such as counts brought in from a portable file.
+    public var unnamedStackIDs: Set<String> {
+        Set(ingredientBag.filter { $0.name == nil && !$0.isPersonalItem }.map(\.itemID))
+    }
+
+    /// A copy that shows each unnamed recorded ingredient by its public name. Answers read the copy.
+    /// The journal never receives it, so the saved stacks keep exactly what the player recorded.
+    public func naming(_ names: [String: String]) -> Self {
+        guard !names.isEmpty else { return self }
+        var named = self
+        named.reportedIngredients = ingredientBag.map { stack in
+            guard stack.name == nil, let name = names[stack.itemID] else { return stack }
+            return BagCrop(itemID: stack.itemID, name: name, quantity: stack.quantity, observedAt: stack.observedAt,
+                           origin: stack.origin, iconSample: stack.iconSample, catalogueItemID: stack.catalogueItemID)
+        }
+        return named
+    }
+
+    /// A stack shown by its name with its catalogue ID, or by the ID alone when nothing names it.
+    public func stackLabel(_ id: String) -> String {
+        guard let name = ingredientBag.first(where: { $0.itemID == id })?.name, !name.isEmpty, name != id else { return id }
+        return "\(name) [\(id)]"
     }
 
     /// Use counts the player gave for one answer. Each replaces the saved count of the same catalogue item,
@@ -1824,5 +1848,13 @@ public actor PlayGoalJournal {
             try JSONEncoder().encode(all).write(to: file, options: .atomic)
         }
         entries = all
+    }
+}
+
+extension PlayGoals {
+    /// A copy that uses counts the player just said, replacing saved counts for the same items. Answers use it
+    /// once and drop it. It is never saved.
+    public func saying(_ said: SaidCounts, at now: Date) -> Self {
+        forThisCheck(said.counts, at: now).naming(said.names)
     }
 }

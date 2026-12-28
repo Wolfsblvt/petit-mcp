@@ -55,7 +55,9 @@ enum CookingLookup {
         description: "Compare a remembered dish name with recipe cards. Use memo_query for a Memo title or a feature that explicitly requires one. Add an ingredient clue or a visible slot grade such as stellar. If both are given, look for a slot that matches both. Exact title and Memo evidence keep precedence. Include the reported Dough reward and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["dish_clue"], "properties": [
             "dish_clue": label, "memo_query": label, "ingredient_clue": label, "ingredient_grade": label, "set_aside": reservesSchema,
-            "order_reward_dough": count
+            "order_reward_dough": count,
+            "chef_level": ["type": "integer", "minimum": 1,
+                           "description": "Give only a level the player states. Otherwise the dated level in their latest saved cooking report is named and used."]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let tools = [record, list, forget, plan, quest]
@@ -111,18 +113,20 @@ enum CookingLookup {
             guard previousDay == nil || (clock != nil && offset > 0) else {
                 throw MCPError.invalidParams("Use the returned continuation fields with a game clock, or start a fresh cooking plan.")
             }
-            let page = try await recipes.cookingProgressPage(in: journal.read(scope), gameDay: day, target: target,
+            let saved = try await journal.read(scope)
+            let (named, note) = await recipes.naming(saved)
+            let page = try await recipes.cookingProgressPage(in: named, gameDay: day, target: target,
                                                            reserving: reserves(args), offset: offset, clock: clock,
                                                            previousGameDayStart: previousDay)
-            guard let next = page.nextOffset else { return page.text }
+            guard let next = page.nextOffset else { return noted(page.text, note) }
             var continuation: [String: Value] = ["offset": .int(next)]
             if let dayStart = page.gameDayStart {
                 continuation["previous_game_day_start"] = .string(PlanetReading.exportTimestamp(dayStart))
             }
             let fields = String(decoding: try JSONEncoder().encode(continuation), as: UTF8.self)
-            return page.text + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields
+            return noted(page.text, note) + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields
         case quest.name:
-            guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "ingredient_grade", "set_aside", "order_reward_dough"].contains($0) }),
+            guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "ingredient_grade", "set_aside", "order_reward_dough", "chef_level"].contains($0) }),
                   let clue = try optionalLabel(args, "dish_clue") else {
                 throw MCPError.invalidParams("Supply the quest dish clue.")
             }
@@ -131,12 +135,25 @@ enum CookingLookup {
                 guard case .int(let amount) = value, amount >= 0 else { throw MCPError.invalidParams("Use a nonnegative Dough reward.") }
                 reward = amount
             } else { reward = nil }
-            return try await recipes.questDish(clue, memoQuery: optionalLabel(args, "memo_query"),
-                                              ingredientClue: optionalLabel(args, "ingredient_clue"),
-                                              ingredientGrade: optionalLabel(args, "ingredient_grade"), reward: reward,
-                                              in: journal.read(scope), reserving: reserves(args))
+            var statedLevel: Int?
+            if let value = args["chef_level"] {
+                guard case .int(let level) = value, level >= 1 else { throw MCPError.invalidParams("Use a positive Chef Level.") }
+                statedLevel = level
+            }
+            let saved = try await journal.read(scope)
+            let (named, note) = await recipes.naming(saved)
+            let answer = try await recipes.questDish(clue, memoQuery: optionalLabel(args, "memo_query"),
+                                                    ingredientClue: optionalLabel(args, "ingredient_clue"),
+                                                    ingredientGrade: optionalLabel(args, "ingredient_grade"), reward: reward,
+                                                    chefLevel: statedLevel, in: named, reserving: reserves(args))
+            return noted(answer, note)
         default: throw MCPError.invalidParams("Unknown cooking operation.")
         }
+    }
+
+    /// Say once, ahead of the answer, that some stacks keep their catalogue ID because the public name list was down.
+    static func noted(_ text: String, _ note: String?) -> String {
+        note.map { $0 + "\n" + text } ?? text
     }
 
     private static func optionalLabel(_ args: [String: Value], _ field: String) throws -> String? {

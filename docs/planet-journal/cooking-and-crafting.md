@@ -28,7 +28,7 @@ If a cooking report is dated ahead of the plan, check the capture time. The jour
 
 The same applies to a recipe marked learned ahead of the plan. Check its time in the journal. If you have an earlier independent discovery for that recipe, the guide can still use it.
 
-You can also ask Sprout what the next Chef Levels need without opening a planet. Try “What does Chef Level 5 need?” Sprout reads the published milestones around the level you give (`plan_chef_progress`). The level is your report, a level the table skips stays unlisted, and the answer never uses your bag or saved progress. For a plan that does, use **Plan Chef progress**.
+You can also ask Sprout what the next Chef Levels need without opening a planet. Try “What does Chef Level 5 need?” Sprout reads the published milestones around the level you give (`get_chef_level_requirements`). The level is your report, a level the table skips stays unlisted, and the answer never uses your bag or saved progress. For a plan that does, use **Plan Chef progress**.
 
 For discoveries, the phone checks public cooking links for up to three of your largest unreserved crop or forage stacks before choosing the first page. With Pineapple and Carrot, for example, look for Pinecarrot Blaze and check the Blender. The recipe card and your counts decide whether the dish fits the rotation. The phone matches the public lists locally.
 
@@ -49,6 +49,17 @@ In **Identify a quest dish**, enter the name you heard and any Memo title, ingre
 You can also enter a feature title. If the feature explicitly requires a Memo, the guide checks that Memo’s title, instruction and story for dish names. Neighbor names and feature titles provide context. If your dish name and the Memo point to different recipes, check the objective in game before spending ingredients.
 
 The cooking table can name a teacher for an exact recipe even when the recipe card only mentions an activity. Check the Neighbor’s event and your own recipe book before cooking. A listed teacher gives you a place to look for the unlock.
+
+## Use what you have already told Sprout
+
+Sprout answers from your own records before it asks you anything. These apply in chat and on the Recipe guide screens, and nothing below saves a new count, name or level.
+
+- **Named stacks.** Counts that arrived only by catalogue ID, such as a desktop transfer, are named from Miracle Parade’s public name list. The phone picks the names locally, so the catalogue never learns which items you hold. Cooking, Chef progress, quest, gift and before-reset answers then read “Oats [item.101]” instead of a bare ID. If the list can’t be read, the answer keeps the ID and says so.
+- **Your saved Chef Level.** Without a level in your question, dish menus, discovery ideas, Chef progress and quest answers compare each dish with the Chef Level from your latest saved cooking report and name that report and its date. A saved level only marks a dish as reached or a number of levels above it. Higher dishes stay in the list, because you may have levelled up since. A level you type wins, and it filters the menu.
+- **Something to cook for a Neighbor.** A gift-round stop with no packed gift can suggest a learned dish that the rest of the bag covers when the Neighbor’s public profile lists a matching category, such as stews or fruit dishes. Their individual reaction stays unknown, so confirm the gift in game first.
+- **A dish for the cooking Footprint.** When a saved checklist has an open “Cook a dish” Footprint, the before-reset plan names a learned dish that your counted bag covers after the stock set aside for gifts, goals and your minimums. If no dish is covered, it says what to check first: a count to redo, a locked appliance, a dish reported at its daily cap or missing recipe-book marks.
+- **Which game day it is.** Gift, cooking and before-reset plans say the time now, when the game day began and how long remains until the next reset. A dish reported at its daily cap says to cook it again after the reset that follows that report.
+- **Starting from a conversation.** Say “I have 5 potatoes and some wheat” and Sprout compares dishes for the counts that have a number, without saving them. They replace saved counts for the same items in that answer only. A name that matches no item, or two items, is listed so you can say which one you meant. Ask Sprout to record them in your bag when you want to keep them.
 
 ## Save a recipe or a craft
 

@@ -121,11 +121,11 @@ final class RemainingQuestionsTests: XCTestCase {
     func testChefProgressNeverBorrowsALaterLevelAsTheNextOne() async throws {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
         let tools = try await session.catalogue()
-        let four = try await tools.perform("plan_chef_progress", argumentsJSON: #"{"chef_level":4}"#)
+        let four = try await tools.perform("get_chef_level_requirements", argumentsJSON: #"{"chef_level":4}"#)
         XCTAssertTrue(four.contains("Current: Chef Level 4 · Current requirement · Current unlock"), four)
         XCTAssertTrue(four.contains("Next: Chef Level 5 · Next requirement · Next unlock"), four)
         XCTAssertTrue(four.contains("Highest listed level: 7"), four)
-        let five = try await tools.perform("plan_chef_progress", argumentsJSON: #"{"chef_level":5}"#)
+        let five = try await tools.perform("get_chef_level_requirements", argumentsJSON: #"{"chef_level":5}"#)
         XCTAssertTrue(five.contains("Next: Chef Level 6 is not listed"), five)
         XCTAssertTrue(five.contains("Chef Level 7 · Later unlock"), five)
         await session.close()

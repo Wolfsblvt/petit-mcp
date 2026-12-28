@@ -212,7 +212,7 @@ final class NativeToolParityTests: XCTestCase {
 
         let told = try await tools.perform("lookup_cooking_recipe",
             argumentsJSON: #"{"saved_goal_id":"\#(id)","counts_for_this_check":{"material.10":9,"material.99":2}}"#)
-        XCTAssertTrue(told.contains("Counts for this check only, not saved: material.10 × 9."), told)
+        XCTAssertTrue(told.contains("Counts for this check only, not saved: Fixture wood [material.10] × 9."), told)
         XCTAssertTrue(told.contains("Not part of this check: material.99."), told)
         XCTAssertTrue(told.contains("Keep 8 × Fixture wood [material.10] · 9 counted"), told)
         XCTAssertTrue(told.contains("your count for this check, not saved"), told)

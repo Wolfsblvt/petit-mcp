@@ -58,7 +58,7 @@ enum CraftingSessionLookup {
             findStops = flag
         }
 
-        let plan = try await goals.read(scope)
+        let (plan, nameNote) = await guide.naming(try await goals.read(scope))
         var savedRecipes: [SavedRecipe] = []
         var savedOrders: [(UUID, Int)] = []
         for id in goalIDs {
@@ -88,6 +88,7 @@ enum CraftingSessionLookup {
             lines.append("Each saved goal uses its saved batch: " + zip(savedRecipes, savedOrders)
                 .map { recipe, order in "\(recipe.title) × \(order.1)" }.joined(separator: ", ") + ".")
         }
+        if let nameNote { lines.append(nameNote) }
         lines.append(packing.report)
         if !packing.smallerPreviews.isEmpty || !packing.smallerBatches.isEmpty {
             lines.append("Try one change at a time. Keep the other recipes.")

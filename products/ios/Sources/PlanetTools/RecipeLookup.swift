@@ -120,16 +120,23 @@ enum RecipeLookup {
         let plan: PlayGoals
         let packing: RecipePacking
         var lines: [String]
+        var nameNote: String?
         switch check {
         case .preview(let previewSlug):
             guard !price else { throw MCPError.invalidParams("Use a saved planet recipe to price the surplus.") }
             recipe = SavedRecipe(try await guide.recipe(previewSlug))
-            plan = try await goals.read(scope).forThisCheck(toldCounts)
+            let stored = try await goals.read(scope)
+            let named = await guide.naming(stored.forThisCheck(toldCounts))
+            plan = named.plan
+            nameNote = named.note
             packing = plan.packRecipes(orders, giftGoals: visits, preview: (recipe, requestedCrafts ?? 1))
             lines = ["Preview only. Your goals, visit and counts stay unchanged."] + recipe.instructions
             if !recipe.ingredientChoices.isEmpty { lines.append(optionsLine(recipe, label: "Preview ingredients")) }
         case .saved(let id):
-            plan = try await goals.read(scope).forThisCheck(toldCounts)
+            let stored = try await goals.read(scope)
+            let named = await guide.naming(stored.forThisCheck(toldCounts))
+            plan = named.plan
+            nameNote = named.note
             guard let goal = plan.goals.first(where: { $0.id == id }), let saved = goal.recipe else {
                 return "This plan has no saved recipe for that goal."
             }
@@ -140,6 +147,7 @@ enum RecipeLookup {
             orders.insert((id, requestedCrafts ?? goal.batchSize), at: 0)
             packing = plan.packRecipes(orders, giftGoals: visits)
         }
+        if let nameNote { lines.append(nameNote) }
         if !toldCounts.isEmpty {
             var relevant = Set(recipe.ingredientChoices.map(\.id))
             for order in orders {
@@ -151,9 +159,9 @@ enum RecipeLookup {
             let used = toldCounts.keys.filter(relevant.contains).sorted()
             let unused = toldCounts.keys.filter { !relevant.contains($0) }.sorted()
             if !used.isEmpty {
-                lines.append("Counts for this check only, not saved: " + used.map { "\($0) × \(toldCounts[$0] ?? 0)" }.joined(separator: ", ") + ".")
+                lines.append("Counts for this check only, not saved: " + used.map { "\(plan.stackLabel($0)) × \(toldCounts[$0] ?? 0)" }.joined(separator: ", ") + ".")
             }
-            if !unused.isEmpty { lines.append("Not part of this check: " + unused.joined(separator: ", ") + ".") }
+            if !unused.isEmpty { lines.append("Not part of this check: " + unused.map(plan.stackLabel).joined(separator: ", ") + ".") }
         }
         if price, sampleDate != nil { lines.append("Sample prices at the time of the reading.") }
         lines.append(price ? packing.sale(in: plan, using: shop, at: sampleDate ?? .now) : packing.report)

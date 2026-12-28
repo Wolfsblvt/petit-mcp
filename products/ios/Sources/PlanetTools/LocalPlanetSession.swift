@@ -772,7 +772,8 @@ public struct LocalPlanetSession: Sendable {
                     "harvest": CropBagTools.harvestSchema
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
-        let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, PantryLookup.tool, PantryLookup.discover] + (canReadShop ? [CropBagTools.sale] : [])
+        let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, CropBagTools.normalPrices, PantryLookup.tool, PantryLookup.discover]
+            + (canReadShop ? [CropBagTools.sale] : [])
         let refresh = Tool(name: "refresh_market", title: "Check current Starmigo prices",
             description: "Request a fresh Starmigo display when accurate right-now prices or listings matter. Uses the game's existing sign-in and the player's live-check permission, saves the dated reading and reports the outcome. Then use the saved bid or listing tools for the new result. If sign-in or permission is missing, explain the returned next step. Never assume a refresh succeeded.",
             inputSchema: schema, annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true))
@@ -1082,7 +1083,7 @@ public struct LocalPlanetSession: Sendable {
             // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
             let priceTime = sampleDate ?? Date.now
             if request.name == BeforeResetLookup.tool.name {
-                let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, shop: homeShop,
+                let report = try await BeforeResetLookup.run(request.arguments ?? [:], reader: gradeReader, recipes: recipes, shop: homeShop,
                                                             playerPlan: resetPlan,
                                                             roster: PlanetReading.rosterForPlanning(in: selected, at: priceTime).card,
                                                             at: priceTime)
@@ -1197,6 +1198,21 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await PantryLookup.report(request.arguments ?? [:], guide: recipes, plan: plan,
                                                            discoveries: request.name == PantryLookup.discover.name,
                                                            sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CropBagTools.normalPrices.name {
+                let arguments = request.arguments ?? [:]
+                guard Set(arguments.keys).isSubset(of: ["harvest", "keep"]) else {
+                    throw MCPError.invalidParams("Give harvest stacks, or keep totals for the recorded bag.")
+                }
+                let report: String
+                if let harvest = arguments["harvest"] {
+                    guard arguments["keep"] == nil else { throw MCPError.invalidParams("Keep totals apply to the recorded bag, not a typed harvest.") }
+                    report = await recipes.normalPrices(harvest: try CropBagTools.harvestStacks(harvest))
+                } else {
+                    let keep = try CropBagTools.quantitiesToKeep(arguments["keep"])
+                    report = await recipes.normalPrices(bag: try await goals.read(scope), keeping: keep)
+                }
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == "get_crop_price_history" {

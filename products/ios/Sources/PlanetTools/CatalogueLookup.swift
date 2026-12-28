@@ -447,7 +447,7 @@ enum CatalogueLookup {
         return lines.joined(separator: "\n")
     }
 
-    static let chefProgress = Tool(name: "plan_chef_progress", title: "What do the next Chef Levels need?",
+    static let chefProgress = Tool(name: "get_chef_level_requirements", title: "What do the next Chef Levels need?",
         description: "Find the published Chef Level milestones around a level the player reports, with the proficiency tiers. This needs no planet. For a plan that uses the planet's saved Chef XP, learned marks and bag, use plan_cooking_progress.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["chef_level"],
                       "properties": ["chef_level": ["type": "integer", "minimum": 1]]],
