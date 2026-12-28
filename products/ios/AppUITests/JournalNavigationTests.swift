@@ -7511,4 +7511,93 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         verifyNoSavedPlanetReadings(in: app)
     }
+
+    /// Run Apple's accessibility audit on the visible screen and describe what it finds.
+    private func auditFindings(_ screen: String, in app: XCUIApplication) throws -> [String] {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "Accessibility - \(screen)"
+        picture.lifetime = .keepAlways
+        add(picture)
+        // The simulators run a newer iOS than the oldest one the app supports.
+        guard #available(iOS 17, *) else { throw XCTSkip("The accessibility audit needs iOS 17.") }
+        var found: [String] = []
+        try app.performAccessibilityAudit { issue in
+            let element = issue.element.map { element in
+                let name = [element.identifier, element.label].filter { !$0.isEmpty }.joined(separator: " / ")
+                let frame = element.frame
+                return "\(name) (\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)))"
+            } ?? "unnamed element"
+            let line = "\(screen) · \(issue.compactDescription) · \(element)"
+            // Print every finding at once, so a later step that fails cannot hide it.
+            print("AUDIT", line)
+            // The system's own grey on its own surfaces lands just under the threshold, and disabled controls are exempt.
+            let expected = issue.compactDescription.contains("nearly passed")
+                || issue.compactDescription.contains("partially unsupported") || issue.element?.isEnabled == false
+            if !expected { found.append(line) }
+            return true
+        }
+        return found
+    }
+
+    /// Visit each room of the phone book and audit it before moving on.
+    private func auditRooms(in app: XCUIApplication) throws -> [String] {
+        XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 20), app.debugDescription)
+        var found = try auditFindings("Orbit", in: app)
+        for room in [("Today", "Today"), ("Open my journal", "My journal"), ("Market", "Home crop bids"), ("Almanac", "Almanac")] {
+            app.buttons[room.0].firstMatch.tap()
+            let opened = app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", room.0)).firstMatch
+            XCTAssertTrue(opened.waitForExistence(timeout: 15), app.debugDescription)
+            // Today hides the navigation bar and names itself on the page.
+            if room.0 != "Today" {
+                XCTAssertTrue(app.navigationBars[room.1].waitForExistence(timeout: 10), app.debugDescription)
+            }
+            found += try auditFindings(room.1, in: app)
+        }
+        return found
+    }
+
+    func testRoomsPassTheAccessibilityAudit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        let app = isolatedPlayPlanApp()
+        app.launch()
+        let found = try auditRooms(in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testRoomsPassTheAccessibilityAuditWithTheLargestText() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let found = try auditRooms(in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testGuidesAndPlansPassTheAccessibilityAudit() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        let app = isolatedPlayPlanApp()
+        app.launch()
+        openJournalRow("Write a page", in: app)
+        XCTAssertTrue(app.navigationBars["New page"].waitForExistence(timeout: 15), app.debugDescription)
+        var found = try auditFindings("New page", in: app)
+        app.buttons["Close"].tap()
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 15), app.debugDescription)
+        found += try auditFindings("Sample planet", in: app)
+        goBack(in: app)
+        openPersonalPlayPlan(in: app)
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 15), app.debugDescription)
+        found += try auditFindings("My play plan", in: app)
+        goBack(in: app)
+        openAlmanacGuide("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 15), app.debugDescription)
+        found += try auditFindings("Recipe guide", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
 }

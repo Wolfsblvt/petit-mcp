@@ -1526,6 +1526,8 @@ struct PlanetJournalView: View {
                     NavigationLink("About Dear Little Planet") { JournalAboutView() }
                 }
                 .scrollContentBackground(.hidden)
+                // Without its own title, this page shows the one its neighbor in the pager left behind.
+                .navigationTitle(BookRoom.almanac.navigationTitle)
                 .accessibilityIdentifier("phone-almanac")
                 .tag(BookRoom.almanac)
             }
@@ -1546,6 +1548,8 @@ struct PlanetJournalView: View {
             compactOrbitRooms(selected: selected)
             phoneBookAsk
         }
+        // Like a system tab bar, the dock stops growing before its words break apart. Holding a button shows it large.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(8)
     }
 
@@ -1558,7 +1562,7 @@ struct PlanetJournalView: View {
                     Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
                         .frame(width: 26, height: 26).accessibilityHidden(true)
                 }
-                Text("Ask").font(.caption.weight(.semibold))
+                Text("Ask").font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
             }
             .padding(.horizontal, 10)
             .frame(minHeight: 48)
@@ -1573,6 +1577,10 @@ struct PlanetJournalView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Ask Sprout")
+        .accessibilityShowsLargeContentViewer {
+            if let mark = Self.sproutMarkOnDark { Image(uiImage: mark).renderingMode(.original) }
+            Text("Ask Sprout")
+        }
         .keyboardShortcut("k", modifiers: .command)
         .disabled(loading || importing)
     }
@@ -1799,7 +1807,7 @@ struct PlanetJournalView: View {
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: room.symbol).accessibilityHidden(true)
-                            Text(room.rawValue).font(.caption.weight(.semibold))
+                            Text(room.rawValue).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(selected == room ? Color.primary.opacity(0.13) : .clear, in: Capsule())
@@ -1808,6 +1816,7 @@ struct PlanetJournalView: View {
                     .buttonStyle(.plain)
                     .keyboardShortcut(room.shortcut, modifiers: .command)
                     .accessibilityLabel(room == .journal ? "Open my journal" : room.rawValue)
+                    .accessibilityShowsLargeContentViewer { Label(room.rawValue, systemImage: room.symbol) }
                     .accessibilityAddTraits(selected == room ? .isSelected : [])
                     .disabled(room == .market ? clearingSignIn : room != .almanac && (loading || importing))
                 }
