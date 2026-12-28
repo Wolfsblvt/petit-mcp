@@ -59,7 +59,8 @@ PLAYER_QUESTIONS = (
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress, which reads the saved Chef Level; "
     "what the bag can cook, find_dishes_from_my_bag, with counts the player mentions as said_counts; "
-    "a confusing quest dish or order, resolve_quest_dish with the dish clue, Memo title or ingredient; "
+    "a confusing quest dish, order or a Neighbor asking for food, resolve_quest_dish with the dish clue, Memo title or ingredient; "
+    "who a Neighbor or shopkeeper is, plan_neighbor_visit with their name; "
     "better crop grades, plan_crop_breeding with the confirmed layout or a saved report; "
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
     "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
@@ -70,7 +71,8 @@ PLAYER_QUESTIONS = (
     "who would like a gift, and who gets these strawberries, find_who_likes_item. "
     "When the player tells you something to keep, such as progress they just made, use record_cooking_report for Chef Level, XP or proficiency, "
     "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, "
-    "and remember_journal_page for a moment, with the planet it happened on. "
+    "and remember_journal_page for a moment or anything else worth remembering, such as a friend's planet code and what they like, "
+    "with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
@@ -356,7 +358,7 @@ def remember_my_planet(planet: starting.ToldPlanet) -> dict:
     """Only when the player asks you to keep things: remember the planet they name, with the UID and game server shown
     in game and an optional planet name. It joins the planet list as told by the player, without a reading date.
     Then save counts, levels or gifts for it with the usual record tools. Telling it again corrects the name.
-    A later collector reading for the same UID and server stays the same planet."""
+    A later collector reading for the same UID and server stays the same planet. For a friend's planet, use remember_journal_page."""
     role = {"uid": planet.uid, "server": planet.server}
     return {**journal().tell_planet(**role, name=planet.name), "planet": starting.told_row(**role, name=planet.name)}
 
@@ -703,7 +705,8 @@ async def get_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, 
                             language: Language = "eng") -> dict[str, Any]:
     """Find published seasons and featured Greenmarket crops from the specified in-game date, including upcoming windows.
     Use the player's game date and server clock; times have no timezone offset. Check live player market bids separately."""
-    return await catalogue.game_calendar(starting, windows, language)
+    calendar, crops = await asyncio.gather(catalogue.game_calendar(starting, windows, language), catalogue.crop_seasons(language))
+    return {**calendar, **crops} if calendar["status"] == "ok" else calendar
 
 
 @mcp.tool(title="Explore the game calendar", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
@@ -857,7 +860,9 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
                               bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
-    """Look up birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available. Supply candidate IDs to compare individual reactions.
+    """Look up one Neighbor by the name the player uses, including shopkeepers and other planet staff: who they are,
+    birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available.
+    Supply candidate IDs to compare individual reactions.
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
     Report catalogue_category_matches as catalogue category clues and category_hint_matches as dated guide clues. Preserve likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal.
@@ -1241,6 +1246,7 @@ async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, me
                              ingredient_grade: Name | None = None,
                              chef_level: recipes.ChefLevel | None = None) -> dict[str, Any]:
     """Compare confusing recipe names against exact catalogue slots and the named quest. Reserve ingredients by ID.
+    dish_clue is the dish title, or the word that may be in it, such as mushroom.
     Use ingredient_clue for a visible ingredient and ingredient_grade for a slot grade such as stellar.
     A matching slot helps order the shortlisted dishes while preserving exact title and Memo evidence.
     If clue_conflict is present, ask the player to check the current objective before choosing a dish.

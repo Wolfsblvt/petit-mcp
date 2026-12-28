@@ -163,6 +163,8 @@ def bag_category_evidence(records, reports, corpus, language, hints, source_hint
 def neighbor_profile(entry: dict, language: str) -> dict:
     """Project public encounter and profile facts from the already-fetched entry."""
     profile = {}
+    if isinstance(about := catalogue.localized(entry.get("description"), language), str):
+        profile["about"] = about
     galaxy = entry.get("galaxy")
     if isinstance(galaxy, dict) and isinstance(galaxy.get("value"), str):
         profile["galaxy"] = galaxy["value"]
@@ -194,9 +196,29 @@ async def gift_names(refs: list[dict], language: str, *, practice: bool) -> dict
     return await catalogue.describe_items(refs, language)
 
 
+async def named_entry(said: str, language: str) -> tuple[str, dict]:
+    """Read one public entry by its slug, or by the name a player uses in their language or English."""
+    slug = catalogue.name_key(said)
+    result = await catalogue.detail("neighbor", slug, language) if catalogue.SEGMENT.fullmatch(slug) else {"status": "not_found"}
+    if result["status"] != "not_found":
+        return slug, result
+    reference, by_name, _ = await neighbor_index(language)
+    if reference["status"] != "ok":
+        return slug, reference
+    slugs = {entry.get("slug") for entry, _ in by_name.get(slug, [])}
+    if len(slugs) == 1 and (known := slugs.pop()):
+        return known, await catalogue.detail("neighbor", known, language)
+    names = {catalogue.localized(entry.get("name"), language) for rows in by_name.values() for entry, _ in rows}
+    return slug, {"status": "not_found", "source": catalogue.SOURCE, "listed_neighbors": sorted(names - {None}),
+                  "coverage": "No listed Neighbor has this name. Ask the player which one they mean."}
+
+
 async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     practice = sample.sample_active.get() and slug.startswith("sample-")
-    result = sample.resident_guide(slug) if practice else await catalogue.detail("neighbor", slug, language)
+    if practice:
+        result = sample.resident_guide(slug)
+    else:
+        slug, result = await named_entry(slug, language)
     if result["status"] != "ok":
         if not practice and result["status"] in {"source_unavailable", "rate_limited"} and (hints := category_hints(slug)):
             return {**result, "category_hints": hints,
@@ -865,6 +887,7 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
                 stop["next_bond"]["source_level"] = "Dated Planet Card favor level. Confirm current Bond and Memo in game."
         packed_quantities = {row["id"]: row["pack_quantity"] for row in packing}
         corpus = None
+        earlier_dishes = {}
         for stop, _ in options:
             entry, parsed = by_name[catalogue.name_key(stop["name"])][0]
             slug = entry.get("slug")
@@ -890,9 +913,10 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
                     -row["planned_usable_quantity"], could_repeat(row)))
                 if (states is not None and "remaining_counts" in answer and not stop.get("gift")
                         and not stop.get("cooking_gift") and not stop.get("gift_timing_uncertain")):
-                    if dish := await liked_dish_suggestion(stop, corpus[0], states, bag, answer["remaining_counts"],
-                                                           reserves, language, cookware=cookware):
+                    if dish := await varied_dish_suggestion(stop, earlier_dishes, corpus[0], states, bag, answer["remaining_counts"],
+                                                            reserves, language, cookware=cookware):
                         stop["liked_dish_suggestion"] = dish
+                        earlier_dishes[stop["name"]] = Counter({row["item_id"]: row["quantity"] for row in dish["counts_used"]})
     return {**answer, "suggestions": stops, "packing_list": packing, "gift_status": "planned",
             "gift_coverage": "One loved or liked item per named stop without a gift report this round, where recorded quantities allow. "
                              "Check the dated counts and today's gift eligibility in game. Unallocated choices are substitutions. "
@@ -903,12 +927,38 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
 LIKED_DISH_CANDIDATES = 6
 
 
+def without_uses(remaining: dict, uses: Counter) -> dict:
+    """Leave out what dishes suggested to earlier stops would use."""
+    return {item: {**row, **{field: max(0, row[field] - uses[item]) for field in ("quantity", "usable_quantity")
+                             if row.get(field) is not None}}
+            for item, row in remaining.items()}
+
+
+async def varied_dish_suggestion(stop: dict, earlier: dict[str, Counter], corpus_items: dict, states: dict, bag: dict,
+                                 remaining: dict, reserves: dict, language: str, *, cookware: dict | None = None) -> dict | None:
+    """Prefer a dish the bag still covers after the dishes suggested to earlier stops, and say when two compete."""
+    async def suggest(left):
+        return await liked_dish_suggestion(stop, corpus_items, states, bag, left, reserves, language, cookware=cookware)
+
+    taken = sum(earlier.values(), Counter())
+    dish = await suggest(without_uses(remaining, taken)) if taken else None
+    if dish is None or dish["stock_status"] != "covered_by_recorded_counts":
+        repeat = await suggest(remaining)
+        if repeat and (dish is None or repeat["stock_status"] == "covered_by_recorded_counts"):
+            dish = repeat
+    if dish is None:
+        return None
+    short = {row["item_id"] for row in dish["counts_used"]
+             if taken[row["item_id"]] + row["quantity"] > remaining[row["item_id"]]["quantity"]}
+    competing = [name for name, uses in earlier.items() if short & uses.keys()]
+    return {**dish, **({"competes_for_ingredients_with": competing} if competing else {})}
+
+
 async def liked_dish_suggestion(stop: dict, corpus_items: dict, states: dict, bag: dict, remaining: dict,
                                 reserves: dict, language: str, *, cookware: dict | None = None) -> dict | None:
     """Offer one learned dish that fits a documented like, checked against the bag left after the round.
 
-    The Neighbor's reaction to the dish is unknown and nothing is set aside for it, so every stop
-    sees the same remaining bag."""
+    The Neighbor's reaction to the dish is unknown and nothing is set aside for it."""
     guide = stop.get("category_hints") or {"likes": [], "avoids": []}
     published = stop.get("catalogue_category_hints") or {"likes": [], "avoids": []}
     if not (guide["likes"] or published["likes"]):
@@ -966,7 +1016,7 @@ async def liked_dish_suggestion(stop: dict, corpus_items: dict, states: dict, ba
                       **({"check_grades_for": grades} if grades else {}),
                       **({"cookware_action": cookware_action} if cookware_action else {}),
                       "coverage": "A learned dish that fits a documented like. The Neighbor's reaction is unknown. "
-                                  "It uses the bag left after this round and reserves nothing, so another stop may suggest the same stacks."}
+                                  "It uses the bag left after this round and reserves nothing."}
         if status == "covered_by_recorded_counts":
             return suggestion
         fallback = fallback or suggestion

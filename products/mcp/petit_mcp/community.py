@@ -2793,7 +2793,8 @@ def application(settings: CommunitySettings, keys=None):
         """Only when the player asks you to keep things: remember the planet they name in this workspace, with the UID
         and game server shown in game and an optional planet name. It joins the planet list as told by the player,
         without a reading date. Then save counts, levels or gifts for it with the usual record tools.
-        Telling it again corrects the name. A later shared reading for the same UID and server stays the same planet."""
+        Telling it again corrects the name. A later shared reading for the same UID and server stays the same planet.
+        For a friend's planet, use remember_journal_page."""
         role = {"uid": planet.uid, "server": planet.server}
         saved = await journal.tell_planet(player_subject(write=True), **role, name=planet.name)
         return {**saved, "planet": starting.told_row(**role, name=planet.name)}
