@@ -32,6 +32,9 @@ extension PlayGoals {
     /// Recorded ingredients and gifts keyed by catalogue ID, independent of the market crop bag.
     public var recordedIngredients: [BagCrop] { ingredientBag.filter { !$0.isPersonalItem } }
 
+    /// Everything with a saved count, including a reported zero.
+    var countedItemIDs: Set<String> { Set((ingredientBag + cropBag).map { $0.catalogueItemID ?? $0.itemID }) }
+
     /// A later count of a linked market grade replaces its ingredient count, including a reported zero.
     var latestCatalogueStacks: [String: BagCrop] {
         var latest: [String: BagCrop] = [:]

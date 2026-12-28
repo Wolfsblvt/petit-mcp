@@ -20,6 +20,17 @@ class StackReading(BaseModel):
 Readings = Annotated[list[StackReading], Field(min_length=1, max_length=500)]
 
 
+class SaidStack(BaseModel):
+    """An assistant that hears "my wheat" and must send an amount invents one, which hides the saved stack."""
+
+    name: Name
+    quantity: ItemCount | None = Field(default=None, description="Only an amount the player gave. Leave it out for “my wheat”: "
+                                                                 "the saved count is used. 0 means they said none is left.")
+
+
+SaidCounts = Annotated[list[SaidStack], Field(max_length=500, description="Items the player named in this chat, with the amounts they gave.")]
+
+
 async def resolve(readings: Readings, language: str) -> dict:
     """Fetch only a public language index. Match names and check alias conflicts locally."""
     reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)

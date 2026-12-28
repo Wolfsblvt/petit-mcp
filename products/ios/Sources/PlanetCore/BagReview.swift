@@ -45,22 +45,27 @@ struct Earnings {
     let shop: HomeShopReading?
     let priceTime: Date
     let hasPlanet: Bool
+    var named: Set<String> = []
     var menu: DishGuide?
     var grades: [CropGrade] = []
 }
 
 extension CatalogueReader {
     /// Compare the same protected remainder with current bids, public catches and one-dish alternatives.
-    public func earnDough(plan: PlayGoals?, said: [HarvestStack], keep: [String: Int], question: CatchGuide.Question,
+    public func earnDough(plan: PlayGoals?, said: SaidStacks, keep: [String: Int], question: CatchGuide.Question,
                           minutes: Int?, shop: HomeShopReading?, priceTime: Date) async throws -> String {
         let resolved = await question.resolvingSeason(using: self)
         let earnings = Earnings(question: resolved, minutes: minutes, shop: shop, priceTime: priceTime, hasPlanet: plan != nil)
-        return try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language,
-                                 offset: 0, now: .now, earnings: earnings)
+        async let codes = RedeemCodes.load(using: self)
+        let answer = try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language,
+                                       offset: 0, now: .now, earnings: earnings)
+        let line = (try? await codes)?.doughLine(currency: GameMoney.name("Dough", language: question.language))
+        try Task.checkCancellation()
+        return [answer, line].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// Match the player's words locally. A failed name lookup must never silently restore an older count.
-    public func reviewBag(plan stored: PlayGoals?, card: PlanetReading?, said: [HarvestStack], keep: [String: Int],
+    public func reviewBag(plan stored: PlayGoals?, card: PlanetReading?, said: SaidStacks, keep: [String: Int],
                           language: String, offset: Int, at now: Date = .now) async throws -> String {
         let review = try await readBag(plan: stored, card: card, said: said, keep: keep, language: language,
                                        offset: offset, now: now, earnings: nil)
@@ -83,7 +88,7 @@ extension CatalogueReader {
     }
 
     /// The same protected remainder for a friend's visit. Only fixed public tables are requested.
-    public func friendVisit(hosting: Bool, plan: PlayGoals?, said: [HarvestStack], keep: [String: Int],
+    public func friendVisit(hosting: Bool, plan: PlayGoals?, said: SaidStacks, keep: [String: Int],
                             question: CatchGuide.Question, show: [String]) async throws -> String {
         var shared = await question.resolvingSeason(using: self)
         shared.sameSpot = true
@@ -91,7 +96,7 @@ extension CatalogueReader {
                                  now: .now, earnings: nil, visit: FriendVisit(hosting: hosting, question: shared, show: show))
     }
 
-    private func readBag(plan stored: PlayGoals?, card: PlanetReading?, said: [HarvestStack], keep: [String: Int],
+    private func readBag(plan stored: PlayGoals?, card: PlanetReading?, said: SaidStacks, keep: [String: Int],
                          language: String, offset: Int, now: Date, earnings: Earnings?,
                          visit: FriendVisit? = nil) async throws -> String {
         var earning = earnings
@@ -100,12 +105,15 @@ extension CatalogueReader {
         var plan = stored ?? PlayGoals()
         var warnings: [String] = []
         var uncertain = Set<String>()
+        var named: [String: String] = [:]
         if !said.isEmpty {
             do {
                 let current = try await resolve(said, language: language)
                 plan = plan.saying(current, at: now)
                 uncertain = current.uncertainIDs
                 warnings += current.unresolved
+                named = current.names.filter { current.named.contains($0.key) }
+                earning?.named = current.named
             } catch {
                 try Task.checkCancellation()
                 let warning = "Couldn’t match these counts. Check the names and count again when the public index is available."
@@ -130,6 +138,8 @@ extension CatalogueReader {
                 warnings.append("Market grades unavailable. Check normal prices in game.")
             }
         }
+        let unsaved = named.filter { !plan.countedItemIDs.contains($0.key) }.values.sorted()
+        if !unsaved.isEmpty { warnings.append("No saved count for \(unsaved.joined(separator: ", ")). Ask how many they have.") }
         let stacks = (plan.ingredientBag + plan.cropBag).sorted {
             ($0.catalogueItemID ?? $0.itemID, $0.observedAt) < ($1.catalogueItemID ?? $1.itemID, $1.observedAt)
         }

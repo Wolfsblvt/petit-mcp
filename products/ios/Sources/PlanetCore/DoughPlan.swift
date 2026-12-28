@@ -107,7 +107,7 @@ extension BagReview {
         let readings = CookingReadings(plan.cookingReports, at: now)
         let cookware = readings.cookware
         let counts = spare.filter { $0.value > 0 }
-        var choices: [(better: Bool, rank: Int, upside: Double, gain: Double, id: String, line: String)] = []
+        var choices: [(about: Bool, better: Bool, rank: Int, upside: Double, gain: Double, id: String, line: String)] = []
         for (id, dish) in dishes where !dish.blocked && recipes[id]?.isMaterialCraft != true {
             guard !dish.slots.isEmpty else { continue }
             let entry = menu[id]?.first
@@ -135,10 +135,12 @@ extension BagReview {
             let detail = check ? " · check card quantities and grades" : ""
             let action = better ? "Cook instead" : "Compare cooking"
             let line = "\(action) · \(dish.name) · \(ingredients) · \(sale.line(normalRaw: normal, sellRaw: raw, currency: currency)) · \(unlock)\(detail)"
-            choices.append((better, rank, upside, gain, id, line))
+            // A dish that uses an item the player named answers their question first.
+            let about = earning.named.isEmpty || !earning.named.isDisjoint(with: used.keys)
+            choices.append((about, better, rank, upside, gain, id, line))
         }
-        choices.sort { ($0.better ? 0 : 1, $0.rank, -$0.upside, -$0.gain, $0.id)
-            < ($1.better ? 0 : 1, $1.rank, -$1.upside, -$1.gain, $1.id) }
+        choices.sort { ($0.about ? 0 : 1, $0.better ? 0 : 1, $0.rank, -$0.upside, -$0.gain, $0.id)
+            < ($1.about ? 0 : 1, $1.better ? 0 : 1, $1.rank, -$1.upside, -$1.gain, $1.id) }
         return choices.prefix(3).map(\.line)
     }
 
@@ -163,16 +165,18 @@ extension BagReview {
             if let price = route.bids[id]?.unitPrice { prices[id] = Double(price) }
             else if let value = unitPrice(id), value > 0 { prices[id] = value }
         }
-        let ordered = prices.keys.sorted { (-(prices[$0] ?? 0), $0) < (-(prices[$1] ?? 0), $1) }
+        let ordered = prices.keys.sorted {
+            (earning.named.contains($0) ? 0 : 1, -(prices[$0] ?? 0), $0) < (earning.named.contains($1) ? 0 : 1, -(prices[$1] ?? 0), $1)
+        }
         let latest = plan.latestCatalogueStacks
-        for id in ordered.prefix(3) {
+        for id in ordered.prefix(max(3, earning.named.count)) {
             guard let row = latest[id], let price = prices[id] else { continue }
             let source = route.bids[id]?.destination ?? (id.hasPrefix("critter.") ? "normal, one star · check marks" : "normal")
             let label = name(id) ?? row.label
             let date = row.origin == .thisCheck ? "said now, unsaved" : row.observedAt.ISO8601Format()
             lines.append("Sell \(spare[id] ?? 0) spare \(label) · \(price.formatted()) \(currency) each · \(source) · \(date)")
         }
-        if ordered.isEmpty { lines.append(stacks.isEmpty ? "Tell me your counts and any gifts to keep." : "No priced spare stacks.") }
+        if ordered.isEmpty { lines.append(stacks.isEmpty ? "Tell me your counts and any gifts to keep. With an empty bag, start with the codes and with any catch. The best-paid ones may be rare." : "No priced spare stacks.") }
         let unpriced = spare.keys.filter { (spare[$0] ?? 0) > 0 && prices[$0] == nil }
         if !unpriced.isEmpty { lines.append("Check prices for \(unpriced.count) other spare stacks.") }
         if let note = route.note { lines.append(note) }

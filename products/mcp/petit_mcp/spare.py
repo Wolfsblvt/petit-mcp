@@ -191,6 +191,9 @@ async def chat_counts(records: list, said_counts, language: str, now: datetime) 
         if said["status"] != "ok":
             uncertain.update(row["item_id"] for row in records)
         records = starting.said_records(said.get("counts", {}), records, now)
+        saved = {row["item_id"] for row in records}
+        said.setdefault("unresolved", []).extend({"item_id": key, "reason": "no_amount_known", "ask": "How many do you have?"}
+                                                 for key in said.get("named", []) if key not in saved)
     return records, uncertain, said
 
 

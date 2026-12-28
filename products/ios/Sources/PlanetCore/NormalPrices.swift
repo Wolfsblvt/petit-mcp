@@ -2,11 +2,46 @@ import Foundation
 
 /// Counts a player said in chat, matched to public items. Nothing here is saved.
 public struct SaidCounts: Sendable {
-    public let counts: [String: Int]
+    public private(set) var counts: [String: Int]
     public let names: [String: String]
     /// What could not be matched, one line each, so the assistant can ask which item the player meant.
     public let unresolved: [String]
-    var uncertainIDs: Set<String> = []
+    let uncertainIDs: Set<String>
+    /// Items the player named without an amount. Their saved counts still stand.
+    public let named: Set<String>
+    public private(set) var assumed: Set<String> = []
+    /// No listed dish has more than four ingredient slots.
+    public static let enoughForOneDish = 4
+
+    init(counts: [String: Int], names: [String: String], unresolved: [String], uncertainIDs: Set<String> = [], named: Set<String> = []) {
+        self.counts = counts
+        self.names = names
+        self.unresolved = unresolved
+        self.uncertainIDs = uncertainIDs
+        self.named = named
+    }
+
+    /// Without a saved count, assume enough for one dish and let the answer say so.
+    public func enoughForADish(in plan: PlayGoals) -> Self {
+        var filled = self
+        filled.assumed = named.subtracting(plan.countedItemIDs)
+        for id in filled.assumed { filled.counts[id] = Self.enoughForOneDish }
+        return filled
+    }
+}
+
+/// What the player said they have. “My wheat” names a stack without giving an amount.
+public struct SaidStacks: Sendable, ExpressibleByArrayLiteral {
+    public var counted: [HarvestStack]
+    public var named: [String]
+    public var isEmpty: Bool { counted.isEmpty && named.isEmpty }
+
+    public init(counted: [HarvestStack], named: [String] = []) {
+        self.counted = counted
+        self.named = named
+    }
+
+    public init(arrayLiteral elements: HarvestStack...) { self.init(counted: elements) }
 }
 
 /// A public item with its normal sell price. The price may be a number or a labelled value.
@@ -44,8 +79,10 @@ extension CatalogueReader {
     }
 
     /// Match said names against the public list on this device. The catalogue never sees the player's words.
-    func resolve(_ said: [HarvestStack], language: String = "eng") async throws -> SaidCounts {
-        let labels = said.map(\.crop)
+    func resolve(_ said: SaidStacks, language: String = "eng") async throws -> SaidCounts {
+        let counted: [(name: String, quantity: Int?)] = said.counted.map { ($0.crop, $0.quantity) }
+        let spoken = counted + said.named.map { ($0, nil) }
+        let labels = spoken.map(\.name)
         let index = try await matchNames(labels + labels.compactMap(Self.singular), inventoryOnly: true, language: language)
         let open = Dictionary(index.unresolved.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var names: [String: String] = [:]
@@ -53,19 +90,19 @@ extension CatalogueReader {
         var unresolved: [String] = []
         var uncertain = Set<String>()
         var seen = Set<String>()
-        for stack in said {
+        for stack in spoken {
             // An unclear name is asked about. Only a name with no match at all is tried in the singular.
-            let singular = open[stack.crop]?.reason == .noExactMatch ? Self.singular(stack.crop) : nil
-            if let entry = index.matched[stack.crop] ?? singular.flatMap({ index.matched[$0] }) {
+            let singular = open[stack.name]?.reason == .noExactMatch ? Self.singular(stack.name) : nil
+            if let entry = index.matched[stack.name] ?? singular.flatMap({ index.matched[$0] }) {
                 names[entry.id] = entry.name
-                quantities[entry.id, default: []].insert(stack.quantity)
-            } else if seen.insert(RecipeGuide.catalogueNameKey(stack.crop)).inserted {
-                let choices = open[singular ?? stack.crop]?.candidates ?? []
-                if open[singular ?? stack.crop]?.reason == .ambiguous {
+                if let quantity = stack.quantity { quantities[entry.id, default: []].insert(quantity) }
+            } else if seen.insert(RecipeGuide.catalogueNameKey(stack.name)).inserted {
+                let choices = open[singular ?? stack.name]?.candidates ?? []
+                if open[singular ?? stack.name]?.reason == .ambiguous {
                     uncertain.formUnion(choices.map(\.id))
                 }
-                unresolved.append(choices.isEmpty ? "\(stack.crop) · no exact match in the public list"
-                    : "\(stack.crop) · could mean " + choices.prefix(5).map(\.line).joined(separator: "; "))
+                unresolved.append(choices.isEmpty ? "\(stack.name) · no exact match in the public list"
+                    : "\(stack.name) · could mean " + choices.prefix(5).map(\.line).joined(separator: "; "))
             }
         }
         var counts: [String: Int] = [:]
@@ -76,7 +113,8 @@ extension CatalogueReader {
                 unresolved.append("\(names[id] ?? id) · said as \(amounts.sorted().map(String.init).joined(separator: " and ")). Ask which count is right")
             }
         }
-        return SaidCounts(counts: counts, names: names, unresolved: unresolved, uncertainIDs: uncertain)
+        return SaidCounts(counts: counts, names: names, unresolved: unresolved, uncertainIDs: uncertain,
+                          named: Set(names.keys).subtracting(quantities.keys))
     }
 
     private func pricedItems(_ ids: Set<String>, language: String) async throws -> [String: PricedItem] {
@@ -144,7 +182,7 @@ extension RecipeGuide {
     static let normalPriceCaveat = "These are the catalogue's normal sell prices, not a current bid. Today's shop or a visiting buyer may pay differently."
 
     /// Match counts the player said in chat. Nothing is saved.
-    public func saidCounts(_ said: [HarvestStack], language: String = "eng") async throws -> SaidCounts {
+    public func saidCounts(_ said: SaidStacks, language: String = "eng") async throws -> SaidCounts {
         try await reader.resolve(said, language: language)
     }
 
@@ -160,7 +198,7 @@ extension RecipeGuide {
         var names: [String: String] = [:]
         if !named.isEmpty {
             do {
-                let said = try await reader.resolve(named, language: language)
+                let said = try await reader.resolve(SaidStacks(counted: named), language: language)
                 for (id, count) in said.counts { ids[id, default: 0] += count }
                 names = said.names
                 unresolved = said.unresolved

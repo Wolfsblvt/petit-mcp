@@ -2149,8 +2149,9 @@ extension PlayGoals {
     public func saying(_ said: SaidCounts, only: Bool = false, at now: Date) -> Self {
         var plan = self
         if only {
-            plan.reportedIngredients = nil
-            plan.reportedCrops = nil
+            // “Only my wheat” still means the wheat they saved.
+            plan.reportedIngredients = ingredientBag.filter { said.named.contains($0.catalogueItemID ?? $0.itemID) }
+            plan.reportedCrops = cropBag.filter { said.named.contains($0.catalogueItemID ?? $0.itemID) }
         }
         return plan.forThisCheck(said.counts, at: now).naming(said.names)
     }
