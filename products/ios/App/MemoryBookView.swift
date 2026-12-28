@@ -183,7 +183,8 @@ struct DatedPages: View {
         _place = State(initialValue: place)
     }
 
-    var body: some View {
+    /// The page list and its bar. The compiler needs this apart from the sheets and dialogs in body.
+    @ViewBuilder private var pageList: some View {
         let months = Set(pages.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let matches = pages.filter {
@@ -325,6 +326,10 @@ struct DatedPages: View {
                 }
             }
         }
+    }
+
+    var body: some View {
+        pageList
         // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
         .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
             ScreenshotInbox(scope: scope, name: name, place: place) { addingScreenshots = false }
