@@ -1,0 +1,353 @@
+import Foundation
+@testable import PlanetCore
+@testable import PlanetTools
+import XCTest
+
+/// The synthetic catalogue of the servers' catch-and-give tests (petit-mcp#317). It records every request, and any request it does not
+/// serve fails, so a name the player typed or a roster name can never reach the source unnoticed.
+private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var seen: [String] = []
+
+    static func reset() { lock.withLock { seen = [] } }
+    static var requests: [String] { lock.withLock { seen } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    static let secret = "SECRET descriptive answer"
+
+    private static func creature(_ number: Int, _ name: String, _ category: String, _ habitat: String, _ window: String?) -> String {
+        let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")
+        let spawn = window.map { "[\($0)]" } ?? "[]"
+        return #"{"id":"critter.\#(number)","slug":"\#(slug)","kind":"critter","name":{"eng":"\#(name)"},"category":"\#(category)","#
+            + #""habitat":"\#(habitat)","description":{"eng":"\#(secret)"},"spawn":\#(spawn),"extra":["#
+            + #"{"label":{"eng":"Shadow size"},"value":{"eng":"Medium"}},{"label":{"eng":"Islets"},"value":{"eng":"Fixture Islet"}},"#
+            + #"{"label":{"eng":"Exhibit"},"value":{"eng":"Fixture Gallery"}}]}"#
+    }
+
+    private static func biome(_ regions: String...) -> String {
+        "[" + regions.map { #"{"id":"planetoid.\#($0)","kind":"planetoid"}"# }.joined(separator: ",") + "]"
+    }
+
+    static let creatures = "[" + [
+        creature(1, "Frost Trout", "fish", "InlandRiver", #"{"biomes":\#(biome("tafa")),"seasons":["winter"]}"#),
+        creature(2, "Winter Eel", "fish", "Sea", #"{"biomes":\#(biome("hexia", "tafa")),"seasons":["winter","spring"],"hours":[[20,24]]}"#),
+        creature(3, "River Minnow", "fish", "InlandRiver", #"{"biomes":\#(biome("hexia"))}"#),
+        creature(4, "Summer Carp", "fish", "InlandRiver", #"{"biomes":\#(biome("hexia")),"seasons":["summer"]}"#),
+        creature(5, "Snow Beetle", "bug", "Trees", #"{"biomes":\#(biome("hexia")),"seasons":["winter"],"weather":["snow"]}"#),
+        creature(6, "Tide Crab", "critter", "IntertidalZone", #"{"biomes":\#(biome("starsea")),"seasons":["winter"],"weather":["rain"]}"#),
+        creature(7, "Odd Carp", "fish", "Sea", #"{"biomes":\#(biome("hexia")),"seasons":"winter"}"#)
+    ].joined(separator: ",") + "]"
+
+    static let neighbors = #"""
+    [{"id":"neighbor.1","slug":"aster","kind":"neighbor","name":{"eng":"Aster"},
+      "lovedGifts":[{"id":"crop.10"}],"likedGifts":[],"dislikedGifts":[],
+      "likedTags":{"value":["color:red"]},"dislikedTags":{"value":["plant:pepper"]}},
+     {"id":"neighbor.2","slug":"brook","kind":"neighbor","name":{"eng":"Brook"},"lovedGifts":[],"likedGifts":[],
+      "dislikedGifts":[],"likedTags":{"value":["plant:berry"]},"dislikedTags":{"value":["color:red"]}},
+     {"id":"neighbor.3","slug":"cove","kind":"neighbor","name":{"eng":"Cove"},"lovedGifts":[],"likedGifts":[],
+      "dislikedGifts":[{"id":"crop.10"}],"likedTags":{"value":null},"dislikedTags":{"value":null}},
+     {"id":"neighbor.4","slug":"dawn","kind":"neighbor","name":{"eng":"Dawn"},"lovedGifts":[],"likedGifts":[],
+      "dislikedGifts":[],"likedTags":{"value":null},"dislikedTags":{"value":null}},
+     {"id":"neighbor.5","slug":"elm","kind":"neighbor","name":{"eng":"Elm"},"lovedGifts":[],"likedGifts":[],
+      "dislikedGifts":[],"likedTags":{"value":["color:blue"]},"dislikedTags":{"value":null}},
+     {"id":"neighbor.6","slug":"fern","kind":"neighbor","role":"npc","name":{"eng":"Fern the shopkeeper"},
+      "lovedGifts":[],"likedGifts":[],"dislikedGifts":[],"likedTags":{"value":null},"dislikedTags":{"value":null}}]
+    """#
+
+    static let crops = #"""
+    [{"id":"crop.10","slug":"sample-berry","kind":"crop","name":{"eng":"Sample Berry"},
+      "countsAs":[{"key":"berry","name":{"eng":"Berry"}},{"key":"red-fruit","name":{"eng":"Red Fruit"}},
+                  {"key":"fruit","name":{"eng":"Fruit"}}],"extra":[]}]
+    """#
+
+    static let index = #"""
+    [{"id":"crop.10","kind":"crop","slug":"sample-berry","name":"Sample Berry"},
+     {"id":"crop.11","kind":"crop","slug":"sample-berry-seeds","name":"Sample Berry Seeds"},
+     {"id":"critter.1","kind":"critter","slug":"frost-trout","name":"Frost Trout"}]
+    """#
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "api.miracleparade.com" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let route = url.path + "?" + query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
+        Self.lock.withLock { Self.seen.append(route) }
+        let body: String
+        switch route {
+        case "/v1/critter?langs=eng": body = Self.creatures
+        case "/v1/neighbor?langs=eng": body = Self.neighbors
+        case "/v1/crop?langs=eng": body = Self.crops
+        case "/v1/search-index?lang=eng&langs=eng": body = Self.index
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class CatchAndGiveTests: XCTestCase {
+    private let role = PlanetReading.Role(uid: "77", server: "fixture")
+
+    override func setUp() {
+        super.setUp()
+        CatchCatalogue.reset()
+    }
+
+    private func reader() -> CatalogueReader {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CatchCatalogue.self]
+        config.urlCache = nil
+        return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    private func personal() async throws -> (LocalPlanetSession, LocalPlanetSession.Catalogue) {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        return (session, try await session.catalogue())
+    }
+
+    private func planet(_ readings: [PlanetReading] = [], journal: PlayGoalJournal = PlayGoalJournal(),
+                        scope: PlayGoalScope? = nil) async throws -> (LocalPlanetSession, LocalPlanetSession.Catalogue) {
+        let scope = scope ?? PlayGoalScope(journalID: UUID(), role: role)
+        let session = try await LocalPlanetSession.open(in: scope, readings: readings, goals: journal, gradeReader: reader())
+        return (session, try await session.catalogue())
+    }
+
+    /// Seed saved marks directly. The phone's sighting and gallery tools read the creature table with a strict schema,
+    /// which the fixture's unreadable Odd Carp window deliberately breaks.
+    private func markedJournal(_ scope: PlayGoalScope) async throws -> PlayGoalJournal {
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordCollection("Frost Trout", category: .creatures, state: .discovered, replacing: nil, in: scope)
+        _ = try await journal.recordCollection("winter eel", category: .creatures, state: .wanted, replacing: nil, in: scope)
+        _ = try await journal.recordCollection("Unlisted Fin", category: .creatures, state: .wanted, replacing: nil, in: scope)
+        let minnow = try JSONDecoder().decode(CreatureGuide.Creature.self, from: Data(#"{"id":"critter.3","name":{"eng":"River Minnow"}}"#.utf8))
+        _ = try await journal.recordMuseumDonations([MuseumDonation(role: role, creature: minnow, mark: .donated, source: .screenshot,
+                                                                    at: .now.addingTimeInterval(-3_600))], in: scope)
+        return journal
+    }
+
+    private func names(_ text: String, among names: [String]) -> [String] {
+        names.compactMap { name in text.range(of: "\n" + name + " · ").map { (name, $0.lowerBound) } }
+            .sorted { $0.1 < $1.1 }.map(\.0)
+    }
+
+    private let fish = ["Frost Trout", "Winter Eel", "River Minnow", "Summer Carp", "Snow Beetle", "Tide Crab", "Odd Carp"]
+
+    // MARK: What can I catch?
+
+    func testWinterFishShowWhereAndWhatOnlyComesInWinter() async throws {
+        let (session, tools) = try await personal()
+        let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
+        XCTAssertEqual(names(answer, among: fish), ["Frost Trout", "Winter Eel", "River Minnow", "Odd Carp"], answer)
+        XCTAssertTrue(answer.contains("Frost Trout · fish · Inland river · listed · only in the asked season\nListed window · Tafa · Winter"), answer)
+        XCTAssertTrue(answer.contains("Winter Eel · fish · Sea · listed\nListed window · Hexia, Tafa · Winter, Spring · 20:00–24:00"), answer)
+        XCTAssertTrue(answer.contains("River Minnow · fish · Inland river · open"), answer)
+        XCTAssertTrue(answer.contains("Odd Carp · fish · Sea · unconfirmed (season)"), answer)
+        XCTAssertTrue(answer.contains("Shadow size · Medium · Islets · Fixture Islet · Exhibit · Fixture Gallery"), answer)
+        XCTAssertTrue(answer.contains("Matching 4 · fish 4 · listed 2 · open 1 · unconfirmed 1 · only in the asked season 1"), answer)
+        XCTAssertFalse(answer.contains("you:"), answer)
+        XCTAssertTrue(answer.contains("Without a planet nothing is known"), answer)
+        await session.close()
+    }
+
+    func testHourWeatherRegionAndKindNarrowTheList() async throws {
+        let (session, tools) = try await personal()
+        let night = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":22,"region":"hexia"}"#)
+        XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "River Minnow", "Winter Eel", "Odd Carp"], night)
+        let late = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter","planet_hour":12}"#)
+        XCTAssertEqual(names(late, among: fish), ["Frost Trout", "River Minnow", "Odd Carp"], late)
+        let snowing = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"insects","weather":"snow"}"#)
+        XCTAssertEqual(names(snowing, among: fish), ["Snow Beetle"], snowing)
+        let shore = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"shore","weather":"dry"}"#)
+        XCTAssertEqual(names(shore, among: fish), [], shore)
+        XCTAssertTrue(shore.contains("Nothing listed matches."), shore)
+        let river = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"habitat":"river","season":"summer"}"#)
+        XCTAssertEqual(names(river, among: fish).first, "Summer Carp", river)
+        for invalid in [#"{"kind":"whales"}"#, #"{"planet_hour":24}"#, #"{"shadow_size":"Small"}"#, #"{"biome":"planetoid.tafa"}"#] {
+            do {
+                _ = try await tools.perform("find_what_to_catch", argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid)")
+            } catch {}
+        }
+        await session.close()
+    }
+
+    func testAPlanetTellsWhatIsTheirsFromWhatIsNewAndLeavesTheRestUnknown() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let (session, tools) = try await planet(journal: try await markedJournal(scope), scope: scope)
+        let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
+        XCTAssertTrue(answer.contains("Winter Eel · fish · Sea · listed · you: new to you"), answer)
+        XCTAssertTrue(answer.contains("Frost Trout · fish · Inland river · listed · only in the asked season · you: discovered"), answer)
+        XCTAssertTrue(answer.contains("River Minnow · fish · Inland river · open · you: donated"), answer)
+        XCTAssertTrue(answer.contains("Odd Carp · fish · Sea · unconfirmed (season) · you: unknown"), answer)
+        XCTAssertEqual(Array(names(answer, among: fish).prefix(2)), ["Winter Eel", "Frost Trout"], answer)
+        XCTAssertTrue(answer.contains("On this planet · new to you 1 · unknown 1 · discovered 1 · donated 1"), answer)
+        XCTAssertTrue(answer.contains("Creature notes the catalogue cannot name · 1"), answer)
+        let fresh = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter","skip_ones_i_have":true}"#)
+        XCTAssertEqual(names(fresh, among: fish), ["Winter Eel", "Odd Carp"], fresh)
+        XCTAssertTrue(fresh.contains("Hidden what you already discovered or donated · 2 left"), fresh)
+        await session.close()
+
+        let (other, otherTools) = try await planet()
+        let elsewhere = try await otherTools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish"}"#)
+        XCTAssertTrue(elsewhere.contains("On this planet · unknown 5"), elsewhere)
+        await other.close()
+    }
+
+    func testNothingPrivateReachesTheSourceAndNoAnswerIsGivenAway() async throws {
+        let (session, tools) = try await planet()
+        _ = try await tools.perform("record_collection_entry", argumentsJSON:
+            #"{"category":"creatures","state":"wanted","name":"Private Nickname","note":"PRIVATE-CLUE river small rain"}"#)
+        CatchCatalogue.reset()
+        let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter"}"#)
+        XCTAssertEqual(CatchCatalogue.requests, ["/v1/critter?langs=eng"])
+        for hidden in ["Private Nickname", "PRIVATE-CLUE", CatchCatalogue.secret, "description"] {
+            XCTAssertFalse(answer.contains(hidden), hidden)
+        }
+        XCTAssertTrue(answer.contains("narrow_creature_sighting"), answer)
+        await session.close()
+    }
+
+    func testASightingIsNotACatchQuestion() async throws {
+        let (session, tools) = try await personal()
+        let catching = CatchAndGiveLookup.catchTool
+        guard case .object(let schema) = catching.inputSchema, case .object(let properties) = schema["properties"] else {
+            return XCTFail("No catch schema")
+        }
+        XCTAssertTrue(Set(properties.keys).isDisjoint(with: ["shadow_size", "query", "reveal_names", "biome"]))
+        XCTAssertTrue(catching.description?.contains("narrow_creature_sighting") == true)
+        XCTAssertTrue(tools.contains("narrow_creature_sighting"))
+        await session.close()
+    }
+
+    func testNotesAreUnknownWhenTheCatalogueCannotNameACreature() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        _ = try await journal.recordCollection("Twin", category: .creatures, state: .discovered, replacing: nil, in: scope)
+        let plan = try await journal.read(scope)
+        let twins = #"[{"id":"critter.9","kind":"critter","name":{"eng":"Twin"},"category":"fish","habitat":"Sea","spawn":[]},"#
+            + #"{"id":"critter.10","kind":"critter","name":{"eng":"Twin"},"category":"fish","habitat":"Sea","spawn":[]}]"#
+        let table = try JSONDecoder().decode([CatalogueValue].self, from: Data(twins.utf8))
+        let answer = CatchGuide.answer(.init(), table: table, plan: plan, skipOnesIHave: false, limit: 20, offset: 0, notice: nil)
+        XCTAssertEqual(answer.unmatchedNotes, 1)
+        XCTAssertEqual(Set(answer.rows.compactMap(\.status)), [.unknown])
+    }
+
+    // MARK: Who would like this?
+
+    private func roster(_ names: [(String, Int)]) -> PlanetReading {
+        PlanetReading(role: role, source: "Fixture Planet Card", observedAt: .now.addingTimeInterval(-86_400), counters: [:],
+                      roster: .init(names: names.map(\.0), unnamedCount: 0,
+                                    favorLevels: Dictionary(uniqueKeysWithValues: names.map { (ReportedVisit.nameKey($0.0), $0.1) })))
+    }
+
+    func testAnItemShowsWhoLovesLikesOrDislikesItAndWhy() async throws {
+        let (session, tools) = try await personal()
+        let answer = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"sample berries"}"#)
+        XCTAssertTrue(answer.hasPrefix("Who would like Sample Berry [crop.10] · crop"), answer)
+        XCTAssertEqual(names(answer, among: ["Aster", "Brook", "Cove", "Dawn", "Elm"]), ["Aster", "Brook", "Cove"], answer)
+        XCTAssertTrue(answer.contains("Aster · loved\n  Exact gift listing · loved\n  Liked trait · red · item counts as Red Fruit"), answer)
+        XCTAssertTrue(answer.contains("Brook · mixed\n  Liked trait · berry · item counts as Berry\n  Disliked trait · red · item counts as Red Fruit"), answer)
+        XCTAssertTrue(answer.contains("Cove · disliked\n  Exact gift listing · disliked"), answer)
+        XCTAssertTrue(answer.contains("No listed reaction · Elm"), answer)
+        XCTAssertTrue(answer.contains("No gift preferences published · Dawn"), answer)
+        XCTAssertFalse(answer.contains("Fern the shopkeeper"), answer)
+        XCTAssertTrue(answer.contains("Traits compared · berry (counts as Berry), red (counts as Red Fruit), red fruit (counts as Red Fruit), fruit (counts as Fruit)"), answer)
+        XCTAssertTrue(answer.contains("Open a planet to put its Neighbors first"), answer)
+        XCTAssertFalse(answer.contains("On your planet"), answer)
+        await session.close()
+    }
+
+    func testThePlanetsNeighborsComeFirstWithFavorAndTodaysReportedGifts() async throws {
+        let (session, tools) = try await planet([roster([("Elm", 2), ("Cove", 7), ("Aster", 4), ("Visitor", 1)])])
+        let now = Date.now
+        _ = try await tools.perform("record_neighbor_gift", argumentsJSON:
+            #"{"name":"Cove","gift":"crop.10","visited_at":"\#(now.addingTimeInterval(-3_600).ISO8601Format())"}"#)
+        let clock = #"{"next_reset_at":"\#(now.addingTimeInterval(6 * 3_600).ISO8601Format())"}"#
+        let answer = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"Sample Berry","clock":\#(clock)}"#)
+        let here = try XCTUnwrap(answer.range(of: "On your planet"))
+        let others = try XCTUnwrap(answer.range(of: "Other Neighbors"))
+        let planetPart = String(answer[here.lowerBound..<others.lowerBound])
+        XCTAssertEqual(names(planetPart, among: ["Aster", "Cove", "Elm"]), ["Aster", "Cove", "Elm"], answer)
+        XCTAssertTrue(planetPart.contains("Aster · loved · Card favor 4 · no gift reported this game day"), answer)
+        XCTAssertTrue(planetPart.contains("Cove · disliked · Card favor 7 · gift already reported this game day"), answer)
+        XCTAssertTrue(planetPart.contains("Elm · unknown · Card favor 2 · no gift reported this game day · no listed reaction to this item"), answer)
+        XCTAssertTrue(planetPart.contains("Roster names the catalogue could not match · Visitor"), answer)
+        XCTAssertEqual(names(String(answer[others.lowerBound...]), among: ["Aster", "Brook", "Cove"]), ["Brook"], answer)
+        XCTAssertTrue(answer.hasPrefix("Game day started"), answer)
+
+        let unclocked = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"Sample Berry"}"#)
+        XCTAssertFalse(unclocked.contains("reported this game day"), unclocked)
+        XCTAssertTrue(unclocked.contains("Give the game server or the next reset in clock"), unclocked)
+        await session.close()
+    }
+
+    func testAPlanetWithoutARosterStillAnswersAndSaysWhatIsMissing() async throws {
+        let (session, tools) = try await planet()
+        let answer = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"Sample Berry"}"#)
+        XCTAssertTrue(answer.contains("No dated roster is saved for this planet."), answer)
+        XCTAssertEqual(names(answer, among: ["Aster", "Brook", "Cove"]), ["Aster", "Brook", "Cove"], answer)
+        await session.close()
+    }
+
+    func testThePlayersWordsAndRosterStayOffTheSource() async throws {
+        let (session, tools) = try await planet([roster([("Aster", 3)])])
+        _ = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"sample berries"}"#)
+        let sent = CatchCatalogue.requests.joined(separator: "\n")
+        for hidden in ["berries", "Aster", "aster", role.uid] { XCTAssertFalse(sent.contains(hidden), sent) }
+        XCTAssertEqual(Set(CatchCatalogue.requests), ["/v1/neighbor?langs=eng", "/v1/search-index?lang=eng&langs=eng", "/v1/crop?langs=eng"])
+        await session.close()
+    }
+
+    func testAnUnclearItemIsAskedAboutNotGuessed() async throws {
+        let (session, tools) = try await personal()
+        let unclear = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"berry"}"#)
+        XCTAssertTrue(unclear.hasPrefix("Which item do you mean?"), unclear)
+        XCTAssertTrue(unclear.contains("catalogue ID crop.10") && unclear.contains("catalogue ID crop.11"), unclear)
+        let gone = try await tools.perform("find_who_likes_item", argumentsJSON: #"{"item":"Unheard Gadget"}"#)
+        XCTAssertTrue(gone.hasPrefix("No item in the public catalogue has that name."), gone)
+        await session.close()
+    }
+
+    func testSingularFormsLabelsAndPublishedTraits() throws {
+        XCTAssertEqual(GiftFinder.singularForms("strawberries").first, "strawberry")
+        XCTAssertTrue(GiftFinder.singularForms("tomatoes").contains("tomato"))
+        XCTAssertEqual(GiftFinder.label("ingredient:contains-fruit"), "contains fruit")
+        func tags(_ json: String) throws -> Set<String> {
+            Set(GiftFinder.itemTags(try JSONDecoder().decode(CatalogueValue.self, from: Data(json.utf8))).map(\.tag))
+        }
+        XCTAssertEqual(try tags(#"{"id":"furniture.1","kind":"furniture","colors":{"value":["color:red","color:white"]},"materials":{"value":["material:wood"]},"subType":{"value":"furniture:seating"},"leafType":{"value":"furniture:desk"}}"#),
+                       ["color:red", "color:white", "material:wood", "furniture:seating", "furniture:desk"])
+        XCTAssertEqual(try tags(#"{"id":"recipe.1","kind":"recipe","extra":[{"label":{"eng":"Dish type"},"value":{"eng":"Grilled Dish · Simple"}},{"label":{"eng":"Ingredients"},"value":{"eng":"Fruit + Fish (Rare) + Tomato"}}]}"#),
+                       ["dish:grilled-dish", "ingredient:contains-fruit", "ingredient:contains-tomato"])
+        XCTAssertEqual(try tags(#"{"id":"recipe.2","kind":"recipe","extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Milk + Wheat + Strawberry"}}]}"#), [])
+        XCTAssertEqual(try tags(#"{"id":"critter.1","kind":"critter","category":"fish"}"#), ["creature:aquatic-creature"])
+    }
+
+    // MARK: Finding them from the player's words
+
+    func testSproutIsPointedAtBothQuestionsInEverySession() async throws {
+        let guides = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let catalogue = try await guides.catalogue()
+        for tool in ["find_what_to_catch", "find_who_likes_item", "narrow_creature_sighting"] {
+            XCTAssertTrue(catalogue.contains(tool), tool)
+        }
+        let instructions = SproutVoice.gameplayInstructions(in: catalogue)
+        XCTAssertTrue(instructions.contains("What can I fish in winter, and where?"), instructions)
+        XCTAssertTrue(instructions.contains("Who should I give my strawberries to?"), instructions)
+        XCTAssertTrue(catalogue.index.contains("Was kann ich nachts im Fluss angeln?"))
+        XCTAssertTrue(catalogue.index.contains("Wem schenke ich diese Erdbeeren?"))
+        for tool in [CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool] {
+            XCTAssertEqual(tool.annotations.readOnlyHint, true, tool.name)
+        }
+        await guides.close()
+    }
+}

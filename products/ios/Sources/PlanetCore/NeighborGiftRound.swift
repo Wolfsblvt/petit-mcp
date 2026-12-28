@@ -138,7 +138,7 @@ extension NeighborGuide {
         // The last count can suggest a stack to check. It cannot cover a cooking ingredient or a second stop.
         let fallbackChoices = stops.indices.map { index -> [RecipeIngredient] in
             guard packed.assignments[index] == nil, stops[index].planned.count <= 1,
-                  prepared.gifts[index]?.requiresCheck != false else { return [] }
+                  prepared.gifts[index].map({ $0.requiresCheck || !$0.competesWith.isEmpty }) != false else { return [] }
             return stops[index].availableFavorites(packed.recountStock).map { RecipeIngredient(id: $0.id, name: $0.gift.title) }
         }
         let recount = RecipePacking.giftAssignments(fallbackChoices, counts: packed.recountStock)
@@ -254,6 +254,33 @@ extension NeighborGuide {
                 }
             }
         }
+        // When the only fitting dish needs stock an earlier stop's dish already uses, still name it and say which stop it
+        // competes with. Nothing is set aside for it, so the earlier stop keeps its ingredients.
+        for index in missing where prepared[index] == nil && cookingChecks[index] == nil {
+            let stop = stops[index]
+            let ordered = stop.dishes(in: book, plan: plan, categoryClues: false, at: reference.now)
+                + stop.dishes(in: book, plan: plan, categoryClues: true, at: reference.now)
+            for dish in ordered {
+                guard let recipe = reference.cards[dish.id] else { continue }
+                let packed = RecipePacking.cooking([(recipe, 1)], in: plan, reserving: reserves)
+                guard packed.covered else { continue }
+                let short = packed.ingredientUses.keys.filter { id in
+                    guard let taken = uses[id], taken > 0 else { return false }
+                    var held = reserves
+                    held[id, default: 0] += taken
+                    return !RecipePacking.cooking([(recipe, 1)], in: plan, reserving: held).covered
+                }
+                let rivals = prepared.keys.sorted().filter { other in
+                    short.contains { prepared[other]?.packing.ingredientUses[$0] != nil }
+                }.map { stops[$0].name }
+                var gift = PreparedGift(dish: dish, recipe: recipe, packing: packed, cookwareCheck:
+                    CookingReadings.cookwareCheck(for: recipe.station, in: reference.cookware))
+                guard !rivals.isEmpty, !gift.requiresCheck else { continue }
+                gift.competesWith = rivals
+                prepared[index] = gift
+                break
+            }
+        }
         return (prepared.merging(cookingChecks) { confirmed, _ in confirmed }, uses)
     }
 
@@ -356,11 +383,17 @@ private struct GiftRoundStop {
             lines.append("\(action) \(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason). Check what is left in the bag after the other stops.")
             lines += gift.recipe.instructions.dropFirst()
         } else if let gift = prepared {
-            suggestion = gift.dish.name
+            let competing = !gift.competesWith.isEmpty
+            if !competing { suggestion = gift.dish.name }
             let action = if needsGiftCheck { "If a gift is still needed, consider cooking" }
+                else if competing { "Could cook" }
                 else if gift.dish.conditional { "Possible cook after confirming the gift:" }
                 else { "Cook" }
             lines.append("\(action) 1 × \(gift.dish.name) [\(gift.dish.id)] · learned recipe · \(gift.dish.reason).")
+            if competing {
+                lines.append("Competes for ingredients with the dish for \(gift.competesWith.joined(separator: ", ")). "
+                    + "Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one.")
+            }
             lines += gift.recipe.instructions.dropFirst()
             lines.append(gift.packing.report)
         } else if recount == nil {
@@ -394,6 +427,8 @@ private struct PreparedGift {
     let recipe: SavedRecipe
     let packing: RecipePacking
     let cookwareCheck: String?
+    /// Earlier stops whose planned dish needs the same counted stock. Empty when this dish is covered on its own.
+    var competesWith: [String] = []
     var requiresGradeCheck: Bool { recipe.requirements?.contains { $0.requiresGradeCheck == true && $0.partial } == true }
     var requiresCheck: Bool { cookwareCheck != nil || requiresGradeCheck }
 }

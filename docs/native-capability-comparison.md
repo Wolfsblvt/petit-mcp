@@ -42,6 +42,15 @@ Five abilities players meet most were closed or corrected together. The offline 
 - **Withdrawn pages stay out of reach.** A journal page the player kept away from assistant recall cannot be found, corrected or forgotten from chat.
 - **Evidence stays separate.** Catalogue entries and reference prices are reference data. A planting estimate prices only shortages the player counted. A name that matches several entries stays unresolved rather than guessed.
 
+## What to catch, who would like this, and varied gifts
+
+`find_what_to_catch` and `find_who_likes_item` exist on the phone with the servers' names and meaning. `products/ios/Tests/PlanetCoreTests/CatchAndGiveTests.swift` feeds the phone the same synthetic catalogue as `tests/test_catch_and_give.py` and checks the same answers.
+
+- **What can I catch**: same fits, order and marks for the same evidence. “Listed”, “open” and “unconfirmed” keep their server meaning, and a creature with no saved mark stays unknown. The question takes no description of a sighting and returns no descriptions, so a hint-first mystery stays unspoiled. The open planet's collection notes and gallery marks join on the device; there is no planet argument. Names are English.
+- **Who would like this**: same reactions and reasons for the same evidence. An exact gift listing and a liked or disliked trait stay labelled apart, a Neighbor with both is mixed, a Neighbor with no listed reaction is unknown, and shopkeepers are left out. The open planet's roster comes first with Card favor, and `clock` checks the gifts reported this game day. Item names are matched in English with plurals and close-name choices; Sprout translates the player's words. The phone reads the whole Neighbor list, name index and item table, so no item, Neighbor or roster name reaches the source.
+- **Varied gift dishes**: the phone's gift round already reserved each suggested dish's ingredients for the stops after it, so it never suggested one dish to everyone. It now also names a dish that only fits if an earlier stop's dish is dropped, as one the player could cook, with the stop it competes for ingredients with and nothing set aside for it.
+- **Cook a Dish Footprint**: this was never a gap. A task on the phone's board always carries its objective from the English public task table, so recognising an open “Cook a Dish” task never depends on a display language. Fish or seafood cooking tasks still get no dish.
+
 ## Comparison by ability
 
 ### Goals, plans and what to do next
@@ -134,6 +143,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Omni-Gallery marks and plans | `record_museum_donations`, `list_museum_donations`, `forget_museum_donation`, `plan_museum_donations`, `plan_saved_museum_donations` | Same names | Same |
 | Combine gallery observations | `compare_museum_reports` | `plan_saved_museum_donations` | Same ability |
 | Creature outings and sightings | `plan_creature_outing`, `narrow_creature_sighting` | Same names | Same |
+| What can I catch by season, hour, weather, region or habitat | `find_what_to_catch` | Same name | Differs: English names. The open planet stands for the `planet` argument |
 
 ### Neighbors
 
@@ -142,7 +152,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Chats, requests and Snowfall reports | `record_neighbor_report`, `list_neighbor_reports`, `forget_neighbor_report` | `record_neighbor_chat`, `list_neighbor_chats`, `forget_neighbor_chat`, `record_neighbor_request`, `list_neighbor_requests`, `record_snowfall_report`, `list_snowfall_reports`, `forget_snowfall_report` | Same ability, split by kind |
 | Visits and actual gifts | `record_neighbor_visit`, `list_neighbor_visits`, `forget_neighbor_visit` | `record_neighbor_gift`, `list_neighbor_gifts`, `forget_neighbor_gift`, `set_neighbor_visited`, `list_neighbor_visits` | Differs: the phone notes today’s visit rather than any visit time |
 | One Neighbor’s guide | `plan_neighbor_visit` | `lookup_neighbor_gifts` | Same ability |
-| Gift plans and rounds | `plan_neighbor_gift_from_journal`, `plan_neighbor_gift_round`, `plan_neighbor_round`, `plan_neighbor_chats`, `plan_resident_birthdays` | Same names, plus `plan_neighbor_gift` and `record_neighbor_gift_count` | Same |
+| Gift plans and rounds | `plan_neighbor_gift_from_journal`, `plan_neighbor_gift_round`, `plan_neighbor_round`, `plan_neighbor_chats`, `plan_resident_birthdays` | Same names, plus `plan_neighbor_gift` and `record_neighbor_gift_count` | Same, including a varied dish per stop and the Neighbor a competing dish is shared with |
+| Who would like an item | `find_who_likes_item` | Same name | Differs: English item names, which Sprout translates. The open planet stands for the `planet` argument |
 | Interactive gift comparison | `show_neighbor_gift_comparison` | Neighbor guide screen | App; the server view is an MCP App surface |
 | Wardrobe guide | `get_neighbor_wardrobe_guide` | Same name | Same |
 | Snowfall invitations and keepsakes | `plan_snowfall_invitation`, `plan_snowfall_keepsake` | Same names | Same |

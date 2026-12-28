@@ -705,7 +705,8 @@ public struct LocalPlanetSession: Sendable {
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress,
-                      CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
+                      CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
+                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool]
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
                  description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. " +
@@ -1163,6 +1164,20 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CreatureOutingTool.sighting.name {
                 let report = try await CreatureOutingTool.hint(request.arguments ?? [:], reader: gradeReader, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatchAndGiveLookup.catchTool.name {
+                // Marks belong to a planet. The personal plan and the public guides answer without them.
+                var plan: PlayGoals?
+                if scope.role != nil { plan = try await goals.read(scope) }
+                let report = try await CatchAndGiveLookup.catchReport(request.arguments ?? [:], plan: plan,
+                                                                      reader: gradeReader, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CatchAndGiveLookup.giftTool.name {
+                let report = try await CatchAndGiveLookup.giftReport(request.arguments ?? [:], role: scope.role,
+                                                                     plan: try await goals.read(scope), card: rosterCard,
+                                                                     reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CreatureOutingTool.tool.name {

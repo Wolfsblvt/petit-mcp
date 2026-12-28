@@ -1,0 +1,344 @@
+import Foundation
+
+/// Start from one item and show which Neighbors are known to love, like or dislike it, and why.
+///
+/// This mirrors `find_who_likes_item` on the servers. The player's words are matched against the whole public name
+/// index, and the item's whole public table is read, so the catalogue never learns which item, Neighbor or roster the
+/// player asked about. An exact gift listing and a liked or disliked trait stay labelled apart.
+public enum GiftFinder {
+    public enum Reaction: String, CaseIterable, Sendable { case loved, liked, mixed, disliked, unknown }
+
+    /// Why a Neighbor probably reacts that way: an exact listing, or one of their published traits that the item has.
+    public struct Reason: Sendable, Equatable {
+        public enum Basis: String, Sendable { case listedLoved, listedLiked, listedDisliked, likedTrait, dislikedTrait }
+        public let basis: Basis
+        public let tag: String?
+        public let itemIs: String?
+
+        var exact: Bool { [.listedLoved, .listedLiked, .listedDisliked].contains(basis) }
+        var positive: Bool { [.listedLoved, .listedLiked, .likedTrait].contains(basis) }
+
+        var text: String {
+            switch basis {
+            case .listedLoved: "Exact gift listing · loved"
+            case .listedLiked: "Exact gift listing · liked"
+            case .listedDisliked: "Exact gift listing · disliked"
+            case .likedTrait: "Liked trait · \(GiftFinder.label(tag ?? "")) · item \(itemIs ?? "")"
+            case .dislikedTrait: "Disliked trait · \(GiftFinder.label(tag ?? "")) · item \(itemIs ?? "")"
+            }
+        }
+    }
+
+    public struct Line: Sendable {
+        public let name: String
+        public let reaction: Reaction
+        public let reasons: [Reason]
+        /// Only for an unknown reaction: whether the catalogue publishes any gift preference for this Neighbor.
+        public let preferencesPublished: Bool?
+        public let favorLevel: Int?
+        public let giftToday: GiftRoundTiming?
+
+        var text: String {
+            var head = [name, reaction.rawValue]
+            if let favorLevel { head.append("Card favor \(favorLevel)") }
+            switch giftToday {
+            case .recorded?: head.append("gift already reported this game day")
+            case .checkGift?: head.append("a date-only gift report may fall in this game day, check the counter")
+            case .unreported?: head.append("no gift reported this game day")
+            case nil: break
+            }
+            if reaction == .unknown {
+                head.append(preferencesPublished == true ? "no listed reaction to this item" : "no gift preferences published")
+            }
+            return ([head.joined(separator: " · ")] + reasons.map { "  " + $0.text }).joined(separator: "\n")
+        }
+
+        var order: (Int, Int, String) {
+            (Reaction.allCases.firstIndex(of: reaction) ?? 4, reasons.contains(where: \.exact) ? 0 : 1, name)
+        }
+    }
+
+    /// How the player's words resolved to one public item.
+    public enum Resolution: Sendable {
+        case item(id: String)
+        case choose([NameMatching.Entry])
+        case notFound
+    }
+
+    static let closeNames = 6
+    private static let colorGroup = #"^([a-z]+)-(?:fruit|vegetable)$"#
+    private static let fruitSlots: Set = ["fruit", "red fruit", "yellow fruit", "green fruit", "blue fruit"]
+    private static let seafoodSlots: Set = ["seafood", "crab", "lobster", "sea urchin", "shellfish", "shrimp"]
+    private static let creatureTags = ["fish": "creature:aquatic-creature", "critter": "creature:shore-dweller"]
+    public static let neighborSource = URL(string: "https://api.miracleparade.com/v1/neighbor?langs=eng")!
+
+    public static let coverage = "Reactions come from the catalogue's per-gift lists and its published liked and disliked traits. "
+        + "A trait match says why a Neighbor probably reacts that way and is shown apart from an exact gift listing. Only colours, "
+        + "materials, styles, kinds of furniture or clothing, plants, dish types and a few dish ingredients are compared; other "
+        + "traits and other grades of the same crop are not. A Neighbor with no listed reaction is unknown, not neutral. Favor "
+        + "levels are dated Planet Card readings, and no report of a gift is not proof that none was given."
+
+    /// English plurals the catalogue does not carry: strawberries, tomatoes, carrots.
+    public static func singularForms(_ text: String) -> [String] {
+        let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowered = word.lowercased()
+        var forms: [String] = []
+        if lowered.hasSuffix("ies") && word.count > 4 { forms.append(String(word.dropLast(3)) + "y") }
+        if lowered.hasSuffix("es") && word.count > 3 { forms.append(String(word.dropLast(2))) }
+        if lowered.hasSuffix("s") && word.count > 3 { forms.append(String(word.dropLast(1))) }
+        return forms
+    }
+
+    static func label(_ tag: String) -> String {
+        (tag.split(separator: ":", maxSplits: 1).last.map(String.init) ?? tag).replacingOccurrences(of: "-", with: " ")
+    }
+
+    /// Find one public item from the player's words by comparing them on the device with the public name index.
+    public static func resolve(_ text: String, using reader: CatalogueReader) async throws -> Resolution {
+        let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty else { throw CatalogueReader.Failure.invalidQuery }
+        if RecipeGuide.isPublicItemID(said) { return .item(id: said) }
+        var labels = [said]
+        for form in singularForms(said) where !labels.contains(form) { labels.append(form) }
+        let found = try await reader.matchNames(labels, inventoryOnly: true, close: closeNames)
+        if let entry = labels.lazy.compactMap({ found.matched[$0] }).first { return .item(id: entry.id) }
+        var candidates: [NameMatching.Entry] = []
+        for open in found.unresolved {
+            for entry in open.candidates where !candidates.contains(where: { $0.id == entry.id }) { candidates.append(entry) }
+        }
+        // "Strawberrys" for "Strawberry": the one name the player's word extends is what they mean.
+        let key = RecipeGuide.catalogueNameKey(said)
+        let extended = candidates.filter { $0.name.count > 3 && key.hasPrefix(RecipeGuide.catalogueNameKey($0.name)) }
+        if extended.count == 1 { return .item(id: extended[0].id) }
+        return candidates.isEmpty ? .notFound : .choose(Array(candidates.prefix(closeNames * 2)))
+    }
+
+    // MARK: The item's published traits
+
+    private static func listed(_ value: CatalogueValue?) -> [String] {
+        switch value?["value"] {
+        case .text(let tag)?: return tag.contains(":") ? [tag] : []
+        case .list(let tags)?: return tags.compactMap(\.string).filter { $0.contains(":") }
+        default: return []
+        }
+    }
+
+    /// The published traits an item can be compared on, each with where it came from. Anything else is not compared.
+    static func itemTags(_ row: CatalogueValue) -> [(tag: String, via: String)] {
+        var tags: [(tag: String, via: String)] = []
+        func add(_ tag: String, _ via: String) {
+            if !tags.contains(where: { $0.tag == tag }) { tags.append((tag, via)) }
+        }
+        for field in ["colors", "materials", "styles", "subType", "leafType"] {
+            for tag in listed(row[field]) { add(tag, "listed in the catalogue") }
+        }
+        for group in row["countsAs"]?.array ?? [] {
+            guard let key = group["key"]?.string else { continue }
+            let name = group["name"]?.english ?? key
+            if let range = key.range(of: colorGroup, options: .regularExpression), range == key.startIndex..<key.endIndex,
+               let color = key.split(separator: "-").first {
+                add("color:" + color, "counts as " + name)
+            }
+            add("plant:" + key, "counts as " + name)
+        }
+        var facts: [String: String] = [:]
+        for extra in row["extra"]?.array ?? [] {
+            if let label = extra["label"]?.english, let value = extra["value"]?.english, facts[label] == nil { facts[label] = value }
+        }
+        if let dish = facts["Dish type"], !dish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let kind = (dish.split(separator: "·").first.map(String.init) ?? dish).trimmingCharacters(in: .whitespaces)
+            add("dish:" + kind.lowercased().replacingOccurrences(of: " ", with: "-"), "is a " + kind.lowercased())
+        }
+        if let ingredients = facts["Ingredients"] {
+            for (tag, via) in dishIngredientTags(ingredients) { add(tag, via) }
+        }
+        if row["kind"]?.string == "critter", let category = row["category"]?.string, let tag = creatureTags[category] {
+            add(tag, "its kind of creature")
+        }
+        return tags
+    }
+
+    /// Whole-class slots only. A named fruit or "Fruit / Flower" stays unmatched, as in the Neighbor visit planner.
+    static func dishIngredientTags(_ ingredients: String) -> [(String, String)] {
+        var tags: [(String, String)] = []
+        for slot in ingredients.split(separator: "+") {
+            let label = RecipeGuide.catalogueNameKey(String(slot))
+                .replacingOccurrences(of: #" \((common|uncommon|rare|stellar)\)$"#, with: "", options: .regularExpression)
+            let tag: String? = if fruitSlots.contains(label) { "ingredient:contains-fruit" }
+                else if seafoodSlots.contains(label) { "ingredient:contains-seafood" }
+                else if label == "tomato" { "ingredient:contains-tomato" }
+                else { nil }
+            if let tag, !tags.contains(where: { $0.0 == tag }) { tags.append((tag, "needs a \(label) slot")) }
+        }
+        return tags
+    }
+
+    // MARK: Neighbors
+
+    /// One public Neighbor row with the fields that state gift reactions.
+    struct Neighbor: Sendable {
+        let row: CatalogueValue
+        var id: String { row["id"]?.string ?? "" }
+        var name: String { row["name"]?.english ?? row["slug"]?.string ?? id }
+        var keys: Set<String> {
+            Set([row["name"]?.english, row["slug"]?.string, row["id"]?.string].compactMap { $0 }.map(ReportedVisit.nameKey))
+        }
+
+        /// Listed reactions by item ID, or nil when a listing cannot be read.
+        var listings: [String: Set<String>]? {
+            var reactions: [String: Set<String>] = [:]
+            for (reaction, field) in [("loved", "lovedGifts"), ("liked", "likedGifts"), ("disliked", "dislikedGifts")] {
+                guard let value = row[field], value != .null else { continue }
+                guard let rows = value.array else { return nil }
+                for item in rows {
+                    guard let id = item["id"]?.string else { return nil }
+                    reactions[id, default: []].insert(reaction)
+                }
+            }
+            return reactions
+        }
+
+        func tags(_ field: String) -> [String] { row[field]?["value"]?.array?.compactMap(\.string) ?? [] }
+
+        var publishesPreferences: Bool {
+            !(listings ?? [:]).isEmpty || !tags("likedTags").isEmpty || !tags("dislikedTags").isEmpty
+        }
+
+        /// One Neighbor's listed reaction to the item, separating an exact gift listing from a liked or disliked trait.
+        func reaction(to itemID: String, tags itemTags: [(tag: String, via: String)]) -> (Reaction, [Reason]) {
+            let listed = listings?[itemID] ?? []
+            var reasons: [Reason] = []
+            let exact: [(String, Reason.Basis)] = [("loved", .listedLoved), ("liked", .listedLiked), ("disliked", .listedDisliked)]
+            for (kind, basis) in exact where listed.contains(kind) {
+                reasons.append(Reason(basis: basis, tag: nil, itemIs: nil))
+            }
+            let traits: [(String, Reason.Basis)] = [("likedTags", .likedTrait), ("dislikedTags", .dislikedTrait)]
+            for (field, basis) in traits {
+                for tag in tags(field) {
+                    if let match = itemTags.first(where: { $0.tag == tag }) { reasons.append(Reason(basis: basis, tag: tag, itemIs: match.via)) }
+                }
+            }
+            let positive = reasons.contains(where: \.positive)
+            let negative = reasons.contains { !$0.positive }
+            let verdict: Reaction = positive && negative ? .mixed
+                : positive ? (listed.contains("loved") ? .loved : .liked)
+                : negative ? .disliked : .unknown
+            return (verdict, reasons)
+        }
+    }
+
+    /// The whole public Neighbor table, the same request for every player.
+    static func neighbors(using reader: CatalogueReader) async throws -> [Neighbor] {
+        let rows = try await reader.read([CatalogueValue].self, path: "neighbor", route: "neighbor-list", params: [])
+        guard !rows.isEmpty, rows.allSatisfy({ $0["kind"]?.string == "neighbor" }) else { throw CatalogueReader.Failure.unavailable }
+        return rows.map(Neighbor.init)
+    }
+
+    /// The item's whole public table, so the source never learns which item the player asked about.
+    static func itemRow(_ id: String, using reader: CatalogueReader) async throws -> CatalogueValue? {
+        guard RecipeGuide.isPublicItemID(id), let kind = id.split(separator: ".").first.map(String.init) else {
+            throw CatalogueReader.Failure.invalidQuery
+        }
+        let rows = try await reader.read([CatalogueValue].self, path: kind, route: kind + "-list", params: [])
+        return rows.first { $0["id"]?.string == id }
+    }
+
+    /// The planet's dated roster and reported gifts. Nothing in it is sent anywhere.
+    public struct Planet: Sendable {
+        public let card: PlanetReading?
+        public let plan: PlayGoals
+        /// Start of the current game day when the player gave a clock. Without it, today's gifts are not checked.
+        public let giftCutoff: Date?
+        public let now: Date
+
+        public init(card: PlanetReading?, plan: PlayGoals, giftCutoff: Date?, now: Date = .now) {
+            self.card = card
+            self.plan = plan
+            self.giftCutoff = giftCutoff
+            self.now = now
+        }
+    }
+
+    /// Who is known to love, like or dislike this item, with the reason. A Neighbor with no listed reaction stays unknown.
+    public static func answer(_ text: String, using reader: CatalogueReader, planet: Planet?) async throws -> String {
+        let table = try await neighbors(using: reader)
+        let id: String
+        switch try await resolve(text, using: reader) {
+        case .item(let found): id = found
+        case .choose(let options):
+            return (["Which item do you mean? Ask the player, then pass its catalogue ID as item."] + options.map(\.line)
+                    + ["Miracle Parade search index"]).joined(separator: "\n")
+        case .notFound:
+            return "No item in the public catalogue has that name. Try the item's English name as it appears in the game, or its catalogue ID."
+        }
+        guard let row = try await itemRow(id, using: reader) else {
+            return "Miracle Parade no longer lists \(id). Try the item's name as it appears in the game."
+        }
+        let tags = itemTags(row)
+        let itemName = row["name"]?.english ?? id
+        var lines = ["Who would like \(itemName) [\(id)]" + (row["kind"]?.string.map { " · " + $0 } ?? "")]
+        lines.append(tags.isEmpty ? "No published traits to compare. Only exact gift listings apply."
+                     : "Traits compared · " + tags.map { "\(label($0.tag)) (\($0.via))" }.joined(separator: ", "))
+
+        let roster = planet?.card.flatMap { $0.observedAt <= (planet?.now ?? .now) ? $0.roster : nil }
+        var here: [String: (name: String, favor: Int?)] = [:]
+        var unmatched: [String] = []
+        if let roster {
+            for name in roster.names {
+                let key = ReportedVisit.nameKey(name)
+                let ids = Set(table.filter { $0.keys.contains(key) }.map(\.id))
+                if ids.count == 1, let only = ids.first { here[only] = (name, roster.favorLevel(for: name)) } else { unmatched.append(name) }
+            }
+        }
+        var local: [Line] = []
+        var known: [Line] = []
+        var noReaction: [String] = []
+        var noPreferences: [String] = []
+        var seen = Set<String>()
+        for neighbor in table where seen.insert(neighbor.id).inserted {
+            let (reaction, reasons) = neighbor.reaction(to: id, tags: tags)
+            let mine = here[neighbor.id]
+            let timing = mine.flatMap { mine in
+                planet.flatMap { planet in planet.giftCutoff.map { planet.plan.giftTiming(for: mine.name, since: $0, through: planet.now) } }
+            }
+            let line = Line(name: mine?.name ?? neighbor.name, reaction: reaction, reasons: reasons,
+                            preferencesPublished: reaction == .unknown ? neighbor.publishesPreferences : nil,
+                            favorLevel: mine?.favor, giftToday: timing)
+            if mine != nil {
+                local.append(line)
+            } else if reaction == .unknown {
+                // Shopkeepers and other staff have no gift preferences. Naming them here reads as if they might take one.
+                if neighbor.publishesPreferences { noReaction.append(line.name) }
+                else if neighbor.row["role"]?.string != "npc" { noPreferences.append(line.name) }
+            } else {
+                known.append(line)
+            }
+        }
+        local.sort { $0.order < $1.order }
+        known.sort { $0.order < $1.order }
+
+        if let planet {
+            if let card = planet.card, let roster {
+                lines.append("On your planet · Saved roster · \(card.source) · \(card.observedAt.ISO8601Format())")
+                lines += local.map(\.text)
+                if local.isEmpty { lines.append("No Neighbor on the saved roster matched the catalogue.") }
+                if !unmatched.isEmpty { lines.append("Roster names the catalogue could not match · " + unmatched.joined(separator: ", ")) }
+                if !roster.coverage.isEmpty { lines.append(roster.coverage) }
+            } else {
+                lines.append("No dated roster is saved for this planet. Share a Planet Card with its Neighbors to put them first.")
+            }
+            if planet.giftCutoff == nil, !local.isEmpty {
+                lines.append("Give the game server or the next reset in clock to see which gifts are already reported today.")
+            }
+        } else {
+            lines.append("Open a planet to put its Neighbors first with their Favor and today's reported gifts.")
+        }
+        lines.append(planet == nil ? "Neighbors" : "Other Neighbors")
+        lines += known.isEmpty ? ["No other Neighbor has a listed reaction to this item."] : known.map(\.text)
+        if !noReaction.isEmpty { lines.append("No listed reaction · " + noReaction.sorted().joined(separator: ", ")) }
+        if !noPreferences.isEmpty { lines.append("No gift preferences published · " + noPreferences.sorted().joined(separator: ", ")) }
+        lines.append(coverage)
+        lines.append("Miracle Parade · " + neighborSource.absoluteString)
+        return lines.joined(separator: "\n")
+    }
+}

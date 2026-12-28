@@ -47,6 +47,12 @@ private struct IndexName: Decodable, Sendable {
     }
 }
 
+/// "Bridge" is part of "Teak Garden Bridge", and "Strawberrys" extends "Strawberry". Both are already name keys.
+private func isClose(_ said: String, to name: String) -> Bool {
+    let words = said.split(whereSeparator: \.isWhitespace)
+    return (said.count > 2 && words.allSatisfy { name.contains($0) }) || (name.count > 3 && said.hasPrefix(name))
+}
+
 /// A public catalogue payload kept as published, so a detail answer carries every field the entry lists.
 private enum PublishedValue: Codable, Sendable {
     case null
@@ -85,7 +91,9 @@ private enum PublishedValue: Codable, Sendable {
 extension CatalogueReader {
     /// Match names the player read off a screen. The names stay on the device: only the whole public index is requested.
     /// Matching ignores letter case and typographic apostrophes. A name with no single exact entry stays unresolved.
-    public func matchNames(_ names: [String], kind: String? = nil, inventoryOnly: Bool = false) async throws -> NameMatching {
+    /// With `close`, a name without any exact entry lists up to that many names it is part of, or that it extends.
+    public func matchNames(_ names: [String], kind: String? = nil, inventoryOnly: Bool = false,
+                           close: Int = 0) async throws -> NameMatching {
         var labels: [String] = []
         for name in names where !labels.contains(name) { labels.append(name) }
         guard !labels.isEmpty else { throw Failure.invalidQuery }
@@ -93,7 +101,9 @@ extension CatalogueReader {
                                   params: [.init(name: "lang", value: "eng")])
         guard !rows.isEmpty else { throw Failure.unavailable }
         let wanted = Set(labels.map(RecipeGuide.catalogueNameKey))
+        let labelKeys = labels.map { ($0, RecipeGuide.catalogueNameKey($0)) }
         var options: [String: [NameMatching.Entry]] = [:]
+        var near: [String: [NameMatching.Entry]] = [:]
         for row in rows {
             if let kind, row.kind != kind { continue }
             if inventoryOnly && !RecipeGuide.isPublicItemID(row.id) { continue }
@@ -106,6 +116,10 @@ extension CatalogueReader {
             for key in keys where options[key]?.contains(where: { $0.id == row.id }) != true {
                 options[key, default: []].append(entry)
             }
+            if close > 0 {
+                let nameKey = RecipeGuide.catalogueNameKey(name)
+                for (label, said) in labelKeys where isClose(said, to: nameKey) { near[label, default: []].append(entry) }
+            }
         }
         var matched: [String: NameMatching.Entry] = [:]
         var unresolved: [NameMatching.Open] = []
@@ -114,7 +128,9 @@ extension CatalogueReader {
             if found.count == 1, let only = found.first {
                 matched[label] = only
             } else {
-                unresolved.append(.init(name: label, reason: found.isEmpty ? .noExactMatch : .ambiguous, candidates: found))
+                let nearest = (near[label] ?? []).sorted { ($0.name.count, $0.name) < ($1.name.count, $1.name) }.prefix(close)
+                unresolved.append(.init(name: label, reason: found.isEmpty ? .noExactMatch : .ambiguous,
+                                        candidates: found.isEmpty ? Array(nearest) : found))
             }
         }
         return NameMatching(matched: matched, unresolved: unresolved)
