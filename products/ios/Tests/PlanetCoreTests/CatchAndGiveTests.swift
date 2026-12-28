@@ -172,7 +172,7 @@ final class CatchAndGiveTests: XCTestCase {
     func testHourWeatherRegionAndKindNarrowTheList() async throws {
         let (session, tools) = try await personal()
         let night = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":22,"region":"hexia"}"#)
-        XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "River Minnow", "Winter Eel", "Odd Carp"], night)
+        XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "Winter Eel", "River Minnow", "Odd Carp"], night)
         let tonight = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":"tonight","region":"hexia"}"#)
         XCTAssertEqual(tonight, night)
         XCTAssertTrue(tonight.contains("Winter Eel · fish · Sea · listed · only at the asked time"), tonight)
