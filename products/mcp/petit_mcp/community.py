@@ -316,6 +316,10 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL, name text,
                 told_at timestamptz NOT NULL, PRIMARY KEY (issuer,player,uid,server))""")
 
+    def _task_board_key(self, player: str, planet: PlanetRole | None) -> tuple[str, str, str, str]:
+        """The personal plan has no planet, and no real UID or server can be empty."""
+        return (self.settings.issuer, player, planet.uid if planet else "", planet.server if planet else "")
+
     @staticmethod
     async def _read_task_board(conn, key) -> saved_tasks.SavedBoard | None:
         result = await conn.execute("""SELECT payload FROM petit_saved_task_boards
@@ -328,13 +332,13 @@ class CommunityJournal:
         await conn.execute("""INSERT INTO petit_saved_task_boards VALUES (%s,%s,%s,%s,%s)
             ON CONFLICT(issuer,player,uid,server) DO UPDATE SET payload=excluded.payload""", (*key, board.encoded()))
 
-    async def task_board(self, player: str, planet: PlanetRole) -> saved_tasks.SavedBoard | None:
+    async def task_board(self, player: str, planet: PlanetRole | None) -> saved_tasks.SavedBoard | None:
         async with self.connect() as conn:
-            return await self._read_task_board(conn, (self.settings.issuer, player, planet.uid, planet.server))
+            return await self._read_task_board(conn, self._task_board_key(player, planet))
 
-    async def save_task_board(self, player: str, planet: PlanetRole, checklist: daily_tasks.Checklist,
+    async def save_task_board(self, player: str, planet: PlanetRole | None, checklist: daily_tasks.Checklist,
                               expected_revision: UUID | None) -> saved_tasks.SavedBoard:
-        key = (self.settings.issuer, player, planet.uid, planet.server)
+        key = self._task_board_key(player, planet)
         async with self.connect() as conn:
             await community_pages.lock_journal(conn, key[:2])
             old = await self._read_task_board(conn, key)
@@ -343,9 +347,9 @@ class CommunityJournal:
                 await self._write_task_board(conn, key, board)
         return board
 
-    async def confirm_task(self, player: str, planet: PlanetRole, revision: UUID, index: int, done: bool,
+    async def confirm_task(self, player: str, planet: PlanetRole | None, revision: UUID, index: int, done: bool,
                            confirmed_at: datetime | None) -> saved_tasks.SavedBoard:
-        key = (self.settings.issuer, player, planet.uid, planet.server)
+        key = self._task_board_key(player, planet)
         async with self.connect() as conn:
             await community_pages.lock_journal(conn, key[:2])
             old = await self._read_task_board(conn, key)
@@ -762,7 +766,7 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_gift_days WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_reports WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_crop_field_reports WHERE issuer=%s AND player=%s
-                UNION ALL SELECT uid,server,NULL FROM petit_saved_task_boards WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_saved_task_boards WHERE issuer=%s AND player=%s AND uid<>''
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_told_planets WHERE issuer=%s AND player=%s
@@ -1574,7 +1578,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Use plan_dish_discoveries for unlocking dishes and plan_recipe_from_journal for an exact recipe. Mention missing or stale player evidence. "
                       "Use the player's local time zone and ask which shared shop to price against when needed. "
                       "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
-                      "For a Snowfall Keepsake budget from saved Footprints, call plan_snowfall_keepsake with the exact planet and use_saved_checklist=true. "
+                      "For a Snowfall Keepsake budget from saved Footprints, call plan_snowfall_keepsake with the exact planet and use_saved_checklist=true. Omit planet for the personal plan. "
                       "For redeem codes use list_redeem_codes and explain the reported check date and expiry. "
                       "For a Starsea voyage, use plan_starsea_voyage with the reported unlock, anchors, dockable islets and selectable crew. "
                       "On request record cooking reports and confirmed learned marks separately. "
@@ -1660,12 +1664,11 @@ def application(settings: CommunitySettings, keys=None):
                                      use_saved_checklist: bool = False,
                                      clock: before_reset.ClockReport | None = None) -> snowfall.KeepsakePlan:
         """Budget a seasonal reward with supplied progress or a saved report on an exact planet.
-        Give planet and use_saved_checklist=true to read its saved Footprints. An explicit checklist is for this estimate.
+        Set use_saved_checklist=true to read the planet's saved Footprints, or the personal plan's when planet is omitted.
+        An explicit checklist is for this estimate.
         Give clock with the game server or a reported reset to compare the counters with the game day."""
         board = None
         if use_saved_checklist and checklist is None:
-            if planet is None:
-                raise ValueError("Select the planet whose saved Footprints you want to use.")
             board = await journal.task_board(player_subject(), planet)
             if board is not None:
                 checklist = board.for_plan()
@@ -2580,22 +2583,24 @@ def application(settings: CommunitySettings, keys=None):
         return result
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_saved_task_checklist(planet: PlanetRole) -> dict[str, Any]:
-        """Read this planet's saved board, revision and zero-based task indices. Older counters need in-game confirmation."""
+    async def get_saved_task_checklist(planet: PlanetRole | None = None) -> dict[str, Any]:
+        """Read this planet's saved board, revision and zero-based task indices. Omit planet for the personal plan.
+        Older counters need in-game confirmation."""
         return saved_tasks.receipt(await journal.task_board(player_subject(), planet))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-    async def save_task_checklist(planet: PlanetRole, checklist: daily_tasks.Checklist,
+    async def save_task_checklist(checklist: daily_tasks.Checklist, planet: PlanetRole | None = None,
                                   expected_revision: UUID | None = None) -> dict[str, Any]:
-        """On request, keep this planet's board for future chats. Use screenshot and its known capture time for images.
+        """On request, keep this planet's board for future chats, or omit planet for the personal plan. Use screenshot and its known capture time for images.
         Omit done for unreadable marks. To replace or clear a board, first read its revision. Nothing changes in the game."""
         board = await journal.save_task_board(player_subject(write=True), planet, checklist, expected_revision)
         return saved_tasks.receipt(board)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
-    async def set_saved_task_done(planet: PlanetRole, revision: UUID, index: Annotated[int, Field(ge=0, strict=True)],
-                                  done: StrictBool, confirmed_at: AwareDatetime | None = None) -> dict[str, Any]:
+    async def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict=True)], done: StrictBool,
+                                  planet: PlanetRole | None = None, confirmed_at: AwareDatetime | None = None) -> dict[str, Any]:
         """On request, confirm one saved counter as open or done. Read the current revision and zero-based index first.
+        Omit planet for the personal plan.
         Give the time with its offset if known. This leaves the original capture and other counters untouched."""
         board = await journal.confirm_task(player_subject(write=True), planet, revision, index, done, confirmed_at)
         return saved_tasks.receipt(board)
@@ -3215,7 +3220,8 @@ def application(settings: CommunitySettings, keys=None):
         Works with no planet or goals yet. For a new player's first steps, also use search_game_guides for the beginner guide.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
         Set done only when the checkmark or open state is clear. Verify current counters before acting.
-        The selected planet's saved board supplies tasks when checklist is omitted. Set use_saved_checklist=false to skip it.
+        The selected planet's saved board supplies tasks when checklist is omitted, or the personal board in an unscoped plan.
+        Set use_saved_checklist=false to skip it.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
@@ -3267,8 +3273,10 @@ def application(settings: CommunitySettings, keys=None):
                       else PlanetRole.model_validate(roles[0]) if len(roles) == 1 else None)
             if planet is not None:
                 saved_board = await journal.task_board(player, planet)
-                if saved_board and (saved_board.checklist.tasks or saved_board.checklist.bazaar_first_completed is not None):
-                    checklist = saved_board.for_plan()
+            if saved_board is None and uid is None and server is None:
+                saved_board = await journal.task_board(player, None)
+            if saved_board and (saved_board.checklist.tasks or saved_board.checklist.bazaar_first_completed is not None):
+                checklist = saved_board.for_plan()
         daily = None
         if checklist is not None:
             daily = await daily_tasks.include(suggestions, checklist, language,
