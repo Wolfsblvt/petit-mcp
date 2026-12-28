@@ -647,7 +647,7 @@ final class RecipeGuideTests: XCTestCase {
         }
         let table = try await recipes.dishGuide()
         let legacy = try await journal.exportPortablePlayer(in: scope, dishGuide: table)
-        XCTAssertTrue(legacy.omitted.contains { $0.contains("Tea") && $0.contains("association is unresolved") })
+        XCTAssertTrue(legacy.omitted.contains { $0.contains("Tea") && $0.contains("which recipe it is") })
         _ = try await journal.recordRecipeBook([.init(uid: "1", server: "fixture", recipeID: "recipe.1",
             name: "Tea", mark: .learned, observedAt: "2026-01-01T10:00:00Z")], in: scope)
         for arguments in [offline, browse] {

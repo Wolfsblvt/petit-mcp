@@ -452,7 +452,7 @@ extension PlayGoalJournal {
         var book: [[String: Any]] = []
         for row in plan.recipeBookEntries {
             guard row.valid(for: role), PortablePlayerPacket.name(row.name) else {
-                omitted.append("Recipe book · \(row.name): cannot represent this row in the player format.")
+                omitted.append("Recipe book · \(row.name): left out. Its mark doesn’t fit the file.")
                 continue
             }
             let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(row))
@@ -472,15 +472,15 @@ extension PlayGoalJournal {
             let stack = count.stack
             let label = count.marketLabel ?? stack.label
             guard !stack.isPersonalItem, PortablePlayerPacket.itemID(id), stack.quantity >= 0 else {
-                omitted.append("Bag · \(stack.label): personal label or unsupported count.")
+                omitted.append("Bag · \(stack.label): left out. The file has no place for your own label or this count.")
                 continue
             }
             if id != PlayGoals.doughID && plan.needsRecount(stack, ingredientID: id, ingredientName: count.marketLabel) {
-                omitted.append("Bag · \(label) [\(id)]: recount before using the count from \(PlanetReading.exportTimestamp(stack.observedAt)). A recipe or gift may have used this stack. The original count stays in the native plan.")
+                omitted.append("Bag · \(label): left out until you recount it. A recipe or gift may have used some since you counted. This app keeps your count.")
                 continue
             }
             if stack.name != nil || stack.iconSample != nil || stack.origin == .automaticScreenshot {
-                omitted.append("Bag · \(stack.label): local label, icon or automatic-capture detail stays in the native plan.")
+                omitted.append("Bag · \(stack.label): your label or icon stays in this app.")
             }
             ingredients.append(["uid": role.uid, "server": role.server, "item_id": id,
                                 "quantity": stack.quantity, "observed_at": PlanetReading.exportTimestamp(stack.observedAt),
@@ -488,9 +488,9 @@ extension PlayGoalJournal {
         }
         let nativeOnlyCrops = plan.cropBag.count - marketCrops.count
         if nativeOnlyCrops > 0 {
-            omitted.append("Crop stacks without an unambiguous catalogue link stay in the native plan (\(nativeOnlyCrops)).")
+            omitted.append("\(nativeOnlyCrops == 1 ? "1 crop stack stays" : "\(nativeOnlyCrops) crop stacks stay") in this app. Their names match no single crop in the item list.")
         }
-        if !marketCrops.isEmpty { omitted.append("Market-grade details stay in the native plan.") }
+        if !marketCrops.isEmpty { omitted.append("Crop grades stay in this app.") }
         var collection: [[String: Any]] = []
         let claimed = Set(plan.collectionNotes.compactMap(\.portableEntryID))
         let associations = plan.collectionNotes.compactMap { note -> (String, String)? in
@@ -503,18 +503,18 @@ extension PlayGoalJournal {
         for note in plan.collectionNotes {
             let entryID = note.portableEntryID ?? uniqueAssociations[note.id] ?? PortablePlayerPacket.collectionID(note)
             if note.matchedID != nil {
-                omitted.append("Collection · \(note.name): the portable file keeps the original entry ID. Its newer catalogue link stays in the native plan.")
+                omitted.append("Collection · \(note.name): goes along under its first name. The item you matched it to later stays in this app.")
             }
             guard PortablePlayerPacket.name(note.name), PortablePlayerPacket.note(note.note),
                   PortablePlayerPacket.itemID(entryID) else {
-                omitted.append("Collection · \(note.name): name, note or identity cannot be represented in the portable format.")
+                omitted.append("Collection · \(note.name): left out. Its name or note doesn’t fit the file.")
                 continue
             }
             if note.screenshotCapturedAt != nil {
-                omitted.append("Collection · \(note.name): portable export uses the capture date; the separate report date stays in the native plan.")
+                omitted.append("Collection · \(note.name): goes along with the screenshot’s date. The day you noted it stays in this app.")
             }
             if note.category == .dishes && !entryID.hasPrefix("recipe.") {
-                omitted.append("Collection · \(note.name): the note is included with its own identity. Its exact recipe planning association is unresolved and will not transfer to desktop planning.")
+                omitted.append("Collection · \(note.name): your note goes along. The desktop companion can’t tell which recipe it is, so it won’t plan with it.")
             }
             collection.append(["uid": role.uid, "server": role.server,
                                "entry_id": entryID,
@@ -526,11 +526,11 @@ extension PlayGoalJournal {
         let timedGifts = Set(plan.giftReports.map(\.key))
         for visit in plan.visits {
             if visit.day != nil {
-                omitted.append("Visit · \(visit.name) · \(visit.dateLabel): the portable format requires an exact time. Kept in the native plan.")
+                omitted.append("Visit · \(visit.name) · \(visit.dateLabel): stays in this app. The file needs an exact time.")
                 continue
             }
             guard PortablePlayerPacket.name(visit.name) else {
-                omitted.append("Visit · \(visit.name): invalid portable name.")
+                omitted.append("Visit · \(visit.name): left out. The name doesn’t fit the file.")
                 continue
             }
             let key = ReportedGift.Key(name: ReportedVisit.nameKey(visit.name), timing: .instant(visit.reportedAt))
@@ -545,7 +545,7 @@ extension PlayGoalJournal {
             case .instant(let date):
                 row["visited_at"] = PlanetReading.exportTimestamp(date)
                 visits.append(row)
-                if gift.source == .screenshot { omitted.append("Gift · \(gift.name): exact-time screenshot provenance stays in the native plan.") }
+                if gift.source == .screenshot { omitted.append("Gift · \(gift.name): goes along. That it came from a screenshot stays in this app.") }
             case .day(let day, let timeZone):
                 row["gifted_on"] = day
                 row["time_zone"] = timeZone
@@ -556,7 +556,7 @@ extension PlayGoalJournal {
         var donations: [[String: Any]] = []
         for entry in plan.museumDonations {
             guard entry.valid(for: role), PortablePlayerPacket.name(entry.name) else {
-                omitted.append("Museum donation · \(entry.name): cannot represent this mark in the player format.")
+                omitted.append("Museum donation · \(entry.name): left out. Its mark doesn’t fit the file.")
                 continue
             }
             guard let row = try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any] else {
@@ -624,12 +624,12 @@ extension PlayGoalJournal {
         let goalRows = try plan.goals.compactMap { goal -> [String: Any]? in
             let linked = goal.linkedPageIDs.filter { pages[$0] != nil }
             if linked.count < goal.linkedPageIDs.count {
-                omitted.append("Goal · \(goal.title): only available pages in this book can travel with it.")
+                omitted.append("Goal · \(goal.title): some of its journal pages are missing here and can’t go along.")
             }
             guard !linked.isEmpty || goal.decoratingLook != nil || (goal.portableID != nil && goal.finishDate != nil)
             else { return nil }
             guard goal.validPortableDetails, PortablePlayerPacket.name(goal.title) else {
-                omitted.append("Goal · \(goal.title): keep this goal in the native plan.")
+                omitted.append("Goal · \(goal.title): stays in this app. Its details don’t fit the file.")
                 return nil
             }
             let id = goal.portableID ?? goal.id.uuidString.lowercased()
@@ -638,12 +638,12 @@ extension PlayGoalJournal {
                                       "minutes": goal.minutes as Any? ?? NSNull()]
             if goal.isPutAway { row["paused"] = true }
             if let note = goal.note, PortablePlayerPacket.note(note) { row["note"] = note }
-            else if goal.note != nil { omitted.append("Goal · \(goal.title): the note stays in the native plan.") }
+            else if goal.note != nil { omitted.append("Goal · \(goal.title): its note stays in this app.") }
             if let bookmark = goal.bookmark, PortablePlayerPacket.note(bookmark.text) {
                 row["bookmark"] = bookmark.text
                 row["bookmarked_at"] = PlanetReading.exportTimestamp(bookmark.savedAt)
             } else if goal.bookmark != nil {
-                omitted.append("Goal · \(goal.title): the bookmark stays in the native plan.")
+                omitted.append("Goal · \(goal.title): its bookmark stays in this app.")
             }
             if let look = goal.decoratingLook {
                 row["look"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(look))
@@ -658,7 +658,7 @@ extension PlayGoalJournal {
             let supporting = goal.supportingJournalPageIDs.filter { pages[$0] != nil }
             if !supporting.isEmpty { row["supporting_journal_pages"] = supporting.map(reference) }
             includedPages.formUnion(linked)
-            included.append("Goal · \(goal.title) [\(id)]")
+            included.append("Goal · \(goal.title)")
             return row
         }
         if !giftDays.isEmpty || !plan.cookingReports.isEmpty || !neighborRows.isEmpty || !cropFieldRows.isEmpty || !goalRows.isEmpty {
