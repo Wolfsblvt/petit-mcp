@@ -104,8 +104,9 @@ public enum CatchGuide {
             if onlyInAskedWeather { head.append("only in the asked weather") }
             if let status { head.append("you: " + status.rawValue) }
             var lines = [head.joined(separator: " · ")]
-            if let sellPrice { lines.append("One star · \(sellPrice.formatted()) Dough") }
+            // The list by stars starts with the one-star price.
             if let sellPriceByStars { lines.append("Sell price by stars · " + sellPriceByStars) }
+            else if let sellPrice { lines.append("Sells for · \(sellPrice.formatted()) Dough at one star") }
             lines += windows.map { "Listed window · " + $0 }
             if !clues.isEmpty { lines.append(clues.map { "\($0.label) · \($0.value)" }.joined(separator: " · ")) }
             if !marks.isEmpty {

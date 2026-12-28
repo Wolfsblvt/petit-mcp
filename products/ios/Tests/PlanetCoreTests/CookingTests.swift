@@ -774,6 +774,12 @@ private final class NamedStacksFixture: CookingCatalogueFixture, @unchecked Send
              "dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},"slots":[
                {"label":{"eng":"Grain"},"qty":2,"options":[{"fits":[{"id":"item.101","name":{"eng":"Oats"},"sellPrice":12}]}]}]}}
             """#)
+        case "/v1/recipe/pear-soup":
+            reply(#"""
+            {"id":"recipe.102","slug":"pear-soup","name":{"eng":"Pear Soup"},
+             "dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},"slots":[
+               {"label":{"eng":"Grain"},"qty":2,"options":[{"fits":[{"id":"item.101","name":{"eng":"Oats"},"sellPrice":12}]}]}]}}
+            """#)
         default:
             super.startLoading()
         }
@@ -857,8 +863,8 @@ final class SproutPersonalEvidenceTests: XCTestCase {
         let first = try XCTUnwrap(answer.range(of: "slug: pear-soup"))
         let second = try XCTUnwrap(answer.range(of: "slug: oat-broth"))
         XCTAssertLessThan(first.lowerBound, second.lowerBound)
-        XCTAssertTrue(answer.contains("Raw · 6 Dough (2 × Oats)"), answer)
         XCTAssertTrue(answer.contains("Raw · 24 Dough (2 × Oats)"), answer)
+        XCTAssertTrue(answer.contains("Difference at minimum · +36 Dough"), answer)
         XCTAssertTrue(answer.contains("Difference at minimum · +6 Dough"), answer)
         let short = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
             #"{"best_paid_first":true,"said_counts":[{"name":"Oats","quantity":1}]}"#)

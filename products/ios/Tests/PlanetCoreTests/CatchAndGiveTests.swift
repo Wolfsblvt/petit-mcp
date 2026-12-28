@@ -161,7 +161,6 @@ final class CatchAndGiveTests: XCTestCase {
         let answer = try await tools.perform("find_what_to_catch", argumentsJSON:
             #"{"kind":"fish","planet_hour":"tonight","season":"winter","best_paid_first":true,"limit":2}"#)
         XCTAssertEqual(names(answer, among: fish), ["River Minnow", "Winter Eel"], answer)
-        XCTAssertTrue(answer.contains("One star · 40 Dough"), answer)
         XCTAssertTrue(answer.contains("Sell price by stars"), answer)
         let next = try await tools.perform("find_what_to_catch", argumentsJSON:
             #"{"kind":"fish","planet_hour":"tonight","season":"winter","best_paid_first":true,"offset":2}"#)
@@ -175,8 +174,8 @@ final class CatchAndGiveTests: XCTestCase {
         let (session, tools) = try await personal()
         let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
         XCTAssertEqual(names(answer, among: fish), ["Frost Trout", "Winter Eel", "River Minnow", "Odd Carp"], answer)
-        XCTAssertTrue(answer.contains("Frost Trout · fish · Inland river · listed · only in the asked season\nListed window · Tafa · Winter"), answer)
-        XCTAssertTrue(answer.contains("Winter Eel · fish · Sea · listed\nListed window · Hexia, Tafa · Winter, Spring · 20:00–24:00"), answer)
+        XCTAssertTrue(answer.contains("Frost Trout · fish · Inland river · listed · only in the asked season\nSell price by stars · 1 star 20, 2 stars 30\nListed window · Tafa · Winter"), answer)
+        XCTAssertTrue(answer.contains("Winter Eel · fish · Sea · listed\nSell price by stars · 1 star 20, 2 stars 30\nListed window · Hexia, Tafa · Winter, Spring · 20:00–24:00"), answer)
         XCTAssertTrue(answer.contains("River Minnow · fish · Inland river · open"), answer)
         XCTAssertTrue(answer.contains("Odd Carp · fish · Sea · unconfirmed (season)"), answer)
         XCTAssertTrue(answer.contains("Shadow size · Medium · Islets · Fixture Islet · Exhibit · Fixture Gallery"), answer)
