@@ -627,6 +627,34 @@ For hands-on checks, keep a picture comparison, journal draft or Sprout conversa
 
 A main-branch push queues a full native run while the current run finishes. GitHub keeps the newest pending revision. Simulator results still apply to the revision tested. [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
+#### Capture current app pictures
+
+On a Mac with full Xcode 27 selected and an iOS 27 or later simulator runtime supporting both device models, run this from the checkout root:
+
+```sh
+python3 tools/capture_app_pictures.py
+```
+
+The command builds the app once in Release configuration for Simulator. It uses two disposable simulators, sets the status bar to 9:41 with a full battery, and drives the app through its normal controls in English. A capture-only compilation condition includes the synthetic journal records and the screenshot journey. Ordinary builds and test runs omit both. The journal illustration uses the app’s artwork. “Sample companion” identifies the authored fixture note, and the run never requests model inference or signs into an account.
+
+Without a Mac, start **Capture app pictures** under Actions. It runs the same command and keeps the pictures and logs as `app-pictures`. It also runs on a pull request that changes the capture script.
+
+Each run prints its own directory under `artifacts/app-pictures/`. Review the JPEGs at listing size before delivery. The script checks the pixel dimensions of the native captures and exports them without cropping or resizing.
+
+| File in the run directory | Screen | Device and pixels |
+| --- | --- | --- |
+| `iphone/01-first-move.jpg`, `ipad/01-first-move.jpg` | Sample visit with the first goal, its priority and minutes left | iPhone 17 Pro, 1206 × 2622 · iPad Pro 13-inch (M5), 2752 × 2064 |
+| `iphone/02-journal-page.jpg`, `ipad/02-journal-page.jpg` | Open dated page with an illustration and both voices | Same respective sizes |
+| `iphone/03-saved-places.jpg`, `ipad/03-saved-places.jpg` | My little planet with a saved landmark you can open | Same respective sizes |
+| `ipad/04-journal-and-navigation.jpg` | Journal page beside the iPad book navigation | 2752 × 2064 |
+| `guide/iphone-first-visit.png`, `guide/iphone-sample-planet.png` | First launch and the sample planet’s Dishes suggestion | 1206 × 2622 |
+
+Use the guide PNGs to replace the matching files under `docs/images/` after review. The [first-visit guide](planet-journal/README.md#try-a-first-visit-offline) uses both. The root README and website use the sample planet PNG. Review the alt text with the replacements.
+
+Saved places fills slot 3 when a real Sprout answer is unavailable. To capture the planned answer, use the signed submission build on an Apple Intelligence-capable device in the intended display class. Keep a synthetic picture and note in the journal, allow it to be recalled by the on-device model, and ask about that place. Capture the genuine answer with its journal-page link visible after verifying that the link opens the intended page. Check the resulting file against [Apple’s screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/). Duo capture needs its own qualified layout and display.
+
+For a failed run, the output directory retains the build log, device test logs and any result bundles already written. Run the same command after resolving the reported failure to get a new output directory.
+
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The device and simulator jobs both use Xcode 27. The device job checks the compiler and the packaged SDK so picture prompts don’t disappear from a successful build. The workflow summary gives the SDK and the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
 
 The [Planet Journal guide](planet-journal/README.md) covers the player experience on iPhone and iPad.

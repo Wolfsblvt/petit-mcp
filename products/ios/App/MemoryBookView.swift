@@ -136,7 +136,17 @@ struct MemoryBookView: View {
             return
         }
         #endif
-        guard let planet = selected else { loaded = nil; scope = .personal; return }
+        guard let planet = selected else {
+            #if APP_PICTURE_CAPTURE && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-AppPictureJournal") {
+                do { try await saveAppPicturePages() }
+                catch { failure = true; return }
+            }
+            #endif
+            loaded = nil
+            scope = .personal
+            return
+        }
         do {
             let journal = planet.origin == .planetCard ? cards : files
             let id = try await journal.journalID()
@@ -200,6 +210,33 @@ struct MemoryBookView: View {
     }
     #endif
 }
+
+#if APP_PICTURE_CAPTURE && targetEnvironment(simulator)
+/// Supply ordinary journal records for the disposable capture simulator.
+@MainActor private func saveAppPicturePages() async throws {
+    let coveID = UUID(uuidString: "2796BDDA-B429-4AFA-AADA-C3966045D17A")!
+    let orchardID = UUID(uuidString: "74AF13D3-F9FF-4C5B-95D2-D4D62F42378F")!
+    let calendar = Calendar.current
+    let evening = calendar.startOfDay(for: .now).addingTimeInterval(18 * 3600)
+    guard let world = UIImage(named: "OrbitWorld") else { throw MemoryBook.Problem.unreadableImage }
+    // Keep the illustration and both short notes in view on a phone.
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    let picture = UIGraphicsImageRenderer(size: CGSize(width: 720, height: 360), format: format).pngData { canvas in
+        UIColor(red: 0.07, green: 0.09, blue: 0.18, alpha: 1).setFill()
+        canvas.fill(CGRect(x: 0, y: 0, width: 720, height: 360))
+        world.draw(in: CGRect(x: 188, y: 8, width: 344, height: 344))
+    }
+    _ = try await MemoryBook.device.save(id: coveID, in: .personal, title: "First lights at Lantern Cove",
+        playerText: "I marked the cove on my map when the lanterns came on.",
+        agentNote: "The path home starts at the pear trees.", agentName: "Sample companion",
+        pictures: [picture], happenedAt: calendar.date(byAdding: .day, value: -1, to: evening), place: "Lantern Cove")
+    _ = try await MemoryBook.device.save(id: orchardID, in: .personal, title: "The path through the pear trees",
+        playerText: "I left the bend in the path so I can see the shore.",
+        happenedAt: calendar.date(byAdding: .day, value: -4, to: evening), place: "Pear Orchard")
+}
+#endif
 
 struct DatedPages: View {
     @Environment(\.dynamicTypeSize) private var textSize

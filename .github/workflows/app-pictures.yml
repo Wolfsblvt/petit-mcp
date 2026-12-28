@@ -1,0 +1,38 @@
+name: Capture app pictures
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/app-pictures.yml'
+      - 'tools/capture_app_pictures.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-pictures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pictures:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the pictures on an iPhone and an iPad simulator
+        run: python3 tools/capture_app_pictures.py
+      - name: Keep the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-pictures
+          path: |
+            artifacts/app-pictures/*/iphone/
+            artifacts/app-pictures/*/ipad/
+            artifacts/app-pictures/*/guide/
+            artifacts/app-pictures/*/*-attachments/
+            artifacts/app-pictures/*/*.log
+          if-no-files-found: error
