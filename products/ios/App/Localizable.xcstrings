@@ -29121,13 +29121,48 @@
         }
       }
     },
-    "Save %lld as %@": {
+    "Save %lld as discovered": {
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einträge speichern: %1$lld · %2$@"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Eintrag als entdeckt speichern"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Einträge als entdeckt speichern"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Save %lld as wanted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Eintrag als gesucht speichern"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Einträge als gesucht speichern"
+                }
+              }
+            }
           }
         }
       }

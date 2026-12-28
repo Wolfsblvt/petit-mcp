@@ -275,7 +275,8 @@ private struct CollectionPageEditor: View {
                     if !page.names.isEmpty {
                         Section {
                             ForEach(page.names, id: \.self) { name in Text(name) }
-                            Button("Save \(page.names.count) as \(state.displayTitle)") { save(page) }
+                            Button(state == .wanted ? String(localized: "Save \(page.names.count) as wanted", locale: PlayerLanguage.locale)
+                                   : String(localized: "Save \(page.names.count) as discovered", locale: PlayerLanguage.locale)) { save(page) }
                         } header: { Text("New \(category.displayTitle)") } footer: {
                             Text("Repeated names count once. Your Planet Card totals stay the same.")
                         }
