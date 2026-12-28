@@ -75,17 +75,21 @@ extension RecipeGuide {
         }
         var candidates = unique
         var byIngredients = false
+        var takesAll = Set<String>()
         if exactNames.isEmpty && memoNames.isEmpty {
             do {
                 let pantry = try await QuestPantry.read(using: reader, language: language)
                 if let result = pantry.answer(clue: clue, ingredients: ingredients, plan: plan, guide: listedDishes) {
                     byIngredients = true
                     lines += result.lines
-                    candidates = result.dishes.prefix(4).map { dish in
-                        let row = dish.listing
-                        return QuestCandidate(id: row.id, slug: row.slug, name: row.name?[language] ?? row.name?["eng"] ?? row.slug,
-                                              exact: false, memo: false, score: 0)
+                    takesAll = Set(result.dishes.map(\.listing.id))
+                    let titled = Set(unique.map(\.id))
+                    // Similar titles stay: the words of a dish's name can be ingredients too.
+                    candidates += result.dishes.prefix(3).map(\.listing).filter { !titled.contains($0.id) }.map { row in
+                        QuestCandidate(id: row.id, slug: row.slug, name: row.name?[language] ?? row.name?["eng"] ?? row.slug,
+                                       exact: false, memo: false, score: 0)
                     }
+                    candidates = candidates.filter { takesAll.contains($0.id) } + candidates.filter { !takesAll.contains($0.id) }
                 }
             } catch {
                 try Task.checkCancellation()
@@ -96,7 +100,7 @@ extension RecipeGuide {
         let grade = Self.questKey(ingredientGrade ?? "")
         let hasSlotClue = !ingredient.isEmpty || !grade.isEmpty
         var matches: [(candidate: QuestCandidate, card: Recipe?, slots: [Recipe.Dish.Slot])] = []
-        for candidate in candidates.prefix(8) {
+        for candidate in candidates.prefix(takesAll.isEmpty ? 8 : 4) {
             let detail = try? await recipe(candidate.slug)
             try Task.checkCancellation()
             let card = detail?.id == candidate.id ? detail : nil
@@ -107,11 +111,11 @@ extension RecipeGuide {
             } : []
             matches.append((candidate, card, slots))
         }
-        if hasSlotClue && !byIngredients {
+        if hasSlotClue && takesAll.isEmpty {
             matches.sort { $0.candidate.rank(slotMatch: !$0.slots.isEmpty) < $1.candidate.rank(slotMatch: !$1.slots.isEmpty) }
         }
         for (row, card, matchingSlots) in matches {
-            let match = byIngredients ? "takes the named ingredients" : (row.exact ? "exact catalogue name" : "possible name match")
+            let match = takesAll.contains(row.id) ? "takes the named ingredients" : (row.exact ? "exact catalogue name" : "possible name match")
             let evidence = [match, row.memo ? "named in a matching Memo" : nil]
                 .compactMap { $0 }.joined(separator: ", ")
             lines.append("\n\(row.name) [\(row.id)] · \(evidence)")
@@ -169,7 +173,7 @@ extension RecipeGuide {
             }
         }
         if !byIngredients && unique.isEmpty { lines.append("No recipe matched that clue in the public index.") }
-        else if !byIngredients && unique.count > 8 { lines.append("\(unique.count) candidates matched. A more exact title or Memo can narrow the list.") }
+        else if takesAll.isEmpty && unique.count > 8 { lines.append("\(unique.count) candidates matched. A more exact title or Memo can narrow the list.") }
         lines.append("Confirm the exact objective and card in game. Candidate matches never change learned marks or ingredient counts.")
         return lines.joined(separator: "\n")
     }

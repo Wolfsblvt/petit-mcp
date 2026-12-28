@@ -178,6 +178,11 @@ final class KeepingUpTests: XCTestCase {
         let none = try await tools.perform("resolve_quest_dish", argumentsJSON:
             #"{"dish_clue":"tomato and carrot","ingredient_clue":["tomato","carrot"]}"#)
         XCTAssertTrue(none.contains("No listed dish"), none)
+        // A title the player almost has stays an answer when its other words are ingredients.
+        let titled = try await tools.perform("resolve_quest_dish", argumentsJSON:
+            #"{"dish_clue":"breakfast with tomato and carrot"}"#)
+        XCTAssertTrue(titled.contains("No listed dish"), titled)
+        XCTAssertTrue(titled.contains("Breakfast [recipe.1] · possible name match"), titled)
         let gallery = try await tools.perform("plan_saved_museum_donations", argumentsJSON:
             #"{"reports":[{"reports":{"critter.1":"donated","critter.2":"not_donated"}},{"reports":{"critter.2":"donated"}}]}"#)
         XCTAssertTrue(gallery.contains("Aquarium · 3 published · 1 donated · 0 not donated · 1 unmarked (unknown) · 1 conflicting"), gallery)
