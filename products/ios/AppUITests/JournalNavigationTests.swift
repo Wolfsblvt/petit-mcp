@@ -1815,6 +1815,44 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(connection.waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testChooseOriginalsForACompanionCopyWithoutChangingThePage() throws {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        let journal = try XCTUnwrap(app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"])
+        app.launchEnvironment["JOURNAL_TEST_COMPANION_PREVIEW"] = journal
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = journal
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let second = app.images["Picture 2 of 2 · An afternoon harvest"]
+        revealVisitRow(second, in: app)
+        openJournalSheetRow("Open page", in: app)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 8))
+        openJournalSheetRow("Send a copy to companion", in: app)
+        XCTAssertTrue(app.navigationBars["Send journal copy"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["garden-42"].waitForExistence(timeout: 8), app.debugDescription)
+        let include = app.switches["Include picture 2"]
+        revealVisitRow(include, in: app)
+        XCTAssertEqual(include.value as? String, "1")
+        XCTAssertTrue(second.waitForExistence(timeout: 8), app.debugDescription)
+        changeSwitch(include, to: "0")
+        XCTAssertTrue(second.waitForNonExistence(timeout: 8))
+        let one = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "1 selected")).firstMatch
+        XCTAssertTrue(one.waitForExistence(timeout: 8), app.debugDescription)
+        let send = app.buttons["Send this copy"]
+        for _ in 0..<3 where !send.exists { app.swipeUp() }
+        XCTAssertTrue(send.exists, app.debugDescription)
+        XCTAssertFalse(send.isEnabled)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 8))
+        revealVisitRow(second, in: app)
+        openJournalSheetRow("Remove picture 2", in: app)
+        XCTAssertTrue(app.buttons["Keep picture 2"].waitForExistence(timeout: 8))
+        app.navigationBars["Journal page"].buttons["Cancel"].tap()
+    }
+
     func testCompareSavedSetupWithUnknownBackpackCountAndConfirmBalance() {
         executionTimeAllowance = 420
         continueAfterFailure = false
@@ -1920,6 +1958,50 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved on this device"].exists)
         savedPage.tap()
         XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testAddAPictureToSproutsSavedPageAndReviewItsBook() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
+        app.launch()
+        openPersonalPlayPlan(in: app)
+        openJournalRow("Chat about this plan", in: app)
+        let addPicture = app.buttons["Add pictures to this page"]
+        XCTAssertTrue(addPicture.waitForExistence(timeout: 15), app.debugDescription)
+        addPicture.tap()
+        let save = app.buttons["Save pictures"]
+        XCTAssertTrue(save.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.images["Selected picture 1"].waitForExistence(timeout: 8))
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        let savedPage = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                         "Lantern walk", "Pictures · 1")).firstMatch
+        XCTAssertTrue(savedPage.waitForExistence(timeout: 10), app.debugDescription)
+        savedPage.tap()
+        XCTAssertTrue(app.images["Picture 1 of 1 · Lantern walk"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["The lights came on at dusk."].exists)
+        app.navigationBars["Journal page"].buttons["Done"].tap()
+
+        let book = app.buttons["Review book · Evening walks"]
+        XCTAssertTrue(book.waitForExistence(timeout: 8), app.debugDescription)
+        book.tap()
+        XCTAssertTrue(app.navigationBars["Review book"].waitForExistence(timeout: 8))
+        let title = app.textFields["keepsake-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        XCTAssertEqual(title.value as? String, "Evening walks")
+        let count = app.staticTexts["Pages in order · 1 · 1 pictures"]
+        XCTAssertTrue(count.waitForExistence(timeout: 8), app.debugDescription)
+        openJournalRow("Make book to share", in: app)
+        XCTAssertTrue(app.buttons["Share book or save to Files"].waitForExistence(timeout: 12), app.debugDescription)
+        app.navigationBars["Evening walks"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Review book"].waitForExistence(timeout: 8))
+
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        XCTAssertTrue(app.images["Picture 1 of 1 · Lantern walk"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["The lights came on at dusk."].exists)
     }
 
     func testReadTheReturningPlayerBriefFromPlanetChat() {
@@ -4189,6 +4271,94 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
     }
 
+    func testSaveAMoveInWishAndReopenItsBondReport() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_MOVE_IN"] = #"""
+        [{"role":"neighbor","id":"neighbor.1","name":"Vale"},{"role":"neighbor","id":"neighbor.2","name":"Fern"}]
+        """#
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Neighbor gift guide", in: app)
+        openJournalRow("Who moves in next?", in: app)
+        let picker = app.buttons["Neighbor"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        picker.tap()
+        app.buttons["Vale"].tap()
+        let save = app.buttons["Save move-in goal for Vale"]
+        XCTAssertTrue(save.waitForExistence(timeout: 8), app.debugDescription)
+        openJournalRow("Record what I saw", in: app)
+        let bond = app.textFields["Bond level"]
+        revealVisitRow(bond, in: app)
+        bond.tap()
+        bond.typeText("2")
+        openJournalRow("Save report", in: app)
+        let progress = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Reported · Bond 2")).firstMatch
+        XCTAssertTrue(app.staticTexts["Saved on this device."].waitForExistence(timeout: 8), app.debugDescription)
+        revealVisitRow(progress, in: app, towardStart: true)
+        revealVisitRow(save, in: app)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        app.terminate()
+        app.launch()
+        openPersonalPlayPlan(in: app)
+        openSavedJournalGoal("Plan a move-in", in: app)
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 8))
+        let wish = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Vale · Saved")).firstMatch
+        revealVisitRow(wish, in: app)
+        XCTAssertTrue(progress.waitForExistence(timeout: 8), app.debugDescription)
+    }
+
+    func testNeighborVisitKeepsMyNoteUntilIUndoTheVisit() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = """
+        {"status":"ok","reading":{"role":{"uid":"100000199","server":"test_region"},
+          "source":"HoYoLAB Planet Card","observed_at":"2026-01-05T10:00:00Z",
+          "facts":{"profile":{"planet":"Lantern Grove"},"neighbors":{"entries":[{"name":"Cove Friend"}]}}}}
+        """
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        openJournalSheetRow("Review this card", in: app)
+        openJournalSheetRow("Save to this device", in: app)
+
+        func openVisits() {
+            XCTAssertTrue(app.buttons["Open saved Planet Card"].waitForExistence(timeout: 12), app.debugDescription)
+            openJournalRow("Open saved Planet Card", in: app)
+            openJournalRow("Resident roster", in: app)
+            openJournalRow("Plan Neighbor visits", in: app)
+            XCTAssertTrue(app.navigationBars["Neighbor visits"].waitForExistence(timeout: 8))
+        }
+
+        openVisits()
+        openJournalRow("Mark Cove Friend visited today", in: app)
+        let note = app.buttons["visit-note-Cove Friend"]
+        revealVisitRow(note, in: app)
+        note.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
+        let words = "Bring a lantern tomorrow"
+        field.tap()
+        field.typeText(words)
+        app.alerts.buttons["Save"].tap()
+        let saved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
+
+        app.terminate()
+        app.launch()
+        openVisits()
+        revealVisitRow(saved, in: app)
+        revealVisitRow(note, in: app)
+        note.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, words)
+        app.alerts.buttons["Cancel"].tap()
+        openJournalRow("Undo today’s visit to Cove Friend", in: app)
+        XCTAssertTrue(note.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(saved.exists)
+    }
+
     func testReadingStatusOpensTheSourcesWithoutSigningIn() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -4470,6 +4640,54 @@ final class JournalNavigationTests: XCTestCase {
         stop.tap()
         XCTAssertTrue(app.buttons["Watch this price"].waitForExistence(timeout: 5))
         XCTAssertFalse(match.exists)
+    }
+
+    func testPriceAlertReopensTheSavedTargetAfterPermissionIsDenied() throws {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_DENY_PRICE_ALERTS"] = "1"
+        let observed = Date.now.timeIntervalSinceReferenceDate
+        let display: [String: Any] = [
+            "observedAt": observed, "endsAt": observed + 3600,
+            "bids": [["itemID": "fixture-wheat", "name": "Wheat", "unitPrice": 23]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
+        app.launch()
+        openJournalRow("Market", in: app)
+        openJournalRow("Price watches", in: app)
+        let target = app.textFields["Minimum Dough per unit"]
+        XCTAssertTrue(target.waitForExistence(timeout: 8), app.debugDescription)
+        target.tap()
+        target.typeText("19")
+        app.buttons["Watch this price"].tap()
+        let alerts = app.switches["Notify me when my price is met"]
+        revealVisitRow(alerts, in: app)
+        XCTAssertEqual(alerts.value as? String, "0")
+        changeSwitch(alerts, to: "1")
+        let settings = app.descendants(matching: .any)["Open notification settings"].firstMatch
+        revealVisitRow(settings, in: app)
+
+        // A prior alert can still be opened after the player changes notification settings.
+        app.terminate()
+        let notice: [String: Any] = ["itemID": "fixture-wheat", "price": 21, "observedAt": observed - 7200,
+                                     "endsAt": observed - 3600, "periodEnd": observed - 3600]
+        app.launchEnvironment["JOURNAL_TEST_PRICE_NOTICE"] = String(
+            decoding: try JSONSerialization.data(withJSONObject: notice), as: UTF8.self)
+        app.launchEnvironment["JOURNAL_TEST_PRICE_CROP"] = "Wheat"
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Price watch"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Wheat [fixture-wheat]"].exists)
+        XCTAssertTrue(app.staticTexts["21 Dough per unit"].exists)
+        XCTAssertTrue(app.staticTexts["19 Dough per unit"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Bid ended")).firstMatch.exists)
+        openJournalRow("Price watches", in: app)
+        revealVisitRow(alerts, in: app)
+        XCTAssertEqual(alerts.value as? String, "1")
+        changeSwitch(alerts, to: "0")
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Stop watching Wheat"].waitForExistence(timeout: 8))
     }
 
     private func changeSwitch(_ control: XCUIElement, to expected: String) {
@@ -5524,6 +5742,14 @@ final class JournalNavigationTests: XCTestCase {
         opening.name = "Sample Today · opening and visit controls"
         opening.lifetime = .keepAlways
         add(opening)
+        let reward = app.switches["Omnidex reward first"]
+        revealVisitRow(reward, in: app)
+        changeSwitch(reward, to: "1")
+        let dish = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sample Garden Loaf")).firstMatch
+        XCTAssertTrue(dish.waitForExistence(timeout: 10), app.debugDescription)
+        changeSwitch(reward, to: "0")
+        XCTAssertTrue(dish.waitForNonExistence(timeout: 8))
+        revealVisitRow(practice, in: app, towardStart: true)
         practice.tap()
         let finish = app.buttons["finish-first-goal"]
         let mood = app.buttons["Visit mood"]
@@ -5599,6 +5825,14 @@ final class JournalNavigationTests: XCTestCase {
     private func isolatedPlayPlanApp() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        return app
+    }
+
+    private func isolatedPhoneApp() -> XCUIApplication {
+        let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
+                                "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
         return app
     }
 
@@ -6018,11 +6252,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.segmentedControls.buttons["OpenAI"].isSelected)
         changeSwitch(include, to: "1")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "buyer codes")).firstMatch.exists)
+        let savePage = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "save a new journal page")).firstMatch
+        XCTAssertTrue(savePage.waitForExistence(timeout: 5))
         app.segmentedControls.buttons["Claude"].tap()
         let guides = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Public guides only")).firstMatch
         XCTAssertTrue(guides.waitForExistence(timeout: 5))
         XCTAssertEqual(include.value as? String, "0")
         XCTAssertFalse(app.buttons["Start Claude chat"].exists)
+        XCTAssertFalse(savePage.exists)
+        changeSwitch(include, to: "1")
+        XCTAssertTrue(savePage.waitForExistence(timeout: 5))
         app.segmentedControls.buttons["OpenAI"].tap()
         XCTAssertEqual(include.value as? String, "0")
         app.navigationBars["API chat"].buttons["Done"].tap()

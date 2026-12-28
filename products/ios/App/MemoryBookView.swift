@@ -111,8 +111,13 @@ struct MemoryBookView: View {
             let sample = PlayGoalScope(journalID: journalID,
                                        role: .init(uid: "42", server: landmarks ? "garden-landmarks" : "garden"))
             do {
+                var pictures = [try Data(contentsOf: url)]
+                if ProcessInfo.processInfo.environment["JOURNAL_TEST_COMPANION_PREVIEW"] == journalID.uuidString,
+                   let second = Bundle.main.url(forResource: "sample-backpack-grid", withExtension: "png") {
+                    pictures.append(try Data(contentsOf: second))
+                }
                 _ = try await MemoryBook.device.save(id: id, in: sample, title: "An afternoon harvest",
-                    pictures: [Data(contentsOf: url)], place: landmarks ? "Orchard" : nil)
+                    pictures: pictures, place: landmarks ? "Orchard" : nil)
                 _ = try await MemoryBook.device.save(id: earlierID, in: sample, title: "The earlier garden",
                     pictures: [Data(contentsOf: url)], happenedAt: Date(timeIntervalSince1970: 1_767_225_600),
                     place: landmarks ? "Pond" : nil)
@@ -1907,6 +1912,14 @@ private struct AddPagePictures: View {
             .navigationTitle("Add pictures")
             .toolbar { Button("Cancel") { dismiss() }.disabled(saving) }
             .interactiveDismissDisabled(saving)
+            #if targetEnvironment(simulator)
+            .task {
+                guard ProcessInfo.processInfo.environment["JOURNAL_TEST_CHAT_PAGE"] == page.id.uuidString,
+                      let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") else { return }
+                do { pictures = [try Data(contentsOf: url)] }
+                catch { problem = "Couldn’t open the sample picture." }
+            }
+            #endif
         }
     }
 
@@ -2131,13 +2144,13 @@ struct ReviewMemoryPage: View {
                 Button("Export this page to Files") { exportPage() }
                     .disabled(hasChanges)
                 if let exportMessage { Text(exportMessage).font(.footnote) }
-                if page.allowsRecall, let callback = CompanionConnectionView.callback,
-                   let connection = try? CompanionConnection(address: companionAddress) {
+                if page.allowsRecall, let destination = companionDestination {
                     if page.correction != nil || page.keptCardText != nil {
                         Text("Use Files to include this page’s correction or kept card.").font(.footnote)
                     } else {
                         NavigationLink("Send a copy to companion") {
-                            SendJournalPage(scope: scope, page: page, connection: connection, callback: callback)
+                            SendJournalPage(scope: scope, page: page, connection: destination.connection,
+                                            callback: destination.callback)
                         }
                         .disabled(hasChanges)
                     }
@@ -2243,6 +2256,18 @@ struct ReviewMemoryPage: View {
         }
     }
 
+    private var companionDestination: (connection: CompanionConnection, callback: URL?)? {
+        #if targetEnvironment(simulator)
+        if let id = scope.journalID, ProcessInfo.processInfo.environment["JOURNAL_TEST_COMPANION_PREVIEW"] == id.uuidString,
+           let sample = try? CompanionConnection(address: "https://companion.invalid/mcp") {
+            return (sample, nil)
+        }
+        #endif
+        guard let callback = CompanionConnectionView.callback,
+              let connection = try? CompanionConnection(address: companionAddress) else { return nil }
+        return (connection, callback)
+    }
+
     private var goalSection: some View {
         Section {
             JournalPageGoalAction(scope: scope, page: currentPage).disabled(hasChanges)
@@ -2313,7 +2338,7 @@ private struct SendJournalPage: View {
     let scope: PlayGoalScope
     let page: MemoryPage
     let connection: CompanionConnection
-    let callback: URL
+    let callback: URL?
     @AppStorage("companion-mcp-address") private var savedAddress = ""
     @State private var authorization: CompanionConnection.PageAuthorization?
     @State private var picture: Int?
@@ -2323,7 +2348,16 @@ private struct SendJournalPage: View {
     @State private var busy = true
     @State private var problem: String?
 
-    private var supportsPictureList: Bool { authorization?.workspace.canSaveMultiplePictures == true }
+    private var workspace: (name: String, id: String?, multiple: Bool)? {
+        #if targetEnvironment(simulator)
+        // The isolated preview has no authorization and cannot send a copy.
+        if callback == nil { return ("Sample companion", "garden-42", true) }
+        #endif
+        guard let workspace = authorization?.workspace else { return nil }
+        return (workspace.name, workspace.workspaceID, workspace.canSaveMultiplePictures)
+    }
+
+    private var supportsPictureList: Bool { workspace?.multiple == true }
     private var selection: Set<Int> {
         included ?? (page.pictures.count <= 32 ? Set(page.pictures.indices) : [])
     }
@@ -2377,10 +2411,10 @@ private struct SendJournalPage: View {
                     LabeledContent("Companion page ID") { Text(receipt.entryID.uuidString).textSelection(.enabled) }
                 } else if busy {
                     ProgressView(authorization == nil ? "Checking the companion…" : "Sending this copy…")
-                } else if authorization != nil {
+                } else if workspace != nil {
                     if !alreadyDecided {
                         Button("Send this copy", action: send)
-                            .disabled((!page.pictures.isEmpty && originals.isEmpty) || originals.count > 32)
+                            .disabled(authorization == nil || (!page.pictures.isEmpty && originals.isEmpty) || originals.count > 32)
                     }
                 } else {
                     Button("Check connection again") { Task { await checkConnection() } }
@@ -2397,9 +2431,9 @@ private struct SendJournalPage: View {
 
     private var destination: some View {
         Section {
-            if let authorization {
-                Text(authorization.workspace.name).font(.headline)
-                if let id = authorization.workspace.workspaceID {
+            if let workspace {
+                Text(workspace.name).font(.headline)
+                if let id = workspace.id {
                     LabeledContent("Your workspace ID") { Text(id).textSelection(.enabled) }
                 }
             }
@@ -2412,7 +2446,7 @@ private struct SendJournalPage: View {
         } header: {
             Text("Destination")
         } footer: {
-            if authorization?.workspace.workspaceID != nil {
+            if workspace?.id != nil {
                 Text("The workspace ID shows whose sign-in receives this copy. To use another, disconnect under Connection first.")
             }
         }
@@ -2431,6 +2465,7 @@ private struct SendJournalPage: View {
         busy = true
         problem = nil
         defer { busy = false }
+        guard let callback else { return }
         do {
             authorization = try await connection.preparePageSend(callback: callback)
         } catch CompanionConnection.Problem.readOnlyWorkspace {

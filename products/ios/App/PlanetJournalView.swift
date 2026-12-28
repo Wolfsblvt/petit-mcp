@@ -431,6 +431,11 @@ struct PlanetJournalView: View {
         if let end = environment["JOURNAL_TEST_SHOP_REMINDER"], let seconds = Double(end) {
             requests.openShopReminder(periodEnd: seconds)
         }
+        if let alert = environment["JOURNAL_TEST_PRICE_NOTICE"], let crop = environment["JOURNAL_TEST_PRICE_CROP"],
+           environment["JOURNAL_TEST_PLAY_PLAN"] != nil {
+            let notice = try JSONDecoder().decode(PriceNotice.self, from: Data(alert.utf8))
+            requests.pending = .priceNotice(notice, crop: crop)
+        }
     }
     #endif
 
