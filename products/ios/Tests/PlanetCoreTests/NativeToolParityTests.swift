@@ -36,7 +36,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"category":{"eng":"Fish"},"count":60,"reward":[{"name":{"eng":"Omni-Voucher"},"qty":20}]},
               {"category":{"eng":"Insects"},"count":12,"reward":[{"name":{"eng":"Dough"},"qty":500}]}]}]}
             """#
-        case "/v1/datasets/upgrades?langs=deu,eng":
+        case "/v1/datasets/upgrades?langs=deu,eng", "/v1/datasets/upgrades?langs=eng":
             body = #"""
             {"sections":[{"id":"my-house","rows":[
               {"house":{"eng":"Small Cottage"},"unlock":{"eng":"No Home Rating needed"},"days":1,"cost":[{"name":{"eng":"Dough"},"qty":1200}]},
@@ -784,6 +784,7 @@ final class NativeToolParityTests: XCTestCase {
         let rules = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"How do I get more stars?","home_rating":true}"#)
         XCTAssertTrue(rules.contains("Pieces from one set · up to 80 points"), rules)
         XCTAssertTrue(rules.contains("Decor ★2 · 350 points · Bigger houses"), rules)
+        XCTAssertTrue(rules.contains("Small Cottage · no Home Rating needed · 1200 Dough\nCozy Villa · Home Rating 1000 · Storage 300 · 150000 Dough"), rules)
         let indoors = try await tools.perform("plan_decorating", argumentsJSON: #"{"feel":"cozy cottage","home_rating":true}"#)
         XCTAssertTrue(indoors.contains("3 of 4 pieces suit a room"), indoors)
         XCTAssertFalse(indoors.contains("Garden Pond"), indoors)
