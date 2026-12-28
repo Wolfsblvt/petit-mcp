@@ -13,6 +13,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `catalogue.py` | Read Miracle Parade reference data, share simultaneous identical public lookups within the server, honor source cache lifetimes and report request failures |
 | `alerts.py` | Send qualifying crop watches from an opted-in collector to its configured ntfy topic and retain local receipts |
 | `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
+| `crafting.py` | Compare furniture designs with spoken or saved stacks on both MCP servers. Join the whole recipe, furniture, forage and creature lists locally and rank each design against the same bag before paging |
 | `ingredient_groups.py` | Rebuild a slot's whole ingredient list from the public crop, forage and creature tables and the card's own total, keeping a player's own stacks and a few cheap options in view and counting the rest. The phone does the same in `IngredientTables.swift` and `RecipeGuide.swift` |
 | `recipe_book.py` | Validate dated learned and locked marks for a selected planet, reconcile them with legacy discovery evidence and preserve both sources in recipe advice |
 | `cooking_progress.py` | Validate dated cooking-screen reports, reconcile independent Chef Level, XP, proficiency and game-day observations, compare public milestones and budget alternate dish rotations and quest recipes against the selected planet's bag |
