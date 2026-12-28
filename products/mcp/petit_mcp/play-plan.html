@@ -3,7 +3,7 @@
         <p class="label" id="visit-first-label" hidden>First move</p>
         <div class="visit-reading-dates" id="visit-reading-dates" role="group" aria-label="Readings used in this plan" hidden></div>
         <div id="first"></div>
-        <p id="time" hidden></p>
+        <div id="time" hidden></div>
         <p id="visit-change" class="visit-change" role="status" aria-atomic="true"></p>
       </div>
       <div id="first-choice"></div>
@@ -215,10 +215,16 @@
 
     function giftHint(stop, showTiming = true) {
       const gift = giftAdvice(stop, showTiming);
+      const reading = stop.reported_bond;
+      const days = reading?.bond_age_days;
+      const age = days === 0 ? "less than a day old" : Number.isInteger(days)
+        ? days + (days === 1 ? " day old" : " days old") : "observation time unknown";
+      const evidence = Number.isInteger(reading?.bond_level) ? `Bond ${reading.bond_level} · ${age}.`
+        : reading?.bond_source || "";
       const bond = stop.next_bond;
-      if (bond?.status !== "listed" || !bond.requirements?.length) return gift;
-      const memo = `Next listed Bond Memo at level ${bond.target_bond_level} · ${bond.requirements.join(" / ")}. Check the current Memo in game.`;
-      return [gift, memo].filter(Boolean).join(" ");
+      const memo = bond?.status === "listed" && bond.requirements?.length
+        ? `Next listed Bond Memo at level ${bond.target_bond_level} · ${bond.requirements.join(" / ")}. Check the current Memo in game.` : "";
+      return [gift, evidence, memo].filter(Boolean).join(" ");
     }
 
     function giftAdvice(stop, showTiming) {
@@ -2425,6 +2431,36 @@
       return result;
     }
 
+    function showVisitMinutes(rows, budget) {
+      const area = byId("time");
+      const estimates = rows.filter(row => Number.isInteger(row.estimated_minutes) && row.estimated_minutes > 0);
+      const total = estimates.reduce((sum, row) => sum + row.estimated_minutes, 0);
+      const available = budget?.available_minutes;
+      const unknown = rows.length - estimates.length;
+      area.replaceChildren();
+      area.hidden = !available && !rows.length;
+      if (available || estimates.length) {
+        area.append(element("strong", available ? total + " of " + available + " min" : total + " min planned",
+          "visit-minutes-total"));
+      }
+      if (available) {
+        const bar = element("div", "", "visit-minutes-bar");
+        bar.setAttribute("aria-hidden", "true");
+        for (const row of estimates) {
+          const piece = element("span", "");
+          piece.style.flexBasis = (100 * row.estimated_minutes / Math.max(available, total)) + "%";
+          bar.append(piece);
+        }
+        area.append(bar);
+        const difference = available - total;
+        const balance = difference > 0 ? difference + " min free" : difference < 0
+          ? (-difference) + " min over" : "All " + available + " min planned";
+        area.append(element("p", balance));
+      }
+      if (unknown) area.append(element("p", unknown + (unknown === 1
+        ? " step has no time estimate." : " steps have no time estimate.")));
+    }
+
     function showMoves(plan, rows, sale, skipped) {
       const first = byId("first");
       const primary = element("div", "", "visit-lead");
@@ -2455,9 +2491,9 @@
           const button = element("button", "", "visit-preview-move");
           button.type = "button";
           button.append(element("span", row.action));
-          if (Number.isInteger(row.estimated_minutes)) {
-            button.append(element("small", row.estimated_minutes + " min"));
-          }
+          const timed = Number.isInteger(row.estimated_minutes);
+          if (!timed) button.dataset.untimed = "";
+          button.append(element("small", timed ? row.estimated_minutes + " min" : "Time unknown"));
           const arrow = element("span", "›", "visit-preview-arrow");
           arrow.setAttribute("aria-hidden", "true");
           button.append(arrow);
@@ -2515,6 +2551,7 @@
         });
         if (!lead) primary.replaceChildren();
         byId("visit-first-label").hidden = !lead;
+        showVisitMinutes(lead ? [lead, ...live.filter(row => row !== lead)] : [], plan.session_plan);
         if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
         rest.hidden = !count;
         preview.hidden = !count;
@@ -2657,11 +2694,6 @@
       byId("skip-rewards").hidden = !plan.session_settings?.prioritize_reward && !toolArguments?.subgroup_counts;
       for (const input of countFields) input.value = toolArguments?.subgroup_counts?.[input.name] ?? "";
       minutesInput.value = budget?.available_minutes ?? "";
-      byId("time").hidden = !budget;
-      if (budget) {
-        byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
-          " min planned for goals · " + budget.remaining_minutes + " min left to plan";
-      }
       showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.", refreshGoals);
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",
         estimates => choose("this visit", {visit_estimates: estimates}));

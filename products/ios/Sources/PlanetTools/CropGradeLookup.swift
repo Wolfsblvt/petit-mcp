@@ -9,7 +9,7 @@ enum CropGradeLookup {
                       "properties": ["query": ["type": "string", "minLength": 1]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func report(_ arguments: [String: Value], reader: CatalogueReader, at now: Date = .now) async throws -> String {
         guard arguments.count == 1, case .string(let query) = arguments["query"],
               !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MCPError.invalidParams("Supply the displayed crop name or exact grade ID.")
@@ -24,6 +24,7 @@ enum CropGradeLookup {
                 .joined(separator: " · ")
         }
         return (["Miracle Parade · \(matches.count) matching grades"] + entries
-            + (matches.count > entries.count ? ["Narrow your search for the remaining grades."] : [])).joined(separator: "\n")
+            + (matches.count > entries.count ? ["Narrow your search for the remaining grades."] : [])
+            + [BeforeResetGuide.priceChanges(server: nil, at: now)]).joined(separator: "\n")
     }
 }

@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from . import catalogue, crafting, decorating, gift_finder, ingredient_groups, neighbors, recipe_book, recipes, sample, starting
+from . import catalogue, decorating, gift_finder, ingredient_groups, neighbors, recipe_book, recipes, sample, starting
 from .ingredients import PlanetRole, bag_counts_at, compare_stock
 from .planning import goals_for_planet
 from .visits import GiftReports

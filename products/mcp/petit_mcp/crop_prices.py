@@ -41,7 +41,8 @@ def grade_index(data: dict | None, language: str) -> dict[str, list[dict]] | Non
 async def published(crop: str, language: str = "eng") -> dict:
     """The listed price of one named grade, so a bid the player mentions can be judged without any reading.
 
-    The whole table is read in every language and matched here. A plain crop name means the regular grade."""
+    The whole table is read in every language and matched here. A plain crop name means the regular grade.
+    A table that was read and lists no such crop says so. An empty answer means the price stays unknown."""
     lookup = await catalogue.fetch("/datasets/crop-grades")
     data = lookup.get("data") if lookup["status"] == "ok" else None
     sections = data.get("sections") if isinstance(data, dict) else None
@@ -60,6 +61,10 @@ async def published(crop: str, language: str = "eng") -> dict:
                     low, high = row.get("market_low"), row.get("market_high")
                     if type(low) is int and type(high) is int and 0 <= low <= high:
                         found[identity]["greenmarket_range"] = [low, high]
+    if sections and not found:
+        return {"published_price": {"crop": crop, "status": "not_a_listed_crop", "reference": catalogue.SOURCE + "/data/crop-grades",
+                                    "meaning": "The community's crop table lists no crop with this name in any game language. "
+                                               "Tell the player, and ask what the game calls it."}}
     if len(found) != 1:
         return {}
     price, = found.values()

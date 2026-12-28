@@ -34,11 +34,12 @@ enum OutfitAndCraftLookup {
         "crafts": ["type": "integer", "minimum": 1, "maximum": 1000000000],
         "limit": ["type": "integer", "minimum": 1, "maximum": 12],
         "offset": ["type": "integer", "minimum": 0],
-        "language": CatalogueLanguage.schema, "use_saved": ["type": "boolean"]
+        "language": CatalogueLanguage.schema, "use_saved": ["type": "boolean"],
+        "for_dough": ["type": "boolean"], "keep_in_bag": NeighborGiftRoundLookup.reserveSchema
     ]
 
     static let crafts = Tool(name: "find_crafts_from_my_bag", title: "What can I craft with these materials?",
-        description: "Compare furniture designs independently. For 30 wood and some stone pass said_counts with names and quantities, null for some, zero only for none. Use the player’s catalogue language. Set use_saved true to include the open planet’s dated bag. Spoken amounts replace those stacks for this answer. For leftovers alone omit use_saved. Give item for a name or kind like bench, place for garden or room and crafts for batches. Show gaps, where to find materials and how to unlock the design. Follow next_offset with the same inputs. Nothing is saved.",
+        description: "Compare furniture designs independently. Set for_dough for listed furniture vs raw material prices, gains and losses. Give both prices and the buyer caution. Set use_saved for the open planet’s dated bag and keep_in_bag for extra holds by catalogue ID when pricing. Spoken counts in said_counts replace those stacks for this answer: null for some, zero for none. Omit use_saved for leftovers alone. Pass language, item for a name or kind, place for garden or room, and crafts for batches. Follow next_offset. Nothing is saved.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": .object(craftFields)],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -94,6 +95,13 @@ enum OutfitAndCraftLookup {
         }
         var question = CraftGuide.Question()
         question.language = language
+        guard case .bool(let forDough) = args["for_dough"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Use true or false for for_dough.")
+        }
+        guard forDough || args["keep_in_bag"] == nil else {
+            throw MCPError.invalidParams("Set for_dough to compare crafts while keeping extra materials.")
+        }
+        question.keepInBag = try NeighborGiftRoundLookup.reserves(args["keep_in_bag"])
         question.item = try args["item"].map { try text($0) }
         if let value = args["place"] {
             guard case .string(let place) = value, ["garden", "room"].contains(place) else {
@@ -128,6 +136,7 @@ enum OutfitAndCraftLookup {
                 question.said.append((try text(name), quantity))
             }
         }
+        if forDough { return try await CraftGuide.sales(question, using: reader, plan: plan).text }
         guard plan != nil || !question.said.isEmpty || question.item != nil else {
             throw MCPError.invalidParams("Name a design, give materials or choose the open planet’s bag.")
         }

@@ -106,7 +106,7 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: false, openWorldHint: false))
 
     static let named = Tool(name: "record_named_bag_counts", title: "Record counts by the names the game shows",
-        description: "Save checked stack counts by the names the game displays, such as a transcribed Backpack. Each name is matched on this device against the public catalogue index, so the names are not sent. Only a name with one exact entry is recorded; unclear and conflicting names stay unrecorded and are listed. Zero is a known count. Omitted stacks keep their earlier state. For a screenshot, give source screenshot and its capture time. An older reading never replaces a newer count.",
+        description: "Save checked counts by displayed name. Names are matched on this device. Unclear and conflicting names stay unrecorded. Zero is a known count. For a screenshot, give source screenshot and its capture time. For a dated player report of Dough alone, give observed_at. Older Dough remains in history, and other older stacks leave newer counts alone.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["readings"], "properties": [
             "language": CatalogueLanguage.schema, "readings": ["type": "array", "minItems": 1, "maxItems": 500, "items": [
                 "type": "object", "additionalProperties": false, "required": ["name", "quantity"],
@@ -134,10 +134,6 @@ enum CropBagTools {
         if source == "screenshot" && observed == nil {
             throw MCPError.invalidParams("Give the capture time with a time zone for counts read from a screenshot.")
         }
-        // A player report is as of now. A time earlier than that belongs to a screenshot's capture.
-        if source == "player_report" && observed != nil {
-            throw MCPError.invalidParams("Leave out observed_at for a player report, or use source screenshot with its capture time.")
-        }
         if let observed, observed > Date().addingTimeInterval(120) {
             throw MCPError.invalidParams("Check the clock. A reading cannot be more than two minutes in the future.")
         }
@@ -153,10 +149,13 @@ enum CropBagTools {
         do {
             let result = try await journal.recordNamedCounts(readings, reader: reader, in: scope,
                                                               language: CatalogueLanguage.read(arguments["language"]),
-                                                              screenshotTakenAt: observed.map { min($0, .now) })
+                                                              screenshotTakenAt: source == "screenshot" ? observed.map { min($0, .now) } : nil,
+                                                              doughObservedAt: source == "player_report" ? observed : nil)
             return (result.report + ["Counts keep the date of this report. Use get_crop_bag to read them back."]).joined(separator: "\n")
         } catch PlayGoalJournal.InputError.changedPlan {
             throw MCPError.invalidParams("A named stack is already kept in a different part of the bag. Review the Backpack screen.")
+        } catch PlayGoalJournal.InputError.invalidBagCount where source == "player_report" && observed != nil {
+            throw MCPError.invalidParams("Only a player report of Dough alone can have observed_at. Use a count dated no later than now.")
         }
     }
 

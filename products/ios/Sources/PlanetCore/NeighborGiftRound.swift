@@ -239,22 +239,28 @@ extension NeighborGuide {
                            in plan: PlayGoals, language: String) async throws -> ([GiftRoundStop], Bool) {
         let visits = try? await rosterVisits(for: names, language: language)
         try Task.checkCancellation()
-        let table = if names.contains(where: { roster?.favorLevel(for: $0) != nil }) {
+        let readings = names.map { name in
+            let visit = visits?[ReportedVisit.nameKey(name)]
+            return plan.bondReading(for: (visit?.neighbor.bondNames ?? []).union([name]))
+        }
+        let table = if readings.contains(where: { $0?.level != nil }) {
             try? await bondGuide()
         } else { nil as ReferenceTable? }
         try Task.checkCancellation()
         let openMemoReports = plan.goals.compactMap(\.neighborRequest).filter { $0.kind == .bondMemo && $0.status == .open }
         let reportedMemos = Dictionary(grouping: openMemoReports) { ReportedVisit.nameKey($0.neighbor) }
         var stops: [GiftRoundStop] = []
-        for name in names {
+        for (name, bond) in zip(names, readings) {
             let key = ReportedVisit.nameKey(name)
             let saved = planned[key] ?? []
             let visit = visits?[key]
             let matching = visit?.favorites(in: plan, allocating: [], recipeHolds: [:]) ?? []
             let favorites = saved.count == 1 ? matching.filter { $0.id == saved[0].giftID } : matching
             let mark = roster?.favorLevel(for: name)
-            let memos = mark.flatMap { level in visit.map { table?.nextBondMemos(neighborID: $0.neighbor.id, after: level) ?? [] } } ?? []
-            stops.append(GiftRoundStop(name: name, favor: mark, visit: visit, planned: saved, favorites: favorites,
+            let memos = (bond?.level).flatMap { level in
+                visit.map { table?.nextBondMemos(neighborID: $0.neighbor.id, after: level) ?? [] }
+            } ?? []
+            stops.append(GiftRoundStop(name: name, favor: mark, bond: bond, visit: visit, planned: saved, favorites: favorites,
                                        memos: memos, reportedMemos: reportedMemos[key] ?? [], previous: plan.possibleLastGifts(for: name)))
         }
         return (stops, table != nil)
@@ -383,6 +389,7 @@ extension NeighborGuide {
 private struct GiftRoundStop {
     let name: String
     let favor: Int?
+    let bond: NeighborBondReading?
     let visit: NeighborGuide.Visit?
     let planned: [SavedGiftVisit]
     let favorites: [NeighborGuide.Favorite]
@@ -498,9 +505,10 @@ private struct GiftRoundStop {
         } else if recount == nil {
             lines.append(noPackedGiftLine)
         }
+        if let bond { lines.append(bond.report) }
         let settled = step ?? Step(readiness: .check, line: noPackedGiftLine, swap: nil, countedAt: nil)
         if !memos.isEmpty { lines.append("Next listed Bond Memo: " + memos.joined(separator: " / ")) }
-        else if favor != nil { lines.append("Next Bond Memo unavailable; check the current stage in game.") }
+        else if bond?.level != nil { lines.append("Next Bond Memo unavailable. Check the current stage in game.") }
         if let source = visit?.source { lines.append(source.absoluteString) }
         return .init(name: name, heading: heading(language: language), lines: lines, visit: visit, suggestedGiftName: suggestion,
                      step: settled)

@@ -24,7 +24,7 @@ enum BeforeResetLookup {
     ]
 
     static let tool = Tool(name: "plan_before_reset", title: "What should I do before reset?",
-        description: "Order confirmed Footprints, potential snowman builds, remaining Neighbor visits and a sale by deadline. On a selected planet, use its saved Footprints, bag, roster and gift reports unless the player supplies a checklist or already-free harvest. Protect open recipe and gift goals, and keep additional minimum crop quantities by exact market ID. Supply the game server or a reported reset time with an offset. With an unknown server, supply the in-game date in clock to see the featured crops in game-server time. Set use_saved_plan to false for a typed-only plan. Give timestamps from screenshots and mark tasks done only when checked.",
+        description: "Order confirmed Footprints, potential snowman builds, remaining Neighbor visits and a sale by deadline. On a selected planet, use its saved Footprints, bag, roster and gift reports unless the player supplies a checklist or already-free harvest. Protect open recipe and gift goals, and keep additional minimum crop quantities by exact market ID. The planet’s own game server sets the reset unless the player gives another or a reported reset time with an offset. With an unknown server, supply the in-game date in clock to see the featured crops in game-server time. Set use_saved_plan to false for a typed-only plan. Give timestamps from screenshots and mark tasks done only when checked.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(clockFields)],
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
@@ -37,6 +37,17 @@ enum BeforeResetLookup {
     struct Reply {
         let text: String
         let quoteEnd: Date?
+    }
+
+    /// A chosen planet already says which game server it lives on. What the player reports about the clock wins.
+    static func homeClock(_ arguments: [String: Value]?, role: PlanetReading.Role?) -> [String: Value] {
+        var arguments = arguments ?? [:]
+        let ownDay = ["gifted_since", "game_day"].contains { arguments[$0] != nil } || arguments["use_saved_plan"] == .bool(false)
+        guard !ownDay, let home = ShoppingLookup.gameServer(role),
+              case .object(var clock) = arguments["clock"] ?? .object([:]), clock["game_server"] == nil else { return arguments }
+        clock["game_server"] = .string(home.rawValue)
+        arguments["clock"] = .object(clock)
+        return arguments
     }
 
     /// Read the same game clock for reset planning and gift rounds.

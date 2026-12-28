@@ -530,6 +530,8 @@ final class NeighborGiftRoundTests: XCTestCase {
         let memo = NeighborRequest(neighbor: "Brook", title: "The borrowed bell", objective: "Bring the bell back to Brook",
                                    kind: .bondMemo, status: .open, source: .playerReport)
         _ = try await journal.recordNeighborRequest(memo, goalID: UUID(), in: scope, now: now)
+        try await journal.saveBond(.init(neighbor: "Brook", bondLevel: 2, source: .playerReport,
+                                         observedAt: "2026-03-07T08:00:00Z"), in: scope)
         let bag = #"""
         {"format":"petit-player-v3","exported_at":"2026-03-07T08:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],
          "ingredient_counts":[{"uid":"7","server":"fixture","item_id":"material.1","quantity":1,"observed_at":"2026-03-07T08:00:00Z"}]}
@@ -590,7 +592,7 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(report.contains("Overlap\nA date-only report overlaps"), report)
         XCTAssertTrue(report.contains("Recount before using: Dried Pear"), report)
         XCTAssertTrue(report.contains("Brook · Card favor 2\nBring Shared Button"), report)
-        XCTAssertTrue(report.contains("Next listed Bond Memo: Ring the garden bell"), report)
+        XCTAssertFalse(report.contains("Next listed Bond Memo: Ring the garden bell"), report)
         XCTAssertFalse(report.contains("Not Brook's Memo"), report)
         XCTAssertTrue(report.contains("Bring Pocket Bell"), report)
         XCTAssertTrue(report.contains("Cook\nCook 1 × Oat Broth"), report)
