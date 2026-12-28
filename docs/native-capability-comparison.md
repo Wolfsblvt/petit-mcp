@@ -46,7 +46,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 - **Reading answers** stay reading answers. Names the player typed or transcribed are matched against the downloaded catalogue index on the device, and only fixed public tables or entries are requested.
 - **A change names the exact thing.** Deleting or forgetting needs the goal’s ID and title, or the note’s category and name. A wrong or missing match changes nothing and says so.
-- **Undo exists where the phone already has it.** The phone has no undo for a deleted goal or a forgotten collection note, so those replies repeat what was held and how to save it again. A journal page saved in this conversation can be taken back while it is unchanged, as the chat’s own Undo does.
+- **Take back a deletion.** Both servers and Sprout use the reply’s `undo_id` once. The phone keeps these copies while the app runs. A new save retires the old receipt. A journal page saved in this conversation can be taken back while it is unchanged, as the chat’s own Undo does.
 - **Withdrawn pages stay out of reach.** A journal page the player kept away from assistant recall cannot be found, corrected or forgotten from chat.
 - **Evidence stays separate.** Catalogue entries and reference prices are reference data. A planting estimate prices only shortages the player counted. A name that matches several entries stays unresolved rather than guessed.
 
@@ -66,7 +66,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
 | Save, edit, finish or reopen a goal | `save_goal`, `edit_goal`, `finish_goal` | `change_play_goal` | Same for saved batch sizes |
-| Delete a goal | `delete_goal` | `delete_play_goal`, Play plan screen | Differs: Sprout deletes one goal only when it is given the goal’s ID and exact title, and the two must agree. The reply repeats what the goal held, because the phone has no undo for a deleted goal. Pausing with `change_play_goal` keeps it |
+| Delete a goal | `delete_goal` | `delete_play_goal`, Play plan screen | Sprout requires the goal’s ID and matching title. Pausing with `change_play_goal` keeps it |
+| Bring back a deleted goal | `undo_goal_deletion` | Same name in Sprout | Restores the goal and available page links. The servers also require the goal ID |
 | Find goals and bookmarks | `list_goals` | `list_play_goals` | Same |
 | Remember why a goal mattered | `save_goal` with `journal_page`, `edit_goal` with `add_journal_page`, `list_goals` | Goal editor, `search_journal_pages` with `goal_id` | Both follow the original and later pages. The phone transfers links from the selected planet in v31 |
 | Which goals use this ingredient | `find_goals_by_ingredient` | `list_play_goals` with ingredient words or an exact item ID | Same ability |
@@ -152,7 +153,8 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Find and record collection entries | `list_collection_entries`, `record_collection_entry`, `add_collection_names` | Same names | Same |
 | Mark a saved entry discovered or wanted | `set_collection_state` | `record_collection_entry` with a state | Same ability |
 | Record a page of named entries with catalogue IDs | `record_collection_page` | `add_collection_names` keeps names without IDs | Differs |
-| Forget a collection entry | `forget_collection_entry` | Same name, Collection notes screen | Differs: the phone names the note by category and exact name, because its notes have no catalogue entry ID. The reply repeats the note and the call that records it again |
+| Forget a collection entry | `forget_collection_entry` | Same name, Collection notes screen | The phone uses category and exact name. The servers use planet and entry ID |
+| Bring back a forgotten entry | `undo_collection_forget` | Same name in Sprout | Restores the original report time and note. The servers also require the planet and entry ID |
 | Match transcribed Omnidex names to the catalogue | `match_catalogue_names` | Same name; `compare_recipe_book` matches recipe labels | Matching runs on the device and saves nothing, as on the server |
 | Omni-Gallery marks and plans | `record_museum_donations`, `list_museum_donations`, `forget_museum_donation`, `plan_museum_donations`, `plan_saved_museum_donations` | Same names | Same |
 | Combine gallery observations and check progress | `compare_museum_reports`, `plan_saved_museum_donations` | `plan_saved_museum_donations` | Both count published creatures by hall and exhibit. Conflicting marks are separate. Unmarked creatures stay unknown and appear by name only on request |

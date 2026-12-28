@@ -26,7 +26,7 @@ Remember the spot but forgot the name? Search **My collection notes** for a word
 
 Choose **My collection notes** from a planet’s play plan or Omnidex progress. Add a name and category, mark it **Wanted** and keep a clue about where to look. Mark it **Discovered** after finding it. You can reopen or remove an entry. The list travels with that planet’s plan. Restoring a plan replaces its notes, including when a file contains none.
 
-Ask Sprout to forget a note only when you mean it, and name it: “Forget my Blue fin note under Creatures.” Sprout removes that one note on this planet (`forget_collection_entry`), repeats what it held and gives the call that records it again with a new report time. Official counts, other entries and recipe book marks stay. A note that doesn’t exist is reported, and nothing else is touched.
+Ask “Forget my Blue fin note under Creatures.” Sprout removes that note on this planet (`forget_collection_entry`) and repeats what it held. Official counts, other entries and recipe book marks stay. While the app is running, “Bring that note back” restores the original note and report time with `undo_collection_forget`. A later save for the same entry takes its place.
 
 The planet overview and **First move** show a wanted entry from the recommended category when possible, then fall back to your most recent other request. Choose **Mark … discovered** to record a find and see the next suggestion. **Return … to wanted** records a correction to the most recent find on this screen. Both keep your clue and leave the dated Omnidex totals unchanged.
 

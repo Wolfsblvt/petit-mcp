@@ -47,12 +47,35 @@ enum PlayGoalTools {
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static let delete = Tool(name: "delete_play_goal", title: "Delete a saved goal",
-        description: "Only when the player asks to delete one named goal, remove it from this play plan. Give its goal_id from list_play_goals and its exact title so the right goal goes. Deleting cannot be undone from chat: the reply repeats everything the goal held so it can be saved again. To keep a goal but stop planning it, use change_play_goal with action pause. Journal pages, bag counts and other goals stay.",
+        description: "Only when the player asks to delete one named goal, remove it from this play plan. Give its goal_id from list_play_goals and its exact title so the right goal goes. Keep the undo_id for undo_goal_deletion. To keep a goal but stop planning it, use change_play_goal with action pause. Journal pages, bag counts and other goals stay.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["goal_id", "title"], "properties": [
             "goal_id": ["type": "string", "format": "uuid"], "title": ["type": "string", "minLength": 1]]],
         annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
 
-    static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static let undoSchema: Value = ["type": "object", "additionalProperties": false, "required": ["undo_id"],
+                                    "properties": ["undo_id": ["type": "string", "format": "uuid"]]]
+    static let undoDelete = Tool(name: "undo_goal_deletion", title: "Bring back a deleted goal",
+        description: "When asked to bring back a deleted goal, use the undo_id from delete_play_goal in this plan. Restore its original details and available page links once. A later save wins. Say if any pages were skipped.",
+        inputSchema: undoSchema, annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+
+    static func undoID(_ arguments: [String: Value]) throws -> UUID {
+        guard arguments.count == 1, case .string(let raw) = arguments["undo_id"], let id = UUID(uuidString: raw) else {
+            throw MCPError.invalidParams("Give the undo_id from the deletion reply.")
+        }
+        return id
+    }
+
+    static func undo(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                     memories: MemoryBook?) async throws -> String {
+        guard let restored = try await journal.undoGoalDeletion(undoID(arguments), in: scope, memories: memories) else {
+            return "This deletion can’t be undone in this plan. Nothing changed."
+        }
+        let links = restored.skipped == 0 ? "" : " Skipped \(restored.skipped) unavailable journal page links."
+        return "Brought back “\(restored.goal.title)” with its original details." + links
+    }
+
+    static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                       memories: MemoryBook?) async throws -> String {
         guard Set(arguments.keys) == ["goal_id", "title"], case .string(let raw) = arguments["goal_id"],
               let id = UUID(uuidString: raw), case .string(let typed) = arguments["title"] else {
             throw MCPError.invalidParams("Give the goal's ID from list_play_goals and its exact title.")
@@ -64,10 +87,11 @@ enum PlayGoalTools {
         guard goal.title.caseInsensitiveCompare(named) == .orderedSame else {
             throw MCPError.invalidParams("That ID belongs to “\(goal.title)”, not “\(named)”. Nothing was deleted. Confirm which goal the player means.")
         }
-        _ = try await journal.delete(id, in: scope)
-        return ["Deleted “\(goal.title)” from this play plan. This can’t be undone from chat.",
+        let receipt = try await journal.deleteForUndo(goal, in: scope, memories: memories)
+        return ["Deleted “\(goal.title)” from this play plan.",
+                "To bring it back while the app is running, use undo_goal_deletion with undo_id \(receipt.uuidString).",
                 "It held:", describe(goal),
-                "Journal pages, bag counts and other goals are unchanged. To bring it back, save it again with change_play_goal using these details."]
+                "Journal pages, bag counts and other goals are unchanged."]
             .joined(separator: "\n")
     }
 

@@ -1,6 +1,7 @@
 """Export one local player's data and restore it into a fresh private directory."""
 
 import argparse
+from contextlib import closing
 from datetime import UTC, datetime
 import json
 from pathlib import Path
@@ -222,6 +223,23 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     if donations:
         result["museum_donations"] = len(donations)
     return backup, result
+
+
+def backup_journal(directory: Path, destination: Path) -> dict:
+    """Keep the complete SQLite journal except undo. Rebuild before writing to omit freed bytes too."""
+    source = directory / "companion.sqlite3"
+    if not source.is_file():
+        raise ValueError("No saved journal at this location.")
+    with closing(sqlite3.connect(":memory:")) as copy:
+        with Journal(source).open() as db:
+            db.backup(copy)
+        copy.execute("PRAGMA foreign_keys=ON")
+        with copy:
+            copy.execute("DELETE FROM deleted_goals")
+            copy.execute("DELETE FROM deleted_collection_entries")
+        copy.execute("VACUUM")
+        write_private(destination, copy.serialize())
+    return {"status": "backed_up"}
 
 
 def export_player(directory: Path, destination: Path, *, readings_only: bool = False,
@@ -584,12 +602,12 @@ def import_crop_field_reports(source: Path, directory: Path, role: tuple[str, st
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description=__doc__)
     imports = {"import-neighbor-reports": import_neighbor_reports, "import-crop-field-reports": import_crop_field_reports}
-    parser.add_argument("operation", choices=("export", "restore", "export-readings", "ingest-readings", *imports))
+    parser.add_argument("operation", choices=("export", "restore", "backup-journal", "export-readings", "ingest-readings", *imports))
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--uid", help="Select a planet to export readings or import reports")
     parser.add_argument("--server", help="The exact region/server recorded alongside --uid")
     transport = parser.add_mutually_exclusive_group(required=True)
-    transport.add_argument("--file", type=Path, help="Private JSON file to create or read")
+    transport.add_argument("--file", type=Path, help="Private file to create or read")
     transport.add_argument("--stdout", action="store_true", help="Pipe an export-readings packet to a trusted receiver")
     transport.add_argument("--stdin", action="store_true", help="Ingest a readings packet supplied through a pipe")
     args = parser.parse_args(argv)
@@ -615,6 +633,8 @@ def main(argv: list[str] | None = None):
             return
         if args.stdin:
             result = ingest_packet(json.load(sys.stdin.buffer), args.state_dir, from_pipe=True)
+        elif args.operation == "backup-journal":
+            result = backup_journal(args.state_dir, args.file)
         elif args.operation in {"export", "export-readings"}:
             result = export_player(args.state_dir, args.file, readings_only=args.operation == "export-readings", role=role)
         elif args.operation == "ingest-readings":

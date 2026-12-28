@@ -9,7 +9,7 @@ import json
 import os
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -260,6 +260,20 @@ class CommunityJournal:
                 PRIMARY KEY (issuer,player,goal_id,scope,entry_id), UNIQUE (issuer,player,goal_id,position),
                 FOREIGN KEY (issuer,player,goal_id) REFERENCES petit_goals ON DELETE CASCADE,
                 FOREIGN KEY (issuer,player,scope,entry_id) REFERENCES petit_journal_pages ON DELETE CASCADE)""")
+            # Undo is local to this service. The operator's dump excludes these three tables' data.
+            await conn.execute("""CREATE UNLOGGED TABLE IF NOT EXISTS petit_deleted_goals (
+                issuer text NOT NULL, player text NOT NULL, id text NOT NULL, undo_id uuid NOT NULL,
+                snapshot jsonb NOT NULL, links integer NOT NULL, PRIMARY KEY (issuer,player,id))""")
+            await conn.execute("""CREATE UNLOGGED TABLE IF NOT EXISTS petit_deleted_goal_pages (
+                issuer text NOT NULL, player text NOT NULL, goal_id text NOT NULL,
+                scope text NOT NULL, entry_id text NOT NULL, position integer NOT NULL,
+                PRIMARY KEY (issuer,player,goal_id,position),
+                FOREIGN KEY (issuer,player,goal_id) REFERENCES petit_deleted_goals ON DELETE CASCADE,
+                FOREIGN KEY (issuer,player,scope,entry_id) REFERENCES petit_journal_pages ON DELETE CASCADE)""")
+            await conn.execute("""CREATE UNLOGGED TABLE IF NOT EXISTS petit_deleted_collection_entries (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                entry_id text NOT NULL, undo_id uuid NOT NULL, snapshot jsonb NOT NULL,
+                PRIMARY KEY (issuer,player,uid,server,entry_id))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_bag_changes (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 change_id text NOT NULL, fingerprint text NOT NULL, status text NOT NULL, saved_at timestamptz NOT NULL,
@@ -403,9 +417,19 @@ class CommunityJournal:
                         ON CONFLICT(issuer,player,name) DO UPDATE SET value=excluded.value""", (*key, Jsonb(value)))
             return await self.read_preferences(conn, player)
 
+    @staticmethod
+    async def supersede_entries(conn, scope, ids):
+        """A new save retires the old receipt even if the new entry is later forgotten."""
+        await conn.execute("""DELETE FROM petit_deleted_collection_entries
+            WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id=ANY(%s)""",
+                           (*scope, list(ids)))
+
     async def record_collection(self, player: str, entry: CollectionEntry):
         check_observation_time(entry.observed_at)
         async with self.connect() as conn:
+            scope = (self.settings.issuer, player, entry.uid, entry.server)
+            await community_pages.lock_journal(conn, scope[:2])
+            await self.supersede_entries(conn, scope, [entry.entry_id])
             result = await conn.execute("""INSERT INTO petit_collection_entries VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(issuer,player,uid,server,entry_id) DO UPDATE SET name=excluded.name, state=excluded.state,
                 category=excluded.category, note=excluded.note, observed_at=excluded.observed_at
@@ -427,13 +451,13 @@ class CommunityJournal:
         check_observation_time(page.observed_at)
         scope = (self.settings.issuer, player, page.uid, page.server, page.category)
         async with self.connect() as conn:
-            # Two simultaneous submissions can both see an empty category before either inserts.
-            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (json.dumps(scope),))
+            await community_pages.lock_journal(conn, scope[:2])
             rows = await conn.execute("""SELECT name FROM petit_collection_entries
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND category=%s""", scope)
             receipt = page.prepare(await rows.fetchall())
             added = receipt["added"]
             if added:
+                await self.supersede_entries(conn, scope[:4], added)
                 await conn.execute("""INSERT INTO petit_collection_entries
                     SELECT %s,%s,%s,%s,entry.id,entry.name,%s,%s,'',%s
                     FROM unnest(%s::text[],%s::text[]) AS entry(id,name)""",
@@ -444,6 +468,9 @@ class CommunityJournal:
     async def record_collection_page(self, player: str, page: CollectionPage) -> dict:
         check_observation_time(page.observed_at)
         async with self.connect() as conn:
+            scope = (self.settings.issuer, player, page.uid, page.server)
+            await community_pages.lock_journal(conn, scope[:2])
+            await self.supersede_entries(conn, scope, page.entries)
             result = await conn.execute("""INSERT INTO petit_collection_entries
                 SELECT %s,%s,%s,%s,entry.id,entry.name,%s,%s,'',%s
                 FROM unnest(%s::text[],%s::text[]) AS entry(id,name) ORDER BY entry.id
@@ -573,10 +600,35 @@ class CommunityJournal:
             return recipe_book.planning_evidence(await rows.fetchall())
 
     async def forget_collection(self, player, uid, server, entry_id):
+        key = (self.settings.issuer, player, uid, server, entry_id)
+        undo_id = uuid4()
         async with self.connect() as conn:
-            result = await conn.execute("""DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s
-                AND uid=%s AND server=%s AND entry_id=%s""", (self.settings.issuer, player, uid, server, entry_id))
-            return {"entry_id": entry_id, "removed": bool(result.rowcount)}
+            await community_pages.lock_journal(conn, key[:2])
+            result = await conn.execute("""WITH removed AS (
+                DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s
+                    AND uid=%s AND server=%s AND entry_id=%s RETURNING *)
+                INSERT INTO petit_deleted_collection_entries
+                    SELECT issuer,player,uid,server,entry_id,%s,to_jsonb(removed) FROM removed
+                RETURNING snapshot->>'name' AS name""", (*key, undo_id))
+            row = await result.fetchone()
+        if row is None:
+            return {"entry_id": entry_id, "removed": False}
+        return {"entry_id": entry_id, "removed": True, "name": row["name"], "undo_id": str(undo_id)}
+
+    async def undo_collection_forget(self, player, uid, server, entry_id, undo_id):
+        key = (self.settings.issuer, player, uid, server, entry_id)
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, key[:2])
+            result = await conn.execute("""WITH receipt AS (
+                DELETE FROM petit_deleted_collection_entries WHERE issuer=%s AND player=%s
+                    AND uid=%s AND server=%s AND entry_id=%s AND undo_id=%s RETURNING snapshot)
+                INSERT INTO petit_collection_entries
+                    SELECT (jsonb_populate_record(NULL::petit_collection_entries,snapshot)).* FROM receipt
+                ON CONFLICT DO NOTHING RETURNING name""", (*key, undo_id))
+            row = await result.fetchone()
+        if row is None:
+            return {"entry_id": entry_id, "status": "not_undoable"}
+        return {"entry_id": entry_id, "status": "restored", "name": row["name"]}
 
     async def record_visit(self, player: str, visit: visits.Visit):
         check_observation_time(visit.visited_at)
@@ -1435,6 +1487,10 @@ class CommunityJournal:
         from psycopg.types.json import Jsonb
 
         async with self.connect() as conn:
+            owner = (self.settings.issuer, player)
+            await community_pages.lock_journal(conn, owner)
+            await conn.execute("DELETE FROM petit_deleted_goals WHERE issuer=%s AND player=%s AND id=%s",
+                               (*owner, key))
             await conn.execute("""INSERT INTO petit_goals
                 (issuer,player,id,title,priority,minutes,done,finished_at,note,bookmark,bookmarked_at,crafts,setup,look)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s,%s,CASE WHEN %s THEN now() END,%s,%s,%s)
@@ -1516,10 +1572,44 @@ class CommunityJournal:
             return {"id": key, "status": "completed" if result.rowcount else "not_found"}
 
     async def delete(self, player, key):
+        goal = (self.settings.issuer, player, key)
+        undo_id = uuid4()
         async with self.connect() as conn:
-            result = await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s AND id=%s",
-                                        (self.settings.issuer, player, key))
-            return {"id": key, "deleted": bool(result.rowcount)}
+            await community_pages.lock_journal(conn, goal[:2])
+            result = await conn.execute("""SELECT 1 FROM petit_goals
+                WHERE issuer=%s AND player=%s AND id=%s FOR UPDATE""", goal)
+            if not await result.fetchone():
+                return {"id": key, "deleted": False}
+            result = await conn.execute("""INSERT INTO petit_deleted_goals
+                SELECT issuer,player,id,%s,to_jsonb(g),
+                    (SELECT count(*) FROM petit_goal_pages WHERE issuer=g.issuer AND player=g.player AND goal_id=g.id)
+                FROM petit_goals AS g WHERE issuer=%s AND player=%s AND id=%s
+                RETURNING snapshot->>'title' AS title""", (undo_id, *goal))
+            row = await result.fetchone()
+            await conn.execute("""INSERT INTO petit_deleted_goal_pages
+                SELECT link.* FROM petit_goal_pages AS link JOIN petit_journal_pages AS page
+                USING (issuer,player,scope,entry_id)
+                WHERE issuer=%s AND player=%s AND goal_id=%s AND page.recall""", goal)
+            await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s AND id=%s", goal)
+        return {"id": key, "deleted": True, "title": row["title"], "undo_id": str(undo_id)}
+
+    async def undo_goal_deletion(self, player, key, undo_id):
+        goal = (self.settings.issuer, player, key)
+        async with self.connect() as conn:
+            await community_pages.lock_journal(conn, goal[:2])
+            result = await conn.execute("""INSERT INTO petit_goals
+                SELECT (jsonb_populate_record(NULL::petit_goals,snapshot)).* FROM petit_deleted_goals
+                WHERE issuer=%s AND player=%s AND id=%s AND undo_id=%s
+                ON CONFLICT DO NOTHING RETURNING title""", (*goal, undo_id))
+            row = await result.fetchone()
+            if row is None:
+                return {"id": key, "status": "not_undoable"}
+            links = await conn.execute("""INSERT INTO petit_goal_pages SELECT * FROM petit_deleted_goal_pages
+                WHERE issuer=%s AND player=%s AND goal_id=%s""", goal)
+            receipt = await conn.execute("""DELETE FROM petit_deleted_goals
+                WHERE issuer=%s AND player=%s AND id=%s RETURNING links""", goal)
+            skipped = (await receipt.fetchone())["links"] - links.rowcount
+        return {"id": key, "status": "restored", "title": row["title"], "pages_skipped": skipped}
 
     async def workspace_data(self, player: str, *, include_records: bool, clear_revision: str | None = None):
         """Export or clear one consistent view of the authenticated player's journal."""
@@ -1599,8 +1689,16 @@ class CommunityJournal:
             content = {"format": "petit-workspace-v1", "workspace_id": workspace, "records": data}
             revision_input = {**content, "withheld": [{**row, "recorded_at": row["recorded_at"].isoformat()}
                                                         for row in withheld]} if withheld else content
+            # Include undo in the reviewed revision, but never in the exported records.
+            receipts = await conn.execute("""SELECT undo_id::text AS receipt FROM petit_deleted_goals
+                WHERE issuer=%s AND player=%s UNION ALL SELECT undo_id::text FROM petit_deleted_collection_entries
+                WHERE issuer=%s AND player=%s ORDER BY receipt""", (*owner, *owner))
+            if pending := await receipts.fetchall():
+                revision_input = {**revision_input, "deletions": pending}
             revision = sha256(json.dumps(revision_input, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             sizes = {name: len(rows) for name, rows in data.items()}
+            if pending:
+                sizes["undoable_deletions"] = len(pending)
             if withheld:
                 sizes["private_journal_pages"] = len(withheld)
             review = {"workspace_id": workspace, "revision": revision, "counts": sizes}
@@ -1608,6 +1706,8 @@ class CommunityJournal:
                 return {**review, **content} if include_records else review
             if clear_revision != revision:
                 return {"status": "workspace_changed", "action": "Review the current data before confirming deletion."}
+            await conn.execute("DELETE FROM petit_deleted_goals WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_deleted_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
@@ -2381,8 +2481,15 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict[str, Any]:
-        """Remove one collection entry and its note from this workspace and planet."""
+        """Remove one collection entry and its note from this workspace and planet.
+        Keep the undo_id from the reply for undo_collection_forget. Requires planet.write."""
         return await journal.forget_collection(player_subject(write=True), uid, server, entry_id)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def undo_collection_forget(uid: PlanetUid, server: Region, entry_id: ItemId, undo_id: UUID) -> dict[str, Any]:
+        """On request bring back a forgotten collection entry with its original note and date.
+        Use the same planet, entry_id and undo_id from forget_collection_entry. A new save wins. Requires planet.write."""
+        return await journal.undo_collection_forget(player_subject(write=True), uid, server, entry_id, undo_id)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, quantity: ItemCount,
@@ -2702,7 +2809,8 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def clear_workspace_data(expected_workspace: str, reviewed_revision: str) -> dict:
         """Permanently remove reviewed hosted data, including withheld pages.
-        Show get_workspace(include_data_summary=true), including the private page count, and obtain the player's explicit confirmation first."""
+        Show get_workspace(include_data_summary=true), including private pages and undoable deletions.
+        Obtain the player's explicit confirmation first. This also erases every undo copy."""
         player = player_subject(write=True)
         owner = workspace_id(settings.issuer, player)
         if expected_workspace != owner:
@@ -2787,8 +2895,14 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def delete_goal(id: GoalId) -> dict[str, Any]:
-        """Remove one of your saved goals. Requires planet.write."""
+        """Remove one of your saved goals. Keep the undo_id for undo_goal_deletion. Requires planet.write."""
         return await journal.delete(player_subject(write=True), id)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def undo_goal_deletion(id: GoalId, undo_id: UUID) -> dict[str, Any]:
+        """On request bring back a deleted goal with its original details and available page links.
+        Use the id and undo_id from delete_goal. A new save wins. Report skipped pages. Requires planet.write."""
+        return await journal.undo_goal_deletion(player_subject(write=True), id, undo_id)
 
     @app.tool(annotations=READ_LOCAL)
     async def list_shared_neighbor_rosters() -> dict:

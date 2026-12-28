@@ -653,7 +653,8 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": ["language": CatalogueLanguage.schema]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
-            CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CollectionTools.forget, CreatureOutingTool.tool,
+            CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CollectionTools.forget,
+            CollectionTools.undoForget, CreatureOutingTool.tool,
             MuseumLookup.list, MuseumLookup.preview, MuseumLookup.record, MuseumLookup.forget, MuseumLookup.plan,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count, RecipeLookup.gathering, CraftingSessionLookup.tool,
             NeighborGiftHistory.record, NeighborGiftHistory.list, NeighborGiftHistory.forget, NeighborGiftRoundLookup.tool,
@@ -726,7 +727,8 @@ public struct LocalPlanetSession: Sendable {
         let memoryTools: [Tool] = memories == nil ? [] : [JournalSearch.tool, JournalOutingTool.tool] + JournalPageTools.all
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
         let sharedTools = guides + accountTools + memoryTools + reportTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
-                                   PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change, PlayGoalTools.delete,
+                                   PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
+                                   PlayGoalTools.delete, PlayGoalTools.undoDelete,
                                    CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates,
                                    PlayPreferenceTools.read, PlayPreferenceTools.update(onPlanet: scope.role != nil)]
         let canReadShop = homeShop != nil || shopJournal != nil
@@ -855,7 +857,15 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
             }
             if request.name == PlayGoalTools.delete.name {
-                let report = try await PlayGoalTools.remove(request.arguments ?? [:], journal: goals, scope: scope)
+                let report = try await PlayGoalTools.remove(request.arguments ?? [:], journal: goals, scope: scope, memories: memories)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == PlayGoalTools.undoDelete.name {
+                let report = try await PlayGoalTools.undo(request.arguments ?? [:], journal: goals, scope: scope, memories: memories)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CollectionTools.undoForget.name {
+                let report = try await CollectionTools.undo(request.arguments ?? [:], journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CollectionTools.forget.name {

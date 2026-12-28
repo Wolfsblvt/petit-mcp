@@ -209,7 +209,10 @@ final class RemainingQuestionsTests: XCTestCase {
 
     func testDeletingAGoalNamesItAndRepeatsWhatItHeld() async throws {
         let journal = PlayGoalJournal()
-        let goal = PlayGoal(title: "Long walk", minutes: 30)
+        var goal = PlayGoal(title: "Long walk", minutes: 30)
+        goal.setNote("Follow the river")
+        goal.setBookmark("At the bridge")
+        goal.completed = true
         _ = try await journal.save(goal, in: planet)
         let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal)
         let tools = try await session.catalogue()
@@ -233,12 +236,53 @@ final class RemainingQuestionsTests: XCTestCase {
         let repeated = try await tools.perform("delete_play_goal", argumentsJSON:
             #"{"goal_id":"\#(goal.id.uuidString)","title":"Long walk"}"#)
         XCTAssertTrue(repeated.contains("may already be gone"), repeated)
+        let receipt = try XCTUnwrap(deleted.components(separatedBy: "undo_id ").last?.prefix(36))
+        let args = #"{"undo_id":"\#(receipt)"}"#
+        let restored = try await tools.perform("undo_goal_deletion", argumentsJSON: args)
+        XCTAssertTrue(restored.contains("Long walk"), restored)
+        plan = try await journal.read(planet)
+        XCTAssertEqual(plan.goals, [goal])
+        _ = try await tools.perform("undo_goal_deletion", argumentsJSON: args)
+        plan = try await journal.read(planet)
+        XCTAssertEqual(plan.goals, [goal])
         await session.close()
+    }
+
+    func testUndoSkipsWithdrawnAndReplacedPagesAndClearRemovesTheReceipt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let journal = PlayGoalJournal()
+        let page = try await book.save(id: UUID(), in: planet, playerText: "At the bridge")
+        let later = try await book.save(id: UUID(), in: planet, playerText: "First light")
+        let kept = try await book.save(id: UUID(), in: planet, playerText: "A new path")
+        var goal = PlayGoal(title: "Long walk")
+        goal.journalPageID = page.id
+        goal.addSupportingJournalPage(later.id)
+        goal.addSupportingJournalPage(kept.id)
+        _ = try await journal.save(goal, in: planet)
+        let receipt = try await journal.deleteForUndo(goal, in: planet, memories: book)
+        _ = try await book.revise(page, in: planet, correction: "", allowsRecall: false)
+        try await book.forget(later, in: planet)
+        _ = try await book.save(id: later.id, in: planet, playerText: "A different day")
+        try await book.move(kept, from: planet, to: .personal)
+        let result = try await journal.undoGoalDeletion(receipt, in: planet, memories: book)
+        XCTAssertEqual(result?.skipped, 2)
+        XCTAssertNil(result?.goal.journalPageID)
+        XCTAssertEqual(result?.goal.supportingJournalPageIDs, [kept.id])
+        let restored = try XCTUnwrap(result?.goal)
+        let second = try await journal.deleteForUndo(restored, in: planet, memories: book)
+        let plan = try await journal.read(planet)
+        let exported = try await journal.exportPlan(in: planet)
+        XCTAssertFalse(String(decoding: exported, as: UTF8.self).contains("Long walk"))
+        try await journal.clear(planet, matching: plan)
+        let erased = try await journal.undoGoalDeletion(second, in: planet, memories: book)
+        XCTAssertNil(erased)
     }
 
     func testForgettingACollectionNoteNamesItAndCarriesItsOwnRestoreCall() async throws {
         let journal = PlayGoalJournal()
-        _ = try await journal.recordCollection("Pear Tart", category: .dishes, state: .wanted, note: "Oven",
+        let original = try await journal.recordCollection("Pear Tart", category: .dishes, state: .wanted, note: "Oven",
                                                replacing: nil, in: planet)
         _ = try await journal.recordCollection("Pear Tart", category: .plants, state: .discovered, note: "Other category",
                                                replacing: nil, in: planet)
@@ -255,6 +299,17 @@ final class RemainingQuestionsTests: XCTestCase {
                       forgotten)
         let plan = try await journal.read(planet)
         XCTAssertEqual(plan.collectionNotes.map(\.category), [.plants])
+        let receipt = try XCTUnwrap(forgotten.components(separatedBy: "undo_id ").last?.prefix(36))
+        _ = try await tools.perform("undo_collection_forget", argumentsJSON: #"{"undo_id":"\#(receipt)"}"#)
+        let restored = try await journal.read(planet)
+        XCTAssertEqual(restored.collectionNotes.last, original)
+        let second = try await journal.forgetForUndo(original, in: planet)
+        let newer = try await journal.recordCollection("Pear Tart", category: .dishes, state: .discovered,
+                                                       replacing: nil, in: planet)
+        let refused = try await journal.undoCollectionForget(second, in: planet)
+        XCTAssertNil(refused)
+        let current = try await journal.read(planet)
+        XCTAssertEqual(current.collectionNotes.first, newer)
         await session.close()
     }
 

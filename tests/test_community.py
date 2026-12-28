@@ -97,15 +97,57 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(answer.get("isError"), answer["content"])
             export = json.loads(answer["content"][0]["text"])
             self.assertEqual(export["records"]["goals"][0]["journal_page"], ref)
+            receipt = (await self.call(writer, "delete_goal", {"id": "pond"}))["structuredContent"]
+            undo = {"id": "pond", "undo_id": receipt["undo_id"]}
+            self.assertTrue((await self.call(reader, "undo_goal_deletion", undo))["isError"])
+            self.assertEqual((await self.call(other, "undo_goal_deletion", undo))["structuredContent"]["status"],
+                             "not_undoable")
             await self.call(writer, "keep_journal_page_private", {
                 "entry_id": ref["entry_id"], "expected_storage": "hosted_workspace",
                 "expected_saved_at": saved["recorded_at"]})
             await self.call(writer, "forget_journal_page", {"entry_id": later["entry_id"]})
+            restored = await self.call(writer, "undo_goal_deletion", undo)
+            self.assertEqual(restored["structuredContent"]["pages_skipped"], 2)
             for name in ("list_goals", "export_workspace_data"):
                 result = await self.call(reader, name)
                 for hidden in ("Sunset", "The trees hide the light", ref["entry_id"], "Rain", later["entry_id"]):
                     self.assertNotIn(hidden, str(result))
             self.assertEqual((await self.call(other, "list_goals"))["structuredContent"]["goals"], [])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_undo_and_clear_only_the_reviewed_deletions(self):
+        await CommunityJournal(self.settings).prepare()
+        writer = self.token(str(uuid4()), f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test", "entry_id": "local.fern"}
+
+        async def call(name, args=None):
+            result = await self.call(writer, name, args)
+            self.assertFalse(result["isError"], result)
+            return json.loads(result["content"][0]["text"])
+
+        async with self.running():
+            await call("record_collection_entry", {**role, "name": "Fern", "state": "wanted", "note": "Near the mill"})
+            await call("save_goal", {"id": "garden", "title": "Garden", "note": "Private idea", "done": True})
+            before = await call("export_workspace_data")
+            entry = await call("forget_collection_entry", role)
+            goal = await call("delete_goal", {"id": "garden"})
+            undo = {**role, "undo_id": entry["undo_id"]}
+            restore = {"id": "garden", "undo_id": goal["undo_id"]}
+            empty = await call("export_workspace_data")
+            self.assertEqual(empty["counts"]["undoable_deletions"], 2)
+            for text in ("Private idea", "Near the mill", entry["undo_id"], goal["undo_id"]):
+                self.assertNotIn(text, str(empty))
+            self.assertEqual((await call("undo_collection_forget", undo))["status"], "restored")
+            self.assertEqual((await call("undo_goal_deletion", restore))["status"], "restored")
+            self.assertEqual(await call("export_workspace_data"), before)
+            await call("forget_collection_entry", role)
+            await call("delete_goal", {"id": "garden"})
+            clear = {"expected_workspace": empty["workspace_id"], "reviewed_revision": empty["revision"]}
+            self.assertEqual((await call("clear_workspace_data", clear))["status"], "workspace_changed")
+            current = await call("export_workspace_data")
+            clear["reviewed_revision"] = current["revision"]
+            self.assertEqual((await call("clear_workspace_data", clear))["status"], "cleared_reviewed_data")
+            self.assertFalse(any((await call("export_workspace_data"))["counts"].values()))
 
     def setUp(self):
         self.settings = CommunitySettings("https://id.example.test/", "https://id.example.test/keys",
@@ -1857,6 +1899,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("edit_goal" in tools, writable)
                 self.assertEqual("finish_goal" in tools, writable)
+                self.assertEqual("undo_goal_deletion" in tools, writable)
+                self.assertEqual("undo_collection_forget" in tools, writable)
                 self.assertEqual("clear_workspace_data" in tools, writable)
                 self.assertEqual("remember_journal_page" in tools, writable)
                 self.assertEqual("remember_journal_attachment" in tools, writable)
@@ -3020,7 +3064,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     "label": "garden", "board_observed_at": example_shop["observed_at"], "listings": [{"visit_code": "Garden"}]}})
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
-                self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
+                self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1, "undoable_deletions": 1,
                                                     "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1, "recipe_book_entries": 0, "museum_donations": 0, "cooking_reports": 0,
                                                     "play_preferences": 2, "crop_boards": 0, "seed_boards": 1,
                                                     "neighbor_visits": 1, "crop_watches": 0, "neighbor_rosters": 0})
@@ -3067,10 +3111,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(alice, "clear_workspace_data", confirm))["status"], "workspace_changed")
                 summary = await answer(reader, "get_workspace", {"include_data_summary": True})
                 self.assertNotIn("records", summary)
-                self.assertEqual(summary["counts"], export["counts"])
+                self.assertEqual(summary["counts"], {**export["counts"], "undoable_deletions": 3})
                 confirm["reviewed_revision"] = summary["revision"]
                 cleared = await answer(alice, "clear_workspace_data", confirm)
-                self.assertEqual(cleared["removed"], export["counts"])
+                self.assertEqual(cleared["removed"], summary["counts"])
                 self.assertFalse(any((await answer(alice, "export_workspace_data"))["counts"].values()))
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Other garden")
                 self.assertEqual((await answer(bob, "list_neighbor_visits", role))["visits"][0]["gift"], "Flower")

@@ -362,7 +362,9 @@ Open **Edit this plan** or **My play plan** to save goals with priorities from 1
 
 If you’ve lost interest in an idea, tap the goal, choose **Put away**, then **Save**. It stays searchable with its notes, bookmark, recipe or gift. It drops out of visit suggestions and automatic packing until you open it under **Put away** and choose **Bring back → Save**. Its supplies can appear as surplus to sell. Bag counts stay unchanged. For a single visit, use **Skip goal for now** instead.
 
-To delete a goal for good, ask Sprout to delete it by name: “Delete my reading corner goal.” Sprout needs the goal’s ID from your plan and its exact title, and deletes nothing when they disagree. Because chat has no undo for a deleted goal, the reply repeats what the goal held so you can save it again. Putting it away keeps it. Journal pages, bag counts and other goals stay.
+Ask “Delete my reading corner goal.” Sprout needs the goal’s ID from your plan and its exact title, and deletes nothing when they disagree. Putting it away keeps it. Journal pages, bag counts and other goals stay.
+
+While the app is still running, ask “No, bring that goal back.” Sprout uses the deletion reply to restore the original goal, including its note, bookmark, finish date, look and available page links. It tells you if it skipped a page. A new save under the same ID wins. Clearing the plan erases the undo copies too. They stay out of exports and backups.
 
 Try asking “Put my reading corner away” and later “What was I doing under the pear tree?” The local assistant can use `change_play_goal` with `pause` or `reopen`. Search with `list_play_goals` still finds put-away goals. Plan transfers preserve this choice between versions that support it. Older versions can treat a put-away goal as open.
 

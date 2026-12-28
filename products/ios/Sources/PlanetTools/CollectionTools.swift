@@ -157,10 +157,22 @@ enum CollectionTools {
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let forget = Tool(name: "forget_collection_entry", title: "Forget a collection note",
-        description: "Only when the player asks to forget one named entry, remove it from this planet's collection notes. Give its category and exact name from list_collection_entries. Official counts, other entries and recipe book marks stay. The reply repeats the entry and the call that records it again.",
+        description: "Only when the player asks to forget one named entry, remove it from this planet's collection notes. Give its category and exact name from list_collection_entries. Official counts, other entries and recipe book marks stay. Keep the undo_id for undo_collection_forget.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["category", "name"],
                       "properties": ["category": categorySchema, "name": ["type": "string", "minLength": 1]]],
         annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+
+    static let undoForget = Tool(name: "undo_collection_forget", title: "Bring back a forgotten collection note",
+        description: "When asked to bring back a forgotten collection entry, use its undo_id from forget_collection_entry on this planet. Restore the original report once, including its date. A later save wins.",
+        inputSchema: PlayGoalTools.undoSchema, annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+
+    static func undo(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        let id = try PlayGoalTools.undoID(arguments)
+        guard let entry = try await journal.undoCollectionForget(id, in: scope) else {
+            return "This note can’t be brought back on this planet. Nothing changed."
+        }
+        return "Brought back your original note · " + entry.description
+    }
 
     static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
         guard Set(arguments.keys) == ["category", "name"], case .string(let group) = arguments["category"],
@@ -171,8 +183,9 @@ enum CollectionTools {
         guard let entry = try await journal.read(scope).collectionEntry(named: typed, category: category) else {
             return "No \(group) note named “\(typed.trimmingCharacters(in: .whitespacesAndNewlines))” is saved on this planet, so nothing was forgotten."
         }
+        let receipt: UUID
         do {
-            try await journal.removeCollectionNote(entry, in: scope)
+            receipt = try await journal.forgetForUndo(entry, in: scope)
         } catch PlayGoalJournal.InputError.invalidCollectionNote {
             throw MCPError.invalidParams("The note changed. Read list_collection_entries again before forgetting it.")
         }
@@ -182,8 +195,9 @@ enum CollectionTools {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let call = String(decoding: try encoder.encode(Value.object(restore)), as: UTF8.self)
         return ["Forgot your note · \(entry.description)",
+                "To bring it back while the app is running, use undo_collection_forget with undo_id \(receipt.uuidString).",
                 "Official counts, other entries and recipe book marks are unchanged.",
-                "To record it again, use record_collection_entry with \(call). It will carry a new report time."]
+                "For a new report, use record_collection_entry with \(call). It will carry a new report time."]
             .joined(separator: "\n")
     }
 

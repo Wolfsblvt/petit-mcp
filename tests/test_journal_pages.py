@@ -85,6 +85,11 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await client.call_tool("edit_goal", {"id": "pond", "changes": {
                     "title": "Wrong", "journal_page": bad}})).isError)
                 self.assertEqual(await goal(), saved)
+                deleted = await call("delete_goal", id="pond")
+                undo = {"id": "pond", "undo_id": deleted["undo_id"]}
+                self.assertEqual((await call("list_goals"))["goals"], [])
+                self.assertEqual((await call("undo_goal_deletion", **undo))["pages_skipped"], 0)
+                self.assertEqual(await goal(), saved)
                 packet = root / "player.json"
                 transfer.export_player(root, packet)
                 data = json.loads(packet.read_text())
@@ -105,13 +110,17 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                     transfer.restore_player(packet, root / "wrong")
                 self.assertFalse((root / "wrong").exists())
 
+                deleted = await call("delete_goal", id="pond")
+                self.assertEqual((await call("undo_goal_deletion", **undo))["status"], "not_undoable")
                 await call("keep_journal_page_private", entry_id=entry, planet=planet,
                            expected_saved_at=saved["journal_page"]["recorded_at"], expected_storage="single_player_journal")
-                self.assertNotIn("journal_page", await goal())
                 self.assertTrue((await client.call_tool("save_goal", {"id": "other", "title": "Other",
                                                                      "journal_page": source})).isError)
                 await call("forget_journal_page", entry_id=entry)
                 await call("remember_journal_page", entry_id=entry, title="Another day", player_text="New page")
+                result = await call("undo_goal_deletion", id="pond", undo_id=deleted["undo_id"])
+                self.assertEqual(result["pages_skipped"], 2)
+                self.assertNotIn("journal_page", await goal())
                 self.assertNotIn("supporting_journal_pages", await goal())
                 self.assertEqual(len((await call("list_goals"))["goals"]), 1)
 
