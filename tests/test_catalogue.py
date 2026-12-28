@@ -451,6 +451,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(end["uses"]), 1)
             self.assertEqual(end["uses"][0]["entries"][0]["slug"], "dish-2")
             self.assertIsNone(end["uses"][0]["next_offset"])
+            self.assertNotIn("cook_or_sell", end)
 
     async def test_crops_and_fish_list_the_dishes_they_cook_into(self):
         for item_id in ("crop.7", "critter.7"):
@@ -460,6 +461,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                     side_effect=lambda path, **_: {"status": "ok", "data": tables[path]}):
                 page = await catalogue.item_uses(item_id, "eng", "cooksInto", 2, 0)
             self.assertEqual([entry["name"] for entry in page["uses"][0]["entries"]], ["Fixture Pie"])
+            self.assertIn("plus a proficiency bonus", page["cook_or_sell"])
 
     async def test_gift_links_survive_unavailable_cooking_data_and_vice_versa(self):
         down = {"status": "rate_limited"}
