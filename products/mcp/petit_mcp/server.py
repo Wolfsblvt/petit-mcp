@@ -322,10 +322,10 @@ def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole |
 
 
 @mcp.tool(title="What did I do on my planet?", description=week.TOOL, annotations=READ_LOCAL)
-def what_did_i_do(since: AwareDatetime, before: AwareDatetime | None = None, planet: PlanetRole | None = None,
+def what_did_i_do(since: AwareDatetime | None = None, before: AwareDatetime | None = None, planet: PlanetRole | None = None,
                   section: week.Section | None = None, offset: Annotated[int, Field(ge=0)] = 0,
                   limit: Annotated[int, Field(ge=1, le=25)] | None = None) -> dict[str, Any]:
-    end = week.check_stretch(since, before)
+    since, end = week.check_stretch(since, before)
     book = journal()
     chosen, ask = week.resolve_planet(planet, book.planning_roles())
     if ask:

@@ -1,6 +1,6 @@
 """What did I do on my planet? One true account of a stretch of time, built from what the journal actually holds."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from .ingredients import PlanetRole
@@ -182,12 +182,13 @@ def default_planet(uid: str | None, server: str | None, roles: list[dict]) -> tu
     return None, None, {}
 
 
-def check_stretch(since: datetime, before: datetime | None) -> datetime:
-    """The end defaults to now. A stretch must run forward."""
+def check_stretch(since: datetime | None, before: datetime | None) -> tuple[datetime, datetime]:
+    """The end defaults to now and the start to seven days before it. A stretch must run forward."""
     end = before or datetime.now(UTC)
-    if since >= end:
+    start = since or end - timedelta(days=7)
+    if start >= end:
         raise ValueError("Choose a since time earlier than before.")
-    return end
+    return start, end
 
 
 def _slice(events: list[dict], section: str, offset: int, limit: int) -> dict:
@@ -252,8 +253,8 @@ def build(records: dict, pages: list[dict], since: datetime, before: datetime, *
 TOOL = (
     "Tell the player what they did over any stretch they name, in one answer: pages and places, gifts and visits, cooking, "
     "donations, discoveries, finished goals, and how their profile moved between saved readings. Use it for “what did I do "
-    "last week?”, “recap my month”, “was habe ich diese Woche gemacht?”. Give since (start) and before (end, not included; "
-    "default now) with the player's UTC offset. Each entry says whether its date is when it happened or only when it was "
+    "last week?”, “recap my month”, “was habe ich diese Woche gemacht?”. Give since (start; default seven days before the end) "
+    "and before (end, not included; default now) with the player's UTC offset. Each entry says whether its date is when it happened or only when it was "
     "written down. nothing_saved names what was never recorded: say so plainly and never fill it in. Pages kept private are "
     "left out and not counted. A long stretch shows the first entries of each section; follow see_more with section and offset. "
     "The player's only planet is used when planet is omitted. With several, ask which.")

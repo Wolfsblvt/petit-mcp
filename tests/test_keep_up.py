@@ -255,6 +255,9 @@ class MyWeek(Fixture):
             self.book.remember({"role": PLANET, "source": "HoYoLAB Planet Card", "observed_at": at,
                                 "facts": {"profile": {"level": level}}})
         now = datetime.now(UTC)
+        undated = await self.call("what_did_i_do", {"planet": PLANET, "before": WEEK[1].isoformat()})
+        self.assertEqual(datetime.fromisoformat(undated["window"]["since"]), WEEK[1] - timedelta(days=7))
+        self.assertEqual((await self.call("what_did_i_do", {}))["status"], "week")
         answer = await self.call("what_did_i_do", {"since": (now - timedelta(minutes=5)).isoformat(), "planet": PLANET})
         self.assertEqual([event["title"] for event in answer["sections"]["goals_finished"]["events"]], ["Lanterns at the bench", "An old goal"])
         self.assertIn("1 finished goal(s) have no saved finish date", answer["sections"]["goals_finished"]["undated"])
