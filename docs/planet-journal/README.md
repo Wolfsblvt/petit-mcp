@@ -219,6 +219,16 @@ Open a page with a place name and pictures. Under **Pin a view for this place**,
 
 On the place’s pages, tap **See this place over time**. The pinned view opens first when there is one. Use the arrows above the picture to read the place in date order, or tap **Picture 2 of 4** to jump to another date or back to the pinned view. Your words and corrections stay beside their picture. **Saved** means the page has only a save date. After a few months, the place may suggest taking another picture when you next visit.
 
+### Keep an idea for a place
+
+In the native source preview, choose **Write a page**, then **Page kind → Idea**. Keep words, sketches or inspiration pictures. Give the idea a place name now or leave it blank and add one when you open the page again. Keep other players’ pictures for personal reference and credit their source in your notes.
+
+Open the place to see its **Ideas** beside the pages and pictures of what happened there. **Plan from this idea** opens a play goal for you to review. **Explore furniture for this idea** uses the decorating catalogue and lets you change the words first. After trying it, tap **Mark idea done** and use **Write an outcome page** to keep a separate memory at the same place. That memory can enter the timeline and book.
+
+With journal access enabled, ask Sprout “What did I want to do with the river bench?” Ideas stay separate from a place’s picture history, recaps, globe, widgets, books and automatic outing suggestions. **Just for you** keeps the page out of Sprout’s recall.
+
+Moving a page, backing up your journal and exporting a page to Files preserve its kind and status. A compatible private companion can receive a copy as an idea. If the companion cannot keep ideas yet, go back to **Export this page to Files**.
+
 Try asking Sprout “How has the bench changed?” and tap **Open place through time** when Sprout finds saved pictures from that place. Its view includes pages available to Sprout. From the journal’s place view, **Make a book of this place** opens the printable book review with the pictured pages in order and your words selected. As with other books you make yourself, pages kept just for you require a separate choice before they go into the book.
 
 Choose **Overlay pictures** after selecting two views. Move the slider to fade the second picture in over the first. For the clearest comparison, take both pictures from the same camera angle.

@@ -27,6 +27,58 @@ GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAG
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    async def test_private_companion_keeps_ideas_out_of_memories_and_restores_their_kind(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state})
+            idea = {"entry_id": str(uuid4()), "title": "Willow lanterns", "player_text": "Try amber lights.",
+                    "place": "River bench", "image_base64": PNG, "page_kind": "idea_done"}
+            memory = {"entry_id": str(uuid4()), "title": "Dusk", "player_text": "The water was quiet.",
+                      "place": "River bench", "image_base64": PNG}
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+
+                async def call(name, arguments):
+                    result = await client.call_tool(name, arguments)
+                    self.assertFalse(result.isError, result.content)
+                    return result.structuredContent
+
+                receipt = await call("remember_journal_page", idea)
+                self.assertEqual(receipt["page_kind"], "idea_done")
+                self.assertEqual((await call("remember_journal_page", idea))["status"], "already_saved")
+                changed = await client.call_tool("remember_journal_page", {**idea, "page_kind": None})
+                self.assertTrue(changed.isError)
+                await call("remember_journal_page", memory)
+
+                found = await call("search_journal_pages", {"place": "river bench", "ideas_only": True})
+                self.assertEqual([(page["entry_id"], page["page_kind"]) for page in found["pages"]],
+                                 [(idea["entry_id"], "idea_done")])
+                self.assertIn("describe plans", found["coverage"])
+                past = await call("search_journal_pages", {"place": "River bench", "pictures_only": True})
+                self.assertEqual([page["entry_id"] for page in past["pages"]], [memory["entry_id"]])
+
+            book = Journal(root / "companion.sqlite3")
+            self.assertEqual([page["entry_id"] for page in pages.recallable(book, None)], [memory["entry_id"]])
+            self.assertEqual([page["entry_id"] for page in pages.book_rows(book, None)], [memory["entry_id"]])
+            entry = UUID(idea["entry_id"])
+            pages.set_recall(book, None, entry, False)
+            self.assertEqual(pages.search(book, None, "", "all", None, 10, 0, ideas_only=True)["pages"], [])
+
+            packet = root / "player.json"
+            transfer.export_player(root, packet)
+            restored = root / "restored"
+            transfer.restore_player(packet, restored)
+            copied = Journal(restored / "companion.sqlite3")
+            phone = root / "idea.json"
+            pages.export_phone_page(copied, None, entry, phone)
+            file = json.loads(phone.read_bytes())
+            restored_page, = json.loads(base64.b64decode(file["index"]))["pages"]
+            self.assertEqual(restored_page["idea"], "idea_done")
+            self.assertFalse(restored_page["allowsRecall"])
+            self.assertEqual(restored_page["place"], "River bench")
+            self.assertEqual(list(file["pictures"].values()), [PNG])
+
     def test_v31_preserves_an_older_phone_correction_without_inventing_a_date(self):
         with TemporaryDirectory() as state:
             root = Path(state)

@@ -911,7 +911,7 @@ public struct LocalPlanetSession: Sendable {
                 var fields: [String: Value] = [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })]
                 var result = lines
                 if request.arguments?["place"] != nil,
-                   let anchor = matches.first(where: { $0.place != nil && !$0.pictures.isEmpty }) {
+                   let anchor = matches.first(where: { !$0.isIdea && $0.place != nil && !$0.pictures.isEmpty }) {
                     fields[Self.placeStoryKey] = .string(anchor.id.uuidString)
                     result.append("The player can tap Open place through time to revisit this place’s pictures.")
                 }

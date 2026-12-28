@@ -8,6 +8,8 @@ import os
 /// Both voices belong to one moment. Reading an agent's note never changes who said what.
 public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public enum Voice: String, CaseIterable, Codable, Sendable { case all = "All", player = "Me", agent = "Agent" }
+    /// Omitted for ordinary pages, including pages written before ideas were introduced.
+    public enum Idea: String, Codable, Sendable { case open = "idea", done = "idea_done" }
 
     public let id: UUID
     public let recordedAt: Date
@@ -31,17 +33,20 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     /// Words from the saved card, including when its pictures are removed later.
     public fileprivate(set) var keptCardText: String?
     fileprivate var screenshotDraft: Bool?
+    public fileprivate(set) var idea: Idea?
+    public var isIdea: Bool { idea != nil }
+    public var ideaLabel: String? { idea.map { $0 == .done ? "Idea · Done" : "Idea" } }
     public var date: Date { happenedAt ?? recordedAt }
 
     /// Pictures belong to the moment regardless of the selected voice.
     public func hasBookContent(_ voice: Voice) -> Bool {
-        !pictures.isEmpty || (voice != .agent && (!playerText.isEmpty || correction != nil))
-            || (voice != .player && !agentNote.isEmpty) || (voice == .all && keptCardText != nil)
+        !isIdea && (!pictures.isEmpty || (voice != .agent && (!playerText.isEmpty || correction != nil))
+            || (voice != .player && !agentNote.isEmpty) || (voice == .all && keptCardText != nil))
     }
 
     /// Keep a reference attached to the original, even when earlier pictures are removed.
     public var referencePictureIndex: Int? {
-        guard place != nil, let referencePicture else { return nil }
+        guard !isIdea, place != nil, let referencePicture else { return nil }
         return pictures.firstIndex(of: referencePicture)
     }
 
@@ -55,6 +60,13 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public func goalDraft() -> PlayGoal {
         guard allowsRecall else { return PlayGoal(title: "") }
         let words = correction ?? playerText
+        if isIdea {
+            let heading = title.isEmpty ? words.split(whereSeparator: \.isNewline).first.map(String.init) ?? "" : title
+            var goal = PlayGoal(title: heading)
+            goal.journalPageID = id
+            goal.setNote((["From a journal idea", place].compactMap { $0 } + [words]).joined(separator: "\n"))
+            return goal
+        }
         let lines = words.split(maxSplits: 1, whereSeparator: \.isNewline)
         let first = lines.first.map(String.init) ?? ""
         let reference = ["Tracked quest · ", "Quest · ", "Setup checklist · "].contains(where: first.hasPrefix)
@@ -370,9 +382,11 @@ public actor MemoryBook {
     }
 
     /// The assistant cannot request a different visibility or a cached version.
-    public func recall(_ query: String, in scope: PlayGoalScope) throws -> [MemoryPage] {
+    public func recall(_ query: String, in scope: PlayGoalScope, ideasOnly: Bool = false) throws -> [MemoryPage] {
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        return try pages(in: scope).filter { $0.allowsRecall && $0.matches(terms: terms, voice: .all) }
+        return try pages(in: scope).filter {
+            $0.allowsRecall && $0.isIdea == ideasOnly && $0.matches(terms: terms, voice: .all)
+        }
     }
 
     @discardableResult
@@ -380,7 +394,7 @@ public actor MemoryBook {
                      agentNote: String = "", agentName: String = "Sprout", pictures: [Data] = [], happenedAt: Date? = nil,
                      allowsRecall: Bool = true, place: String? = nil, travelingRecipe: TravelingRecipe? = nil,
                      travelingInvitation: TravelingInvitation? = nil, postcard: TravelingPostcard.Captions? = nil,
-                     requireNew: Bool = false) throws -> MemoryPage {
+                     requireNew: Bool = false, idea: MemoryPage.Idea? = nil) throws -> MemoryPage {
         let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let card = travelingRecipe?.readableCard ?? travelingInvitation?.readableCard ?? postcard?.readableCard
@@ -398,7 +412,7 @@ public actor MemoryBook {
                               formerPlaceNames: existing?.formerPlaceNames, referencePicture: existing?.referencePicture,
                               travelingRecipe: travelingRecipe ?? existing?.travelingRecipe,
                               travelingInvitation: travelingInvitation ?? existing?.travelingInvitation,
-                              postcard: postcard, keptCardText: card ?? existing?.keptCardText)
+                              postcard: postcard, keptCardText: card ?? existing?.keptCardText, idea: idea)
         if let existing {
             guard !requireNew, existing == page else { throw Problem.changed }
             return existing
@@ -443,15 +457,19 @@ public actor MemoryBook {
                           title: String = "", playerText: String = "", agentNote: String = "",
                           agentName: String = "Sprout", pictures: [Data]? = nil,
                           happenedAt: Date? = nil, allowsRecall: Bool = true, place: String? = nil,
-                          fromScreenshot: Bool = false) throws -> MemoryPage {
+                          fromScreenshot: Bool = false, idea: Bool? = nil) throws -> MemoryPage {
         var drafts = try self.drafts(in: scope)
         guard drafts.first(where: { $0.id == id }) == prior,
               try page(id, in: scope, forAssistant: false) == nil else { throw Problem.changed }
         let (keys, originals) = try pictures.map(Self.preparePictures) ?? (prior?.pictures ?? [], [:])
+        let selectedPlace = place == nil ? prior?.place : place.flatMap { $0.isEmpty ? nil : $0 }
+        let selectedIdea: MemoryPage.Idea? = idea == nil ? prior?.idea : (idea == true ? .open : nil)
         let draft = MemoryPage(id: id, recordedAt: Date(), happenedAt: happenedAt, title: title,
                                playerText: playerText, agentNote: agentNote, agentName: agentNote.isEmpty ? nil : agentName,
-                               pictures: keys, correction: nil, allowsRecall: allowsRecall, place: place ?? prior?.place,
-                               screenshotDraft: fromScreenshot ? true : prior?.screenshotDraft)
+                               pictures: keys, correction: nil, allowsRecall: allowsRecall,
+                               place: selectedPlace,
+                               screenshotDraft: fromScreenshot ? true : prior?.screenshotDraft,
+                               idea: selectedIdea)
         drafts.removeAll { $0.id == id }
         drafts.insert(draft, at: 0)
         let removed = pictures == nil ? Set<String>() : Set(prior?.pictures ?? [])
@@ -483,7 +501,7 @@ public actor MemoryBook {
         let page = MemoryPage(id: draft.id, recordedAt: Date(), happenedAt: draft.happenedAt, title: draft.title,
                               playerText: words, agentNote: draft.agentNote, agentName: draft.agentName,
                               pictures: draft.pictures, correction: nil, allowsRecall: draft.allowsRecall,
-                              place: currentPlace?.place ?? draft.place)
+                              place: currentPlace?.place ?? draft.place, idea: draft.idea)
         current.append(page)
         current.sort { $0.date > $1.date }
         unfinished.removeAll { $0.id == draft.id }
@@ -580,6 +598,16 @@ public actor MemoryBook {
         try open().write(current, in: scope, removing: Set(removingPictures.map { page.pictures[$0] }))
         invalidateRecall(in: scope)
         return updated
+    }
+
+    /// Change the status of an exact idea while leaving its entry and originals in place.
+    public func setIdeaDone(_ page: MemoryPage, in scope: PlayGoalScope, done: Bool) throws -> MemoryPage {
+        var current = try pages(in: scope)
+        guard page.isIdea, let index = current.firstIndex(of: page) else { throw Problem.changed }
+        current[index].idea = done ? .done : .open
+        try open().write(current, in: scope)
+        invalidateRecall(in: scope)
+        return current[index]
     }
 
     private static func placePage(named name: String, in pages: [MemoryPage]) -> MemoryPage? {
@@ -1293,7 +1321,7 @@ extension MemoryBook {
 
     /// The date and privacy selection used by both preview and export.
     public static func albumPages(from pages: [MemoryPage], includePrivate: Bool, within dates: Range<Date>?) -> [MemoryPage] {
-        pages.filter { (includePrivate || $0.allowsRecall) && (dates?.contains($0.date) ?? true) }
+        pages.filter { !$0.isIdea && (includePrivate || $0.allowsRecall) && (dates?.contains($0.date) ?? true) }
     }
 
     public func preview(from url: URL, in scope: PlayGoalScope, progress: TransferProgress? = nil) throws -> RestorePreview {
@@ -1444,6 +1472,7 @@ struct PortableJournalPage: Decodable, Sendable {
     let correction: String?
     let corrected_at: String?
     let place: String?
+    let page_kind: MemoryPage.Idea?
     let recall: Bool
     let image: Data?
     let image_sha256: String?
@@ -1453,7 +1482,7 @@ struct PortableJournalPage: Decodable, Sendable {
     // Python hashes json.dumps([title, player_text, agent_note, event, digest, ...]).
     // Its default ASCII encoding uses UTF-16 escapes, including surrogate pairs.
     static func fingerprint(title: String, words: String, note: String, event: String?,
-                            place: String?, digests: [String]) throws -> String {
+                            place: String?, digests: [String], idea: MemoryPage.Idea? = nil) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
         func quoted(_ value: String?) throws -> String {
@@ -1469,6 +1498,7 @@ struct PortableJournalPage: Decodable, Sendable {
             let extra = try digests.dropFirst().map { try quoted($0) }
             fields.append("[" + extra.joined(separator: ", ") + "]")
         }
+        if let idea { fields.append("{\"page_kind\": " + (try quoted(idea.rawValue)) + "}") }
         let bytes = Data(("[" + fields.joined(separator: ", ") + "]").utf8)
         return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
@@ -1501,7 +1531,7 @@ extension MemoryBook {
             let event = page.portableEvent ?? page.happenedAt.map(PortableJournalPage.timestamp)
             let recorded = PortableJournalPage.timestamp(page.recordedAt)
             let hash = try PortableJournalPage.fingerprint(title: page.title, words: page.playerText,
-                note: page.agentNote, event: event, place: page.place, digests: page.pictures)
+                note: page.agentNote, event: event, place: page.place, digests: page.pictures, idea: page.idea)
             var row: [String: Any] = [
                 "scope": "\(role.server)/\(role.uid)", "id": page.id.uuidString.lowercased(),
                 "recorded_at": recorded, "happened_at": event as Any? ?? NSNull(),
@@ -1516,6 +1546,7 @@ extension MemoryBook {
                     ["image": $0.0.base64EncodedString(), "image_sha256": $0.1]
                 }
             }
+            if let idea = page.idea { row["page_kind"] = idea.rawValue }
             result[page.id] = try JSONSerialization.data(withJSONObject: row)
         }
         return result
@@ -1538,7 +1569,7 @@ extension MemoryBook {
             let keys = [row.image_sha256].compactMap { $0 } + extras.map(\.image_sha256)
             let event = row.happened_at.flatMap(PlanetReading.instant)
             let hash = try PortableJournalPage.fingerprint(title: row.title, words: row.player_text,
-                note: row.agent_note, event: row.happened_at, place: row.place, digests: keys)
+                note: row.agent_note, event: row.happened_at, place: row.place, digests: keys, idea: row.page_kind)
             guard row.recall, let recorded = PlanetReading.instant(row.recorded_at),
                   row.happened_at == nil || event != nil,
                   row.correction != nil || row.corrected_at == nil,
@@ -1555,7 +1586,7 @@ extension MemoryBook {
             let page = MemoryPage(id: row.id, recordedAt: recorded, happenedAt: event, title: row.title,
                                   playerText: row.player_text, agentNote: row.agent_note, pictures: keys,
                                   correction: row.correction, correctedAt: row.corrected_at,
-                                  portableEvent: row.happened_at, allowsRecall: true, place: row.place)
+                                  portableEvent: row.happened_at, allowsRecall: true, place: row.place, idea: row.page_kind)
             // A page moved away and back is here again, although its old forwarding note remains.
             if !here.contains(row.id), try open().moveDestination(row.id, from: scope) != nil {
                 moved.append(page)

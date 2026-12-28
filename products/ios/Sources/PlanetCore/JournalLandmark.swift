@@ -11,6 +11,7 @@ public struct JournalPlaceStory: Sendable {
     public let name: String
     public let pages: [MemoryPage]
     public let pictures: [Picture]
+    public let ideas: [MemoryPage]
     public let pinnedIndex: Int?
 
     /// Pass only pages the caller is allowed to see. Current names take precedence over aliases.
@@ -19,11 +20,14 @@ public struct JournalPlaceStory: Sendable {
             $0.place?.localizedCaseInsensitiveCompare(name) == .orderedSame
         } ?? journal.first { $0.hasPlace(named: name) })?.place else { return nil }
         let pages = journal.filter {
-            !$0.pictures.isEmpty && $0.place?.localizedCaseInsensitiveCompare(currentName) == .orderedSame
+            !$0.isIdea && !$0.pictures.isEmpty && $0.place?.localizedCaseInsensitiveCompare(currentName) == .orderedSame
         }.sorted { ($0.date, $0.recordedAt, $0.id.uuidString) < ($1.date, $1.recordedAt, $1.id.uuidString) }
         guard !pages.isEmpty else { return nil }
         self.name = currentName
         self.pages = pages
+        ideas = journal.filter {
+            $0.isIdea && $0.place?.localizedCaseInsensitiveCompare(currentName) == .orderedSame
+        }
         let pictures = pages.flatMap { page in page.pictures.indices.map { Picture(page: page, index: $0) } }
         self.pictures = pictures
         pinnedIndex = pictures.lastIndex { $0.page.referencePictureIndex == $0.index }
@@ -46,7 +50,7 @@ public struct JournalLandmark: Equatable, Identifiable, Sendable {
     public var id: String { name }
 
     static func arrange(_ pages: [MemoryPage], using savedOrder: [[UUID]]) -> [JournalLandmark] {
-        let named = pages.compactMap { page in page.place.map { (name: $0, page: page) } }
+        let named = pages.filter { !$0.isIdea }.compactMap { page in page.place.map { (name: $0, page: page) } }
         let names = Dictionary(grouping: named, by: { $0.name })
         let groups = names.compactMap { name, records -> JournalLandmark? in
             let entries = records.map(\.page).sorted { $0.date > $1.date }

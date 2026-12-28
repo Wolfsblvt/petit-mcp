@@ -29,9 +29,11 @@ struct JournalSearchRoute: Codable, Hashable, Sendable {
     }
 
     static func pageTitle(_ page: MemoryPage) -> String {
-        if !page.title.isEmpty { return page.title }
         let text = page.correction ?? page.playerText
-        return text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(90)) } ?? "Journal page"
+        let words = text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(90)) }
+        let title = page.title.isEmpty ? words : page.title
+        if let label = page.ideaLabel { return [label, title].compactMap { $0 }.joined(separator: " · ") }
+        return title ?? "Journal page"
     }
 }
 
@@ -271,7 +273,7 @@ private actor JournalSearchIndex {
         var entries: [Entry] = []
         for page in pages {
             entries.append(Entry(route: .init(scope: scope, target: .page(page.id)), page: page))
-            if let place = page.place, seenPlaces.insert(place.lowercased()).inserted {
+            if !page.isIdea, let place = page.place, seenPlaces.insert(place.lowercased()).inserted {
                 entries.append(Entry(route: .init(scope: scope, target: .place(place)), page: page))
             }
         }
@@ -301,7 +303,7 @@ private actor JournalSearchIndex {
             attributes.contentDescription = "Place in your journal"
         }
         attributes.contentCreationDate = page.date
-        if let key = page.pictures.first {
+            if !page.isIdea, let key = page.pictures.first {
             attributes.thumbnailData = await thumbnail(key, entry: entry)
         }
         let item = CSSearchableItem(uniqueIdentifier: identifier, domainIdentifier: Self.domain, attributeSet: attributes)
@@ -350,7 +352,9 @@ struct JournalPageEntityQuery: EntityStringQuery {
         let book = MemoryBook.device
         var matches: [SearchableJournalPage] = []
         for scope in try await book.savedPageScopes() {
-            for page in try await book.recall(string, in: scope) {
+            let memories = try await book.recall(string, in: scope)
+            let ideas = try await book.recall(string, in: scope, ideasOnly: true)
+            for page in memories + ideas {
                 let route = JournalSearchRoute(scope: scope, target: .page(page.id))
                 matches.append(.init(id: try route.identifier(), title: JournalSearchRoute.pageTitle(page)))
             }

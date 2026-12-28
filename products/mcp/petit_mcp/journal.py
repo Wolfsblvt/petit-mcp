@@ -195,7 +195,7 @@ class Journal:
                         recorded_at TEXT NOT NULL, happened_at TEXT, title TEXT NOT NULL,
                         player_text TEXT NOT NULL, agent_note TEXT NOT NULL,
                         image BLOB, image_format TEXT, image_sha256 TEXT,
-                        correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL, undo_id TEXT, place TEXT,
+                        correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL, undo_id TEXT, place TEXT, page_kind TEXT,
                         PRIMARY KEY(scope,id)
                     );
                     CREATE TABLE IF NOT EXISTS journal_taken_back (
@@ -241,7 +241,8 @@ class Journal:
                     END;
                 """)
                 # Recheck under the write lock in case another connection upgraded the journal first.
-                for table, column in (("journal_pages", "undo_id"), ("journal_pages", "place"), ("told_planets", "galaxy")):
+                for table, column in (("journal_pages", "undo_id"), ("journal_pages", "place"),
+                                      ("journal_pages", "page_kind"), ("told_planets", "galaxy")):
                     info = f"PRAGMA table_info({table})"
                     if column not in {row["name"] for row in db.execute(info)}:
                         db.execute("BEGIN IMMEDIATE")
@@ -459,7 +460,7 @@ class Journal:
             if "story_entries" in goal:
                 goal["story_entries"] = json.loads(goal["story_entries"])
         links = db.execute("""SELECT link.*,page.title,page.recorded_at,page.happened_at,page.player_text,
-                              page.agent_note,page.correction FROM goal_pages AS link
+                              page.agent_note,page.correction,page.page_kind FROM goal_pages AS link
                               JOIN journal_pages AS page ON page.scope=link.scope AND page.id=link.entry_id
                               WHERE page.recall=1 ORDER BY link.goal_id,link.position""")
         attach_goal_pages(goals, links, recall=recall)
