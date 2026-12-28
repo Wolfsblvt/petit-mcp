@@ -3433,6 +3433,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
                 trial = await answer(reader, "get_crop_price_history", {
                     "label": "garden", "crop": "9", "minimum_unit_bid": 8})
+                self.assertEqual(trial["price_updates"]["server_time"], ["12:00", "20:00"])
                 self.assertEqual(trial["price_periods"]["target"], {
                     "minimum_unit_bid": 8, "periods_met": 1, "last_unit_bid": 8,
                     "last_observed_at": timeline["timeline"][-1]["observed_at"]})
