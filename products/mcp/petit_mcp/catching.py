@@ -19,17 +19,22 @@ HABITAT_WORDS = {name.lower(): name for name in get_args(Habitat)} | {
     "river": "InlandRiver", "rivers": "InlandRiver", "inland river": "InlandRiver", "ocean": "Sea", "sea": "Sea",
     "intertidal": "IntertidalZone", "shore": "IntertidalZone", "high lake": "Highlake", "low lake": "Lowlake",
     "waterfall": "Falldown"}
+# Every listed window covers either the day, 6 to 18, or the night. One hour inside each stands for the player's word.
+HOUR_WORDS = dict.fromkeys(("day", "daytime", "morning", "noon", "midday", "afternoon"), 12) | dict.fromkeys(
+    ("night", "tonight", "nighttime", "evening", "midnight"), 22)
 PAGE = 20
 DESCRIPTION = (
     "List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
-    "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
+    "(hexia, tafa, starsea) or habitat (river, sea, lake...). For planet_hour, “tonight” is 22 and “by day” is 12. "
+    "Use it for “What can I fish in winter, and where?”, "
     "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
-    "Each creature has its name, where it lives, its listed windows and catch notes; only_in_asked_season marks the ones "
-    "that appear in no other season. Give planet to tell what they already discovered or donated from what is new to them; "
+    "Each creature has its name, where it lives, its listed windows and catch notes; only_in_asked_season, only_at_asked_time "
+    "and only_in_asked_weather mark the ones that appear at no other. Name those first. Give planet to tell what they already discovered or donated from what is new to them; "
     "a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set skip_ones_i_have to hide the rest. "
     "Not for a creature the player saw and wants to identify: use narrow_creature_sighting, which gives hints before names.")
 # Evidence strength of a creature's listed window, best first. A window that is listed beats one that is merely absent.
 FIT_ORDER = {"listed": 0, "open": 1, "unconfirmed": 2}
+SPECIAL = ("only_in_asked_season", "only_at_asked_time", "only_in_asked_weather")
 STATUS_ORDER = {"new_to_you": 0, "unknown": 1, "discovered": 2, "donated": 3}
 
 
@@ -43,6 +48,12 @@ def habitat_word(value):
     return HABITAT_WORDS.get(value.strip().casefold(), value) if isinstance(value, str) else value
 
 
+def hour_word(value):
+    """Accept night or morning as well as a clock hour."""
+    return HOUR_WORDS.get(value.strip().casefold(), value) if isinstance(value, str) else value
+
+
+HourWord = Annotated[Hour, BeforeValidator(hour_word)]
 KindWord = Annotated[Kind, BeforeValidator(kind_word)]
 HabitatWord = Annotated[Habitat, BeforeValidator(habitat_word)]
 
@@ -122,11 +133,16 @@ def listed_windows(rules: list) -> list[dict]:
     return windows
 
 
-def only_in_season(rules: list, season: Season | None) -> bool:
-    """True when every listed window names exactly the asked season and no other."""
-    if season is None or not rules:
-        return False
-    return all(isinstance(rule, dict) and _season_names(rule.get("seasons")) == [season] for rule in rules)
+def special_to(rules: list, season: Season | None, hour: int | None, weather: Weather | None) -> dict[str, bool]:
+    """Name the asked conditions the creature depends on: every listed window asks for them and allows no other."""
+    def every(condition) -> bool:
+        return bool(rules) and all(isinstance(rule, dict) and condition(rule) for rule in rules)
+
+    return {name: True for name, holds in {
+        "only_in_asked_season": season is not None and every(lambda rule: _season_names(rule.get("seasons")) == [season]),
+        "only_at_asked_time": hour is not None and every(lambda rule: hour_matches(rule.get("hours"), hour) is True),
+        "only_in_asked_weather": weather is not None and every(lambda rule: weather_matches(rule.get("weather"), weather) is True),
+    }.items() if holds}
 
 
 def player_marks(rows: list[dict], language: str, collection: list[dict], donations: list[dict]) -> tuple[dict, int]:
@@ -169,7 +185,7 @@ def mark_status(evidence: list[dict] | None) -> str:
     return "unknown"
 
 
-def _row(row: dict, language: str, fit, rules, season, marks) -> dict:
+def _row(row: dict, language: str, fit, rules, special: dict[str, bool], marks) -> dict:
     clues = catch_clues(row, language)
     kind = CATEGORY_KIND.get(row.get("category"))
     answer = {"id": row["id"], "name": catalogue.localized(row.get("name"), language), "slug": row.get("slug"),
@@ -179,8 +195,7 @@ def _row(row: dict, language: str, fit, rules, season, marks) -> dict:
         answer["fit"] = fit[0]
         if fit[1]:
             answer["unconfirmed_conditions"] = fit[1]
-    if only_in_season(rules, season):
-        answer["only_in_asked_season"] = True
+    answer.update(special)
     if marks is not None:
         evidence = marks.get(row["id"])
         answer["you"] = {"status": mark_status(evidence), **({"evidence": evidence} if evidence else {})}
@@ -222,14 +237,16 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
         fit = creature_fit(rules, region, season, hour, weather) if conditions else None
         if conditions and fit is None:
             continue
-        found.append(_row(row, language, fit, rules, season, marks))
+        found.append(_row(row, language, fit, rules, special_to(rules, season, hour, weather), marks))
 
     result = {**source, "asked": asked, "matching": len(found),
               "by_kind": dict(Counter(row["kind"] for row in found))}
     if conditions:
         result["by_fit"] = dict(Counter(row["fit"] for row in found))
         if season is not None:
-            result["only_in_asked_season"] = sum(bool(row.get("only_in_asked_season")) for row in found)
+            result["only_in_asked_season"] = sum("only_in_asked_season" in row for row in found)
+        if hour is not None:
+            result["only_at_asked_time"] = sum("only_at_asked_time" in row for row in found)
     if marks is not None:
         result["you_have"] = dict(Counter(row["you"]["status"] for row in found))
         if unmatched:
@@ -241,7 +258,7 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
         result["skip_ones_i_have"] = "Name a planet to hide what the player already has. Nothing was hidden."
     found.sort(key=lambda row: (FIT_ORDER[row["fit"]] if "fit" in row else 0,
                                 STATUS_ORDER[row["you"]["status"]] if "you" in row else 0,
-                                not row.get("only_in_asked_season"), row["name"] or row["id"]))
+                                -sum(name in row for name in SPECIAL), row["name"] or row["id"]))
     page = found[offset:offset + limit]
     end = offset + len(page)
     result.update(creatures=page, next_offset=end if end < len(found) else None)
