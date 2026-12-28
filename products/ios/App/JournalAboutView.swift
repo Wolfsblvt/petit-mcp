@@ -20,7 +20,7 @@ struct JournalAboutView: View {
                 Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
             }
             Section("Quick actions") {
-                Text("Touch and hold Dear Planet on your Home Screen, then choose Add Screenshots, Quick Note, or Catch Now.")
+                Text("Touch and hold Dear Planet on your Home Screen, then choose Add Screenshots, Write a Page, or Catch Now.")
                 if #available(iOS 18.0, *) {
                     Text("In Control Center, tap Add a Control in edit mode and find Dear Planet. To add one on the Lock Screen, touch and hold the screen and choose Customize, or go to Settings → Action Button → Controls on an iPhone with an Action button.")
                 }

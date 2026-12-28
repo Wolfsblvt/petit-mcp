@@ -8,7 +8,7 @@ enum JournalQuickAction: String, CaseIterable, Sendable {
     var title: LocalizedStringResource {
         switch self {
         case .screenshots: "Add Screenshots"
-        case .note: "Quick Note"
+        case .note: "Write a Page"
         case .catches: "Catch Now"
         }
     }

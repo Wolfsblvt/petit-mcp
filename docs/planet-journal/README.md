@@ -341,9 +341,9 @@ In **Ask Sprout**, try “Remind me three days before the Lantern Walk ends at 6
 
 ## Open a quick action
 
-After opening the app once, touch and hold **Dear Planet** on your Home Screen and choose **Add Screenshots**, **Quick Note**, or **Catch Now**. On iOS 18 or later, edit Control Center, tap **Add a Control**, and find **Dear Planet**. You can also replace a Lock Screen control through **Customize** or assign one in **Settings → Action Button → Controls** on a supported iPhone.
+After opening the app once, touch and hold **Dear Planet** on your Home Screen and choose **Add Screenshots**, **Write a Page**, or **Catch Now**. On iOS 18 or later, edit Control Center, tap **Add a Control**, and find **Dear Planet**. You can also replace a Lock Screen control through **Customize** or assign one in **Settings → Action Button → Controls** on a supported iPhone.
 
-**Add Screenshots** opens the personal journal’s import screen so you can choose recent screenshots. **Quick Note** opens a new personal journal page. **Catch Now** opens **Creature outing** with the current local hour filled in. Unlock your device to open any of these controls. Close the quick action to return to the page you were using.
+**Add Screenshots** opens the personal journal’s import screen so you can choose recent screenshots. **Write a Page** opens a new personal journal page. **Catch Now** opens **Creature outing** with the current local hour filled in. Unlock your device to open any of these controls. Close the quick action to return to the page you were using.
 
 ## Ask or save from Shortcuts
 
