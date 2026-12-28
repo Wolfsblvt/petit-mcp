@@ -65,13 +65,7 @@ enum ShoppingLookup {
 
     private static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {
         guard let region = role?.server else { return nil }
-        switch region {
-        case "os_usa": return .america
-        case "os_euro": return .europe
-        case "os_asia": return .asia
-        case "os_cht": return .twHKMO
-        default: return BeforeResetGuide.Server(rawValue: region)
-        }
+        return BeforeResetGuide.Server(region: region)
     }
 
     /// Keep a usable sale comparison when the public calendar is down.

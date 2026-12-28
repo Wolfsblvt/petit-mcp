@@ -5982,6 +5982,112 @@ final class JournalNavigationTests: XCTestCase {
         add(page)
     }
 
+    /// Only whole public tables. The name search and seed checks happen on the simulator.
+    private static let plantAndGiftTables = #"""
+        {"datasets/crop-grades":{"sections":[
+          {"id":"crops","rows":[{"crop":{"eng":"Sunbean"},"stages":2,"seed_price":7}]},
+          {"id":"sunbean","title":{"eng":"Sunbean"},"rows":[
+            {"grade":{"eng":"Regular"},"sell":12,"market_low":9,"market_high":25},
+            {"grade":{"eng":"Dreamcrown"},"sell":90}]}]},
+         "datasets/calendar":{"market":[{"start":"2999-03-08T06:00:00","end":"2999-03-15T05:59:59",
+          "groups":[{"crops":[{"eng":"Sunbean"}]}]}]},
+         "search-index":[{"id":"crop.1","kind":"crop","name":"Sample Berry"},
+                         {"id":"crop.2","kind":"crop","name":"Sample Berry Seeds"}],
+         "crop":[{"id":"crop.1","kind":"crop","name":{"eng":"Sample Berry"}}],
+         "neighbor":[{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Aster"},"lovedGifts":[{"id":"crop.1"}]},
+                     {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Cove"},"dislikedGifts":[{"id":"crop.1"}]},
+                     {"id":"neighbor.3","kind":"neighbor","name":{"eng":"Elm"}}]}
+        """#
+
+    func testPlantingComparisonCarriesTheCropIntoSeedShopping() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.plantAndGiftTables
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+        app.launchEnvironment["JOURNAL_TEST_RESET_LANGUAGE"] = "1"
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openLowerAlmanacGuide("What should I plant?", in: app)
+        let name = app.staticTexts["Sunbean"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+        let prices = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Greenmarket 9–25 Dough")).firstMatch
+        XCTAssertTrue(prices.exists, app.debugDescription)
+        let week = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Next featured")).firstMatch
+        XCTAssertTrue(week.exists, app.debugDescription)
+        XCTAssertFalse(week.label.contains("T06:00:00"))
+        let seeds = app.textFields["plant-seeds-Sunbean"]
+        for _ in 0..<3 where !seeds.isHittable { app.swipeUp() }
+        seeds.tap()
+        seeds.typeText("0")
+        app.buttons["Done"].firstMatch.tap()
+        let planted = app.switches["plant-planted-Sunbean"]
+        for _ in 0..<3 where !planted.isHittable { app.swipeUp() }
+        changeSwitch(planted, to: "1")
+        XCTAssertTrue(app.staticTexts["You counted 0 seeds"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["You reported planting this"].exists, app.debugDescription)
+        let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        page.name = "What should I plant"
+        page.lifetime = .keepAlways
+        add(page)
+        let shop = app.buttons["plant-shop-Sunbean"]
+        for _ in 0..<3 where !shop.isHittable { app.swipeUp() }
+        shop.tap()
+        XCTAssertTrue(app.navigationBars["Seed shopping"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(app.textFields["Seeds for Sunbean"].value as? String, "1")
+    }
+
+    func testGiftPageAsksWhichItemAndKeepsUnknownReactionsSeparate() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.plantAndGiftTables
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+        app.launchEnvironment["JOURNAL_TEST_RESET_LANGUAGE"] = "1"
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Who would like this?", in: app)
+        let field = app.textFields["gift-item-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        field.tap()
+        field.typeText("berry\n")
+        let berry = app.buttons["gift-choice-crop.1"]
+        XCTAssertTrue(berry.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["gift-choice-crop.2"].exists)
+        berry.tap()
+        XCTAssertTrue(app.staticTexts["Aster · loved"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Exact gift listing · loved"].exists)
+        XCTAssertTrue(app.staticTexts["Cove · disliked"].exists)
+        XCTAssertTrue(app.staticTexts["No gift preferences published · Elm"].exists)
+        let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        page.name = "Who would like this"
+        page.lifetime = .keepAlways
+        add(page)
+    }
+
+    func testGiftPageStartsWithTheSamplePlanetsCountedWheat() {
+        executionTimeAllowance = 240
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        openSamplePlanet(in: app)
+        openJournalRow("Neighbor gift guide", in: app)
+        openJournalRow("Try a gift for Cove Friend", in: app)
+        openJournalRow("favorite-crop.1", in: app)
+        let units = app.textFields["Units counted"]
+        XCTAssertTrue(units.waitForExistence(timeout: 5), app.debugDescription)
+        units.tap()
+        units.typeText("2")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 5))
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 5), app.debugDescription)
+        openJournalRow("Who would like this?", in: app)
+        let wheat = app.buttons["gift-bag-crop.1"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
+        wheat.tap()
+        XCTAssertTrue(app.staticTexts["Orchard Friend · loved"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Cove Friend · liked"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "On your planet · Saved roster")).firstMatch.exists)
+    }
+
     /// Synthetic whole tables by path. With these set, no shop or furniture request leaves the simulator.
     private static let guideTables = #"""
         {"datasets/shops":{"sections":[

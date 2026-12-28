@@ -150,6 +150,10 @@ The round matches a displayed name to one open gift goal, ignoring letter case. 
 
 ### Who would like this?
 
+Open **Almanac → Who would like this?** or the same page on a planet or in **Neighbor gift guide**. Choose an item under **From your bag** on a planet, or enter its name and tap **Find Neighbors**. If several items match, choose the one you mean. A saved roster puts your Neighbors first. Check each reason for an exact listing or a trait clue. A missing reaction stays unknown.
+
+The page uses Sprout’s gift comparison. Only whole public tables are requested. Your bag, roster and search stay on the phone. Offline, the page shows the date of the saved reference it used. Try Wheat or Pear Lantern on the sample planet.
+
 Start from the item instead of the Neighbor. Ask Sprout “Who should I give my strawberries to?” and the local tool `find_who_likes_item` lists who loves, likes or dislikes it, and why. The reason is either an exact gift listing or one of the Neighbor's published traits that the item has, such as a red fruit or a dish with fruit in it. The two are shown apart. A Neighbor who likes one thing about it and dislikes another is mixed, and one with no listed reaction is unknown rather than neutral. Shopkeepers are left out.
 
 On a planet, the Neighbors on its saved roster come first with their dated Card favor. Tell Sprout your game server or the next reset to see who you already reported a gift to this game day. Give the item name as it appears in your game. Sprout uses that language for the names in its answer. English names and English plurals work too, and a name that fits several items comes back as a choice. The phone reads the public Neighbor list, the name index and the item's whole table, so Miracle Parade never learns which item, Neighbor or planet you asked about.

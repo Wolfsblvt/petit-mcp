@@ -182,13 +182,15 @@ public struct CropTable: Decodable, Sendable {
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng")!
 
     public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
-        var table = try await reader.read(Self.self, path: "datasets/crop-grades", route: "crop-grades",
-                                          params: [], language: language, publicGuide: true)
+        let result = try await reader.wholeTable(Self.self, path: "datasets/crop-grades", route: "crop-grades", language: language)
+        var table = result.table
+        table.savedAt = result.savedAt
         table.language = language
         return table
     }
 
     private enum CodingKeys: CodingKey { case sections }
+    var savedAt: Date?
     var language = "eng"
     let sections: [Section]
     struct Section: Decodable {

@@ -959,6 +959,9 @@ struct PlanetJournalView: View {
         Section("Cook and give") {
             NavigationLink("Recipe guide") { RecipeGuideView() }
             NavigationLink("Neighbor gift guide") { NeighborGuideView() }
+            NavigationLink("Who would like this?") {
+                GiftFinderView(journal: .device, scope: .personal, sample: false, readings: [])
+            }
         }
         Section("Plans") {
             NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
@@ -966,6 +969,9 @@ struct PlanetJournalView: View {
             if includeOuting { outingLink(planets: planets, initial: initial) }
         }
         Section("Grow") {
+            NavigationLink("What should I plant?") {
+                PlantingView(journal: .device, scope: .personal, sample: false)
+            }
             NavigationLink("Crop care") {
                 CropCareView(journal: .device, scope: .personal, sample: false)
             }
@@ -2829,6 +2835,10 @@ private struct PlanetTimeline: View {
                     NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample,
                                       rosterCard: cards.first { $0.roster != nil }, readings: cards)
                 }
+                NavigationLink("Who would like this?") {
+                    GiftFinderView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
+                        .id(role)
+                }
                 NavigationLink("Game guides") {
                     GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
@@ -2840,6 +2850,10 @@ private struct PlanetTimeline: View {
                 }
                 NavigationLink("Crop care") {
                     CropCareView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                NavigationLink("What should I plant?") {
+                    PlantingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                        .id(role)
                 }
                 NavigationLink("What can I catch?") {
                     CatchGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
@@ -3815,6 +3829,16 @@ struct JournalAnswerLinks: View {
                 CatchGuideView(journal: goals, scope: scope, sample: sample)
             }
         }
+        if used.contains("compare_crops_to_plant") {
+            NavigationLink("What should I plant?") {
+                PlantingView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if used.contains("find_who_likes_item") {
+            NavigationLink("Who would like this?") {
+                GiftFinderView(journal: goals, scope: scope, sample: sample, readings: cards)
+            }
+        }
         if !sample {
             if used.contains("browse_shops") {
                 NavigationLink("Where do I buy it?") { ShopGuideView(journal: goals, scope: scope) }
@@ -3854,7 +3878,7 @@ struct JournalAnswerLinks: View {
         }
         if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
                                    "record_neighbor_gift_count", "plan_neighbor_gift_round", "record_neighbor_gift",
-                                   "find_who_likes_item", "plan_neighbor_invitation", "record_move_in_progress", "save_move_in_goal",
+                                   "plan_neighbor_invitation", "record_move_in_progress", "save_move_in_goal",
                                    "list_neighbor_gifts", "get_neighbor_wardrobe_guide"]) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, rosterCard: cards.first { $0.roster != nil }, readings: cards)

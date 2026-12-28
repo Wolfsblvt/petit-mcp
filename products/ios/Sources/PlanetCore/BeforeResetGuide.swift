@@ -5,6 +5,17 @@ public struct BeforeResetGuide: Sendable {
     public enum Server: String, CaseIterable, Sendable {
         case america, europe, asia, twHKMO = "tw_hk_mo", heartOfLuca = "heart_of_luca"
 
+        /// Translate the provider's region code wherever a comparison uses the planet's game clock.
+        public init?(region: String) {
+            switch region {
+            case "os_usa": self = .america
+            case "os_euro": self = .europe
+            case "os_asia": self = .asia
+            case "os_cht": self = .twHKMO
+            default: self.init(rawValue: region)
+            }
+        }
+
         public var displayName: String {
             switch self {
             case .america: "America"

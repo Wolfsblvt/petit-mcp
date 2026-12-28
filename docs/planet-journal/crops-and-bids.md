@@ -118,6 +118,12 @@ If you’ve cleared the shop or restored a plan without prices, open **My play p
 
 ## Crop care and seed shopping
 
+Open **Almanac → What should I plant?** or the same page on a planet or in **Crop care**. The highest regular selling price comes first, then the earliest next featured day. Compare seed cost, purchase limit, watering stages, regular and Dreamcrown prices and the regular Greenmarket range. Featured weeks use the game server’s clock when known. If the calendar is unavailable, you can still compare prices and stages.
+
+Enter the seeds you counted beside each crop. Leave the field blank for an unchecked stack and enter **0** for none. Mark **Already planted** for crops you put in the ground. On a planet, saved beds show their own seed counts and named growing or ripe crops with the observation time if known. Your entries last for this comparison. **Plan seed shopping** starts a list with one seed of that crop. Change the quantity to what you need to buy.
+
+The page and Sprout use the same comparison. The phone checks the whole public crop and calendar tables and shows the date of a saved copy when offline. The sample planet uses its fictional seed table.
+
 Ask Sprout “What should I plant if I only log in once a day?” Each seedling stage needs watering. A crop with fewer stages needs fewer waterings, but the public guide gives no growing hours. Check the timer on your plot before planning a harvest for a featured week.
 
 Tell Sprout which seeds you counted and what you already planted. `compare_crops_to_plant` compares every crop’s seed price and limit with the regular and Dreamcrown selling prices for one harvested crop. It also shows the regular Greenmarket range and current or next featured week. If the calendar is unavailable, you can still compare prices and stages. The phone reads the public tables and adds your reports on the device.
