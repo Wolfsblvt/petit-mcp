@@ -1,0 +1,159 @@
+import Foundation
+
+/// The result of matching displayed names with the public catalogue index on this device.
+public struct NameMatching: Sendable {
+    /// The index fields that help a player tell similar entries apart.
+    public struct Entry: Sendable, Equatable {
+        public let id, name: String
+        public let alt, kind, slug, catalogueNumber: String?
+
+        /// One line with the exact ID a later save or search needs.
+        public var line: String {
+            ([name, kind, "catalogue ID \(id)"] + [slug.map { "slug \($0)" }, catalogueNumber.map { "no. \($0)" }])
+                .compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    public struct Open: Sendable, Equatable {
+        public enum Reason: String, Sendable { case ambiguous, noExactMatch = "no exact match" }
+        public let name: String
+        public let reason: Reason
+        public let candidates: [Entry]
+    }
+
+    /// Each transcribed label that has exactly one exact entry, keyed by the label as the player gave it.
+    public let matched: [String: Entry]
+    public let unresolved: [Open]
+}
+
+/// A public index row. Only the identity and name are required, so a new optional field cannot break matching.
+private struct IndexName: Decodable, Sendable {
+    let id: String
+    let name, alt, kind, slug, catalogueNumber: String?
+    private enum CodingKeys: String, CodingKey { case id, name, alt, kind, slug, catalogNo }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(String.self, forKey: .id)
+        name = try? fields.decodeIfPresent(String.self, forKey: .name)
+        alt = try? fields.decodeIfPresent(String.self, forKey: .alt)
+        kind = try? fields.decodeIfPresent(String.self, forKey: .kind)
+        slug = try? fields.decodeIfPresent(String.self, forKey: .slug)
+        if let text = try? fields.decodeIfPresent(String.self, forKey: .catalogNo) {
+            catalogueNumber = text
+        } else {
+            catalogueNumber = (try? fields.decodeIfPresent(Int.self, forKey: .catalogNo)).map(String.init)
+        }
+    }
+}
+
+/// "Bridge" is part of "Teak Garden Bridge", and "Strawberrys" extends "Strawberry". Both are already name keys.
+private func isClose(_ said: String, to name: String) -> Bool {
+    let words = said.split(whereSeparator: \.isWhitespace)
+    return (said.count > 2 && words.allSatisfy { name.contains($0) }) || (name.count > 3 && said.hasPrefix(name))
+}
+
+/// A public catalogue payload kept as published, so a detail answer carries every field the entry lists.
+private enum PublishedValue: Codable, Sendable {
+    case null
+    case flag(Bool)
+    case integer(Int)
+    case number(Double)
+    case text(String)
+    case list([PublishedValue])
+    case fields([String: PublishedValue])
+
+    init(from decoder: Decoder) throws {
+        let single = try decoder.singleValueContainer()
+        if single.decodeNil() { self = .null }
+        else if let value = try? single.decode(Bool.self) { self = .flag(value) }
+        else if let value = try? single.decode(Int.self) { self = .integer(value) }
+        else if let value = try? single.decode(Double.self) { self = .number(value) }
+        else if let value = try? single.decode(String.self) { self = .text(value) }
+        else if let value = try? single.decode([PublishedValue].self) { self = .list(value) }
+        else { self = .fields(try single.decode([String: PublishedValue].self)) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var single = encoder.singleValueContainer()
+        switch self {
+        case .null: try single.encodeNil()
+        case .flag(let value): try single.encode(value)
+        case .integer(let value): try single.encode(value)
+        case .number(let value): try single.encode(value)
+        case .text(let value): try single.encode(value)
+        case .list(let value): try single.encode(value)
+        case .fields(let value): try single.encode(value)
+        }
+    }
+}
+
+extension CatalogueReader {
+    /// Match names the player read off a screen. The names stay on the device: only the whole public index is requested.
+    /// Matching ignores letter case and typographic apostrophes. A name with no single exact entry stays unresolved.
+    /// With `close`, a name without any exact entry lists up to that many names it is part of, or that it extends.
+    public func matchNames(_ names: [String], kind: String? = nil, inventoryOnly: Bool = false,
+                           language: String = "eng", close: Int = 0) async throws -> NameMatching {
+        var labels: [String] = []
+        for name in names where !labels.contains(name) { labels.append(name) }
+        guard !labels.isEmpty else { throw Failure.invalidQuery }
+        let rows = try await read([IndexName].self, path: "search-index", route: "search-index",
+                                  params: [.init(name: "lang", value: language)], language: language)
+        guard !rows.isEmpty else { throw Failure.unavailable }
+        let wanted = Set(labels.map(RecipeGuide.catalogueNameKey))
+        let labelKeys = labels.map { ($0, RecipeGuide.catalogueNameKey($0)) }
+        var options: [String: [NameMatching.Entry]] = [:]
+        var near: [String: [NameMatching.Entry]] = [:]
+        for row in rows {
+            if let kind, row.kind != kind { continue }
+            if inventoryOnly && !RecipeGuide.isPublicItemID(row.id) { continue }
+            guard let name = row.name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw Failure.unavailable
+            }
+            let keys = Set([name, row.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)).intersection(wanted)
+            let entry = NameMatching.Entry(id: row.id, name: name, alt: row.alt, kind: row.kind, slug: row.slug,
+                                           catalogueNumber: row.catalogueNumber)
+            for key in keys where options[key]?.contains(where: { $0.id == row.id }) != true {
+                options[key, default: []].append(entry)
+            }
+            if close > 0 {
+                let nameKey = RecipeGuide.catalogueNameKey(name)
+                for (label, said) in labelKeys where isClose(said, to: nameKey) { near[label, default: []].append(entry) }
+            }
+        }
+        var matched: [String: NameMatching.Entry] = [:]
+        var unresolved: [NameMatching.Open] = []
+        for label in labels {
+            let found = options[RecipeGuide.catalogueNameKey(label)] ?? []
+            if found.count == 1, let only = found.first {
+                matched[label] = only
+            } else {
+                let nearest = (near[label] ?? []).sorted { ($0.name.count, $0.name) < ($1.name.count, $1.name) }.prefix(close)
+                unresolved.append(.init(name: label, reason: found.isEmpty ? .noExactMatch : .ambiguous,
+                                        candidates: found.isEmpty ? Array(nearest) : found))
+            }
+        }
+        return NameMatching(matched: matched, unresolved: unresolved)
+    }
+
+    /// One public entry as the catalogue publishes it. The kind and slug must come from a catalogue search.
+    public func entryDetail(kind: String, slug: String) async throws -> String? {
+        let segment = #"^[a-z0-9][a-z0-9-]{0,119}\z"#
+        guard kind.range(of: segment, options: .regularExpression) != nil,
+              slug.range(of: segment, options: .regularExpression) != nil else { throw Failure.invalidSlug }
+        var entry: PublishedValue
+        do {
+            entry = try await read(PublishedValue.self, path: "\(kind)/\(slug)", route: "entry", params: [])
+        } catch Failure.missing {
+            return nil
+        }
+        // Furniture buyPrice has no currency and can disagree with the shop table.
+        if kind == "furniture", case .fields(var fields) = entry {
+            fields.removeValue(forKey: "buyPrice")
+            entry = .fields(fields)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return String(decoding: try encoder.encode(entry), as: UTF8.self)
+    }
+}

@@ -128,7 +128,7 @@ extension RecipeGuide {
 
     /// Group interchangeable choices by requirement, so two substitutes never count as two needs.
     public func gathering(for packing: RecipePacking, sample: Bool = false) async throws -> GatheringGuide {
-        let itemIDs = Set(packing.gaps.flatMap { $0.slot.choices.map(\.id) }.filter(Self.isGatheringItemID))
+        let itemIDs = Set(packing.gaps.flatMap { $0.slot.gatheringChoices.map(\.id) }.filter(Self.isGatheringItemID))
         let items: [String: PlaceEntry]
         if sample {
             let wheat = PlaceEntry(id: "crop.1", name: nil, locations: [.init(id: "sample.field")], extra: nil)
@@ -150,10 +150,12 @@ extension RecipeGuide {
         var other: [String] = []
         let shopping = GatheringGuide.Shopping(gaps: packing.gaps, items: items)
         for (index, gap) in packing.gaps.enumerated() {
-            let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)"
+            // A full ingredient group can hold dozens of items. Show the card's own examples and count the rest.
+            let more = gap.slot.choices.count - gap.slot.gatheringChoices.count
+            let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)" + (more > 0 ? " (\(more) more items fit)" : "")
             var byPlace: [String: [RecipeIngredient]] = [:]
             var unplaced: [RecipeIngredient] = []
-            for choice in gap.slot.choices {
+            for choice in gap.slot.gatheringChoices {
                 let entry = items[choice.id]
                 let locations = Set((entry?.locations ?? []).map(\.id))
                 if locations.isEmpty { unplaced.append(choice) }

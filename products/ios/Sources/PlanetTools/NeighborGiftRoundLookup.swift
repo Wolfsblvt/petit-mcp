@@ -30,8 +30,9 @@ enum NeighborGiftRoundLookup {
             throw MCPError.invalidParams("Use an optional round start, Neighbor list, favor ordering, limit from 1 to 100 and exact stock reserves.")
         }
         let reserves = try reserves(arguments["keep_in_bag"])
+        let (plan, nameNote) = await recipes.naming(plan)
         let cutoff: Date?
-        var dateEvidence = ""
+        var dateEvidence = nameNote.map { $0 + "\n" } ?? ""
         if let value = arguments["clock"] {
             guard case .object(let fields) = value, arguments["gifted_since"] == nil else {
                 throw MCPError.invalidParams("Choose a game clock or an explicit gift round start.")
@@ -43,6 +44,7 @@ enum NeighborGiftRoundLookup {
             cutoff = start
             let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
             dateEvidence = "Game day started \(clock.local(start)) · \(basis).\n"
+            if let words = clock.inWords { dateEvidence += words + "\n" }
             if let counters = plan.checklist?.giftFootprints(since: start, through: now), !counters.isEmpty {
                 dateEvidence += counters.joined(separator: "\n") + "\nCheck task credit in game. Gift reports are separate.\n"
             }
