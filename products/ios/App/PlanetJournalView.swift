@@ -1292,6 +1292,7 @@ struct PlanetJournalView: View {
                             .accessibilityHidden(true)
                         NavigationStack {
                             overviewDestination(overviewPage, planets: planets)
+                                .environment(\.pageOnSky, true)
                                 .scrollContentBackground(.hidden)
                                 .navigationBarTitleDisplayMode(.inline)
                                 .toolbarBackground(.hidden, for: .navigationBar)
@@ -1317,6 +1318,7 @@ struct PlanetJournalView: View {
                         }
                         .navigationDestination(for: PlanetOverviewPage.self) { page in
                             overviewDestination(page, planets: planets)
+                                .environment(\.pageOnSky, true)
                                 .scrollContentBackground(.hidden)
                                 .background { OrbitPalette.sky.ignoresSafeArea() }
                                 .navigationBarTitleDisplayMode(.inline)

@@ -310,7 +310,7 @@ struct DatedPages: View {
                                 }
                                 PageContent(scope: scope, page: page, voice: voice)
                             }
-                            .tabletReadingWidth()
+                            .tabletReadingWidth(onSky: true)
                             .id(page.id)
                         }
                     } else {
@@ -422,7 +422,7 @@ struct DatedPages: View {
             if !failure && !gallery && !ideas.isEmpty {
                 Section("Ideas") {
                     ForEach(ideas) { page in
-                        Button { openPage(page) } label: { IdeaPageLabel(page: page) }
+                        Button { openPage(page) } label: { IdeaPageLabel(page: page).foregroundStyle(Color.primary) }
                             .listRowBackground(readingPageID == page.id ? Color.accentColor.opacity(0.18) : nil)
                             .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
                             .accessibilityIdentifier("journal-idea-row")
@@ -442,7 +442,7 @@ struct DatedPages: View {
                     ForEach(matches) { page in
                         if isTablet {
                             Button { openPage(page) } label: {
-                                pageSummary(page)
+                                pageSummary(page).foregroundStyle(Color.primary)
                             }
                             .listRowBackground(readingPageID == page.id ? Color.accentColor.opacity(0.18) : nil)
                             .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
@@ -476,7 +476,7 @@ struct DatedPages: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .tabletReadingWidth()
+        .tabletReadingWidth(onSky: true)
     }
 
     private func openPage(_ page: MemoryPage) {
