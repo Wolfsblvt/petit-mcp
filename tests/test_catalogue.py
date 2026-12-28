@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import httpx
 
-from petit_mcp import catalogue
+from petit_mcp import catalogue, server
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
@@ -223,6 +223,10 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(ongoing["ends"])
         self.assertEqual(short["window"], "upcoming")
         self.assertEqual(upcoming["window"], "upcoming")
+
+    async def test_name_search_never_offers_more_results_than_the_source_allows(self):
+        offered = next(tool for tool in await server.mcp.list_tools() if tool.name == "search_catalogue")
+        self.assertEqual(offered.inputSchema["properties"]["limit"]["maximum"], 20)
 
     async def test_guide_search_keeps_source_pages_and_handles_empty_or_invalid_replies(self):
         from petit_mcp.server import search_game_guides

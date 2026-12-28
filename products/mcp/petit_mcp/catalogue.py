@@ -100,6 +100,10 @@ async def _read_public_reference(path: str, params: dict, key: tuple, endpoint: 
             return {"status": "source_unavailable", "source": SOURCE}
 
 
+# The source refuses a larger page, which would look like an outage to the player.
+SEARCH_LIMIT = 20
+
+
 async def search(query: str, limit: int, language: str) -> dict:
     result = await fetch("/search", q=query, limit=limit, lang=language, langs=language)
     if result["status"] != "ok":
