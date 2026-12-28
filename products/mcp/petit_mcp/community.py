@@ -2181,7 +2181,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
     async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
-                                 planet_hour: hunting.Hour | None = None, weather: hunting.Weather | None = None,
+                                 planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                                  region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
                                  planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False,
                                  language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
@@ -2861,7 +2861,7 @@ def application(settings: CommunitySettings, keys=None):
         if result.get("status") in starting.NO_LIVE_PRICES:
             reasons = await starting.keep_reasons(records, await journal.recipe_planning_evidence(player, uid, server),
                                                   await journal.list(player), language)
-            result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"]),
+            result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"], server),
                                        **{key: value for key, value in reasons.items() if key != "keep"}}
         if future_counts:
             result["future_counts"] = future_counts
@@ -3265,6 +3265,12 @@ def application(settings: CommunitySettings, keys=None):
                 page = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
                                                         25, creature_outing.offset, creatures_only=True, query=creature_outing.query)
                 outing_plan = await hunting.include(suggestions, page, creature_outing, language)
+                if hunting.wants_nothing(page, creature_outing):
+                    role = roles[0]
+                    marks = await journal.collection_entries(player, role["uid"], role["server"], None, None, 2000, 0, creatures_only=True)
+                    donations = await journal.list_museum_donations(player, role["uid"], role["server"])
+                    outing_plan.update(await catching.open_hunt(suggestions, creature_outing, language, marks["entries"],
+                                                                donations["entries"]))
             else:
                 preferred = suggestion["category"] if suggestion else None
                 wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,

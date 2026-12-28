@@ -11,7 +11,8 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from . import bag_names, catalogue, ingredient_groups, recipe_book, recipes
+from . import bag_names, catalogue, ingredient_groups, market_weeks, recipe_book, recipes
+from .before_reset import REGIONS
 from .collection import Name
 from .ingredients import PlanetRole, PlanetUid, plan_from_records
 from .planning import is_open_goal, known_planets
@@ -19,8 +20,6 @@ from .planning import is_open_goal, known_planets
 TOLD = "told by the player"
 SAID = "said in this chat"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo"]
-# HoYoLAB region IDs, as collector readings record them for each game server.
-REGIONS: dict[str, str] = {"america": "os_usa", "europe": "os_euro", "asia": "os_asia", "tw_hk_mo": "os_cht"}
 NO_PLANET_YET = ("No planet is known yet. Answer from what the player tells you; nothing needs connecting first. "
                  "For a new player's first steps, use search_game_guides for the beginner guide. "
                  "For counts they mention, use find_dishes_from_my_bag with said_counts. "
@@ -201,7 +200,7 @@ async def keep_reasons(records: list[dict], states: dict, goals: list[dict], lan
     return result
 
 
-async def normal_price_guide(stacks: list[dict], language: str, keep: dict | None = None) -> dict:
+async def normal_price_guide(stacks: list[dict], language: str, keep: dict | None = None, region: str | None = None) -> dict:
     """Rank what is worth more at normal public prices when no market reading is available.
 
     stacks hold item_id and quantity. keep maps item IDs to {"quantity", "for"} from keep_reasons."""
@@ -232,7 +231,8 @@ async def normal_price_guide(stacks: list[dict], language: str, keep: dict | Non
               "caveat": NORMAL_PRICE_CAVEAT}
     if unpriced:
         result["no_public_price"] = unpriced
-    return result
+    named = {row["name"] or row["item_id"]: [row["name"], items.get(row["item_id"], {}).get("slug")] for row in rows}
+    return {**result, **await market_weeks.featured(named, region)}
 
 
 NO_LIVE_PRICES = frozenset({"needs_fresh_prices", "needs_joint_refresh"})

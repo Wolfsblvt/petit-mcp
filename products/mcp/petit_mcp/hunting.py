@@ -634,6 +634,11 @@ def field_note(target: dict) -> str | None:
     return " · ".join(parts) if len(parts) > 1 else None
 
 
+def wants_nothing(page: dict, report: Outing) -> bool:
+    """The player has no wanted creature on this planet, rather than an empty search or a later page."""
+    return not page["entries"] and not report.query and not report.offset
+
+
 async def include(suggestions: list[dict], page: dict, report: Outing, language: str) -> dict:
     """Pick a conditional first stop without blending mainland and islet rules."""
     trip = await outing(page, report.biome, report.season, report.planet_hour, language, report.weather)

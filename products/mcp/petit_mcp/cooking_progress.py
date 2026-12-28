@@ -348,10 +348,11 @@ def _remaining_proficiency_cooks(dish: dict) -> int | None:
     return remaining["value"]
 
 
-def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int]) -> list[dict]:
+def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int], recount: dict[str, int]) -> list[dict]:
     """One line per distinct slot: its need, the counted stacks that fit and a few cheap others.
 
     Slots that accept the same items share a line, so a dish asking for two Grains reads as one need of two.
+    A stack in recount was counted before a gift of the same item. It is neither held nor missing until recounted.
     """
     groups: dict[tuple, dict] = {}
     for slot, allocation in zip(requirements, stock["slots"], strict=True):
@@ -376,9 +377,13 @@ def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int]) 
                 for item in slot["alternatives"] if counts.get(item["id"])]
         if held:
             line["held"] = held
+        if unsure := [f"{item.get('name') or item['id']} [{item['id']}] ×{recount[item['id']]} before a reported gift"
+                      for item in slot["alternatives"] if item["id"] in recount]:
+            line["recount_first"] = unsure
         if group["unfilled"] is None or group["unfilled"] > 0:
             line["unfilled"] = group["unfilled"]
-        if cheap := [item.get("name") or item["id"] for item in slot["alternatives"] if not counts.get(item["id"])]:
+        if cheap := [item.get("name") or item["id"] for item in slot["alternatives"]
+                     if not counts.get(item["id"]) and item["id"] not in recount]:
             line["cheap_options"] = cheap
         if slot.get("other_fits"):
             line["more_fits"] = slot["other_fits"]
@@ -392,7 +397,7 @@ def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int]) 
 DETAILED_DISHES = 8
 
 
-def _candidate_view(row: dict, counts: dict[str, int], detailed: bool) -> dict:
+def _candidate_view(row: dict, counts: dict[str, int], recount: dict[str, int], detailed: bool) -> dict:
     """Show a dish once: its slots with their allocation, not the same list twice."""
     hidden = {"requirements", "stock", "reference_details", "cookware_unlock"}
     view = {key: value for key, value in row.items() if key not in hidden}
@@ -407,7 +412,7 @@ def _candidate_view(row: dict, counts: dict[str, int], detailed: bool) -> dict:
     if "meal_effects" in view:
         view["meal_effects"] = [effect["name"] for effect in view["meal_effects"]]
     view["stock_status"] = row["stock"]["status"]
-    lines = _ingredients(row["requirements"], row["stock"], counts)
+    lines = _ingredients(row["requirements"], row["stock"], counts, recount)
     if detailed:
         return {**view, "ingredients": lines}
     return {**view, "slots_still_unfilled": [line["slot"] for line in lines if "unfilled" in line]}
@@ -544,14 +549,14 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     named_items = {row["item_id"]: row["name"] for row in records if row.get("name")}
     named_items.update({item["id"]: item.get("name") for row in candidates for slot in row["requirements"]
                         for item in slot["alternatives"] if item.get("name")})
-    recount = []
+    recount: dict[str, int] = {}
     if gift_reports:
         if checks := reserve_checks(records, set_aside, gift_reports, named_items):
             output["reserve_checks"] = checks
         for row in records:
             if gift_reports.after_count(row["item_id"], named_items.get(row["item_id"]), row["observed_at"]):
                 counts.pop(row["item_id"], None)
-                recount.append(row["item_id"])
+                recount[row["item_id"]] = row["quantity"]
     for row in candidates:
         row["stock"] = _allocation(row["requirements"], counts)
     def cost(row):
@@ -583,7 +588,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
             {key: ([effect["name"] for effect in value] if key == "meal_effects" else value)
              for key, value in dish.items() if key != "cookware_unlock"} for dish in future.get("dishes", [])]}
     output.update(status="ok" if all(page.get("status") == "ok" for page in pages) else "partial_reference",
-                  candidates=[_candidate_view(row, counts, index < DETAILED_DISHES) for index, row in enumerate(ranked)],
+                  candidates=[_candidate_view(row, counts, recount, index < DETAILED_DISHES) for index, row in enumerate(ranked)],
                   candidate_detail=f"Ingredient lines cover the first {DETAILED_DISHES} dishes. Check another dish's slots with plan_recipe_from_journal.",
                   rotations={"proficiency_first": _rotation(proficiency_first, counts),
                              "discovery_first": _rotation(discovery_first, counts)},
@@ -591,7 +596,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                 "wait": "Reported at its daily cap. Cook it after the reset that follows that report."} for row in ranked
                                if row["when"] == "later_reset"],
                   **({"cookware_unlock": unlocks} if unlocks else {}),
-                  future_discoveries=future, recount_after_gifts=recount,
+                  future_discoveries=future, recount_after_gifts=list(recount),
                   next_offset=next_offset, next_page=next_page,
                   # A stack named by any dish slot carries that name, so the bag reads without an extra lookup.
                   bag_counts=[{**row, "name": named_items[row["item_id"]]} if named_items.get(row["item_id"]) else row

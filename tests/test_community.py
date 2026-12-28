@@ -910,6 +910,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([row["item_id"] for row in sale["normal_prices"]["stacks"]], ["forage.2", "forage.1"])
             self.assertIn("may pay differently", sale["normal_prices"]["caveat"])
             self.assertEqual(named["normal_prices"]["stacks"][0]["normal_value_of_sell"], 24)
+            crab = {"id": "critter.6", "slug": "tide-crab", "kind": "critter", "name": {"eng": "Tide Crab"}, "category": "critter",
+                    "habitat": "IntertidalZone", "spawn": [{"weather": ["rain"]}], "extra": []}
+            with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: (
+                    {"status": "ok", "source": "fixture", "data": [dict(crab)]} if path == "/critter" else {"status": "not_found"})):
+                rainy = await answer(alice, "what_should_i_do_next", {"creature_outing": {"weather": "rain"}})
+            self.assertEqual(rainy["recommendations"][0]["action"], "Look for Tide Crab.")
             review = await answer(alice, "export_workspace_data")
             self.assertEqual(review["counts"]["told_planets"], 1)
             self.assertNotIn("told_planets", (await answer(bob, "export_workspace_data"))["counts"])

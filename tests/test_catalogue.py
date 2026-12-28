@@ -142,6 +142,23 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(event["community_summary"], "Sample community summary")
             self.assertEqual(event["official_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
 
+    async def test_an_appliance_question_names_its_memo_when_no_guide_does(self):
+        from petit_mcp.server import search_game_guides
+        with patch.object(catalogue, "fetch", side_effect=lambda *_, **__: {"status": "ok", "data": {"chunks": []}}):
+            found = await search_game_guides("How do I unlock the Blender?")
+            self.assertNotIn("cookware_unlock", await search_game_guides("ovenbird"))
+        self.assertEqual(found["passages"], [])
+        self.assertEqual({key: (row["memo_query"], row["talk_to"]) for key, row in found["cookware_unlock"].items()},
+                         {"blender": ("More New Kitchen Appliances", "Mobai")})
+
+    async def test_calendars_start_today_when_no_date_is_given(self):
+        from petit_mcp.server import get_event_calendar, get_game_calendar
+        with patch.object(catalogue, "game_calendar", return_value={"status": "unavailable"}) as game, \
+                patch.object(catalogue, "event_calendar", return_value={}) as events, patch.object(catalogue, "crop_seasons", return_value={}):
+            await get_game_calendar()
+            await get_event_calendar()
+        self.assertEqual({game.await_args.args[0], events.await_args.args[0]}, {datetime.now(UTC).date()})
+
     async def test_game_calendar_overlapping_windows_and_featured_crops(self):
         from petit_mcp.server import get_game_calendar
 
@@ -221,6 +238,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 "url": catalogue.SOURCE + passage["path"], "excerpt": passage["text"]}])
             lookup.assert_awaited_once_with("/retrieve", q="sample bond", limit=4, lang="eng")
             self.assertEqual((await search_game_guides("unknown"))["passages"], [])
+            self.assertNotIn("cookware_unlock", found)
             self.assertEqual((await search_game_guides("invalid"))["status"], "source_schema_changed")
             self.assertEqual((await search_game_guides("later"))["status"], "rate_limited")
 

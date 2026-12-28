@@ -175,6 +175,12 @@ async def game_calendar(starting: date, windows: int, language: str) -> dict:
             "coverage": "Community reference schedule, including windows that overlap the requested game date. Times are game server wall times without offsets. Verify the in-game clock. Featured crops are not bid prices, stocks or guaranteed future prices."}
 
 
+async def current_season(now: datetime | None = None) -> str | None:
+    """Name the season the published calendar lists today, or nothing when it cannot be read."""
+    calendar = await game_calendar((now or datetime.now(UTC)).date(), 1, "eng")
+    return calendar["seasons"][0]["season"] if calendar["status"] == "ok" and calendar["seasons"] else None
+
+
 async def crop_seasons(language: str) -> dict:
     """Say which crops the catalogue limits to a season, so a season change never sounds like a planting deadline."""
     result = await fetch("/crop", langs=language)

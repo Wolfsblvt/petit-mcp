@@ -18,8 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
-from . import shopping
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import arbor, bag_changes, bag_names, before_reset, book, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -776,31 +775,32 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
     """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
-    return await catalogue.search_guides(query, limit, language)
+    return {**await catalogue.search_guides(query, limit, language), **recipes.cookware_asked_about(query)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def get_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, le=8)] = 3,
+async def get_game_calendar(starting: date | None = None, windows: Annotated[int, Field(ge=1, le=8)] = 3,
                             language: Language = "eng") -> dict[str, Any]:
-    """Find published seasons and featured Greenmarket crops from the specified in-game date, including upcoming windows.
+    """Find published seasons and featured Greenmarket crops from an in-game date, today by default, including upcoming windows.
     Use the player's game date and server clock; times have no timezone offset. Check live player market bids separately."""
-    calendar, crops = await asyncio.gather(catalogue.game_calendar(starting, windows, language), catalogue.crop_seasons(language))
+    calendar, crops = await asyncio.gather(catalogue.game_calendar(starting or datetime.now(UTC).date(), windows, language),
+                                           catalogue.crop_seasons(language))
     return {**calendar, **crops} if calendar["status"] == "ok" else calendar
 
 
 @mcp.tool(title="Explore the game calendar", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
-async def show_game_calendar(starting: date, windows: Annotated[int, Field(ge=1, le=8)] = 3,
+async def show_game_calendar(starting: date | None = None, windows: Annotated[int, Field(ge=1, le=8)] = 3,
                              language: Language = "eng") -> dict[str, Any]:
-    """Display published crop rotations and seasons in an interactive calendar. Give an explicit in-game date."""
+    """Display published crop rotations and seasons in an interactive calendar, from today or an in-game date you give."""
     return await get_game_calendar(starting, windows, language)
 
 
 @mcp.tool(title="Explore event deadlines", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
-async def get_event_calendar(starting: date, limit: Annotated[int, Field(ge=1, le=30)] = 20,
+async def get_event_calendar(starting: date | None = None, limit: Annotated[int, Field(ge=1, le=30)] = 20,
                              language: Language = "eng") -> dict[str, Any]:
-    """Find published game events for the player's in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit.
+    """Find published game events from the player's in-game date, today by default. The next seven game days' deadlines appear first, with a count across the source before the list limit.
     Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game."""
-    return await catalogue.event_calendar(starting, limit, language)
+    return await catalogue.event_calendar(starting or datetime.now(UTC).date(), limit, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1467,7 +1467,7 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
 
 @mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
 async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
-                             planet_hour: hunting.Hour | None = None, weather: hunting.Weather | None = None,
+                             planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                              region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
                              planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False,
                              language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
@@ -2056,15 +2056,22 @@ async def assess_home_crop_bids(language: Language = "eng") -> dict:
     return with_market_warning(await crop_prices.home_bids(shop, language), shop)
 
 
-@mcp.tool(title="Compare crop bids", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CROP_QUOTE_VIEW}})
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
-    home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip."""
+    """Compare one crop's saved home and board bids."""
     shop = get_market_observation("shop")
     board = get_market_observation("crop_list")
     result = with_market_warning(buyer_comparison(shop, board, crop, quantity, limit), shop, board)
     return {**result, "market_refresh_available": collector_refresh_available(private_dir())}
+
+
+@mcp.tool(name="find_crop_buyers", title="Compare crop bids", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CROP_QUOTE_VIEW}})
+async def crop_buyers_and_weeks(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
+                                limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+    """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
+    home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip.
+    For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next."""
+    return {**find_crop_buyers(crop, quantity, limit), **await market_weeks.featured({crop: [crop]})}
 
 
 def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: int) -> dict:
@@ -2246,7 +2253,7 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
                                    travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
     if result.get("status") in starting.NO_LIVE_PRICES:
         reasons = await starting.keep_reasons(records, book.recipe_planning_evidence(**role), book.list_goals(), language)
-        result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"]),
+        result["normal_prices"] = {**await starting.normal_price_guide(result.get("stacks", []), language, reasons["keep"], server),
                                    **{key: value for key, value in reasons.items() if key != "keep"}}
     if future_counts:
         result["future_counts"] = future_counts
@@ -2555,6 +2562,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             page = book.collection_entries(**role, state="wanted", category=None, limit=25,
                                            offset=creature_outing.offset, creatures_only=True, query=creature_outing.query)
             outing_plan = await hunting.include(suggestions, page, creature_outing, language)
+            if hunting.wants_nothing(page, creature_outing):
+                outing_plan.update(await catching.open_hunt(
+                    suggestions, creature_outing, language,
+                    book.collection_entries(**role, state=None, category=None, limit=2000, offset=0, creatures_only=True)["entries"],
+                    book.list_museum_donations(**role)["entries"]))
         else:
             preferred = suggestion["category"] if suggestion else None
             wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0,
