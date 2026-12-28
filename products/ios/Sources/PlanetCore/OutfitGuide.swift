@@ -328,7 +328,7 @@ public enum OutfitGuide {
                 return "Which currency? " + Set(player.map(\.displayCurrency)).sorted().joined(separator: ", ")
             }
             currency = units.first ?? budget.currency
-            lines.append("Budget · \(budget.amount) \(budget.currency)")
+            lines.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: language))")
         }
         var notes: [String] = []
         let anchors = resolve(question.wearing, items: items, notes: &notes)

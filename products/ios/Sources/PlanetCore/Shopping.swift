@@ -22,12 +22,14 @@ struct ShopListing: Sendable {
                 let restocks = row["restocks"]?.label
                 let terms = restocks?.lowercased() ?? ""
                 let temporary = shelf == "glenn-offers" || terms.hasPrefix("temporary") || terms.hasPrefix("limited time")
-                let price = FurniturePrice(shop: shop, currency: currency, displayCurrency: row["currency"]?.localized(language),
+                let listed = row["currency"]?.localized(language)
+                let display = listed == currency ? GameMoney.name(currency, language: language) : listed ?? currency
+                let price = FurniturePrice(shop: shop, currency: currency, displayCurrency: display,
                                            amount: amount, temporary: temporary,
                                            restocks: restocks, level: row["level"]?.whole, limit: row["limit"]?.whole)
                 listings.append(Self(shelf: shelf, englishShop: section["title"]?.label ?? shop,
                                      name: name, english: item["name"]?.label ?? name, id: item["ref"]?.label, price: price,
-                                     displayCurrency: row["currency"]?.localized(language) ?? currency))
+                                     displayCurrency: display))
             }
         }
         return listings

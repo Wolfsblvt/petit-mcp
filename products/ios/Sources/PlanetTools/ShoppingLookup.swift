@@ -54,9 +54,13 @@ enum ShoppingLookup {
         guard args.keys.allSatisfy(["crop", "game_server", "language"].contains), let crop = try label(args, "crop") else {
             throw MCPError.invalidParams("Give a crop name and optionally the game server.")
         }
-        let server = try BeforeResetLookup.clockPlan(args.filter { $0.key == "game_server" }, at: .now).server
-        return try await reader.greenmarketWeeks(for: [crop], server: server ?? gameServer(role),
+        return try await reader.greenmarketWeeks(for: [crop], server: gameServer(args, role: role),
                                                   language: CatalogueLanguage.read(args["language"]))
+    }
+
+    static func gameServer(_ args: [String: Value], role: PlanetReading.Role?) throws -> BeforeResetGuide.Server? {
+        let server = try BeforeResetLookup.clockPlan(args.filter { $0.key == "game_server" }, at: .now).server
+        return server ?? gameServer(role)
     }
 
     private static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {

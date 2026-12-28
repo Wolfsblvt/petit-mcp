@@ -650,7 +650,8 @@ public struct LocalPlanetSession: Sendable {
         let planetTools = NeighborChatLookup.tools + [NeighborRequestLookup.list, NeighborRequestLookup.record,
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
-                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+                 inputSchema: ["type": "object", "additionalProperties": false, "properties": ["language": CatalogueLanguage.schema]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
             CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CollectionTools.forget, CreatureOutingTool.tool,
             MuseumLookup.list, MuseumLookup.preview, MuseumLookup.record, MuseumLookup.forget, MuseumLookup.plan,
@@ -710,7 +711,8 @@ public struct LocalPlanetSession: Sendable {
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
-                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
+                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.compareCrops,
+                      FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
@@ -949,6 +951,10 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == ArborLookup.tool.name {
                 let report = try await ArborLookup.run(request.arguments ?? [:], readings: selected, role: scope.role, reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == FarmingLookup.compareCrops.name {
+                let report = try await FarmingLookup.comparison(request.arguments ?? [:], reader: gradeReader, role: scope.role)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.shopping.name || request.name == FarmingLookup.planting.name {
@@ -1337,7 +1343,7 @@ public struct LocalPlanetSession: Sendable {
                     .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report, readings: selected))
                 })
             }
-            guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
+            guard ["plan_play_session", "get_recorded_wallet", "get_home_crop_bids", "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
                    "plan_neighbor_round", "set_neighbor_visited", "list_neighbor_visits", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
@@ -1349,9 +1355,13 @@ public struct LocalPlanetSession: Sendable {
             switch request.name {
             case "get_recorded_wallet":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
+                guard (request.arguments ?? [:]).keys.allSatisfy({ $0 == "language" }) else {
+                    throw MCPError.invalidParams("Give only the game language.")
+                }
+                let currency = GameMoney.name("Dough", language: try CatalogueLanguage.read(request.arguments?["language"]))
                 let plan = try await goals.read(scope)
-                answer = plan.dough.map(FarmingLookup.balanceReport)
-                    ?? "No Dough count recorded for this planet. Open Play plan to add one."
+                answer = plan.dough.map { FarmingLookup.balanceReport($0, currency: currency) }
+                    ?? "No \(currency) count recorded for this planet. Open Play plan to add one."
             case "check_price_watches":
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
                 if let args = request.arguments, !args.isEmpty {
