@@ -16,9 +16,13 @@ DESCRIPTION = (
     "without a planet. Pass keep_in_bag for additional units to protect. Explain dates, reasons, spare quantities, "
     "possible uses and recounts. Spare means left by this plan. Unknown uses and unrecorded counts stay unknown. "
     "Check unchecked_plans and the sources. Ingredient lines are leads, and a liked trait alone is a clue. "
+    "dish_options name the best few entries in dishes, and find_dishes_from_my_bag lists the rest. "
     "Never recommend throwing anything away. Nothing is saved or spent. "
     "Examples: Mein Beutel ist voll, was kann ich verkaufen? ¿Qué me sobra en la mochila?"
 )
+
+DISHES_PER_STACK = 3
+DISHES_PER_BAG = 45
 
 
 def _dish_slots(card: dict, groups: ingredient_groups.Groups, pantry: ingredient_groups.Pantry,
@@ -101,7 +105,7 @@ def _commitments(goals: list[dict], states: dict, cards: dict, slots: dict, keep
     for key, state in states.items():
         if key not in planned and recipe_book.state_of(state) == "discovered":
             name = catalogue.localized(cards.get(key, {}).get("name"), language)
-            reserve(key, 1, {"learned_recipe": key, "recipe": name, "evidence": state})
+            reserve(key, 1, {"learned_recipe": key, "recipe": name})
     for key, amount in keep.items():
         if amount:
             need(key, amount, {"player_minimum": amount})
@@ -153,7 +157,7 @@ def _dishes(cards: dict, slots: dict, states: dict, spare: dict, language: str) 
         if missing := [row["label"] for row in allocation["slots"] if row["unfilled"]]:
             dish["check_ingredients"] = missing
         for item in matching:
-            options[item].append(dish if item in used else {**dish, "alternative_ingredient": True})
+            options[item].append(dish)
     for dishes in options.values():
         dishes.sort(key=lambda row: (row["stock"] != "covered_by_recorded_counts", row["unlock"] != "discovered",
                                      row["basis"] != "card", row["name"] or ""))
@@ -215,23 +219,40 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
             counts[key] = row["quantity"]
     reasons = defaultdict(list)
     reserved = Counter()
-    gaps = []
+    gaps, short = [], set()
     if needs:
         for need, slot in zip(needs, compare_stock(needs, counts)["slots"], strict=True):
             for key, amount in slot["use"].items():
                 reserved[key] += amount
-                reasons[key].append({**need["reason"], "quantity": amount})
+                # Two slots of one dish read as one reason.
+                same = next((row for row in reasons[key] if need["reason"].items() <= row.items()), None)
+                if same:
+                    same["quantity"] += amount
+                else:
+                    reasons[key].append({**need["reason"], "quantity": amount})
             if slot["unfilled"] or slot["needed"] is None:
-                gaps.append({**need["reason"], "ingredient": slot["label"], "unfilled": slot["unfilled"],
-                             "unrecorded_options": slot["unrecorded_options"]})
+                if learned := need["reason"].get("learned_recipe"):
+                    short.add(learned)
+                else:
+                    gaps.append({**need["reason"], "ingredient": slot["label"], "unfilled": slot["unfilled"],
+                                 "unrecorded_options": len(slot["unrecorded_options"])})
     spare = {key: count - reserved[key] for key, count in counts.items()}
     dishes = _dishes(cards, slots, states, spare, language)
+    # A full bag has to fit in one reply, so more stacks share fewer suggestions each.
+    per_stack = max(1, min(DISHES_PER_STACK, DISHES_PER_BAG // max(1, sum(bool(spare.get(key)) for key in dishes))))
+    shown = {}
+    dates = Counter((row["observed_at"], row.get("source")) for row in records)
+    usual = dates.most_common(1)[0][0]
     stacks = []
     for row in records:
         key = row["item_id"]
         item = items.get(key, {})
-        stack = {**row, "name": catalogue.localized(item.get("name"), language) or row.get("name"),
-                 "keep_for": reasons[key], "spare": spare.get(key), "other_uses": "unknown"}
+        stack = {"item_id": key, "name": catalogue.localized(item.get("name"), language) or row.get("name"),
+                 "quantity": row["quantity"], "spare": spare.get(key)}
+        if (row["observed_at"], row.get("source")) != usual:
+            stack.update(observed_at=row["observed_at"], source=row.get("source"))
+        if reasons[key]:
+            stack["keep_for"] = reasons[key]
         if key in uncertain:
             stack["check_count"] = "Clarify the counts given in chat before using this stack."
         if key in recount:
@@ -244,19 +265,25 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
                                          and any(reason["basis"] in ("listed_loved", "listed_liked")
                                                  for reason in gift["why"])]
         if spare.get(key):
-            options = dishes[key]
+            options = list(dishes[key])
             linked = {entry.get("id") for entry in item.get("cooksInto") or [] if isinstance(entry, dict)}
             for recipe in sorted(linked.intersection(cards) - {dish["recipe_id"] for dish in options}):
                 options.append({"recipe_id": recipe, "name": catalogue.localized(cards[recipe].get("name"), language),
                                 "basis": "catalogue_link", "stock": "unknown", "check_card": True})
             if options:
-                stack["dish_options"] = options
+                best = options[:per_stack]
+                stack["dish_options"] = [dish["recipe_id"] for dish in best]
+                for dish in best:
+                    shown.setdefault(dish["recipe_id"], dish)
+                if len(options) > len(best):
+                    stack["more_dishes"] = len(options) - len(best)
             if price := starting.normal_unit_price(item):
                 stack["normal_unit_price"] = price
                 stack["dough_for_spare"] = spare[key] * price
         stacks.append(stack)
     partial = bool(unchecked or any(source["status"] != "ok" for source in sources))
-    return {**answer, "status": "ok", "stacks": stacks, "future_counts": future, "unchecked_plans": unchecked,
+    return {**answer, "status": "ok", "counted_at": usual[0], "count_source": usual[1], "stacks": stacks,
+            "dishes": list(shown.values()), "learned_dishes_missing_ingredients": len(short), "future_counts": future, "unchecked_plans": unchecked,
             "allocation_scope": "known requirements only" if partial else "listed requirements",
             "unfilled_needs": gaps, "future_recipe_marks": recipe_book.future_recipe_marks(states),
             "roster": {"status": roster.get("status"), "observed_at": roster.get("observed_at"),

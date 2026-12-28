@@ -1,5 +1,6 @@
 """Player questions through both MCP servers, with synthetic public tables and private journals."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
 import unittest
@@ -83,12 +84,13 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["quantity"] for r in berry["keep_for"]], [4, 1, 1])
         self.assertEqual(berry["neighbor_preferences"][0]["neighbor"], "Tal")
         self.assertEqual(berry["gift_options"], ["Tal"])
-        self.assertEqual(berry["dish_options"][0]["name"], "Kuchen")
-        self.assertEqual(berry["dish_options"][0]["uses"], {"crop.1": 2})
+        dishes = {row["recipe_id"]: row for row in result["dishes"]}
+        self.assertEqual(dishes[berry["dish_options"][0]]["name"], "Kuchen")
+        self.assertEqual(dishes[berry["dish_options"][0]]["uses"], {"crop.1": 2})
         self.assertEqual(stacks["forage.2"]["spare"], 0)
-        self.assertEqual(stacks["forage.3"]["dish_options"][0]["check_ingredients"], ["Egg"])
+        self.assertEqual(dishes[stacks["forage.3"]["dish_options"][0]]["check_ingredients"], ["Egg"])
         self.assertEqual(stacks["item.4"]["spare"], 0)
-        self.assertEqual(stacks["local.5"]["other_uses"], "unknown")
+        self.assertNotIn("dish_options", stacks["local.5"])
         self.assertNotIn("dough_for_spare", stacks["local.5"])
         self.assertEqual({row["item_id"]: row["quantity"] for row in book.ingredient_counts(**ROLE)}, COUNTS)
         self.assertTrue(all(set(params) <= {"langs"} and path.count("/") == 1 for path, params in self.requests))
@@ -98,6 +100,25 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests, [])
         await call(BAG, {"language": "de"})
         self.assertEqual(requests, self.requests)
+
+    async def test_a_full_bag_with_many_recipes_fits_in_one_reply(self):
+        def named(kind, number, **more):
+            return {"id": f"{kind}.{number}", "kind": kind, "name": f"Synthetic {kind} number {number}", **more}
+
+        forage = [named("forage", n, sellPrice={"game": 6}) for n in range(90)]
+        cooked = [named("recipe", n, slug=f"dish-{n}", extra=[{"label": "Ingredients", "value": " + ".join(
+            forage[(n * step) % 90]["name"] for step in (1, 7, 11))}]) for n in range(300)]
+        book = server.journal()
+        book.record_bag_counts(**ROLE, counts={row["id"]: 40 for row in forage}, observed_at=datetime.fromisoformat(STAMP))
+        await call("record_recipe_book", {"entries": [
+            {**ROLE, "recipe_id": f"recipe.{n}", "mark": "learned", "name": f"dish {n}", "observed_at": STAMP}
+            for n in range(40)]})
+        with patch.dict(TABLES, {"/forage": forage, "/recipe": cooked}):
+            result = await call(BAG, {})
+        self.assertEqual(len(result["stacks"]), 90)
+        self.assertEqual(datetime.fromisoformat(result["counted_at"]), datetime.fromisoformat(STAMP))
+        self.assertTrue(all(row["dish_options"] and row["more_dishes"] for row in result["stacks"]))
+        self.assertLess(len(json.dumps(result)), 45_000)
 
     async def test_both_questions_are_visible_in_a_short_introduction(self):
         tools = {tool.name: tool for tool in await server.mcp.list_tools()}
