@@ -176,14 +176,14 @@ private struct SharedFilePreview: View {
                         if let destination {
                             MemoryTransferView(scope: destination.scope, name: destination.title, incoming: incoming.url)
                         } else {
-                            destinationPicker("Choose a journal", personal: "Personal journal")
+                            destinationPicker(String(localized: "Choose a journal"), personal: String(localized: "Personal journal"))
                         }
                     case .plan(let data):
                         if let destination {
                             PlayPlanFiles(journal: .device, scope: destination.scope, readings: [],
                                           sample: false, incomingPlan: data, destinationTitle: destination.title) { _ in }
                         } else {
-                            destinationPicker("Choose a play plan", personal: "My device plan")
+                            destinationPicker(String(localized: "Choose a play plan"), personal: String(localized: "My device plan"))
                         }
                     case .readings(let readings):
                         SharedReadingsPreview(readings: readings, files: files, didImport: readingsImported)
@@ -218,7 +218,7 @@ private struct SharedFilePreview: View {
                 return
             } catch {
                 problem = (error as? SharedFileFormat.Problem)?.localizedDescription
-                    ?? "This file couldn’t be read, so try opening another copy."
+                    ?? String(localized: "This file couldn’t be read, so try opening another copy.")
             }
         }
     }
@@ -239,8 +239,8 @@ private struct SharedFilePreview: View {
 
     @ToolbarContentBuilder private var journalMenu: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
-            Menu(cardJournal == nil ? "Choose journal" : "Journal") {
-                Button("Personal journal") { cardJournal = .init(title: "Personal journal", scope: .personal) }
+            Menu(cardJournal == nil ? String(localized: "Choose journal") : String(localized: "Journal")) {
+                Button("Personal journal") { cardJournal = .init(title: String(localized: "Personal journal"), scope: .personal) }
                 ForEach(planets) { choice in
                     Button(choice.title) { cardJournal = choice }
                 }

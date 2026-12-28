@@ -308,7 +308,7 @@ struct DatedPages: View {
                                 .guideRoomTint()
                             GuideRoom(readingColumn: true) {
                                 Section {
-                                    Button(page.isIdea ? "Edit idea" : "Edit page") { editing = page }
+                                    Button(page.isIdea ? String(localized: "Edit idea") : String(localized: "Edit page")) { editing = page }
                                     if !page.isIdea && !page.pictures.isEmpty {
                                         NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
                                     }
@@ -459,7 +459,7 @@ struct DatedPages: View {
                             Section {
                                 PageContent(scope: scope, page: page, voice: voice)
                                 Button("Open page") { openPage(page) }
-                                    .accessibilityLabel(page.title.isEmpty ? "Open journal page" : "Open page \(page.title)")
+                                    .accessibilityLabel(page.title.isEmpty ? String(localized: "Open journal page") : String(localized: "Open page \(page.title)", locale: PlayerLanguage.locale))
                                     .accessibilityValue(page.date.formatted())
                                     .accessibilityIdentifier("Open page")
                             }
@@ -645,7 +645,7 @@ struct DatedPages: View {
     }
 
     @ViewBuilder private var noMatchingPages: some View {
-        Text(gallery ? "No matching page words for these pictures." : "No pages match these filters.").foregroundStyle(.secondary)
+        Text(gallery ? String(localized: "No matching page words for these pictures.") : String(localized: "No pages match these filters.")).foregroundStyle(.secondary)
         Button("Show all pages") {
             month = nil
             place = nil
@@ -710,7 +710,7 @@ private struct PictureTextSearch: View {
                 if checked < total {
                     ProgressView("Checked \(checked) of \(total)", value: Double(checked), total: Double(total))
                 } else if hits.isEmpty {
-                    Text(total == 0 ? "No pictures in this selection." : "No matching text recognized.")
+                    Text(total == 0 ? String(localized: "No pictures in this selection.") : String(localized: "No matching text recognized."))
                 }
                 if missed > 0 { Text("Couldn’t check \(missed) pictures.") }
             } footer: {
@@ -732,7 +732,7 @@ private struct PictureTextSearch: View {
             }
         }
         .navigationTitle("Inside pictures")
-        .toolbar { Button(checked < total ? "Cancel" : "Done") { dismiss() } }
+        .toolbar { Button(checked < total ? String(localized: "Cancel") : String(localized: "Done")) { dismiss() } }
         .task {
             // A navigation push may interrupt the scan. Skip positions already checked on return.
             var position = 0
@@ -1025,7 +1025,7 @@ private struct PageContent: View {
                 JournalPicture(scope: scope, page: page, index: index)
                 if let removals {
                     let marked = removals.wrappedValue.contains(index)
-                    Button(marked ? "Keep picture \(index + 1)" : "Remove picture \(index + 1)") {
+                    Button(marked ? String(localized: "Keep picture \(index + 1)", locale: PlayerLanguage.locale) : String(localized: "Remove picture \(index + 1)", locale: PlayerLanguage.locale)) {
                         if marked { removals.wrappedValue.remove(index) }
                         else { removals.wrappedValue.insert(index) }
                     }
@@ -1472,7 +1472,7 @@ struct JournalKeepsakeView: View {
                 ProgressView("Opening journal…")
             }
         }
-        .navigationTitle(usesSavedDraft ? "Make a keepsake" : "Review book")
+        .navigationTitle(usesSavedDraft ? String(localized: "Make a keepsake") : String(localized: "Review book"))
         .toolbar { EditButton() }
         .disabled(busy)
         .task { if reviewed == nil { await load() } }
@@ -1560,8 +1560,9 @@ struct JournalKeepsakeView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(heading(page)).font(.headline)
-                    Text((page.happenedAt == nil ? "Saved " : "") + page.date.formatted(date: .abbreviated, time: .omitted)
-                         + (page.allowsRecall ? "" : " · Just for you"))
+                    let date = page.date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(PlayerLanguage.locale))
+                    let caption = page.happenedAt == nil ? String(localized: "Saved \(date)") : date
+                    Text(page.allowsRecall ? caption : String(localized: "\(caption) · Just for you"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -2134,8 +2135,8 @@ struct WriteMemoryPage: View {
                             }
                         }
                     } footer: {
-                        Text(idea ? "Keep sketches or inspiration here. Keep another player’s pictures for yourself and credit them in your notes."
-                             : "The journal keeps its own copy of each selected picture on this device.")
+                        Text(idea ? String(localized: "Keep sketches or inspiration here. Keep another player’s pictures for yourself and credit them in your notes.")
+                             : String(localized: "The journal keeps its own copy of each selected picture on this device."))
                     }
                     Section {
                         Toggle("Just for you", isOn: $privatePage)
@@ -2319,10 +2320,10 @@ struct RecalledPages: View {
                     Task { await load(open: page.id) }
                 } label: {
                     VStack(alignment: .leading) {
-                        Text((page.ideaLabel.map { "Open " + $0 } ?? "Open journal page") + " · "
+                        Text((page.ideaLabel.map { String(localized: "Open \($0)") } ?? String(localized: "Open journal page")) + " · "
                              + page.date.formatted(date: .abbreviated, time: .shortened))
                         Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty }
-                             ?? "\(page.pictures.count) pictures").lineLimit(1).font(.footnote)
+                             ?? String(localized: "\(page.pictures.count) pictures", locale: PlayerLanguage.locale)).lineLimit(1).font(.footnote)
                         if !page.allowsRecall { Text("Just for you").font(.footnote) }
                         if !page.pictures.isEmpty { Text("Pictures · \(page.pictures.count)").font(.footnote) }
                     }
@@ -2381,7 +2382,7 @@ private struct AddPagePictures: View {
         NavigationStack {
             Form {
                 Section {
-                    Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty } ?? "Journal page")
+                    Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty } ?? String(localized: "Journal page"))
                     Text(page.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))).foregroundStyle(.secondary)
                     if !page.allowsRecall { Text("Just for you") }
                     if !page.pictures.isEmpty { Text("Already on this page · \(page.pictures.count)") }
@@ -2404,7 +2405,7 @@ private struct AddPagePictures: View {
                     Text("The journal keeps originals on this device. Adding them sends nothing to a model. Up to 32 pictures per page, with 20 MiB in total when adding more than one.")
                 }
                 if let problem { Text(problem) }
-                Button(saving ? "Saving…" : "Save pictures") { save() }
+                Button(saving ? String(localized: "Saving…") : String(localized: "Save pictures")) { save() }
                     .disabled(pictures.isEmpty || reading || !selection.isEmpty)
             }
             .disabled(saving)
@@ -2462,10 +2463,10 @@ struct JournalPageGoalAction: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let savedGoal {
-                Text("Added to plan · " + savedGoal)
+                Text("Added to plan · \(savedGoal)")
                     .accessibilityIdentifier("page-goal-saved")
             } else {
-                Button(page.allowsRecall ? (page.isIdea ? "Plan from this idea" : "Plan from this page") : "Start a blank goal") {
+                Button(page.allowsRecall ? (page.isIdea ? String(localized: "Plan from this idea") : String(localized: "Plan from this page")) : String(localized: "Start a blank goal")) {
                     draft = page.goalDraft()
                 }
                 .buttonStyle(.borderless)
@@ -2602,7 +2603,7 @@ struct ReviewMemoryPage: View {
                     if observationTask != nil {
                         ProgressView("Sprout is looking…")
                     } else {
-                        Button(page.pictures.count == 1 ? "Add Sprout’s observation" : "Add Sprout’s observation for picture \(number)") {
+                        Button(page.pictures.count == 1 ? String(localized: "Add Sprout’s observation") : String(localized: "Add Sprout’s observation for picture \(number)", locale: PlayerLanguage.locale)) {
                             addObservation(from: page, number: number)
                         }
                         .disabled(hasChanges)
@@ -2633,7 +2634,7 @@ struct ReviewMemoryPage: View {
             }
             if page.isIdea {
                 GuideSection("How it turned out") {
-                    Button(page.idea == .done ? "Reopen idea" : "Mark idea done") {
+                    Button(page.idea == .done ? String(localized: "Reopen idea") : String(localized: "Mark idea done")) {
                         setIdeaDone(page, done: page.idea != .done)
                     }
                     .disabled(hasChanges)
@@ -2641,7 +2642,7 @@ struct ReviewMemoryPage: View {
                         .disabled(hasChanges)
                 }
             }
-            GuideSection(page.isIdea ? "The idea" : "The moment") {
+            GuideSection(page.isIdea ? String(localized: "The idea") : String(localized: "The moment")) {
                 TextField("Place (optional)", text: $place)
                     .accessibilityIdentifier("journal-page-place")
                 if !page.isIdea && !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !page.pictures.isEmpty {
@@ -2656,7 +2657,7 @@ struct ReviewMemoryPage: View {
                     }
                 }
                 if let savedPlace = page.place {
-                    NavigationLink("Pages from " + savedPlace) {
+                    NavigationLink("Pages from \(savedPlace)") {
                         DatedPages(scope: scope, name: savedPlace, startingAt: savedPlace)
                             .navigationTitle(savedPlace)
                     }
@@ -2669,7 +2670,7 @@ struct ReviewMemoryPage: View {
                 }
                 if page.playerText.isEmpty {
                     ScreenshotNoteSuggestion(note: suggestedNote, words: $firstWords)
-                    TextField(page.keptCardText == nil ? "My side of the story" : "My note about this card",
+                    TextField(page.keptCardText == nil ? String(localized: "My side of the story") : String(localized: "My note about this card"),
                               text: $firstWords, axis: .vertical)
                         .accessibilityIdentifier("page-first-words")
                 }
@@ -2677,7 +2678,7 @@ struct ReviewMemoryPage: View {
                     DatePicker("When", selection: Binding(get: { moment ?? page.date }, set: { moment = $0 }))
                 }
                 if !page.isIdea, let albumHint, page.happenedAt == nil, moment == nil {
-                    Button("Use album date · " + albumHint.formatted()) { moment = albumHint }
+                    Button("Use album date · \(albumHint.formatted())") { moment = albumHint }
                 } else if !page.isIdea && page.happenedAt == nil && moment == nil {
                     Text("Showing when you saved the page. Choose a date if it happened earlier.").font(.footnote)
                 }
@@ -2719,9 +2720,9 @@ struct ReviewMemoryPage: View {
             Button("Delete page", role: .destructive) { deleting = true }
         }
         .goalMomentOffer($goalMoment, in: scope)
-        .navigationTitle(page.isIdea ? "Journal idea" : "Journal page")
+        .navigationTitle(page.isIdea ? String(localized: "Journal idea") : String(localized: "Journal page"))
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? String(localized: "Cancel") : String(localized: "Done")) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
                     if removals.isEmpty { change(delete: false) }
@@ -2732,7 +2733,7 @@ struct ReviewMemoryPage: View {
                 }
                 .accessibilityLabel("Save changes")
                 .disabled(wouldBeEmpty)
-                .confirmationDialog(removals.count == 1 ? "Remove this picture?" : "Remove these \(removals.count) pictures?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                .confirmationDialog(removals.count == 1 ? String(localized: "Remove this picture?") : String(localized: "Remove these \(removals.count) pictures?", locale: PlayerLanguage.locale), isPresented: $confirmingRemoval, titleVisibility: .visible) {
                     Button("Remove and save changes", role: .destructive) { change(delete: false) }
                 } message: {
                     Text("The words on this page, pictures on other pages and existing backups stay as they are.")
@@ -2775,7 +2776,7 @@ struct ReviewMemoryPage: View {
         .confirmationDialog("Move this page?", isPresented: Binding(get: { moveTarget != nil }, set: {
             if !$0 { moveTarget = nil }
         }), titleVisibility: .visible, presenting: moveTarget) { target in
-            Button("Move to " + target.title) { movePage(to: target) }
+            Button("Move to \(target.title)") { movePage(to: target) }
             Button("Cancel", role: .cancel) {}
         } message: { target in
             Text("The page and its pictures will go to \(target.title). Its privacy choice goes with it.")
@@ -2808,7 +2809,7 @@ struct ReviewMemoryPage: View {
                 let note = try await sproutObservation(of: picture)
                 try Task.checkCancellation()
                 guard !hasChanges else {
-                    observationProblem = "Save your edits before asking Sprout for an observation."
+                    observationProblem = String(localized: "Save your edits before asking Sprout for an observation.")
                     return
                 }
                 let updated = try await MemoryBook.device.annotate(page, in: scope, note: note)
@@ -2817,7 +2818,7 @@ struct ReviewMemoryPage: View {
             } catch is CancellationError {
                 return
             } catch {
-                observationProblem = "Couldn’t add an observation. Check the picture and try again."
+                observationProblem = String(localized: "Couldn’t add an observation. Check the picture and try again.")
             }
         }
     }
@@ -2862,7 +2863,7 @@ struct ReviewMemoryPage: View {
             if hasChanges {
                 Text("Save your changes before planning.")
             } else {
-                Text(scope == .personal ? "Personal plan" : "This planet’s plan")
+                Text(scope == .personal ? String(localized: "Personal plan") : String(localized: "This planet’s plan"))
                 Text("Sprout can read saved goals. They stay in your plan even if you hide or delete this page.")
             }
         }
@@ -2998,12 +2999,12 @@ private struct SendJournalPage: View {
             }
             Section {
                 if let receipt {
-                    Label(receipt.pictureCount == 0 ? "Page saved" : "Page saved with \(receipt.pictureCount) originals",
+                    Label(receipt.pictureCount == 0 ? String(localized: "Page saved") : String(localized: "Page saved with \(receipt.pictureCount) originals", locale: PlayerLanguage.locale),
                           systemImage: "checkmark.circle")
                     LabeledContent("Saved in", value: authorization?.workspace.workspaceID ?? connection.endpoint.host ?? String(localized: "Companion"))
                     LabeledContent("Companion page ID") { Text(receipt.entryID.uuidString).textSelection(.enabled) }
                 } else if busy {
-                    ProgressView(authorization == nil ? "Checking the companion…" : "Sending this copy…")
+                    ProgressView(authorization == nil ? String(localized: "Checking the companion…") : String(localized: "Sending this copy…"))
                 } else if workspace != nil {
                     if page.isIdea && authorization?.workspace.canSaveIdeas == false {
                         Text("This companion can’t keep idea pages yet. Use Export this page to Files to keep a copy with its kind.")
@@ -3107,10 +3108,10 @@ private struct SendJournalPage: View {
                 problem = String(localized: "This sign-in now opens a different workspace. Nothing was sent. Check the connection again to see it.")
             } catch CompanionConnection.Problem.unidentifiedWorkspace {
                 self.authorization = nil
-                problem = "The companion couldn’t say which workspace your sign-in opens. Nothing was sent."
+                problem = String(localized: "The companion couldn’t say which workspace your sign-in opens. Nothing was sent.")
             } catch CompanionConnection.Problem.authorizationRequired {
                 self.authorization = nil
-                problem = "Check your companion sign-in in Settings, then reopen this page."
+                problem = String(localized: "Check your companion sign-in in Settings, then reopen this page.")
             } catch {
                 problem = String(localized: "The companion’s save could not be confirmed. Retry with the same selection to avoid an extra copy.")
             }
@@ -3347,13 +3348,13 @@ private struct PictureReunion: View {
                     }
                 }
             }
-            Button(second == nil ? "Compare with another picture" : "Choose another view") { choosing = true }
+            Button(second == nil ? String(localized: "Compare with another picture") : String(localized: "Choose another view")) { choosing = true }
                 .disabled(!comparisonPages.contains { $0.id != page.id || $0.pictures.count > 1 })
             if second == nil, let pinnedView {
                 Button("Compare with pinned view") { compare(pinnedView) }
             }
             if second != nil {
-                Button(overlay ? "Show separate views" : "Overlay pictures") { overlay.toggle() }
+                Button(overlay ? String(localized: "Show separate views") : String(localized: "Overlay pictures")) { overlay.toggle() }
                 Button("Use only the first view", action: clearComparison)
             }
             if !recallOnly {
@@ -3374,7 +3375,7 @@ private struct PictureReunion: View {
                 if #available(iOS 27, *) {
                     Section {
                         TextField("Ask about the view", text: $question, axis: .vertical)
-                        Button(asking ? "Looking…" : "Ask Sprout on this device") { ask() }
+                        Button(asking ? String(localized: "Looking…") : String(localized: "Ask Sprout on this device")) { ask() }
                             .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if let answer { Text(answer).textSelection(.enabled) }
                     } header: { GuideHeading("Apple Intelligence") } footer: {
@@ -3448,7 +3449,7 @@ private struct PictureReunion: View {
             Spacer(minLength: 0)
             Menu { storyChoices(story) } label: { storyPosition(story) }
                 .accessibilityLabel("Picture \(position + 1) of \(story.pictures.count)")
-                .accessibilityValue(position == story.pinnedIndex ? "Pinned view" : "")
+                .accessibilityValue(position == story.pinnedIndex ? String(localized: "Pinned view") : "")
                 .accessibilityHint("Jump to a picture")
                 .accessibilityIdentifier("place-picture-position")
             Spacer(minLength: 0)
@@ -3505,8 +3506,9 @@ private struct PictureReunion: View {
         Picker("Jump to a picture", selection: Binding(get: { position }, set: move)) {
             ForEach(Array(story.pictures.enumerated()), id: \.element.id) { index, item in
                 let date = item.page.date.formatted(date: .abbreviated, time: .omitted)
-                let label = (item.page.happenedAt == nil ? "Saved " : "") + date
-                Text("\(index + 1) · \(label)\(index == story.pinnedIndex ? " · Pinned view" : "")").tag(index)
+                let label = item.page.happenedAt == nil ? String(localized: "Saved \(date)") : date
+                let title = index == story.pinnedIndex ? String(localized: "\(label) · Pinned view") : label
+                Text("\(index + 1) · \(title)").tag(index)
             }
         }
         .pickerStyle(.inline)
@@ -3625,7 +3627,7 @@ private struct PictureReunion: View {
         if story == nil, let place = item.place { Text(place).font(.subheadline) }
         let date = item.date.formatted(date: .long, time: .omitted)
         if story != nil && !item.title.isEmpty { Text(item.title).font(.title3.weight(.semibold)) }
-        Text((item.happenedAt == nil ? "Saved " : "Dated ") + date)
+        Text(item.happenedAt == nil ? String(localized: "Saved \(date)") : String(localized: "Dated \(date)"))
             .font(story == nil ? .caption : .subheadline).foregroundStyle(story == nil ? Color.primary : Color.secondary)
         if story == nil && !item.title.isEmpty { Text(item.title).font(.headline) }
         if story != nil {
@@ -3737,7 +3739,7 @@ private struct JournalPostcard: View {
                         Text("Check the picture for visible names or account details before sharing.")
                             .font(.footnote).foregroundStyle(.secondary)
                         if let first = views.first {
-                            NavigationLink(views.count == 1 ? "Invite a picture reply" : "Invite a reply to the first picture") {
+                            NavigationLink(views.count == 1 ? String(localized: "Invite a picture reply") : String(localized: "Invite a reply to the first picture")) {
                                 TravelingPostcardView(scope: scope, picture: first, caption: caption)
                             }
                         }

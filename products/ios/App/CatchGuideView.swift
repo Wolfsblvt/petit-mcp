@@ -45,7 +45,7 @@ struct CatchGuideView: View {
                     // The practice creatures name no kind.
                     if !sample {
                         GuideCondition("Kind", selection: $question.kind, unset: "Any",
-                                       choices: CatchGuide.Kind.allCases) { Text($0.title) }
+                                       choices: CatchGuide.Kind.allCases) { Text($0.displayTitle) }
                             .accessibilityIdentifier("catch-kind")
                     }
                     GuideCondition("Place", selection: $question.habitat, unset: "Anywhere",
@@ -53,15 +53,15 @@ struct CatchGuideView: View {
                     GuideCondition("Region", selection: $question.region, unset: "Any",
                                    choices: CatchGuide.Region.allCases) { Text($0.title) }
                     GuideCondition("Season", selection: $question.season, unset: "Any",
-                                   choices: CreatureGuide.Season.allCases) { Text($0.rawValue.capitalized) }
+                                   choices: CreatureGuide.Season.allCases) { Text($0.displayTitle) }
                         .accessibilityIdentifier("catch-season")
                     GuideCondition("Weather", selection: $question.weather, unset: "Any",
-                                   choices: CreatureGuide.Weather.allCases) { Text($0.rawValue.capitalized) }
+                                   choices: CreatureGuide.Weather.allCases) { Text($0.displayTitle) }
                     GuideCondition("In-game hour", selection: $question.hour, unset: "Any",
                                    choices: Array(0..<24)) { hour in Text("\(hour):00") }
                 }
             } header: {
-                GuideHeading(sample ? "Sample conditions" : "In your game right now")
+                GuideHeading(sample ? String(localized: "Sample conditions") : String(localized: "In your game right now"))
             } footer: {
                 Text("Leave a choice on Any when you are not sure. Your choices are compared on this device.")
             }
@@ -116,7 +116,7 @@ struct CatchGuideView: View {
                     }
                 }
                 if nextOffset != nil {
-                    Button(loadingMore ? "Reading more…" : "Show more creatures", action: more)
+                    Button(loadingMore ? String(localized: "Reading more…") : String(localized: "Show more creatures"), action: more)
                         .disabled(loadingMore)
                         .accessibilityIdentifier("catch-more")
                 }
@@ -208,34 +208,36 @@ struct CatchGuideView: View {
     }
 
     private func summary(_ answer: CatchGuide.Answer) -> String {
-        var parts = [answer.matching == 1 ? "1 creature matches" : "\(answer.matching) creatures match"]
-        parts += CatchGuide.Kind.allCases.compactMap { kind in answer.byKind[kind].map { "\($0) \(kind.title.lowercased())" } }
+        var parts = [String(localized: "\(answer.matching) creatures match", locale: PlayerLanguage.locale)]
+        parts += CatchGuide.Kind.allCases.compactMap { kind in
+            answer.byKind[kind].map { kind.displayCount($0) }
+        }
         return parts.joined(separator: " · ")
     }
 
     private func planetCounts(_ answer: CatchGuide.Answer) -> String? {
         guard let counts = answer.youHave else { return nil }
         let yours = (counts[.discovered] ?? 0) + (counts[.donated] ?? 0)
-        var parts = ["Still needed \(counts[.newToYou] ?? 0)", "No mark yet \(counts[.unknown] ?? 0)", "Already yours \(yours)"]
-        if let left = answer.shownWithoutOnesYouHave { parts.append("\(left) shown") }
+        var parts = [String(localized: "Still needed \(counts[.newToYou] ?? 0)", locale: PlayerLanguage.locale), String(localized: "No mark yet \(counts[.unknown] ?? 0)", locale: PlayerLanguage.locale), String(localized: "Already yours \(yours)", locale: PlayerLanguage.locale)]
+        if let left = answer.shownWithoutOnesYouHave { parts.append(String(localized: "\(left) shown", locale: PlayerLanguage.locale)) }
         return parts.joined(separator: " · ")
     }
 
     @ViewBuilder private func creature(_ row: CatchGuide.Row) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.name).font(.headline)
-            let facts = [row.kind?.title, row.habitat.map(CreatureGuide.habitatTitle)].compactMap { $0 }
+            let facts = [row.kind?.displayTitle, row.habitat.map(CreatureGuide.habitatTitle)].compactMap { $0 }
             if !facts.isEmpty { Text(facts.joined(separator: " · ")).font(.subheadline) }
             if let fit = fit(row) { Text(fit).font(.subheadline) }
             if row.status == .donated { Text("Donated").font(.subheadline).foregroundStyle(.secondary) }
             else if row.status == .discovered { Text("Discovered").font(.subheadline).foregroundStyle(.secondary) }
             if let stars = row.sellPriceByStars {
-                Text("Sell price by stars · " + stars).font(.subheadline)
+                Text("Sell price by stars · \(stars)").font(.subheadline)
             } else if let price = row.sellPrice {
                 Text("Sells for \(price.formatted()) \(GameMoney.name("Dough", language: gameNames.code)) at one star").font(.subheadline)
             }
             ForEach(row.windows, id: \.self) { window in
-                Text("Listed · " + window).font(.footnote).foregroundStyle(.secondary)
+                Text("Listed · \(window)").font(.footnote).foregroundStyle(.secondary)
             }
             if !row.clues.isEmpty {
                 Text(row.clues.map { "\($0.label) · \($0.value)" }.joined(separator: "\n"))
@@ -254,18 +256,28 @@ struct CatchGuideView: View {
         guard let fit = row.fit else { return nil }
         var notes: [String] = []
         if !row.unconfirmed.isEmpty {
-            let unclear = row.unconfirmed.map { $0 == "spawn_conditions" ? "listing" : $0 }
-            notes.append("Could not compare the " + unclear.joined(separator: ", "))
+            let unclear = row.unconfirmed.map { dimension in
+                switch dimension {
+                case "spawn_conditions": String(localized: "listing")
+                case "season": String(localized: "season")
+                case "hour": String(localized: "hour")
+                case "weather": String(localized: "weather")
+                default: dimension
+                }
+            }
+            let list = PlayerLanguage.identifier.hasPrefix("en")
+                ? unclear.joined(separator: ", ") : unclear.formatted(.list(type: .and).locale(PlayerLanguage.locale))
+            notes.append(String(localized: "Could not compare the \(list)"))
         } else {
             switch fit {
-            case .listed: notes.append("Listed for your choices")
-            case .open: notes.append("No limit listed")
-            case .unconfirmed: notes.append("Could not compare the listing")
+            case .listed: notes.append(String(localized: "Listed for your choices"))
+            case .open: notes.append(String(localized: "No limit listed"))
+            case .unconfirmed: notes.append(String(localized: "Could not compare the listing"))
             }
         }
-        if row.onlyInAskedSeason { notes.append("only this season") }
-        if row.onlyAtAskedTime { notes.append("only at this hour") }
-        if row.onlyInAskedWeather { notes.append("only in this weather") }
+        if row.onlyInAskedSeason { notes.append(String(localized: "only this season")) }
+        if row.onlyAtAskedTime { notes.append(String(localized: "only at this hour")) }
+        if row.onlyInAskedWeather { notes.append(String(localized: "only in this weather")) }
         return notes.joined(separator: " · ")
     }
 
@@ -278,8 +290,48 @@ struct CatchGuideView: View {
                                                        replacing: nil, in: scope, catalogueID: row.id)
                 attempt += 1
             } catch {
-                failure = "Couldn’t confirm the change. Reload to check \(row.name)."
+                failure = String(localized: "Couldn’t confirm the change. Reload to check \(row.name).", locale: PlayerLanguage.locale)
             }
+        }
+    }
+}
+
+extension CreatureGuide.Season {
+    var displayTitle: String {
+        switch self {
+        case .spring: String(localized: "Spring")
+        case .summer: String(localized: "Summer")
+        case .autumn: String(localized: "Autumn")
+        case .winter: String(localized: "Winter")
+        }
+    }
+}
+
+extension CreatureGuide.Weather {
+    var displayTitle: String {
+        switch self {
+        case .rain: String(localized: "Rain")
+        case .snow: String(localized: "Snow")
+        case .dry: String(localized: "Dry")
+        }
+    }
+}
+
+private extension CatchGuide.Kind {
+    var displayTitle: String {
+        switch self {
+        case .fish: String(localized: "Fish")
+        case .bug: String(localized: "Bugs")
+        case .shore: String(localized: "Shore creatures")
+        }
+    }
+
+    func displayCount(_ count: Int) -> String {
+        let locale = PlayerLanguage.locale
+        switch self {
+        case .fish: return String(localized: "\(count) fish", locale: locale)
+        case .bug: return String(localized: "\(count) bugs", locale: locale)
+        case .shore: return String(localized: "\(count) shore creatures", locale: locale)
         }
     }
 }

@@ -192,7 +192,7 @@ struct JournalOutingView: View {
         let outing = suggestion(context)
         let started = startedOuting == outing
         return VStack(alignment: .leading, spacing: 13) {
-            Text(started ? "Outing started · \(minutes) min" : "A hint for \(minutes) minutes")
+            Text(started ? String(localized: "Outing started · \(minutes) min", locale: PlayerLanguage.locale) : String(localized: "A hint for \(minutes) minutes", locale: PlayerLanguage.locale))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(outing.hint).font(.title3)
@@ -229,7 +229,7 @@ struct JournalOutingView: View {
             Button("Try another idea") { reload(for: .reroll) }
             if started {
                 if !sample {
-                    Button(saved ? "Keep another memory" : "Keep a memory") { reload(for: .keep) }
+                    Button(saved ? String(localized: "Keep another memory") : String(localized: "Keep a memory")) { reload(for: .keep) }
                 }
                 Button("End the outing") {
                     reset()

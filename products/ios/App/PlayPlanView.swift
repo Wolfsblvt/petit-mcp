@@ -73,7 +73,7 @@ struct PlayPlanView: View {
                                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                                 }
                                 if scope.role != nil, let step = plan.packingStep(for: recent.id, names: gameNames) {
-                                    Text("For this goal alone: " + step).font(.callout)
+                                    Text("For this goal alone: \(step)").font(.callout)
                                 }
                                 Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                             }
@@ -94,7 +94,7 @@ struct PlayPlanView: View {
                 }
                 Section {
                     Button { editingBudget = true } label: {
-                        LabeledContent("Time available", value: plan.minutes.map { "\($0) min" } ?? "No budget")
+                        LabeledContent("Time available", value: plan.minutes.map { "\($0) min" } ?? String(localized: "No budget"))
                     }.accessibilityIdentifier("play-budget")
                     if scope.role != nil {
                         DoughBalanceRow(journal: journal, scope: scope, count: plan.dough) { self.plan = $0 }
@@ -144,7 +144,7 @@ struct PlayPlanView: View {
                 ScreenshotButton(scope: scope, changed: {
                     Task {
                         do { plan = try await journal.read(scope) }
-                        catch { self.error = "Couldn’t reload this plan." }
+                        catch { self.error = String(localized: "Couldn’t reload this plan.") }
                     }
                 })
             }
@@ -163,15 +163,15 @@ struct PlayPlanView: View {
                     }
                     editing = goal
                 } else {
-                    error = "That goal is no longer in this plan. Search your current goals here."
+                    error = String(localized: "That goal is no longer in this plan. Search your current goals here.")
                 }
-            } catch { self.error = "Couldn’t open the saved play plan." }
+            } catch { self.error = String(localized: "Couldn’t open the saved play plan.") }
         }
         .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored).receive(on: RunLoop.main)) { change in
             guard change.object as? PlayGoalScope == scope else { return }
             Task {
                 do { plan = try await journal.read(scope) }
-                catch { self.error = "Couldn’t reload this plan." }
+                catch { self.error = String(localized: "Couldn’t reload this plan.") }
             }
         }
         .sheet(item: $editing, onDismiss: { editingMoment = nil }) { goal in
@@ -211,7 +211,7 @@ struct PlayPlanView: View {
                     }.buttonStyle(.plain)
                     .swipeActions {
                         if !goal.isPutAway {
-                            Button(goal.completed ? "Reopen" : "Finish") {
+                            Button(goal.completed ? String(localized: "Reopen") : String(localized: "Finish")) {
                                 Task {
                                     do {
                                         let current = try await journal.setCompleted(!goal.completed, id: goal.id, in: scope)
@@ -223,7 +223,7 @@ struct PlayPlanView: View {
                                             goalMoment = nil
                                         }
                                     }
-                                    catch { self.error = "Couldn’t change this goal. Reopen the plan and try again." }
+                                    catch { self.error = String(localized: "Couldn’t change this goal. Reopen the plan and try again.") }
                                 }
                             }
                         }
@@ -338,7 +338,9 @@ struct GoalSummary: View {
             if let note = goal.note {
                 Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
             }
-            Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
+            let time = goal.minutes.map { String(localized: "\($0) min", locale: PlayerLanguage.locale) }
+                ?? String(localized: "No estimate")
+            Text("Priority \(goal.priority)/5 · \(time)")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -431,8 +433,11 @@ struct PlayPlanFiles: View {
             } else if let preview {
                 GuideSection("Review import") {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
-                    Text("In the file: " + summary(preview.incoming))
-                    Text((destinationTitle == nil ? "On this device: " : "Current plan: ") + summary(preview.current))
+                    Text("In the file: \(summary(preview.incoming))")
+                    let current = summary(preview.current)
+                    Text(destinationTitle == nil
+                         ? String(localized: "On this device: \(current)")
+                         : String(localized: "Current plan: \(current)"))
                     if !preview.incoming.personalSteps.isEmpty {
                         DisclosureGroup("Your steps in this file") {
                             ForEach(preview.incoming.personalSteps) { step in
@@ -442,8 +447,8 @@ struct PlayPlanFiles: View {
                     }
                     if !preview.current.personalSteps.isEmpty {
                         Text(preview.incoming.personalSteps.isEmpty
-                             ? "This file has no personal steps. Restoring clears the steps you added."
-                             : "Restoring replaces the steps you added, including their checkmarks.")
+                             ? String(localized: "This file has no personal steps. Restoring clears the steps you added.")
+                             : String(localized: "Restoring replaces the steps you added, including their checkmarks."))
                     }
                     if !preview.incoming.collectionNotes.isEmpty || !preview.current.collectionNotes.isEmpty {
                         DisclosureGroup("Collection notes in file (\(preview.incoming.collectionNotes.count))") {
@@ -470,7 +475,7 @@ struct PlayPlanFiles: View {
                     if !preview.incoming.recipeBookEntries.isEmpty || !preview.current.recipeBookEntries.isEmpty {
                         DisclosureGroup("Recipe book marks in file (\(preview.incoming.recipeBookEntries.count))") {
                             ForEach(preview.incoming.recipeBookEntries, id: \.recipeID) { entry in
-                                Text("\(gameNames.name(entry.recipeID, fallback: entry.name)) · \(entry.mark.rawValue) · \(entry.observedAt)")
+                                Text("\(gameNames.name(entry.recipeID, fallback: entry.name)) · \(entry.mark.displayTitle) · \(entry.observedAt)")
                             }
                         }
                         Text("Restoring replaces all \(preview.current.recipeBookEntries.count) saved recipe book marks on this planet.")
@@ -478,14 +483,16 @@ struct PlayPlanFiles: View {
                     if let checklist = preview.incoming.checklist {
                         DisclosureGroup("Checklist saved \(checklist.savedAt.formatted())") {
                             ForEach(checklist.entries) { entry in
-                                Text((checklist.completed.contains(entry.id) ? "Done · " : "Open · ") + entry.label)
+                                Text(checklist.completed.contains(entry.id)
+                                     ? String(localized: "Done · \(entry.label)")
+                                     : String(localized: "Open · \(entry.label)"))
                             }
                         }
                     }
                     if preview.current.checklist != nil {
                         Text(preview.incoming.checklist == nil
-                             ? "This file has no checklist. Restoring clears your current tasks and checkmarks."
-                             : "Restoring replaces your current tasks and checkmarks.")
+                             ? String(localized: "This file has no checklist. Restoring clears your current tasks and checkmarks.")
+                             : String(localized: "Restoring replaces your current tasks and checkmarks."))
                     }
                     if !preview.incoming.watches.isEmpty || !preview.current.watches.isEmpty {
                         DisclosureGroup("Price watches in file (\(preview.incoming.watches.count))") {
@@ -520,7 +527,7 @@ struct PlayPlanFiles: View {
                 }
             } else if incomingPlan == nil {
                 Section {
-                    Text(scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "My device plan")
+                    Text(scope.role.map { String(localized: "Planet \($0.uid) · \($0.server)") } ?? String(localized: "My device plan"))
                     Button("Export this plan to Files") {
                         busy = true
                         Task {
@@ -571,7 +578,7 @@ struct PlayPlanFiles: View {
                                 defer { busy = false }
                                 do {
                                     let files = try await journal.saveTransfer(in: scope, readings: readings, to: .documentsDirectory)
-                                    message = "Saved in the app’s folder in Files\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)\n\nBefore deleting the app, copy both files to a private location outside the app’s folder."
+                                    message = String(localized: "Saved in the app’s folder in Files\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)\n\nBefore deleting the app, copy both files to a private location outside the app’s folder.", locale: PlayerLanguage.locale)
                                 } catch let error as PlayPlanFileError {
                                     message = error.localizedDescription
                                 } catch {
@@ -605,8 +612,8 @@ struct PlayPlanFiles: View {
                 } catch is CancellationError {
                     return
                 } catch PlayPlanFileError.wrongPlan(let role) {
-                    message = role.map { "Choose planet \($0.uid) on \($0.server) to open this plan." }
-                        ?? "Choose My device plan to open this file."
+                    message = role.map { String(localized: "Choose planet \($0.uid) on \($0.server) to open this plan.", locale: PlayerLanguage.locale) }
+                        ?? String(localized: "Choose My device plan to open this file.")
                 } catch {
                     message = String(localized: "This play plan couldn’t be read, so try another copy.")
                 }
@@ -614,8 +621,8 @@ struct PlayPlanFiles: View {
         }
         .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: filename) { result in
             switch result {
-            case .success(let url): message = "Exported " + url.lastPathComponent
-            case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
+            case .success(let url): message = String(localized: "Exported \(url.lastPathComponent)")
+            case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = String(localized: "Couldn’t save the file.") }
             }
             document = nil
         }
@@ -654,13 +661,36 @@ struct PlayPlanFiles: View {
     }
 
     private func summary(_ plan: PlayGoals) -> String {
-        "\(plan.goals.count) goals · \(plan.personalSteps.count) personal steps · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
-            + (plan.dough.map { " · \($0.quantity) Dough counted \($0.observedAt.formatted())" } ?? "")
-            + (plan.snowfallReports.isEmpty ? "" : " · \(plan.snowfallReports.count) Snowfall reports")
-            + (plan.bondReports.isEmpty ? "" : " · \(plan.bondReports.count) Bond readings")
-            + (plan.neighborChats.isEmpty ? "" : " · \(plan.neighborChats.count) Neighbor chat reports")
-            + (plan.cropFields.isEmpty ? "" : " · \(plan.cropFields.count) Crown beds")
-            + (plan.goals.contains { $0.neighborRequest != nil } ? " · includes Neighbor request reports" : "")
+        let locale = PlayerLanguage.locale
+        let tasks = plan.checklist?.entries.count ?? 0
+        let stacks = plan.cropBag.count + plan.ingredientBag.count
+        var counts = [
+            String(localized: "\(plan.goals.count) goals", locale: locale),
+            String(localized: "\(plan.personalSteps.count) personal steps", locale: locale),
+            String(localized: "\(tasks) tasks", locale: locale),
+            String(localized: "\(stacks) counted stacks", locale: locale),
+            String(localized: "\(plan.visits.count) visit reports", locale: locale),
+        ]
+        if let dough = plan.dough {
+            let date = dough.observedAt.formatted(.dateTime.locale(locale))
+            counts.append(String(localized: "\(dough.quantity) Dough counted \(date)", locale: locale))
+        }
+        if !plan.snowfallReports.isEmpty {
+            counts.append(String(localized: "\(plan.snowfallReports.count) Snowfall reports", locale: locale))
+        }
+        if !plan.bondReports.isEmpty {
+            counts.append(String(localized: "\(plan.bondReports.count) Bond readings", locale: locale))
+        }
+        if !plan.neighborChats.isEmpty {
+            counts.append(String(localized: "\(plan.neighborChats.count) Neighbor chat reports", locale: locale))
+        }
+        if !plan.cropFields.isEmpty {
+            counts.append(String(localized: "\(plan.cropFields.count) Crown beds", locale: locale))
+        }
+        if plan.goals.contains(where: { $0.neighborRequest != nil }) {
+            counts.append(String(localized: "includes Neighbor request reports"))
+        }
+        return counts.joined(separator: " · ")
     }
 }
 
@@ -676,7 +706,7 @@ private struct GoalBagLink: View {
     let countsChanged: ((PlayGoals) -> Void)?
 
     var body: some View {
-        NavigationLink(goal.giftVisit == nil ? "Check ingredients in my bag" : "Check this gift in my bag") {
+        NavigationLink(goal.giftVisit == nil ? String(localized: "Check ingredients in my bag") : String(localized: "Check this gift in my bag")) {
             RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
         }
     }
@@ -844,7 +874,7 @@ struct PlayGoalEditor: View {
                             Text(item.comparison(in: setupBag)).font(.footnote).foregroundStyle(.secondary)
                         }
                         if !goal.completed, !sample {
-                            NavigationLink(item.selectedID == nil ? "Choose exact item" : "Change item choice") {
+                            NavigationLink(item.selectedID == nil ? String(localized: "Choose exact item") : String(localized: "Change item choice")) {
                                 BackpackItemPicker(initialQuery: item.name) { choice in
                                     goal.setup?.items[index].choose(choice)
                                 }
@@ -883,7 +913,7 @@ struct PlayGoalEditor: View {
     @ViewBuilder private var putAwaySection: some View {
         if existing && !goal.completed {
             Section {
-                Button(goal.isPutAway ? "Bring back" : "Put away") { goal.isPutAway.toggle() }
+                Button(goal.isPutAway ? String(localized: "Bring back") : String(localized: "Put away")) { goal.isPutAway.toggle() }
             } footer: {
                 if goal.isPutAway {
                     if goal.recipe != nil || goal.giftVisit != nil {
@@ -923,7 +953,7 @@ struct PlayGoalEditor: View {
                     LabeledContent("Your identification", value: name)
                     Button("Clear identification") { goal.clearIdentification() }
                 }
-                NavigationLink(goal.identifiedCreature == nil ? "Link a discovery" : "Choose another discovery") {
+                NavigationLink(goal.identifiedCreature == nil ? String(localized: "Link a discovery") : String(localized: "Choose another discovery")) {
                     CollectionNotesView(journal: journal, scope: scope, sample: sample, category: .creatures,
                                         search: .init(state: .discovered),
                                         chooseDiscovery: { goal.linkDiscovery($0) })
@@ -936,10 +966,10 @@ struct PlayGoalEditor: View {
 
     @ViewBuilder private var giftSection: some View {
         if let visit = goal.giftVisit {
-            Section("Gift for " + gameNames.neighbor(visit)) {
+            Section("Gift for \(gameNames.neighbor(visit))") {
                 LabeledContent("Bring", value: gameNames.name(visit.giftID, fallback: visit.giftName))
-                LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
-                Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                LabeledContent("Catalogue reaction", value: visit.reaction.reviewTitle)
+                Text("Saved \(visit.savedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
                 if scope.role != nil && goal.isOpen && !originallyPutAway {
                     GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                 }
@@ -980,16 +1010,16 @@ struct PlayGoalEditor: View {
             Section {
                 ForEach(goal.sightingReports.reversed()) { report in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Saved " + report.savedAt.formatted())
+                        Text("Saved \(report.savedAt.formatted())")
                             .font(.footnote).foregroundStyle(.secondary)
                         Text(report.sighting.clues)
                     }
                     SavedSightingLink(sighting: report.sighting, scope: scope, sample: sample)
-                        .accessibilityLabel("Check clues for " + report.sighting.clues)
+                        .accessibilityLabel("Check clues for \(report.sighting.clues)")
                     Button("Remove this sighting", role: .destructive) {
                         goal.removeSightingReport(report.id)
                     }
-                    .accessibilityLabel("Remove sighting for " + report.sighting.clues)
+                    .accessibilityLabel("Remove sighting for \(report.sighting.clues)")
                 }
                 NavigationLink("Add a separate sighting") {
                     CreatureSightingView(journal: nil, scope: scope, sample: sample,
@@ -1016,7 +1046,7 @@ struct PlayGoalEditor: View {
                     Button("Remove \(entry.kind.title.lowercased())", role: .destructive) {
                         goal.removeStoryEntry(entry.id)
                     }
-                    .accessibilityLabel("Remove entry: " + entry.text)
+                    .accessibilityLabel("Remove entry: \(entry.text)")
                 }
                 NavigationLink("Add an attempt or guess") {
                     AddGoalStoryEntry { kind, text in
@@ -1044,10 +1074,10 @@ struct PlayGoalEditor: View {
 
     @ViewBuilder private var recipeSection: some View {
         if let recipe = goal.recipe {
-            Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
+            Section(originalRecipe == recipe ? String(localized: "Saved recipe") : String(localized: "Recipe for this goal")) {
                 Text(gameNames.recipe(recipe)).font(.headline)
                 if !goal.completed {
-                    Stepper("Batch · \(goal.batchSize) \(goal.batchSize == 1 ? "craft" : "crafts")",
+                    Stepper("Batch · \(goal.batchSize) crafts",
                             value: Binding(get: { goal.batchSize }, set: { goal.setBatchSize($0) }),
                             in: 1...PlayGoal.batchLimit)
                         .accessibilityIdentifier("goal-recipe-batch")
@@ -1073,7 +1103,7 @@ struct PlayGoalEditor: View {
                     Text("Save the goal to keep this recipe offline.").font(.footnote)
                 }
                 if originalRecipe == recipe {
-                    Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                    Text("Saved \(recipe.savedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
                 }
                 if let source = recipe.source { Link("View on Miracle Parade", destination: source) }
                 if !goal.completed {
@@ -1084,7 +1114,7 @@ struct PlayGoalEditor: View {
             Section {
                 Button("Choose a recipe") { choosingRecipe = true }
                 if let originalRecipe {
-                    Button("Restore " + gameNames.recipe(originalRecipe)) { goal.recipe = originalRecipe }
+                    Button("Restore \(gameNames.recipe(originalRecipe))") { goal.recipe = originalRecipe }
                 }
             } footer: {
                 if originalRecipe != nil {
@@ -1114,7 +1144,7 @@ private struct GoalEvidenceRow: View {
         if let page {
             Button(action: open) { GoalEvidenceLabel(page: page.page) }
         } else {
-            Text(loaded ? "Journal page unavailable" : "Opening journal reference…")
+            Text(loaded ? String(localized: "Journal page unavailable") : String(localized: "Opening journal reference…"))
                 .foregroundStyle(.secondary)
                 .task(id: id) {
                     page = try? await MemoryBook.device.linkedPage(id, from: scope, forAssistant: false)
@@ -1139,7 +1169,7 @@ private struct GoalEvidencePicker: View {
             if let pages {
                 let matches = pages.filter { search.isEmpty || $0.matches(search, voice: .all) }
                 if matches.isEmpty {
-                    Text(search.isEmpty ? "No other pages to link in this journal." : "No matching pages.")
+                    Text(search.isEmpty ? String(localized: "No other pages to link in this journal.") : String(localized: "No matching pages."))
                 }
                 ForEach(matches) { page in
                     Button {
@@ -1172,7 +1202,7 @@ private struct GoalEvidenceLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             let words = (page.correction ?? page.playerText).split(whereSeparator: \.isNewline).first
-            Text(page.title.isEmpty ? words.map { String($0) } ?? page.place ?? "Journal page" : page.title)
+            Text(page.title.isEmpty ? words.map { String($0) } ?? page.place ?? String(localized: "Journal page") : page.title)
                 .lineLimit(2)
             Text(page.date.formatted(date: .abbreviated, time: .shortened))
                 .font(.footnote).foregroundStyle(.secondary)
@@ -1193,7 +1223,7 @@ private struct AddGoalStoryEntry: View {
                     Text(kind.title).tag(kind)
                 }
             }
-            TextField(kind == .attempt ? "What did you try?" : "What did you think it was?", text: $text, axis: .vertical)
+            TextField(kind == .attempt ? String(localized: "What did you try?") : String(localized: "What did you think it was?"), text: $text, axis: .vertical)
                 .accessibilityIdentifier("goal-story-entry")
             Button("Add to story") {
                 add(kind, text)
@@ -1270,8 +1300,8 @@ private struct DoughBalanceEditor: View {
                         DatePicker("Screenshot taken", selection: $capturedAt, in: ...Date.now)
                     }
                 } footer: {
-                    Text(!isScreenshot ? "Enter the amount you see in game, including zero. Earlier counts stay in your history." :
-                         "Check that the screenshot shows Dough, confirm the amount and capture time, then save the count for this planet.")
+                    Text(!isScreenshot ? String(localized: "Enter the amount you see in game, including zero. Earlier counts stay in your history.") :
+                         String(localized: "Check that the screenshot shows Dough, confirm the amount and capture time, then save the count for this planet."))
                 }
                 if !isScreenshot {
                     NavigationLink("Dough history") {
@@ -1309,13 +1339,13 @@ private struct DoughBalanceEditor: View {
                     let latest = try await journal.read(scope)
                     updated(latest)
                     if latest.dough == count, isScreenshot {
-                        failure = "A newer balance is already saved. Check the screenshot's capture time."
+                        failure = String(localized: "A newer balance is already saved. Check the screenshot's capture time.")
                     } else {
-                        failure = "The saved count changed. Check the latest balance before trying again."
+                        failure = String(localized: "The saved count changed. Check the latest balance before trying again.")
                     }
                     count = latest.dough
-                } catch { failure = "Couldn’t reload your balance. Reopen this plan and try again." }
-            } catch { failure = "Couldn’t save your balance. Try again." }
+                } catch { failure = String(localized: "Couldn’t reload your balance. Reopen this plan and try again.") }
+            } catch { failure = String(localized: "Couldn’t save your balance. Try again.") }
         }
     }
 }
@@ -1373,7 +1403,7 @@ private struct DoughHistoryView: View {
 
     @MainActor private func load() async {
         do { countsChanged(try await journal.read(scope)) }
-        catch { failure = "Couldn’t open your saved Dough counts." }
+        catch { failure = String(localized: "Couldn’t open your saved Dough counts.") }
     }
 }
 
@@ -1424,9 +1454,9 @@ private struct DoughCountCorrection: View {
                 dismiss()
             } catch PlayGoalJournal.InputError.supersededCount {
                 if let latest = try? await journal.read(scope) { updated(latest) }
-                failure = "This count changed. Open the latest copy from your history."
+                failure = String(localized: "This count changed. Open the latest copy from your history.")
             } catch {
-                failure = "Couldn’t save your change. Try again."
+                failure = String(localized: "Couldn’t save your change. Try again.")
             }
         }
     }
@@ -1465,6 +1495,15 @@ private struct PlayBudgetEditor: View {
                     }.disabled(saving || !validMinutes(text))
                 }
             }
+        }
+    }
+}
+
+extension RecipeBookEntry.Mark {
+    var displayTitle: String {
+        switch self {
+        case .learned: String(localized: "learned")
+        case .locked: String(localized: "locked")
         }
     }
 }

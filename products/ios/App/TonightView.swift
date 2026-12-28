@@ -168,11 +168,11 @@ struct TonightView: View {
             }
             Picker("Season", selection: $draft.conditions.season) {
                 Text("Unsure").tag(CreatureGuide.Season?.none)
-                ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
             }
             Picker("Weather", selection: $draft.conditions.weather) {
                 Text("Unsure").tag(CreatureGuide.Weather?.none)
-                ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
             }
             Picker("In-game hour", selection: $draft.conditions.hour) {
                 Text("Unsure").tag(Int?.none)
@@ -337,7 +337,7 @@ struct TonightView: View {
             var shopNotice: String?
             if context.scope.role != nil {
                 do { shop = try await HomeShopReading.forJournal(sample: context.sample) }
-                catch { shopNotice = "Couldn’t read the home shop. Check current bids in game." }
+                catch { shopNotice = String(localized: "Couldn’t read the home shop. Check current bids in game.") }
             }
             let priceTime = context.sample ? shop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
             let plan = try await visit.reader.doughPlan(plan: visit.plan, said: counts, question: conditions,

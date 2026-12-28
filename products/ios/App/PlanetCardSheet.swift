@@ -791,7 +791,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                   let latest = updated.first else {
                 return .init(receipt: "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection.")
             }
-            return .init(receipt: "Card checked. Latest saved reading: \(latest.observedAt.ISO8601Format()). The planet operations now use these readings.",
+            return .init(receipt: String(localized: "Card checked. Latest saved reading: \(latest.observedAt.ISO8601Format()). The planet operations now use these readings.", locale: PlayerLanguage.locale),
                          readings: includeNames ? updated : updated.map(\.withoutProfileNames))
         } catch CardError.differentPlanet {
             return .init(receipt: "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page.")
@@ -967,7 +967,7 @@ struct PlanetCardSheet: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("From the game · Planet Card")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                        Text(reading.planetName ?? "Planet \(reading.role.uid)")
+                        Text(reading.planetName ?? String(localized: "Planet \(reading.role.uid)", locale: PlayerLanguage.locale))
                             .font(.system(.title, design: .serif, weight: .semibold))
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -1004,7 +1004,7 @@ struct PlanetCardSheet: View {
                 Button("Back to card") { reviewed = nil }
                     .buttonStyle(.bordered).tint(.white)
                 let keepTitle = inBook ? "Keep on this device" : "Keep on this iPhone"
-                Button(busy ? "Keeping…" : keepTitle) {
+                Button(busy ? String(localized: "Keeping…") : keepTitle) {
                     busy = true
                     Task { @MainActor in
                         defer { busy = false }
@@ -1039,7 +1039,7 @@ struct PlanetCardSheet: View {
     private var readControls: some View {
         footer(browser.notice ?? "This is the game’s own page. Sign in there if asked, then open the planet you want to read.") {
             Button("Reopen card") { if let permission { browser.reopenReviewCard(allowed: permission) } }
-            Button(busy ? "Reading…" : "Read this card") {
+            Button(busy ? String(localized: "Reading…") : String(localized: "Read this card")) {
                 busy = true
                 Task { @MainActor in
                     defer { busy = false }
@@ -1089,7 +1089,7 @@ struct PlanetCardSheet: View {
             stage("Check the reading", current: reviewed != nil, complete: false)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(reviewed == nil ? "Step 1 of 2. Open your planet" : "Step 2 of 2. Check the reading")
+        .accessibilityLabel(reviewed == nil ? String(localized: "Step 1 of 2. Open your planet") : String(localized: "Step 2 of 2. Check the reading"))
     }
 
     private func stage(_ title: String, current: Bool, complete: Bool) -> some View {

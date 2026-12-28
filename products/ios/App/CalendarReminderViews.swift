@@ -102,7 +102,7 @@ private struct CalendarReminderEditor: View {
                             }
                         }
                     }
-                    Button(saved == nil ? "Set reminder" : "Save changes") {
+                    Button(saved == nil ? String(localized: "Set reminder") : String(localized: "Save changes")) {
                         Task {
                             do {
                                 _ = try await reminders.schedule(occasion, daysBefore: days, hour: hour, minute: minute)
@@ -151,7 +151,7 @@ struct CalendarRemindersView: View {
                     if reminders.pendingIDs.contains(saved.id) {
                         LabeledContent("Scheduled for", value: saved.timeLabel)
                     } else {
-                        LabeledContent(saved.time <= .now ? "Previous reminder time" : "Time saved on this phone",
+                        LabeledContent(saved.time <= .now ? String(localized: "Previous reminder time") : String(localized: "Time saved on this phone"),
                                        value: saved.timeLabel)
                         if saved.time > .now { Text("No pending notification for this reminder.").font(.footnote) }
                     }

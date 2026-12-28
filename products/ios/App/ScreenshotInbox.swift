@@ -44,7 +44,8 @@ struct ScreenshotButton: View {
         if planets.isEmpty {
             Button { open(nil) } label: { label }
                 .sheet(isPresented: $presenting, onDismiss: changed) {
-                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
+                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { String(localized: "Planet \($0.uid) · \($0.server)") }
+                                        ?? String(localized: "Personal journal"),
                                     shared: shared, place: place) { presenting = false }
                         .modifier(ScreenshotSheetLook(scheme: colorScheme))
                 }
@@ -80,7 +81,7 @@ struct ScreenshotButton: View {
     @ViewBuilder private var label: some View {
         if let shared {
             VStack(alignment: .leading, spacing: 4) {
-                Text(shared.pictures.count == 1 ? "Review 1 picture" : "Review \(shared.pictures.count) pictures")
+                Text("Review \(shared.pictures.count) pictures")
                 Text(shared.received, format: .dateTime.year().month().day().hour().minute())
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -252,8 +253,9 @@ struct ScreenshotInbox: View {
     }
 
     private var title: String {
-        guard total > 1 else { return "Add screenshots" }
-        return selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots"
+        guard total > 1 else { return String(localized: "Add screenshots") }
+        return selected.map { String(localized: "Picture \($0 + 1) of \(total)", locale: PlayerLanguage.locale) }
+            ?? String(localized: "Screenshots")
     }
 
     private var closeButton: some View {
@@ -268,11 +270,11 @@ struct ScreenshotInbox: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         Text(name).font(.headline)
-                        if let place, place != name { Text("Place · " + place) }
+                        if let place, place != name { Text("Place · \(place)") }
                         Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
                             .font(.footnote)
-                        Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
-                             : "Clear inventory counts with a capture time update this bag automatically. You can undo them here.")
+                        Text(scope.role == nil ? String(localized: "Keep moments and reference pictures here. Open a saved planet to update its bag.")
+                             : String(localized: "Clear inventory counts with a capture time update this bag automatically. You can undo them here."))
                         PhotosPicker("Choose screenshots", selection: $photos, selectionBehavior: .ordered,
                                      matching: screenshotsOnly ? .screenshots : .images, preferredItemEncoding: .current)
                             .buttonStyle(.borderedProminent)
@@ -343,7 +345,7 @@ struct ScreenshotInbox: View {
             } else if let selected {
                 ScreenshotCard(item: items[selected], name: name, inBook: inBook, catalogueShelf: catalogueShelf, reviewingCrops: $reviewingCrops,
                                busy: $reviewing, writing: $writing,
-                               done: total == 1 ? "Done" : "Back to batch") {
+                               done: total == 1 ? String(localized: "Done") : String(localized: "Back to batch")) {
                     if total == 1 { close() } else { self.selected = nil }
                 }.id(selected)
             } else {
@@ -428,7 +430,7 @@ struct ScreenshotInbox: View {
                         ProgressView("Reading picture \(items.count + 1) of \(total)",
                                      value: Double(items.count), total: Double(total))
                         if total > 1 {
-                            Button(stopAfterCurrent ? "Stopping after this picture…" : "Stop after this picture") {
+                            Button(stopAfterCurrent ? String(localized: "Stopping after this picture…") : String(localized: "Stop after this picture")) {
                                 stopAfterCurrent = true
                             }.disabled(stopAfterCurrent)
                         }
@@ -496,7 +498,7 @@ struct ScreenshotInbox: View {
         NavigationStack {
             Form {
                 Section {
-                    Button(chosenMoments.count == momentCandidates.count ? "Clear selection" : "Select all moments") {
+                    Button(chosenMoments.count == momentCandidates.count ? String(localized: "Clear selection") : String(localized: "Select all moments")) {
                         if chosenMoments.count == momentCandidates.count { chosenMoments = [] }
                         else { chosenMoments = Set(momentCandidates) }
                     }
@@ -515,7 +517,7 @@ struct ScreenshotInbox: View {
                             if items[index].hasEventTime {
                                 Text(items[index].time.formatted()).font(.footnote)
                             } else if let hint = items[index].albumHint {
-                                Text("Album date · " + hint.formatted()).font(.footnote)
+                                Text("Album date · \(hint.formatted())").font(.footnote)
                             }
                         }
                     }
@@ -529,7 +531,7 @@ struct ScreenshotInbox: View {
                     Button("Cancel") { choosingMoments = false }.disabled(savingMoments)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(savingMoments ? "Saving…" : "Keep \(chosenMoments.count) moments", action: keepMoments)
+                    Button(savingMoments ? String(localized: "Saving…") : String(localized: "Keep \(chosenMoments.count) moments", locale: PlayerLanguage.locale), action: keepMoments)
                         .disabled(savingMoments || chosenMoments.isEmpty)
                 }
             }
@@ -553,10 +555,10 @@ struct ScreenshotInbox: View {
                     try await item.savePage(original)
                     kept += 1
                 } catch {
-                    item.problem = "Couldn’t save this moment. Open the picture and try again."
+                    item.problem = String(localized: "Couldn’t save this moment. Open the picture and try again.")
                 }
             }
-            momentReceipt = "Kept \(kept) of \(selected.count) selected moments."
+            momentReceipt = String(localized: "Kept \(kept) of \(selected.count) selected moments.", locale: PlayerLanguage.locale)
             savingMoments = false
             choosingMoments = false
         }
@@ -573,8 +575,8 @@ struct ScreenshotInbox: View {
                     if !useAlbumDates { DatePicker("Capture time", selection: $batchTime, in: ...Date.now) }
                 } footer: {
                     Text(useAlbumDates
-                        ? "Dates come from filenames. Select only dates you recognize. Pictures without an album date stay for review."
-                        : "Choose pictures taken at the same time. Items seen in multiple pictures need individual review.")
+                        ? String(localized: "Dates come from filenames. Select only dates you recognize. Pictures without an album date stay for review.")
+                        : String(localized: "Choose pictures taken at the same time. Items seen in multiple pictures need individual review."))
                 }
                 ForEach(items.indices.filter { items[$0].needsTime && (!useAlbumDates || items[$0].albumHint != nil) }, id: \.self) { index in
                     Toggle(isOn: Binding(get: { timedPictures.contains(index) }, set: { keep in
@@ -597,7 +599,7 @@ struct ScreenshotInbox: View {
                     Button("Cancel") { choosingBatchTime = false }.disabled(savingBatchTime)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(savingBatchTime ? "Applying…" : "Apply selected dates", action: applyBatchTime)
+                    Button(savingBatchTime ? String(localized: "Applying…") : String(localized: "Apply selected dates"), action: applyBatchTime)
                         .disabled(savingBatchTime || timedPictures.isEmpty)
                 }
             }
@@ -620,12 +622,12 @@ struct ScreenshotInbox: View {
             if let plan = try? await PlayGoalJournal.device.read(scope) {
                 for item in items { item.refreshBag(plan) }
             }
-            batchTimeReceipt = "Updated \(result.updated) counts."
+            batchTimeReceipt = String(localized: "Updated \(result.updated) counts.", locale: PlayerLanguage.locale)
             timedPictures = result.failed
             if result.failed.isEmpty {
                 choosingBatchTime = false
             } else {
-                batchTimeProblem = "Updated \(result.updated) counts. Couldn’t update the bag from \(result.failed.count) selected pictures. Try those again or review them individually."
+                batchTimeProblem = String(localized: "Updated \(result.updated) counts. Couldn’t update the bag from \(result.failed.count) selected pictures. Try those again or review them individually.", locale: PlayerLanguage.locale)
             }
         }
     }
@@ -696,7 +698,7 @@ struct ScreenshotInbox: View {
                 if Task.isCancelled { break }
                 for selection in group {
                     failed.insert(selection.index)
-                    items[selection.index].problem = "Couldn’t update the bag from this picture. Review its counts manually."
+                    items[selection.index].problem = String(localized: "Couldn’t update the bag from this picture. Review its counts manually.")
                 }
             }
         }
@@ -714,10 +716,10 @@ private struct ScreenshotRow: View {
                 Image(decorative: preview, scale: 1).resizable().scaledToFit().frame(width: 90)
             }
             VStack(alignment: .leading) {
-                Text("Picture \(number) · \(item.subject.rawValue)").font(.headline)
+                Text("Picture \(number) · \(item.subject.reviewTitle)").font(.headline)
                 if let problem = item.problem { Text(problem).foregroundStyle(.red) }
                 if let saved = item.saved {
-                    Text(saved.allowsRecall ? "Saved to journal" : "Saved to journal · Just for you")
+                    Text(saved.allowsRecall ? String(localized: "Saved to journal") : String(localized: "Saved to journal · Just for you"))
                 }
                 if let change = item.applied {
                     Text("Updated \(change.applied.count) · Check remaining stacks")
@@ -726,10 +728,10 @@ private struct ScreenshotRow: View {
                 else if item.reviewed { Text("Counts saved") }
                 else if item.saved == nil && item.problem == nil {
                     if item.draftFailed { Text("Note not saved").foregroundStyle(.red) }
-                    else { Text(item.draft == nil ? "Review" : "Draft in journal") }
+                    else { Text(item.draft == nil ? String(localized: "Review") : String(localized: "Draft in journal")) }
                 }
                 if !item.repeatedStacks.isEmpty {
-                    Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
+                    Text("Repeated in this batch: \(item.repeatedStacks.formatted(.list(type: .and).locale(PlayerLanguage.locale)))")
                 }
             }.font(.subheadline)
         }
@@ -914,7 +916,7 @@ private final class ScreenshotItem: ObservableObject {
             if slots.isEmpty {
                 guard reading.hasAutomaticCounts else { return }
             } else {
-                status = "Check unfamiliar icons and unreadable counts. Confirmed items can be remembered for future pictures."
+                status = String(localized: "Check unfamiliar icons and unreadable counts. Confirmed items can be remembered for future pictures.")
                 refreshBag(try await PlayGoalJournal.device.read(scope))
                 guard let source = BackpackGrid.uprightImage(in: bytes) else { return }
                 for (index, rect) in slots.enumerated() {
@@ -929,13 +931,13 @@ private final class ScreenshotItem: ObservableObject {
             }
             guard let capture else {
                 needsTime = true
-                status = "Check when you took this picture before saving counts. The image has no reliable capture time."
+                status = String(localized: "Check when you took this picture before saving counts. The image has no reliable capture time.")
                 return
             }
             automaticCapture = capture
         } catch {
-            problem = preview == nil ? "Couldn’t open this picture. Try another copy." :
-                "Couldn’t finish reading this screenshot. Check the bag or save a note with the picture."
+            problem = preview == nil ? String(localized: "Couldn’t open this picture. Try another copy.") :
+                String(localized: "Couldn’t finish reading this screenshot. Check the bag or save a note with the picture.")
         }
     }
 
@@ -960,8 +962,8 @@ private final class ScreenshotItem: ObservableObject {
     func finishCounts(_ update: PlayGoalJournal.ScreenshotUpdate?) {
         applied = update
         needsTime = false
-        status = applied == nil ? "No newer, unambiguous counts found. Review the visible stacks."
-                                : "Only the items listed above changed. Check any remaining stacks."
+        status = applied == nil ? String(localized: "No newer, unambiguous counts found. Review the visible stacks.")
+                                : String(localized: "Only the items listed above changed. Check any remaining stacks.")
     }
 
     func applyCounts(_ reading: ScreenshotText, at capture: Date) async throws {
@@ -999,7 +1001,7 @@ private final class ScreenshotItem: ObservableObject {
             guard answer.isMoment else { return }
             saved = try await MemoryBook.device.keepScene(bytes, in: scope, revision: revision,
                                                           observation: answer.detail, captured: captured, place: place)
-        } catch { status = "Sprout couldn’t file this picture. You can still keep it yourself." }
+        } catch { status = String(localized: "Sprout couldn’t file this picture. You can still keep it yourself.") }
     }
     #endif
 
@@ -1107,7 +1109,7 @@ private struct ScreenshotCard: View {
                     item.refreshBag(try await PlayGoalJournal.device.read(scope))
                     item.shop = try? await HomeShopReading.forJournal(sample: false)
                 }
-            } catch { item.problem = "Couldn’t reopen this picture or bag. Check the original and try again." }
+            } catch { item.problem = String(localized: "Couldn’t reopen this picture or bag. Check the original and try again.") }
         }
     }
 
@@ -1119,7 +1121,7 @@ private struct ScreenshotCard: View {
     private var pictureLeaf: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(name).font(.headline)
-            if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
+            if let place = item.saved?.place ?? item.place, place != name { Text("Place · \(place)") }
             if let data, let image = slotImage.map({ UIImage(cgImage: $0) }) ?? UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
                 Button("View full screenshot") { viewingOriginal = true }
@@ -1150,18 +1152,20 @@ private struct ScreenshotCard: View {
             }
             if let status = item.status { Text(status).foregroundStyle(.secondary) }
             if !item.repeatedStacks.isEmpty {
-                Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
+                Text("Repeated in this batch: \(item.repeatedStacks.formatted(.list(type: .and).locale(PlayerLanguage.locale)))")
             }
             inventoryReview
             if let saved = item.saved {
                 Text("Saved to \(name)").font(.headline)
                 if item.subject == .inventory && !item.slots.isEmpty {
-                    Text(saved.allowsRecall ? "Sprout can recall this picture." : "Just for you · Change under Review journal page.")
+                    Text(saved.allowsRecall ? String(localized: "Sprout can recall this picture.") : String(localized: "Just for you · Change under Review journal page."))
                         .font(.footnote)
                 }
-                if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }
-                if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
-                Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
+                if !saved.agentNote.isEmpty { Text("Sprout · \(saved.agentNote)") }
+                if !saved.playerText.isEmpty { Text("Me · \(saved.playerText)") }
+                let date = saved.date.formatted(.dateTime.locale(PlayerLanguage.locale))
+                Text(saved.happenedAt == nil ? String(localized: "Saved \(date)") : String(localized: "Captured \(date)"))
+                    .font(.footnote)
                 if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
                     JournalPageGoalAction(scope: scope, page: saved, onFinish: { goalMoment = $0 }).id(saved.id)
                 }
@@ -1192,7 +1196,7 @@ private struct ScreenshotCard: View {
 
     @ViewBuilder private func editor(_ data: Data) -> some View {
         Picker("Keep as", selection: Binding(get: { item.subject }, set: item.selectSubject)) {
-            ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.reviewTitle).tag($0) }
         }.pickerStyle(.menu)
         let guidance: LocalizedStringKey? = switch item.subject {
         case .setup: "These are required materials. They won’t change what’s in your bag."
@@ -1209,7 +1213,7 @@ private struct ScreenshotCard: View {
         ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         Toggle("Keep a capture date with this page", isOn: $item.hasEventTime)
         if !item.hasEventTime, let hint = item.albumHint {
-            Button("Use album date · " + hint.formatted()) {
+            Button("Use album date · \(hint.formatted())") {
                 item.time = hint
                 item.hasEventTime = true
             }
@@ -1220,7 +1224,7 @@ private struct ScreenshotCard: View {
         if !item.hasEventTime {
             Text("The page will show when you saved it.").font(.footnote)
         }
-        TextField(item.subject == .memory ? "What do you want to remember?" : "What does this show?",
+        TextField(item.subject == .memory ? String(localized: "What do you want to remember?") : String(localized: "What does this show?"),
                   text: $item.words, axis: .vertical).textFieldStyle(.roundedBorder)
             .accessibilityIdentifier("screenshot-words")
             .onChange(of: item.edits) { _ in keepDraft(data) }
@@ -1240,10 +1244,10 @@ private struct ScreenshotCard: View {
             }
         }
         Toggle("Just for you", isOn: $item.privatePage)
-        Text(item.privatePage ? "Sprout won’t see this page. Bag counts are separate." :
-             "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked.")
+        Text(item.privatePage ? String(localized: "Sprout won’t see this page. Bag counts are separate.") :
+             String(localized: "Sprout can find the original picture and your notes in this journal. A reference doesn’t mark an item owned or unlocked."))
             .font(.footnote)
-        let saveTitle = item.subject == .memory ? "Save moment" : "Save reference"
+        let saveTitle = item.subject == .memory ? String(localized: "Save moment") : String(localized: "Save reference")
         if inBook {
             Button { save(data) } label: { OrbitHomeAction(title: saveTitle, prominent: true) }
                 .buttonStyle(.plain)
@@ -1272,14 +1276,14 @@ private struct ScreenshotCard: View {
             if item.needsTime, let text = item.text {
                 DatePicker("Time for bag counts", selection: bagCountTime, in: ...Date.now)
                 if let hint = item.albumHint {
-                    Text("Suggested by the album filename · " + hint.formatted()).font(.footnote)
+                    Text("Suggested by the album filename · \(hint.formatted())").font(.footnote)
                 }
                 Button("Use this time for matching stacks") {
                     busy = true
                     Task {
                         defer { busy = false }
                         do { try await item.applyCounts(text, at: bagCountTime.wrappedValue) }
-                        catch { item.problem = "Couldn’t match these stacks. Review counts manually." }
+                        catch { item.problem = String(localized: "Couldn’t match these stacks. Review counts manually.") }
                     }
                 }
             }
@@ -1331,7 +1335,7 @@ private struct ScreenshotCard: View {
             await writer?.value
             do {
                 try await item.savePage(bytes)
-            } catch { item.problem = "Couldn’t save the page. Check space on this device and try again." }
+            } catch { item.problem = String(localized: "Couldn’t save the page. Check space on this device and try again.") }
         }
     }
 
@@ -1342,7 +1346,7 @@ private struct ScreenshotCard: View {
             do {
                 try await MemoryBook.device.forget(page, in: scope)
                 item.saved = nil
-            } catch { item.problem = "Couldn’t undo this page. Open the journal to check for edits." }
+            } catch { item.problem = String(localized: "Couldn’t undo this page. Open the journal to check for edits.") }
         }
     }
 
@@ -1353,9 +1357,9 @@ private struct ScreenshotCard: View {
             do {
                 try await PlayGoalJournal.device.undoScreenshot(change)
                 item.applied = nil
-                item.status = "Automatic counts undone."
+                item.status = String(localized: "Automatic counts undone.")
                 item.refreshBag(try await PlayGoalJournal.device.read(scope))
-            } catch { item.problem = "Check the bag. A later edit may have changed these counts." }
+            } catch { item.problem = String(localized: "Check the bag. A later edit may have changed these counts.") }
         }
     }
 }
@@ -1383,7 +1387,7 @@ struct ScreenshotDetail: View {
                         .resizable()
                         .frame(width: image.size.width * scale, height: image.size.height * scale)
                         .accessibilityLabel("Original screenshot")
-                        .accessibilityValue(zoom == 1 ? "Fit to screen" : "\(Double(zoom).formatted(.percent.precision(.fractionLength(0)))) of fit size")
+                        .accessibilityValue(zoom == 1 ? String(localized: "Fit to screen") : String(localized: "\(Double(zoom).formatted(.percent.precision(.fractionLength(0)))) of fit size", locale: PlayerLanguage.locale))
                         .frame(minWidth: viewport.width, minHeight: viewport.height)
                         .simultaneousGesture(MagnificationGesture()
                             .updating($pinch) { value, state, _ in state = value }
@@ -1504,7 +1508,7 @@ private struct RecipeBookReview: View {
             if let preview {
                 Image(uiImage: UIImage(cgImage: preview)).resizable().scaledToFit()
                     .accessibilityLabel("Your cooking book screenshot")
-                Text(page.happenedAt.map { "Captured " + $0.formatted() } ?? "Capture time unknown")
+                Text(page.happenedAt.map { String(localized: "Captured \($0.formatted(.dateTime.locale(PlayerLanguage.locale)))") } ?? String(localized: "Capture time unknown"))
                     .font(.footnote).foregroundStyle(.secondary)
                 if page.happenedAt == nil {
                     DatePicker("When was this book visible?", selection: $suppliedCaptureDate, in: ...Date.now)
@@ -1519,8 +1523,8 @@ private struct RecipeBookReview: View {
                         ForEach(dishes) { dish in
                             VStack(alignment: .leading) {
                                 Text(gameNames.name(dish.id, fallback: dish.name ?? ""))
-                                Picker("Mark for " + (dish.name ?? "recipe"), selection: mark(for: dish)) {
-                                    ForEach(Mark.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                Picker("Mark for \(dish.name ?? String(localized: "recipe"))", selection: mark(for: dish)) {
+                                    ForEach(Mark.allCases, id: \.self) { Text($0.reviewTitle).tag($0) }
                                 }
                                 .pickerStyle(.segmented)
                                 .accessibilityIdentifier("recipe-mark-" + dish.id)
@@ -1536,7 +1540,7 @@ private struct RecipeBookReview: View {
                         Text("Check the marks in your picture. Learned and locked marks are saved with the capture date. Unclear cards stay unchanged.")
                     }
                     if let savedCount {
-                        Text(savedCount == 0 ? "Existing observations kept." : "Recipe book observations saved to this planet.")
+                        Text(savedCount == 0 ? String(localized: "Existing observations kept.") : String(localized: "Recipe book observations saved to this planet."))
                     } else {
                         Button("Save recipe book marks") { save() }.disabled(reviewed.isEmpty || saving || capture == nil)
                     }
@@ -1587,7 +1591,7 @@ private struct RecipeBookReview: View {
         } catch is CancellationError {
             return
         } catch {
-            problem = "Couldn’t read this picture or the recipe guide. Try again."
+            problem = String(localized: "Couldn’t read this picture or the recipe guide. Try again.")
         }
     }
 
@@ -1607,9 +1611,9 @@ private struct RecipeBookReview: View {
             } catch PlayGoalJournal.InputError.conflictingRecipeBook {
                 confirmConflict = true
             } catch PlayGoalJournal.InputError.futureRecipeBook {
-                problem = "This capture date is more than two minutes in the future. Check the device clock or correct the date on this journal page. No marks saved."
+                problem = String(localized: "This capture date is more than two minutes in the future. Check the device clock or correct the date on this journal page. No marks saved.")
             } catch {
-                problem = "Couldn’t save the recipe book marks. Try again."
+                problem = String(localized: "Couldn’t save the recipe book marks. Try again.")
             }
         }
     }
@@ -1747,7 +1751,7 @@ private struct CookingBookProgressReview: View {
                 suggest()
             }
             loaded = true
-        } catch { problem = "Couldn’t read the saved progress. Try again." }
+        } catch { problem = String(localized: "Couldn’t read the saved progress. Try again.") }
     }
 
     private func fill(_ report: CookingReport) {
@@ -1786,7 +1790,7 @@ private struct CookingBookProgressReview: View {
             input["repeat_xp_cap_reached"] = repeatCap
             guard !input.isEmpty || !details.isEmpty else {
                 saved = false
-                problem = "Enter a figure or a limit you can confirm in the screenshot."
+                problem = String(localized: "Enter a figure or a limit you can confirm in the screenshot.")
                 return
             }
             if !details.isEmpty { input["dishes"] = details }
@@ -1802,7 +1806,7 @@ private struct CookingBookProgressReview: View {
             store(try CookingReport.decodeReport(input))
         } catch {
             saved = false
-            problem = "Check that each figure is a whole number or leave it blank."
+            problem = String(localized: "Check that each figure is a whole number or leave it blank.")
         }
     }
 
@@ -1834,7 +1838,7 @@ private struct CookingBookProgressReview: View {
             } catch let error as CookingReportError {
                 problem = error.localizedDescription
             } catch {
-                problem = "Couldn’t save cooking progress. Your edits are still here."
+                problem = String(localized: "Couldn’t save cooking progress. Your edits are still here.")
             }
         }
     }
@@ -1893,10 +1897,10 @@ struct SetupBagReviewButton: View {
                                             if let item = selections[index] {
                                                 Text("Selected · \(item.name) [\(item.id)]").font(.footnote).foregroundStyle(.secondary)
                                             }
-                                            Text(repeated(index) ? "This item is selected more than once. Check the required total." :
+                                            Text(repeated(index) ? String(localized: "This item is selected more than once. Check the required total.") :
                                                  row.backpackComparison(in: comparison.plan, selected: selections[index]))
                                                 .font(.subheadline).foregroundStyle(.secondary)
-                                            NavigationLink(selections[index] == nil ? "Choose exact item" : "Change item choice") {
+                                            NavigationLink(selections[index] == nil ? String(localized: "Choose exact item") : String(localized: "Change item choice")) {
                                                 BackpackItemPicker(initialQuery: row.name) { selections[index] = $0 }
                                             }
                                             if selections[index] != nil {
@@ -1921,7 +1925,7 @@ struct SetupBagReviewButton: View {
                                     }
                                 }
                                 if page.allowsRecall, !comparison.requirements.isEmpty {
-                                    Button(savedGoals.isEmpty ? "Save as setup goal" : "Save a new setup goal") {
+                                    Button(savedGoals.isEmpty ? String(localized: "Save as setup goal") : String(localized: "Save a new setup goal")) {
                                         var draft = page.goalDraft()
                                         draft.setup = SavedSetup(capturedAt: page.happenedAt, items: comparison.requirements.enumerated().map { index, row in
                                             .init(requirement: row, selected: selections[index])
@@ -1973,7 +1977,7 @@ struct SetupBagReviewButton: View {
                 }
             }
             if let savedSetupTitle {
-                Text("Saved setup goal · " + savedSetupTitle)
+                Text("Saved setup goal · \(savedSetupTitle)")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -2039,11 +2043,11 @@ private struct BatchBackpackPicture: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Picture \(number)").font(.title3.bold())
-            Text(item.inventoryTime.map { "Counts at " + $0.formatted() } ??
-                 item.automaticCapture.map { "Captured " + $0.formatted() } ?? "Capture time needs confirmation")
+            Text(item.inventoryTime.map { String(localized: "Counts at \($0.formatted(.dateTime.locale(PlayerLanguage.locale)))") } ??
+                 item.automaticCapture.map { String(localized: "Captured \($0.formatted(.dateTime.locale(PlayerLanguage.locale)))") } ?? String(localized: "Capture time needs confirmation"))
                 .font(.footnote)
             if let saved = item.saved {
-                Text(saved.allowsRecall ? "Original available to Sprout" : "Original kept just for you · Change in the picture’s journal page")
+                Text(saved.allowsRecall ? String(localized: "Original available to Sprout") : String(localized: "Original kept just for you · Change in the picture’s journal page"))
                     .font(.footnote)
             }
             if let applied = item.applied {
@@ -2056,13 +2060,13 @@ private struct BatchBackpackPicture: View {
                             try await PlayGoalJournal.device.undoScreenshot(applied)
                             item.applied = nil
                             changed(try await PlayGoalJournal.device.read(item.scope))
-                        } catch { item.problem = "Check the bag. A later edit may have changed these counts." }
+                        } catch { item.problem = String(localized: "Check the bag. A later edit may have changed these counts.") }
                     }
                 }.disabled(undoing)
             }
             if let problem = item.problem { Text(problem).foregroundStyle(.secondary) }
             if !item.repeatedStacks.isEmpty {
-                Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", ")).font(.footnote)
+                Text("Repeated in this batch: \(item.repeatedStacks.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote)
             }
             if let source {
                 BackpackStrip(source: source, slots: item.slots, readings: item.slotReadings, scope: item.scope,
@@ -2115,10 +2119,10 @@ private struct BackpackStrip: View {
                         HStack(spacing: 12) {
                             Image(decorative: icon, scale: 1).resizable().scaledToFit().frame(width: 64, height: 64)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(names.count == 1 ? names[0] : names.isEmpty ? "Identify item" : "Similar taught icons")
+                                Text(names.count == 1 ? names[0] : names.isEmpty ? String(localized: "Identify item") : String(localized: "Similar taught icons"))
                                     .font(.headline)
                                 if names.count > 1 { Text(names.joined(separator: ", ")).font(.caption) }
-                                Text(reading?.quantity.map { "Visible count · \($0)" } ?? "Count unreadable")
+                                Text(reading?.quantity.map { String(localized: "Visible count · \($0)", locale: PlayerLanguage.locale) } ?? String(localized: "Count unreadable"))
                                     .font(.subheadline)
                                 if confirmed.contains(index) { Text("Saved").font(.caption) }
                             }
@@ -2126,7 +2130,7 @@ private struct BackpackStrip: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }.buttonStyle(.plain)
                         .accessibilityLabel("Bag slot \(index + 1)")
-                        .accessibilityValue((names + [reading?.quantity.map { "Count \($0)" } ?? "Count unreadable"]).joined(separator: ", "))
+                        .accessibilityValue((names + [reading?.quantity.map { String(localized: "Count \($0)", locale: PlayerLanguage.locale) } ?? String(localized: "Count unreadable")]).joined(separator: ", "))
                     if selected == index {
                         Image(decorative: icon, scale: 1).resizable().scaledToFit().frame(width: 150)
                         if scope.role != nil {
@@ -2247,10 +2251,10 @@ private struct SlotEditor: View {
                     Text("The picture has no reliable capture time. Check when it was taken before saving this count.")
                         .font(.footnote)
                 }
-                Text(linkingPersonalLabel ? "This replaces your personal label for this icon with the selected item." :
-                        "Check the count. Future pictures can update this item on this planet when the icon and number are clear.")
+                Text(linkingPersonalLabel ? String(localized: "This replaces your personal label for this icon with the selected item.") :
+                        String(localized: "Check the count. Future pictures can update this item on this planet when the icon and number are clear."))
                     .font(.footnote)
-                Button(linkingPersonalLabel ? "Link item and save count" : "Save count and remember icon") { save(slot) }
+                Button(linkingPersonalLabel ? String(localized: "Link item and save count") : String(localized: "Save count and remember icon")) { save(slot) }
                     .buttonStyle(.borderedProminent)
                     .disabled(saving || (!dateKnown && !dateConfirmed) || (Int(count) ?? 0) <= 0 ||
                               (grade == nil && ingredient == nil && catalogueItem == nil && chosenTaught == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
@@ -2277,7 +2281,7 @@ private struct SlotEditor: View {
                 name = previous?.label ?? ""
                 count = read.automaticQuantity.map { String($0) } ?? ""
                 slot = read
-            } catch { problem = "Couldn’t read this icon. Try a larger picture." }
+            } catch { problem = String(localized: "Couldn’t read this icon. Try a larger picture.") }
         }
     }
 
@@ -2291,7 +2295,7 @@ private struct SlotEditor: View {
                     catalogueItem: catalogueItem, quantity: Int(count) ?? 0, replacing: previous, choosingTaught: chosenTaught,
                     in: scope, takenAt: time)
                 changed(plan)
-            } catch { problem = "Check the date and count. The bag may already have a newer reading." }
+            } catch { problem = String(localized: "Check the date and count. The bag may already have a newer reading.") }
         }
     }
 }
@@ -2351,10 +2355,10 @@ struct BackpackItemPicker: View {
                     Image(uiImage: UIImage(cgImage: reference)).resizable().scaledToFit()
                         .frame(maxWidth: 104, maxHeight: 104)
                         .accessibilityLabel("Selected backpack icon")
-                    Text(referenceCount.map { "Visible count · \($0)" } ?? "Count unreadable")
+                    Text(referenceCount.map { String(localized: "Visible count · \($0)", locale: PlayerLanguage.locale) } ?? String(localized: "Count unreadable"))
                     #if canImport(FoundationModels) && compiler(>=6.4)
                     if #available(iOS 27, *), case .available = SystemLanguageModel.default.availability {
-                        Button(suggestingName ? "Looking at the icon…" : "Suggest a search name") {
+                        Button(suggestingName ? String(localized: "Looking at the icon…") : String(localized: "Suggest a search name")) {
                             suggestionRequest = UUID()
                             suggestedNameMessage = nil
                         }
@@ -2542,18 +2546,36 @@ struct BackpackItemPicker: View {
             guard suggestionRequest == requestID, originalQuery == query else { return }
             let phrase = reply.searchTerm.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !phrase.isEmpty, phrase.count <= 100 else {
-                suggestedNameMessage = "Sprout couldn’t suggest a name. Try the description you see."
+                suggestedNameMessage = String(localized: "Sprout couldn’t suggest a name. Try the description you see.")
                 return
             }
             query = phrase
-            suggestedNameMessage = "Check Sprout’s suggestion, then submit your search."
+            suggestedNameMessage = String(localized: "Check Sprout’s suggestion, then submit your search.")
         } catch is CancellationError {
             return
         } catch {
             if suggestionRequest == requestID, !Task.isCancelled {
-                suggestedNameMessage = "Sprout couldn’t read this icon. You can still search by name."
+                suggestedNameMessage = String(localized: "Sprout couldn’t read this icon. You can still search by name.")
             }
         }
     }
     #endif
+}
+
+private extension ScreenshotText.Subject {
+    var reviewTitle: String {
+        switch self {
+        case .memory: String(localized: "Moment")
+        case .inventory: String(localized: "Inventory")
+        case .blueprint: String(localized: "Blueprint")
+        case .setup: String(localized: "Setup checklist")
+        case .placement: String(localized: "Placement preview")
+        case .quest: String(localized: "Quest")
+        case .taskBoard: String(localized: "Daily task board")
+        case .cookingBook: String(localized: "Cooking book")
+        case .tradingRack: String(localized: "Trading Rack")
+        case .settings: String(localized: "Settings")
+        case .other: String(localized: "Reference")
+        }
+    }
 }

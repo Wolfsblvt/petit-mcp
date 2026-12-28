@@ -55,11 +55,11 @@ struct VoyagePlanView: View {
                 }
                 Picker("Season", selection: $season) {
                     Text("Unsure").tag(CreatureGuide.Season?.none)
-                    ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                    ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
                 }
                 Picker("Weather", selection: $weather) {
                     Text("Unsure").tag(CreatureGuide.Weather?.none)
-                    ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                    ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
                 }
             }
             Section {
@@ -89,12 +89,12 @@ struct VoyagePlanView: View {
             }
             if let plan = answer?.plan {
                 if let skill = plan.skill {
-                    GuideSection(plan.crewIsReported ? "\(skill.label) crew" : "\(skill.label) talents to check") {
+                    GuideSection(plan.crewIsReported ? String(localized: "\(skill.label) crew", locale: PlayerLanguage.locale) : String(localized: "\(skill.label) talents to check", locale: PlayerLanguage.locale)) {
                         if let place = plan.crewFor { Text(place).font(.subheadline) }
-                        if !plan.crew.isEmpty { Text("Suggested crew · " + plan.crew.map(\.name).joined(separator: ", ")) }
+                        if !plan.crew.isEmpty { Text("Suggested crew · \(plan.crew.map(\.name).formatted(.list(type: .and).locale(PlayerLanguage.locale)))") }
                         ForEach(plan.companions) { person in Text("\(person.name) · \(person.rating ?? "Skill not listed")") }
                         if !plan.unmatchedCompanions.isEmpty {
-                            Text("Check the crew picker for " + plan.unmatchedCompanions.joined(separator: ", ") + ".")
+                            Text("Check the crew picker for \(plan.unmatchedCompanions.formatted(.list(type: .and).locale(PlayerLanguage.locale))).")
                         } else if plan.companions.isEmpty {
                             Text("No matching selectable crew is listed for this skill.")
                         }
@@ -163,7 +163,7 @@ struct VoyagePlanView: View {
         ForEach(answer.choices.indices, id: \.self) { index in
             let choice = answer.choices[index]
             let stop = choice.destination
-            GuideSection(index == 0 ? "First choice" : "Alternative") {
+            GuideSection(index == 0 ? String(localized: "First choice") : String(localized: "Alternative")) {
                 Text(stop.islet.displayName).font(.headline)
                 Text(stop.islet.zone.title + " · " + stop.access.label)
                 if let end = stop.seasonEnd { Text("Season ends \(end.formatted()).") }
@@ -188,9 +188,9 @@ struct VoyagePlanView: View {
             if let unlock = stop.islet.unlock { Text(unlock) }
             if let end = stop.seasonEnd { Text("Season ends \(end.formatted()).") }
             if let tiers = stop.islet.tiers { Text("Published tiers · \(tiers)") }
-            if !stop.islet.specialties.isEmpty { Text("Specialties · " + stop.islet.specialties.map(\.title).joined(separator: ", ")) }
-            if !stop.islet.creatures.isEmpty { Text("Featured creatures · " + stop.islet.creatures.map(\.title).joined(separator: ", ")) }
-            if !stop.islet.encounters.isEmpty { Text("Encounter leads · " + stop.islet.encounters.map(\.title).joined(separator: ", ")) }
+            if !stop.islet.specialties.isEmpty { Text("Specialties · \(stop.islet.specialties.map(\.title).formatted(.list(type: .and).locale(PlayerLanguage.locale)))") }
+            if !stop.islet.creatures.isEmpty { Text("Featured creatures · \(stop.islet.creatures.map(\.title).formatted(.list(type: .and).locale(PlayerLanguage.locale)))") }
+            if !stop.islet.encounters.isEmpty { Text("Encounter leads · \(stop.islet.encounters.map(\.title).formatted(.list(type: .and).locale(PlayerLanguage.locale)))") }
             if destination != stop.islet.displayName {
                 Button("Plan this stop") {
                     destination = stop.islet.displayName

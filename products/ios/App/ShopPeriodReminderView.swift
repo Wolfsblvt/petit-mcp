@@ -42,14 +42,14 @@ struct ShopPeriodReminderView: View {
                             .accessibilityValue(pending.time.formatted())
                             .accessibilityIdentifier("shop-reminder-time")
                         if pending.periodEnd != reading.endsAt {
-                            Text("For the previously saved period ending \(pending.periodEnd, format: .dateTime).")
+                            Text("For the previously saved period ending \(pending.periodEnd.formatted(.dateTime.locale(PlayerLanguage.locale))).")
                         }
                         Button("Cancel reminder", action: cancel)
                     }
                     if !available.isEmpty {
-                        Menu(pending == nil ? "Remind me before bids expire" : "Change reminder") {
+                        Menu(pending == nil ? String(localized: "Remind me before bids expire") : String(localized: "Change reminder")) {
                             ForEach(available, id: \.self) { minutes in
-                                Button(minutes == 1 ? "1 minute before" : "\(minutes) minutes before") {
+                                Button(minutes == 1 ? String(localized: "1 minute before") : String(localized: "\(minutes) minutes before", locale: PlayerLanguage.locale)) {
                                     choose(minutesBeforeEnd: minutes)
                                 }
                             }
@@ -62,12 +62,12 @@ struct ShopPeriodReminderView: View {
                                 Link("Open notification settings", destination: url)
                             }
                         } else {
-                            Text(pending == nil ? "Couldn’t confirm the reminder." : "Couldn’t confirm the change. Check the scheduled time above.")
+                            Text(pending == nil ? String(localized: "Couldn’t confirm the reminder.") : String(localized: "Couldn’t confirm the change. Check the scheduled time above."))
                                 .font(.footnote)
                                 #if targetEnvironment(simulator)
                                 .accessibilityIdentifier(failureDetails)
                                 #endif
-                            Button("Retry for \(retry.time, format: .dateTime)") { schedule(retry) }
+                            Button("Retry for \(retry.time.formatted(.dateTime.locale(PlayerLanguage.locale)))") { schedule(retry) }
                                 .accessibilityIdentifier("retry-shop-reminder")
                         }
                     } else if let feedback {
@@ -158,7 +158,7 @@ struct ShopPeriodReminderView: View {
                 #if targetEnvironment(simulator)
                 if ProcessInfo.processInfo.environment["JOURNAL_TEST_HOME_SHOP"] != nil {
                     let failure = error as NSError
-                    failureDetails = "\(failure.domain) \(failure.code), authorization \(settings.authorizationStatus.rawValue), \(failure.localizedDescription)"
+                    failureDetails = String(localized: "\(failure.domain) \(failure.code), authorization \(settings.authorizationStatus.rawValue), \(failure.localizedDescription)", locale: PlayerLanguage.locale)
                 }
                 #endif
             }

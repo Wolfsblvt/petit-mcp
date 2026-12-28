@@ -42,7 +42,7 @@ struct TravelingPostcardView: View {
                     }
                 }
             }
-            GuideSection(received == nil ? "Your picture" : "Your picture reply") {
+            GuideSection(received == nil ? String(localized: "Your picture") : String(localized: "Your picture reply")) {
                 PhotosPicker(received == nil ? "Choose a picture" : "Choose a reply picture", selection: $selectedPhoto, matching: .images)
                 if selectedPhoto != nil {
                     Button("Clear picture choice") {
@@ -70,7 +70,7 @@ struct TravelingPostcardView: View {
         .task(id: stored?.id) {
             guard let stored, let scope, received == nil else { return }
             do { received = try await MemoryBook.device.openPostcard(on: stored, in: scope) }
-            catch { problem = "Couldn’t open the postcard saved with this page." }
+            catch { problem = String(localized: "Couldn’t open the postcard saved with this page.") }
         }
         .task(id: selectedPhoto) {
             guard let selectedPhoto else { return }
@@ -82,7 +82,7 @@ struct TravelingPostcardView: View {
                 displayedPhoto = selectedPhoto
                 problem = nil
             } catch {
-                if !Task.isCancelled { problem = "Couldn’t open that picture." }
+                if !Task.isCancelled { problem = String(localized: "Couldn’t open that picture.") }
             }
         }
     }
@@ -98,7 +98,7 @@ struct TravelingPostcardView: View {
             image = nil
             caption = ""
             problem = nil
-        } catch { problem = "Couldn’t read this postcard file." }
+        } catch { problem = String(localized: "Couldn’t read this postcard file.") }
     }
 
     private func prepareReview() {
@@ -109,7 +109,7 @@ struct TravelingPostcardView: View {
             } else if let image {
                 review = Review(card: try TravelingPostcard(image: image, caption: caption), showReply: false)
             }
-        } catch { problem = "Couldn’t prepare this postcard picture." }
+        } catch { problem = String(localized: "Couldn’t prepare this postcard picture.") }
     }
 }
 
@@ -162,7 +162,7 @@ private struct TravelingPostcardShare: View {
                         do {
                             document = JournalExportDocument(data: try selectedCard.file())
                             exporting = true
-                        } catch { message = "Couldn’t prepare this postcard." }
+                        } catch { message = String(localized: "Couldn’t prepare this postcard.") }
                     }
                     if let scope {
                         Button("Keep a private journal copy") { keepPage(in: scope) }.disabled(saving)
@@ -179,8 +179,8 @@ private struct TravelingPostcardShare: View {
             .fileExporter(isPresented: $exporting, document: document, contentType: SharedFileFormat.postcard.contentType,
                           defaultFilename: "Traveling postcard") { result in
                 switch result {
-                case .success: message = "Saved traveling postcard."
-                case .failure: message = "Couldn’t save the postcard to Files."
+                case .success: message = String(localized: "Saved traveling postcard.")
+                case .failure: message = String(localized: "Couldn’t save the postcard to Files.")
                 }
             }
             .task(id: includeReply) { render() }
@@ -214,8 +214,8 @@ private struct TravelingPostcardShare: View {
             defer { saving = false }
             do {
                 saved = try await MemoryBook.device.savePostcard(card, id: pageID, in: scope)
-                message = "Saved a private postcard page."
-            } catch { message = "Couldn’t save this postcard to the journal." }
+                message = String(localized: "Saved a private postcard page.")
+            } catch { message = String(localized: "Couldn’t save this postcard to the journal.") }
         }
     }
 }

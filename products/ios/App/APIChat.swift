@@ -286,7 +286,7 @@ private struct APIConversation: View {
                             }
                         }
                     } else {
-                        TextField(includeJournal ? "Ask about this planet" : "Ask about a public guide", text: $draft, axis: .vertical)
+                        TextField(includeJournal ? String(localized: "Ask about this planet") : String(localized: "Ask about a public guide"), text: $draft, axis: .vertical)
                             .textFieldStyle(.roundedBorder).lineLimit(1...4)
                             .accessibilityIdentifier("api-question")
                         Button("Send to \(provider.rawValue)") { send(catalogue) }

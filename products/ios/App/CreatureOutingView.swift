@@ -64,7 +64,7 @@ struct CreatureOutingView: View {
                                 Text(creature.clues).font(.subheadline)
                                 if !sample { CreatureHomesRow(creature: creature.id, plan: plan) }
                                 if let note = guide.entry(for: creature, in: plan) {
-                                    Text(note.state.rawValue.capitalized).foregroundStyle(.secondary)
+                                    Text(note.state.displayTitle).foregroundStyle(.secondary)
                                 } else {
                                     Button("Look for \(creature.title)") {
                                         record(creature.title, as: .wanted, replacing: nil, catalogueID: creature.id)
@@ -74,7 +74,7 @@ struct CreatureOutingView: View {
                         }
                     }
                 } header: {
-                    GuideHeading(sample ? "Sample creatures" : "Find a target")
+                    GuideHeading(sample ? String(localized: "Sample creatures") : String(localized: "Find a target"))
                 } footer: {
                     Text("Add a creature to this planet’s wanted list. Search and matching happen on this device.")
                 }
@@ -108,7 +108,7 @@ struct CreatureOutingView: View {
                                 if let unlock = stop.unlock { Text(unlock).font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
-                    } header: { GuideHeading(conditions.includesIslets ? "Possible islet stops" : "Possible catches here") } footer: {
+                    } header: { GuideHeading(conditions.includesIslets ? String(localized: "Possible islet stops") : String(localized: "Possible catches here")) } footer: {
                         if conditions.includesIslets {
                             Text("Stops with more matches come first. Other possible catches break ties. Check access in game.")
                         }
@@ -121,7 +121,7 @@ struct CreatureOutingView: View {
                                 Text(unlock).font(.footnote).foregroundStyle(.secondary)
                             }
                         } header: {
-                            GuideHeading(conditions.includesIslets ? "Later on the islets" : "Later here")
+                            GuideHeading(conditions.includesIslets ? String(localized: "Later on the islets") : String(localized: "Later here"))
                         } footer: {
                             Text("This hour is inside a listed window. Check the weather and season again before you go.")
                         }
@@ -131,11 +131,11 @@ struct CreatureOutingView: View {
                         ForEach(outing.targets) { creature in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(creature.title).font(.headline)
-                                Text(creature.fit(conditions).rawValue)
+                                Text(creature.fit(conditions).displayTitle)
                                 Text(creature.clues).font(.subheadline).foregroundStyle(.secondary)
                                 if !sample { CreatureHomesRow(creature: creature.id, plan: plan) }
                                 if let entry = guide.entry(for: creature, in: plan) {
-                                    if !entry.note.isEmpty { Text("Your note: " + entry.note) }
+                                    if !entry.note.isEmpty { Text("Your note: \(entry.note)") }
                                     Button("Caught \(gameNames.note(entry))") {
                                         record(entry.name, as: .discovered, replacing: entry, catalogueID: creature.id)
                                     }.buttonStyle(.bordered).disabled(saving)
@@ -235,7 +235,7 @@ struct CreatureOutingView: View {
                 lastCatch = state == .discovered ? saved : nil
                 query = ""
                 error = nil
-            } catch { self.error = "Couldn’t confirm the change. Reload your notes to check \(name)." }
+            } catch { self.error = String(localized: "Couldn’t confirm the change. Reload your notes to check \(name).", locale: PlayerLanguage.locale) }
         }
     }
 }
@@ -351,11 +351,11 @@ private struct CreatureConditionsView: View {
             .accessibilityIdentifier("outing-location")
             Picker("Season", selection: $conditions.season) {
                 Text("Any").tag(CreatureGuide.Season?.none)
-                ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
             }
             Picker("Weather", selection: $conditions.weather) {
                 Text("Any").tag(CreatureGuide.Weather?.none)
-                ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
             }
             Picker("In-game hour", selection: $conditions.hour) {
                 Text("Any").tag(Int?.none)
@@ -437,7 +437,7 @@ struct CreatureSightingView: View {
                         }
                     }
                 } header: {
-                    GuideHeading(sample ? "Sample sighting" : "Where did you see it?")
+                    GuideHeading(sample ? String(localized: "Sample sighting") : String(localized: "Where did you see it?"))
                 } footer: {
                     Text("Use only what you noticed in the game. Names stay hidden until you ask.")
                 }
@@ -451,7 +451,7 @@ struct CreatureSightingView: View {
                             Text(sighting.clues)
                         }
                         if !leads.isEmpty {
-                            Button(showingNames ? "Hide names" : "Show possible names") {
+                            Button(showingNames ? String(localized: "Hide names") : String(localized: "Show possible names")) {
                                 revealed = showingNames ? nil : sighting
                             }
                         }
@@ -464,7 +464,7 @@ struct CreatureSightingView: View {
                             if let saved {
                                 Text("In your plan · \(saved)").foregroundStyle(.secondary)
                             } else {
-                                Button(scope.role == nil ? "Keep clue in personal plan" : "Keep clue in planet plan") {
+                                Button(scope.role == nil ? String(localized: "Keep clue in personal plan") : String(localized: "Keep clue in planet plan")) {
                                     draft = sighting.goal()
                                 }
                             }
@@ -530,6 +530,16 @@ struct CreatureSightingView: View {
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
+        }
+    }
+}
+
+extension CreatureGuide.Fit {
+    var displayTitle: String {
+        switch self {
+        case .possible: String(localized: "Check here")
+        case .unknown: String(localized: "Check conditions")
+        case .outside: String(localized: "Outside your conditions")
         }
     }
 }

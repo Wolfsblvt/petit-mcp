@@ -88,7 +88,7 @@ struct NeighborGuideView: View {
         .task {
             guard sample, examples.isEmpty else { return }
             do { examples = try NeighborGuide.sampleVisits(from: sampleCalendar()) }
-            catch { notice = "Couldn’t open the sample gifts." }
+            catch { notice = String(localized: "Couldn’t open the sample gifts.") }
         }
         .task(id: request) {
             guard request != nil else { return }
@@ -96,7 +96,7 @@ struct NeighborGuideView: View {
                 let result = try await NeighborGuide.shared.search(query, language: gameNames.code)
                 try Task.checkCancellation()
                 matches = result
-                if matches.isEmpty { notice = "No matching Neighbors. Try another name." }
+                if matches.isEmpty { notice = String(localized: "No matching Neighbors. Try another name.") }
             } catch {
                 guard !Task.isCancelled else { return }
                 notice = error.localizedDescription
@@ -123,7 +123,7 @@ struct NeighborGuideView: View {
             if !examples.isEmpty {
                 Section {
                     ForEach(examples, id: \.neighbor.id) { example in
-                        neighborLink("Try a gift for " + example.neighbor.title, neighbor: example.neighbor, example: example)
+                        neighborLink(String(localized: "Try a gift for \(example.neighbor.title)"), neighbor: example.neighbor, example: example)
                     }
                 } header: { GuideHeading("Sample planet") } footer: {
                     Text("Practice offline with fictional gifts. Both friends like Wheat from the sample recipes.")
@@ -241,7 +241,7 @@ struct MoveInCheck: View {
                     Picker("Neighbor", selection: $selected) {
                         Text("Choose a Neighbor").tag("")
                         ForEach(comparison.candidates) { candidate in
-                            Text(candidate.name + (candidate.seen ? " · Seen on Card" : "")).tag(candidate.id)
+                            Text(candidate.seen ? String(localized: "\(candidate.name) · Seen on Card") : candidate.name).tag(candidate.id)
                         }
                     }
                 } else {
@@ -251,15 +251,15 @@ struct MoveInCheck: View {
             if let choice {
                 Text(readable(choice.details))
                 if choice.goal == nil && wish == nil {
-                    Button("Save move-in goal for " + choice.name) {
+                    Button("Save move-in goal for \(choice.name)") {
                         busy = true
                         Task { @MainActor in
                             defer { busy = false }
                             do {
                                 _ = try await journal.saveMoveIn(choice, in: scope)
-                                message = "Saved in your play plan. Nothing changed in game."
+                                message = String(localized: "Saved in your play plan. Nothing changed in game.")
                                 await reload()
-                            } catch { message = "Couldn’t save the goal. Try again." }
+                            } catch { message = String(localized: "Couldn’t save the goal. Try again.") }
                         }
                     }.disabled(busy)
                 }
@@ -313,7 +313,7 @@ struct MoveInCheck: View {
         let report = bond.isEmpty && encounters.isEmpty ? nil :
             MoveInProgress(neighbor: name, bond: Int(bond), encounters: Int(encounters), observedAt: date)
         guard (bond.isEmpty || Int(bond) != nil), (encounters.isEmpty || Int(encounters) != nil) else {
-            message = "Use whole numbers or leave the field blank."
+            message = String(localized: "Use whole numbers or leave the field blank.")
             return
         }
         counting = false
@@ -322,14 +322,14 @@ struct MoveInCheck: View {
             defer { busy = false }
             do {
                 try await journal.recordMoveIn(report, galaxy: map, in: scope)
-                message = "Saved on this device."
+                message = String(localized: "Saved on this device.")
                 bond = ""
                 encounters = ""
                 galaxy = ""
                 await reload()
             } catch PlayGoalJournal.InputError.changedPlan {
-                message = "A newer reading is saved. Check its date before trying again."
-            } catch { message = "Couldn’t save. Check the counts and observation time." }
+                message = String(localized: "A newer reading is saved. Check its date before trying again.")
+            } catch { message = String(localized: "Couldn’t save. Check the counts and observation time.") }
         }
     }
 
@@ -419,7 +419,7 @@ private struct ReportNeighborGiftSheet: View {
                 didSave()
                 dismiss()
             } catch {
-                failure = "Couldn’t save the gift. Check the date and try again."
+                failure = String(localized: "Couldn’t save the gift. Check the date and try again.")
             }
         }
     }
@@ -472,7 +472,7 @@ private struct NeighborWardrobeView: View {
                 throw error
             }
         } catch {
-            if !Task.isCancelled { failure = "Couldn’t read this wardrobe guide. Try again." }
+            if !Task.isCancelled { failure = String(localized: "Couldn’t read this wardrobe guide. Try again.") }
         }
     }
 }
@@ -612,7 +612,7 @@ struct NeighborGiftRoundView: View {
         }) { selection in
             ReportNeighborGiftSheet(name: selection.name, initialGift: selection.suggestion,
                                     journal: journal, scope: scope) {
-                giftNotice = "Recorded your gift to \(selection.name)."
+                giftNotice = String(localized: "Recorded your gift to \(selection.name).", locale: PlayerLanguage.locale)
                 reported = true
             }
         }
@@ -671,9 +671,9 @@ struct NeighborGiftRoundView: View {
             let readings = (cards ?? []).filter { $0.role == scope.role } + [savedCard].compactMap { $0 }
             let roster = PlanetReading.rosterForPlanning(in: readings, at: .now)
             savedCard = roster.card ?? readings.first { $0.roster != nil }
-            cardNotice = roster.card != nil ? roster.pending.map { "Check the later roster’s observation time · \($0.formatted())." } : nil
+            cardNotice = roster.card != nil ? roster.pending.map { String(localized: "Check the later roster’s observation time · \($0.formatted()).", locale: PlayerLanguage.locale) } : nil
         } catch {
-            if !Task.isCancelled { cardNotice = "Couldn’t read this planet’s connected Card. Any saved roster shown here is a fallback." }
+            if !Task.isCancelled { cardNotice = String(localized: "Couldn’t read this planet’s connected Card. Any saved roster shown here is a fallback.") }
         }
     }
 
@@ -694,7 +694,7 @@ struct NeighborGiftRoundView: View {
             result = (options, report)
         } catch {
             guard !Task.isCancelled, check?.id == current.id else { return }
-            failure = "Couldn’t finish checking the round. Try again with the same details. " + error.localizedDescription
+            failure = String(localized: "Couldn’t finish checking the round. Try again with the same details. \(error.localizedDescription)")
         }
     }
 }
@@ -749,8 +749,8 @@ struct ResidentBirthdayView: View {
                                                             set: { date = $0 }), displayedComponents: .date)
                     .environment(\.calendar, Calendar(identifier: .gregorian))
             } footer: {
-                Text(sample ? "Practice with fictional birthdays from the sample planet." :
-                        "Uses the public calendar from Miracle Parade. Your roster stays on this device.")
+                Text(sample ? String(localized: "Practice with fictional birthdays from the sample planet.") :
+                        String(localized: "Uses the public calendar from Miracle Parade. Your roster stays on this device."))
             }
             if let failure {
                 Text(failure)
@@ -852,7 +852,7 @@ struct NeighborGiftView: View {
                 Button("Record a gift I gave") { reporting = true }
             }
             if let recent = bagPlan?.possibleLastGifts(for: neighbor.title), !recent.isEmpty {
-                GuideSection(recent.count == 1 ? "Last reported gift" : "Possible last gifts") {
+                GuideSection(recent.count == 1 ? String(localized: "Last reported gift") : String(localized: "Possible last gifts")) {
                     ForEach(Array(recent.enumerated()), id: \.offset) { row in Text(row.element.report) }
                 }
             }
@@ -866,7 +866,7 @@ struct NeighborGiftView: View {
                             Button("Surplus-first · \(choices.surplus.gift.title)") { selectedGift = choices.surplus.id }
                             Text("Possible repeat · \(choices.surplus.detail(localTime: true))").font(.footnote)
                         } else if let choice = favorites.first(where: \.canSuggest) {
-                            Button("Choose \(choice.gift.title) · \(choice.gift.reaction.rawValue)") {
+                            Button("Choose \(choice.gift.title) · \(choice.gift.reaction.reviewTitle)") {
                                 selectedGift = choice.id
                             }
                             Text(choice.detail(localTime: true)).font(.footnote)
@@ -878,7 +878,7 @@ struct NeighborGiftView: View {
                         Picker("Gift to bring", selection: $selectedGift) {
                             Text("Choose a gift").tag(nil as String?)
                             ForEach(visit.gifts) { gift in
-                                Text("\(gift.title) · \(gift.reaction.rawValue)").tag(Optional(gift.id))
+                                Text("\(gift.title) · \(gift.reaction.reviewTitle)").tag(Optional(gift.id))
                             }
                         }
                         .wholeChoiceAtLargeText()
@@ -891,23 +891,23 @@ struct NeighborGiftView: View {
                                 defer { saving = false }
                                 do {
                                     let goal = try await journal.planGiftVisit(visit, giftID: selectedGift, in: scope)
-                                    saveNotice = goal.giftVisit.map { "Saved for this visit: " + $0.giftName }
+                                    saveNotice = goal.giftVisit.map { String(localized: "Saved for this visit: \($0.giftName)") }
                                     journalChanged()
                                 } catch PlayGoalJournal.InputError.ambiguousGoal {
-                                    saveNotice = "Several visits to this Neighbor are open. Finish the earlier visit first."
+                                    saveNotice = String(localized: "Several visits to this Neighbor are open. Finish the earlier visit first.")
                                 } catch { saveNotice = "Couldn’t save the visit. Try again." }
                             }
                         }.disabled(selectedGift == nil || saving)
                         if let saveNotice { Text(saveNotice).font(.footnote) }
-                        NavigationLink(scope.role == nil ? "Open My play plan" : "Open this planet’s plan") {
+                        NavigationLink(scope.role == nil ? String(localized: "Open My play plan") : String(localized: "Open this planet’s plan")) {
                             PlayPlanView(journal: journal, scope: scope, sample: sample)
                         }
                     } header: { GuideHeading("Plan a visit") } footer: {
                         if !favorites.isEmpty {
                             Text("Suggestions allow for other open gifts and each open recipe’s saved batch with known ingredients. Check grades in game.")
                         }
-                        Text(sample ? "The sample keeps visits while this planet is open." :
-                             "Saving another gift changes what you’ll bring on the open visit.")
+                        Text(sample ? String(localized: "The sample keeps visits while this planet is open.") :
+                             String(localized: "Saving another gift changes what you’ll bring on the open visit."))
                     }
                 }
                 if visit.gifts.isEmpty { Text("No individual gifts are listed for this Neighbor.") }
@@ -933,19 +933,20 @@ struct NeighborGiftView: View {
                                 Text(entry.detail).font(.footnote).foregroundStyle(.secondary)
                             }.accessibilityElement(children: .combine)
                         }
-                        Link(pastimes.more > 0 ? "\(pastimes.more) more on Miracle Parade" : "View on Miracle Parade",
+                        Link(pastimes.more > 0 ? String(localized: "\(pastimes.more) more on Miracle Parade", locale: PlayerLanguage.locale)
+                             : String(localized: "View on Miracle Parade"),
                              destination: NeighborGuide.Pastimes.source)
                     } header: { GuideHeading("What they do all day") } footer: { Text(NeighborGuide.Pastimes.note) }
                 }
                 ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
                     let gifts = visit.gifts.filter { $0.reaction == reaction }
                     if !gifts.isEmpty {
-                        GuideSection(reaction.rawValue) {
+                        GuideSection(reaction.reviewTitle) {
                             ForEach(gifts) { gift in
                                 if let choice = favorites.first(where: { $0.id == gift.id }), choice.canCount {
                                     Button { counting = choice } label: {
                                         VStack(alignment: .leading, spacing: 4) {
-                                            LabeledContent(gift.title, value: choice.count == nil ? "Count" : "Update count")
+                                            LabeledContent(gift.title, value: choice.count == nil ? String(localized: "Count") : String(localized: "Update count"))
                                             Text(choice.detail(localTime: true)).font(.footnote).foregroundStyle(.secondary)
                                         }
                                     }
@@ -1046,7 +1047,7 @@ private struct NeighborBondSection: View {
                 if let level = reading.level {
                     Text("Bond \(level)")
                     Text(reading.observedAt.map { reading.source + " · " + $0.formatted() }
-                         ?? reading.source + " · Observation time unknown")
+                         ?? String(localized: "\(reading.source) · Observation time unknown"))
                         .foregroundStyle(.secondary)
                 } else {
                     Text(reading.source)
@@ -1090,7 +1091,7 @@ private struct NeighborBondSection: View {
             plan = try await journal.read(scope)
             message = nil
         } catch {
-            message = "Couldn’t open this planet’s saved Bond readings."
+            message = String(localized: "Couldn’t open this planet’s saved Bond readings.")
         }
     }
 }
@@ -1139,7 +1140,7 @@ private struct NeighborBondEditor: View {
                 }
                 if let message { Text(message).foregroundStyle(.secondary) }
             }
-            .navigationTitle(previous == nil ? "Record Bond" : "Edit Bond reading")
+            .navigationTitle(previous == nil ? String(localized: "Record Bond") : String(localized: "Edit Bond reading"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
             .confirmationDialog("Forget this Bond reading?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget reading", role: .destructive) { change(forget: true) }
@@ -1300,7 +1301,7 @@ private struct NeighborGiftComparisonView: View {
                 if searchRequest != nil { ProgressView("Searching Miracle Parade…") }
                 if let searchError { Text(searchError).foregroundStyle(.secondary) }
                 if let choices = sample ? (matches ?? practiceChoices) : matches {
-                    Text(sample ? "Try these gifts" : "Search results").font(.headline)
+                    Text(sample ? String(localized: "Try these gifts") : String(localized: "Search results")).font(.headline)
                     if choices.isEmpty { Text("No matching gifts. Try the in-game item name.").foregroundStyle(.secondary) }
                     ForEach(choices) { choice in
                         let added = selected.contains { $0.id == choice.id }
@@ -1319,7 +1320,7 @@ private struct NeighborGiftComparisonView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(added)
-                        .accessibilityLabel(added ? "\(gameNames.name(choice.id, fallback: choice.name)), in comparison" : "Add \(gameNames.name(choice.id, fallback: choice.name)) to comparison")
+                        .accessibilityLabel(added ? String(localized: "\(gameNames.name(choice.id, fallback: choice.name)), in comparison", locale: PlayerLanguage.locale) : String(localized: "Add \(gameNames.name(choice.id, fallback: choice.name)) to comparison", locale: PlayerLanguage.locale))
                         .accessibilityIdentifier("compare-gift-" + choice.id)
                         Divider()
                     }
@@ -1396,13 +1397,13 @@ private struct NeighborGiftComparisonView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { icon(choice); Text(gameNames.name(choice.id, fallback: choice.name)).font(.headline); Spacer() }
             if let candidate = candidates[choice.id] {
-                Text(candidate.reaction?.rawValue ?? "Unlisted · reaction unknown")
+                Text(candidate.reaction?.reviewTitle ?? String(localized: "Unlisted · reaction unknown"))
                     .font(.subheadline.weight(.semibold))
                 ForEach(Array(candidate.traits.enumerated()), id: \.offset) { _, trait in
                     Text(trait).font(.subheadline).foregroundStyle(.secondary)
                 }
                 if candidate.traits.isEmpty { Text("No item traits available.").font(.footnote).foregroundStyle(.secondary) }
-            } else { Text(comparing ? "Reading item…" : "Details unavailable").font(.footnote).foregroundStyle(.secondary) }
+            } else { Text(comparing ? String(localized: "Reading item…") : String(localized: "Details unavailable")).font(.footnote).foregroundStyle(.secondary) }
             Button(role: .destructive) {
                 selected.removeAll { $0.id == choice.id }
             } label: {
@@ -1415,5 +1416,16 @@ private struct NeighborGiftComparisonView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+extension NeighborGuide.Reaction {
+    var reviewTitle: String {
+        switch self {
+        case .loved: String(localized: "Loved")
+        case .liked: String(localized: "Liked")
+        case .disliked: String(localized: "Disliked")
+        case .conflicting: String(localized: "Conflicting reports")
+        }
     }
 }

@@ -31,7 +31,7 @@ struct RecipeGuideView: View {
                 }
                 .task {
                     do { examples = try SavedRecipe.sampleRecipes() }
-                    catch { message = "Couldn’t open the sample recipes." }
+                    catch { message = String(localized: "Couldn’t open the sample recipes.") }
                 }
             } else if sample {
                 Section {
@@ -101,7 +101,7 @@ struct RecipeGuideView: View {
                 let result = try await RecipeGuide.shared.search(query, language: gameNames.code)
                 try Task.checkCancellation()
                 recipes = result
-                if result.isEmpty { message = "No matching recipes. Try another name." }
+                if result.isEmpty { message = String(localized: "No matching recipes. Try another name.") }
             } catch {
                 guard !Task.isCancelled else { return }
                 message = error.localizedDescription
@@ -195,7 +195,7 @@ private struct CraftSaleView: View {
                 page = result
             } catch {
                 if !Task.isCancelled {
-                    problem = "Couldn’t compare craft prices. Check your connection and try again."
+                    problem = String(localized: "Couldn’t compare craft prices. Check your connection and try again.")
                 }
             }
         }
@@ -379,7 +379,7 @@ struct CookingPlanView: View {
         Section {
             Picker("Target Chef Level", selection: $target) {
                 ForEach(1...10, id: \.self) { level in
-                    Text(level == 8 ? "8 · Banquets" : String(level)).tag(level)
+                    Text(level == 8 ? String(localized: "8 · Banquets") : String(level)).tag(level)
                 }
             }
             Toggle("Use the reset time shown in game", isOn: $useReportedReset)
@@ -454,9 +454,9 @@ struct CookingPlanView: View {
         } catch {
             guard !Task.isCancelled, request?.id == check.id else { return }
             if error is ReportedResetExpired {
-                problem = "That reset time has passed. Enter the next reset shown in game, or choose your game server."
+                problem = String(localized: "That reset time has passed. Enter the next reset shown in game, or choose your game server.")
             } else {
-                problem = "Couldn’t complete this check. Try again with the same details. " + error.localizedDescription
+                problem = String(localized: "Couldn’t complete this check. Try again with the same details. \(error.localizedDescription)")
             }
         }
     }
@@ -577,7 +577,7 @@ private struct RecipeDetailView: View {
                         ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
                             VStack(alignment: .leading) {
                                 Text((slot.qty.map { "\($0) × " } ?? "") + slot.title)
-                                if !slot.examples.isEmpty { Text("Options: " + slot.examples.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
+                                if !slot.examples.isEmpty { Text("Options: \(slot.examples.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
                     } else if let ingredients = recipe.ingredients { Text(ingredients) }
@@ -589,7 +589,7 @@ private struct RecipeDetailView: View {
             if !recipe.materialRequirements.isEmpty {
                 Section {
                     ForEach(Array(recipe.materialRequirements.enumerated()), id: \.offset) { _, row in
-                        LabeledContent(row.label, value: row.quantity.map { "\($0) required" } ?? "Check quantity in game")
+                        LabeledContent(row.label, value: row.quantity.map { String(localized: "\($0) required", locale: PlayerLanguage.locale) } ?? String(localized: "Check quantity in game"))
                     }
                 } header: {
                     GuideHeading("Crafting materials")
@@ -613,26 +613,26 @@ private struct RecipeDetailView: View {
                     NavigationLink("Make a traveling recipe") { TravelingRecipeView(scope: sample ? nil : scope, seedTitle: recipe.title) }
                 }
                 Section {
-                    Button(recipe.isMaterialCraft ? "Add crafting goal" : "Add cooking goal") {
+                    Button(recipe.isMaterialCraft ? String(localized: "Add crafting goal") : String(localized: "Add cooking goal")) {
                         addingGoal = true
                         Task { @MainActor in
                             defer { addingGoal = false }
                             do {
                                 let saved = SavedRecipe(recipe)
                                 let goal = try await journal.change(.save, title: saved.defaultGoalTitle, recipe: saved, in: scope)
-                                if goal.completed { goalNotice = "Already completed in this plan." }
-                                else if goal.isPutAway { goalNotice = "Recipe saved. Bring the goal back in your play plan to pack for it." }
-                                else if full == nil { goalNotice = "Saved the available recipe details in this plan." }
-                                else { goalNotice = "Recipe saved in this plan for offline use." }
+                                if goal.completed { goalNotice = String(localized: "Already completed in this plan.") }
+                                else if goal.isPutAway { goalNotice = String(localized: "Recipe saved. Bring the goal back in your play plan to pack for it.") }
+                                else if full == nil { goalNotice = String(localized: "Saved the available recipe details in this plan.") }
+                                else { goalNotice = String(localized: "Recipe saved in this plan for offline use.") }
                             } catch PlayGoalJournal.InputError.ambiguousGoal {
-                            goalNotice = "Several goals match this recipe. Open the plan to choose one."
-                            } catch { goalNotice = "Couldn’t save the recipe goal. Try again." }
+                            goalNotice = String(localized: "Several goals match this recipe. Open the plan to choose one.")
+                            } catch { goalNotice = String(localized: "Couldn’t save the recipe goal. Try again.") }
                         }
                     }
                     .buttonStyle(GuideMainButtonStyle())
                     .disabled(addingGoal || (full == nil && message == nil))
                     if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
-                    NavigationLink(scope.role == nil ? "Open My play plan" : "Open this planet’s plan") {
+                    NavigationLink(scope.role == nil ? String(localized: "Open My play plan") : String(localized: "Open this planet’s plan")) {
                         PlayPlanView(journal: journal, scope: scope, sample: sample)
                     }
                     if sample { Text("Goals in the sample last while the sample planet is open.").font(.footnote) }
@@ -732,7 +732,7 @@ struct TravelingRecipeView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let card = try TravelingRecipe(file: Data(contentsOf: url))
             load(card)
-        } catch { problem = "Couldn’t open this card. Choose a traveling recipe file from Dear Little Planet." }
+        } catch { problem = String(localized: "Couldn’t open this card. Choose a traveling recipe file from Dear Little Planet.") }
     }
 
     private func load(_ card: TravelingRecipe) {
@@ -811,7 +811,7 @@ private struct TravelingRecipeShare: View {
                         do {
                             document = try JournalExportDocument(data: selection.file())
                             exporting = true
-                        } catch { feedback = "Couldn’t prepare this card." }
+                        } catch { feedback = String(localized: "Couldn’t prepare this card.") }
                     }
                     if let feedback { Text(feedback).font(.footnote) }
                 } footer: {
@@ -830,7 +830,7 @@ private struct TravelingRecipeShare: View {
                           defaultFilename: "Traveling recipe") { result in
                 switch result {
                 case .success(let url): feedback = "Saved " + url.lastPathComponent
-                case .failure: feedback = "Couldn’t save this card. Try another location."
+                case .failure: feedback = String(localized: "Couldn’t save this card. Try another location.")
                 }
             }
         }
@@ -844,7 +844,7 @@ private struct TravelingRecipeShare: View {
                 _ = try await MemoryBook.device.save(id: pageID, in: scope, title: "Traveling recipe",
                     allowsRecall: false, travelingRecipe: selection)
                 kept = true
-            } catch { feedback = "Couldn’t keep this recipe. Try saving again." }
+            } catch { feedback = String(localized: "Couldn’t keep this recipe. Try saving again.") }
         }
     }
 
@@ -1000,8 +1000,8 @@ struct DishDiscoveryView: View {
                 CookingFilters(level: $level, station: $station, ingredient: $ingredient, mealEffect: $mealEffect,
                                sample: sample, editing: $editing)
             } footer: {
-                Text(sample ? "Try the sample dishes offline. Changes stay with the sample planet."
-                            : "Miracle Parade recipes matched by name to this planet’s Dishes notes. Unrecorded dishes may already be known in game.")
+                Text(sample ? String(localized: "Try the sample dishes offline. Changes stay with the sample planet.")
+                            : String(localized: "Miracle Parade recipes matched by name to this planet’s Dishes notes. Unrecorded dishes may already be known in game."))
             }
             if let failure {
                 Text(failure)
@@ -1038,7 +1038,7 @@ struct DishDiscoveryView: View {
                     table = result
                 }
             } catch {
-                if !Task.isCancelled { failure = "Couldn’t open the menu and your notes. Try again." }
+                if !Task.isCancelled { failure = String(localized: "Couldn’t open the menu and your notes. Try again.") }
             }
         }
     }
@@ -1086,7 +1086,7 @@ struct DishDiscoveryView: View {
                 plan = try await journal.read(scope)
             } catch {
                 plan = try? await journal.read(scope)
-                failure = "Couldn’t confirm the change. Check your latest Dishes notes."
+                failure = String(localized: "Couldn’t confirm the change. Check your latest Dishes notes.")
             }
         }
     }
@@ -1288,7 +1288,7 @@ struct PantryView: View {
                     }
                 }
                 if !page.unavailable.isEmpty {
-                    Text("No details available for " + page.unavailable.joined(separator: ", "))
+                    Text("No details available for \(page.unavailable.formatted(.list(type: .and).locale(PlayerLanguage.locale)))")
                 }
                 if offset > 0 { Button("Previous dishes") { requested = max(0, offset - 5) } }
                 if let next = page.nextOffset { Button("Next dishes") { requested = next } }
@@ -1325,7 +1325,7 @@ private struct OneIngredientAwaySection: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(group.ingredient).font(.headline)
-                            Text(group.dishes.count == 1 ? "Opens 1 dish" : "Opens \(group.dishes.count) dishes")
+                            Text("Opens \(group.dishes.count) dishes")
                             if !group.aboveChefLevel.isEmpty {
                                 Text("\(group.aboveChefLevel.count) above your saved Chef Level")
                             }
@@ -1342,7 +1342,7 @@ private struct OneIngredientAwaySection: View {
             GuideHeading("One ingredient away")
         } footer: {
             if case .matches(_, let evidence) = answer {
-                Text("Compares the whole public menu with your saved Bag. " + OneIngredientAway.coverage)
+                Text("Compares the whole public menu with your saved Bag. \(OneIngredientAway.coverage)")
                 if let evidence { Text(evidence.line) }
             }
         }

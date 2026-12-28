@@ -78,7 +78,7 @@ struct PlantingView: View {
                     : try await CatalogueReader.shared.plantingComparison(language: gameNames.code, server: server)
                 if scope.role != nil {
                     do { fields = try await journal.read(scope).cropFields }
-                    catch { fieldNotice = "Couldn’t open saved beds. You can still compare crops." }
+                    catch { fieldNotice = String(localized: "Couldn’t open saved beds. You can still compare crops.") }
                 }
                 try Task.checkCancellation()
                 comparison = result

@@ -20,6 +20,8 @@ enum SproutEntry: String, CaseIterable, Identifiable {
 
     static let preferenceKey = "sproutHomeProvider"
     var id: String { rawValue }
+    var menuTitle: String { self == .device ? String(localized: "On device") : rawValue }
+
     var title: String {
         switch self {
         case .device: String(localized: "Ask Sprout")
@@ -36,7 +38,7 @@ private struct SproutProviderMenu: View {
     var body: some View {
         Menu("Choose provider") {
             ForEach(choices) { provider in
-                Button(provider.rawValue) { selection = provider }
+                Button(provider.menuTitle) { selection = provider }
             }
         }
     }
@@ -75,7 +77,7 @@ struct PlanetChat: View {
     private func applyConnectedCards(_ readings: [PlanetReading]) {
         guard connectedCards != readings,
               (readings.first?.observedAt ?? .distantPast) >= (currentCards.first?.observedAt ?? .distantPast) else { return }
-        if currentCards != readings { cardStatus = "Planet Card updated for this chat." }
+        if currentCards != readings { cardStatus = String(localized: "Planet Card updated for this chat.") }
         connectedCards = readings
     }
 
@@ -92,21 +94,21 @@ struct PlanetChat: View {
     private var openingQuestion: String {
         if let savedGoal {
             return savedGoal.isOpen
-                ? "Where did I leave “\(savedGoal.title)”? What’s one thing I could do next?"
-                : "What did I save for “\(savedGoal.title)”? Leave its status as it is."
+                ? String(localized: "Where did I leave “\(savedGoal.title)”? What’s one thing I could do next?", locale: PlayerLanguage.locale)
+                : String(localized: "What did I save for “\(savedGoal.title)”? Leave its status as it is.", locale: PlayerLanguage.locale)
         }
         if let clue {
-            return "What did I write about “\(clue.query)” on this planet? What could I look for next?"
+            return String(localized: "What did I write about “\(clue.query)” on this planet? What could I look for next?", locale: PlayerLanguage.locale)
         }
         if let visit { return visit.draft }
         guard let harvest else { return "" }
-        let source = sample ? "the sample shop" : "my saved shop"
+        let source = sample ? String(localized: "the sample shop") : String(localized: "my saved shop")
         let preference = travel.note.map { " " + $0 } ?? ""
         if let targetDough {
-            return "Using \(source), what are the fewest units I could sell for at least \(targetDough) Dough? Compare \(harvest.harvestSummary).\(preference)"
+            return String(localized: "Using \(source), what are the fewest units I could sell for at least \(targetDough) Dough? Compare \(harvest.harvestSummary).\(preference)", locale: PlayerLanguage.locale)
         }
-        let whereToSell = travel.homeOnly ? "at home" : "at home and at most one buyer"
-        return "Using \(source), what should I sell \(whereToSell)? Compare \(harvest.harvestSummary).\(preference)"
+        let whereToSell = travel.homeOnly ? String(localized: "at home") : String(localized: "at home and at most one buyer")
+        return String(localized: "Using \(source), what should I sell \(whereToSell)? Compare \(harvest.harvestSummary).\(preference)", locale: PlayerLanguage.locale)
     }
 
     private func unavailable(_ reason: String) -> some View {
@@ -183,7 +185,7 @@ struct PlanetChat: View {
                 if selectedEntry == .device, connectedCards?.isEmpty == false, let role = scope.role {
                     RefreshPlanetCardButton(journal: .connectedCards, role: role) {
                         connectedCards = $0
-                        cardStatus = "Planet Card updated for this chat."
+                        cardStatus = String(localized: "Planet Card updated for this chat.")
                     }
                     Spacer()
                 }
@@ -221,7 +223,7 @@ struct PlanetChat: View {
                 switch event {
                 case .readings(let readings): applyConnectedCards(readings)
                 case .failed where connectedCards != nil:
-                    cardStatus = "Couldn’t update the Planet Card. Tap Refresh Planet Card to check."
+                    cardStatus = String(localized: "Couldn’t update the Planet Card. Tap Refresh Planet Card to check.")
                 default: break
                 }
             }
@@ -270,7 +272,7 @@ private struct JournalPriceAdvice: View {
                 if failed {
                     Text("Couldn’t repeat the check. Open the plan to review your goals and saved shop.")
                 }
-                Button(request == nil ? "Recheck saved prices" : "Checking…") { request = UUID() }
+                Button(request == nil ? String(localized: "Recheck saved prices") : String(localized: "Checking…")) { request = UUID() }
                     .disabled(catalogue == nil || request != nil)
                 if !sample {
                     ReadStarmigoButton(saved: { request = UUID() })
@@ -446,7 +448,7 @@ struct JournalMessageRow: View {
                             .disabled(busy)
                         }
                         ForEach(Array(message.readings.compactMap(\.book).enumerated()), id: \.offset) { _, book in
-                            NavigationLink("Review book · " + book.title) {
+                            NavigationLink("Review book · \(book.title)") {
                                 JournalKeepsakeView(scope: scope, request: book)
                             }
                             .disabled(busy)
@@ -1326,7 +1328,7 @@ private struct ApplePlanetChat: View {
     // At large sizes this scrolls with the conversation, leaving space to reach every action.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
+            Text(guidesOnly ? String(localized: "\(provider.name) · Public guides only") : provider.name).font(.caption).foregroundStyle(.secondary)
             if catalogue != nil {
                 Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
             }
@@ -1359,7 +1361,7 @@ private struct ApplePlanetChat: View {
                 }
             }
             else {
-                Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
+                Button(needsFreshQuestion ? String(localized: "Send as new question") : String(localized: "Send"), action: send)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -1377,15 +1379,15 @@ private struct ApplePlanetChat: View {
                 defer { Task { await session.close() } }
                 let tools = try await session.catalogue()
                 let saved = try await tools.reply("remember_journal_page", argumentsJSON: """
-                    {"entry_id":"\(id)","title":"Lantern walk","player_text":"The lights came on at dusk."}
+                    {"entry_id":"\(id)","title":String(localized: "Lantern walk"),"player_text":"The lights came on at dusk."}
                     """)
                 let book = try await tools.reply("make_journal_book", argumentsJSON: """
                     {"title":"Evening walks","pages_in_order":["\(id)"]}
                     """)
                 try Task.checkCancellation()
-                messages = [Message(speaker: "Sprout", text: "Lantern walk", readings: [saved, book])]
+                messages = [Message(speaker: "Sprout", text: String(localized: "Lantern walk"), readings: [saved, book])]
             } catch {
-                if !Task.isCancelled { notice = "Couldn’t open the sample chat." }
+                if !Task.isCancelled { notice = String(localized: "Couldn’t open the sample chat.") }
             }
             return
         }
@@ -1393,7 +1395,7 @@ private struct ApplePlanetChat: View {
         notice = provider.unavailable()
         guard notice == nil else { return }
         do { _ = try await currentLocalTools() }
-        catch { if !Task.isCancelled { notice = "Couldn’t open this planet’s local tools." } }
+        catch { if !Task.isCancelled { notice = String(localized: "Couldn’t open this planet’s local tools.") } }
     }
 
     @MainActor
@@ -1405,7 +1407,7 @@ private struct ApplePlanetChat: View {
                     current = provider.isCloud ? connected.map(\.withoutProfileNames) : connected
                 }
             }
-            catch { notice = "Couldn’t reload the Card. Your local tools can still use the dated readings from this chat." }
+            catch { notice = String(localized: "Couldn’t reload the Card. Your local tools can still use the dated readings from this chat.") }
         }
         try Task.checkCancellation()
         if let connection, let catalogue, connectionCards == current { return (connection, catalogue) }
@@ -1602,7 +1604,7 @@ private struct ApplePlanetChat: View {
                 memoryRevision = currentRevision
                 contextStart = messages.count
                 let result = readings.isEmpty ? "Ask again to use the current journal." : "Here are the results that were returned."
-                messages.append(Message(speaker: "Journal", text: "The journal changed during this answer. " + result, readings: readings))
+                messages.append(Message(speaker: "Journal", text: String(localized: "The journal changed during this answer. \(result)"), readings: readings))
             } else {
                 let more = await turn.hasLongReading ? "\n\n" + String(localized: "Open Journal evidence for the complete reading.") : ""
                 messages.append(Message(speaker: "Planet companion", text: answer.content + more, readings: readings))
@@ -1654,7 +1656,7 @@ private struct ApplePlanetChat: View {
         if let reason = provider.unavailable() { notice = reason; return }
         if needsFreshQuestion {
             // Keep the entire visible conversation. The selector and answer must restart together.
-            messages.append(Message(speaker: "Journal", text: "New question · Earlier messages stay here for reference."))
+            messages.append(Message(speaker: "Journal", text: String(localized: "New question · Earlier messages stay here for reference.")))
             contextStart = messages.count
             transcript = nil
             pictureContext = nil
@@ -1673,7 +1675,7 @@ private struct ApplePlanetChat: View {
                 deviceStarted = false
                 pictureContext = nil
                 interruptedReadings.removeAll()
-                notice = "Journal changed. Earlier messages stay visible but aren’t sent with this question."
+                notice = String(localized: "Journal changed. Earlier messages stay visible but aren’t sent with this question.")
             }
             memoryRevision = revision
             let context = messages.dropLast().dropFirst(contextStart).filter { !$0.localReminder }.suffix(4)
@@ -1691,7 +1693,7 @@ private struct ApplePlanetChat: View {
                     guard entry.goal?.id == savedGoal.id else {
                         messages.append(Message(speaker: "Journal", text: entry.text, readings: [entry]))
                         if draft.isEmpty { draft = prompt }
-                        notice = "Open a current goal from your plan to ask about it."
+                        notice = String(localized: "Open a current goal from your plan to ask about it.")
                         return
                     }
                     await evidence.record(entry)
@@ -1738,7 +1740,7 @@ private struct ApplePlanetChat: View {
                 if !Task.isCancelled && contextFull(error) {
                     needsFreshQuestion = true
                 } else {
-                    notice = Task.isCancelled ? "Response stopped." : provider.unavailable() ?? "Apple Intelligence couldn’t finish this response."
+                    notice = Task.isCancelled ? String(localized: "Response stopped.") : provider.unavailable() ?? String(localized: "Apple Intelligence couldn’t finish this response.")
                 }
                 if observed.isEmpty && draft.isEmpty && (!needsFreshQuestion || interruptedReadings.isEmpty) { draft = prompt }
             }

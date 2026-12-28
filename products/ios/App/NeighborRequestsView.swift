@@ -46,7 +46,7 @@ struct NeighborRequestsView: View {
             Text(report.goalTitle).font(.headline)
             Text(report.objective)
             Text("\(report.status.label) · \(report.provenance)").font(.footnote).foregroundStyle(.secondary)
-            Text(goal.completed ? "Finished in the play plan" : (goal.isPutAway ? "Put away in the play plan" : "Open in the play plan"))
+            Text(goal.completed ? String(localized: "Finished in the play plan") : (goal.isPutAway ? String(localized: "Put away in the play plan") : String(localized: "Open in the play plan")))
                 .font(.footnote).foregroundStyle(.secondary)
             Button("Update report") { draft = Draft(goal: goal) }
             NavigationLink("Open this play goal") {
@@ -139,7 +139,7 @@ struct NeighborRequestEditor: View {
                 if saving { ProgressView("Saving request…") }
             }
             .disabled(saving)
-            .navigationTitle(previous == nil ? "Report a Neighbor request" : "Update request report")
+            .navigationTitle(previous == nil ? String(localized: "Report a Neighbor request") : String(localized: "Update request report"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }

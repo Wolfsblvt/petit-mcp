@@ -892,7 +892,7 @@ struct PlanetJournalView: View {
                 if loading {
                     ProgressView()
                 } else if roles.isEmpty {
-                    Text(savedCards.isEmpty ? "No readings saved on this device." : "No readings imported from Files.").foregroundStyle(.secondary)
+                    Text(savedCards.isEmpty ? String(localized: "No readings saved on this device.") : String(localized: "No readings imported from Files.")).foregroundStyle(.secondary)
                 }
                 ForEach(roles, id: \.self) { role in
                     NavigationLink(value: role) {
@@ -1008,7 +1008,7 @@ struct PlanetJournalView: View {
                 if pendingScreenshots > 0 || screenshotsUnavailable {
                     Button { showingReview = true } label: {
                         HStack {
-                            Text(screenshotsUnavailable ? "Check shared screenshots" : "Review shared screenshots")
+                            Text(screenshotsUnavailable ? String(localized: "Check shared screenshots") : String(localized: "Review shared screenshots"))
                                 .font(.subheadline.weight(.semibold))
                             Spacer()
                             if pendingScreenshots > 0 {
@@ -1268,8 +1268,8 @@ struct PlanetJournalView: View {
                 }
             }
             Button(action: { showingReadingSettings = true }) {
-                Text(allowOpeningCard ? "Checks during use · Reading settings" :
-                        foregroundCardChoice == false ? "Manual Card checks · Reading settings" : "Checks in visits and chat · Reading settings")
+                Text(allowOpeningCard ? String(localized: "Checks during use · Reading settings") :
+                        foregroundCardChoice == false ? String(localized: "Manual Card checks · Reading settings") : String(localized: "Checks in visits and chat · Reading settings"))
                     .font(.footnote.weight(.semibold))
                     .frame(minHeight: 44, alignment: .leading)
             }
@@ -1393,7 +1393,7 @@ struct PlanetJournalView: View {
             }
             Section("Sprout") {
                 overviewLink(.sprout, inBook: inBook) {
-                    LabeledContent("Who answers", value: sproutEntry.rawValue)
+                    LabeledContent("Who answers", value: sproutEntry.menuTitle)
                 }
                 .accessibilityIdentifier("planet-overview-sprout")
             }
@@ -1549,7 +1549,7 @@ struct PlanetJournalView: View {
         let isCard = planet.origin == .planetCard
         return VStack(alignment: .leading, spacing: 5) {
             PlanetLabel(role: planet.role, journal: isCard ? cardJournal : journal, updating: false)
-            Text(isCard ? "HoYoLAB Planet Card" : "Imported from Files")
+            Text(isCard ? String(localized: "HoYoLAB Planet Card") : String(localized: "Imported from Files"))
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }
     }
@@ -2240,8 +2240,8 @@ private struct SproutPlanetChat: View {
 private extension PlayGoal.PackingTarget {
     func bagLabel(for title: String) -> String {
         switch self {
-        case .recipe: return "Check ingredients for “\(title)”"
-        case .gift: return "Check the gift for “\(title)”"
+        case .recipe: return String(localized: "Check ingredients for “\(title)”", locale: PlayerLanguage.locale)
+        case .gift: return String(localized: "Check the gift for “\(title)”", locale: PlayerLanguage.locale)
         }
     }
 }
@@ -2344,7 +2344,7 @@ private struct SavedGoalSearch: View {
                             destination(for: match, action: .edit)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(planet?.title ?? "My device plan").font(.subheadline).foregroundStyle(.secondary)
+                                Text(planet?.title ?? String(localized: "My device plan")).font(.subheadline).foregroundStyle(.secondary)
                                 GoalSummary(goal: match.goal, search: query)
                                 if match.goal.completed { Text("Completed").font(.caption.bold()) }
                                 if match.goal.isPutAway { Text("Put away").font(.caption.bold()) }
@@ -2412,7 +2412,7 @@ private struct SavedGoalSearch: View {
             Text(planet.title).font(.subheadline).foregroundStyle(.secondary)
             Text(gameNames.note(note)).font(.headline)
             if !note.note.isEmpty { Text(note.note).lineLimit(3) }
-            Text("\(note.state.rawValue.capitalized) · \(note.category.rawValue.capitalized) · \(note.reportedAt.formatted())")
+            Text("\(note.state.displayTitle) · \(note.category.displayTitle) · \(note.reportedAt.formatted())")
                 .font(.footnote).foregroundStyle(.secondary)
             if match.count > 1 { Text("See all \(match.count) matches").font(.subheadline) }
         }
@@ -2524,9 +2524,9 @@ private struct ReadingStatusView: View {
                             dateRow(card.latest.planetName ?? "Planet \(card.id.uid)", card.latest.observedAt)
                             ForEach(PlanetReading.Section.allCases, id: \.self) { section in
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(section.rawValue)
+                                    Text(section.displayTitle)
                                     Spacer()
-                                    Text(card.dates[section]?.formatted(date: .abbreviated, time: .standard) ?? "Not recorded")
+                                    Text(card.dates[section]?.formatted(date: .abbreviated, time: .standard) ?? String(localized: "Not recorded"))
                                         .multilineTextAlignment(.trailing)
                                 }
                                 .font(.caption).foregroundStyle(.secondary)
@@ -2537,8 +2537,8 @@ private struct ReadingStatusView: View {
                 Button("Open HoYoLAB Planet Card", action: openCard)
                 if !readings.isEmpty {
                     Button(action: openSettings) {
-                        LabeledContent("Foreground Card checks", value: allowOpeningCard ? "During use" :
-                                          foregroundCardChoice == false ? "Off" : "Visits and chat")
+                        LabeledContent("Foreground Card checks", value: allowOpeningCard ? String(localized: "During use") :
+                                          foregroundCardChoice == false ? String(localized: "Off") : String(localized: "Visits and chat"))
                     }
                 }
             } header: { GuideHeading("Planet Cards") }
@@ -2726,7 +2726,7 @@ private struct SavedPlanetView: View {
         // The ground is there while the history loads, so the page does not change colour when its list arrives.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .guideRoomGround()
-        .navigationTitle(saved?.cards.first?.planetName ?? "Planet \(role.uid)")
+        .navigationTitle(saved?.cards.first?.planetName ?? String(localized: "Planet \(role.uid)", locale: PlayerLanguage.locale))
         .toolbar {
             if let saved, request == nil {
                 ScreenshotButton(scope: PlayGoalScope(journalID: saved.id, role: role),
@@ -2819,9 +2819,13 @@ private struct PlanetTimeline: View {
             if let plan, let agenda, let nextGoal = agenda.selected.first {
                 GuideSection("Your next goal") {
                     Text(gameNames.goal(nextGoal)).font(.headline)
-                    if let bookmark = nextGoal.bookmark { Text("Where I left it · " + bookmark.text) }
+                    if let bookmark = nextGoal.bookmark { Text("Where I left it · \(bookmark.text)") }
                     if let note = nextGoal.note { Text(note) }
-                    Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
+                    if let minutes = nextGoal.minutes {
+                        Text("Your priority \(nextGoal.priority)/5 · \(minutes) min")
+                    } else {
+                        Text("Your priority \(nextGoal.priority)/5")
+                    }
                     if let gift = nextGoal.giftVisit { Text(gameNames.packingNote(gift)) }
                 }
                 if let packing = agenda.packingGoals.first, let role = cards.first?.role {
@@ -2874,7 +2878,7 @@ private struct PlanetTimeline: View {
                 Section {
                     CounterChanges(progress: progress)
                 } header: {
-                    GuideHeading(progress.comparisonNote == nil ? "Since the previous reading" : "Reading differences")
+                    GuideHeading(progress.comparisonNote == nil ? String(localized: "Since the previous reading") : String(localized: "Reading differences"))
                 } footer: {
                     Text("\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())\n\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
                 }
@@ -3019,7 +3023,7 @@ private struct CounterChanges: View {
 
     var body: some View {
         if progress.changes.isEmpty {
-            Text(progress.comparable.isEmpty ? "No counters appeared in both readings." : "The comparable counters stayed the same.")
+            Text(progress.comparable.isEmpty ? String(localized: "No counters appeared in both readings.") : String(localized: "The comparable counters stayed the same."))
         }
         if let note = progress.comparisonNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
         ForEach(progress.changes, id: \.field) { change in
@@ -3112,7 +3116,7 @@ private struct ReadingBrowser: View {
                 }
             }
         }
-        .navigationTitle(comparing == nil ? "Saved readings" : "Choose another reading")
+        .navigationTitle(comparing == nil ? String(localized: "Saved readings") : String(localized: "Choose another reading"))
     }
 }
 
@@ -3218,19 +3222,19 @@ struct NeighborVisitMove: View {
                                          lowestFavorFirst: lowestFavorFirst) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let marked, let previous = round.stops.first(where: { $0.name == marked && $0.visitedToday }) {
-                        Text("Visited today · " + gameNames.neighbor(named: previous.name)).font(.subheadline)
+                        Text("Visited today · \(gameNames.neighbor(named: previous.name))").font(.subheadline)
                         NeighborVisitButton(stop: previous, journal: journal, scope: scope, saving: $saving) { plan in
                             self.marked = nil
                             changed(plan)
                         }
                     }
                     if let next = round.additionalStop {
-                        Text("Visit " + gameNames.neighbor(named: next.name)).font(.headline)
+                        Text("Visit \(gameNames.neighbor(named: next.name))").font(.headline)
                         if lowestFavorFirst {
-                            Text(card.roster?.favorLevel(for: next.name).map { "Recorded favor · \($0)" } ?? "Favor unknown")
+                            Text(card.roster?.favorLevel(for: next.name).map { String(localized: "Recorded favor · \($0)", locale: PlayerLanguage.locale) } ?? String(localized: "Favor unknown"))
                                 .font(.subheadline)
                         }
-                        Text(next.lastVisit.map { "Last reported visit: \($0.displayDate)" } ?? "No visit recorded")
+                        Text(next.lastVisit.map { String(localized: "Last reported visit: \($0.displayDate)", locale: PlayerLanguage.locale) } ?? String(localized: "No visit recorded"))
                         Text("\(card.source) · \(card.observedAt.formatted()) · Time needed unknown")
                             .font(.footnote).foregroundStyle(.secondary)
                         NeighborVisitButton(stop: next, journal: journal, scope: scope, saving: $saving) { plan in
@@ -3259,7 +3263,7 @@ struct NeighborVisitButton: View {
     @State private var failed = false
 
     var body: some View {
-        Button(stop.visitedToday ? "Undo today’s visit" : "Mark visited today") {
+        Button(stop.visitedToday ? String(localized: "Undo today’s visit") : String(localized: "Mark visited today")) {
             saving = true
             Task { @MainActor in
                 defer { saving = false }
@@ -3270,7 +3274,7 @@ struct NeighborVisitButton: View {
         }
         .buttonStyle(.borderless)
         .disabled(saving)
-        .accessibilityLabel(stop.visitedToday ? "Undo today’s visit to \(gameNames.neighbor(named: stop.name))" : "Mark \(gameNames.neighbor(named: stop.name)) visited today")
+        .accessibilityLabel(stop.visitedToday ? String(localized: "Undo today’s visit to \(gameNames.neighbor(named: stop.name))", locale: PlayerLanguage.locale) : String(localized: "Mark \(gameNames.neighbor(named: stop.name)) visited today", locale: PlayerLanguage.locale))
         .alert("Couldn’t save the visit. Try again.", isPresented: $failed) { Button("OK") {} }
     }
 }
@@ -3292,7 +3296,7 @@ struct NeighborVisitNoteButton: View {
     }
 
     var body: some View {
-        Button(todaysNote == nil ? "Add a note to today’s visit" : "Edit today’s note") {
+        Button(todaysNote == nil ? String(localized: "Add a note to today’s visit") : String(localized: "Edit today’s note")) {
             words = todaysNote ?? ""
             editing = true
         }
@@ -3365,7 +3369,7 @@ struct NeighborRoundView: View {
                                     Text(line).font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
-                            NavigationLink("Gift guide for " + gameNames.neighbor(named: next.name)) {
+                            NavigationLink("Gift guide for \(gameNames.neighbor(named: next.name))") {
                                 NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name, rosterCard: card)
                             }
                         } else { Text(round.advice) }
@@ -3391,10 +3395,11 @@ struct NeighborRoundView: View {
                         ForEach(round.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(card.roster?.label(for: stop.name, names: gameNames) ?? gameNames.neighbor(named: stop.name)).font(.headline)
-                                Text(stop.lastVisit.map { "Last reported visit: \($0.displayDate)" } ?? "No visit recorded")
+                                Text(stop.lastVisit.map { String(localized: "Last reported visit: \($0.displayDate)", locale: PlayerLanguage.locale) } ?? String(localized: "No visit recorded"))
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let visit = stop.lastNote, let words = visit.note {
-                                    Text("Your note · \(visit.reportedAt.formatted(date: .abbreviated, time: .omitted))\n" + words)
+                                    let date = visit.reportedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(PlayerLanguage.locale))
+                                    Text("Your note · \(date)\n\(words)")
                                         .font(.footnote)
                                 }
                                 if let note = stop.giftNote(names: gameNames) { Text(note) }
@@ -3412,7 +3417,7 @@ struct NeighborRoundView: View {
                                     .buttonStyle(.borderless)
                                 }
                                 if stop.id != round.next?.id {
-                                    NavigationLink("Gift guide for " + gameNames.neighbor(named: stop.name)) {
+                                    NavigationLink("Gift guide for \(gameNames.neighbor(named: stop.name))") {
                                         NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: stop.name, rosterCard: card)
                                     }
                                     .buttonStyle(.borderless)
@@ -3443,7 +3448,7 @@ struct NeighborRoundView: View {
             if let plan, plan != latest { changed(latest) }
             plan = latest
             failure = nil
-        } catch { failure = "Couldn’t read this planet’s visits." }
+        } catch { failure = String(localized: "Couldn’t read this planet’s visits.") }
     }
 }
 
@@ -3567,7 +3572,7 @@ struct PlanetQuestions: View {
             do {
                 var shop: HomeShopReading?
                 do { shop = try await HomeShopReading.forJournal(sample: sample) }
-                catch { failure = "Couldn’t read the home shop. Other planet questions are available." }
+                catch { failure = String(localized: "Couldn’t read the home shop. Other planet questions are available.") }
                 let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
                                                                samplePrices: sample, checkIn: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
@@ -3665,7 +3670,7 @@ private struct JournalAnswer: View {
         Picker("Category", selection: $options.search.category) {
             Text("All categories").tag(nil as CollectionNote.Category?)
             ForEach(CollectionNote.Category.allCases, id: \.self) { category in
-                Text(category.rawValue.capitalized).tag(Optional(category))
+                Text(category.displayTitle).tag(Optional(category))
             }
         }
         CollectionReportFilter(after: $options.search.after)
@@ -3675,7 +3680,7 @@ private struct JournalAnswer: View {
         Picker("Status", selection: $options.search.state) {
             Text("All").tag(nil as CollectionNote.State?)
             ForEach(CollectionNote.State.allCases, id: \.self) { state in
-                Text(state.rawValue.capitalized).tag(Optional(state))
+                Text(state.displayTitle).tag(Optional(state))
             }
         }
     }
@@ -3740,7 +3745,7 @@ private struct JournalAnswer: View {
                     if goalID != nil {
                         Text("Where did I leave this goal?").font(.headline)
                     } else {
-                        Text(harvest == nil ? question.title : "Where should I sell this harvest?").font(.headline)
+                        Text(harvest == nil ? question.title : String(localized: "Where should I sell this harvest?")).font(.headline)
                     }
                     switch question.id {
                     case _ where visit != nil:
@@ -3782,8 +3787,8 @@ private struct JournalAnswer: View {
                         Toggle("Compare from a date", isOn: $options.useDate)
                         if options.useDate {
                             DatePicker("Since", selection: $options.date)
-                            Text(["get_shop_stock_changes", "get_returning_player_brief"].contains(question.id) ? "Uses each section’s last reading at or before this time."
-                                 : "Uses the last reading at or before this time.").font(.footnote).foregroundStyle(.secondary)
+                            Text(["get_shop_stock_changes", "get_returning_player_brief"].contains(question.id) ? String(localized: "Uses each section’s last reading at or before this time.")
+                                 : String(localized: "Uses the last reading at or before this time.")).font(.footnote).foregroundStyle(.secondary)
                         }
                     case "get_home_crop_bids":
                         if let harvest {
@@ -3804,16 +3809,16 @@ private struct JournalAnswer: View {
                     }
                 }
                 // The dated words stay in full under a card, for reading closely, copying and VoiceOver.
-                Section(answerCards.isEmpty ? "From your journal" : "In full") {
+                Section(answerCards.isEmpty ? String(localized: "From your journal") : String(localized: "In full")) {
                     if let answer {
                         Text(answer).textSelection(.enabled).accessibilityIdentifier("journal-answer-text")
                     }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
-                        Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
+                        Button(isTimeline ? String(localized: "Older comparisons") : String(localized: "Next reports")) { options.reportOffset = nextOffset }
                     }
                     if options.reportOffset > 0 {
-                        Button(isTimeline ? "Newer comparisons" : "Previous reports") {
+                        Button(isTimeline ? String(localized: "Newer comparisons") : String(localized: "Previous reports")) {
                             let step = isTimeline ? LocalPlanetSession.timelinePageSize : LocalPlanetSession.collectionPageSize
                             options.reportOffset = max(0, options.reportOffset - step)
                         }
@@ -3853,7 +3858,7 @@ private struct JournalAnswer: View {
                     return
                 }
                 guard options.units.isEmpty || (Int(options.units) ?? 0) > 0 else {
-                    answer = "Enter a positive whole number of units."
+                    answer = String(localized: "Enter a positive whole number of units.")
                     return
                 }
                 answer = nil
@@ -4138,7 +4143,7 @@ struct JournalAnswerLinks: View {
                                        "next_collection_visit", "plan_play_session"]) {
                 ForEach(searches.isEmpty ? [CollectionSearch()] : searches, id: \.self) { search in
                     let label = searches.count > 1 && !search.summary.isEmpty
-                        ? "My collection notes · \(search.summary)" : "My collection notes"
+                        ? String(localized: "My collection notes · \(search.summary)", locale: PlayerLanguage.locale) : String(localized: "My collection notes")
                     NavigationLink(label) {
                         CollectionNotesView(journal: goals, scope: scope, sample: sample, search: search)
                     }
@@ -4183,6 +4188,19 @@ struct JournalAnswerLinks: View {
                     }
                 }
             }
+        }
+    }
+}
+
+extension PlanetReading.Section {
+    var displayTitle: String {
+        switch self {
+        case .profile: String(localized: "Profile")
+        case .activity: String(localized: "Account activity")
+        case .record: String(localized: "Record card")
+        case .summary: String(localized: "Omnidex summary")
+        case .categories: String(localized: "Omnidex categories")
+        case .neighbors: String(localized: "Neighbor list")
         }
     }
 }

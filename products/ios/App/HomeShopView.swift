@@ -47,8 +47,8 @@ struct MarketAdviceView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ViewBuilder private func copyButton(_ code: String, backup: Bool = false) -> some View {
-        let title = backup ? "Copy backup Star Code" : "Copy Star Code"
-        let confirmation = backup ? "Backup Star Code copied" : "Star Code copied"
+        let title = backup ? String(localized: "Copy backup Star Code") : String(localized: "Copy Star Code")
+        let confirmation = backup ? String(localized: "Backup Star Code copied") : String(localized: "Star Code copied")
         let button = Button {
             UIPasteboard.general.string = code
             copiedCode = code
@@ -91,7 +91,7 @@ struct MarketAdviceView: View {
                         .animation(receipt && !reduceMotion ? .easeOut(duration: 0.18) : nil, value: total)
                 }
                 Text(sale.headline).font(.headline).textSelection(.enabled)
-                Text("Period ends \(sale.endsAt, format: .dateTime.day().month(.abbreviated).year().hour().minute().second())")
+                Text("Period ends \(sale.endsAt.formatted(.dateTime.day().month(.abbreviated).year().hour().minute().second().locale(PlayerLanguage.locale)))")
                     .font(.subheadline)
             } else {
                 Text(advice.text).textSelection(.enabled)
@@ -250,9 +250,9 @@ struct HomeShopView: View {
                 GuideSection("Your price reminder") {
                     TimelineView(.explicit([Date.now, reminderEnd].sorted())) { context in
                         if context.date < reminderEnd {
-                            Text("Saved period ends \(reminderEnd, format: .dateTime)")
+                            Text("Saved period ends \(reminderEnd.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                         } else {
-                            Text("Saved period ended \(reminderEnd, format: .dateTime)")
+                            Text("Saved period ended \(reminderEnd.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                         }
                     }
                     if let reading {
@@ -266,7 +266,7 @@ struct HomeShopView: View {
             }
             if let reading = reading ?? sample {
                 let boardOnly = reading.boardOnlyCrops
-                GuideSection(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
+                GuideSection(sample == nil ? String(localized: "Starmigo home shop") : String(localized: "Sample shop · synthetic bids")) {
                     NavigationLink("Compare my harvest") {
                         HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice) {
                             self.reading = $0
@@ -367,7 +367,7 @@ struct HomeShopView: View {
             Section {
                 Button("Open Starmigo shop") { connecting = true }
                     .disabled(opening)
-                Button(reading == nil ? "Open shop reading from Files" : "Choose another shop reading") { picking = true }
+                Button(reading == nil ? String(localized: "Open shop reading from Files") : String(localized: "Choose another shop reading")) { picking = true }
                     .disabled(opening)
                 if let saved = reading {
                     Button("Clear shop history", role: .destructive) { clearingHistory = true }
@@ -608,7 +608,7 @@ private struct HomePriceHistoryView: View {
                     }
                     .wholeChoiceAtLargeText()
                 } footer: {
-                    Text(sample ? "Synthetic home bids." : "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown.")
+                    Text(sample ? String(localized: "Synthetic home bids.") : String(localized: "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown."))
                 }
                 GuideSection("Across saved displays") {
                     Text(CropPricePoint.summary(points))
@@ -674,7 +674,7 @@ struct PriceWatchesView: View {
                     }
                     .wholeChoiceAtLargeText()
                     TextField("Minimum Dough per unit", text: $minimum).keyboardType(.numberPad).focused($typing)
-                    Button(saved == nil ? "Watch this price" : "Update target") {
+                    Button(saved == nil ? String(localized: "Watch this price") : String(localized: "Update target")) {
                         guard let draft else { return }
                         change(draft.itemID, draft.minimum)
                     }
@@ -690,17 +690,17 @@ struct PriceWatchesView: View {
                 }
                 if let failure { Text(failure) }
             } footer: {
-                Text(sample ? "Practice with sample prices at the time of this reading. These targets stay in the sample." :
-                     "Targets belong to the device plan. " + PriceNoticeSettings.timing)
+                Text(sample ? String(localized: "Practice with sample prices at the time of this reading. These targets stay in the sample.") :
+                     String(localized: "Targets belong to the device plan. \(PriceNoticeSettings.timing)"))
             }
             if let reading, preview != nil || !targets.isEmpty {
                 let boundaries = [Date.now] + reading.priceChanges()
                 GuideSection("Selected display") {
-                    Text("Shop observed \(reading.observedAt, format: .dateTime)")
-                    if let board = reading.board { Text("Board observed \(board.observedAt, format: .dateTime)") }
+                    Text("Shop observed \(reading.observedAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
+                    if let board = reading.board { Text("Board observed \(board.observedAt.formatted(.dateTime.locale(PlayerLanguage.locale)))") }
                     else { Text("Home bids only. No buyer board saved with this display.") }
-                    if let end = reading.endsAt { Text("Home period ends \(end, format: .dateTime)") }
-                    if let end = reading.board?.endsAt { Text("Board ends \(end, format: .dateTime)") }
+                    if let end = reading.endsAt { Text("Home period ends \(end.formatted(.dateTime.locale(PlayerLanguage.locale)))") }
+                    if let end = reading.board?.endsAt { Text("Board ends \(end.formatted(.dateTime.locale(PlayerLanguage.locale)))") }
                     TimelineView(.explicit(boundaries.sorted())) { context in
                         let time = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
                         if let preview {
@@ -963,7 +963,7 @@ private struct HarvestView: View {
 
     private var quantities: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(sample ? "Sample harvest" : "My harvest")
+            Text(sample ? String(localized: "Sample harvest") : String(localized: "My harvest"))
                 .font(.system(.title2, design: .rounded, weight: .bold))
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in

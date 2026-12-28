@@ -29,8 +29,8 @@ struct GiftFinderView: View {
                     .accessibilityIdentifier("gift-item-name")
                 Button("Find Neighbors") { search(name) }.disabled(name.isEmpty)
             } footer: {
-                Text(sample ? "Try Wheat or Pear Lantern from the sample planet."
-                     : "Use the game name or English. Your search stays on this device.")
+                Text(sample ? String(localized: "Try Wheat or Pear Lantern from the sample planet.")
+                     : String(localized: "Use the game name or English. Your search stays on this device."))
             }
             if let bagNotice { Text(bagNotice).font(.footnote) }
             if let planet, request == nil {
@@ -104,7 +104,7 @@ struct GiftFinderView: View {
         } catch {
             guard !Task.isCancelled else { return }
             planet = nil
-            bagNotice = "Couldn’t open this planet’s bag. You can still search by name."
+            bagNotice = String(localized: "Couldn’t open this planet’s bag. You can still search by name.")
         }
     }
 
@@ -138,7 +138,7 @@ struct GiftFinderView: View {
                 }
             }
         case .notFound:
-            Text(sample ? "Try Wheat or Pear Lantern." : "No item with that name. Try the name as it appears in the game.")
+            Text(sample ? String(localized: "Try Wheat or Pear Lantern.") : String(localized: "No item with that name. Try the name as it appears in the game."))
         case .missing:
             Text("Miracle Parade no longer lists this item. Try its name as it appears in the game.")
         case .matches(let matches):
@@ -160,13 +160,13 @@ struct GiftFinderView: View {
                 reactions(matches.others)
                 if matches.others.isEmpty { Text("No other Neighbor has a listed reaction to this item.") }
                 if !matches.noReaction.isEmpty {
-                    Text("No listed reaction · " + matches.noReaction.joined(separator: ", "))
+                    Text("No listed reaction · \(matches.noReaction.formatted(.list(type: .and).locale(PlayerLanguage.locale)))")
                 }
                 if !matches.noPreferences.isEmpty {
-                    Text("No gift preferences published · " + matches.noPreferences.joined(separator: ", "))
+                    Text("No gift preferences published · \(matches.noPreferences.formatted(.list(type: .and).locale(PlayerLanguage.locale)))")
                 }
             } header: {
-                GuideHeading(matches.rosterHeading == nil ? "Neighbors" : "Other Neighbors")
+                GuideHeading(matches.rosterHeading == nil ? String(localized: "Neighbors") : String(localized: "Other Neighbors"))
             } footer: {
                 Text("A missing reaction is unknown. A trait is a clue. Check before giving a gift.")
             }
@@ -183,10 +183,22 @@ struct GiftFinderView: View {
         ForEach(rows.indices, id: \.self) { index in
             let row = rows[index]
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(row.name) · \(row.reaction.rawValue)").font(.headline)
+                Text("\(row.name) · \(row.reaction.reviewTitle)").font(.headline)
                 if !row.details.isEmpty { Text(row.details.joined(separator: " · ")).font(.subheadline) }
                 ForEach(row.reasons.indices, id: \.self) { i in Text(row.reasons[i].text) }
             }
+        }
+    }
+}
+
+private extension GiftFinder.Reaction {
+    var reviewTitle: String {
+        switch self {
+        case .loved: String(localized: "loved")
+        case .liked: String(localized: "liked")
+        case .mixed: String(localized: "mixed")
+        case .disliked: String(localized: "disliked")
+        case .unknown: String(localized: "unknown")
         }
     }
 }

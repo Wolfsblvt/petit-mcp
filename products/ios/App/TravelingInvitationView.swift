@@ -70,7 +70,7 @@ struct TravelingInvitationView: View {
             received = try TravelingInvitation(file: Data(contentsOf: url, options: .mappedIfSafe))
             reply = ""
             problem = nil
-        } catch { problem = "Couldn’t open this invitation. Choose a traveling invitation file." }
+        } catch { problem = String(localized: "Couldn’t open this invitation. Choose a traveling invitation file.") }
     }
 
     private func prepareReview() {
@@ -83,7 +83,7 @@ struct TravelingInvitationView: View {
                 review = Review(card: try .init(kind: kind, title: title, prompt: prompt), includeReply: false)
             }
             problem = nil
-        } catch { problem = "Give your invitation a title and something for your friend to try." }
+        } catch { problem = String(localized: "Give your invitation a title and something for your friend to try.") }
     }
 }
 
@@ -147,7 +147,7 @@ private struct InvitationShare: View {
                     if let picture, picture.includesReply == includeReply, let image = UIImage(data: picture.image.png) {
                         DisclosureGroup("Picture preview") {
                             Image(uiImage: image).resizable().scaledToFit()
-                                .accessibilityLabel("Invitation picture for " + selection.title)
+                                .accessibilityLabel("Invitation picture for \(selection.title)")
                             ShareLink(item: picture.image, preview: SharePreview(selection.title, image: Image(uiImage: image))) {
                                 Text("Share invitation picture")
                             }
@@ -157,7 +157,7 @@ private struct InvitationShare: View {
                         do {
                             file = JournalExportDocument(data: try selection.file())
                             exporting = true
-                        } catch { message = "Couldn’t prepare this invitation." }
+                        } catch { message = String(localized: "Couldn’t prepare this invitation.") }
                     }
                     if let scope {
                         Button("Keep a private journal copy") { keepPage(in: scope) }.disabled(saving)
@@ -177,7 +177,7 @@ private struct InvitationShare: View {
                           defaultFilename: "Traveling invitation") { result in
                 switch result {
                 case .success(let url): message = "Saved " + url.lastPathComponent
-                case .failure: message = "Couldn’t save the invitation to Files."
+                case .failure: message = String(localized: "Couldn’t save the invitation to Files.")
                 }
             }
             .task(id: includeReply) { makePicture() }
@@ -199,8 +199,8 @@ private struct InvitationShare: View {
             do {
                 saved = try await MemoryBook.device.save(id: pageID, in: scope, title: chosen.title,
                     allowsRecall: false, travelingInvitation: chosen)
-                message = "Saved a private journal page."
-            } catch { message = "Couldn’t save this invitation to the journal." }
+                message = String(localized: "Saved a private journal page.")
+            } catch { message = String(localized: "Couldn’t save this invitation to the journal.") }
         }
     }
 }

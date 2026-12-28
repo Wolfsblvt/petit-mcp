@@ -47,7 +47,7 @@ struct CropBagView: View {
                             VStack(alignment: .leading) {
                                 LabeledContent(gameNames.stack(crop), value: "\(crop.quantity) units")
                                 if !uses.isEmpty {
-                                    Text("Can use this grade · " + uses.map(gameNames.goal).joined(separator: ", "))
+                                    Text("Can use this grade · \(uses.map(gameNames.goal).formatted(.list(type: .and).locale(PlayerLanguage.locale)))")
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                                 if plan.needsRecount(crop) {
@@ -59,8 +59,8 @@ struct CropBagView: View {
                         .accessibilityIdentifier("bag-crop-\(crop.itemID)")
                         .swipeActions(allowsFullSwipe: false) { forgetIconAction(crop) }
                         if scope.role != nil, let first = uses.first {
-                            let label = uses.count == 1 ? "Check \(gameNames.stack(crop)) for \(gameNames.goal(first))"
-                                : "Check \(gameNames.stack(crop)) for \(uses.count) goals"
+                            let label = uses.count == 1 ? String(localized: "Check \(gameNames.stack(crop)) for \(gameNames.goal(first))", locale: PlayerLanguage.locale)
+                                : String(localized: "Check \(gameNames.stack(crop)) for \(uses.count) goals", locale: PlayerLanguage.locale)
                             NavigationLink(label) {
                                 RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
                                               countsChanged: { self.plan = $0 }, include: uses.dropFirst().map(\.id),
@@ -98,7 +98,7 @@ struct CropBagView: View {
                                 Button("Forget", role: .destructive) {
                                     Task {
                                         do { self.plan = try await journal.forgetNamedStack(stack, in: scope) }
-                                        catch { self.error = "Couldn’t remove this count. Reopen the bag to check it." }
+                                        catch { self.error = String(localized: "Couldn’t remove this count. Reopen the bag to check it.") }
                                     }
                                 }
                                 forgetIconAction(stack)
@@ -121,7 +121,7 @@ struct CropBagView: View {
                 ScreenshotButton(scope: scope, changed: {
                     Task {
                         do { plan = try await journal.read(scope) }
-                        catch { self.error = "Couldn’t reload this bag." }
+                        catch { self.error = String(localized: "Couldn’t reload this bag.") }
                     }
                 })
             }
@@ -129,12 +129,12 @@ struct CropBagView: View {
         .task {
             let savedPlan: PlayGoals
             do { savedPlan = try await journal.read(scope) }
-            catch { self.error = "Couldn’t open this planet’s crop counts."; return }
+            catch { self.error = String(localized: "Couldn’t open this planet’s crop counts."); return }
             plan = savedPlan
             do {
                 let display = try await HomeShopReading.forJournal(sample: sample)
                 if shop == nil || (display?.observedAt ?? .distantPast) >= (shop?.observedAt ?? .distantPast) { shop = display }
-            } catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
+            } catch { self.error = String(localized: "Couldn’t read the home shop. You can still record a crop by item ID.") }
         }
         .onChange(of: foregroundMarket.saved) { display in
             guard !sample, let display, display.observedAt > (shop?.observedAt ?? .distantPast) else { return }
@@ -168,7 +168,7 @@ struct CropBagView: View {
             Button("Forget icon") {
                 Task {
                     do { self.plan = try await journal.forgetBackpackIcon(stack, in: scope) }
-                    catch { self.error = "Couldn’t remove the icon match. Reopen the bag to check the latest count." }
+                    catch { self.error = String(localized: "Couldn’t remove the icon match. Reopen the bag to check the latest count.") }
                 }
             }
         }
@@ -236,7 +236,7 @@ private struct ItemUsesView: View {
                 else {
                     let matches = try await CatalogueReader.shared.cropGrades(language: gameNames.code).filter { $0.itemID == stack.itemID }
                     guard matches.count == 1, let grade = matches.first else {
-                        if !Task.isCancelled { failure = "This crop grade has no unique catalogue match. Check the grade in game." }
+                        if !Task.isCancelled { failure = String(localized: "This crop grade has no unique catalogue match. Check the grade in game.") }
                         return
                     }
                     id = grade.id
@@ -406,8 +406,8 @@ private struct CropEditor: View {
             defer { saving = false }
             do { try await save(draft, forget); dismiss() }
             catch PlayGoalJournal.InputError.supersededCount {
-                error = "This crop already has a count from that time or later. Check the screenshot time or record a current count."
-            } catch { self.error = "Couldn’t save the change. Your previous count is still available." }
+                error = String(localized: "This crop already has a count from that time or later. Check the screenshot time or record a current count.")
+            } catch { self.error = String(localized: "Couldn’t save the change. Your previous count is still available.") }
         }
     }
 }
@@ -452,10 +452,19 @@ struct ScreenshotReview: View {
 
         var title: String {
             switch self {
-            case .count: "Bag screenshot"
-            case .name, .names: "Collection screenshot"
-            case .packing: "Packing screenshot"
-            case .crops: "Crop screenshot"
+            case .count: String(localized: "Bag screenshot")
+            case .name, .names: String(localized: "Collection screenshot")
+            case .packing: String(localized: "Packing screenshot")
+            case .crops: String(localized: "Crop screenshot")
+            }
+        }
+
+        var pickerTitle: String {
+            switch self {
+            case .count: String(localized: "Choose a bag screenshot")
+            case .name, .names: String(localized: "Choose a collection screenshot")
+            case .packing: String(localized: "Choose a packing screenshot")
+            case .crops: String(localized: "Choose a crop screenshot")
             }
         }
     }
@@ -500,7 +509,7 @@ struct ScreenshotReview: View {
                     if case .photo(let item) = input { return item }
                     return nil
                 }, set: { item in if let item { input = .photo(item) } }), matching: .images) {
-                    Text(preview == nil ? "Choose a " + target.title.lowercased() : "Choose another screenshot")
+                    Text(preview == nil ? target.pickerTitle : String(localized: "Choose another screenshot"))
                 }
             }
             if sample, preview == nil, !reading {
@@ -626,10 +635,10 @@ struct ScreenshotReview: View {
                         try await save(counts, takenAt)
                         if let backInBook { backInBook() } else { dismiss() }
                     } catch PlayGoalJournal.InputError.supersededCount {
-                        saveError = "Nothing saved. A saved count is newer or was entered manually at this time. Check the time or clear that row."
+                        saveError = String(localized: "Nothing saved. A saved count is newer or was entered manually at this time. Check the time or clear that row.")
                     } catch PlayGoalJournal.InputError.missingGradeTable {
-                        saveError = "Nothing saved. Reopen the recipe or gift online and save it again to refresh the market grade."
-                    } catch { saveError = "Couldn’t save these counts. Check the items and try again." }
+                        saveError = String(localized: "Nothing saved. Reopen the recipe or gift online and save it again to refresh the market grade.")
+                    } catch { saveError = String(localized: "Couldn’t save these counts. Check the items and try again.") }
                 }
             }.disabled(!valid || filled.isEmpty)
         } footer: { Text("Only the counts and time go into your bag. The image stays out of the journal.") }
@@ -687,8 +696,8 @@ struct ScreenshotReview: View {
             text = result
             switch target {
             case .name, .names:
-                if result.names.isEmpty { error = "No readable names found. Try a closer screenshot or type the names manually." }
-            case .count where result.counts.isEmpty: error = "No clear stack count found. You can enter a number you can read in the image."
+                if result.names.isEmpty { error = String(localized: "No readable names found. Try a closer screenshot or type the names manually.") }
+            case .count where result.counts.isEmpty: error = String(localized: "No clear stack count found. You can enter a number you can read in the image.")
             default: break
             }
         } catch {
@@ -854,7 +863,7 @@ struct BagSaleView: View {
                 Text("Use this device’s home shop prices for the selected bag. Starmigo supplies no planet ID for the shop.")
             }
             HarvestTarget(target: $target, editing: $editing)
-            GuideSection(sample ? "Sample sale at the reading time" : "Sale estimate") {
+            GuideSection(sample ? String(localized: "Sample sale at the reading time") : String(localized: "Sale estimate")) {
                 if !sample {
                     Button("Read current Starmigo prices") {
                         editing = nil

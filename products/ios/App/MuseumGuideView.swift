@@ -30,8 +30,8 @@ struct MuseumGuideView: View {
                     ForEach(plan.museumDonations.filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { entry in
                         VStack(alignment: .leading) {
                             Text(entry.name).font(.headline)
-                            Text(entry.mark == .donated ? "Donated" : "Not donated").font(.subheadline)
-                            Text(entry.source == .screenshot ? "Reviewed screenshot" : "Player report").font(.caption)
+                            Text(entry.mark == .donated ? String(localized: "Donated") : String(localized: "Not donated")).font(.subheadline)
+                            Text(entry.source == .screenshot ? String(localized: "Reviewed screenshot") : String(localized: "Player report")).font(.caption)
                             if let date = entry.instant {
                                 Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                             }
@@ -61,7 +61,7 @@ struct MuseumGuideView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
-                                Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? "Donated" : "Not donated" } ?? "Unknown")
+                                Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? "Donated" : "Not donated" } ?? String(localized: "Unknown"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -120,15 +120,15 @@ struct MuseumGuideView: View {
             plan = try await journal.read(scope)
             notice = saved == 0 ? "Existing same or newer mark retained." : "Saved \(creature.title)."
             selected = nil
-        } catch { notice = "Couldn’t save this mark. Review its date and any existing observation." }
+        } catch { notice = String(localized: "Couldn’t save this mark. Review its date and any existing observation.") }
     }
 
     private func forget(_ entry: MuseumDonation) async {
         do {
             try await journal.forgetMuseumDonation(entry, in: scope)
             plan = try await journal.read(scope)
-            notice = "Donation status is now unknown."
-        } catch { notice = "Couldn’t forget this mark. Reload the current observation." }
+            notice = String(localized: "Donation status is now unknown.")
+        } catch { notice = String(localized: "Couldn’t forget this mark. Reload the current observation.") }
     }
 }
 
@@ -148,11 +148,11 @@ private struct MuseumCatchTripView: View {
                 }
                 Picker("Season", selection: $conditions.season) {
                     Text("Unknown").tag(nil as CreatureGuide.Season?)
-                    ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                    ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
                 }
                 Picker("Weather", selection: $conditions.weather) {
                     Text("Unknown").tag(nil as CreatureGuide.Weather?)
-                    ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                    ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.displayTitle).tag(Optional($0)) }
                 }
                 Picker("Hour in game", selection: $conditions.hour) {
                     Text("Unknown").tag(nil as Int?)

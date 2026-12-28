@@ -113,12 +113,12 @@ struct PriceNoticeView: View {
             GuideSection("Price found") {
                 Text(crop + " [\(notice.itemID)]").font(.headline)
                 Text("\(notice.price) Dough per unit").font(.title3.weight(.semibold))
-                Text("Observed \(notice.observedAt, format: .dateTime)")
+                Text("Observed \(notice.observedAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                 TimelineView(.explicit([Date.now, notice.endsAt].sorted())) { context in
                     if context.date < notice.endsAt {
-                        Text("Bid ends \(notice.endsAt, format: .dateTime)")
+                        Text("Bid ends \(notice.endsAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                     } else {
-                        Text("Bid ended \(notice.endsAt, format: .dateTime)")
+                        Text("Bid ended \(notice.endsAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                     }
                 }
             }
@@ -126,7 +126,7 @@ struct PriceNoticeView: View {
                 GuideSection("Your target") {
                     Text("\(watch.minimum) Dough per unit")
                     if let reading {
-                        Text("Latest shop display \(reading.observedAt, format: .dateTime)")
+                        Text("Latest shop display \(reading.observedAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                         TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
                             MarketAdviceView(advice: watch.evaluate(reading, at: context.date).advice)
                         }

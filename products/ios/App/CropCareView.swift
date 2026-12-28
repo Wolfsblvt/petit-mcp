@@ -58,7 +58,7 @@ struct CropCareView: View {
                         condition("Pests present?", value: $pests)
                     }
                 } header: {
-                    GuideHeading(sample ? "Sample plot" : "Your plot")
+                    GuideHeading(sample ? String(localized: "Sample plot") : String(localized: "Your plot"))
                 }
                 lines("Care now", plan.care)
                 Section {
@@ -99,7 +99,7 @@ struct CropCareView: View {
                 Text(failure)
                 Button("Try again") { attempt += 1 }
             } else if guide == nil || table == nil {
-                ProgressView(guide == nil ? "Reading farming conditions…" : "Reading seed details…")
+                ProgressView(guide == nil ? String(localized: "Reading farming conditions…") : String(localized: "Reading seed details…"))
             }
         }
         .scrollDismissesKeyboard(.immediately)
@@ -191,7 +191,7 @@ struct SeedShoppingView: View {
     var body: some View {
         let result = estimate
         GuidePage(.growing, title: "Seed shopping") {
-            GuideSection(sample ? "Sample shopping list" : "Your shopping list") {
+            GuideSection(sample ? String(localized: "Sample shopping list") : String(localized: "Your shopping list")) {
                 TextField("Dough available (optional)", text: $budget)
                     .keyboardType(.numberPad).focused($typing)
                 if let plan {

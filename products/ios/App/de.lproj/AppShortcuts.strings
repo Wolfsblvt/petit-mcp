@@ -1,0 +1,10 @@
+"Plan my first move in ${applicationName}" = "Plane meinen ersten Schritt in ${applicationName}";
+"What should I do first in ${applicationName}" = "Was soll ich zuerst tun in ${applicationName}";
+"Find my saved goals in ${applicationName}" = "Zeig meine gespeicherten Ziele in ${applicationName}";
+"Where did I leave off in ${applicationName}" = "Wo bin ich stehen geblieben in ${applicationName}";
+"What can I catch in ${applicationName}" = "Was kann ich fangen in ${applicationName}";
+"What ${kind} can I catch in ${applicationName}" = "Welche ${kind} kann ich fangen in ${applicationName}";
+"Who should I visit in ${applicationName}" = "Wen soll ich besuchen in ${applicationName}";
+"Check a crop price in ${applicationName}" = "Prüfe einen Erntepreis in ${applicationName}";
+"Save a journal note in ${applicationName}" = "Speichere eine Tagebuchnotiz in ${applicationName}";
+"Finish a saved goal in ${applicationName}" = "Schließe ein gespeichertes Ziel in ${applicationName} ab";

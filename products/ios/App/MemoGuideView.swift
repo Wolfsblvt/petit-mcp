@@ -42,8 +42,8 @@ struct MemoGuideView: View {
                 TextField("Memo or feature title", text: $query)
                 TextField("Neighbor name or ID", text: $neighbor)
             } footer: {
-                Text(sample ? "Sample stories and unlocks for practice." :
-                     "Search by game name or English name on your device. Story clues may include later stages. Check your current objective in game.")
+                Text(sample ? String(localized: "Sample stories and unlocks for practice.") :
+                     String(localized: "Search by game name or English name on your device. Story clues may include later stages. Check your current objective in game."))
             }
             if let guide {
                 let matches = guide.search(query, neighbor: neighbor)
@@ -223,7 +223,7 @@ struct GameGuidesView: View {
         let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
         guard term.count <= 200 else {
-            failure = "Use at most 200 characters for a gameplay search."
+            failure = String(localized: "Use at most 200 characters for a gameplay search.")
             return
         }
         failure = nil
@@ -277,7 +277,7 @@ struct GameCalendarView: View {
                     if running.count > 1 { Text("Two seasons touch this date. Choose the one shown in your game.").font(.footnote) }
                     ForEach(Array(schedule.seasons.enumerated()), id: \.offset) { entry in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(entry.element.season?.capitalized ?? "Unspecified season").font(.headline)
+                            Text(entry.element.season?.capitalized ?? String(localized: "Unspecified season")).font(.headline)
                             dates(entry.element)
                             if let occasion = entry.element.seasonReminder,
                                running.contains(occasion), occasion.key != focusedReminder?.key {
@@ -364,8 +364,8 @@ struct GameEventCalendarView: View {
                         Text("No published deadlines in the next 7 game days.").font(.title3.weight(.semibold))
                     } else {
                         let count = calendar.weekDeadlineCount
-                        Text(count == 1 ? "1 published deadline in the next 7 game days."
-                             : "\(count) published deadlines in the next 7 game days.")
+                        Text(count == 1 ? String(localized: "1 published deadline in the next 7 game days.")
+                             : String(localized: "\(count) published deadlines in the next 7 game days.", locale: PlayerLanguage.locale))
                             .font(.title3.weight(.semibold))
                     }
                     Text("From \(loadedDay)").font(.subheadline).foregroundStyle(.secondary)
@@ -375,7 +375,7 @@ struct GameEventCalendarView: View {
                             Text((event.upcoming(on: loadedDay) ? "Upcoming · Starts " : "Started ") + event.start.replacingOccurrences(of: "T", with: " "))
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(event.title).font(.headline)
-                            Text(event.end == nil ? event.endingLabel : "Ends \(event.endingLabel)").font(.subheadline.weight(.semibold))
+                            Text(event.end == nil ? event.endingLabel : String(localized: "Ends \(event.endingLabel)", locale: PlayerLanguage.locale)).font(.subheadline.weight(.semibold))
                             if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
                             if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
                             if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
@@ -556,7 +556,7 @@ struct RedeemCodesView: View {
         } catch {
             if !Task.isCancelled {
                 table = nil
-                issue = "Couldn’t load the code list. You can still open the official redemption page."
+                issue = String(localized: "Couldn’t load the code list. You can still open the official redemption page.")
             }
         }
     }
@@ -739,7 +739,7 @@ private struct VignetteAcquisitionView: View {
     @State private var attempt = 0
 
     var body: some View {
-        GuidePage(.reference, title: setup.referenceName ?? "Acquisition") {
+        GuidePage(.reference, title: setup.referenceName ?? String(localized: "Acquisition")) {
             GuideSection("Gather or buy") {
                 if let comparison { Text(comparison).textSelection(.enabled) }
                 else if let comparisonError { Text(comparisonError) }

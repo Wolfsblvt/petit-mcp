@@ -20,7 +20,7 @@ struct CollectionVisitLink: View {
                     CreatureOutingView(journal: journal, scope: scope, sample: sample)
                 }
             default:
-                NavigationLink("My notes · " + category.rawValue.capitalized) {
+                NavigationLink("My notes · \(category.displayTitle)") {
                     CollectionNotesView(journal: journal, scope: scope, sample: sample, category: category)
                 }
             }
@@ -132,7 +132,7 @@ struct RewardVisit: View {
                         }
                     }
                 } header: {
-                    GuideHeading(sample ? "Sample rewards" : "Closest known milestones")
+                    GuideHeading(sample ? String(localized: "Sample rewards") : String(localized: "Closest known milestones"))
                 } footer: {
                     Text("Choose one track. Your counts can’t confirm a specific discovery or a claimed reward.")
                 }
@@ -160,7 +160,7 @@ struct RewardVisit: View {
                 }
                 if let rank = plan.rank { GuideSection("Archivist") { Text(rank) } }
                 if !plan.unknown.isEmpty {
-                    Text("Missing counts · " + plan.unknown.joined(separator: ", ")).foregroundStyle(.secondary)
+                    Text("Missing counts · \(plan.unknown.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").foregroundStyle(.secondary)
                 }
                 if !sample { Link("Miracle Parade · Omnidex", destination: OmnidexRewards.source) }
             } else if let failure {

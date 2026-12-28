@@ -300,7 +300,7 @@ private actor JournalSearchIndex {
         case .place(let name):
             attributes.title = name
             attributes.displayName = name
-            attributes.contentDescription = "Place in your journal"
+            attributes.contentDescription = String(localized: "Place in your journal")
         }
         attributes.contentCreationDate = page.date
         if !page.isIdea, let key = page.pictures.first {
