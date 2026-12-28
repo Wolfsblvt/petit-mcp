@@ -39,7 +39,7 @@ enum DailyLookup {
             }
             board = match
         }
-        let guide = try await DailyGuide.load(using: reader)
+        let guide = try await DailyGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         let matches = guide.search(query, on: board, sharedOnly: shared)
         var lines = matches.map { item in
             let sets = item.sets.isEmpty ? "" : " · Set " + item.sets.map(String.init).joined(separator: ", ")
@@ -110,7 +110,7 @@ enum DailyLookup {
             throw MCPError.invalidParams("Which tasks are still open, or how many first Bazaar tasks have you completed?")
         }
 
-        let guide = try await DailyGuide.load(using: reader)
+        let guide = try await DailyGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         let selection = try select(tasks, in: guide)
         let activities = guide.activities(openIDs: selection.ids).map { activity in
             activity.action + "\n" + activity.tasks.map(\.details).joined(separator: "\n")
@@ -135,7 +135,7 @@ enum DailyLookup {
             throw MCPError.invalidParams("Give the open tasks to add by board and title.")
         }
         let observation = try screenshotObservation(args["screenshot"])
-        let guide = try await DailyGuide.load(using: reader)
+        let guide = try await DailyGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         let selection = try select(tasks, in: guide)
         let source = "Miracle Parade · \(DailyGuide.source.absoluteString)"
         guard selection.questions.isEmpty else {

@@ -34,9 +34,9 @@ public struct OmnidexRewards: Decodable, Sendable {
         let count, score, rank: Int?
         let reward: [Item]?
 
-        var prizes: String {
+        func prizes(language: String) -> String {
             (reward ?? []).compactMap { item -> String? in
-                guard let name = item.name?["eng"] else { return nil }
+                guard let name = item.name?.gameName(language) else { return nil }
                 return name + (item.qty.map { " × \($0)" } ?? "")
             }.joined(separator: ", ")
         }
@@ -106,9 +106,12 @@ public struct OmnidexRewards: Decodable, Sendable {
 
     public private(set) var offlineNotice: String?
 
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        let (table, date) = try await reader.guide(Self.self, from: source)
+    private var language = "eng"
+
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        let (table, date) = try await reader.rewardGuide(Self.self, from: source, language: language)
         var guide = table
+        guide.language = language
         guide.offlineNotice = date.map { "Omnidex rewards · Saved reference from \($0.ISO8601Format()). Check milestones in game." }
         return guide
     }
@@ -155,7 +158,7 @@ public struct OmnidexRewards: Decodable, Sendable {
                 continue
             }
             let next = rows.filter { ($0.count ?? 0) > current }.min { ($0.count ?? 0) < ($1.count ?? 0) }
-            known.append(Track(id: key, current: current, source: source, next: next?.count, prizes: next?.prizes ?? ""))
+            known.append(Track(id: key, current: current, source: source, next: next?.count, prizes: next?.prizes(language: language) ?? ""))
         }
         known.sort { lhs, rhs in
             if lhs.gap != rhs.gap { return (lhs.gap ?? .max) < (rhs.gap ?? .max) }
@@ -171,8 +174,8 @@ public struct OmnidexRewards: Decodable, Sendable {
         let source = "\(reading.source) · \(reading.observedAt.ISO8601Format())"
         let next = ranks.filter { ($0.score ?? 0) > score }.min { ($0.score ?? 0) < ($1.score ?? 0) }
         guard let next, let threshold = next.score else { return "Archivist · \(score) points · Last listed rank reached\n" + source }
-        let label = next.title?["eng"] ?? next.rank.map { "Rank \($0)" } ?? "Next rank"
-        return ["\(label) · \(threshold - score) points to go", "\(score) of \(threshold) points", next.prizes, source]
+        let label = next.title?.gameName(language) ?? next.rank.map { "Rank \($0)" } ?? "Next rank"
+        return ["\(label) · \(threshold - score) points to go", "\(score) of \(threshold) points", next.prizes(language: language), source]
             .filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }

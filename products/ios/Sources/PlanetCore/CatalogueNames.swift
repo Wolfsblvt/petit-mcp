@@ -29,13 +29,18 @@ public struct NameMatching: Sendable {
 /// A public index row. Only the identity and name are required, so a new optional field cannot break matching.
 struct IndexName: Decodable, Sendable {
     let id: String
-    let name, alt, kind, slug, catalogueNumber: String?
-    private enum CodingKeys: String, CodingKey { case id, name, alt, kind, slug, catalogNo }
+    let name, alt, kind, slug, catalogueNumber, icon: String?
+    var displayName: String? {
+        guard let title = name?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+        return title
+    }
+    private enum CodingKeys: String, CodingKey { case id, name, alt, kind, slug, catalogNo, icon }
 
     init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         id = try fields.decode(String.self, forKey: .id)
         name = try? fields.decodeIfPresent(String.self, forKey: .name)
+        icon = try? fields.decodeIfPresent(String.self, forKey: .icon)
         alt = try? fields.decodeIfPresent(String.self, forKey: .alt)
         kind = try? fields.decodeIfPresent(String.self, forKey: .kind)
         slug = try? fields.decodeIfPresent(String.self, forKey: .slug)
@@ -91,17 +96,31 @@ private enum PublishedValue: Codable, Sendable {
 extension CatalogueReader {
     /// Each index has one display name per entry. Join by ID so an English spelling and its
     /// translation identify the same stack, while a collision across languages stays open.
-    func nameIndex(language: String) async throws -> [(row: IndexName, english: IndexName?)] {
+    func nameIndex(language: String, publicGuide: Bool = false) async throws -> [(row: IndexName, english: IndexName?)] {
         let rows = try await read([IndexName].self, path: "search-index", route: "search-index",
-                                  params: [.init(name: "lang", value: language)], language: language)
+                                  params: [.init(name: "lang", value: language)], language: language, publicGuide: publicGuide)
         guard !rows.isEmpty else { throw Failure.unavailable }
         if language == "eng" { return rows.map { ($0, nil) } }
         let english = try await read([IndexName].self, path: "search-index", route: "search-index",
-                                     params: [.init(name: "lang", value: "eng")])
+                                     params: [.init(name: "lang", value: "eng")], publicGuide: publicGuide)
         guard !english.isEmpty else { throw Failure.unavailable }
         var byID = Dictionary(english.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let joined = rows.map { ($0, byID.removeValue(forKey: $0.id)) }
         return joined + byID.values.sorted { $0.id < $1.id }.map { ($0, nil) }
+    }
+
+    /// Read whole public indexes, never the player's bag or search terms. An offline language
+    /// switch can still use the independently cached English index.
+    public func gameNames(_ language: GameLanguage) async throws -> GameNames {
+        do {
+            let rows = try await nameIndex(language: language.rawValue, publicGuide: true)
+            return GameNames(language: language, rows: rows)
+        } catch {
+            try Task.checkCancellation()
+            guard language != .eng else { throw error }
+            let rows = try await nameIndex(language: "eng", publicGuide: true)
+            return GameNames(language: language, rows: rows)
+        }
     }
 
     /// Sprout's general search can return partial titles, but exact matches come first.
@@ -113,7 +132,7 @@ extension CatalogueReader {
         var partial: [NameMatching.Entry] = []
         var seen = Set<String>()
         for (row, english) in rows {
-            guard let name = row.name ?? english?.name else { continue }
+            guard let name = row.displayName ?? english?.displayName else { continue }
             let keys = [name, row.alt, english?.name, english?.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
             guard keys.contains(where: { $0.contains(key) }), seen.insert(row.id).inserted else { continue }
             let entry = NameMatching.Entry(id: row.id, name: name, alt: row.alt, kind: row.kind ?? english?.kind,

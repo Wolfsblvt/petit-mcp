@@ -72,8 +72,9 @@ enum FarmingLookup {
             }
             order[name] = count
         }
-        let currency = GameMoney.name("Dough", language: try CatalogueLanguage.read(args["language"]))
-        let table = try await CropTable.load(using: reader)
+        let language = try CatalogueLanguage.read(args["language"])
+        let currency = GameMoney.name("Dough", language: language)
+        let table = try await CropTable.load(using: reader, language: language)
         let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency,
                                           shop: shop, at: now)
         var lines = estimate.report
@@ -223,13 +224,14 @@ enum FarmingLookup {
         }
         let watered = try flag("watered_this_stage")
         let pests = try flag("pests_present")
-        let currency = GameMoney.name("Dough", language: try CatalogueLanguage.read(args["language"]))
-        let guide = try await FarmingGuide.load(using: reader)
+        let language = try CatalogueLanguage.read(args["language"])
+        let currency = GameMoney.name("Dough", language: language)
+        let guide = try await FarmingGuide.load(using: reader, language: language)
         let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests, crop: crop)
         var lines = plan.care + plan.target
         if let crop {
             do {
-                let table = try await CropTable.load(using: reader)
+                let table = try await CropTable.load(using: reader, language: language)
                 lines += table.details(for: crop, grade: grade, currency: currency)
                 lines.append(CropTable.source.absoluteString)
             } catch {

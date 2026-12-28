@@ -67,6 +67,7 @@ enum OrbitPalette {
 
 /// One next step drawn from the open planet's plan or a currently confirmed price target.
 private struct OrbitVisitCue: View {
+    @Environment(\.gameNames) private var gameNames
     let scope: PlayGoalScope
     let readingRevision: Int
     let market: HomeShopReading?
@@ -99,10 +100,10 @@ private struct OrbitVisitCue: View {
             if let market, let current,
                let watch = (currentToday ? activePlan?.watches ?? [] : watches).first(where: { $0.evaluate(market, at: clock.date).reached }),
                let reason = market.watchLead(at: clock.date, minutes: minutes, agenda: current, watches: [watch]) {
-                cue(title: "Price target met · " + watch.name, detail: reason,
+                cue(title: "Price target met · " + gameNames.market(watch.itemID, fallback: watch.name), detail: reason,
                     action: "Check bids", symbol: "tag", open: openMarket)
             } else if let goal = current?.selected.first {
-                cue(title: goal.title, detail: goal.minutes.map { "\($0) min in your plan" },
+                cue(title: gameNames.goal(goal), detail: goal.minutes.map { "\($0) min in your plan" },
                     action: currentToday ? "See this step" : "Open Today", symbol: "sun.max", open: openToday)
             } else if activePlan != nil {
                 cue(title: "Plan your visit", detail: nil,

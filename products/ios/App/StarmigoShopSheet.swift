@@ -468,6 +468,7 @@ private struct ShopWebPage: UIViewRepresentable {
 
 /// The review and the saved shop both show the original rows, including unpriced and duplicate offers.
 struct BuyerListings: View {
+    @Environment(\.gameNames) private var gameNames
     let board: CropBoard
 
     var body: some View {
@@ -475,7 +476,7 @@ struct BuyerListings: View {
         ForEach(Array(board.offers.enumerated()), id: \.offset) { _, offer in
             VStack(alignment: .leading, spacing: 4) {
                 Text(offer.code).font(.headline).textSelection(.enabled)
-                Text([offer.name, "Item " + offer.itemID].compactMap { $0 }.joined(separator: " · "))
+                Text(gameNames.market(offer.itemID, fallback: offer.name ?? "Item") + " · " + offer.itemID)
                     .font(.subheadline)
                 Text(offer.unitPrice.map { "\($0) Dough per unit" } ?? "Price unknown")
                     .foregroundStyle(.secondary)
@@ -486,11 +487,12 @@ struct BuyerListings: View {
 }
 
 struct SeedListings: View {
+    @Environment(\.gameNames) private var gameNames
     let board: SeedBoard
     var query = ""
 
     var body: some View {
-        let rows = board.offers.filter { $0.matches(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        let rows = board.offers.filter { $0.matches(query.trimmingCharacters(in: .whitespacesAndNewlines), names: gameNames) }
         Text("\(board.rowsSeen) rows in one display · \(board.observedAt.formatted())").font(.footnote)
         if let end = board.endsAt { LabeledContent("Board refresh", value: end.formatted()) }
         TimelineView(.explicit([Date.now, board.observedAt, board.endsAt].compactMap { $0 }.sorted())) { context in
@@ -499,7 +501,7 @@ struct SeedListings: View {
         }
         if rows.isEmpty { Text("No matching seed codes in this display.") }
         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-            LabeledContent(row.label, value: row.code).textSelection(.enabled)
+            LabeledContent(row.label(names: gameNames), value: row.code).textSelection(.enabled)
         }
     }
 }
@@ -534,6 +536,7 @@ struct ReadStarmigoButton: View {
 }
 
 struct StarmigoShopSheet: View {
+    @Environment(\.gameNames) private var gameNames
     @State private var reviewID = UUID()
     let save: (HomeShopReading) async throws -> Void
     @StateObject private var browser = ShopBrowser()
@@ -577,7 +580,7 @@ struct StarmigoShopSheet: View {
                                 Button(busy ? "Reading…" : "Read this display again") { review() }.disabled(busy)
                             }
                         }
-                        ForEach(reviewed.shopShelves) { shelf in
+                        ForEach(reviewed.shelfChanges(since: nil, names: gameNames)) { shelf in
                             if shelf.observedAt != nil {
                                 DisclosureGroup("\(shelf.id) to save (\(shelf.listed.count))") {
                                     if let end = shelf.endsAt { LabeledContent("Shelf refresh", value: end.formatted()) }
@@ -591,7 +594,7 @@ struct StarmigoShopSheet: View {
                         Section("Crop bids") {
                             if reviewed.bids.isEmpty { Text("No crops were listed in this display.") }
                             ForEach(Array(reviewed.bids.enumerated()), id: \.offset) { _, bid in
-                                LabeledContent(bid.label, value: reviewed.price(for: bid))
+                                LabeledContent(gameNames.bid(bid), value: reviewed.price(for: bid))
                                 if let comparison = reviewed.boardComparison(for: bid, units: nil, at: .now) {
                                     Text(comparison).font(.footnote)
                                 }

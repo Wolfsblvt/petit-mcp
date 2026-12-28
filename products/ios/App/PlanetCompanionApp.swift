@@ -5,8 +5,22 @@ import UIKit
 import UserNotifications
 import PlanetCore
 
+private struct GameNamesKey: EnvironmentKey {
+    static let defaultValue = GameNames()
+}
+
+extension EnvironmentValues {
+    var gameNames: GameNames {
+        get { self[GameNamesKey.self] }
+        set { self[GameNamesKey.self] = newValue }
+    }
+}
+
 @main
 struct PlanetCompanionApp: App {
+    @AppStorage(GameLanguage.preferenceKey) private var language = GameLanguage.selected
+    @State private var names = GameNames(language: GameLanguage.selected)
+
     init() {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.environment["JOURNAL_TEST_RESET_READING_CHOICES"] == "1" {
@@ -28,6 +42,20 @@ struct PlanetCompanionApp: App {
     var body: some Scene {
         WindowGroup {
             PlanetJournalView()
+                .environment(\.gameNames, names)
+                .task(id: language) {
+                    let choice = language
+                    if names.language != choice { names = GameNames(language: choice) }
+                    // Saved names start out in English. Without a choice there is nothing to look up at launch.
+                    guard choice != .eng || GameLanguage.isChosen else {
+                        await HomeScreenPlanUpdate.shared.use(names)
+                        return
+                    }
+                    let loaded = try? await CatalogueReader.shared.gameNames(choice)
+                    guard !Task.isCancelled, choice == language else { return }
+                    if let loaded { names = loaded }
+                    await HomeScreenPlanUpdate.shared.use(names)
+                }
                 .onOpenURL { url in
                     JournalRequest.shared.openWidgetLink(url)
                 }

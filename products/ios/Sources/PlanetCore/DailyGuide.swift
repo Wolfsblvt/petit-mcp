@@ -18,9 +18,9 @@ public struct DailyGuide: Decodable, Sendable {
             return amount
         }
 
-        var prizes: String {
+        func prizes(language: String) -> String {
             (reward ?? []).compactMap { item -> String? in
-                guard let name = item.name?["eng"] else { return nil }
+                guard let name = item.name?.gameName(language) else { return nil }
                 return name + (item.qty.map { " × \($0)" } ?? "")
             }.joined(separator: ", ")
         }
@@ -98,8 +98,8 @@ public struct DailyGuide: Decodable, Sendable {
         date.map { "Daily tasks · Saved reference from \($0.ISO8601Format()). Check active tasks in game." }
     }
 
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        let (table, date) = try await reader.guide(Self.self, from: source)
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        let (table, date) = try await reader.rewardGuide(Self.self, from: source, language: language)
         var guide = table
         guide.referenceDate = date
         return guide
@@ -110,12 +110,14 @@ public struct DailyGuide: Decodable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let sections = try container.decode([Section].self, forKey: .sections)
+        let language = decoder.userInfo[.gameLanguage] as? String ?? "eng"
         var tasks: [Entry] = []
         var rewards: [Int: String] = [:]
         for section in sections {
             if section.id == "bazaar-first-rewards" {
                 for row in section.rows {
-                    if let count = row.count, !row.prizes.isEmpty { rewards[count] = row.prizes }
+                    let prizes = row.prizes(language: language)
+                    if let count = row.count, !prizes.isEmpty { rewards[count] = prizes }
                 }
             }
             guard let board = Board(rawValue: section.id) else { continue }
@@ -124,7 +126,7 @@ public struct DailyGuide: Decodable, Sendable {
                       let action = row.goal?["eng"] ?? (board == .mingle ? title : nil), !action.isEmpty else { continue }
                 let note = row.note?["eng"] ?? ""
                 let sets = row.set.map { [$0] } ?? []
-                let prizes = row.prizes
+                let prizes = row.prizes(language: language)
                 guard !tasks.contains(where: {
                     $0.board == board && $0.sets == sets && $0.title == title && $0.action == action
                         && $0.note == note && $0.prizes == prizes

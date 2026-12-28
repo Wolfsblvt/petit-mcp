@@ -12,6 +12,7 @@ public struct MemoGuide: Decodable, Sendable {
         let neighbor: [Person]?
 
         var title: String { memo?["eng"] ?? feature?["eng"] ?? "" }
+        func title(in language: String) -> String { memo?.gameName(language) ?? feature?.gameName(language) ?? title }
 
         /// A recipe can be named by the Memo itself, its instruction or its story.
         var recipeClues: [String] {
@@ -29,9 +30,9 @@ public struct MemoGuide: Decodable, Sendable {
             return MemoGuide.key(String(title))
         }
 
-        var clues: [String] {
+        func clues(in language: String) -> [String] {
             var lines: [String] = []
-            let people = (neighbor ?? []).compactMap { $0.name?["eng"] ?? $0.ref }
+            let people = (neighbor ?? []).compactMap { $0.name?.gameName(language) ?? $0.ref }
             if !people.isEmpty { lines.append("Neighbors: " + people.joined(separator: ", ")) }
             if let condition = unlock?["eng"] { lines.append("Requirement: " + condition) }
             if let story = description?["eng"] { lines.append("Story clues: " + story) }
@@ -83,8 +84,13 @@ public struct MemoGuide: Decodable, Sendable {
     private let sections: [Section]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/quests?langs=eng")!
 
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        let guide = try await reader.read(Self.self, path: "datasets/quests", route: "datasets", params: [])
+    private enum CodingKeys: CodingKey { case sections }
+    private var language = "eng"
+
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        var guide = try await reader.read(Self.self, path: "datasets/quests", route: "datasets", params: [],
+                                          language: language, publicGuide: true)
+        guide.language = language
         guard guide.sections.contains(where: {
             ["feature-unlocks", "neighbor-memos", "planet-memos"].contains($0.id) && !$0.rows.isEmpty
         }) else { throw CatalogueReader.Failure.unavailable }
@@ -106,20 +112,20 @@ public struct MemoGuide: Decodable, Sendable {
         var exact: [Entry] = []
         var partial: [Entry] = []
         func append(_ row: Row, _ id: String, _ category: String, _ details: [String], recipeClues: [String]) {
-            let names = (row.neighbor ?? []).compactMap { $0.name?["eng"] }
-            let item = Entry(id: id, title: row.title, category: category, details: details.joined(separator: "\n"),
+            let names = (row.neighbor ?? []).compactMap { $0.name?.gameName(language) }
+            let item = Entry(id: id, title: row.title(in: language), category: category, details: details.joined(separator: "\n"),
                              neighborNames: names, recipeClues: recipeClues)
-            if Self.key(row.title) == wanted { exact.append(item) } else { partial.append(item) }
+            if Self.key(row.title) == wanted || Self.key(item.title) == wanted { exact.append(item) } else { partial.append(item) }
         }
         if person.isEmpty {
             for (index, row) in features.enumerated() where !row.title.isEmpty {
-                guard wanted.isEmpty || Self.key(row.title).contains(wanted) else { continue }
-                var details = row.clues
+                guard wanted.isEmpty || Self.key(row.title).contains(wanted) || Self.key(row.title(in: language)).contains(wanted) else { continue }
+                var details = row.clues(in: language)
                 var requiredMemos: [Row] = []
                 if let required = row.requiredMemo {
                     requiredMemos = memos.flatMap(\.rows).filter { Self.key($0.title) == required }
                     if requiredMemos.count > 1 { details.append("Several Memos share this title. Check which one is active.") }
-                    for candidate in requiredMemos { details += [candidate.title] + candidate.clues }
+                    for candidate in requiredMemos { details += [candidate.title(in: language)] + candidate.clues(in: language) }
                 }
                 append(row, "feature-\(index)", "Feature", details, recipeClues: requiredMemos.flatMap(\.recipeClues))
             }
@@ -128,11 +134,11 @@ public struct MemoGuide: Decodable, Sendable {
             for section in memos {
                 for (index, row) in section.rows.enumerated() where !row.title.isEmpty {
                     let title = Self.key(row.title)
-                    guard wanted.isEmpty || title.contains(wanted) else { continue }
-                    let people = (row.neighbor ?? []).flatMap { [$0.ref, $0.name?["eng"]] }.compactMap { $0 }
+                    guard wanted.isEmpty || title.contains(wanted) || Self.key(row.title(in: language)).contains(wanted) else { continue }
+                    let people = (row.neighbor ?? []).flatMap { [$0.ref, $0.name?["eng"], $0.name?[language]] }.compactMap { $0 }
                     guard person.isEmpty || people.contains(where: { Self.key($0) == person }) else { continue }
-                    let unlocks = features.filter { $0.requiredMemo == title }.map(\.title)
-                    var details = row.clues
+                    let unlocks = features.filter { $0.requiredMemo == title }.map { $0.title(in: language) }
+                    var details = row.clues(in: language)
                     if !unlocks.isEmpty { details.append("Unlocks: " + unlocks.joined(separator: ", ")) }
                     append(row, "\(section.id)-\(index)", section.id == "planet-memos" ? "Planet Memo" : "Neighbor Memo",
                            details, recipeClues: row.recipeClues)

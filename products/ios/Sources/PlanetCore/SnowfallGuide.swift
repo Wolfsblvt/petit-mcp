@@ -74,7 +74,7 @@ public enum Snowfall {
     }
 }
 
-/// English Neighbor Keepsakes. Free and Travel Pass rewards advance together on one Neighbor's track.
+/// Neighbor Keepsakes. Free and Travel Pass rewards advance together on one Neighbor's track.
 public struct SnowfallGuide: Decodable, Sendable {
     private struct Section: Decodable {
         let id: String
@@ -99,7 +99,9 @@ public struct SnowfallGuide: Decodable, Sendable {
         public let neighbor, track, title: String
         public let extra: Int?
 
-        public var label: String { "\(neighbor) · Stage \(stage) · \(track)" }
+        fileprivate var englishTitle: String? = nil
+        fileprivate var displayNeighbor: String? = nil
+        public var label: String { "\(displayNeighbor ?? neighbor) · Stage \(stage) · \(track)" }
         public var details: String {
             label + (extra.map { "\nExtra copy · \($0) Archiboos" } ?? "")
         }
@@ -124,8 +126,8 @@ public struct SnowfallGuide: Decodable, Sendable {
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng")!
     public private(set) var offlineNotice: String?
 
-    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        let (table, date) = try await reader.guide(Self.self, from: source)
+    public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
+        let (table, date) = try await reader.rewardGuide(Self.self, from: source, language: language)
         var guide = table
         guide.offlineNotice = date.map { "Snowfall Keepsakes · Saved reference from \($0.ISO8601Format()). Check rewards in game." }
         return guide
@@ -139,6 +141,7 @@ public struct SnowfallGuide: Decodable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let sections = try container.decode([Section].self, forKey: .sections)
+        let language = decoder.userInfo[.gameLanguage] as? String ?? "eng"
         var prices: [String: [Int: Set<Int>]] = [:]
         var entries: [Reward] = []
         for section in sections where section.id == "neighbor-keepsakes" {
@@ -149,13 +152,17 @@ public struct SnowfallGuide: Decodable, Sendable {
                     prices[name, default: [:]][stage, default: []].insert(cost)
                 }
                 guard let track = row.track?["eng"], let items = row.reward else { continue }
-                let names = items.compactMap { item -> String? in
-                    guard let title = item.name?["eng"], !title.isEmpty else { return nil }
-                    return title + (item.qty.map { " × \($0)" } ?? "")
+                func title(_ code: String) -> String {
+                    items.compactMap { item -> String? in
+                        guard let name = item.name?.gameName(code), !name.isEmpty else { return nil }
+                        return name + (item.qty.map { " × \($0)" } ?? "")
+                    }.joined(separator: ", ")
                 }
-                if names.isEmpty { continue }
+                let display = title(language)
+                if display.isEmpty { continue }
                 entries.append(Reward(id: entries.count, stage: stage, neighbor: name, track: track,
-                                      title: names.joined(separator: ", "), extra: row.extra))
+                                      title: display, extra: row.extra, englishTitle: title("eng"),
+                                      displayNeighbor: people.first?.name?.gameName(language)))
             }
         }
         guard !entries.isEmpty else { throw CatalogueReader.Failure.unavailable }
@@ -163,10 +170,14 @@ public struct SnowfallGuide: Decodable, Sendable {
         costs = prices
     }
 
+    public func neighborName(_ name: String) -> String {
+        rewards.first(where: { $0.neighbor == name })?.displayNeighbor ?? name
+    }
+
     public func search(_ query: String, neighbor: String?) -> [Reward] {
         rewards.filter {
             (neighbor == nil || neighbor == $0.neighbor) &&
-                (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query))
+                (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.englishTitle?.localizedCaseInsensitiveContains(query) == true)
         }
     }
 

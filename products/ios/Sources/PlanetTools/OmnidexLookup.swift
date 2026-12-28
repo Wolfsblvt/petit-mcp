@@ -74,7 +74,8 @@ enum OmnidexLookup {
     /// Without a known milestone the move stays out and the reason explains what is missing.
     static func priorityMove(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int],
                              reader: CatalogueReader, saved: PlayGoals, recipes: RecipeGuide = .shared,
-                             language: String = "eng", sample: Bool = false) async -> (move: String?, reason: String?) {
+                             language: String = GameLanguage.selected.rawValue,
+                             sample: Bool = false) async -> (move: String?, reason: String?) {
         if role == nil && counts.isEmpty {
             return (nil, "For reward advice, supply a discovery count or open a planet with a saved Planet Card.")
         }
@@ -86,7 +87,7 @@ enum OmnidexLookup {
                 }
                 guide = try JSONDecoder().decode(OmnidexRewards.self, from: Data(contentsOf: url))
             } else {
-                guide = try await OmnidexRewards.load(using: reader)
+                guide = try await OmnidexRewards.load(using: reader, language: language)
             }
         }
         catch { return (nil, "The Omnidex reward table couldn’t be read. Try again later.") }
@@ -139,7 +140,7 @@ enum OmnidexLookup {
         if role == nil && counts.isEmpty {
             return "Give a discovery count for fish, insects, shore-dwellers, crops or flowers, or open a planet with saved counts."
         }
-        let guide = try await OmnidexRewards.load(using: reader)
+        let guide = try await OmnidexRewards.load(using: reader, language: GameLanguage.selected.rawValue)
         let report = guide.plan(role: role, readings: readings, counts: counts, saved: saved).report
         return [guide.offlineNotice, report].compactMap { $0 }.joined(separator: "\n")
     }

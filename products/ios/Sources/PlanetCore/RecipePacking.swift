@@ -207,20 +207,20 @@ extension PlayGoals {
 
     /// Compare a draft with the usual visit or individual goals, omitting the recipe being replaced.
     public func previewRecipe(_ recipe: SavedRecipe, crafts: Int, replacing: UUID? = nil,
-                              includeVisit: Bool = false, extraIDs: Set<UUID> = [])
+                              includeVisit: Bool = false, extraIDs: Set<UUID> = [], names: GameNames = .init())
         -> (packing: RecipePacking, included: [PlayGoal], choices: [PlayGoal], hasVisit: Bool) {
         let usual = agenda().packingGoals.filter { $0.id != replacing }
         let scheduled = includeVisit ? usual : []
         let includedIDs = Set(scheduled.map(\.id))
         let choices = openPackingGoals.filter { $0.id != replacing && !includedIDs.contains($0.id) }
         let included = scheduled + choices.filter { extraIDs.contains($0.id) }
-        return (packOneEach(included, preview: (recipe, crafts)), included, choices, !usual.isEmpty)
+        return (packOneEach(included, preview: (recipe, crafts), names: names), included, choices, !usual.isEmpty)
     }
 
-    private func packOneEach(_ open: [PlayGoal], preview: (recipe: SavedRecipe, crafts: Int)? = nil) -> RecipePacking {
+    private func packOneEach(_ open: [PlayGoal], preview: (recipe: SavedRecipe, crafts: Int)? = nil, names: GameNames = .init()) -> RecipePacking {
         let orders = open.filter { $0.recipe != nil }.map { ($0.id, $0.batchSize) }
         let gifts = open.filter { $0.giftVisit != nil }.map(\.id)
-        return packRecipes(orders, giftGoals: gifts, preview: preview)
+        return packRecipes(orders, giftGoals: gifts, preview: preview, names: names)
     }
 
     /// Compare only open uses of this grade. A possible ingredient may be covered by another stack.
@@ -299,7 +299,7 @@ extension PlayGoals {
     public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)], giftGoals: [UUID] = [],
                             preview: (recipe: SavedRecipe, crafts: Int)? = nil,
                             previews: [(recipe: SavedRecipe, crafts: Int)] = [],
-                            confirmedBy stockDate: Date? = nil, at now: Date = .now) -> RecipePacking {
+                            confirmedBy stockDate: Date? = nil, at now: Date = .now, names: GameNames = .init()) -> RecipePacking {
         var selected: [(UUID?, SavedRecipe, Int)] = []
         var seen = Set<UUID>()
         for (id, crafts) in orders {
@@ -318,7 +318,7 @@ extension PlayGoals {
             }
             gifts.append(gift)
         }
-        return RecipePacking.pack(selected, gifts: gifts, in: self, confirmedBy: stockDate, at: now)
+        return RecipePacking.pack(selected, gifts: gifts, in: self, confirmedBy: stockDate, at: now, gameNames: names)
     }
 }
 
@@ -342,7 +342,7 @@ extension RecipePacking {
 
     fileprivate static func pack(_ orders: [(goalID: UUID?, recipe: SavedRecipe, crafts: Int)], gifts: [SavedGiftVisit] = [],
                                  in plan: PlayGoals, cookingReserves: [String: Int]? = nil,
-                                 confirmedBy stockDate: Date? = nil, at now: Date = .now) -> Self {
+                                 confirmedBy stockDate: Date? = nil, at now: Date = .now, gameNames: GameNames = .init()) -> Self {
         guard !orders.isEmpty || !gifts.isEmpty, orders.allSatisfy({ $0.crafts > 0 }) else {
             return .unavailable("Enter a positive number of crafts.")
         }
@@ -353,8 +353,10 @@ extension RecipePacking {
         var marketIDs: [String: String] = [:]
         var groups: [(label: String, purpose: String, units: Int, slots: [RecipeRequirement], grades: [String: String]?)] = []
         for gift in gifts {
-            let item = RecipeRequirement(label: gift.giftName, quantity: 1, choices: [gift.item], partial: false)
-            groups.append(("1 × \(gift.giftName) for \(gift.neighborName)", "\(gift.neighborName)’s gift", 1, [item], gift.marketIDs))
+            let name = gameNames.name(gift.giftID, fallback: gift.giftName)
+            let neighbor = gameNames.neighbor(gift)
+            let item = RecipeRequirement(label: name, quantity: 1, choices: [gift.item], partial: false)
+            groups.append(("1 × \(name) for \(neighbor)", "\(neighbor)’s gift", 1, [item], gift.marketIDs))
         }
         for (id, recipe, crafts) in orders {
             guard let slots = recipe.requirements, !slots.isEmpty else {
@@ -363,7 +365,8 @@ extension RecipePacking {
                 }
                 return .unavailable("\(recipe.title) has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements.")
             }
-            groups.append(("\(crafts) × \(recipe.title)", recipe.title, crafts, slots, recipe.marketIDs))
+            let title = gameNames.recipe(recipe)
+            groups.append(("\(crafts) × \(title)", title, crafts, slots, recipe.marketIDs))
         }
         let linkedCrops = Dictionary(grouping: plan.cropBag, by: \.catalogueItemID)
         for (index, group) in groups.enumerated() {
@@ -434,6 +437,7 @@ extension RecipePacking {
         var unresolved = Set<String>()
         for (index, slot) in requirements.enumerated() {
             let group = groups[groupIndices[index]]
+            let label = gameNames.requirement(slot)
             if groups.count > 1 && (index == 0 || groupIndices[index] != groupIndices[index - 1]) {
                 lines.append("\n" + group.label)
             }
@@ -444,31 +448,32 @@ extension RecipePacking {
             }
             let used = allocation[index]
             let remaining = target - used.values.reduce(0, +)
-            lines.append("\(slot.label): \(target - remaining) of \(target) allocated.")
+            lines.append("\(label): \(target - remaining) of \(target) allocated.")
             for item in slot.choices {
                 if let amount = used[item.id], let row = counts[item.id] {
+                    let title = gameNames.name(item.id, fallback: item.name)
                     if cookingReserves != nil { ingredientUses[item.id, default: 0] += amount }
                     if recountIDs.contains(item.id) {
-                        recheck.insert(item.name)
+                        recheck.insert(title)
                         usedRecounts.insert(item.id)
                     }
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
-                    lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
+                    lines.append("  Keep \(amount) × \(title) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
                         uses[id, default: [:]][group.purpose, default: 0] += amount
                     } else if (item.id.hasPrefix("forage.") || item.id.hasPrefix("crop.")),
                               let suffix = item.id.split(separator: ".").last,
                               plan.cropBag.contains(where: { $0.itemID == String(suffix) }) {
-                        unresolved.insert(item.name)
+                        unresolved.insert(title)
                     }
                 }
             }
             if remaining > 0 {
                 gaps.append(Gap(goal: group.label, slot: slot, remaining: remaining))
                 if firstCheck == nil {
-                    let options = slot.choices.prefix(2).map(\.name).joined(separator: " or ")
-                    var step = "Check your bag for \(slot.label). The recorded counts leave \(remaining) unfilled for \(group.label)."
-                    if options != slot.label { step += " Eligible items include \(options)." }
+                    let options = slot.choices.prefix(2).map { gameNames.name($0.id, fallback: $0.name) }.joined(separator: " or ")
+                    var step = "Check your bag for \(label). The recorded counts leave \(remaining) unfilled for \(group.label)."
+                    if options != label { step += " Eligible items include \(options)." }
                     firstCheck = step
                 }
                 lines.append(unchecked ? "  Check your bag for \(remaining) more. Some alternatives in this plan are uncounted or unlisted."
@@ -532,7 +537,7 @@ extension RecipePacking {
                     previewAlternatives.append(SmallerPreview(slug: order.recipe.slug, title: order.recipe.title, crafts: best))
                     continue
                 }
-                let title = plan.goals.first { $0.id == id }?.title ?? order.recipe.title
+                let title = plan.goals.first { $0.id == id }.map(gameNames.goal) ?? gameNames.recipe(order.recipe)
                 alternatives.append(SmallerBatch(goalID: id, title: title, crafts: best))
             }
         }

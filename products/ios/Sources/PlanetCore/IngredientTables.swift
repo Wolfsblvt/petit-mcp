@@ -23,7 +23,7 @@ struct IngredientTables: Sendable {
     struct LocalText: Decodable, Sendable {
         let names: [String: String]
         var eng: String? { names["eng"] }
-        func localized(_ language: String) -> String? { names[language].flatMap { $0.isEmpty ? nil : $0 } ?? eng }
+        func localized(_ language: String) -> String? { names.gameName(language) }
         init(from decoder: Decoder) throws {
             let value = try CatalogueValue(from: decoder)
             names = value.object?.compactMapValues(\.string) ?? value.string.map { ["eng": $0] } ?? [:]

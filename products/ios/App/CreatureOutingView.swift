@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Changing the hour or weather recalculates the route locally against the loaded catalogue.
 struct CreatureOutingView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -40,7 +41,7 @@ struct CreatureOutingView: View {
                 }
             }
             if let guide, let plan {
-                let wanted = plan.wantedCreatures(matching: wantedQuery)
+                let wanted = plan.wantedCreatures(matching: wantedQuery, names: gameNames)
                 let outing = guide.outing(for: wanted, conditions: conditions)
                 if let notice = guide.directory.offlineNotice { Text(notice).font(.footnote) }
                 Section {
@@ -54,17 +55,17 @@ struct CreatureOutingView: View {
                     TextField("Find a creature by name", text: $query)
                         .focused($searching)
                     if !query.isEmpty {
-                        let found = guide.creatures.filter { $0.title.localizedCaseInsensitiveContains(query) }
-                        if found.isEmpty { Text("No matching English names.") }
+                        let found = guide.creatures.filter { $0.containsName(query) }
+                        if found.isEmpty { Text("No matching names.") }
                         ForEach(found) { creature in
                             VStack(alignment: .leading) {
                                 Text(creature.title).font(.headline)
                                 Text(creature.clues).font(.subheadline)
-                                if let note = plan.collectionEntry(named: creature.title, category: .creatures) {
+                                if let note = guide.entry(for: creature, in: plan) {
                                     Text(note.state.rawValue.capitalized).foregroundStyle(.secondary)
                                 } else {
                                     Button("Look for \(creature.title)") {
-                                        record(creature.title, as: .wanted, replacing: nil)
+                                        record(creature.title, as: .wanted, replacing: nil, catalogueID: creature.id)
                                     }.disabled(saving)
                                 }
                             }
@@ -130,10 +131,10 @@ struct CreatureOutingView: View {
                                 Text(creature.title).font(.headline)
                                 Text(creature.fit(conditions).rawValue)
                                 Text(creature.clues).font(.subheadline).foregroundStyle(.secondary)
-                                if let entry = plan.collectionEntry(named: creature.title, category: .creatures) {
+                                if let entry = guide.entry(for: creature, in: plan) {
                                     if !entry.note.isEmpty { Text("Your note: " + entry.note) }
-                                    Button("Caught \(entry.name)") {
-                                        record(entry.name, as: .discovered, replacing: entry)
+                                    Button("Caught \(gameNames.note(entry))") {
+                                        record(entry.name, as: .discovered, replacing: entry, catalogueID: creature.id)
                                     }.buttonStyle(.bordered).disabled(saving)
                                 }
                             }
@@ -141,7 +142,7 @@ struct CreatureOutingView: View {
                     }
                 }
                 if !outing.unmatched.isEmpty {
-                    Section("No unique English match") { Text(outing.unmatched.joined(separator: ", ")) }
+                    Section("No unique match") { Text(outing.unmatched.joined(separator: ", ")) }
                 }
                 if !sample {
                     Link("Community data from Miracle Parade", destination: URL(string: "https://miracleparade.com")!)
@@ -160,7 +161,7 @@ struct CreatureOutingView: View {
         .safeAreaInset(edge: .bottom) {
             if let lastCatch {
                 VStack(spacing: 6) {
-                    Text("Recorded \(lastCatch.name) as discovered in your notes.").font(.subheadline)
+                    Text("Recorded \(gameNames.note(lastCatch)) as discovered in your notes.").font(.subheadline)
                     Button("Undo catch") { record(lastCatch.name, as: .wanted, replacing: lastCatch) }
                         .disabled(saving)
                 }
@@ -173,7 +174,7 @@ struct CreatureOutingView: View {
                 plan = try await journal.read(scope)
                 lastCatch = nil
                 if sample { guide = try CreatureGuide.sample() }
-                else { guide = try await CreatureGuide.load() }
+                else { guide = try await CreatureGuide.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
@@ -182,7 +183,7 @@ struct CreatureOutingView: View {
             guard vignetteAttempt > 0 else { return }
             vignetteReadFailed = false
             do {
-                let table = try await CatalogueReader.shared.referenceTable("vignettes")
+                let table = try await CatalogueReader.shared.referenceTable("vignettes", language: gameNames.code)
                 try Task.checkCancellation()
                 vignetteRead = (table, .now)
             } catch {
@@ -217,14 +218,14 @@ struct CreatureOutingView: View {
         }
     }
 
-    private func record(_ name: String, as state: CollectionNote.State, replacing previous: CollectionNote?) {
+    private func record(_ name: String, as state: CollectionNote.State, replacing previous: CollectionNote?, catalogueID: String? = nil) {
         saving = true
         searching = false
         Task { @MainActor in
             defer { saving = false }
             do {
                 let saved = try await journal.recordCollection(name, category: .creatures, state: state,
-                                                                replacing: previous, in: scope)
+                                                                replacing: previous, in: scope, catalogueID: catalogueID)
                 plan = try await journal.read(scope)
                 lastCatch = state == .discovered ? saved : nil
                 query = ""
@@ -423,7 +424,7 @@ struct CreatureSightingView: View {
                     CreatureConditionsView(conditions: $sighting.conditions)
                 }
                 if directory != nil && !sample {
-                    Text("Miracle Parade · English creature directory").font(.footnote).foregroundStyle(.secondary)
+                    Text("Miracle Parade · Creature directory").font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }

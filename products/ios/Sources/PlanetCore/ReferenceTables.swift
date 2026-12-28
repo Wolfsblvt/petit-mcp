@@ -21,7 +21,10 @@ public struct ReferenceTable: Decodable, Sendable {
         public let ref: String?
         public let qty: Double?
 
-        public var title: String { name?["eng"] ?? ref ?? "Unnamed item" }
+        private enum CodingKeys: CodingKey { case name, ref, qty }
+        fileprivate var language = "eng"
+        public var title: String { name?.gameName(language) ?? ref ?? "Unnamed item" }
+        fileprivate var english: String? { name?["eng"] }
         public var report: String {
             let quantity = qty.map { "\($0.formatted(.number.grouping(.never))) × " } ?? ""
             let identity = ref.map { " [\($0)]" } ?? ""
@@ -92,7 +95,7 @@ public struct ReferenceTable: Decodable, Sendable {
         public func matchesInterest(_ value: String, field key: String) -> Bool {
             let query = value.trimmingCharacters(in: .whitespacesAndNewlines)
             return match.fields.first { $0.id == key }?.items.contains {
-                $0.ref == query || $0.title.caseInsensitiveCompare(query) == .orderedSame
+                $0.ref == query || $0.title.caseInsensitiveCompare(query) == .orderedSame || $0.english?.caseInsensitiveCompare(query) == .orderedSame
             } == true
         }
         public var summary: String {
@@ -214,6 +217,8 @@ public struct ReferenceTable: Decodable, Sendable {
     }
 
     private let title, intro: [String: String]?
+    private enum CodingKeys: CodingKey { case title, intro, sections }
+    fileprivate var language = "eng"
     private let sections: [Section]
     public var name: String { title?["eng"] ?? "Reference table" }
     public var detail: String { intro?["eng"] ?? "" }
@@ -224,12 +229,21 @@ public struct ReferenceTable: Decodable, Sendable {
             group.rows.enumerated().compactMap { index, row in
                 var fields = group.columns.filter { $0.key != "quip" }.compactMap { column -> Field? in
                     guard let cell = row[column.key], let value = cell.report else { return nil }
-                    return Field(id: column.key, label: column.label?["eng"] ?? column.key, value: value, items: cell.itemReferences)
+                    let items = cell.itemReferences.map { item in
+                        var localized = item
+                        localized.language = language
+                        return localized
+                    }
+                    let display = items.isEmpty ? value : items.map(\.report).joined(separator: ", ")
+                    return Field(id: column.key, label: column.label?["eng"] ?? column.key, value: display, items: items)
                 }
                 for key in ["start", "end", "href", "id", "untilClaimed"] where !fields.contains(where: { $0.id == key }) {
                     if let value = row[key]?.report { fields.append(Field(id: key, label: key.capitalized, value: value)) }
                 }
-                guard !fields.isEmpty, Self.contains(query, in: fields.map { "\($0.id) \($0.label) \($0.value)" }.joined(separator: " ")) else { return nil }
+                guard !fields.isEmpty, fields.contains(where: { field in
+                    Self.contains(query, in: "\(field.id) \(field.label) \(field.value)")
+                        || field.items.contains { Self.contains(query, in: $0.english ?? "") }
+                }) else { return nil }
                 return Match(id: "\(group.id)-\(index)", section: group.id, sectionTitle: group.title?["eng"] ?? group.id, fields: fields)
             }
         }
@@ -328,8 +342,11 @@ extension CatalogueReader {
         return listings
     }
 
-    public func referenceTable(_ key: String) async throws -> ReferenceTable {
+    public func referenceTable(_ key: String, language: String = "eng") async throws -> ReferenceTable {
         guard ReferenceTable.validKey(key) else { throw Failure.invalidSlug }
-        return try await read(ReferenceTable.self, path: "datasets/" + key, route: "datasets", params: [])
+        var table = try await read(ReferenceTable.self, path: "datasets/" + key, route: "datasets", params: [],
+                                   language: language, publicGuide: true)
+        table.language = language
+        return table
     }
 }

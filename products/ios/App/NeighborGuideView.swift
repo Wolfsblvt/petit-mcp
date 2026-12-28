@@ -22,6 +22,7 @@ private struct GiftClues: View {
 }
 
 struct NeighborGuideView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -79,7 +80,7 @@ struct NeighborGuideView: View {
             if !matches.isEmpty {
                 Section("Matches for “\(query)”") {
                     ForEach(matches) { neighbor in
-                        NavigationLink(neighbor.title) {
+                        NavigationLink(gameNames.name(neighbor.id, fallback: neighbor.title(in: gameNames.code))) {
                             NeighborGiftView(neighbor: neighbor, journal: journal, scope: scope, sample: sample)
                         }
                     }
@@ -102,7 +103,7 @@ struct NeighborGuideView: View {
         .task(id: request) {
             guard request != nil else { return }
             do {
-                let result = try await NeighborGuide.shared.search(query)
+                let result = try await NeighborGuide.shared.search(query, language: gameNames.code)
                 try Task.checkCancellation()
                 matches = result
                 if matches.isEmpty { notice = "No matching Neighbors. Try another name." }
@@ -127,6 +128,7 @@ struct NeighborGuideView: View {
 
 /// A saved wish and the guide read the same dated facts each time they open.
 struct MoveInCheck: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let readings: [PlanetReading]
@@ -163,7 +165,7 @@ struct MoveInCheck: View {
         if let comparison {
             Text(readable(comparison.roster))
             Text(readable(comparison.galaxy))
-            if let wish { Text(wish.name + " · Saved " + wish.savedAt.formatted()) }
+            if let wish { Text((choice?.name ?? gameNames.name(wish.id, fallback: wish.name)) + " · Saved " + wish.savedAt.formatted()) }
             if wish == nil {
                 TextField("Perk or skill", text: $perk)
                 let interest = perk.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -266,7 +268,7 @@ struct MoveInCheck: View {
     @MainActor private func reload() async {
         do {
             let plan = try await journal.read(scope)
-            let result = try await MoveIn.load(readings: readings, plan: plan)
+            let result = try await MoveIn.load(language: gameNames.code, readings: readings, plan: plan)
             try Task.checkCancellation()
             comparison = result
             if !selected.isEmpty && result.candidates.isEmpty { selected = "" }
@@ -402,6 +404,7 @@ private struct NeighborWardrobeView: View {
 
 /// Plan one bag for the selected planet and report actual gifts afterward.
 struct NeighborGiftRoundView: View {
+    @Environment(\.gameNames) private var gameNames
     private struct Options: Equatable {
         let cutoff: Date?
         let names: [String]?
@@ -552,12 +555,12 @@ struct NeighborGiftRoundView: View {
             Section(stop.heading) {
                 ForEach(Array(stop.lines.enumerated()), id: \.offset) { _, line in Text(line).textSelection(.enabled) }
                 if let visit = stop.visit {
-                    NavigationLink("Open gift guide for \(stop.name)") {
+                    NavigationLink("Open gift guide for \(stop.visit?.neighbor.title(in: gameNames.code) ?? stop.name)") {
                         NeighborGiftView(neighbor: visit.neighbor, journal: journal, scope: scope, sample: false,
                                          initialVisit: visit, journalChanged: { needsCheck = true })
                     }
                 }
-                Button("Record a gift I gave to \(stop.name)") {
+                Button("Record a gift I gave to \(stop.visit?.neighbor.title(in: gameNames.code) ?? stop.name)") {
                     reportSelection = GiftToReport(name: stop.name, suggestion: stop.suggestedGiftName)
                 }
             }
@@ -609,7 +612,8 @@ struct NeighborGiftRoundView: View {
             nameNote = names
             let options = current.options
             let report = try await NeighborGuide.shared.planGiftRound(card: savedCard, in: plan, recipes: .shared,
-                since: options.cutoff, candidates: options.names, lowestFavorFirst: options.lowestFavorFirst, keeping: options.reserves)
+                since: options.cutoff, candidates: options.names, lowestFavorFirst: options.lowestFavorFirst, keeping: options.reserves,
+                language: gameNames.code)
             guard !Task.isCancelled, check?.id == current.id else { return }
             result = (options, report)
         } catch {
@@ -620,6 +624,7 @@ struct NeighborGiftRoundView: View {
 }
 
 struct ResidentBirthdayView: View {
+    @Environment(\.gameNames) private var gameNames
     let card: PlanetReading
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -649,7 +654,7 @@ struct ResidentBirthdayView: View {
                     let data = try sampleCalendar()
                     examples = try NeighborGuide.sampleVisits(from: data)
                     guide = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: data)
-                } else { guide = try await NeighborGuide.shared.birthdays() }
+                } else { guide = try await NeighborGuide.shared.birthdays(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -666,7 +671,7 @@ struct ResidentBirthdayView: View {
                     .environment(\.calendar, Calendar(identifier: .gregorian))
             } footer: {
                 Text(sample ? "Practice with fictional birthdays from the sample planet." :
-                        "Uses the public English calendar from Miracle Parade. Your roster stays on this device.")
+                        "Uses the public calendar from Miracle Parade. Your roster stays on this device.")
             }
             if let failure {
                 Text(failure)
@@ -675,11 +680,11 @@ struct ResidentBirthdayView: View {
                 let week = guide.week(starting: start, roster: roster, plan: plan, now: now)
                 Section {
                     if let next = week.nextVisit {
-                        Text("Birthday stop · \(next.neighbor.title)").font(.headline)
+                        Text("Birthday stop · \(next.neighbor.title(in: gameNames.code))").font(.headline)
                     }
                     if week.occasions.isEmpty { Text("No confirmed birthdays in this week.") }
                     ForEach(week.occasions) { day in
-                        let title = day.date + " · " + day.neighbor.title
+                        let title = day.date + " · " + day.neighbor.title(in: gameNames.code)
                         let example = examples.first { $0.neighbor.id == day.id }
                         if !sample || example != nil {
                             NavigationLink(title) {
@@ -729,6 +734,7 @@ struct ResidentBirthdayView: View {
 }
 
 struct NeighborGiftView: View {
+    @Environment(\.gameNames) private var gameNames
     let neighbor: NeighborGuide.Neighbor
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -863,7 +869,7 @@ struct NeighborGiftView: View {
                 if !sample, let hints = NeighborGuide.giftHints(for: neighbor.slug) { GiftClues(hints: hints) }
             } else { ProgressView("Reading gift preferences…") }
         }
-        .navigationTitle(neighbor.title)
+        .navigationTitle(gameNames.name(neighbor.id, fallback: neighbor.title))
         .sheet(isPresented: $reporting) {
             ReportNeighborGiftSheet(name: neighbor.title,
                 initialGift: visit?.gifts.first(where: { $0.id == selectedGift })?.title,
@@ -883,7 +889,7 @@ struct NeighborGiftView: View {
             failure = nil
             do {
                 if let initialVisit { visit = initialVisit }
-                else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
+                else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug, language: gameNames.code) }
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
         .task(id: attempt) {
@@ -903,6 +909,7 @@ struct NeighborGiftView: View {
 }
 
 private struct NeighborCookingView: View {
+    @Environment(\.gameNames) private var gameNames
     let visit: NeighborGuide.Visit
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -934,12 +941,12 @@ private struct NeighborCookingView: View {
             } else { ProgressView("Comparing dishes…") }
             if let hints = visit.hints { GiftClues(hints: hints) }
         }
-        .navigationTitle("Cooking for \(visit.neighbor.title)")
+        .navigationTitle("Cooking for \(visit.neighbor.title(in: gameNames.code))")
         .task(id: attempt) {
             failure = nil
             do {
                 let plan = try await journal.read(scope)
-                let book = try await RecipeGuide.shared.dishGuide()
+                let book = try await RecipeGuide.shared.dishGuide(language: gameNames.code)
                 choices = visit.cookingAlternatives(in: book, plan: plan)
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
@@ -948,6 +955,7 @@ private struct NeighborCookingView: View {
 
 /// An explicit public-item shortlist. Comparing a gift never reserves it or edits the player's bag.
 private struct NeighborGiftComparisonView: View {
+    @Environment(\.gameNames) private var gameNames
     let visit: NeighborGuide.Visit
     let sample: Bool
 
@@ -985,7 +993,7 @@ private struct NeighborGiftComparisonView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("For \(visit.neighbor.title)").font(.title2.bold())
+                Text("For \(gameNames.name(visit.neighbor.id, fallback: visit.neighbor.title))").font(.title2.bold())
                 if sample { Text("Sample planet · fictional gifts and traits").font(.subheadline).foregroundStyle(.secondary) }
 
                 if !selected.isEmpty {
@@ -1076,7 +1084,7 @@ private struct NeighborGiftComparisonView: View {
             defer { if !Task.isCancelled && searchRequest == request { searchRequest = nil } }
             searchError = nil
             do {
-                let results = try await CatalogueReader.shared.searchEntries(request, limit: CatalogueReader.searchLimit)
+                let results = try await CatalogueReader.shared.searchEntries(request, limit: CatalogueReader.searchLimit, language: gameNames.code)
                 try Task.checkCancellation()
                 matches = results.filter(\.canLinkBackpack).map { .init(id: $0.id, name: $0.name, icon: $0.iconURL) }
             } catch {
@@ -1094,7 +1102,7 @@ private struct NeighborGiftComparisonView: View {
             comparing = true
             defer { if !Task.isCancelled { comparing = false } }
             do {
-                let compared = try await NeighborGuide.shared.visit(visit.neighbor.slug, candidateIDs: choices.map(\.id))
+                let compared = try await NeighborGuide.shared.visit(visit.neighbor.slug, candidateIDs: choices.map(\.id), language: gameNames.code)
                 try Task.checkCancellation()
                 candidates = Dictionary(uniqueKeysWithValues: compared.candidates.map { ($0.id, $0) })
             } catch {

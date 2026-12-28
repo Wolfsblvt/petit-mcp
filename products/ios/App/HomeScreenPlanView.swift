@@ -21,6 +21,12 @@ enum GameServerChoice {
     static let shared = HomeScreenPlanUpdate()
     private static let scopeKey = "homeScreenPlanScope"
     private weak var draft: TodayVisitDraft?
+    private var names = GameNames(language: GameLanguage.selected)
+
+    func use(_ names: GameNames) async {
+        self.names = names
+        if scope != nil { await save() }
+    }
 
     var scope: PlayGoalScope? {
         UserDefaults.standard.data(forKey: Self.scopeKey).flatMap { try? JSONDecoder().decode(PlayGoalScope.self, from: $0) }
@@ -46,7 +52,7 @@ enum GameServerChoice {
             let visit = draft?.scope == scope ? draft : nil
             let shown = plan.homeScreenPlan(named: readings.first?.planetName, server: GameServerChoice.saved(for: scope),
                                             skipping: visit?.allSkipped ?? [], firstGoalID: visit?.firstGoalID,
-                                            estimates: visit?.estimates ?? [:])
+                                            estimates: visit?.estimates ?? [:], names: names)
             try file.write(shown)
             return shown
         } catch { return try? file.read() }

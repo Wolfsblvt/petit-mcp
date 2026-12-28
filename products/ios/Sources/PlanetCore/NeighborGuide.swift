@@ -10,6 +10,7 @@ public struct NeighborGuide: Sendable {
         public let id, slug: String
         let name: [String: String]?
         public var title: String { name?["eng"] ?? slug }
+        public func title(in language: String) -> String { name?.gameName(language) ?? slug }
     }
 
     public enum Reaction: String, CaseIterable, Codable, Sendable {
@@ -382,18 +383,26 @@ public struct NeighborGuide: Sendable {
     }
 
     /// Fetch the same public table for every planet. Matching and dates stay on the phone.
-    public func birthdays() async throws -> BirthdayCalendar {
-        try await reader.read(BirthdayCalendar.self, path: "neighbor", route: "neighbor-list", params: [])
+    public func birthdays(language: String = "eng") async throws -> BirthdayCalendar {
+        var table = try await reader.read(BirthdayCalendar.self, path: "neighbor", route: "neighbor-list",
+                                          params: [], language: language, publicGuide: true)
+        table.language = language
+        return table
     }
 
     func bondGuide() async throws -> ReferenceTable { try await reader.referenceTable("bond-levels") }
 
     /// Fetch one public profile index for the round and resolve only the public item IDs needed by the matched profiles.
-    func rosterVisits(for names: [String]) async throws -> [String: Visit] {
-        let allProfiles = try await reader.read([Detail].self, path: "neighbor", route: "neighbor-list", params: [])
-        let publicNames = Dictionary(grouping: allProfiles.filter { $0.kind == "neighbor" }, by: {
-            ReportedVisit.nameKey($0.name?["eng"] ?? $0.slug)
-        })
+    func rosterVisits(for names: [String], language: String = "eng") async throws -> [String: Visit] {
+        let allProfiles = try await reader.read([Detail].self, path: "neighbor", route: "neighbor-list",
+                                                params: [], language: language, publicGuide: true)
+        var publicNames: [String: [Detail]] = [:]
+        for profile in allProfiles where profile.kind == "neighbor" {
+            let aliases = [profile.name?["eng"] ?? profile.slug, profile.name?[language]].compactMap { $0 }
+            for key in Set(aliases.map(ReportedVisit.nameKey)) {
+                publicNames[key, default: []].append(profile)
+            }
+        }
         let matches = names.compactMap { name -> (String, Detail)? in
             let key = ReportedVisit.nameKey(name)
             guard let entries = publicNames[key], entries.count == 1, let detail = entries.first else { return nil }
@@ -404,8 +413,8 @@ public struct NeighborGuide: Sendable {
         for start in stride(from: 0, to: ids.count, by: 50) {
             let page = ids.dropFirst(start).prefix(50)
             let params = [URLQueryItem(name: "ids", value: page.joined(separator: ","))]
-            if let items = try? await reader.read([Entity].self, path: "entities", route: "entities", params: params) {
-                for item in items where page.contains(item.id) { titles[item.id] = item.name?["eng"] }
+            if let items = try? await reader.read([Entity].self, path: "entities", route: "entities", params: params, language: language, publicGuide: true) {
+                for item in items where page.contains(item.id) { titles[item.id] = item.name?.gameName(language) }
             }
             try Task.checkCancellation()
         }
@@ -422,7 +431,7 @@ public struct NeighborGuide: Sendable {
             let birthday: Detail.Birthday?
         }
         private let entries: [Entry]
-
+        fileprivate var language = "eng"
 
         public init(from decoder: Decoder) throws {
             entries = try [Entry](from: decoder)
@@ -475,7 +484,7 @@ public struct NeighborGuide: Sendable {
             for stop in stops {
                 let name = stop.name
                 let matches = entries.filter { entry in
-                    [entry.name?["eng"], entry.slug, entry.id].contains { $0?.caseInsensitiveCompare(name) == .orderedSame }
+                    [entry.name?[language], entry.name?["eng"], entry.slug, entry.id].contains { $0?.caseInsensitiveCompare(name) == .orderedSame }
                 }
                 guard matches.count == 1, let row = matches.first else {
                     gaps.append(name + (matches.isEmpty ? " · no English match" : " · several matches"))
@@ -506,19 +515,30 @@ public struct NeighborGuide: Sendable {
         }
     }
 
-    public func search(_ query: String) async throws -> [Neighbor] {
+    public func search(_ query: String, language: String = "eng") async throws -> [Neighbor] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw CatalogueReader.Failure.invalidQuery }
+        if language != "eng" {
+            let rows = try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: [],
+                                             language: language, publicGuide: true)
+            let key = RecipeGuide.catalogueNameKey(text)
+            let matches = rows.filter { row in
+                [row.title, row.name?[language]].compactMap { $0 }.contains {
+                    RecipeGuide.catalogueNameKey($0).contains(key)
+                }
+            }
+            return Array(matches.prefix(12))
+        }
         let params = [URLQueryItem(name: "q", value: text), .init(name: "locale", value: "eng"), .init(name: "limit", value: "12")]
         return try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: params)
     }
 
-    public func visit(_ slug: String, candidateIDs: [String] = []) async throws -> Visit {
+    public func visit(_ slug: String, candidateIDs: [String] = [], language: String = "eng") async throws -> Visit {
         guard slug.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil else {
             throw CatalogueReader.Failure.invalidSlug
         }
         guard candidateIDs.allSatisfy(RecipeGuide.isGatheringItemID) else { throw CatalogueReader.Failure.invalidQuery }
-        let entry = try await reader.read(Detail.self, path: "neighbor/" + slug, route: "neighbor-detail", params: [])
+        let entry = try await reader.read(Detail.self, path: "neighbor/" + slug, route: "neighbor-detail", params: [], language: language, publicGuide: true)
         guard entry.kind == "neighbor", entry.slug == slug else { throw CatalogueReader.Failure.unavailable }
         let (ids, reactions) = entry.preferences
         var seen = Set<String>()
@@ -529,9 +549,10 @@ public struct NeighborGuide: Sendable {
         if !lookupIDs.isEmpty {
             let params = [URLQueryItem(name: "ids", value: lookupIDs.joined(separator: ","))]
             // The Neighbor record still establishes reactions if the separate name lookup fails.
-            if let items = try? await reader.read([Entity].self, path: "entities", route: "entities", params: params) {
+            if let items = try? await reader.read([Entity].self, path: "entities", route: "entities", params: params,
+                                                    language: language, publicGuide: true) {
                 for item in items {
-                    names[item.id] = item.name?["eng"]
+                    names[item.id] = item.name?.gameName(language)
                     if candidates.contains(item.id) { traits[item.id] = item.giftTraits }
                 }
             }

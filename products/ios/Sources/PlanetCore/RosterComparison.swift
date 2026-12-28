@@ -29,16 +29,18 @@ public struct RosterComparison: Sendable {
         latestUnnamed = after.unnamedCount
     }
 
-    public var report: String {
+    public var report: String { report(names: .init()) }
+
+    public func report(names: GameNames) -> String {
         var lines = ["\(earlier.source) (\(earlier.observedAt.ISO8601Format())) → \(latest.source) (\(latest.observedAt.ISO8601Format()))"]
-        if !newlyListed.isEmpty { lines.append("Newly listed: " + newlyListed.joined(separator: ", ")) }
-        if !noLongerListed.isEmpty { lines.append("No longer listed: " + noLongerListed.joined(separator: ", ")) }
+        if !newlyListed.isEmpty { lines.append("Newly listed: " + newlyListed.map(names.neighbor(named:)).joined(separator: ", ")) }
+        if !noLongerListed.isEmpty { lines.append("No longer listed: " + noLongerListed.map(names.neighbor(named:)).joined(separator: ", ")) }
         if newlyListed.isEmpty && noLongerListed.isEmpty { lines.append("The displayed names stayed the same.") }
         if let before = earlier.roster, let after = latest.roster {
             for name in after.names {
                 guard let old = before.favorLevel(for: name), let new = after.favorLevel(for: name),
                       old != new else { continue }
-                lines.append("\(name) · Favor \(old) → \(new)")
+                lines.append("\(names.neighbor(named: name)) · Favor \(old) → \(new)")
             }
         }
         if earlierUnnamed > 0 || latestUnnamed > 0 {

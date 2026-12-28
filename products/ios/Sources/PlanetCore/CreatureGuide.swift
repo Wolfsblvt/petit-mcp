@@ -91,8 +91,12 @@ public struct CreatureGuide: Decodable, Sendable {
         private let spawn: [Window]?
         private let extra: [Field]?
         fileprivate var language = "eng"
-        public var title: String { name[language] ?? english }
+        public var title: String { name.gameName(language) ?? id }
         public var english: String { name["eng"] ?? id }
+        public func containsName(_ query: String) -> Bool {
+            title.localizedStandardContains(query) || english.localizedStandardContains(query)
+        }
+
         public func matchesName(_ query: String) -> Bool {
             [title, english].map(RecipeGuide.catalogueNameKey).contains(RecipeGuide.catalogueNameKey(query))
         }
@@ -117,7 +121,7 @@ public struct CreatureGuide: Decodable, Sendable {
             }
         }
 
-        func galleryName(_ language: String) -> String { name[language] ?? title }
+        func galleryName(_ language: String) -> String { name.gameName(language) ?? title }
         func exhibit(_ language: String) -> String? {
             guard let field = extra?.first(where: { $0.label["eng"] == "Exhibit" }) else { return nil }
             return field.value[language] ?? field.value["eng"]
@@ -363,6 +367,16 @@ public struct CreatureGuide: Decodable, Sendable {
             guide.isletNotice = "Islet routes unavailable. " + error.localizedDescription
             return guide
         }
+    }
+
+    /// A legacy note can be matched only when its spelling singles out this creature.
+    public func entry(for creature: Creature, in plan: PlayGoals) -> CollectionNote? {
+        let notes = plan.collectionNotes.filter { $0.category == .creatures }
+        if let linked = notes.first(where: { $0.catalogueID == creature.id }) { return linked }
+        let legacy = notes.filter { $0.linkedID == nil && creature.matchesName($0.name) }
+        guard legacy.count == 1, let note = legacy.first,
+              creatures.filter({ $0.matchesName(note.name) }).count == 1 else { return nil }
+        return note
     }
 
     /// Only unique catalogue matches can join a route. Keep uncertain windows and unmatched names visible.

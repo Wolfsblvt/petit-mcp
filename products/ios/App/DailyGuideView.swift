@@ -69,6 +69,7 @@ struct DailyTaskReviewButton: View {
 }
 
 struct DailyGuideView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -210,7 +211,7 @@ struct DailyGuideView: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(DailyGuide.self, from: Data(contentsOf: file))
-                } else { guide = try await DailyGuide.load() }
+                } else { guide = try await DailyGuide.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -616,6 +617,7 @@ struct SavedChecklistView: View {
 
 /// Check the open planet’s next deadlines through the same local operation Sprout uses.
 private struct BeforeResetView: View {
+    @Environment(\.gameNames) private var gameNames
     private struct Options: Encodable, Equatable {
         struct Clock: Encodable, Equatable {
             let gameServer: String?
@@ -801,11 +803,11 @@ private struct BeforeResetView: View {
             if !bag.isEmpty {
                 DisclosureGroup("Keep crops from my bag") {
                     ForEach(bag) { stack in
-                        LabeledContent("\(stack.label) [\(stack.itemID)]") {
+                        LabeledContent("\(gameNames.stack(stack)) [\(stack.itemID)]") {
                             TextField("Quantity to keep", text: Binding(get: { keep[stack.itemID, default: ""] },
                                                                          set: { keep[stack.itemID] = $0 }))
                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                                .accessibilityLabel("Quantity of \(stack.label) to keep")
+                                .accessibilityLabel("Quantity of \(gameNames.stack(stack)) to keep")
                         }
                     }
                     Text("Set a minimum to keep. The plan also protects open recipe and gift goals.")

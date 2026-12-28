@@ -3,9 +3,9 @@ import Foundation
 extension RecipeGuide {
     /// Compare a quest clue with the public recipe and Memo indexes. The clue, bag and journal stay on the device.
     public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, ingredientGrade: String? = nil, reward: Int?,
-                          chefLevel: Int? = nil, in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
+                          chefLevel: Int? = nil, in plan: PlayGoals, reserving: [String: Int], language: String = "eng") async throws -> String {
         try await questDish(clue, memoQuery: memoQuery, ingredients: [ingredientClue].compactMap { $0 },
-                            language: "eng", ingredientGrade: ingredientGrade, reward: reward, chefLevel: chefLevel,
+                            language: language, ingredientGrade: ingredientGrade, reward: reward, chefLevel: chefLevel,
                             in: plan, reserving: reserving)
     }
 
@@ -25,7 +25,7 @@ extension RecipeGuide {
         let cookware = readings.cookware
         var memoText: [String] = []
         if let memoQuery {
-            if let guide = try? await MemoGuide.load(using: reader) {
+            if let guide = try? await MemoGuide.load(using: reader, language: language) {
                 let matches = Array(guide.search(memoQuery).prefix(10))
                 memoText = matches.flatMap(\.recipeClues).map { " " + Self.questKey($0) + " " }
                 if matches.isEmpty { lines.append("No Memo or feature matched the supplied quest clue.") }

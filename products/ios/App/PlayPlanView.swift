@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PlayPlanView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     var sample = false
@@ -19,11 +20,11 @@ struct PlayPlanView: View {
     var body: some View {
         List {
             if let plan, !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let matches = plan.findGoals(search)
+                let matches = plan.findGoals(search, names: gameNames)
                 if matches.isEmpty { Text("No matching goals in this plan. Try fewer words.") }
                 if scope.role != nil, let check = plan.packingForMatches(matches), let first = check.goals.first {
                     Section {
-                        Text(check.goals.map(\.title).joined(separator: ", "))
+                        Text(check.goals.map(gameNames.goal).joined(separator: ", "))
                         Text(check.step)
                         NavigationLink("Check these goals together") {
                             RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
@@ -58,7 +59,7 @@ struct PlayPlanView: View {
                     Section("Where I left it") {
                         Button { editing = recent } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(recent.title).font(.headline)
+                                Text(gameNames.goal(recent)).font(.headline)
                                 Text(bookmark.text)
                                 if let note = recent.note {
                                     Text(note).lineLimit(2).foregroundStyle(.secondary)
@@ -173,13 +174,13 @@ struct PlayPlanView: View {
     }
 
     private func questionLink(for goal: PlayGoal) -> some View {
-        NavigationLink("Ask about “\(goal.title)”") {
+        NavigationLink("Ask about “\(gameNames.goal(goal))”") {
             PlanetChat(scope: scope, cards: readings, goals: journal, sample: sample, savedGoal: goal)
         }
     }
 
     private func visitLink(for goal: PlayGoal) -> some View {
-        NavigationLink("Try “\(goal.title)” first in a new visit") {
+        NavigationLink("Try “\(gameNames.goal(goal))” first in a new visit") {
             FirstMoveView(goals: journal, scope: scope, cards: readings, sample: sample, firstGoalID: goal.id)
         }
     }
@@ -208,17 +209,18 @@ struct PlayPlanView: View {
 }
 
 struct GoalSummary: View {
+    @Environment(\.gameNames) private var gameNames
     let goal: PlayGoal
     let search: String
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text(goal.title)
-            if let detail = goal.savedPlanDetail {
+            Text(gameNames.goal(goal))
+            if let detail = goal.savedPlanDetail(names: gameNames) {
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
             if let request = goal.neighborRequest { Text(request.objective).lineLimit(2).foregroundStyle(.secondary) }
-            if let match = goal.ingredientMatch(search) {
+            if let match = goal.ingredientMatch(search, names: gameNames) {
                 Text(match).font(.footnote).foregroundStyle(.secondary)
             }
             if let bookmark = goal.bookmark {
@@ -259,6 +261,7 @@ extension View {
 }
 
 struct PlayPlanFiles: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let readings: [PlanetReading]
@@ -355,7 +358,7 @@ struct PlayPlanFiles: View {
                     if !preview.incoming.recipeBookEntries.isEmpty || !preview.current.recipeBookEntries.isEmpty {
                         DisclosureGroup("Recipe book marks in file (\(preview.incoming.recipeBookEntries.count))") {
                             ForEach(preview.incoming.recipeBookEntries, id: \.recipeID) { entry in
-                                Text("\(entry.name) · \(entry.mark.rawValue) · \(entry.observedAt)")
+                                Text("\(gameNames.name(entry.recipeID, fallback: entry.name)) · \(entry.mark.rawValue) · \(entry.observedAt)")
                             }
                         }
                         Text("Restoring replaces all \(preview.current.recipeBookEntries.count) saved recipe book marks on this planet.")
@@ -374,14 +377,14 @@ struct PlayPlanFiles: View {
                     }
                     if !preview.incoming.watches.isEmpty || !preview.current.watches.isEmpty {
                         DisclosureGroup("Price watches in file (\(preview.incoming.watches.count))") {
-                            ForEach(preview.incoming.watches) { watch in Text(watch.label) }
+                            ForEach(preview.incoming.watches) { watch in Text(gameNames.watch(watch)) }
                         }
                         Text("Restoring replaces all \(preview.current.watches.count) device price watches.")
                     }
                     if !preview.incoming.goals.isEmpty {
                         DisclosureGroup("Goals in this file") {
                             ForEach(preview.incoming.goals) { goal in
-                                Text(goal.isPutAway ? goal.title + " · Put away" : goal.title)
+                                Text(goal.isPutAway ? gameNames.goal(goal) + " · Put away" : gameNames.goal(goal))
                             }
                         }
                     }
@@ -426,7 +429,7 @@ struct PlayPlanFiles: View {
                                 defer { busy = false }
                                 do {
                                     let saved = try await journal.read(scope)
-                                    let needsGuide = saved.collectionNotes.contains { $0.category == .dishes && $0.portableEntryID == nil }
+                                    let needsGuide = saved.collectionNotes.contains { $0.category == .dishes && $0.catalogueID == nil }
                                     let guide: DishGuide?
                                     if sample { guide = .sample }
                                     else if needsGuide { guide = try? await RecipeGuide.shared.dishGuide() }
@@ -545,6 +548,7 @@ private struct GoalBagLink: View {
 }
 
 struct PlayGoalEditor: View {
+    @Environment(\.gameNames) private var gameNames
     @State var goal: PlayGoal
     @State private var estimate: String
     @State private var note: String
@@ -674,7 +678,7 @@ struct PlayGoalEditor: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 ForEach(Array(setup.items.enumerated()), id: \.offset) { index, item in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.label)
+                        Text(gameNames.name(item.selectedID, fallback: item.label))
                         if let setupBag {
                             Text(item.comparison(in: setupBag)).font(.footnote).foregroundStyle(.secondary)
                         }
@@ -771,8 +775,8 @@ struct PlayGoalEditor: View {
 
     @ViewBuilder private var giftSection: some View {
         if let visit = goal.giftVisit {
-            Section("Gift for " + visit.neighborName) {
-                LabeledContent("Bring", value: visit.giftName)
+            Section("Gift for " + gameNames.neighbor(visit)) {
+                LabeledContent("Bring", value: gameNames.name(visit.giftID, fallback: visit.giftName))
                 LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
                 Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
                 if scope.role != nil && goal.isOpen && !originallyPutAway {
@@ -880,7 +884,7 @@ struct PlayGoalEditor: View {
     @ViewBuilder private var recipeSection: some View {
         if let recipe = goal.recipe {
             Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
-                Text(recipe.title).font(.headline)
+                Text(gameNames.recipe(recipe)).font(.headline)
                 if !goal.completed {
                     Stepper("Batch · \(goal.batchSize) \(goal.batchSize == 1 ? "craft" : "crafts")",
                             value: Binding(get: { goal.batchSize }, set: { goal.setBatchSize($0) }),
@@ -898,7 +902,7 @@ struct PlayGoalEditor: View {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
                 if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
-                ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
+                ForEach(Array(gameNames.ingredients(recipe).enumerated()), id: \.offset) { _, line in Text(line) }
                 if originalRecipe != recipe {
                     if scope.role != nil {
                         NavigationLink("Check before saving") {
@@ -919,7 +923,7 @@ struct PlayGoalEditor: View {
             Section {
                 Button("Choose a recipe") { choosingRecipe = true }
                 if let originalRecipe {
-                    Button("Restore " + originalRecipe.title) { goal.recipe = originalRecipe }
+                    Button("Restore " + gameNames.recipe(originalRecipe)) { goal.recipe = originalRecipe }
                 }
             } footer: {
                 if originalRecipe != nil {

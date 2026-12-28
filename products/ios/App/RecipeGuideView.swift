@@ -4,6 +4,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct RecipeGuideView: View {
+    @Environment(\.gameNames) private var gameNames
     var journal: PlayGoalJournal = .device
     var scope: PlayGoalScope = .personal
     var sample = false
@@ -59,7 +60,7 @@ struct RecipeGuideView: View {
             Section {
                 TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)
                 Button("Search recipes", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } footer: { Text("Search terms go to Miracle Parade, a community catalogue. Results are in English.") }
+            } footer: { Text("Search by game name or English name in the Miracle Parade catalogue.") }
             if busy { ProgressView("Looking up recipes…") }
             if let message { Text(message).foregroundStyle(.secondary) }
             if !recipes.isEmpty {
@@ -82,7 +83,7 @@ struct RecipeGuideView: View {
         .task(id: searchID) {
             guard searchID != nil else { return }
             do {
-                let result = try await RecipeGuide.shared.search(query)
+                let result = try await RecipeGuide.shared.search(query, language: gameNames.code)
                 try Task.checkCancellation()
                 recipes = result
                 if result.isEmpty { message = "No matching recipes. Try another name." }
@@ -107,6 +108,7 @@ struct RecipeGuideView: View {
 
 /// Run either cooking comparison against the open planet without a model session.
 struct CookingPlanView: View {
+    @Environment(\.gameNames) private var gameNames
     enum Mode {
         case progress, quest
 
@@ -131,9 +133,9 @@ struct CookingPlanView: View {
         case quest(clue: String, memo: String?, ingredient: String?, grade: String?, reward: Int?, reserve: [String: Int])
 
         func run(in plan: PlayGoals, using guide: RecipeGuide, offset: Int,
-                 previousGameDayStart: Date?) async throws -> (text: String, nextOffset: Int?, gameDayStart: Date?) {
+                 previousGameDayStart: Date?, language: String) async throws -> (text: String, nextOffset: Int?, gameDayStart: Date?) {
             // Name stacks the plan holds only by ID. The named copy is for this answer and is never saved.
-            let (plan, nameNote) = await guide.naming(plan)
+            let (plan, nameNote) = await guide.naming(plan, language: language)
             let noted = { (text: String) in [nameNote, text].compactMap { $0 }.joined(separator: "\n") }
             switch self {
             case .progress(let target, let day, let reserve):
@@ -154,12 +156,12 @@ struct CookingPlanView: View {
                 }
                 let page = try await guide.cookingProgressPage(in: plan, gameDay: label, target: target,
                                                                reserving: reserve, offset: offset, clock: clock,
-                                                               previousGameDayStart: previousGameDayStart)
+                                                               previousGameDayStart: previousGameDayStart, language: language)
                 return (noted(page.text), page.nextOffset, page.gameDayStart)
             case .quest(let clue, let memo, let ingredient, let grade, let reward, let reserve):
                 let text = try await guide.questDish(clue, memoQuery: memo, ingredientClue: ingredient,
                                                      ingredientGrade: grade, reward: reward,
-                                                     in: plan, reserving: reserve)
+                                                     in: plan, reserving: reserve, language: language)
                 return (noted(text), nil, nil)
             }
         }
@@ -341,7 +343,7 @@ struct CookingPlanView: View {
         do {
             let plan = try await journal.read(scope)
             let report = try await check.query.run(in: plan, using: .shared, offset: check.offset,
-                                                   previousGameDayStart: check.previousGameDayStart)
+                                                   previousGameDayStart: check.previousGameDayStart, language: gameNames.code)
             guard !Task.isCancelled, request?.id == check.id else { return }
             result = Result(check: check, sections: report.text.components(separatedBy: "\n\n"),
                             nextOffset: report.nextOffset, gameDayStart: report.gameDayStart)
@@ -379,6 +381,7 @@ struct PantryReserve: Identifiable {
 
 /// Pick reserved items from the saved bag or the public catalogue without changing either.
 struct PantryReserveOptions: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     @Binding var reserves: [PantryReserve]
@@ -387,16 +390,16 @@ struct PantryReserveOptions: View {
     var body: some View {
         Section("Set items aside") {
             ForEach($reserves) { $reserve in
-                LabeledContent(reserve.name) {
+                LabeledContent(gameNames.name(reserve.id, fallback: reserve.name)) {
                     TextField("Quantity to keep", text: $reserve.amount)
                         .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                        .accessibilityLabel("Quantity of \(reserve.name) to keep")
+                        .accessibilityLabel("Quantity of \(gameNames.name(reserve.id, fallback: reserve.name)) to keep")
                 }
             }.onDelete { reserves.remove(atOffsets: $0) }
             if !countedItems.isEmpty {
                 Menu("Choose from counted items") {
                     ForEach(countedItems) { item in
-                        Button(item.name + " · " + item.id) { add(id: item.id, name: item.name) }
+                        Button(gameNames.name(item.id, fallback: item.name) + " · " + item.id) { add(id: item.id, name: item.name) }
                             .disabled(reserves.contains { $0.id == item.id })
                     }
                 }
@@ -427,6 +430,7 @@ struct PantryReserveOptions: View {
 }
 
 private struct RecipeDetailView: View {
+    @Environment(\.gameNames) private var gameNames
     let summary: RecipeGuide.Recipe
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -527,7 +531,7 @@ private struct RecipeDetailView: View {
         .task(id: attempt) {
             if loaded { full = summary; return }
             message = nil
-            do { full = try await RecipeGuide.shared.recipe(summary.slug) }
+            do { full = try await RecipeGuide.shared.recipe(summary.slug, language: gameNames.code) }
             catch { if !Task.isCancelled { message = error.localizedDescription } }
         }
     }
@@ -759,6 +763,7 @@ private struct TravelingRecipeAttachment: Transferable {
 }
 
 private struct CookingIngredientPicker: View {
+    @Environment(\.gameNames) private var gameNames
     let sample: Bool
     @Binding var selection: CookingIngredient?
     @Environment(\.dismiss) private var dismiss
@@ -779,8 +784,8 @@ private struct CookingIngredientPicker: View {
                 ProgressView("Opening ingredients…")
             } else {
                 let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-                let matches = choices.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id == query }
-                if matches.isEmpty { Text("No matching ingredient. Try an English name.") }
+                let matches = choices.filter { query.isEmpty || $0.containsName(query) || $0.id == query }
+                if matches.isEmpty { Text("No matching ingredient. Try a game name or an English name.") }
                 ForEach(matches) { item in
                     Button {
                         selection = item
@@ -802,7 +807,7 @@ private struct CookingIngredientPicker: View {
             failure = nil
             do {
                 if sample { choices = CookingIngredient.sample }
-                else { choices = try await RecipeGuide.shared.cookingIngredients() }
+                else { choices = try await RecipeGuide.shared.cookingIngredients(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -845,6 +850,7 @@ private struct CookingFilters: View {
 
 /// Pick something new even when no bag counts are available.
 struct DishDiscoveryView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -875,7 +881,7 @@ struct DishDiscoveryView: View {
             }
             if let table, let plan {
                 if let found, plan.collectionNotes.contains(found) {
-                    Button("Return \(found.name) to wanted") {
+                    Button("Return \(gameNames.note(found)) to wanted") {
                         record(found.name, replacing: found, as: .wanted)
                     }
                     .disabled(saving)
@@ -898,7 +904,7 @@ struct DishDiscoveryView: View {
             do {
                 plan = try await journal.read(scope)
                 if sample { table = .sample }
-                else if table == nil { table = try await RecipeGuide.shared.dishGuide() }
+                else if table == nil { table = try await RecipeGuide.shared.dishGuide(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled { failure = "Couldn’t open the menu and your notes. Try again." }
             }
@@ -920,9 +926,9 @@ struct DishDiscoveryView: View {
             }
             if !idea.ambiguous {
                 if idea.entry == nil {
-                    Button("Add to wanted") { record(idea.title, replacing: nil, as: .wanted) }
+                    Button("Add to wanted") { record(idea.title, replacing: nil, as: .wanted, catalogueID: idea.id) }
                 }
-                Button("Mark as discovered") { record(idea.title, replacing: idea.entry, as: .discovered) }
+                Button("Mark as discovered") { record(idea.entry?.name ?? idea.title, replacing: idea.entry, as: .discovered, catalogueID: idea.id) }
             }
         } label: {
             VStack(alignment: .leading, spacing: 4) {
@@ -935,7 +941,7 @@ struct DishDiscoveryView: View {
         .disabled(saving)
     }
 
-    private func record(_ title: String, replacing previous: CollectionNote?, as state: CollectionNote.State) {
+    private func record(_ title: String, replacing previous: CollectionNote?, as state: CollectionNote.State, catalogueID: String? = nil) {
         editing = nil
         saving = true
         failure = nil
@@ -943,7 +949,7 @@ struct DishDiscoveryView: View {
             defer { saving = false }
             do {
                 let report = try await journal.recordCollection(title, category: .dishes, state: state,
-                                                                 replacing: previous, in: scope)
+                                                                 replacing: previous, in: scope, catalogueID: catalogueID)
                 found = state == .discovered ? report : nil
                 plan = try await journal.read(scope)
             } catch {
@@ -955,6 +961,7 @@ struct DishDiscoveryView: View {
 }
 
 struct CatalogueRecipeView: View {
+    @Environment(\.gameNames) private var gameNames
     let recipeID: String
     let slug: String
     let journal: PlayGoalJournal
@@ -979,7 +986,7 @@ struct CatalogueRecipeView: View {
             guard recipe == nil else { return }
             message = nil
             do {
-                let detail = try await RecipeGuide.shared.recipe(slug)
+                let detail = try await RecipeGuide.shared.recipe(slug, language: gameNames.code)
                 guard detail.id == recipeID, !requiresDish || !detail.isMaterialCraft else { throw RecipeGuide.Failure.missing }
                 recipe = detail
             } catch {
@@ -991,6 +998,7 @@ struct CatalogueRecipeView: View {
 
 /// Saved comparisons remain usable when the public menu is unavailable.
 struct PantryView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -1048,7 +1056,8 @@ struct PantryView: View {
             defer { if !Task.isCancelled { requested = nil } }
             do {
                 let menu = try await RecipeGuide.shared.menu(chefLevel: Int(level),
-                    cookware: station.isEmpty ? nil : station, offset: start, ingredient: ingredient, mealEffect: mealEffect)
+                    cookware: station.isEmpty ? nil : station, offset: start, ingredient: ingredient, mealEffect: mealEffect,
+                    language: gameNames.code)
                 try Task.checkCancellation()
                 page = menu
                 offset = start
@@ -1060,7 +1069,7 @@ struct PantryView: View {
 
     private func row(_ choice: PantryMenu.Choice, evidence: ChefLevelEvidence? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(choice.dish.recipe.title).font(.headline)
+            Text(gameNames.recipe(choice.dish.recipe)).font(.headline)
             if !choice.dish.conditions.isEmpty { Text(choice.dish.conditions).font(.subheadline) }
             if let mark = evidence?.mark(required: choice.dish.level) { Text(mark).font(.footnote) }
             if let evidence = choice.dish.ingredientEvidence { Text(evidence).font(.footnote) }

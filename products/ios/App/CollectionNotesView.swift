@@ -29,6 +29,7 @@ struct CollectionReportFilter: View {
 
 /// A report updates a named journal entry. The observed category count stays independent.
 struct WantedMove: View {
+    @Environment(\.gameNames) private var gameNames
     let focus: CollectionVisit?
     let plan: PlayGoals
     let journal: PlayGoalJournal
@@ -46,11 +47,11 @@ struct WantedMove: View {
             if entry.category.rawValue != focus?.category {
                 CollectionVisitLink(categoryName: entry.category.rawValue, journal: journal, scope: scope, sample: sample)
             }
-            Button("Mark \(entry.name) discovered") { report(entry, as: .discovered) }
+            Button("Mark \(gameNames.note(entry)) discovered") { report(entry, as: .discovered) }
                 .disabled(saving)
         }
         if let found, plan.collectionNotes.contains(found) {
-            Button("Return \(found.name) to wanted") { report(found, as: .wanted) }
+            Button("Return \(gameNames.note(found)) to wanted") { report(found, as: .wanted) }
                 .disabled(saving)
         }
         if failed { Text("Couldn’t update this entry. Check My collection notes for the latest report.") }
@@ -77,6 +78,7 @@ struct WantedMove: View {
 
 /// The player identifies each entry. A category's remaining count is never a list of names.
 struct CollectionNotesView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -133,7 +135,7 @@ struct CollectionNotesView: View {
                     }
                     CollectionReportFilter(after: $search.after)
                 }
-                let shown = search.matches(in: entries)
+                let shown = search.matches(in: entries, names: gameNames)
                 if shown.isEmpty { Text("No matching notes.") }
                 ForEach(CollectionNote.State.allCases, id: \.self) { state in
                     let group = shown.filter { $0.state == state }
@@ -149,7 +151,7 @@ struct CollectionNotesView: View {
                                     }
                                 } label: {
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(entry.name).font(.headline)
+                                        Text(gameNames.note(entry)).font(.headline)
                                         if !entry.note.isEmpty { Text(entry.note).foregroundStyle(.primary) }
                                         Text("\(entry.category.rawValue.capitalized) · \(entry.reportedAt.formatted())")
                                             .font(.footnote).foregroundStyle(.secondary)
@@ -205,6 +207,7 @@ private struct CollectionChoices: View {
 }
 
 private struct CollectionPageEditor: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -240,7 +243,7 @@ private struct CollectionPageEditor: View {
                     let page = CollectionPage(text: text, category: category, entries: entries)
                     if !page.existing.isEmpty {
                         Section("Already saved · unchanged") {
-                            ForEach(page.existing) { entry in Text(entry.name + " · " + entry.state.rawValue) }
+                            ForEach(page.existing) { entry in Text(gameNames.note(entry) + " · " + entry.state.rawValue) }
                         }
                     }
                     if !page.names.isEmpty {

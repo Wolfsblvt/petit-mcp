@@ -140,7 +140,7 @@ enum SnowfallLookup {
               !useSaved || tasks.isEmpty else {
             throw MCPError.invalidParams("Use either the saved checklist or the open tasks you report here.")
         }
-        let guide = try await SnowfallGuide.load(using: reader)
+        let guide = try await SnowfallGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         let matches = guide.search(query, neighbor: neighbor)
         var footprints: Snowfall.Footprints?
         var evidence: [String] = []
@@ -159,7 +159,7 @@ enum SnowfallLookup {
                 evidence.append("No saved checklist available in this chat.")
             }
         } else if !tasks.isEmpty && !matches.isEmpty {
-            let daily = try await DailyGuide.load(using: reader)
+            let daily = try await DailyGuide.load(using: reader, language: GameLanguage.selected.rawValue)
             let selection = try DailyLookup.select(tasks, in: daily)
             evidence = selection.questions
             if let notice = daily.offlineNotice { evidence.append(notice) }

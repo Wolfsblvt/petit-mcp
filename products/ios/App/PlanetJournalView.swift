@@ -14,6 +14,7 @@ struct PlanetJournalView: View {
     private static let sproutMarkOnDark = UIImage(named: "on-dark-2048x1581")
 
     @AppStorage("sproutHomeProvider") private var sproutEntry = SproutEntry.device
+    @AppStorage(GameLanguage.preferenceKey) private var gameLanguage = GameLanguage.selected
     @AppStorage("preferOfflineTabletVisit") private var preferOfflineTabletVisit = false
     @State private var journal = DeviceJournal(.files)
     private let cardJournal = DeviceJournal.connectedCards
@@ -488,6 +489,11 @@ struct PlanetJournalView: View {
                         orbitDestination = .reading(reading)
                     }
                     .disabled(loading || importing)
+                }
+                Picker("Game language", selection: $gameLanguage) {
+                    ForEach(GameLanguage.allCases, id: \.self) { language in
+                        Text(language.label).tag(language)
+                    }
                 }
                 Picker("Sprout chat provider", selection: $sproutEntry) {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
@@ -2091,6 +2097,7 @@ private enum SavedGoalAction {
 }
 
 private struct SavedGoalSearch: View {
+    @Environment(\.gameNames) private var gameNames
     let files: DeviceJournal
     let cards: DeviceJournal
     let planets: [FirstMoveView.Planet]
@@ -2167,11 +2174,11 @@ private struct SavedGoalSearch: View {
                                 NavigationLink {
                                     destination(for: match, action: .bag(group))
                                 } label: {
-                                    SharedBagLabel(titles: group.map(\.title))
+                                    SharedBagLabel(titles: group.map(gameNames.goal))
                                 }
                                 .accessibilityHint(planet.title)
                             }
-                            NavigationLink(target.bagLabel(for: match.goal.title)) {
+                            NavigationLink(target.bagLabel(for: gameNames.goal(match.goal))) {
                                 destination(for: match, action: .bag([match.goal]))
                             }
                             .accessibilityHint(planet.title)
@@ -2180,12 +2187,12 @@ private struct SavedGoalSearch: View {
                             NavigationLink("Try first in a new visit") {
                                 destination(for: match, action: .visit)
                             }
-                            .accessibilityHint(match.goal.title + " · " + (planet?.title ?? "My device plan"))
+                            .accessibilityHint(gameNames.goal(match.goal) + " · " + (planet?.title ?? "My device plan"))
                         }
                         NavigationLink("Ask about this goal") {
                             destination(for: match, action: .ask)
                         }
-                        .accessibilityHint(match.goal.title + " · " + (planet?.title ?? "My device plan"))
+                        .accessibilityHint(gameNames.goal(match.goal) + " · " + (planet?.title ?? "My device plan"))
                     }
                 }
             } else {
@@ -2205,7 +2212,7 @@ private struct SavedGoalSearch: View {
                         plans[PlayGoalScope(journalID: id, role: planet.role)] = planet
                     }
                 }
-                let results = try await PlayGoalJournal.device.findGoals(query, in: Set(plans.keys).union([.personal]))
+                let results = try await PlayGoalJournal.device.findGoals(query, in: Set(plans.keys).union([.personal]), names: gameNames)
                 let notes = try await PlayGoalJournal.device.findClues(query, in: Set(plans.keys))
                 guard !Task.isCancelled else { return }
                 sources = plans
@@ -2222,7 +2229,7 @@ private struct SavedGoalSearch: View {
         let note = match.latest
         return VStack(alignment: .leading, spacing: 5) {
             Text(planet.title).font(.subheadline).foregroundStyle(.secondary)
-            Text(note.name).font(.headline)
+            Text(gameNames.note(note)).font(.headline)
             if !note.note.isEmpty { Text(note.note).lineLimit(3) }
             Text("\(note.state.rawValue.capitalized) · \(note.category.rawValue.capitalized) · \(note.reportedAt.formatted())")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -2583,6 +2590,7 @@ private struct SamplePlanetView: View {
 }
 
 private struct PlanetTimeline: View {
+    @Environment(\.gameNames) private var gameNames
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let journalID: UUID
@@ -2623,7 +2631,7 @@ private struct PlanetTimeline: View {
             }
             if let plan, let agenda, let nextGoal = agenda.selected.first {
                 Section("Your next goal") {
-                    Text(nextGoal.title).font(.headline)
+                    Text(gameNames.goal(nextGoal)).font(.headline)
                     if let bookmark = nextGoal.bookmark { Text("Where I left it · " + bookmark.text) }
                     if let note = nextGoal.note { Text(note) }
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
@@ -2631,7 +2639,7 @@ private struct PlanetTimeline: View {
                 }
                 if let packing = agenda.packingGoals.first, let role = cards.first?.role {
                     Section("Pack for this visit") {
-                        if packing.id != nextGoal.id { Text(packing.title).font(.headline) }
+                        if packing.id != nextGoal.id { Text(gameNames.goal(packing)).font(.headline) }
                         Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals).nextAction)
                         RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
                                              sample: sample) { self.plan = $0 }
@@ -2720,7 +2728,7 @@ private struct PlanetTimeline: View {
                         List {
                             Section {
                                 ForEach(roster.names, id: \.self) { name in
-                                    NavigationLink(roster.label(for: name)) {
+                                    NavigationLink(roster.label(for: name, names: gameNames)) {
                                         NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
                                                           sample: sample, initialName: name, rosterCard: card, readings: cards)
                                     }
@@ -2730,7 +2738,7 @@ private struct PlanetTimeline: View {
                                 Text("\(card.source) · \(card.observedAt.formatted())")
                             }
                             if let change = RosterComparison(for: role, in: cards) {
-                                Section("Since the previous resident list") { Text(change.report).textSelection(.enabled) }
+                                Section("Since the previous resident list") { Text(change.report(names: gameNames)).textSelection(.enabled) }
                             }
                             NavigationLink("Plan Neighbor visits") {
                                 NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
@@ -2900,6 +2908,7 @@ private struct ReadingBrowser: View {
 }
 
 private struct SavedReadingView: View {
+    @Environment(\.gameNames) private var gameNames
     let card: PlanetReading
     var timeline: [PlanetReading] = []
 
@@ -2932,7 +2941,7 @@ private struct SavedReadingView: View {
             if card.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
             if let roster = card.roster {
                 Section("Neighbors listed at this reading") {
-                    ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
+                    ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name, names: gameNames)) }
                     if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
                 }
             }
@@ -2984,6 +2993,7 @@ private struct ReadingComparisonView: View {
 
 /// Keep the latest correction beside the suggestion, even after the last stop disappears.
 struct NeighborVisitMove: View {
+    @Environment(\.gameNames) private var gameNames
     let card: PlanetReading
     let plan: PlayGoals
     let journal: PlayGoalJournal
@@ -2999,14 +3009,14 @@ struct NeighborVisitMove: View {
                                          lowestFavorFirst: lowestFavorFirst) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let marked, let previous = round.stops.first(where: { $0.name == marked && $0.visitedToday }) {
-                        Text("Visited today · " + previous.name).font(.subheadline)
+                        Text("Visited today · " + gameNames.neighbor(named: previous.name)).font(.subheadline)
                         NeighborVisitButton(stop: previous, journal: journal, scope: scope, saving: $saving) { plan in
                             self.marked = nil
                             changed(plan)
                         }
                     }
                     if let next = round.additionalStop {
-                        Text("Visit " + next.name).font(.headline)
+                        Text("Visit " + gameNames.neighbor(named: next.name)).font(.headline)
                         if lowestFavorFirst {
                             Text(card.roster?.favorLevel(for: next.name).map { "Recorded favor · \($0)" } ?? "Favor unknown")
                                 .font(.subheadline)
@@ -3031,6 +3041,7 @@ struct NeighborVisitMove: View {
 
 /// The birthday calendar, suggestions and ordinary round change the same device-day report.
 struct NeighborVisitButton: View {
+    @Environment(\.gameNames) private var gameNames
     let stop: NeighborRound.Stop
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -3050,7 +3061,7 @@ struct NeighborVisitButton: View {
         }
         .buttonStyle(.borderless)
         .disabled(saving)
-        .accessibilityLabel(stop.visitedToday ? "Undo today’s visit to \(stop.name)" : "Mark \(stop.name) visited today")
+        .accessibilityLabel(stop.visitedToday ? "Undo today’s visit to \(gameNames.neighbor(named: stop.name))" : "Mark \(gameNames.neighbor(named: stop.name)) visited today")
         .alert("Couldn’t save the visit. Try again.", isPresented: $failed) { Button("OK") {} }
     }
 }
@@ -3102,6 +3113,7 @@ struct NeighborVisitNoteButton: View {
 }
 
 struct NeighborRoundView: View {
+    @Environment(\.gameNames) private var gameNames
     @State private var localOrder = false
     let card: PlanetReading
     let journal: PlayGoalJournal
@@ -3138,13 +3150,13 @@ struct NeighborRoundView: View {
                             }
                         }
                         if let next = round.next {
-                            Text("Next visit: \(next.name)").font(.headline)
+                            Text("Next visit: \(gameNames.neighbor(named: next.name))").font(.headline)
                             if !sample, let hints = next.giftClues {
                                 ForEach(hints.lines, id: \.self) { line in
                                     Text(line).font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
-                            NavigationLink("Gift guide for " + next.name) {
+                            NavigationLink("Gift guide for " + gameNames.neighbor(named: next.name)) {
                                 NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name, rosterCard: card)
                             }
                         } else { Text(round.advice) }
@@ -3169,7 +3181,7 @@ struct NeighborRoundView: View {
                     Section("Visit journal") {
                         ForEach(round.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(card.roster?.label(for: stop.name) ?? stop.name).font(.headline)
+                                Text(card.roster?.label(for: stop.name, names: gameNames) ?? gameNames.neighbor(named: stop.name)).font(.headline)
                                 Text(stop.lastVisit.map { "Last reported visit: \($0.displayDate)" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let visit = stop.lastNote, let words = visit.note {
@@ -3191,7 +3203,7 @@ struct NeighborRoundView: View {
                                     .buttonStyle(.borderless)
                                 }
                                 if stop.id != round.next?.id {
-                                    NavigationLink("Gift guide for " + stop.name) {
+                                    NavigationLink("Gift guide for " + gameNames.neighbor(named: stop.name)) {
                                         NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: stop.name, rosterCard: card)
                                     }
                                     .buttonStyle(.borderless)
@@ -3368,6 +3380,7 @@ struct PlanetQuestions: View {
 }
 
 private struct JournalAnswer: View {
+    @Environment(\.gameNames) private var gameNames
     let question: LocalPlanetSession.Question
     let session: LocalPlanetSession
     let scope: PlayGoalScope
@@ -3455,7 +3468,7 @@ private struct JournalAnswer: View {
                 Text("Words or catalogue ID").tag(nil as String?)
                 Section("Counted grades") {
                     ForEach(countedGrades) { crop in
-                        Text(crop.name.map { "\($0) · \(crop.itemID)" } ?? crop.itemID).tag(Optional(crop.itemID))
+                        Text(gameNames.stack(crop) + " · " + crop.itemID).tag(Optional(crop.itemID))
                     }
                 }
                 if let id = options.marketID, !countedGrades.contains(where: { $0.itemID == id }) {

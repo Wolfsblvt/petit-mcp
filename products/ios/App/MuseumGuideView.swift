@@ -3,6 +3,7 @@ import SwiftUI
 
 /// A report is an explicit observation from the selected planet and can be revised or forgotten.
 struct MuseumGuideView: View {
+    @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -78,7 +79,7 @@ struct MuseumGuideView: View {
             notice = nil
             do {
                 plan = try await journal.read(scope)
-                guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load()
+                guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(language: gameNames.code)
             } catch { if !Task.isCancelled { notice = error.localizedDescription } }
         }
         .sheet(item: $selected) { creature in

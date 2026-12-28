@@ -148,12 +148,13 @@ struct MarketAdviceView: View {
 }
 
 private struct ShopShelvesView: View {
+    @Environment(\.gameNames) private var gameNames
     let reading: HomeShopReading
     @State private var query = ""
 
     var body: some View {
         List {
-            ForEach(reading.shopShelves) { shelf in
+            ForEach(reading.shelfChanges(since: nil, names: gameNames)) { shelf in
                 Section(shelf.id) {
                     if let date = shelf.observedAt {
                         LabeledContent("Latest display", value: date.formatted())
@@ -197,6 +198,7 @@ private struct ShopShelvesView: View {
 }
 
 struct HomeShopView: View {
+    @Environment(\.gameNames) private var gameNames
     private let journal = HomeShopJournal.appDisplay
     private let screenshots: ScreenshotButton?
     private let receivesReminders: Bool
@@ -326,7 +328,7 @@ struct HomeShopView: View {
                     }
                     ForEach(Array(reading.bids.enumerated()), id: \.offset) { _, bid in
                         VStack(alignment: .leading) {
-                            LabeledContent(bid.label, value: reading.price(for: bid, units: Int(quantity)))
+                            LabeledContent(gameNames.bid(bid), value: reading.price(for: bid, units: Int(quantity)))
                             if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
                             comparison(for: bid, in: reading)
                         }
@@ -336,7 +338,7 @@ struct HomeShopView: View {
                     Section("On the board only") {
                         ForEach(boardOnly, id: \.itemID) { crop in
                             VStack(alignment: .leading) {
-                                Text(crop.label)
+                                Text(gameNames.bid(crop))
                                 if crop.name != nil, let id = crop.itemID {
                                     Text("Item " + id).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -485,6 +487,7 @@ struct HomeShopView: View {
 }
 
 private struct HomeBidAssessmentView: View {
+    @Environment(\.gameNames) private var gameNames
     let reading: HomeShopReading
     @State private var references: [HomeBidReference]?
     @State private var query = ""
@@ -494,7 +497,7 @@ private struct HomeBidAssessmentView: View {
     private var matches: [HomeBidReference] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return (references ?? []).filter {
-            term.isEmpty || $0.itemID == term || $0.name.localizedCaseInsensitiveContains(term)
+            term.isEmpty || $0.itemID == term || $0.name.localizedCaseInsensitiveContains(term) || gameNames.matchesMarket($0.itemID, query: term)
         }
     }
 
@@ -534,7 +537,7 @@ private struct HomeBidAssessmentView: View {
         .task(id: attempt) {
             loadFailed = false
             do {
-                let table = try await CropTable.load()
+                let table = try await CropTable.load(language: gameNames.code)
                 try Task.checkCancellation()
                 references = table.homeBidReferences(for: reading)
             } catch {
@@ -567,6 +570,7 @@ private struct HomeBidAssessmentView: View {
 }
 
 private struct HomePriceHistoryView: View {
+    @Environment(\.gameNames) private var gameNames
     let reading: HomeShopReading
     let journal: PlayGoalJournal
     let sample: Bool
@@ -583,7 +587,7 @@ private struct HomePriceHistoryView: View {
                 Section {
                     Picker("Crop grade", selection: Binding(get: { grade }, set: { selected = $0 })) {
                         ForEach(crops, id: \.itemID) { crop in
-                            if let id = crop.itemID { Text("\(crop.label) · \(id)").tag(id) }
+                            if let id = crop.itemID { Text("\(gameNames.bid(crop)) · \(id)").tag(id) }
                         }
                     }
                 } footer: {
@@ -619,6 +623,7 @@ private struct HomePriceHistoryView: View {
 }
 
 private struct PriceWatchesView: View {
+    @Environment(\.gameNames) private var gameNames
     @State var reading: HomeShopReading?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
     let journal: PlayGoalJournal
@@ -644,7 +649,7 @@ private struct PriceWatchesView: View {
                             Text("Previously selected grade · not in current display").tag(selected)
                         }
                         ForEach(crops, id: \.itemID) { bid in
-                            if let id = bid.itemID { Text("\(bid.label) [\(id)]").tag(id) }
+                            if let id = bid.itemID { Text("\(gameNames.bid(bid)) [\(id)]").tag(id) }
                         }
                     }
                     TextField("Minimum Dough per unit", text: $minimum).keyboardType(.numberPad).focused($typing)
@@ -718,9 +723,9 @@ private struct PriceWatchesView: View {
 
     private func targetRow(_ watch: PriceWatch, advice: MarketAdvice?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(watch.label).font(.headline)
+            Text(gameNames.watch(watch)).font(.headline)
             if let advice { MarketAdviceView(advice: advice) }
-            Button("Stop watching " + watch.name) { change(watch.itemID, nil) }
+            Button("Stop watching " + gameNames.market(watch.itemID, fallback: watch.name)) { change(watch.itemID, nil) }
                 .buttonStyle(.borderless)
         }
     }
@@ -762,6 +767,7 @@ struct HarvestTarget: View {
 }
 
 private struct HarvestView: View {
+    @Environment(\.gameNames) private var gameNames
     @State var reading: HomeShopReading
     let sample: Bool
     let goals: PlayGoalJournal
@@ -902,8 +908,8 @@ private struct HarvestView: View {
                         : AnyLayout(HStackLayout(spacing: 12))
                     layout {
                         VStack(alignment: .leading) {
-                            Text(bid.label).font(.body.weight(.semibold))
-                            if let id = bid.itemID, choices.filter({ $0.label == bid.label }).count > 1 {
+                            Text(gameNames.bid(bid)).font(.body.weight(.semibold))
+                            if let id = bid.itemID, choices.filter({ gameNames.bid($0) == gameNames.bid(bid) }).count > 1 {
                                 Text(id).font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -914,7 +920,7 @@ private struct HarvestView: View {
                             .monospacedDigit().padding(10)
                             .frame(minWidth: 78, maxWidth: typeSize.isAccessibilitySize ? .infinity : 110, minHeight: 44)
                             .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                            .accessibilityLabel("Units of \(bid.label)").focused($editing, equals: .crop(key))
+                            .accessibilityLabel("Units of \(gameNames.bid(bid))").focused($editing, equals: .crop(key))
                     }
                     .padding(.vertical, 9)
                     Divider()

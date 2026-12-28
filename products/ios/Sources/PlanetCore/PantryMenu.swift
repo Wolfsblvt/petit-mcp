@@ -20,6 +20,10 @@ public struct CookingIngredient: Identifiable, Sendable {
     ]
 
     /// Keep a shared label open across grades and across the two languages.
+    public func containsName(_ query: String) -> Bool {
+        name.localizedStandardContains(query) || english?.localizedStandardContains(query) == true
+    }
+
     public func matchesName(_ query: String) -> Bool {
         let key = RecipeGuide.catalogueNameKey(query)
         return [name, english].compactMap { $0 }.map(RecipeGuide.catalogueNameKey).contains(key)
@@ -399,8 +403,8 @@ private extension CookingTable {
 
 extension RecipeGuide {
     /// Search this public list locally so typing and bag quantities stay on the phone.
-    public func cookingIngredients() async throws -> [CookingIngredient] {
-        try await cookingIngredients(list: "forage")
+    public func cookingIngredients(language: String = "eng") async throws -> [CookingIngredient] {
+        try await cookingIngredients(list: "forage", language: language)
     }
 
     private func cookingIngredients(list: String, language: String = "eng") async throws -> [CookingIngredient] {

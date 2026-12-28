@@ -191,7 +191,7 @@ extension RecipeGuide {
     /// Restart a clock-based shortlist if its previous page was calculated before reset.
     public func cookingProgressPage(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
                                     offset: Int = 0, clock: BeforeResetGuide? = nil,
-                                    previousGameDayStart: Date? = nil) async throws -> CookingProgressPage {
+                                    previousGameDayStart: Date? = nil, language: String = "eng") async throws -> CookingProgressPage {
         let now = clock?.now ?? Date.now
         let (plan, warning) = plan.planningBag(at: now)
         let dayStart = clock?.gameDayStart
@@ -231,7 +231,7 @@ extension RecipeGuide {
             lines += plan.reserveChecks(reserving, at: now)
         }
         lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock.")
-        guard let guide = try? await dishGuide() else {
+        guard let guide = try? await dishGuide(language: language) else {
             try Task.checkCancellation()
             lines.append("Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations.")
             return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nil, gameDayStart: dayStart)
@@ -291,7 +291,7 @@ extension RecipeGuide {
         var candidates: [CookingCandidate] = []
         for (dish, known) in selected {
             let name = dish.name ?? dish.id
-            guard let slug = dish.slug, let detail = try? await recipe(slug), detail.id == dish.id else {
+            guard let slug = dish.slug, let detail = try? await recipe(slug, language: language), detail.id == dish.id else {
                 try Task.checkCancellation()
                 lines.append("\(name): exact recipe details unavailable. Check \(dish.conditions).")
                 continue

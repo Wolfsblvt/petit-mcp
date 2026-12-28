@@ -224,23 +224,26 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var marketIDs: [String: String]? { giftVisit?.marketIDs ?? recipe?.marketIDs }
 
     /// Keep a saved request, setup, recipe or gift recognizable after the player renames the goal.
-    public var savedPlanDetail: String? {
-        if let moveIn { return "Move-in wish · \(moveIn.name) · \(moveIn.savedAt.formatted(date: .abbreviated, time: .omitted))" }
+    public var savedPlanDetail: String? { savedPlanDetail(names: .init()) }
+
+    public func savedPlanDetail(names: GameNames) -> String? {
+        if let moveIn { return "Move-in wish · \(names.name(moveIn.id, fallback: moveIn.name)) · \(moveIn.savedAt.formatted(date: .abbreviated, time: .omitted))" }
         if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
         if let setup { return "Setup · \(setup.items.count) requirements" }
         if let gift = giftVisit {
-            let item = gift.giftName == gift.giftID ? gift.giftID : "\(gift.giftName) [\(gift.giftID)]"
-            return "Gift for \(gift.neighborName) · " + item
+            let name = names.name(gift.giftID, fallback: gift.giftName)
+            let item = name == gift.giftID ? gift.giftID : "\(name) [\(gift.giftID)]"
+            return "Gift for \(names.neighbor(gift)) · " + item
         }
         guard let recipe, title != recipe.defaultGoalTitle, title != recipe.title else { return nil }
-        return "Recipe · " + recipe.title
+        return "Recipe · " + names.recipe(recipe)
     }
 
     /// Show why a recipe surfaced without claiming the player needs this particular substitute.
-    public func ingredientMatch(_ query: String) -> String? {
+    public func ingredientMatch(_ query: String, names: GameNames = .init()) -> String? {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return nil }
-        return ingredientMatch { item in words.contains { item.matches($0) } }
+        return ingredientMatch(names: names) { item in words.contains { item.matches($0) || names.matches(item.id, query: $0) } }
     }
 
     /// Only list alternatives that have a confirmed link to this market grade.
@@ -248,14 +251,15 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         ingredientMatch { marketIDs?[$0.id] == marketID }
     }
 
-    private func ingredientMatch(_ matches: (RecipeIngredient) -> Bool) -> String? {
+    private func ingredientMatch(names: GameNames = .init(), _ matches: (RecipeIngredient) -> Bool) -> String? {
         guard let recipe else { return nil }
         let lines = (recipe.requirements ?? []).compactMap { slot -> String? in
             let items = slot.choices.filter(matches)
             guard let first = items.first else { return nil }
-            let label = first.name == first.id ? first.id : "\(first.name) [\(first.id)]"
+            let name = names.name(first.id, fallback: first.name)
+            let label = name == first.id ? first.id : "\(name) [\(first.id)]"
             let quantity = slot.quantity.map { "\($0) × " } ?? "Check quantity · "
-            let requirement = quantity + slot.label
+            let requirement = quantity + names.requirement(slot)
             let check = slot.requiresGradeCheck == true ? " · Check grade" : ""
             if items.count > 1 {
                 return "\(requirement) · \(items.count) matching options" + check
@@ -607,13 +611,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// Find a thought or a listed ingredient without reordering the visit.
-    public func findGoals(_ query: String = "", includeMoveIn: Bool = true) -> [PlayGoal] {
-        matchingGoals(query.split(whereSeparator: \.isWhitespace).map(String.init), includeMoveIn: includeMoveIn).sorted { first, second in
+    public func findGoals(_ query: String = "", includeMoveIn: Bool = true, names: GameNames = .init()) -> [PlayGoal] {
+        matchingGoals(query.split(whereSeparator: \.isWhitespace).map(String.init), includeMoveIn: includeMoveIn, names: names).sorted { first, second in
             (first.bookmark?.savedAt ?? .distantPast) > (second.bookmark?.savedAt ?? .distantPast)
         }
     }
 
-    fileprivate func matchingGoals(_ words: [String], includeMoveIn: Bool = true) -> [PlayGoal] {
+    fileprivate func matchingGoals(_ words: [String], includeMoveIn: Bool = true, names: GameNames) -> [PlayGoal] {
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
             let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.sighting?.clues, goal.recipe?.title,
@@ -623,6 +627,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             let items = goal.packingItems
             return words.allSatisfy { word in
                 fields.contains { $0?.localizedStandardContains(word) == true }
+                    || names.matches(goal, query: word)
                     || goal.sightingReports.contains { $0.sighting.clues.localizedStandardContains(word) }
                     || goal.storyEntries.contains { $0.text.localizedStandardContains(word) }
                     || items.contains { $0.matches(word) }
@@ -892,11 +897,11 @@ public actor PlayGoalJournal {
     }
 
     /// Only search plans still reachable from the device's journal home.
-    public func findGoals(_ query: String, in scopes: Set<PlayGoalScope>) throws -> [SavedGoalMatch] {
+    public func findGoals(_ query: String, in scopes: Set<PlayGoalScope>, names: GameNames = .init()) throws -> [SavedGoalMatch] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         var matches: [SavedGoalMatch] = []
         for entry in try load() where scopes.contains(entry.scope) {
-            for goal in entry.plan.matchingGoals(words) {
+            for goal in entry.plan.matchingGoals(words, names: names) {
                 matches.append(SavedGoalMatch(scope: entry.scope, goal: goal))
             }
         }
@@ -1364,7 +1369,11 @@ public actor PlayGoalJournal {
                 goal.sighting = sighting
             }
             if let bookmark { goal.setBookmark(bookmark) }
-            if let recipe { goal.recipe = recipe.updating(goal.recipe) }
+            if let recipe {
+                let followsRecipe = !guideMatches.isEmpty && goal.recipe?.defaultGoalTitle == goal.title
+                goal.recipe = recipe.updating(goal.recipe)
+                if followsRecipe, let defaultTitle = goal.recipe?.defaultGoalTitle { goal.title = defaultTitle }
+            }
             if let crafts {
                 guard goal.recipe != nil else { throw InputError.invalidGoal }
                 goal.setBatchSize(crafts)
@@ -1569,18 +1578,27 @@ public actor PlayGoalJournal {
     /// Omit the note when marking a discovery to keep the player's existing clue.
     @discardableResult
     public func recordCollection(_ name: String, category: CollectionNote.Category, state: CollectionNote.State,
-                                 note: String? = nil, replacing previous: CollectionNote?, in scope: PlayGoalScope) throws -> CollectionNote {
+                                 note: String? = nil, replacing previous: CollectionNote?, in scope: PlayGoalScope,
+                                 catalogueID: String? = nil) throws -> CollectionNote {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard scope.role != nil, !title.isEmpty else { throw InputError.invalidCollectionNote }
-        guard try read(scope).collectionEntry(named: title, category: category) == previous else {
+        let plan = try read(scope)
+        let stored = plan.collectionEntry(named: title, category: category)
+        guard stored == previous, catalogueID == nil || previous?.linkedID == nil || previous?.linkedID == catalogueID,
+              catalogueID == nil || !plan.collectionNotes.contains(where: {
+                  $0.category == category && $0.catalogueID == catalogueID && $0 != previous
+              }) else {
             throw InputError.invalidCollectionNote
         }
         let text = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? previous?.note ?? ""
-        if let previous, state == previous.state && text == previous.note { return previous }
+        if let previous, state == previous.state && text == previous.note && (catalogueID == nil || catalogueID == previous.catalogueID) {
+            return previous
+        }
+        let link = CollectionNote.link(previous, to: catalogueID)
         let entry = CollectionNote(category: category, name: previous?.name ?? title, state: state, note: text,
                                    reportedAt: .now,
                                    screenshotCapturedAt: previous?.state == state ? previous?.screenshotCapturedAt : nil,
-                                   portableEntryID: previous?.portableEntryID, matchedID: previous?.matchedID)
+                                   portableEntryID: link.portable, matchedID: link.matched)
         _ = try update(scope) { plan in
             plan.namedEntries = [entry] + plan.collectionNotes.filter { $0.id != entry.id }
         }
@@ -1600,11 +1618,15 @@ public actor PlayGoalJournal {
             let additions = try dishes.compactMap { dish -> CollectionNote? in
                 guard let title = dish.name, !title.isEmpty else { throw InputError.invalidCollectionNote }
                 guard seen.insert(title.lowercased()).inserted else { return nil }
-                let previous = plan.collectionEntry(named: title, category: .dishes)
+                let previous = plan.recipeCollectionEntry(named: title, recipeID: dish.id, uniqueName: true)
                 guard previous?.state != .discovered else { return nil }
+                if let sameName = plan.collectionEntry(named: title, category: .dishes), sameName != previous {
+                    throw InputError.invalidCollectionNote
+                }
+                let link = CollectionNote.link(previous, to: dish.id)
                 return CollectionNote(category: .dishes, name: previous?.name ?? title, state: .discovered,
                                       note: previous?.note ?? "", reportedAt: now, screenshotCapturedAt: capturedAt,
-                                      portableEntryID: previous?.portableEntryID, matchedID: previous?.matchedID)
+                                      portableEntryID: link.portable, matchedID: link.matched)
             }
             saved = additions.count
             let ids = Set(additions.map(\.id))
@@ -1645,7 +1667,7 @@ public actor PlayGoalJournal {
                 continue
             }
             let prior = matches.first
-            if let id = entry.id, let old = prior?.catalogueID, !old.hasPrefix("local."), old != id {
+            if let id = entry.id, let old = prior?.linkedID, old != id {
                 lines.append("Check the saved ID for \(entry.name). Nothing changed for this name.")
                 continue
             }
@@ -1653,10 +1675,9 @@ public actor PlayGoalJournal {
                 lines.append("Kept · " + prior.description)
                 continue
             }
-            let portable = prior?.portableEntryID ?? entry.id
-            let matched = portable == entry.id ? nil : entry.id ?? prior?.matchedID
+            let link = CollectionNote.link(prior, to: entry.id)
             let new = CollectionNote(category: category, name: prior?.name ?? entry.name, state: state,
-                                     note: prior?.note ?? "", reportedAt: now, portableEntryID: portable, matchedID: matched)
+                                     note: prior?.note ?? "", reportedAt: now, portableEntryID: link.portable, matchedID: link.matched)
             notes.removeAll { $0.id == new.id }
             notes.insert(new, at: 0)
             changes.append((prior, new))
