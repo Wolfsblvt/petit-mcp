@@ -552,17 +552,40 @@ async def _refresh_in_browser(directory: Path, source: str) -> dict:
     return {**result, "read_with": reader}
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def record_omnidex_count(report: omnidex_rewards.CountReport) -> dict:
+    """Remember a player-reported track count and total with its observation time. Never infer entries."""
+    return journal().record_omnidex_count(report)
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_omnidex_counts(uid: PlanetUid, server: Region) -> dict:
+    """Read the latest player report for each track, separate from Planet Cards."""
+    return {"source": "player report", "reports": journal().omnidex_counts(uid, server)}
+
+
+def _only_planet(uid: str | None, server: str | None) -> PlanetRole | None:
+    """The named planet, or the only one this player keeps records for."""
+    if uid or server:
+        return PlanetRole(uid=uid, server=server) if uid and server else None
+    return week.resolve_planet(None, journal().planning_roles())[0]
+
+
 @mcp.tool(annotations=READ_LOCAL)
 def get_collection_progress(uid: str | None = None, server: Region | None = None,
                             focus: CollectionFocus | None = None) -> dict:
     """Rank the selected saved planet's Omnidex categories by discoveries left or lowest completion percentage."""
     card = get_saved_planet(uid, server)
-    if card.get("retrieval") != "saved_observation":
-        return card
     book = journal()
+    if card.get("retrieval") != "saved_observation":
+        planet = _only_planet(uid, server)
+        reports = book.omnidex_counts(planet.uid, planet.server) if planet else []
+        return {**card, "player_reports": reports} if reports else card
     focus = focus or book.play_preferences().get("collection_focus", "nearest_finish")
     categories = book.collection_card(card)
-    return {**collection_progress(categories, focus), "role": card["role"],
+    role = card["role"]
+    return {**collection_progress(categories, focus), "role": role,
+            "player_reports": book.omnidex_counts(role["uid"], role["server"]),
             **_collection_warnings(book, categories, card)}
 
 
@@ -583,13 +606,21 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
     """Find nearby rewards from a card or reported subgroup counts. A card score also gives Archivist ranks."""
     latest = get_saved_planet(uid, server)
+    book = journal()
     if latest.get("retrieval") != "saved_observation":
-        if subgroup_counts and latest.get("status") != "choose_role":
+        if latest.get("status") == "choose_role":
+            return latest
+        planet = _only_planet(uid, server)
+        reports = book.omnidex_counts(planet.uid, planet.server) if planet else []
+        if reports:
+            return await omnidex_rewards.plan({"role": planet.model_dump()}, {}, subgroup_counts, language, reports)
+        if subgroup_counts:
             return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
         return latest
-    book = journal()
     categories = book.collection_card(latest)
-    rewards = await omnidex_rewards.plan(latest, categories, subgroup_counts, language)
+    role = latest["role"]
+    reports = book.omnidex_counts(role["uid"], role["server"])
+    rewards = await omnidex_rewards.plan(latest, categories, subgroup_counts, language, reports)
     return {**rewards, **_collection_warnings(book, categories, latest)}
 
 
@@ -2721,7 +2752,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         suggestions.append(choose_planet_move(roles))
     reward_info = {}
     if prioritize_reward:
-        reward = (await plan_omnidex_rewards(uid, server, subgroup_counts=subgroup_counts, language=language)
+        selected = roles[0] if len(roles) == 1 else {"uid": uid, "server": server}
+        reward = (await plan_omnidex_rewards(**selected, subgroup_counts=subgroup_counts, language=language)
                   if len(roles) <= 1 else {"status": "choose_role"})
         dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:

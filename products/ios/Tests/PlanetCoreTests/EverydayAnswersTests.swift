@@ -66,6 +66,34 @@ final class EverydayAnswersTests: XCTestCase {
         await session.close()
     }
 
+    func testYesterdayAndAnExactVisitDoNotReplaceTodayOrInventAnHour() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: .now, counters: [:],
+                                 roster: .init(names: ["Tika"], unnamedCount: 0))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+        let tools = try await session.catalogue()
+        let yesterday = try await tools.perform("set_neighbor_visited", argumentsJSON:
+            #"{"name":"Tika","visited":true,"visited_on":"yesterday","note":"Brought a book"}"#)
+        XCTAssertTrue(yesterday.contains("time unknown"), yesterday)
+        let plan = try await journal.read(scope)
+        XCTAssertEqual(plan.visits.count, 1)
+        XCTAssertFalse(Calendar.current.isDateInToday(try XCTUnwrap(plan.visits.first?.reportedAt)))
+        _ = try await tools.perform("set_neighbor_visited", argumentsJSON:
+            #"{"name":"Tika","visited":true,"visited_at":"2025-01-03T08:00:00Z"}"#)
+        let list = try await tools.perform("list_neighbor_visits", argumentsJSON: "{}")
+        XCTAssertTrue(list.contains("Brought a book") && list.contains("2025-01-03T08:00:00Z"), list)
+        let backup = try await journal.exportPlan(in: scope)
+        let preview = try await journal.previewPlan(backup, in: scope)
+        XCTAssertEqual(preview.incoming.visits.count, 2)
+        _ = try await tools.perform("set_neighbor_visited", argumentsJSON:
+            #"{"name":"Tika","visited":false,"visited_on":"yesterday"}"#)
+        let remaining = try await journal.read(scope)
+        XCTAssertEqual(remaining.visits.count, 1)
+        XCTAssertNil(remaining.visits.first?.day)
+        await session.close()
+    }
+
     func testVisitNotesTravelInThePortableFile() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()

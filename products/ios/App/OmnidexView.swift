@@ -107,6 +107,7 @@ struct RewardVisit: View {
     let sample: Bool
     @State private var guide: OmnidexRewards?
     @State private var entered: [String: String] = [:]
+    @State private var playerPlan: PlayGoals?
     @State private var draft: OmnidexRewards.Track?
     @State private var saved = Set<String>()
     @State private var failure: String?
@@ -116,7 +117,7 @@ struct RewardVisit: View {
         List {
             if let guide {
                 let counts = entered.compactMapValues { Int($0) }.filter { $0.value >= 0 }
-                let plan = guide.plan(role: scope.role, readings: readings, counts: counts)
+                let plan = guide.plan(role: scope.role, readings: readings, counts: counts, saved: playerPlan)
                 Section {
                     if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                     Text(plan.advice).font(.headline)
@@ -170,6 +171,7 @@ struct RewardVisit: View {
         .task(id: attempt) {
             failure = nil
             do {
+                playerPlan = try await journal.read(scope)
                 if sample {
                     guard let file = Bundle.main.url(forResource: "sample-omnidex", withExtension: "json") else {
                         throw CocoaError(.fileNoSuchFile)

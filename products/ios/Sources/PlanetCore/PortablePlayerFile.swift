@@ -79,6 +79,24 @@ extension PlayGoalJournal {
                              + (goal.portableFinishedAt.map { " · finished \($0)" } ?? ""))
             }
         }
+        var counts = current.omnidexCounts
+        for row in packet.rows("omnidex_counts") {
+            let item = try PortablePlayerPacket.decode(PortableOmnidexCount.self, row)
+            guard item.uid == role.uid, item.server == role.server else {
+                skipped.append("Omnidex · \(item.track): belongs to another planet.")
+                continue
+            }
+            guard let date = PlanetReading.instant(item.observedAt) else { throw PortablePlayerError.invalidFile }
+            let count = OmnidexCount(track: item.track, collected: item.collected, total: item.total, observedAt: date)
+            guard count.valid else { throw PortablePlayerError.invalidFile }
+            if let prior = counts.first(where: { $0.track == item.track }) {
+                if prior != count { skipped.append("Omnidex · \(item.track): kept the existing report.") }
+                continue
+            }
+            counts.append(count)
+            added.append(count.line)
+        }
+        merged.savedOmnidexCounts = counts.isEmpty ? nil : counts
         let selectedCounts = packet.rows("ingredient_counts").compactMap { try? PortablePlayerPacket.decode(PortableIngredient.self, $0) }
             .filter { $0.uid == role.uid && $0.server == role.server }
         let countIDs = Set(selectedCounts.map { PortablePlayerPacket.nameKey($0.itemID) })
@@ -423,6 +441,9 @@ extension PlayGoalJournal {
         let uniqueAssociations = Dictionary(uniqueKeysWithValues: associations.filter { byRecipe[$0.1]?.count == 1 })
         for note in plan.collectionNotes {
             let entryID = note.portableEntryID ?? uniqueAssociations[note.id] ?? PortablePlayerPacket.collectionID(note)
+            if note.matchedID != nil {
+                omitted.append("Collection · \(note.name): the portable file keeps the original entry ID. Its newer catalogue link stays in the native plan.")
+            }
             guard PortablePlayerPacket.name(note.name), PortablePlayerPacket.note(note.note),
                   PortablePlayerPacket.itemID(entryID) else {
                 omitted.append("Collection · \(note.name): name, note or identity cannot be represented in the portable format.")
@@ -443,6 +464,10 @@ extension PlayGoalJournal {
         var giftDays: [[String: Any]] = []
         let timedGifts = Set(plan.giftReports.map(\.key))
         for visit in plan.visits {
+            if visit.day != nil {
+                omitted.append("Visit · \(visit.name) · \(visit.dateLabel): the portable format requires an exact time. Kept in the native plan.")
+                continue
+            }
             guard PortablePlayerPacket.name(visit.name) else {
                 omitted.append("Visit · \(visit.name): invalid portable name.")
                 continue
@@ -611,6 +636,17 @@ extension PlayGoalJournal {
             }
             included.append("\(includedPages.count) linked journal pages with their original pictures")
         }
+        if !plan.omnidexCounts.isEmpty {
+            packet["format"] = "petit-player-v32"
+            for key in ["journal_taken_back", "cooking_reports", "neighbor_gift_days", "neighbor_reports", "crop_field_reports", "told_planets"] {
+                if packet[key] == nil { packet[key] = [Any]() }
+            }
+            packet["omnidex_counts"] = plan.omnidexCounts.map { count -> [String: Any] in
+                ["uid": role.uid, "server": role.server, "track": count.track, "collected": count.collected,
+                 "total": count.total, "observed_at": PlanetReading.exportTimestamp(count.observedAt)]
+            }
+            included.append("\(plan.omnidexCounts.count) Omnidex reports")
+        }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
                      "\(collection.count) collection note\(collection.count == 1 ? "" : "s")",
@@ -648,6 +684,15 @@ private struct PortableCollection: Decodable {
     enum CodingKeys: String, CodingKey {
         case uid, server, name, state, category, note
         case entryID = "entry_id", observedAt = "observed_at"
+    }
+}
+
+private struct PortableOmnidexCount: Decodable {
+    let uid, server, track, observedAt: String
+    let collected, total: Int
+    enum CodingKeys: String, CodingKey {
+        case uid, server, track, collected, total
+        case observedAt = "observed_at"
     }
 }
 
@@ -767,10 +812,11 @@ private struct PortablePlayerPacket {
     init(_ data: Data, existingGoals: [PlayGoal], scope: String) throws {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...31).first(where: { format == "petit-player-v\($0)" }),
+              let version = (1...32).first(where: { format == "petit-player-v\($0)" }),
               version >= 25 || object["neighbor_reports"] == nil,
               version >= 27 || object["crop_field_reports"] == nil,
               version >= 28 || object["told_planets"] == nil,
+              version >= 32 || object["omnidex_counts"] == nil,
               version >= 30 || !Self.hasOrderedPictures(object["journal_pages"]) else {
             throw PortablePlayerError.invalidFile
         }
@@ -783,7 +829,7 @@ private struct PortablePlayerPacket {
                       (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries"),
                       (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"),
                       (24, "neighbor_gift_days"), (25, "neighbor_reports"), (27, "crop_field_reports"),
-                      (28, "told_planets")]
+                      (28, "told_planets"), (32, "omnidex_counts")]
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
@@ -791,7 +837,7 @@ private struct PortablePlayerPacket {
            reports.contains(where: { (($0 as? [String: Any])?["report"] as? [String: Any])?["type"] as? String == "snowfall" }) {
             throw PortablePlayerError.invalidFile
         }
-        let mapped = ["recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits",
+        let mapped = ["omnidex_counts", "recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits",
                       "museum_donations", "cooking_reports", "neighbor_gift_days", "neighbor_reports", "crop_field_reports"]
         var unmapped: [String] = []
         var goals: [PlayGoal] = []

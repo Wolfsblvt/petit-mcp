@@ -7,6 +7,14 @@ public struct ReportedVisit: Codable, Equatable, Sendable {
     /// The player's own words about this visit. Absent in older plans.
     public internal(set) var note: String? = nil
 
+    /// A day-only report uses the start of its local day for ordering, never as an observed time.
+    public internal(set) var day: NeighborReportTime? = nil
+    public var dateLabel: String { day?.description ?? reportedAt.ISO8601Format() }
+    /// The same report for a screen, in the player's own date format.
+    public var displayDate: String {
+        reportedAt.formatted(date: .abbreviated, time: day == nil ? .shortened : .omitted)
+    }
+
     public static let noteLimit = 1500
 
     public static func nameKey(_ name: String) -> String {
@@ -21,7 +29,8 @@ public struct ReportedVisit: Codable, Equatable, Sendable {
     }
 
     var validNote: Bool {
-        note.map { !$0.isEmpty && $0.count <= Self.noteLimit && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? true
+        guard day == nil || day?.dayBounds?.start == reportedAt else { return false }
+        return note.map { !$0.isEmpty && $0.count <= Self.noteLimit && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? true
     }
 }
 
@@ -30,6 +39,7 @@ public struct NeighborRound: Sendable {
     public struct Stop: Identifiable, Sendable {
         public let name: String
         public let lastReport: Date?
+        public let lastVisit: ReportedVisit?
         public let visitedToday: Bool
         /// The latest visit report that carries the player's note, which may be older than the last visit.
         public let lastNote: ReportedVisit?
@@ -86,7 +96,7 @@ public struct NeighborRound: Sendable {
     }
 
     private func advice(for next: Stop) -> String {
-        let reason = next.lastReport.map { "Your last recorded visit was \($0.ISO8601Format())." }
+        let reason = next.lastVisit.map { "Your last recorded visit was \($0.dateLabel)." }
             ?? "Your journal has no visit recorded for them."
         let favor = card.roster?.favorLevel(for: next.name).map { " Card favor level: \($0)." } ?? ""
         let requests = next.requestGoals.isEmpty ? "" : " Open requests in your play plan: " + next.requestGoals.map(\.title).joined(separator: ", ") + "."
@@ -111,17 +121,17 @@ public struct NeighborRound: Sendable {
                 requests[ReportedVisit.nameKey(request.neighbor), default: []].append(goal)
             }
         }
-        var latest: [String: Date] = [:]
+        var latest: [String: ReportedVisit] = [:]
         var notes: [String: ReportedVisit] = [:]
         for report in reports {
             let key = ReportedVisit.nameKey(report.name)
-            latest[key] = max(latest[key] ?? report.reportedAt, report.reportedAt)
+            if report.reportedAt >= latest[key]?.reportedAt ?? .distantPast { latest[key] = report }
             if report.note != nil, report.reportedAt >= notes[key]?.reportedAt ?? .distantPast { notes[key] = report }
         }
         return roster.names.map { name in
             let key = ReportedVisit.nameKey(name)
-            let date = latest[key]
-            return Stop(name: name, lastReport: date, visitedToday: date.map { calendar.isDate($0, inSameDayAs: now) } ?? false,
+            let date = latest[key]?.reportedAt
+            return Stop(name: name, lastReport: date, lastVisit: latest[key], visitedToday: date.map { calendar.isDate($0, inSameDayAs: now) } ?? false,
                         lastNote: notes[key], requestGoals: requests[key] ?? [], gifts: gifts[key] ?? [])
         }.sorted { lhs, rhs in
             if lhs.visitedToday != rhs.visitedToday { return !lhs.visitedToday }

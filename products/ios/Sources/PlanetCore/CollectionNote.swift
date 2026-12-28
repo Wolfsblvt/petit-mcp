@@ -15,10 +15,13 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     public let screenshotCapturedAt: Date?
     /// An imported collection row keeps its original portable identity.
     public let portableEntryID: String?
+    /// A local clue can keep its portable identity even when a catalogue match is found later.
+    public let matchedID: String?
+    public var catalogueID: String? { matchedID ?? portableEntryID }
     public var id: String { category.rawValue + "/" + name.lowercased() }
 
     public init(category: Category, name: String, state: State, note: String, reportedAt: Date,
-                screenshotCapturedAt: Date? = nil, portableEntryID: String? = nil) {
+                screenshotCapturedAt: Date? = nil, portableEntryID: String? = nil, matchedID: String? = nil) {
         self.category = category
         self.name = name
         self.state = state
@@ -26,6 +29,7 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
         self.reportedAt = reportedAt
         self.screenshotCapturedAt = screenshotCapturedAt
         self.portableEntryID = portableEntryID
+        self.matchedID = matchedID
     }
 
     /// Use the same literal text search for the notes screen and the local assistant.
@@ -37,7 +41,8 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     public var description: String {
         let detail = note.isEmpty ? "" : "\n" + note
         let capture = screenshotCapturedAt.map { " · Screenshot captured " + $0.ISO8601Format() } ?? ""
-        return "\(name) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + capture + detail
+        let identity = catalogueID.map { " [\($0)]" } ?? ""
+        return "\(name) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + identity + capture + detail
     }
 
     public var wantedAdvice: String {
@@ -160,7 +165,7 @@ extension PlayGoals {
 
     /// Portable canonical recipe IDs win over name-only legacy evidence.
     public func recipeCollectionEntry(named name: String, recipeID: String?, uniqueName: Bool = false) -> CollectionNote? {
-        if let recipeID, let exact = collectionNotes.first(where: { $0.category == .dishes && $0.portableEntryID == recipeID }) {
+        if let recipeID, let exact = collectionNotes.first(where: { $0.category == .dishes && $0.catalogueID == recipeID }) {
             return exact
         }
         guard uniqueName, let legacy = collectionEntry(named: name, category: .dishes),

@@ -467,6 +467,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var preferences: PlayPreferences {
         PlayPreferences(minutes: minutes, collectionFocus: collectionFocus, prioritizeReward: prioritizeReward)
     }
+    var savedOmnidexCounts: [OmnidexCount]?
+    public var omnidexCounts: [OmnidexCount] { savedOmnidexCounts ?? [] }
     fileprivate var namedEntries: [CollectionNote]?
     public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
     fileprivate var recipe_book_entries: [RecipeBookEntry]?
@@ -802,6 +804,7 @@ public actor PlayGoalJournal {
     private var entries: [Entry]?
     // Keep chat undo in the shared writer, outside the Codable plan and device backups.
     private var deletedGoals: [UUID: (scope: PlayGoalScope, goal: PlayGoal, index: Int, pages: [UUID: Date])] = [:]
+    private var caught: [UUID: (scope: PlayGoalScope, changes: [(before: CollectionNote?, after: CollectionNote)])] = [:]
     private var forgottenNotes: [UUID: (scope: PlayGoalScope, note: CollectionNote, index: Int)] = [:]
 
     public init(file: URL? = nil) { self.file = file }
@@ -1086,6 +1089,37 @@ public actor PlayGoalJournal {
         guard scope.role != nil else { throw InputError.invalidBagCount }
         let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
         return try update(scope) { plan in plan.reportedCrops = plan.cropBag.filter { $0.itemID != id } }
+    }
+
+    /// Correct an exact visit or a date-only report without touching other visits that day.
+    public func setDatedVisit(_ timing: NeighborReportTime, name: String, visited: Bool, note: String?,
+                              in scope: PlayGoalScope) throws -> ReportedVisit? {
+        guard scope.role != nil, let date = timing.earliest, date <= .now, !name.isEmpty else {
+            throw InputError.invalidVisit
+        }
+        let day = timing.dayBounds == nil ? nil : timing
+        let key = ReportedVisit.nameKey(name)
+        var reports = try read(scope).visits
+        let index = reports.firstIndex {
+            ReportedVisit.nameKey($0.name) == key && $0.reportedAt == date && $0.day == day
+        }
+        var result: ReportedVisit?
+        if visited {
+            var entry = index.map { reports[$0] } ?? ReportedVisit(name: name, reportedAt: date, day: day)
+            if let note {
+                guard let text = ReportedVisit.normalizedNote(note) else { throw InputError.invalidVisit }
+                entry.note = text
+            }
+            if let index { reports[index] = entry }
+            else { reports.append(entry) }
+            result = entry
+        } else if let index {
+            reports.remove(at: index)
+        } else {
+            return nil
+        }
+        _ = try update(scope) { $0.reportedVisits = reports }
+        return result
     }
 
     /// Mark or undo today's player report. A repeat keeps the original report time.
@@ -1546,7 +1580,7 @@ public actor PlayGoalJournal {
         let entry = CollectionNote(category: category, name: previous?.name ?? title, state: state, note: text,
                                    reportedAt: .now,
                                    screenshotCapturedAt: previous?.state == state ? previous?.screenshotCapturedAt : nil,
-                                   portableEntryID: previous?.portableEntryID)
+                                   portableEntryID: previous?.portableEntryID, matchedID: previous?.matchedID)
         _ = try update(scope) { plan in
             plan.namedEntries = [entry] + plan.collectionNotes.filter { $0.id != entry.id }
         }
@@ -1570,13 +1604,86 @@ public actor PlayGoalJournal {
                 guard previous?.state != .discovered else { return nil }
                 return CollectionNote(category: .dishes, name: previous?.name ?? title, state: .discovered,
                                       note: previous?.note ?? "", reportedAt: now, screenshotCapturedAt: capturedAt,
-                                      portableEntryID: previous?.portableEntryID)
+                                      portableEntryID: previous?.portableEntryID, matchedID: previous?.matchedID)
             }
             saved = additions.count
             let ids = Set(additions.map(\.id))
             plan.namedEntries = additions + plan.collectionNotes.filter { !ids.contains($0.id) }
         }
         return saved
+    }
+
+    /// Keep a newer player reading even when an older screenshot arrives later.
+    public func recordOmnidexCount(_ report: OmnidexCount, in scope: PlayGoalScope) throws -> Bool {
+        guard scope.role != nil, report.valid else { throw InputError.invalidCollectionNote }
+        let current = try read(scope).omnidexCounts
+        if let prior = current.first(where: { $0.track == report.track }), prior.observedAt > report.observedAt {
+            return false
+        }
+        _ = try update(scope) { plan in
+            plan.savedOmnidexCounts = [report] + current.filter { $0.track != report.track }
+        }
+        return true
+    }
+
+    /// Apply a confirmed page as one change, retaining the player's spelling and any earlier clues.
+    public func recordPage(_ entries: [(name: String, id: String?)], category: CollectionNote.Category,
+                           state: CollectionNote.State, in scope: PlayGoalScope) throws -> [String] {
+        guard scope.role != nil else { throw InputError.invalidCollectionNote }
+        let now = Date.now
+        var notes = try read(scope).collectionNotes
+        var changes: [(before: CollectionNote?, after: CollectionNote)] = []
+        var lines: [String] = []
+        for entry in entries {
+            let key = RecipeGuide.catalogueNameKey(entry.name)
+            let matches = notes.filter {
+                $0.category == category && ((entry.id != nil && $0.catalogueID == entry.id) ||
+                    RecipeGuide.catalogueNameKey($0.name) == key)
+            }
+            guard matches.count <= 1 else {
+                lines.append("Choose which saved entry to update · " + entry.name)
+                continue
+            }
+            let prior = matches.first
+            if let id = entry.id, let old = prior?.catalogueID, !old.hasPrefix("local."), old != id {
+                lines.append("Check the saved ID for \(entry.name). Nothing changed for this name.")
+                continue
+            }
+            if let prior, prior.reportedAt > now || (prior.state == state && (entry.id == nil || prior.catalogueID == entry.id)) {
+                lines.append("Kept · " + prior.description)
+                continue
+            }
+            let portable = prior?.portableEntryID ?? entry.id
+            let matched = portable == entry.id ? nil : entry.id ?? prior?.matchedID
+            let new = CollectionNote(category: category, name: prior?.name ?? entry.name, state: state,
+                                     note: prior?.note ?? "", reportedAt: now, portableEntryID: portable, matchedID: matched)
+            notes.removeAll { $0.id == new.id }
+            notes.insert(new, at: 0)
+            changes.append((prior, new))
+            lines.append("Saved · " + new.description)
+        }
+        guard !changes.isEmpty else { return lines }
+        _ = try update(scope) { $0.namedEntries = notes }
+        let receipt = UUID()
+        caught[receipt] = (scope, changes)
+        lines.append("To undo this batch, use take_back_catch with undo_id \(receipt.uuidString).")
+        return lines
+    }
+
+    /// Reverse just the reports still identical to the ones in this receipt.
+    public func undoCatch(_ receipt: UUID, in scope: PlayGoalScope) throws -> [String] {
+        guard let saved = caught[receipt], saved.scope == scope else { return [] }
+        var notes = try read(scope).collectionNotes
+        var restored: [String] = []
+        for change in saved.changes.reversed() {
+            guard let index = notes.firstIndex(of: change.after) else { continue }
+            if let prior = change.before { notes[index] = prior }
+            else { notes.remove(at: index) }
+            restored.append(change.after.name)
+        }
+        if !restored.isEmpty { _ = try update(scope) { $0.namedEntries = notes } }
+        caught[receipt] = nil
+        return restored
     }
 
     /// Add only the reviewed new names in one write. Never change an existing report or its clue.
@@ -1932,6 +2039,11 @@ public actor PlayGoalJournal {
             saved.scope != scope || !plan.goals.contains { goal in
                 goal.id == saved.goal.id || (goal.portableID != nil && goal.portableID == saved.goal.portableID)
             }
+        }
+        caught = caught.compactMapValues { saved in
+            guard saved.scope == scope else { return saved }
+            let remaining = saved.changes.filter { plan.collectionNotes.contains($0.after) }
+            return remaining.isEmpty ? nil : (scope: scope, changes: remaining)
         }
         forgottenNotes = forgottenNotes.filter { _, saved in
             saved.scope != scope || !plan.collectionNotes.contains { note in

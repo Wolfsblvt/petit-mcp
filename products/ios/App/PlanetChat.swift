@@ -561,6 +561,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var lowestFavorFirst: Bool?
         @Guide(description: "For plan_play_session on a planet only, true when the player asks to finish a nearly complete Omnidex reward first, false to skip saved reward advice for this visit.")
         var prioritizeReward: Bool?
+        @Guide(description: "For plan_play_session with reward priority, use the player’s game language code for dish names.")
+        var rewardLanguage: String?
         @Guide(description: "For the returning player brief, planet comparisons, Neighbor comparisons or shop shelf changes, the start time in ISO format with a time zone.")
         var since: String?
         @Guide(description: "For compare_planet_readings or get_returning_player_brief, the exact saved source name to restrict planet counters to, if requested.")
@@ -622,7 +624,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
                                                                   skipped: Set(arguments.skipBuyerCodes ?? [])),
                                                lowestFavorFirst: arguments.lowestFavorFirst, reportOffset: arguments.reportOffset,
-                                               prioritizeReward: arguments.prioritizeReward, includeWeeks: arguments.includeWeeks)
+                                               prioritizeReward: arguments.prioritizeReward, includeWeeks: arguments.includeWeeks,
+                                               rewardLanguage: arguments.rewardLanguage)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text
@@ -665,19 +668,22 @@ private struct ChangeCropBag: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ReportNeighborVisit: FoundationModels.Tool {
     let name = "set_neighbor_visited"
-    let description = "Record or undo today's visit to a listed Neighbor on this planet only when the player says they visited or asks to correct the report. Keep a note about the visit when the player asks."
+    let description = "Record or undo a dated visit to a Neighbor on this planet only when the player says they visited or asks to correct the report. Keep a note about the visit when the player asks."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
     @Generable struct Arguments {
-        @Guide(description: "The displayed name from this planet's roster.") var neighbor: String
-        @Guide(description: "True to mark visited today, false to undo today's report.") var visited: Bool
-        @Guide(description: "Only with visited true and when the player asks to remember something about today's visit: their own words. Empty text clears today's note.")
+        @Guide(description: "Use the displayed roster name for today. For an earlier visit use the name the player reports.") var neighbor: String
+        @Guide(description: "True to mark visited, false to undo that report.") var visited: Bool
+        @Guide(description: "Yesterday or a local date YYYY-MM-DD when the time is unknown. Omit for today or an exact time.") var visitedOn: String?
+        @Guide(description: "Exact visit timestamp with offset when known. Omit visitedOn.") var visitedAt: String?
+        @Guide(description: "Only with visited true and when the player asks to remember something about this visit: their own words. Empty text clears the note.")
         var note: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let answer = try await session.setNeighborVisited(arguments.neighbor, visited: arguments.visited, note: arguments.note)
+        let answer = try await session.setNeighborVisited(arguments.neighbor, visited: arguments.visited, note: arguments.note,
+                                                          visitedOn: arguments.visitedOn, visitedAt: arguments.visitedAt)
         await evidence.record(answer, operation: name)
         return answer
     }

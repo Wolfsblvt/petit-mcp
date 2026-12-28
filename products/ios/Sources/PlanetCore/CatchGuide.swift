@@ -179,6 +179,27 @@ public enum CatchGuide {
         }
     }
 
+    /// Count named discoveries by exact catalogue ID. These are lower bounds, never a complete Omnidex reading.
+    public static func namedCounts(in plan: PlayGoals, using reader: CatalogueReader, sample: Bool = false) async throws -> [String] {
+        let ids = Set(plan.collectionNotes.compactMap { note in
+            note.category == .creatures && note.state == .discovered ? note.catalogueID : nil
+        })
+        guard !ids.isEmpty else { return [] }
+        let rows = sample ? try sampleTable() : try await loadTable(using: reader).rows
+        var groups: [String: Set<String>] = [:]
+        for row in rows {
+            guard let id = row["id"]?.string, ids.contains(id),
+                  let kind = row["category"]?.string.flatMap({ categoryKind[$0] }) else { continue }
+            let track = switch kind {
+            case .fish: "Fish"
+            case .bug: "Insects"
+            case .shore: "Shore-dwellers"
+            }
+            groups[track, default: []].insert(id)
+        }
+        return groups.keys.sorted().map { "\($0) · \(groups[$0]?.count ?? 0) named discoveries" }
+    }
+
     /// Read the whole public creature table. Nothing from the question or the journal is sent with it.
     static func loadTable(using reader: CatalogueReader, language: String = "eng") async throws -> (rows: [CatalogueValue], notice: String?) {
         let (rows, date) = try await CreatureGuide.creatureRows(using: reader, language: language)
@@ -411,7 +432,7 @@ public enum CatchGuide {
         var evidence: [String: [Mark]] = [:]
         var unmatched = 0
         for note in plan.collectionNotes where note.category == .creatures {
-            var key = note.portableEntryID.flatMap { ids.contains($0) ? $0 : nil }
+            var key = note.catalogueID.flatMap { ids.contains($0) ? $0 : nil }
             if key == nil, let options = byName[RecipeGuide.catalogueNameKey(note.name)], options.count == 1 { key = options.first }
             guard let key else { unmatched += 1; continue }
             evidence[key, default: []].append(Mark(kind: note.state.rawValue, observedAt: note.reportedAt.ISO8601Format()))

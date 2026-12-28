@@ -17,7 +17,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import DayGift, GiftReports, Visit, compare_rosters, days_begun, gifts_since, later_days, latest_gifts
-from . import bag_changes, catch_log, cooking_progress, crop_breeding, museum, neighbor_reports, recipe_book
+from . import bag_changes, catch_log, cooking_progress, crop_breeding, museum, neighbor_reports, omnidex_rewards, recipe_book
 
 
 def utc_instant(stamp: str) -> str:
@@ -117,6 +117,11 @@ class Journal:
                     );
                     CREATE TABLE IF NOT EXISTS home_stock_history (
                         section TEXT NOT NULL, at TEXT NOT NULL, items TEXT NOT NULL, PRIMARY KEY(section,at)
+                    );
+                    CREATE TABLE IF NOT EXISTS omnidex_counts (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, track TEXT NOT NULL,
+                        collected INTEGER NOT NULL, total INTEGER NOT NULL, observed_at TEXT NOT NULL,
+                        PRIMARY KEY(uid,server,track)
                     );
                     CREATE TABLE IF NOT EXISTS neighbor_visits (
                         uid TEXT NOT NULL, server TEXT NOT NULL, name_key TEXT NOT NULL, visited_at TEXT NOT NULL,
@@ -675,6 +680,19 @@ class Journal:
                     changed.add(row.entry_id)
         return catch_log.undo_result(undo, changed)
 
+    def record_omnidex_count(self, report: omnidex_rewards.CountReport) -> dict:
+        with self.open() as db:
+            changed = db.execute("""INSERT INTO omnidex_counts VALUES (?,?,?,?,?,?)
+                ON CONFLICT(uid,server,track) DO UPDATE SET collected=excluded.collected,
+                total=excluded.total, observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= omnidex_counts.observed_at""", report.values()).rowcount
+        return {"status": "recorded" if changed else "newer_report_kept", "source": "player report"}
+
+    def omnidex_counts(self, uid: str, server: str) -> list[dict]:
+        with self.open() as db:
+            return [dict(row) for row in db.execute("""SELECT track,collected,total,observed_at
+                FROM omnidex_counts WHERE uid=? AND server=? ORDER BY track""", (uid, server))]
+
     def record_collection(self, entry: CollectionEntry):
         with self.open() as db:
             changed = db.execute("""INSERT INTO collection_entries VALUES (?,?,?,?,?,?,?,?)
@@ -1015,6 +1033,7 @@ class Journal:
     def planning_roles(self):
         with self.open() as db:
             return [dict(row) for row in db.execute("""SELECT uid,server FROM observations
+                UNION SELECT uid,server FROM omnidex_counts
                 UNION SELECT uid,server FROM collection_entries UNION SELECT uid,server FROM neighbor_visits
                 UNION SELECT uid,server FROM neighbor_gift_days
                 UNION SELECT uid,server FROM recipe_book_entries

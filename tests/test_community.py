@@ -190,6 +190,43 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         response.raise_for_status()
         return response.json()["result"]
 
+    async def test_hosted_omnidex_counts_require_write_and_use_only_the_callers_reports(self):
+        player = str(uuid4())
+        writer, reader = self.token(player, f"{READ} {WRITE}"), self.token(player, READ)
+        role = {"uid": "42", "server": "test"}
+        count = {"track": "fish", "collected": 62, "total": 120, "observed_at": "2025-01-03T08:00:00Z"}
+        sections = [{"id": "collection-milestones", "rows": [{"category": {"eng": "Fish"}, "count": 65}]},
+                    {"id": "archivist-ranks", "rows": [{"score": 30}]}]
+        with (patch.object(CommunityJournal, "record_omnidex_count", return_value={"status": "recorded"}) as save,
+              patch.object(CommunityJournal, "omnidex_counts", return_value=[count]) as read,
+              patch.object(CommunityJournal, "card_readings", return_value=({"status": "no_saved_observation"}, {})),
+              patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {"sections": sections}})):
+            async with self.running():
+                arguments = {"report": {**role, **count}}
+                self.assertTrue((await self.call(reader, "record_omnidex_count", arguments))["isError"])
+                save.assert_not_awaited()
+                self.assertFalse((await self.call(writer, "record_omnidex_count", arguments))["isError"])
+                self.assertEqual(save.await_args.args[0], player)
+                result = await self.call(reader, "plan_omnidex_rewards", role)
+                self.assertFalse(result["isError"], result["content"])
+                read.assert_awaited_once_with(player, "42", "test")
+                answer = result.get("structuredContent") or json.loads(result["content"][0]["text"])
+                self.assertEqual(answer["collection_tracks"][0]["current"], 62)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_omnidex_report_storage_is_scoped(self):
+        from petit_mcp.omnidex_rewards import CountReport
+
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        player = str(uuid4())
+        report = CountReport(uid="42", server="test", track="fish", collected=62, total=120,
+                             observed_at="2025-01-03T08:00:00Z")
+        await journal.record_omnidex_count(player, report)
+        self.assertEqual((await journal.omnidex_counts(player, "42", "test"))[0]["collected"], 62)
+        self.assertFalse(await journal.omnidex_counts(str(uuid4()), "42", "test"))
+        self.assertFalse(await journal.omnidex_counts(player, "43", "test"))
+
     async def test_hosted_catch_and_gift_questions_read_only_the_callers_own_marks(self):
         """The two journal reads are replaced, so this proves the hosted wiring and not the PostgreSQL queries."""
         planet = {"uid": "88", "server": "garden"}

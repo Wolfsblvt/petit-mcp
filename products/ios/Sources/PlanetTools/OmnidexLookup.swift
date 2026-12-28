@@ -3,6 +3,44 @@ import MCP
 import PlanetCore
 
 enum OmnidexLookup {
+    static let record = Tool(name: "record_omnidex_count", title: "Keep my Omnidex count",
+        description: "When asked, save one dated player report on the open planet, e.g. 62 of 120 fish. Use observed_at with an offset for an earlier reading. A newer report replaces the previous one. Never infer names or overwrite a Planet Card.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["track", "collected", "total"],
+                      "properties": ["track": ["type": "string", "enum": .array(OmnidexRewards.tracks.map(Value.string))],
+                                     "collected": ["type": "integer", "minimum": 0],
+                                     "total": ["type": "integer", "minimum": 1],
+                                     "observed_at": ["type": "string", "format": "date-time"]]],
+        annotations: .init(readOnlyHint: false, idempotentHint: false, openWorldHint: false))
+
+    static let list = Tool(name: "list_omnidex_counts", title: "What counts did I report?",
+        description: "Read this planet’s dated player reports and count named discoveries by kind. The public creature table supplies the kinds.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [:]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func save(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        guard args.keys.allSatisfy(["track", "collected", "total", "observed_at"].contains),
+              case .string(let track) = args["track"], case .int(let count) = args["collected"],
+              case .int(let total) = args["total"] else {
+            throw MCPError.invalidParams("Give the track, collected count and total.")
+        }
+        var date = Date.now
+        if let value = args["observed_at"] {
+            guard case .string(let stamp) = value, let instant = PlanetReading.instant(stamp) else {
+                throw MCPError.invalidParams("Include a timezone offset in observed_at.")
+            }
+            date = instant
+        }
+        let report = OmnidexCount(track: track, collected: count, total: total, observedAt: date)
+        do {
+            guard try await journal.recordOmnidexCount(report, in: scope) else {
+                return "Kept your newer \(track) report. Nothing changed."
+            }
+        } catch PlayGoalJournal.InputError.invalidCollectionNote {
+            throw MCPError.invalidParams("Choose a listed track, a positive total and a count from zero to that total. Use a past or current date.")
+        }
+        return "Saved · " + report.line + "\nOfficial readings take precedence for the same track."
+    }
+
     static let tool = Tool(name: "plan_omnidex_rewards", title: "Which Omnidex reward is closest?",
         description: "Compare reported subgroup counts with public milestones, even without a planet. Include dated category counts and score when available. Do not divide a combined plants or creatures count.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
@@ -35,14 +73,24 @@ enum OmnidexLookup {
     /// Put the closest known discovery reward first, leaving the other moves and their budget intact.
     /// Without a known milestone the move stays out and the reason explains what is missing.
     static func priorityMove(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int],
-                             reader: CatalogueReader) async -> (move: String?, reason: String?) {
+                             reader: CatalogueReader, saved: PlayGoals, recipes: RecipeGuide = .shared,
+                             language: String = "eng", sample: Bool = false) async -> (move: String?, reason: String?) {
         if role == nil && counts.isEmpty {
             return (nil, "For reward advice, supply a discovery count or open a planet with a saved Planet Card.")
         }
         let guide: OmnidexRewards
-        do { guide = try await OmnidexRewards.load(using: reader) }
+        do {
+            if sample {
+                guard let url = Bundle.main.url(forResource: "sample-omnidex", withExtension: "json") else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                guide = try JSONDecoder().decode(OmnidexRewards.self, from: Data(contentsOf: url))
+            } else {
+                guide = try await OmnidexRewards.load(using: reader)
+            }
+        }
         catch { return (nil, "The Omnidex reward table couldn’t be read. Try again later.") }
-        let plan = guide.plan(role: role, readings: readings, counts: counts)
+        let plan = guide.plan(role: role, readings: readings, counts: counts, saved: saved)
         let nearest = plan.nearest
         guard let gap = nearest.first?.gap else {
             if plan.tracks.isEmpty {
@@ -59,7 +107,23 @@ enum OmnidexLookup {
             lines.append([track.summary, track.prizes, track.source].filter { !$0.isEmpty }.joined(separator: " · "))
         }
         if nearest.contains(where: { $0.id == "dishes" }) {
-            lines.append("For a dish to try, use plan_dish_discoveries with this planet’s recipe notes.")
+            do {
+                let menu = sample ? DishGuide.sample : try await recipes.dishGuide(language: language)
+                let ideas = menu.ideas(in: saved, chefLevel: nil, cookware: nil).filter { idea in
+                    let knowledge = PlayGoals.recipeKnowledge(idea.observation, legacy: idea.entry)
+                    return !idea.ambiguous && knowledge != .conflicting && knowledge != .pending
+                }
+                if ideas.isEmpty {
+                    lines.append("No distinct dish to suggest from this menu. Check your recipe book.")
+                } else {
+                    lines.append("Check whether these dishes are undiscovered before cooking:")
+                    for idea in ideas.prefix(min(3, gap)) {
+                        lines.append([idea.title, idea.dish.conditions, idea.status].joined(separator: " · "))
+                    }
+                }
+            } catch {
+                lines.append("The dish menu couldn’t be read. Check your recipe book or try again later.")
+            }
         }
         if let notice = guide.offlineNotice { lines.append(notice) }
         lines.append("Choose one track. Discoveries and reward claims need in-game confirmation.")
@@ -67,7 +131,7 @@ enum OmnidexLookup {
     }
 
     static func run(_ args: [String: Value], role: PlanetReading.Role?, readings: [PlanetReading],
-                    reader: CatalogueReader) async throws -> String {
+                    reader: CatalogueReader, saved: PlayGoals?) async throws -> String {
         guard args.keys.allSatisfy({ $0 == "subgroup_counts" }) else {
             throw MCPError.invalidParams("Supply only subgroup counts for this planet.")
         }
@@ -76,7 +140,7 @@ enum OmnidexLookup {
             return "Give a discovery count for fish, insects, shore-dwellers, crops or flowers, or open a planet with saved counts."
         }
         let guide = try await OmnidexRewards.load(using: reader)
-        let report = guide.plan(role: role, readings: readings, counts: counts).report
+        let report = guide.plan(role: role, readings: readings, counts: counts, saved: saved).report
         return [guide.offlineNotice, report].compactMap { $0 }.joined(separator: "\n")
     }
 }

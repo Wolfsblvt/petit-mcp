@@ -1,5 +1,67 @@
 import Foundation
 
+/// The pricing table identifies a seed by its listing, not the harvested crop's ID.
+struct SeedRequest {
+    let name: String
+    let labels, ids: [String]
+
+    func matches(id: String?, label: String?) -> Bool {
+        if let id, !ids.isEmpty { return ids.contains(id) }
+        guard let label else { return false }
+        let key = RecipeGuide.catalogueNameKey(label)
+        return labels.contains { RecipeGuide.catalogueNameKey($0) == key }
+    }
+}
+
+extension HomeShopReading {
+    /// Only a live period on the saved display can supply a stop. A historical shelf is still useful evidence.
+    func seedRoute(_ requests: [SeedRequest], at now: Date) -> [String] {
+        let shelf = shelves?.last { $0.section == .seeds }
+        guard !requests.isEmpty, shelf != nil || seedBoard != nil else { return [] }
+        var lines = ["Saved Starmigo sightings · No planet ID. Check stock in game."]
+        let current = shelf.map { $0.observedAt <= now && now < ($0.endsAt ?? .distantPast) } ?? false
+        if let shelf {
+            let period = ShopShelfComparison.period(observedAt: shelf.observedAt, endsAt: shelf.endsAt, at: now)
+            lines.append("Home seeds · \(shelf.observedAt.ISO8601Format()) · \(period)")
+        }
+        if let board = seedBoard {
+            let period = board.inPeriod(at: now) ? "current period" : "refresh before travel"
+            lines.append("Seed board · \(board.observedAt.ISO8601Format()) · \(period)")
+            if let filter = board.filterItemID { lines.append("Board filtered to \(filter)") }
+        }
+        var home: [String] = []
+        var remaining: [String] = []
+        var stops: [String: [String]] = [:]
+        for request in requests {
+            let here = shelf?.items.filter { request.matches(id: $0.id, label: $0.name) } ?? []
+            let there = seedBoard?.offers.filter { request.matches(id: $0.itemID, label: $0.name) } ?? []
+            let ids = Set(here.compactMap(\.id) + there.map(\.itemID))
+            if !here.isEmpty { lines.append("Seen at home · " + request.name) }
+            if !there.isEmpty { lines.append("Seen on board · " + request.name) }
+            if ids.count > 1 {
+                lines.append("Check the item ID for \(request.name) before buying.")
+            } else if current && !here.isEmpty {
+                home.append(request.name)
+                continue
+            } else if seedBoard?.inPeriod(at: now) == true {
+                for code in Set(there.map(\.code)) where !code.isEmpty {
+                    stops[code, default: []].append(request.name)
+                }
+            }
+            remaining.append(request.name)
+        }
+        if !home.isEmpty { lines.append("Check home first · " + home.joined(separator: ", ")) }
+        while !remaining.isEmpty {
+            let options = stops.map { code, names in (code, names.filter(remaining.contains)) }
+            guard let best = options.min(by: { (-$0.1.count, $0.0) < (-$1.1.count, $1.0) }), !best.1.isEmpty else { break }
+            lines.append("Visit \(best.0) · " + best.1.joined(separator: ", "))
+            remaining.removeAll { best.1.contains($0) }
+        }
+        if !remaining.isEmpty { lines.append("No confirmed stop · " + remaining.joined(separator: ", ")) }
+        return lines
+    }
+}
+
 /// One Starmigo seed display paired with the selected shop. Codes are absent from shelf history.
 public struct SeedBoard: Codable, Equatable, Sendable {
     public struct Listing: Codable, Equatable, Sendable {
