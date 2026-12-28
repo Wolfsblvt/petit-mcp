@@ -48,6 +48,22 @@ class WholeBagMenu(unittest.TestCase):
         self.assertNotIn("recipe.4", self.menu(crop_3=1))
         self.assertEqual(self.menu(crop_4=1)["recipe.4"], 0)
 
+    def test_a_dish_one_short_names_the_part_to_get(self):
+        def short(language="eng", **bag):
+            bag = {key.replace("_", "."): count for key, count in bag.items()}
+            return ingredient_groups.one_short({key: ITEMS[key] for key in bag}, bag, RECIPES, language)
+
+        self.assertEqual(short(forage_1=1), {"recipe.1": "Vegetables", "recipe.4": "Fruit (Rare)", "recipe.5": "Fish",
+                                             "recipe.6": "Vegetable / Meat Dish"})
+        # One potato fits both parts here, and it can only be cooked once.
+        twice = recipe(8, "Potato + Vegetables")
+        self.assertEqual(ingredient_groups.one_short({"forage.1": ITEMS["forage.1"]}, {"forage.1": 1}, [twice], "eng"),
+                         {"recipe.8": "Vegetables"})
+        shown = {"id": "recipe.9", "extra": [{"label": english("Ingredients"),
+                                               "value": {"eng": "Milk + Potato", "deu": "Milch + Kartoffel"}}]}
+        self.assertEqual(ingredient_groups.one_short({"forage.2": ITEMS["forage.2"]}, {"forage.2": 1}, [shown], "deu"),
+                         {"recipe.9": "Kartoffel"})
+
     def test_without_ingredient_lines_the_linked_dishes_remain(self):
         self.assertEqual(ingredient_groups.dishes_to_try({"forage.1": ITEMS["forage.1"]}, {"forage.1": 1}, []), {"recipe.1": 0})
 

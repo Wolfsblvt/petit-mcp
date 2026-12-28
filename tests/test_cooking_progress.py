@@ -160,6 +160,37 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restored[1][0]["recipe.2"], 2)
         self.assertEqual(tomorrow[1][0]["recipe.2"], 1)
 
+    async def test_dishes_one_ingredient_away_come_grouped_by_what_to_get(self):
+        lines = {"recipe.1": "Grains + Fish", "recipe.2": "Grains + Fish", "recipe.3": "Grains + Milk + Milk", "recipe.4": "Grains + Egg"}
+
+        async def fixture(path, **params):
+            answer = await public_fixture(path, **params)
+            if path == "/recipe":
+                answer["data"] = [{**row, "extra": [{"label": {"eng": "Ingredients"}, "value": {"eng": lines[row["id"]]}}]}
+                                  for row in ENTRIES]
+            elif path == "/forage":
+                answer["data"] = [{**answer["data"][0], "countsAs": [{"name": {"eng": "Grains"}}]}]
+            return answer
+
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=fixture):
+            _, empty = await server.mcp.call_tool("find_dishes_from_my_bag", {**ROLE, "one_ingredient_away": True})
+            await server.mcp.call_tool("record_bag_counts", {**ROLE, "counts": {"forage.1": 3}, "observed_at": STAMP})
+            await server.mcp.call_tool("record_cooking_report", {"report": {**ROLE, "report_id": "level", "observed_at": STAMP,
+                                                                            "chef_level": 6}})
+            _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {**ROLE, "one_ingredient_away": True})
+            _, other = await server.mcp.call_tool("find_dishes_from_my_bag", {**ROLE, "one_ingredient_away": True, "cookware": "Oven"})
+
+        self.assertNotIn("one_ingredient_away", empty)
+        self.assertEqual(menu["dishes_one_away"], 3)
+        fish, egg = menu["one_ingredient_away"]
+        self.assertEqual((fish["get_one"], fish["opens"], [dish["name"] for dish in fish["dishes"]]),
+                         ("Fish", 2, ["Sample Soup", "Sample Tea"]))
+        # Future Pie needs Chef Level 7, so the egg opens nothing yet.
+        self.assertEqual((egg["get_one"], egg["opens"], egg["dishes"], egg["above_chef_level"]), ("Egg", 0, [], 1))
+        self.assertEqual(other["one_ingredient_away"], [])
+        self.assertTrue(menu["menu"]["one_ingredient_away"])
+
     async def test_later_recipe_mark_stays_out_of_both_cooking_rotations(self):
         with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
                 patch.object(catalogue, "fetch", side_effect=public_fixture):

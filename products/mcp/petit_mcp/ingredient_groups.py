@@ -62,6 +62,11 @@ def sell_price(item: dict) -> int | float | None:
     return amount
 
 
+def creature_rarity(row: dict) -> str:
+    """The game calls a tier 3 creature rare when it is first caught, and uses the same tier names for furniture."""
+    return {2: "uncommon", 3: "rare"}.get(listed_price(row.get("rarity")), "none listed")
+
+
 def _grade(row: dict, table: str):
     """Plants record the grade they cook at. Creatures record it as their star rarity."""
     value = row.get("cookingGrade") if table != "critter" else listed_price(row.get("rarity"))
@@ -199,12 +204,44 @@ def dishes_to_try(items: dict[str, dict], quantities: dict[str, int], recipes: l
     return dish_bag_fit(items, quantities, recipes)[0]
 
 
+def _bag_foods(items: dict[str, dict]) -> list[tuple]:
+    return [(key, _food_labels(item), _grade(item, key.split(".")[0])) for key, item in sorted(items.items())]
+
+
+def _fitting(part: str, foods: list[tuple]) -> list[str]:
+    """The held foods one part of an ingredient line takes, such as "Rice (Rare)" or "Fruit / Flower"."""
+    graded = GRADED_LABEL.fullmatch(part)
+    names = set((graded[1] if graded else part).split(" / "))
+    wanted = GRADES[graded[2].casefold()] if graded else None
+    return [key for key, labels, grade in foods if labels & names and wanted in (None, grade)]
+
+
+def one_short(items: dict[str, dict], quantities: dict[str, int], recipes: list[dict], language: str) -> dict[str, str]:
+    """Name the single part each recipe still needs. One stack is never counted for two parts."""
+    foods, needs = _bag_foods(items), {}
+    for recipe in recipes:
+        if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str) or not (line := recipe_fact(recipe, "Ingredients")):
+            continue
+        parts = line.split(" + ")
+        shown = (recipe_fact(recipe, "Ingredients", language) or line).split(" + ")
+        if len(shown) != len(parts):
+            shown = parts
+        wanted = Counter(parts)
+        if sum(max(0, count - sum(quantities[key] for key in _fitting(part, foods))) for part, count in wanted.items()) > 1:
+            continue
+        slots = [{"label": part, "quantity": 1, "alternatives": [{"id": key} for key in _fitting(part, foods)]} for part in parts]
+        open_slots = [index for index, slot in enumerate(compare_stock(slots, quantities)["slots"]) if slot["unfilled"]]
+        if len(open_slots) == 1:
+            needs[recipe["id"]] = shown[open_slots[0]]
+    return needs
+
+
 def dish_bag_fit(items: dict[str, dict], quantities: dict[str, int], recipes: list[dict],
                  *, priced: bool = False) -> tuple[dict[str, int], dict[str, float]]:
     """Order public recipe leads before loading the exact cards for a page."""
     linked = {link["id"] for item in items.values() for link in item.get("cooksInto") or []
               if isinstance(link, dict) and isinstance(link.get("id"), str)}
-    foods = [(key, _food_labels(item), _grade(item, key.split(".")[0])) for key, item in sorted(items.items())]
+    foods = _bag_foods(items)
     prices = {key: sell_price(item) for key, item in items.items()} if priced else {}
     missing, values = {}, {}
     for recipe in recipes:
@@ -215,10 +252,7 @@ def dish_bag_fit(items: dict[str, dict], quantities: dict[str, int], recipes: li
         open_parts = 0
         slots = []
         for part, needed in parts.items():
-            graded = GRADED_LABEL.fullmatch(part)
-            names = set((graded[1] if graded else part).split(" / "))
-            wanted = GRADES[graded[2].casefold()] if graded else None
-            matching = [key for key, labels, grade in foods if labels & names and wanted in (None, grade)]
+            matching = _fitting(part, foods)
             held = sum(quantities.get(key, 0) for key in matching)
             open_parts += max(0, needed - held)
             if priced:

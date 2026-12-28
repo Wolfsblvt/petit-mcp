@@ -24,7 +24,8 @@ TABLES = {
     "/crop": [{"id": "crop.1", "kind": "crop", "name": {"eng": "Berry", "deu": "Beere"},
                "sellPrice": {"game": 6}, "countsAs": [{"key": "fruit", "name": "Fruit"}]}],
     "/forage": [{"id": "forage.2", "kind": "forage", "name": {"eng": "Milk", "deu": "Milch"}},
-                {"id": "forage.3", "kind": "forage", "name": {"eng": "Wheat", "deu": "Weizen"}}],
+                {"id": "forage.3", "kind": "forage", "name": {"eng": "Wheat", "deu": "Weizen"},
+                 "countsAs": [{"key": "grain", "name": "Grain"}]}],
     "/recipe": [
         {"id": "recipe.1", "kind": "recipe", "slug": "berry-pie", "name": {"eng": "Pie", "deu": "Kuchen"},
          "dish": {"slots": [{"label": "Fruit", "qty": 2, "options": [
@@ -36,7 +37,7 @@ TABLES = {
     ],
     "/neighbor": [
         {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale", "deu": "Tal"},
-         "lovedGifts": [{"id": "crop.1"}]},
+         "lovedGifts": [{"id": "crop.1"}], "likedTags": {"value": ["plant:grain"]}},
         {"id": "neighbor.2", "kind": "neighbor", "name": "Other", "likedGifts": [{"id": "crop.1"}]},
     ],
     "/search-index": [{"id": "crop.1", "name": "Beere", "kind": "crop"}],
@@ -88,6 +89,10 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["quantity"] for r in berry["keep_for"]], [4, 1, 1])
         self.assertEqual(berry["neighbor_preferences"][0]["neighbor"], "Tal")
         self.assertEqual(berry["gift_options"], ["Tal"])
+        # A shared trait is a likely gift, not a listed one, and no empty list says "nobody" in between.
+        self.assertEqual(stacks["forage.3"]["likely_gift_for"], ["Tal"])
+        self.assertNotIn("gift_options", stacks["forage.3"])
+        self.assertNotIn("likely_gift_for", berry)
         dishes = {row["recipe_id"]: row for row in result["dishes"]}
         self.assertEqual(dishes[berry["dish_options"][0]]["name"], "Kuchen")
         self.assertEqual(dishes[berry["dish_options"][0]]["uses"], {"crop.1": 2})

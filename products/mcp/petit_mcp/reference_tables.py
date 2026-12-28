@@ -192,16 +192,21 @@ async def browse(table: str | None, query: str | None, section: str | None,
         raw = result.pop("data")
         if not isinstance(raw, list):
             return source_changed()
-        datasets = []
+        datasets, titles = [], {}
         for entry in raw:
             if not isinstance(entry, dict) or not isinstance(entry.get("key"), str):
                 return source_changed()
+            key = entry["key"]
+            titles[key] = catalogue.localized(entry.get("title"), language)
             if matches(entry, query):
-                key = entry["key"]
-                datasets.append({"table": key, "title": catalogue.localized(entry.get("title"), language),
+                datasets.append({"table": key, "title": titles[key],
                                  "description": catalogue.localized(entry.get("intro"), language),
                                  "url": catalogue.SOURCE + "/data/" + key})
-        return {**result, **page(datasets, limit, offset), "coverage": "Public reference tables. Choose a table key to search its rows."}
+        answer = {**result, **page(datasets, limit, offset), "coverage": "Public reference tables. Choose a table key to search its rows."}
+        if query and not datasets:
+            answer.update(tables=titles, coverage="No table has these words in its title or description. Their rows were not searched. "
+                                                  "Choose the likeliest table by its key and search again.")
+        return answer
 
     if not catalogue.SEGMENT.fullmatch(table):
         raise ValueError("Choose a table key returned by the public table index.")

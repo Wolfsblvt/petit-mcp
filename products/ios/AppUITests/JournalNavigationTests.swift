@@ -4647,6 +4647,93 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(cancel.exists)
     }
 
+    func testSetMoveOpenAndCancelAnEventReminder() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 420
+        // Receipts outlive one launch, so each attempt gets its own event.
+        let event = "Lantern Walk " + String(UUID().uuidString.prefix(4))
+        let source = UUID().uuidString
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "yyyy-MM-dd"
+        func day(_ offset: Int) throws -> String {
+            clock.string(from: try XCTUnwrap(Calendar.current.date(byAdding: .day, value: offset, to: .now)))
+        }
+        let app = isolatedPhoneApp()
+        func open(endingIn days: Int) throws {
+            let (start, end) = (try day(-3), try day(days))
+            app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
+            {"datasets/events":{"sections":[{"rows":[
+                {"id":"\(source)","name":{"eng":"\(event)"},"start":"\(start)","end":"\(end)"}]}]},
+             "neighbor":[{"id":"neighbor.1","slug":"aster","kind":"neighbor","name":{"eng":"Aster"},
+                "birthday":{"value":{"month":6,"day":5}}}]}
+            """
+            app.launch()
+        }
+        func openCalendarPage(_ name: String) {
+            openJournalRow("Almanac", in: app)
+            let almanac = app.collectionViews["phone-almanac"]
+            XCTAssertTrue(almanac.waitForExistence(timeout: 10), app.debugDescription)
+            let row = almanac.buttons[name].firstMatch
+            for _ in 0..<5 where !row.isHittable { almanac.swipeUp(velocity: .slow) }
+            XCTAssertTrue(row.isHittable, app.debugDescription)
+            row.tap()
+        }
+        func keep(_ name: String) {
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = name
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+        func text(_ format: String, _ value: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: format, value)).firstMatch
+        }
+
+        try open(endingIn: 20)
+        openCalendarPage("Resident birthdays")
+        XCTAssertTrue(app.buttons["Remind me · Aster’s birthday"].waitForExistence(timeout: 10), app.debugDescription)
+        keep("Resident birthdays")
+        goBack(in: app)
+        openCalendarPage("Game calendar")
+        let remind = app.buttons["Remind me · " + event]
+        XCTAssertTrue(remind.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<3 where !remind.isHittable { app.swipeUp(velocity: .slow) }
+        remind.tap()
+        XCTAssertTrue(app.staticTexts["1 day before"].waitForExistence(timeout: 5), app.debugDescription)
+        app.steppers["reminder-days"].buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["2 days before"].waitForExistence(timeout: 5), app.debugDescription)
+        keep("Set a reminder")
+        app.buttons["Set reminder"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        let change = app.buttons["Change reminder · " + event]
+        XCTAssertTrue(change.waitForExistence(timeout: 20), app.debugDescription)
+        let scheduled = text("label BEGINSWITH %@", "Scheduled for ")
+        XCTAssertTrue(scheduled.waitForExistence(timeout: 10), app.debugDescription)
+        app.terminate()
+
+        // The source moves the end. The saved time stays until the player decides.
+        try open(endingIn: 24)
+        openCalendarPage("Reminders")
+        let (first, second) = (try day(20), try day(24))
+        let moved = "Published date changed from \(first) to \(second)."
+        XCTAssertTrue(app.staticTexts[moved].waitForExistence(timeout: 10), app.debugDescription)
+        keep("Reminders · the published date moved")
+        app.terminate()
+
+        // A tapped notification hands this saved receipt to the same page.
+        app.launchEnvironment["JOURNAL_TEST_CALENDAR_REMINDER"] = event
+        try open(endingIn: 24)
+        XCTAssertTrue(app.staticTexts[moved].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(change.waitForExistence(timeout: 5), app.debugDescription)
+        keep("Opened from a reminder")
+        change.tap()
+        XCTAssertTrue(app.staticTexts["2 days before"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Cancel reminder"].tap()
+        XCTAssertTrue(app.buttons["Remind me · " + event].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(scheduled.exists, app.debugDescription)
+    }
+
     func testPracticeWatchTracksTheBestListedPriceAndCanBeRemoved() {
         let app = XCUIApplication()
         app.launch()
@@ -5358,6 +5445,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testGameLanguageKeepsTodayAndReopensTheSavedPlanetOffline() throws {
         continueAfterFailure = false
+        // Two launches and three trips through the menu outlast the default allowance.
+        executionTimeAllowance = 420
         let app = isolatedPlayPlanApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
                                 "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
@@ -5396,8 +5485,12 @@ final class JournalNavigationTests: XCTestCase {
                 NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "game-language", "Game language")).firstMatch
             menu.tap()
             // A tap that ends the list's scrolling doesn't open the menu.
-            if !picker.waitForExistence(timeout: 5) { menu.tap() }
+            if !app.buttons["open-planet-overview"].waitForExistence(timeout: 5) { menu.tap() }
             XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+            let choices = XCTAttachment(screenshot: app.screenshot())
+            choices.name = "Planet menu before choosing \(label)"
+            choices.lifetime = .keepAlways
+            add(choices)
             picker.tap()
             let choice = app.buttons[label].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
@@ -5407,9 +5500,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Visit Moonberry Hill"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
         let restore = app.buttons["Bring back · Craft Mondkuchen"]
         revealVisitRow(restore, in: app, towardStart: true)
-        XCTAssertEqual(budget.value as? String, "12")
         restore.tap()
         revealVisitRow(app.staticTexts["Craft Mondkuchen"].firstMatch, in: app, towardStart: true)
+        // The list drops rows that scroll away, so bring the minutes back before reading them.
+        revealVisitRow(budget, in: app, towardStart: true)
+        XCTAssertEqual(budget.value as? String, "12")
         let switched = XCTAttachment(screenshot: app.screenshot())
         switched.name = "Today · German catalogue, original player words"
         switched.lifetime = .keepAlways

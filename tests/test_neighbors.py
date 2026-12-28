@@ -623,6 +623,46 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                     patch("petit_mcp.catalogue.fetch", return_value={**source, "data": []}):
                 self.assertNotIn("taste_unknown", await neighbors.gift_from_records("quiet", "eng", [], {}))
 
+    async def test_published_traits_find_a_likely_gift_in_the_bag(self):
+        source = {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
+        sunny = {"id": "neighbor.901", "kind": "neighbor", "slug": "sunny", "name": {"eng": "Sunny"},
+                 "likedTags": {"value": ["color:yellow", "creature:beetle"]}, "dislikedTags": {"value": ["creature:aquatic-creature"]},
+                 "extra": [{"label": {"eng": "Also likes"}, "value": {"eng": "Yellow, Beetles"}},
+                           {"label": {"eng": "Also dislikes"}, "value": {"eng": "Fish"}}]}
+        # Some Neighbors publish only the traits, with no readable list of likes.
+        terse = {**sunny, "extra": []}
+        root = {"id": "forage.1", "kind": "forage", "name": {"eng": "Sample Root"},
+                "countsAs": [{"key": "yellow-vegetable", "name": {"eng": "Yellow Vegetable"}}]}
+        fish = {"id": "critter.1", "kind": "critter", "category": "fish", "name": {"eng": "Sample Fish"}}
+        grain = {"id": "forage.2", "kind": "forage", "name": {"eng": "Sample Grain"}}
+        tables = {"/forage": [root, grain], "/critter": [fish]}
+
+        async def public(path, **params):
+            return {**source, "data": [entry] if path == "/neighbor" else tables.get(path, [])}
+
+        def bag(*ids):
+            return [{"item_id": key, "quantity": 6, "observed_at": "2026-03-01T10:00:00Z"} for key in ids]
+
+        for entry in (sunny, terse):
+            with patch("petit_mcp.catalogue.detail", side_effect=lambda *args: {**source, "data": dict(entry)}), \
+                    patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+                visit = await neighbors.gift_from_records("sunny", "eng", bag("forage.1", "forage.2", "critter.1"), {}, reserves={"forage.1": 2})
+                stop, = (await neighbors.pack_round({"suggestions": [{"name": "Sunny"}]}, bag("forage.1", "forage.2", "critter.1"), "eng", {}))["suggestions"]
+                self.assertNotIn("forage.1", str(fetch.await_args_list))
+            for answer in (visit, stop):
+                root_clue, fish_clue = answer["category_candidates"]
+                self.assertEqual(root_clue["catalogue_category_matches"]["likes"],
+                                 [{"hint": "yellow", "trait": "counts as Yellow Vegetable"}])
+                self.assertTrue(root_clue["plausible"])
+                self.assertEqual(root_clue["exact_reaction"], "unknown")
+                self.assertFalse(fish_clue["plausible"])
+                self.assertEqual(answer["unsupported_category_hints"], ["Beetles"] if entry is sunny else [])
+            self.assertIsNone(visit["suggestion"])
+            self.assertEqual(visit["also_counted_without_a_clue"], ["Sample Grain"])
+            self.assertNotIn("also_counted_without_a_clue", stop)
+            self.assertNotIn("taste_unknown", visit)
+            self.assertEqual(visit["category_candidates"][0]["usable_quantity"], 4)
+
     async def test_unavailable_catalogue_keeps_dated_category_hints_without_a_gift_suggestion(self):
         unavailable = {"status": "source_unavailable", "source": "fixture"}
         with patch("petit_mcp.catalogue.detail", return_value=unavailable):
@@ -1095,7 +1135,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         rows = [("Juniper", 1, 2), ("Birch", 1, 1), ("Willow", 12, 31), ("February", 2, 29),
                 ("Busted", 2, 31), ("Twin", 1, 1), ("Twin", 12, 31)]
         table = [{"id": f"neighbor.{i}", "kind": "neighbor", "name": {"eng": name},
-                  "birthday": {"value": {"month": month, "day": day}}, "lovedGifts": [{"id": "item.1"}]}
+                  "birthday": {"value": {"month": month, "day": day}}, "lovedGifts": [{"id": "item.1"}],
+                  "unlock": {"value": {"eng": "Meet on a sample islet"}}}
                  for i, (name, month, day) in enumerate(rows)]
         stamp = "2026-12-30T12:00:00+00:00"
         with patch("petit_mcp.server.datetime", wraps=datetime) as planner_time, \
@@ -1110,6 +1151,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             result = await server.plan_resident_birthdays("42", "one", date(2026, 12, 31), 2)
             self.assertEqual([(r["name"], r["days_until"]) for r in result["suggestions"]], [("Willow", 0), ("Birch", 1)])
             self.assertEqual(result["suggestions"][1]["birthday_on"], "2027-01-01")
+            self.assertNotIn("sample islet", str(result))
+            self.assertIn("Already lives on this planet", result["suggestions"][0]["where"])
             self.assertEqual(result["packing_list"][0]["pack_quantity"], 1)
             self.assertEqual(result["unnamed_roster_rows"], 1)
             self.assertEqual({r["name"]: r["reason"] for r in result["unresolved"]},

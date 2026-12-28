@@ -198,7 +198,8 @@ def withdraw_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID,
     return {"status": "not_current", "scope": key[0], "entry_id": key[1]}
 
 
-def other_journals(rows, planet: PlanetRole | None, query: str, voice: Voice, **filters) -> dict:
+def other_journals(rows, planet: PlanetRole | None, query: str, voice: Voice, note: str = "Search again with that planet.",
+                   **filters) -> dict:
     """Say which other journal of the same player holds matching pages, so an empty one never reads as nothing written."""
     journals: dict[str, list] = {}
     for row in rows:
@@ -209,7 +210,7 @@ def other_journals(rows, planet: PlanetRole | None, query: str, voice: Voice, **
         if count := len(search_results(kept, None, query, voice, len(kept), 0, **filters)["pages"]):
             server, _, uid = name.rpartition("/")
             found.append({"planet": {"uid": uid, "server": server} if server else None, "matching_pages": count})
-    return {"also_in": found, "also_in_note": "Search again with that planet. Null means personal pages, so omit planet."} if found else {}
+    return {"also_in": found, "also_in_note": f"{note} Null means personal pages, so omit planet."} if found else {}
 
 
 def recallable_everywhere(book: Journal) -> list[dict]:
@@ -306,9 +307,15 @@ def book_pictures(book: Journal, planet: PlanetRole | None, entry_ids: list[str]
                   include_private: bool = False) -> dict[str, bytes]:
     """The originals of the chosen pages only, keyed by lower-case page ID."""
     with book.open() as db:
-        return {row["id"].lower(): row["image"] for entry_id in entry_ids for row in db.execute(
-            "SELECT id,image FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?) AND image IS NOT NULL",
-            (scope(planet), entry_id, include_private))}
+        return {entry_id.lower(): data for entry_id in entry_ids
+                if (data := book_picture(db, planet, entry_id, include_private=include_private)) is not None}
+
+
+def book_picture(db, planet: PlanetRole | None, entry_id: str, *, include_private: bool = False) -> bytes | None:
+    """Read one selected original without retaining the other pictures."""
+    row = db.execute("SELECT image FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?) AND image IS NOT NULL",
+                     (scope(planet), entry_id, include_private)).fetchone()
+    return row["image"] if row is not None else None
 
 
 def open_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False,

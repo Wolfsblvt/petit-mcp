@@ -24,11 +24,12 @@ enum PantryLookup {
     }
 
     static let tool = Tool(name: "find_dishes_from_my_bag", title: "What can I cook from this bag?",
-        description: "What should I eat before fishing? Pass the activity in meal_effect and language. If offered choices, use the matching eating effect and ask again. Check Chef Level, ingredients and chance. Compare saved dishes offline by default. For a dessert or a dish using fish set browse true with dish_type or ingredient. Use best_paid_first to compare sale prices. Each dish uses the dated bag separately. Pass new counts as said_counts.",
+        description: "For dishes one ingredient away or the one thing to get for the most dishes, set one_ingredient_away true. For what to eat before fishing, pass the activity in meal_effect and language. If offered choices, use the matching effect and ask again. Compare saved dishes offline by default. For desserts or dishes using fish set browse true with dish_type or ingredient. Use best_paid_first for sale prices. Each dish uses the dated bag separately. Pass new counts as said_counts.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["browse": ["type": "boolean"], "learned_only": ["type": "boolean"], "chef_level": ["type": "integer", "minimum": 1],
                                      "language": CatalogueLanguage.schema, "ingredient": ingredientSchema, "dish_type": typeSchema,
                                      "best_paid_first": ["type": "boolean"],
+                                     "one_ingredient_away": ["type": "boolean", "description": "Check the whole menu once and group dishes by the missing ingredient."],
                                      "meal_effect": ["type": "string", "minLength": 1],
                                      "cookware": ["type": "string", "minLength": 1],
                                      "offset": ["type": "integer", "minimum": 0],
@@ -91,6 +92,8 @@ enum PantryLookup {
         guard case .bool(let paid) = filters.removeValue(forKey: "best_paid_first") ?? .bool(false) else {
             throw MCPError.invalidParams("Use true or false for best_paid_first.")
         }
+        guard case .bool(let oneAway) = filters.removeValue(forKey: "one_ingredient_away") ?? .bool(false),
+              !discoveries || !oneAway else { throw MCPError.invalidParams("Use one_ingredient_away with the cooking bag check.") }
         let type = try dishType(filters.removeValue(forKey: "dish_type"))
         // These comparisons need the public menu, even when browse was omitted.
         let browsing: Value
@@ -98,7 +101,7 @@ enum PantryLookup {
         else {
             let given = filters.removeValue(forKey: "browse") ?? .bool(false)
             guard case .bool(let requested) = given else { throw MCPError.invalidParams("Use true or false for browse.") }
-            browsing = .bool(requested || said != nil || paid || type != nil || filters["meal_effect"] != nil || filters["ingredient"] != nil)
+            browsing = .bool(requested || oneAway || said != nil || paid || type != nil || filters["meal_effect"] != nil || filters["ingredient"] != nil)
         }
         guard case .bool(let browse) = browsing,
               filters.keys.allSatisfy({ ["chef_level", "cookware", "ingredient", "meal_effect", "offset"].contains($0) }),
@@ -158,6 +161,18 @@ enum PantryLookup {
                 try Task.checkCancellation()
                 return "The public catalogue is unavailable. Try again shortly, or name a dish to check by hand."
             }
+        }
+        if oneAway {
+            let plan = saidCounts.map { saved.saying($0, only: onlySaid, at: now) } ?? saved
+            let result = try await guide.oneIngredientAway(in: plan, chefLevel: level, cookware: station,
+                ingredient: ingredient, mealEffect: mealEffect, dishType: type, learnedOnly: learnedOnly,
+                language: language, at: now, groupRecipes: group?.ids)
+            let report = oneAwayReport(result)
+            guard let saidCounts else { return report }
+            var notes = ["Counts from this chat apply to this answer only. Nothing was saved."]
+            if !saidCounts.assumed.isEmpty { notes.append("For a named item without a count, \(SaidCounts.enoughForOneDish) was assumed.") }
+            if !saidCounts.unresolved.isEmpty { notes.append("Some items didn’t match. Ask for their exact game names before relying on the result.") }
+            return ([report] + notes).joined(separator: "\n")
         }
         let (named, nameNote) = await guide.naming(saved, language: language)
         let plan = saidCounts.map { named.saying($0, only: onlySaid, at: now) } ?? named
@@ -253,6 +268,31 @@ enum PantryLookup {
         if let next = menu.nextOffset { lines.append("Next offset: \(next). Keep the same filters and browse enabled.") }
         if saidCounts != nil { lines.append("Nothing was saved. To keep these counts, record them in the bag.") }
         return lines.joined(separator: "\n")
+    }
+
+    private static func oneAwayReport(_ answer: OneIngredientAway) -> String {
+        switch answer {
+        case .guidance(let message): return message
+        case .matches(let groups, let level):
+            let total = groups.reduce(0) { $0 + $1.dishes.count + $1.aboveChefLevel.count }
+            var lines = ["Miracle Parade · \(total) dishes one ingredient away across the whole menu.", OneIngredientAway.coverage]
+            if let level { lines.append(level.line) }
+            if groups.isEmpty { lines.append("No dishes are exactly one ingredient away with these counts.") }
+            var dishes: [String] = []
+            for group in groups {
+                var summary = "\(group.ingredient) · Opens \(group.dishes.count) \(group.dishes.count == 1 ? "dish" : "dishes")"
+                if !group.aboveChefLevel.isEmpty { summary += " · \(group.aboveChefLevel.count) above your saved Chef Level" }
+                lines.append(summary)
+                let names = group.dishes.prefix(8).map { $0.name ?? $0.slug ?? $0.id }
+                if names.isEmpty { continue }
+                let more = group.dishes.count - names.count
+                let ending = more > 0 ? " and \(more) more" : ""
+                dishes.append("\(group.ingredient) · " + names.joined(separator: ", ") + ending)
+            }
+            // Give the model the whole ranking first when the on-device context can only keep leading lines.
+            if !dishes.isEmpty { lines += ["Dishes by ingredient"] + dishes }
+            return lines.joined(separator: "\n")
+        }
     }
 
     private static func saidLines(_ said: SaidCounts) -> [String] {

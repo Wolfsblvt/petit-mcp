@@ -171,9 +171,9 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/datasets/crop-grades?langs=eng", "/v1/datasets/crop-grades?langs=deu,eng", "/v1/datasets/crop-grades?langs=fra,eng":
             body = #"""
             {"sections":[{"id":"crops","rows":[
-              {"crop":{"eng":"Wheat","deu":"Weizen"},"stages":1,"seed_price":2,"limit":20},
+              {"crop":{"eng":"Wheat","deu":"Weizen"},"seed":[{"name":{"eng":"Wheat Seeds","deu":"Weizensamen"}}],"stages":1,"seed_price":2,"limit":20},
               {"crop":{"eng":"Tomato","deu":"Tomate"},"stages":2,"seed_price":2},
-              {"crop":{"eng":"Moonberry","deu":"Mondbeere"},"stages":2},
+              {"crop":{"eng":"Moonberry","deu":"Mondbeere"},"seed":[{"name":{"eng":"Moonberry Seeds"}}],"stages":2},
               {"crop":{"eng":"Sunbean"},"stages":"unknown"}]},
               {"id":"wheat","title":{"eng":"Wheat"},"rows":[
                 {"grade":{"eng":"Regular"},"sell":10,"market_low":5,"market_high":20},
@@ -210,6 +210,8 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"item":[{"name":{"eng":"No Currency"}}],"price":1}]},
               {"id":"loomix-event","title":{"eng":"Loomix Mart: Festival"},"rows":[
               {"item":[{"ref":"clothing.5","name":{"eng":"Berry Hat"}}],"price":150,"currency":{"eng":"Footprint"},"restocks":{"eng":"Limited time"}}]},
+              {"id":"glenn-crop-seeds","title":{"eng":"Glenn’s Goods: Crop seeds"},"rows":[
+              {"item":[{"name":{"eng":"Wheat Seeds"}}],"price":2,"currency":{"eng":"Dough"},"restocks":{"eng":"Always in stock once unlocked"}}]},
               {"id":"box-contents","rows":[{"item":[{"name":{"eng":"Surprise"}}],"price":0,"currency":{"eng":"Footprint"}}]},
               {"id":"glenn-offers","rows":[
               {"item":[{"ref":"furniture.8"}],"price":25,"currency":{"eng":"Dough"},"level":2,"limit":10}]}]}
@@ -578,6 +580,11 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(answer.contains("Regular 10 Moneten · Greenmarket 5–20 Moneten · Dreamcrown 100 Moneten"), answer)
         XCTAssertTrue(answer.contains("You counted 0 seeds") && answer.contains("Private crop"), answer)
         XCTAssertFalse(answer.contains("Dough"), answer)
+
+        let seeds = try await tools.perform("plan_seed_shopping", argumentsJSON:
+            #"{"language":"deu","crops":{"Weizen":2,"Mondbeere":1}}"#)
+        XCTAssertTrue(seeds.contains("Sold at · Glenn’s Goods: Crop seeds · Always in stock once unlocked · Weizen"), seeds)
+        XCTAssertTrue(seeds.contains("On no published shelf · Mondbeere"), seeds)
 
         let french = try await tools.perform(name, argumentsJSON: #"{"language":"fra"}"#)
         XCTAssertTrue(french.contains("Regular 10 Sous") && french.contains("near a changeover. A featured week"), french)

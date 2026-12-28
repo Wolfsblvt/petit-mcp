@@ -3425,7 +3425,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(budget["estimated_total_dough"], 6)
                         self.assertEqual(budget["seeds"][0]["home"]["status"], expected)
                         self.assertEqual(budget["seeds"][0]["board"]["status"], "seed_board_not_shared")
-                        fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
+                        fetch.assert_any_await("/datasets/crop-grades", langs="eng")
+                        fetch.assert_awaited_with("/datasets/shops", langs="eng")
                     board = {"label": "garden", "board_observed_at": "2026-03-02T07:00:00Z",
                              "listings": [{"name": "Red seed", "visit_code": "Hill", "stale_period": False},
                                           {"name": "Red seed", "visit_code": "Old", "stale_period": True}]}
