@@ -382,15 +382,15 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                                            assistant_name=assistant_name, since=began)
         return shelf.result(player, made)
 
-    @app.tool(title="Make a postcard", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
-    async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(min_length=1, max_length=2)],
+    @app.tool(title="Make a postcard or greeting card", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
+    async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
                                     caption: book.Caption = "", reply_caption: book.Caption = "",
                                     planet: PlanetRole | None = None) -> CallToolResult:
         player, scope = owner(), pages.scope(planet)
         async with making.turn():
             began = shelf.begin()
             async with journal.connect() as conn:
-                selection = book.select_postcard(await book_rows(conn, player, scope), picture_pages)
+                selection = book.select_postcard(await book_rows(conn, player, scope), picture_pages or [])
                 originals = await book_pictures(conn, player, scope, selection.picture_ids)
             made = await asyncio.to_thread(book.make_postcard, selection, originals, shelf, player, caption=caption,
                                            reply_caption=reply_caption, since=began)
