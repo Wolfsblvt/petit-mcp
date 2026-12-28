@@ -35,7 +35,7 @@ extension MarketAdvice {
                 : language.core("Crop board read · %@ listings", String(sale.listings))
             evidence.append(.init(label, board))
         }
-        if let oldest = counts.values.map(\.observedAt).min() { evidence.append(.init(language.core("Oldest bag count"), oldest)) }
+        if let oldest = counts.values.map(\.observedAt).min() { evidence.append(.init(language.core(copy.core("Oldest bag count")), oldest)) }
         var actions: [AnswerCard.Action] = []
         if let code = sale.buyer { actions.append(.copyBuyerCode(code)) }
         if let code = sale.backupBuyer?.buyer { actions.append(.copyBackupCode(code)) }
@@ -185,7 +185,9 @@ extension AnswerCard {
 
 extension NeighborGuide.GiftRoundPlan {
     /// Who gets what and what to pack. Nil until at least one stop is named.
-    public var card: AnswerCard? {
+    public var card: AnswerCard? { card(copy: .tool) }
+
+    public func card(copy: AdviceLanguage) -> AnswerCard? {
         guard !stops.isEmpty || !needsGiftCheck.isEmpty else { return nil }
         func row(_ stop: Stop) -> AnswerCard.Row {
             var details = [AnswerCard.Detail(stop.step.line, counted: stop.step.countedAt)]
@@ -198,21 +200,21 @@ extension NeighborGuide.GiftRoundPlan {
         let open = stops.count + needsGiftCheck.count - packed - cooked
         let ready = packed + cooked
         let headline = switch ready {
-        case 0: "No gift is confirmed yet"
-        case 1: "1 gift is ready to bring"
-        default: "\(ready) gifts are ready to bring"
+        case 0: copy.core("No gift is confirmed yet")
+        case 1: copy.core("1 gift is ready to bring")
+        default: copy.core("%@ gifts are ready to bring", ready)
         }
-        let tally = [packed > 0 ? "\(packed) from the bag" : nil, cooked > 0 ? "\(cooked) to cook" : nil,
-                     open > 0 ? "\(open) to check" : nil].compactMap { $0 }.joined(separator: " · ")
-        var evidence = [AnswerCard.Evidence(standing.rosterSource.map { "Roster · " + $0 } ?? "Roster", standing.rosterReadAt)]
-        if let since = standing.giftsCheckedSince { evidence.append(.init("Gift reports checked since", since)) }
-        if let oldest = standing.oldestCount { evidence.append(.init("Oldest bag count", oldest)) }
+        let tally = [packed > 0 ? copy.core("%@ from the bag", packed) : nil, cooked > 0 ? copy.core("%@ to cook", cooked) : nil,
+                     open > 0 ? copy.core("%@ to check", open) : nil].compactMap { $0 }.joined(separator: " · ")
+        var evidence = [AnswerCard.Evidence(standing.rosterSource.map { copy.core("Roster · %@", $0) } ?? copy.core("Roster"), standing.rosterReadAt)]
+        if let since = standing.giftsCheckedSince { evidence.append(.init(copy.core("Gift reports checked since"), since)) }
+        if let oldest = standing.oldestCount { evidence.append(.init(copy.core("Oldest bag count"), oldest)) }
         return AnswerCard(
-            kind: .giftRound, eyebrow: "Gift round", headline: headline, summary: [tally],
-            sections: [AnswerCard.Section("Pack from the bag", rows: standing.pack.map { AnswerCard.Row($0) }),
-                       AnswerCard.Section("Stops", rows: stops.map(row)),
-                       AnswerCard.Section("Check these reports first", rows: needsGiftCheck.map(row)),
-                       AnswerCard.Section("Already given this round", rows: standing.alreadyGiven.map { AnswerCard.Row($0) })],
+            kind: .giftRound, eyebrow: copy.core("Gift round"), headline: headline, summary: [tally],
+            sections: [AnswerCard.Section(copy.core("Pack from the bag"), rows: standing.pack.map { AnswerCard.Row($0) }),
+                       AnswerCard.Section(copy.core("Stops"), rows: stops.map(row)),
+                       AnswerCard.Section(copy.core("Check these reports first"), rows: needsGiftCheck.map(row)),
+                       AnswerCard.Section(copy.core("Already given this round"), rows: standing.alreadyGiven.map { AnswerCard.Row($0) })],
             cautions: standing.cautions, evidence: evidence, actions: [.openGifts, .countBag])
     }
 }

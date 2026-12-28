@@ -18,6 +18,15 @@ public struct NeighborGuide: Sendable {
 
     public enum Reaction: String, CaseIterable, Codable, Sendable {
         case loved = "Loved", liked = "Liked", disliked = "Disliked", conflicting = "Conflicting reports"
+
+        func label(copy: AdviceLanguage) -> String {
+            switch self {
+            case .loved: copy.core("Loved")
+            case .liked: copy.core("Liked")
+            case .disliked: copy.core("Disliked")
+            case .conflicting: copy.core("Conflicting reports")
+            }
+        }
     }
     public struct Gift: Decodable, Identifiable, Sendable {
         public let id, title: String
@@ -59,16 +68,16 @@ public struct NeighborGuide: Sendable {
             (count?.quantity ?? 0) - otherVisits.count > reserved && !countIsLater && !needsRecount && neededForRecipe == nil
         }
         public var usableSurplus: Int { canSuggest ? (count?.quantity ?? 0) - otherVisits.count - reserved : 0 }
-        public func detail(localTime: Bool = false) -> String {
-            let plans = (reserved > 0 ? " Keep \(reserved) in the bag." : "") +
-                (otherVisits.isEmpty ? "" : " \(otherVisits.count) needed for \(otherVisits.joined(separator: ", ")).")
-            if !canCount { return "Couldn’t match the market grade. Check in game." + plans }
-            guard let count else { return "No count recorded." + plans }
-            let prefix = needsRecount ? "Recount before packing. " : ""
-            let date = localTime ? count.observedAt.formatted() : count.observedAt.ISO8601Format()
-            if countIsLater { return "Check the count dated after this plan · " + date + "." + plans }
-            let recipe = neededForRecipe.map { " Keep this stack for \($0)." } ?? ""
-            return prefix + "\(count.quantity) counted · \(date) · \(count.sourceLabel)." + plans + recipe
+        public func detail(localTime: Bool = false, copy: AdviceLanguage = .tool) -> String {
+            let plans = (reserved > 0 ? copy.core(" Keep %@ in the bag.", reserved) : "") +
+                (otherVisits.isEmpty ? "" : copy.core(" %@ needed for %@.", otherVisits.count, otherVisits.joined(separator: ", ")))
+            if !canCount { return copy.core("Couldn’t match the market grade. Check in game.") + plans }
+            guard let count else { return copy.core("No count recorded.") + plans }
+            let prefix = needsRecount ? copy.core("Recount before packing. ") : ""
+            let date = copy.usesLocalizedProse ? copy.stamp(count.observedAt) : (localTime ? count.observedAt.formatted() : count.observedAt.ISO8601Format())
+            if countIsLater { return copy.core("Check the count dated after this plan · %@.", date) + plans }
+            let recipe = neededForRecipe.map { copy.core(" Keep this stack for %@.", $0) } ?? ""
+            return prefix + copy.core("%@ counted · %@ · %@.", count.quantity, date, count.sourceLabel(copy: copy)) + plans + recipe
         }
     }
 

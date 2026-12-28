@@ -122,3 +122,69 @@
 
 "Check your bag before setting out." = "Schau vor dem Aufbruch in deine Tasche.";
 "You recorded a visit today. The gift is still open." = "Du hast heute schon einen Besuch eingetragen. Das Geschenk steht noch aus.";
+
+"published server schedule · %@" = "Veröffentlichter Serverzeitplan · %@";
+"Checking chats since %@ · %@" = "Gespräche seit %@ · %@";
+"Game reset unknown. Choose the server or report the reset shown in game." = "Der Tageswechsel ist unbekannt. Wähle den Server oder gib den Zeitpunkt an, den das Spiel anzeigt.";
+"Roster · %@ · %@" = "Nachbarliste · %@ · %@";
+"Using the names you confirmed in game." = "Es zählen die Namen, die du im Spiel bestätigt hast.";
+"Give the Neighbor names you checked in game or import a card with a roster." = "Gib die Namen an, die du im Spiel geprüft hast, oder importiere eine Karte mit Nachbarliste.";
+"Check the current chat in game before counting Bond or task credit. Daily chat reference · %@" = "Prüfe im Spiel, ob das Gespräch für Vertrautheit oder Aufgaben zählt. Nachschlagewerk zu täglichen Gesprächen · %@";
+
+"reported reset" = "gemeldeter Tageswechsel";
+"Game day started %@ · %@.\n" = "Der Spieltag begann %@ · %@.\n";
+"Planned for after the next reset. Today’s gifts no longer count then. Bring these once it has passed.\n" = "Für nach dem nächsten Tageswechsel geplant. Dann zählen die heutigen Geschenke nicht mehr. Bring diese Geschenke erst danach mit.\n";
+"Check the roster observation time · %@. The later Card is outside this plan.\n" = "Prüfe, wann die Nachbarliste erfasst wurde · %@. Die spätere Karte zählt für diesen Plan nicht.\n";
+"Planned for after the next reset. Bring these once it has passed." = "Für nach dem nächsten Tageswechsel geplant. Bring die Geschenke erst danach mit.";
+"A later Planet Card is outside this plan. Check its observation time · %@." = "Eine spätere Planetenkarte zählt für diesen Plan nicht. Prüfe, wann sie erfasst wurde · %@.";
+
+"%@ %@ · %@ · %@" = "%@ %@ · %@ · %@";
+
+"Import a Planet Card with a Neighbor list to plan a visit round." = "Importiere eine Planetenkarte mit Nachbarliste, um eine Besuchsrunde zu planen.";
+"Lowest recorded favor first. Unknown levels last. Ties follow visit history." = "Die niedrigste erfasste Zuneigungsstufe kommt zuerst, unbekannte Stufen zuletzt. Bei gleicher Stufe entscheidet der letzte Besuch.";
+"no recorded visit" = "kein Besuch eingetragen";
+"visited today · " = "heute besucht · ";
+"Gift check for remaining stops only · matched by name. Check gift availability in game." = "Geschenkprüfung für die übrigen Besuche · nach Namen zugeordnet. Prüfe im Spiel, welche Geschenke verfügbar sind.";
+
+" Lowest recorded favor first among extra stops. Unknown levels last." = " Bei weiteren Besuchen kommt die niedrigste erfasste Zuneigungsstufe zuerst. Unbekannte Stufen kommen zuletzt.";
+" Time needed is unknown." = " Wie lange das dauert, ist unbekannt.";
+
+"Gift round since %@ · %@ · %@" = "Geschenkerunde seit %@ · %@ · %@";
+"%@ · Gift already reported this round." = "%@ · Für diese Runde hast du schon ein Geschenk gemeldet.";
+"%@ · A date-only report overlaps the start. Check whether the gift already counts." = "%@ · Eine Meldung ohne Uhrzeit überschneidet sich mit dem Beginn. Prüfe, ob das Geschenk schon zählt.";
+"%@ · No gift confirmed for this round." = "%@ · Für diese Runde ist kein Geschenk bestätigt.";
+"Packing check for open gift goals. Confirm uncertain stops in game before using a gift." = "Packprüfung für offene Geschenkziele. Prüfe unklare Besuche im Spiel, bevor du ein Geschenk verwendest.";
+"Check the in-game task counter for actual credit." = "Prüfe am Aufgabenzähler im Spiel, was tatsächlich angerechnet wurde.";
+
+"%@ marked donated · %@ marked not donated. Other creatures are unknown." = "%@ als gespendet markiert · %@ als nicht gespendet markiert. Bei den übrigen Kreaturen ist der Stand unbekannt.";
+"Saved marks before this comparison" = "Gespeicherte Markierungen vor diesem Vergleich";
+"Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks." = "Es ist keine Kreatur als nicht gespendet markiert. Schau erst nach, was du jetzt fangen kannst und was in deiner Galerie noch fehlt.";
+"%@ counted · %@ · %@. " = "%@ gezählt · %@ · %@. ";
+"Check bag before catching." = "Schau vor dem Fangen in deiner Tasche nach.";
+"No comparable bag count. Check in game." = "Keine vergleichbare Zählung in der Tasche. Prüfe die Menge im Spiel.";
+"Vignette attraction reference unavailable." = "Das Nachschlagewerk dazu, was Vignetten anlocken können, ist nicht verfügbar.";
+"Catch and donation remain separate. Verify access, bag and game conditions before visiting." = "Ein Fang ist noch keine Spende. Prüfe Zugang, Tasche und Bedingungen im Spiel, bevor du losgehst.";
+
+"Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Focus: %@." = "Öffne %@ in deinem Omnidex. Du hast %@ von %@ Einträgen entdeckt. Erfasst: %@, %@. Schwerpunkt: %@.";
+"The saved readings have no unfinished category with both a collected count and a total." = "In den gespeicherten Ablesungen gibt es keine offene Kategorie, für die sowohl dein Stand als auch die Gesamtzahl bekannt sind.";
+
+"The public name list could not be read. Stacks without a name keep their catalogue ID." = "Die öffentliche Namensliste konnte nicht gelesen werden. Bei Stapeln ohne Namen bleibt die Katalog-ID sichtbar.";
+"Check task credit in game. Gift reports are separate." = "Prüfe im Spiel, was für die Aufgabe zählt. Geschenkmeldungen werden getrennt erfasst.";
+
+"No gift reports on this page." = "Auf dieser Seite stehen keine Geschenkmeldungen.";
+"Next offset: %@" = "Nächste Seite ab Eintrag %@";
+
+"No matching confirmed chats on this planet." = "Auf diesem Planeten sind keine passenden bestätigten Gespräche gespeichert.";
+
+"Shop unavailable. Check current prices before selling." = "Der Laden konnte nicht gelesen werden. Prüfe vor dem Verkauf die aktuellen Preise.";
+
+"No collection notes on this planet. Name something you want to find." = "Auf diesem Planeten stehen noch keine Sammlungsnotizen. Gib an, was du finden möchtest.";
+" After %@. Edits count as reports." = " Nach %@. Änderungen zählen als Meldungen.";
+"No matching reports on this planet." = "Auf diesem Planeten stehen keine passenden Meldungen.";
+"No further matches." = "Keine weiteren Treffer.";
+"Report %@" = "Meldung %@";
+"Reports %@–%@" = "Meldungen %@–%@";
+"Your reports only. Unlisted entries are unknown." = "Hier stehen deine eigenen Meldungen. Bei anderen Einträgen ist der Stand unbekannt.";
+"%@ of %@" = "%@ von %@";
+
+"This answer is available in its original wording." = "Diese Antwort ist im Originalwortlaut verfügbar.";

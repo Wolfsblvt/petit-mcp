@@ -463,3 +463,312 @@
 "Recount after gift" = "Zähl nach dem Geschenk erneut.";
 "Recount · conflicting stacks" = "Zähl nach · Mengenangaben widersprechen sich";
 "your reserve" = "dein Mindestvorrat";
+
+"Neighbor gift round" = "Geschenkerunde";
+"Saved roster · %@ · %@. Current presence and sign-in are unverified." = "Gespeicherte Nachbarliste · %@ · %@. Wer gerade da oder angemeldet ist, ist unbestätigt.";
+"The roster predates this gift round. Check who is present in game." = "Die Nachbarliste ist älter als diese Runde. Schau im Spiel nach, wer gerade da ist.";
+"Check the roster observation time · %@. Use names confirmed in game." = "Prüfe, wann die Liste erfasst wurde · %@. Verwende Namen, die du im Spiel bestätigt hast.";
+"No dated roster is available for this planet. Check the Planet Card and current presence." = "Für diesen Planeten gibt es keine datierte Nachbarliste. Prüfe die Planetenkarte und schau nach, wer gerade da ist.";
+"Using the supplied names, with favor from the saved Card where available." = "Es zählen die angegebenen Namen. Soweit vorhanden, stammt die Zuneigungsstufe von der gespeicherten Karte.";
+"Gift reports checked since %@." = "Geschenkmeldungen seit %@ geprüft.";
+"Game-day start unconfirmed. Verify gifts already given before using the plan." = "Der Beginn des Spieltags ist unbestätigt. Prüfe vor der Runde, was du schon verschenkt hast.";
+"%@ · Gift already reported this round." = "%@ · Für diese Runde hast du schon ein Geschenk gemeldet.";
+"Showing %@ of %@ eligible named stops." = "%@ von %@ infrage kommenden Besuchen mit bekanntem Namen.";
+"No catalogue ingredient or crop counts are saved. Gift and recipe availability is unknown." = "Für Zutaten oder Ernte aus dem Katalog sind keine Mengen gespeichert. Welche Geschenke und Rezepte möglich sind, ist unbekannt.";
+"Some bag counts predate this round. Oldest saved count: %@. Recheck the stacks you plan to use." = "Einige Mengen wurden vor dieser Runde gezählt. Älteste gespeicherte Zählung: %@. Zähl die Stapel nach, die du verwenden möchtest.";
+"Held outside this round: %@" = "Für anderes zurückgelegt: %@";
+"Who lives here? Refresh the Card or supply names for a partial round. Check gift eligibility in game." = "Wer wohnt hier? Aktualisiere die Karte oder gib Namen für eine Teilrunde an. Prüfe im Spiel, wem du etwas schenken kannst.";
+"Everyone named already has a gift this round. Tomorrow’s gifts can be planned now." = "Alle genannten Nachbarn haben für diese Runde schon ein Geschenk bekommen. Du kannst jetzt für morgen planen.";
+"Recount before using: %@. A later gift or completed goal may have used these stacks." = "Zähl vor dem Verwenden nach: %@. Ein späteres Geschenk oder ein abgeschlossenes Ziel könnte diese Stapel verbraucht haben.";
+"Pack from the bag: %@" = "Aus der Tasche einpacken: %@";
+"Gifts to check first are possible choices from the bag left after planning the other stops." = "Die Geschenke, die du noch prüfen musst, kommen aus dem Vorrat, der nach den anderen eingeplanten Besuchen übrig bleibt.";
+"Bond reference: %@" = "Nachschlagewerk zur Vertrautheit: %@";
+"Confirm eligibility and actual task credit in game. Alternate gifts are swaps. No gifts, visits or counts were changed." = "Prüfe im Spiel, wem du etwas schenken kannst und was für Aufgaben zählt. Alternative Geschenke sind zum Tauschen gedacht. Geschenke, Besuche und Mengen wurden nicht geändert.";
+" · Card favor %@" = " · Zuneigung laut Karte: %@";
+"A date-only report overlaps the start. Check whether it counts before packing." = "Eine Meldung ohne Uhrzeit überschneidet sich mit dem Beginn. Prüfe vor dem Packen, ob sie für diese Runde zählt.";
+"Your saved Bond Memo · %@ · %@\n%@" = "Deine gespeicherte Vertrautheitsmemo · %@ · %@\n%@";
+"If the Bond bar is full, check the open Memo before spending a gift to gain Bond. %@" = "Wenn die Vertrautheitsleiste voll ist, sieh zuerst in die offene Vertrautheitsmemo, bevor du für mehr Vertrautheit ein Geschenk verbrauchst. %@";
+"Last reported gift:" = "Zuletzt gemeldetes Geschenk:";
+"Possible last gifts · order uncertain:" = "Mögliche letzte Geschenke · Reihenfolge unklar:";
+"If a gift is still needed, recount" = "Falls noch ein Geschenk fehlt, zähl nach:";
+"Recount" = "Zähl nach:";
+"%@ %@ [%@] before packing. Last count: %@ · %@ · %@." = "%@ %@ [%@], bevor du packst. Letzte Zählung: %@ · %@ · %@.";
+"%@ %@ before packing · last count %@" = "%@ %@, bevor du packst · zuletzt gezählt: %@";
+"If a gift is still needed, bring" = "Falls noch ein Geschenk fehlt, bring mit:";
+"Bring" = "Bring mit:";
+"%@ %@ [%@] · listed %@. " = "%@ %@ [%@] · laut Katalog: %@. ";
+"Swap only this stop: %@ [%@]." = "Tausch nur für diesen Besuch: %@ [%@].";
+"%@ %@ · listed %@" = "%@ %@ · laut Katalog: %@";
+"Swap only this stop: %@" = "Tausch nur für diesen Besuch: %@";
+"Surplus-first swap: %@ · %@ usable here · possible repeat." = "Tausch aus dem größeren Vorrat: %@ · %@ hier verfügbar · vielleicht schon einmal verschenkt.";
+"%@ [%@] · learned recipe · %@. %@" = "%@ [%@] · gelerntes Rezept · %@. %@";
+"Check what is left in the bag after the other stops." = "Schau nach, was nach den anderen Besuchen noch in der Tasche ist.";
+"If a gift is still needed, check the ingredient grades before cooking" = "Falls noch ein Geschenk fehlt, prüfe vor dem Kochen die Zutatenqualität für";
+"Check the ingredient grades before cooking" = "Prüfe vor dem Kochen die Zutatenqualität für";
+"%@ %@ [%@] · learned recipe · %@. Check what is left in the bag after the other stops." = "%@ %@ [%@] · gelerntes Rezept · %@. Schau nach, was nach den anderen Besuchen noch in der Tasche ist.";
+"If a gift is still needed, consider cooking" = "Falls noch ein Geschenk fehlt, könntest du kochen:";
+"Possible cook after confirming the gift:" = "Falls das Geschenk noch fehlt, könntest du kochen:";
+"Could cook" = "Du könntest kochen:";
+"Cook" = "Koch";
+"%@ 1 × %@ [%@] · learned recipe · %@." = "%@ 1 × %@ [%@] · gelerntes Rezept · %@.";
+"%@ 1 × %@ · %@" = "%@ 1 × %@ · %@";
+"Competes for ingredients with the dish for %@" = "Braucht dieselben Zutaten wie das Gericht für %@";
+"Competes for ingredients with the dish for %@. Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one." = "Braucht dieselben Zutaten wie das Gericht für %@. Deine gezählten Vorräte reichen für eines der Gerichte. Wähl, für welchen Besuch du es mitnimmst. Für diesen Besuch ist nichts zurückgelegt.";
+"Next listed Bond Memo: %@" = "Nächste Vertrautheitsmemo laut Katalog: %@";
+"Next Bond Memo unavailable. Check the current stage in game." = "Die nächste Vertrautheitsmemo ist unbekannt. Prüfe im Spiel, wie weit du bist.";
+"Several open gift goals match this name. Check the selected gift before packing." = "Für diesen Namen gibt es mehrere offene Geschenkziele. Prüfe vor dem Packen, welches Geschenk du ausgesucht hast.";
+"Existing gift plan: %@. Check the bag, recipe or current eligibility." = "Schon eingeplantes Geschenk: %@. Prüfe die Tasche, das Rezept oder ob du jetzt etwas schenken kannst.";
+"An exact public Neighbor guide could not be matched. Check the name in game." = "Zum Namen wurde kein passender öffentlicher Nachbarschaftseintrag gefunden. Prüfe den Namen im Spiel.";
+"No individual favorites listed." = "Es sind keine einzelnen Lieblingsgeschenke gelistet.";
+"No gift confirmed from the remaining counted supplies. Check your bag for %@." = "Aus dem restlichen gezählten Vorrat ist kein Geschenk bestätigt. Schau in deiner Tasche nach: %@.";
+
+"%@ (%@, time unknown)" = "%@ (%@, Uhrzeit unbekannt)";
+
+"No chat reported since reset" = "Seit dem Tageswechsel wurde kein Gespräch gemeldet";
+"Check whether the chat was after reset" = "Prüfe, ob das Gespräch nach dem Tageswechsel war";
+"Chat reported since reset" = "Gespräch seit dem Tageswechsel gemeldet";
+"Reset time unknown" = "Zeitpunkt des Tageswechsels unbekannt";
+
+"Player report" = "Spielermeldung";
+"Screenshot" = "Screenshot";
+
+"Several open gift goals match this name. Check your plan before packing." = "Für diesen Namen gibt es mehrere offene Geschenkziele. Schau vor dem Packen in deinen Spielplan.";
+"Open gift goal · %@. A visit doesn’t confirm delivery." = "Offenes Geschenkziel · %@. Der Besuch bestätigt keine Übergabe.";
+"Planned gift · %@ · %@" = "Geplantes Geschenk · %@ · %@";
+"This roster had no displayed Neighbor names." = "Auf dieser Nachbarliste standen keine Namen.";
+"You’ve recorded a visit today for every named Neighbor on this card." = "Für alle Nachbarn auf dieser Karte hast du heute schon einen Besuch eingetragen.";
+"Your last recorded visit was %@." = "Dein letzter eingetragener Besuch war am %@.";
+"Your journal has no visit recorded for them." = "In deinem Journal steht noch kein Besuch.";
+" Card favor level: %@." = " Zuneigungsstufe laut Karte: %@.";
+" Open requests in your play plan: %@." = " Offene Bitten in deinem Spielplan: %@.";
+"Look for %@ for a Neighbor visit.%@ %@%@ Source: %@, %@." = "Schau bei %@ vorbei.%@ %@%@ Quelle: %@, %@.";
+
+"No gift is confirmed yet" = "Noch kein Geschenk bestätigt";
+"1 gift is ready to bring" = "Ein Geschenk ist bereit";
+"%@ gifts are ready to bring" = "%@ Geschenke sind bereit";
+"%@ from the bag" = "%@ aus der Tasche";
+"%@ to cook" = "%@ zum Kochen";
+"%@ to check" = "%@ zum Prüfen";
+"Roster · %@" = "Nachbarliste · %@";
+"Roster" = "Nachbarliste";
+"Gift reports checked since" = "Geschenkmeldungen geprüft seit";
+"Gift round" = "Geschenkerunde";
+"Pack from the bag" = "Aus der Tasche einpacken";
+"Stops" = "Besuche";
+"Check these reports first" = "Prüfe zuerst diese Meldungen";
+"Already given this round" = "In dieser Runde schon verschenkt";
+
+"confirmed screenshot" = "bestätigter Screenshot";
+"automatically read from screenshot" = "automatisch aus dem Screenshot gelesen";
+"your count for this check, not saved" = "deine Zählung für diese Prüfung, nicht gespeichert";
+"player count" = "Spielerzählung";
+
+"No %@ count yet. Save a count from the game." = "Noch keine Zählung für %@. Speichere einen Kontostand aus dem Spiel.";
+"%@ %@ on %@." = "%@ %@ am %@.";
+" The last count covered the target." = " Laut letzter Zählung reicht dein Guthaben für das Ziel.";
+" Save two counts at least 24 hours apart to estimate a pace." = " Speichere zwei Zählungen mit mindestens 24 Stunden Abstand, um eine Schätzung zu bekommen.";
+"%@ %@ on %@ to %@ Net change %@ (%@ per day), including spending." = "Von %@ %@ am %@ auf %@ Veränderung nach Ausgaben: %@ (%@ pro Tag).";
+" The balance was flat." = " Dein Guthaben blieb gleich.";
+" The balance fell." = " Dein Guthaben ist gesunken.";
+" There’s no date at this pace." = " Bei diesem Tempo lässt sich kein Datum schätzen.";
+" The estimate is too far ahead to show a date." = " Die Schätzung liegt zu weit in der Zukunft, um ein Datum anzuzeigen.";
+" That pace would have reached the target by now. Count again to check." = " Bei diesem Tempo wäre das Ziel inzwischen erreicht. Zähl nach, um sicherzugehen.";
+" If that pace continues, about %@ for the missing %@ %@." = " Bei gleichbleibendem Tempo hast du die fehlenden %2$@ %3$@ voraussichtlich am %1$@ zusammen.";
+
+"Cheapest · %@ · %@ %@" = "Günstigstes Angebot · %@ · %@ %@";
+" · temporary" = " · befristet";
+"%@ [%@] · 1 listing · %@" = "%@ [%@] · 1 Angebot · %@";
+"%@ [%@] · %@ listings · %@" = "%@ [%@] · %@ Angebote · %@";
+"Your budget · %@ %@" = "Dein Budget · %@ %@";
+"Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game." = "Auf diesem Planeten gespeichert · %@ %@ · %@ · %@. Prüfe dein aktuelles Guthaben im Spiel.";
+"This shop does not list %@. Search again without a shop." = "Für diesen Laden ist %@ nicht gelistet. Such noch einmal ohne Ladenfilter.";
+"%@ [%@] exists, but no published shop lists it. " = "%@ [%@] ist bekannt. In den veröffentlichten Ladenlisten taucht der Gegenstand nicht auf. ";
+"Look for where it comes from with search_game_guides. If the guides do not say, it is unknown." = "Schau in den Spielguides nach der Herkunft. Wenn dort nichts steht, ist sie unbekannt.";
+"No item is called exactly %@. Is it one of these? %@" = "Der genaue Name %@ wurde nicht gefunden. Meinst du vielleicht einen davon? %@";
+"No published item is called %@. Say that first, and ask which item the player means. " = "Im veröffentlichten Katalog gibt es keinen Gegenstand namens %@. Welchen Gegenstand meinst du? ";
+"Do not suggest shops, events or drops for it." = "Wo du ihn bekommst, ist unbekannt.";
+"No matching public listing. Try a shop or shelf name." = "Kein passendes öffentliches Angebot. Such nach einem Laden oder Regal.";
+"Which item do you mean? %@" = "Welchen Gegenstand meinst du? %@";
+"Which currency? %@" = "Welche Währung meinst du? %@";
+"No matching public listing. Try a shop or shelf name.\n" = "Kein passendes öffentliches Angebot. Such nach einem Laden oder Regal.\n";
+"No confirmed %@ balance for this planet. Give an amount or check the backpack.\n" = "Für diesen Planeten ist kein Guthaben in %@ bestätigt. Gib einen Betrag an oder schau in deiner Tasche nach.\n";
+"Check the %@ count dated %@ before shopping.\n" = "Prüfe vor dem Einkaufen die Zählung für %@ vom %@.\n";
+"Use a shelf ID as shop to see its prices." = "Öffne ein Regal, um seine Preise zu sehen.";
+"Each offer is compared separately." = "Jedes Angebot wird einzeln mit deinem Budget verglichen.";
+"No matching offers within that amount." = "In diesem Budget gibt es kein passendes Angebot.";
+"%@ matching offers" = "%@ passende Angebote";
+"Pass one currency to see what it buys, cheapest first." = "Wähle eine Währung, um die günstigsten Angebote dafür zuerst zu sehen.";
+"Temporary or introductory offers · check conditions in game" = "Befristete Angebote oder Einstiegsangebote · prüfe die Bedingungen im Spiel";
+"No further offers." = "Keine weiteren Angebote.";
+"Next offset · %@" = "Nächste Seite ab Eintrag %@";
+
+"The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty." = "Das Giftarium und seine Preise in Omni-Gutscheinen konnten nicht gelesen werden. Sie fehlen in dieser Übersicht.";
+"Check today’s stock, unlocks and purchase limits in game. Each price is for one item." = "Prüfe die heutigen Bestände, Freischaltungen und Kauflimits im Spiel. Jeder Preis gilt für ein Stück.";
+
+"Temporary offer · check in game" = "Befristetes Angebot · prüfe es im Spiel";
+"Up to %@ per purchase" = "Bis zu %@ pro Kauf";
+
+"unconfirmed (%@)" = "unbestätigt (%@)";
+"only in the asked season" = "nur in der gewählten Jahreszeit";
+"only at the asked time" = "nur zur gewählten Uhrzeit";
+"only in the asked weather" = "nur beim gewählten Wetter";
+"you: %@" = "Bei dir: %@";
+"Sell price by stars · %@" = "Verkaufspreise nach Sternen · %@";
+"Sells for · %@ %@ at one star" = "Verkaufspreis bei einem Stern · %@ %@";
+"Listed window · %@" = "Gelistete Fangbedingungen · %@";
+"Matching %@" = "Passende Fänge: %@";
+"Creature notes the catalogue cannot name · %@" = "Nicht zugeordnete Kreaturennotizen · %@";
+"Hidden what you already discovered or donated · %@ left" = "Entdeckte und gespendete Fänge ausgeblendet · %@ übrig";
+"Open a planet to hide what the player already has. Nothing was hidden." = "Öffne einen Planeten, um deine entdeckten und gespendeten Fänge auszublenden. Bisher wurde nichts ausgeblendet.";
+"Nothing listed matches. Clear a condition to see more." = "Kein gelisteter Fang passt. Entferne eine Bedingung, um mehr zu sehen.";
+
+"What can I catch · %@" = "Was kann ich fangen? · %@";
+"Any creature" = "Alle Kreaturen";
+"On this planet · %@" = "Auf diesem Planeten · %@";
+"Collection marks come from this planet’s journal. An unmarked creature has unknown status. Omnidex totals cannot identify it." = "Die Sammlungsmarkierungen stammen aus deinem Planetenjournal. Ohne Markierung ist der Status einer Kreatur unbekannt. Die Gesamtzahlen im Omnidex verraten nicht, welche einzelnen Kreaturen du hast.";
+"Without an open planet, your collection status is unknown." = "Ohne geöffneten Planeten ist dein Sammlungsstand unbekannt.";
+
+"%@ · %@ published · %@ donated · %@ not donated · %@ unmarked (unknown) · %@ conflicting" = "%@ · %@ veröffentlicht · %@ gespendet · %@ nicht gespendet · %@ ohne Markierung (unbekannt) · %@ widersprüchlich";
+"Unresolved mark · %@" = "Nicht zugeordnete Markierung · %@";
+"Which creature is “%@”? %@" = "Welche Kreatur meinst du mit „%@“? %@";
+"%@ · Conflicting marks. Check in game." = "%@ · Widersprüchliche Markierungen. Prüfe den Stand im Spiel.";
+"%@ · Marked not donated." = "%@ · Als nicht gespendet markiert.";
+"Gallery progress · Unmarked creatures are unknown. Only explicit not donated marks are targets." = "Galeriefortschritt · Der Stand ohne Markierung ist unbekannt. Für die Spendenrunde zählen nur Kreaturen, die als nicht gespendet markiert sind.";
+"Halls" = "Säle";
+"Exhibits" = "Ausstellungen";
+"Unmarked · %@" = "Ohne Markierung · %@";
+"%@ directory entries have no published exhibit." = "Für %@ Katalogeinträge ist keine Ausstellung veröffentlicht.";
+
+"Not donated" = "Nicht gespendet";
+
+" Keep %@ in the bag." = " Lass %@ in der Tasche.";
+" %@ needed for %@." = " %@ brauchst du für %@.";
+"Couldn’t match the market grade. Check in game." = "Die Marktqualität konnte nicht zugeordnet werden. Prüfe sie im Spiel.";
+"No count recorded." = "Keine Zählung gespeichert.";
+"Recount before packing. " = "Zähl vor dem Packen nach. ";
+"Check the count dated after this plan · %@." = "Prüfe diese Zählung. Sie ist neuer als der Plan · %@.";
+" Keep this stack for %@." = " Heb diesen Stapel für %@ auf.";
+"%@ counted · %@ · %@." = "%@ gezählt · %@ · %@.";
+
+"owned" = "vorhanden";
+"missing" = "fehlt";
+"Catalogue · %@" = "Katalog · %@";
+"Pairing · %@" = "Warum es zusammenpasst · %@";
+"Missing · %@" = "Fehlt · %@";
+"Open slots · %@" = "Freie Plätze · %@";
+"Listed pieces subtotal" = "Zwischensumme der gelisteten Stücke";
+"Standing total" = "Summe der regulären Preise";
+"Unpriced for this check · %@" = "Ohne Preis in dieser Übersicht · %@";
+"you named it" = "von dir angegeben";
+"%@ saved · %@" = "%@ gespeichert · %@";
+"your starting piece" = "dein Ausgangsstück";
+"neutral accent" = "neutraler Akzent";
+"part of the published set" = "Teil des veröffentlichten Sets";
+"already in your wardrobe" = "schon in deinem Kleiderschrank";
+"At least %@ %@ short" = "Es fehlen mindestens %@ %@";
+"Within budget · %@ %@ left" = "Im Budget · %@ %@ übrig";
+"Full cost unknown · check before buying" = "Gesamtkosten unbekannt · prüfe vor dem Kauf";
+"Choose a published set or individual pieces." = "Wähle ein veröffentlichtes Set oder einzelne Stücke.";
+"Player shop prices unavailable." = "Die regulären Ladenpreise sind nicht verfügbar.";
+"Budget · %@ %@" = "Budget · %@ %@";
+"Choose one piece per slot, or a one-piece instead of a top and bottoms." = "Wähle ein Kleidungsstück pro Platz oder ein einteiliges Outfit.";
+"Published sets unavailable." = "Veröffentlichte Sets sind nicht verfügbar.";
+"Which set do you mean? %@" = "Welches Set meinst du? %@";
+"That set leaves out a starting piece. Choose individual pieces instead." = "In diesem Set fehlt eines deiner Ausgangsstücke. Wähle einzelne Stücke.";
+"Try a style, color, material, a starting piece or another budget." = "Probiere einen Stil, eine Farbe, ein Material, ein Ausgangsstück oder ein anderes Budget.";
+
+"none" = "nichts";
+"Your selection" = "Deine Auswahl";
+"Sprout’s mix" = "Sprouts Zusammenstellung";
+"Miracle Parade · clothing and shop listings" = "Miracle Parade · Kleidungs- und Ladenlisten";
+"Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count." = "Fehlend heißt: als nicht vorhanden erfasst oder Besitz unbestätigt. Prüfe Bestände und Freischaltungen im Spiel. Es zählen reguläre Ladenpreise.";
+
+"Standing shop total · %@ %@" = "Summe der regulären Ladenpreise · %@ %@";
+"Without a standing shop price · %@" = "Ohne regulären Ladenpreis · %@";
+"Budget covers %@ of %@ · %@ %@ spent · %@ %@ left" = "Dein Budget reicht für %@ von %@ Stücken · %@ %@ ausgegeben · %@ %@ übrig";
+"Cheapest first · %@" = "Günstigste zuerst · %@";
+"Beyond budget · %@" = "Über deinem Budget · %@";
+"No standing price in %@ · %@" = "Kein regulärer Preis in %@ · %@";
+"Set · %@ · %@ of %@ pieces fit" = "Set · %@ · %@ von %@ Stücken passen";
+"Why I suggest it · %@" = "Warum Sprout es vorschlägt · %@";
+"Catalogue · %@ · %@ · %@" = "Katalog · %@ · %@ · %@";
+"Missing · %@ of %@ fitting pieces" = "Es fehlen %@ von %@ passenden Stücken";
+"Left out · %@ · %@" = "Ausgelassen · %@ · %@";
+"Have" = "Vorhanden";
+"Missing" = "Fehlt";
+"Set · %@ · %@ pieces" = "Set · %@ · %@ Stücke";
+"Owned outside this look · %@" = "Vorhanden, außerhalb dieser Zusammenstellung · %@";
+"Your words · %@" = "Deine Worte · %@";
+"Up to %@ either way round" = "Bis %@, auch gedreht";
+"Couldn’t read the shop table. Prices and budget coverage are unknown." = "Die Ladenliste konnte nicht gelesen werden. Preise und Umfang deines Budgets bleiben unbekannt.";
+"Couldn’t read the Home Rating table." = "Die Tabelle zur Hausbewertung konnte nicht gelesen werden.";
+
+"For the room" = "Für dein Zimmer";
+"For the garden" = "Für deinen Garten";
+"My suggestions use names, colours and materials. The catalogue lists no style. Room and garden fit is a guess from kind and slot. Check placement and rotating shelves in game." = "Meine Vorschläge beruhen auf Namen, Farben und Materialien. Der Katalog nennt keinen Stil. Ob etwas drinnen oder draußen passt, ist aus Art und Platzierung geschätzt. Prüfe den Stellplatz und das wechselnde Sortiment im Spiel.";
+
+"Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet." = "Die Galaxie ist unbekannt. Wähle Hexia oder Taffeh, um die Suche auf deinen Planeten einzugrenzen.";
+"%@ · this question" = "%@ · für diese Frage";
+"%@ · saved from you · %@" = "%@ · von dir gespeichert · %@";
+"%@ · latest reading · %@" = "%@ · letzte Ablesung · %@";
+
+"One spot" = "Ein Fangplatz";
+"weather" = "Wetter";
+"hours" = "Uhrzeit";
+"season" = "Jahreszeit";
+"Any weather" = "Bei jedem Wetter";
+"all day" = "Ganztägig";
+"Best" = "Beste Wahl";
+"Alternative" = "Alternative";
+"%@ needed" = "%@ fehlen dir noch";
+"%@ unknown" = "%@ unbekannt";
+" (leaves when %@ changes)" = " (verschwindet bei Wechsel von %@)";
+"Needed · " = "Fehlen dir noch · ";
+"Unknown · " = "Unbekannt · ";
+"Also in %@ · %@" = "Auch bei %@ · %@";
+"No shared spot fits. Check conditions or ask for individual windows." = "Kein gemeinsamer Fangplatz passt. Prüfe die Bedingungen oder sieh dir einzelne Fangzeiten an.";
+"Only on Starsea islets · %@ needed · %@ unknown · %@" = "Nur auf Sternenmeer-Inseln · %@ fehlen dir noch · %@ unbekannt · %@";
+"Each islet has its own list. Use plan_starsea_voyage to choose one." = "Jede Insel hat ihre eigene Liste. Im Sternenmeer-Planer kannst du eine Insel auswählen.";
+"Check only · %@ needed · %@ unknown · %@" = "Noch zu prüfen · %@ fehlen dir noch · %@ unbekannt · %@";
+"Distinct kinds, not sighting odds. Game hours inclusive. An unlisted condition counts as no limit. Unknown means unmarked. Check access." = "Gezählt werden unterschiedliche Arten. Die Zahlen geben keine Fangchancen an. Die genannten Spielstunden zählen mit. Ohne Eintrag ist keine Einschränkung gelistet. Unbekannt bedeutet ohne Markierung. Prüfe den Zugang im Spiel.";
+
+"%@:00 in game" = "%@:00 Uhr im Spiel";
+" or " = " oder ";
+
+"%@ · Favor %@" = "%@ · Zuneigung %@";
+"1 entry had no name." = "Ein Eintrag hatte keinen Namen.";
+"%@ entries had no name." = "%@ Einträge hatten keinen Namen.";
+"The card returned no resident entries." = "Auf der Karte waren keine Nachbarn aufgeführt.";
+
+"gift history screenshot" = "Screenshot aus dem Geschenkverlauf";
+"player report" = "Spielermeldung";
+"Check the recorded gift time. These are dated after this plan: %@" = "Prüfe, wann du die Geschenke gegeben hast. Diese Meldungen sind neuer als der Plan: %@";
+
+"Bond %@ · %@ · Observation time unknown" = "Vertrautheit %@ · %@ · Erfassungszeit unbekannt";
+"Less than a day old" = "Vor weniger als einem Tag erfasst";
+"1 day old" = "Vor einem Tag erfasst";
+"%@ days old" = "Vor %@ Tagen erfasst";
+"Bond %@ · %@ · %@ · %@" = "Vertrautheit %@ · %@ · %@ · %@";
+
+"Recheck %@ in game for this reset." = "Prüfe %@ für diesen Spieltag noch einmal im Spiel.";
+"Reported done" = "Als erledigt gemeldet";
+"Reported open" = "Als offen gemeldet";
+
+" · Screenshot captured %@" = " · Screenshot aufgenommen %@";
+"Creatures" = "Kreaturen";
+"Plants" = "Pflanzen";
+"Miscellaneous" = "Sonstiges";
+"wanted" = "gesucht";
+
+"%@ · %@ spare of %@ counted %@ · %@ · %@ on saved visit %@" = "%@ · %@ von %@ gezählten Stücken übrig (%@) · %@ · %@ laut gespeichertem Besuch vom %@";
+"Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game." = "Die öffentlichen Geschenkvorlieben konnten nicht geprüft werden. Schau im Spiel in deine Tasche und bei den Vorlieben des Nachbarn nach.";
+"%@ · %@ spare of %@ counted %@" = "%@ · %@ von %@ gezählten Stücken übrig (%@)";
+"Loved by %@" = "Lieben es: %@";
+"Liked by %@" = "Mögen es: %@";
+"Liked trait · %@" = "Mögen diese Eigenschaft · %@";
+"Miracle Parade · possible gifts from your bag. These are alternatives. Residence is unknown." = "Miracle Parade · mögliche Geschenke aus deiner Tasche. Das sind Alternativen. Wer bei dir wohnt, ist unbekannt.";
+"Some item tables were unavailable. Check for other traits before gifting." = "Einige Katalogtabellen waren nicht verfügbar. Prüfe vor dem Schenken weitere Eigenschaften.";
+"Recount before gifting: %@" = "Zähl vor dem Schenken nach: %@";
+"No matching likes found for the spare counts." = "Für die übrigen gezählten Stücke wurden keine passenden Vorlieben gefunden.";
+
+"Check counts dated after this plan: %@." = "Prüfe diese Zählungen. Sie sind neuer als der Plan: %@.";

@@ -76,7 +76,7 @@ struct NeighborChatsView: View {
                     if !plan.neighborChats.isEmpty {
                         GuideSection("Chat history") {
                             ForEach(plan.neighborChats.reversed()) { report in
-                                Button(report.summary) { selection = Selection(name: report.name, previous: report) }
+                                Button(report.summary(copy: .player)) { selection = Selection(name: report.name, previous: report) }
                             }
                         }
                     }
@@ -103,9 +103,9 @@ struct NeighborChatsView: View {
             ForEach(stops) { stop in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(stop.name).font(.headline)
-                    Text(stop.status.label)
+                    Text(stop.status.label(copy: .player))
                     if let latest = stop.latest {
-                        Text("\(latest.timing.description) · \(latest.sourceLabel)")
+                        Text("\(latest.timing.label(copy: .player)) · \(latest.sourceLabel(copy: .player))")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if stop.status != .recorded {

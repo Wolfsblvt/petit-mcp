@@ -14,12 +14,14 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     /// The public catalogue ID of a confirmed harvest grade, separate from its market ID.
     public internal(set) var catalogueItemID: String? = nil
     public var isPersonalItem: Bool { itemID.hasPrefix("personal.") }
-    public var sourceLabel: String {
+    public var sourceLabel: String { sourceLabel(copy: .tool) }
+
+    public func sourceLabel(copy: AdviceLanguage) -> String {
         switch origin {
-        case .screenshot: "confirmed screenshot"
-        case .automaticScreenshot: "automatically read from screenshot"
-        case .thisCheck: "your count for this check, not saved"
-        case nil: "player count"
+        case .screenshot: copy.core("confirmed screenshot")
+        case .automaticScreenshot: copy.core("automatically read from screenshot")
+        case .thisCheck: copy.core("your count for this check, not saved")
+        case nil: copy.core("player count")
         }
     }
     public var id: String { itemID }

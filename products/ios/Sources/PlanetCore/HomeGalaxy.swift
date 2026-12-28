@@ -4,7 +4,25 @@ import Foundation
 /// including after refresh. A saved player report belongs to the selected plan.
 public struct HomeGalaxy: Equatable, Sendable {
     public let region: CatchGuide.Region?
-    public let note: String
+    private enum Basis: Equatable, Sendable {
+        case requested, playerReport(Date), reading(Date), unknown
+    }
+
+    private let basis: Basis
+
+    public var note: String { note(copy: .tool) }
+
+    func note(copy: AdviceLanguage) -> String {
+        guard let region else {
+            return copy.core("Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet.")
+        }
+        switch basis {
+        case .requested: return copy.core("%@ · this question", region.title)
+        case .playerReport(let date): return copy.core("%@ · saved from you · %@", region.title, copy.stamp(date))
+        case .reading(let date): return copy.core("%@ · latest reading · %@", region.title, copy.stamp(date))
+        case .unknown: return region.title
+        }
+    }
 
     // Miracle Parade /datasets/galaxy-comparison, planet-choice column labels.
     private static let names: [String: CatchGuide.Region] = [
@@ -15,17 +33,17 @@ public struct HomeGalaxy: Equatable, Sendable {
     public init(asked: String? = nil, plan: PlayGoals? = nil, readings: [PlanetReading] = [], at now: Date = .now) {
         if let asked, let choice = Self.names[asked] {
             region = choice
-            note = choice.title + " · this question"
+            basis = .requested
         } else if let saved = plan?.moveInGalaxy, saved.observedAt <= now, let choice = Self.names[saved.name] {
             region = choice
-            note = choice.title + " · saved from you · " + saved.observedAt.ISO8601Format()
+            basis = .playerReport(saved.observedAt)
         } else if let latest = readings.filter({ $0.observedAt <= now }).max(by: { $0.observedAt < $1.observedAt }),
                   let label = latest.galaxyName, let choice = Self.names[label] {
             region = choice
-            note = choice.title + " · latest reading · " + latest.observedAt.ISO8601Format()
+            basis = .reading(latest.observedAt)
         } else {
             region = nil
-            note = "Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet."
+            basis = .unknown
         }
     }
 

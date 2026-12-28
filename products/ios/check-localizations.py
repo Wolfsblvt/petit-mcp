@@ -170,14 +170,18 @@ def check_catalogue(path: Path, language: str) -> tuple[int, list[str]]:
         target = localizations.get(language, {})
         source = localizations.get('en', {})
         source_plural = source.get('variations', {}).get('plural')
-        if source_plural is not None:
-            variants = target.get('variations', {}).get('plural', {})
+        variants = target.get('variations', {}).get('plural', {})
+        if source_plural is not None or variants:
+            # Xcode can keep one source phrase and vary only the translated forms.
+            source_value = source.get('stringUnit', {}).get('value', key)
             required = ('one', 'other') if language == 'de' else ('other',)
             for category in required:
                 if category not in variants:
                     errors.append(f'{key!r}: add the {language} {category!r} plural.')
             for category, variant in variants.items():
-                original = source_plural.get(category, source_plural['other'])['stringUnit']['value']
+                original = source_value
+                if source_plural is not None:
+                    original = source_plural.get(category, source_plural['other'])['stringUnit']['value']
                 check_unit(errors, f'{key!r} ({category})', language, original, variant.get('stringUnit', {}))
         else:
             original = source.get('stringUnit', {}).get('value', key)

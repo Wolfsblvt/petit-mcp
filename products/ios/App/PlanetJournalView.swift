@@ -2826,7 +2826,7 @@ private struct PlanetTimeline: View {
                     } else {
                         Text("Your priority \(nextGoal.priority)/5")
                     }
-                    if let gift = nextGoal.giftVisit { Text(gameNames.packingNote(gift)) }
+                    if let gift = nextGoal.giftVisit { Text(AdviceLanguage.player.usesLocalizedProse ? gameNames.playerPackingNote(gift) : gameNames.packingNote(gift)) }
                 }
                 if let packing = agenda.packingGoals.first, let role = cards.first?.role {
                     GuideSection("Pack for this visit") {
@@ -3372,7 +3372,7 @@ struct NeighborRoundView: View {
                             NavigationLink("Gift guide for \(gameNames.neighbor(named: next.name))") {
                                 NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name, rosterCard: card)
                             }
-                        } else { Text(round.advice) }
+                        } else { Text(round.advice(names: gameNames, copy: .player)) }
                         if !sample {
                             NavigationLink("Plan gifts for the whole round") {
                                 NeighborGiftRoundView(journal: journal, scope: scope, rosterCard: card)
@@ -3381,7 +3381,8 @@ struct NeighborRoundView: View {
                     } footer: { Text("\(card.source) · \(card.observedAt.formatted()). Today follows your device calendar.") }
                     if let first = gifts.first {
                         Section {
-                            Text(plan.packRecipes([], giftGoals: gifts).nextAction)
+                            let packing = plan.packRecipes([], giftGoals: gifts)
+                            Text(AdviceLanguage.player.usesLocalizedProse ? packing.playerNextAction : packing.nextAction)
                             NavigationLink("Check gifts for this round") {
                                 RecipeBagView(goalID: first, journal: journal, scope: scope, sample: sample,
                                               countsChanged: update, include: Array(gifts.dropFirst()))
@@ -3394,7 +3395,7 @@ struct NeighborRoundView: View {
                     GuideSection("Visit journal") {
                         ForEach(round.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(card.roster?.label(for: stop.name, names: gameNames) ?? gameNames.neighbor(named: stop.name)).font(.headline)
+                                Text(card.roster?.label(for: stop.name, names: gameNames, copy: .player) ?? gameNames.neighbor(named: stop.name)).font(.headline)
                                 Text(stop.lastVisit.map { String(localized: "Last reported visit: \($0.displayDate)", locale: PlayerLanguage.locale) } ?? String(localized: "No visit recorded"))
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let visit = stop.lastNote, let words = visit.note {
@@ -3402,7 +3403,7 @@ struct NeighborRoundView: View {
                                     Text("Your note · \(date)\n\(words)")
                                         .font(.footnote)
                                 }
-                                if let note = stop.giftNote(names: gameNames) { Text(note) }
+                                if let note = stop.giftNote(names: gameNames, copy: .player) { Text(note) }
                                 ForEach(stop.requestGoals) { goal in
                                     NavigationLink {
                                         PlayPlanView(journal: journal, scope: scope, sample: sample, requestedGoalID: goal.id)
@@ -3867,7 +3868,7 @@ private struct JournalAnswer: View {
                     while !Task.isCancelled {
                         let result = try await readAnswer()
                         try Task.checkCancellation()
-                        answer = result.text
+                        answer = result.displayText
                         collections = result.collections
                         nextOffset = result.nextOffset
                         outing = result.outing

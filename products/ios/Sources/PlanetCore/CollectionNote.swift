@@ -49,11 +49,24 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
 
     public var description: String { description(names: .init()) }
 
-    public func description(names: GameNames) -> String {
+    public func description(names: GameNames, copy: AdviceLanguage = .tool) -> String {
         let detail = note.isEmpty ? "" : "\n" + note
-        let capture = screenshotCapturedAt.map { " · Screenshot captured " + $0.ISO8601Format() } ?? ""
+        let capture = screenshotCapturedAt.map { copy.core(" · Screenshot captured %@", copy.stamp($0)) } ?? ""
         let identity = catalogueID.map { " [\($0)]" } ?? ""
-        return "\(names.note(self)) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + identity + capture + detail
+        let title = copy.usesLocalizedProse && linkedID != nil ? names.playerName(linkedID, fallback: name) : names.note(self)
+        let group: String
+        if copy.usesLocalizedProse {
+            group = switch category {
+            case .creatures: copy.core("Creatures")
+            case .plants: copy.core("Plants")
+            case .dishes: copy.core("Dishes")
+            case .furniture: copy.core("Furniture")
+            case .clothing: copy.core("Clothing")
+            case .miscellaneous: copy.core("Miscellaneous")
+            }
+        } else { group = category.rawValue.capitalized }
+        let status = state == .wanted ? copy.core("wanted") : copy.core("discovered")
+        return "\(title) · \(group) · \(status) · \(copy.stamp(reportedAt))" + identity + capture + detail
     }
 
     public var wantedAdvice: String { wantedAdvice(names: .init()) }

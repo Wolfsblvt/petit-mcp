@@ -9,6 +9,14 @@ public enum CatchGuide {
         case fish, bug, shore
 
         /// The plural a heading or a choice uses.
+        func label(copy: AdviceLanguage) -> String {
+            switch self {
+            case .fish: copy.core("Fish")
+            case .bug: copy.core("Bugs")
+            case .shore: copy.core("Shore creatures")
+            }
+        }
+
         public var title: String {
             switch self {
             case .fish: return "Fish"
@@ -24,9 +32,28 @@ public enum CatchGuide {
         public var title: String { self == .tafa ? "Taffeh" : rawValue.capitalized }
     }
     /// Evidence strength of a creature's best listed window, best first.
-    public enum Fit: String, Sendable { case listed, open, unconfirmed }
+    public enum Fit: String, Sendable {
+        case listed, open, unconfirmed
+
+        func label(copy: AdviceLanguage) -> String {
+            switch self {
+            case .listed: copy.core("listed")
+            case .open: copy.core("open")
+            case .unconfirmed: copy.core("unconfirmed")
+            }
+        }
+    }
     public enum Status: String, CaseIterable, Sendable {
         case newToYou = "new to you", unknown, discovered, donated
+
+        func label(copy: AdviceLanguage) -> String {
+            switch self {
+            case .newToYou: copy.core("new to you")
+            case .unknown: copy.core("unknown")
+            case .discovered: copy.core("discovered")
+            case .donated: copy.core("donated")
+            }
+        }
     }
 
     static let categoryKind: [String: Kind] = ["fish": .fish, "bug": .bug, "critter": .shore]
@@ -120,6 +147,19 @@ public enum CatchGuide {
              season.map { $0.rawValue.capitalized }, hour.map { "\($0):00 in game" }, weather.map { $0.rawValue.capitalized }]
                 .compactMap { $0 }
         }
+
+        func labels(copy: AdviceLanguage) -> [String] {
+            guard copy.usesLocalizedProse else { return labels }
+            return [kind?.label(copy: copy), habitat.map(CreatureGuide.habitatTitle), region?.title, season?.cardLabel,
+                    hour.map { copy.core("%@:00 in game", $0) }, weather?.cardLabel].compactMap { $0 }
+        }
+
+        func seasonNotice(copy: AdviceLanguage) -> String? {
+            guard copy.usesLocalizedProse, seasonNotice != nil else { return seasonNotice }
+            if wholeYear { return copy.core("Whole year") }
+            if season != nil { return copy.core("Season inferred from the published calendar. Check it in game.") }
+            return copy.core("Current season unavailable. Check it in game.")
+        }
     }
 
     /// One saved mark joined to a creature: a collection note's state or a gallery mark.
@@ -154,21 +194,22 @@ public enum CatchGuide {
         public let status: Status?
         public let marks: [Mark]
 
-        func line(currency: String) -> String {
-            var head = [name]
-            if let kind { head.append(kind == .shore ? "shore creature" : kind.rawValue) }
+        func line(currency: String, copy: AdviceLanguage, names: GameNames?) -> String {
+            var head = [names?.playerName(id, fallback: name) ?? name]
+            if let kind { head.append(copy.usesLocalizedProse ? kind.label(copy: copy) : (kind == .shore ? "shore creature" : kind.rawValue)) }
             if let place { head.append(place) }
             if let rarity { head.append(rarity) }
-            if let fit { head.append(unconfirmed.isEmpty ? fit.rawValue : "unconfirmed (" + unconfirmed.joined(separator: ", ") + ")") }
-            if onlyInAskedSeason { head.append("only in the asked season") }
-            if onlyAtAskedTime { head.append("only at the asked time") }
-            if onlyInAskedWeather { head.append("only in the asked weather") }
-            if let status { head.append("you: " + status.rawValue) }
+            if let fit { head.append(unconfirmed.isEmpty ? fit.label(copy: copy) : copy.core("unconfirmed (%@)", copy.names(unconfirmed))) }
+            if onlyInAskedSeason { head.append(copy.core("only in the asked season")) }
+            if onlyAtAskedTime { head.append(copy.core("only at the asked time")) }
+            if onlyInAskedWeather { head.append(copy.core("only in the asked weather")) }
+            if let status { head.append(copy.core("you: %@", status.label(copy: copy))) }
             var lines = [head.joined(separator: " · ")]
             // The list by stars starts with the one-star price.
-            if let sellPriceByStars { lines.append("Sell price by stars · " + sellPriceByStars) }
-            else if let sellPrice { lines.append("Sells for · \(sellPrice.formatted()) \(currency) at one star") }
-            lines += windows.map { "Listed window · " + $0 }
+            if let sellPriceByStars { lines.append(copy.core("Sell price by stars · %@", sellPriceByStars)) }
+            else if let sellPrice { lines.append(copy.core("Sells for · %@ %@ at one star", sellPrice.formatted(), currency)) }
+            let shownWindows = copy.usesLocalizedProse ? CatchGuide.listedWindows(spawnRules, localized: true) : windows
+            lines += shownWindows.map { copy.core("Listed window · %@", $0) }
             if !clues.isEmpty { lines.append(clues.map { "\($0.label) · \($0.value)" }.joined(separator: " · ")) }
             if !marks.isEmpty {
                 lines.append("Saved marks · " + marks.map { "\($0.kind.replacingOccurrences(of: "_", with: " ")) \($0.observedAt)" }
@@ -195,17 +236,24 @@ public enum CatchGuide {
         public let notice: String?
         var savedReference: Date? = nil
         let spotReport: String?
+        var displaySpotReport: String? = nil
         let elsewhere: [String]
 
-        public var text: String {
-            let basis = question.region == .starsea ? [] : [question.home.note]
-            if let spotReport { return (basis + [spotReport] + elsewhere).joined(separator: "\n") }
-            var lines = ["What can I catch · " + (question.labels.isEmpty ? "Any creature" : question.labels.joined(separator: " · "))]
+        public var text: String { text(copy: .tool) }
+
+        public func text(copy: AdviceLanguage, names: GameNames? = nil) -> String {
+            let basis = question.region == .starsea ? [] : [question.home.note(copy: copy)]
+            if let spotReport {
+                let report = copy.usesLocalizedProse ? displaySpotReport ?? spotReport : spotReport
+                return (basis + [report] + elsewhere).joined(separator: "\n")
+            }
+            let labels = question.labels(copy: copy)
+            var lines = [copy.core("What can I catch · %@", labels.isEmpty ? copy.core("Any creature") : labels.joined(separator: " · "))]
             lines += basis + elsewhere
-            if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
-            var counts = ["Matching \(matching)"]
-            counts += Kind.allCases.compactMap { kind in byKind[kind].map { "\(kind.rawValue) \($0)" } }
-            counts += [Fit.listed, .open, .unconfirmed].compactMap { fit in byFit[fit].map { "\(fit.rawValue) \($0)" } }
+            if let seasonNotice = question.seasonNotice(copy: copy) { lines.append(seasonNotice) }
+            var counts = [copy.core("Matching %@", matching)]
+            counts += Kind.allCases.compactMap { kind in byKind[kind].map { "\(copy.usesLocalizedProse ? kind.label(copy: copy) : kind.rawValue) \($0)" } }
+            counts += [Fit.listed, .open, .unconfirmed].compactMap { fit in byFit[fit].map { "\(fit.label(copy: copy)) \($0)" } }
             if question.bestPaidFirst {
                 lines.append("Highest listed one-star prices first. Unconfirmed windows follow. " + RecipeGuide.normalPriceCaveat)
             }
@@ -214,20 +262,24 @@ public enum CatchGuide {
             if let onlyInAskedWeather { counts.append("only in the asked weather \(onlyInAskedWeather)") }
             lines.append(counts.joined(separator: " · "))
             if let youHave {
-                lines.append("On this planet · " + Status.allCases.compactMap { status in
-                    youHave[status].map { "\(status.rawValue) \($0)" }
-                }.joined(separator: " · "))
+                lines.append(copy.core("On this planet · %@", Status.allCases.compactMap { status in
+                    youHave[status].map { "\(status.label(copy: copy)) \($0)" }
+                }.joined(separator: " · ")))
             }
-            if unmatchedNotes > 0 { lines.append("Creature notes the catalogue cannot name · \(unmatchedNotes)") }
+            if unmatchedNotes > 0 { lines.append(copy.core("Creature notes the catalogue cannot name · %@", unmatchedNotes)) }
             if let shownWithoutOnesYouHave {
-                lines.append("Hidden what you already discovered or donated · \(shownWithoutOnesYouHave) left")
+                lines.append(copy.core("Hidden what you already discovered or donated · %@ left", shownWithoutOnesYouHave))
             }
-            if skipNeedsPlanet { lines.append("Open a planet to hide what the player already has. Nothing was hidden.") }
-            if rows.isEmpty { lines.append("Nothing listed matches. Clear a condition to see more.") }
+            if skipNeedsPlanet { lines.append(copy.core("Open a planet to hide what the player already has. Nothing was hidden.")) }
+            if rows.isEmpty { lines.append(copy.core("Nothing listed matches. Clear a condition to see more.")) }
             let currency = GameMoney.name("Dough", language: question.language)
-            lines += rows.map { $0.line(currency: currency) }
-            if let nextOffset { lines.append("Next offset · \(nextOffset)") }
-            lines.append(Self.coverage(withMarks: youHave != nil))
+            lines += rows.map { $0.line(currency: currency, copy: copy, names: names) }
+            if let nextOffset { lines.append(copy.core("Next offset · %@", nextOffset)) }
+            lines.append(copy.usesLocalizedProse
+                ? (youHave != nil
+                    ? copy.core("Collection marks come from this planet’s journal. An unmarked creature has unknown status. Omnidex totals cannot identify it.")
+                    : copy.core("Without an open planet, your collection status is unknown."))
+                : Self.coverage(withMarks: youHave != nil))
             if let notice { lines.append(notice) }
             lines.append("Miracle Parade · " + CreatureGuide.creatureSource.absoluteString)
             return lines.joined(separator: "\n")
@@ -329,14 +381,14 @@ public enum CatchGuide {
 
     public static func answer(_ question: Question, using reader: CatalogueReader, sample: Bool = false,
                               plan: PlayGoals? = nil, skipOnesIHave: Bool = false,
-                              limit: Int = pageSize, offset: Int = 0) async throws -> Answer {
+                              limit: Int = pageSize, offset: Int = 0, displayNames: GameNames? = nil) async throws -> Answer {
         if sample {
             return answer(question, table: try sampleTable(), plan: plan, skipOnesIHave: skipOnesIHave,
-                          limit: limit, offset: offset, notice: "Sample creatures")
+                          limit: limit, offset: offset, notice: "Sample creatures", displayNames: displayNames)
         }
         let table = try await loadTable(using: reader, language: question.language)
         var result = answer(question, table: table.rows, plan: plan, skipOnesIHave: skipOnesIHave,
-                            limit: limit, offset: offset, notice: table.notice)
+                            limit: limit, offset: offset, notice: table.notice, displayNames: displayNames)
         result.savedReference = table.date
         return result
     }
@@ -359,7 +411,7 @@ public enum CatchGuide {
     }
 
     static func answer(_ question: Question, table: [CatalogueValue], plan: PlayGoals?, skipOnesIHave: Bool,
-                       limit: Int, offset: Int, notice: String?) -> Answer {
+                       limit: Int, offset: Int, notice: String?, displayNames: GameNames? = nil) -> Answer {
         let creatures = table.filter { row in
             row["kind"]?.string == "critter" &&
                 row["id"]?.string.map { $0.range(of: #"^critter\.[0-9]{1,20}\z"#, options: .regularExpression) != nil } == true
@@ -450,6 +502,9 @@ public enum CatchGuide {
                       nextOffset: end < found.count ? end : nil, notice: notice,
                       spotReport: question.sameSpot ? sharedSpots(candidates, question: question, marks: joined?.evidence ?? [:],
                                                                   limit: limit, offset: offset, notice: notice) : nil,
+                      displaySpotReport: question.sameSpot && displayNames != nil
+                        ? sharedSpots(candidates, question: question, marks: joined?.evidence ?? [:], limit: limit,
+                                      offset: offset, notice: notice, copy: .player, displayNames: displayNames) : nil,
                       elsewhere: elsewhere)
     }
 
@@ -539,7 +594,8 @@ public enum CatchGuide {
     }
 
     private static func sharedSpots(_ creatures: [CatalogueValue], question: Question, marks: [String: [Mark]],
-                                    limit: Int, offset: Int, notice: String?) -> String {
+                                    limit: Int, offset: Int, notice: String?, copy: AdviceLanguage = .tool,
+                                    displayNames: GameNames? = nil) -> String {
         var table: [Place: [CreatureGuide.Weather?: Hours]] = [:]
         var names: [String: String] = [:]
         var waters: [String: String] = [:]
@@ -588,8 +644,8 @@ public enum CatchGuide {
             }
         }
 
-        var lines = [(["One spot"] + question.labels).joined(separator: " · ")]
-        if let seasonNotice = question.seasonNotice { lines.append(seasonNotice) }
+        var lines = [([copy.core("One spot")] + question.labels(copy: copy)).joined(separator: " · ")]
+        if let seasonNotice = question.seasonNotice(copy: copy) { lines.append(seasonNotice) }
         func order(_ region: Region) -> Int { Region.allCases.firstIndex(of: region) ?? 0 }
         var covered: Set<String> = []
         var shownRegions: Set<Region> = []
@@ -625,21 +681,22 @@ public enum CatchGuide {
                 guard !windows.isEmpty else { continue }
                 var labels: [String] = []
                 var score = 0
-                if let sky = stop.weather, windows.allSatisfy({ onlyWeather($0, weather: sky) }) { labels.append("weather"); score += 4 }
-                if windows.allSatisfy({ onlyTime($0, hour: hour) }) { labels.append("hours"); score += 2 }
-                if onlyIn(stop.season, rules: windows) { labels.append("season"); score += 1 }
+                if let sky = stop.weather, windows.allSatisfy({ onlyWeather($0, weather: sky) }) { labels.append(copy.core("weather")); score += 4 }
+                if windows.allSatisfy({ onlyTime($0, hour: hour) }) { labels.append(copy.core("hours")); score += 2 }
+                if onlyIn(stop.season, rules: windows) { labels.append(copy.core("season")); score += 1 }
                 if !labels.isEmpty { leaving[id] = labels }
                 urgency[id] = score
             }
             let others = at(skies, [nil, stop.weather], only: Set(names.keys).subtracting(needed))
             var unmarked = others[stop.start] ?? []
             for hour in stop.hours { unmarked.formIntersection(others[hour] ?? []) }
-            let place = [waters[stop.habitat] ?? CreatureGuide.habitatTitle(stop.habitat), regions.map(\.title).joined(separator: " or "),
-                         stop.season.rawValue.capitalized, stop.weather?.rawValue.capitalized ?? "Any weather"]
-            let time = stop.length == 24 ? "all day" : "\(stop.start):00–\((stop.start + stop.length - 1) % 24):00"
+            let place = [waters[stop.habitat] ?? CreatureGuide.habitatTitle(stop.habitat), regions.map(\.title).joined(separator: copy.core(" or ")),
+                         copy.usesLocalizedProse ? stop.season.cardLabel : stop.season.rawValue.capitalized,
+                         stop.weather.map { copy.usesLocalizedProse ? $0.cardLabel : $0.rawValue.capitalized } ?? copy.core("Any weather")]
+            let time = stop.length == 24 ? copy.core("all day") : "\(stop.start):00–\((stop.start + stop.length - 1) % 24):00"
             let count = stop.ids.intersection(needed).count
-            lines.append(([shown == 1 ? "Best" : "Alternative"] + place
-                          + [time, "\(count) needed", "\(unmarked.count) unknown"]).joined(separator: " · "))
+            lines.append(([shown == 1 ? copy.core("Best") : copy.core("Alternative")] + place
+                          + [time, copy.core("%@ needed", count), copy.core("%@ unknown", unmarked.count)]).joined(separator: " · "))
             // What will not wait comes first.
             let ordered = stop.ids.sorted { left, right in
                 let a = urgency[left] ?? 0, b = urgency[right] ?? 0
@@ -647,31 +704,32 @@ public enum CatchGuide {
             }
             let page = ordered.dropFirst(offset).prefix(min(limit, 20))
             let labels = page.map { id -> String in
-                let suffix = leaving[id].map { " (leaves when " + $0.joined(separator: "/") + " changes)" } ?? ""
-                return (names[id] ?? id) + suffix
+                let suffix = leaving[id].map { copy.core(" (leaves when %@ changes)", $0.joined(separator: "/")) } ?? ""
+                let name = names[id] ?? id
+                return (displayNames?.playerName(id, fallback: name) ?? name) + suffix
             }
-            lines.append((personal ? "Needed · " : "Unknown · ") + labels.joined(separator: ", "))
+            lines.append((personal ? copy.core("Needed · ") : copy.core("Unknown · ")) + labels.joined(separator: ", "))
             if stop.weather == nil {
                 for sky in CreatureGuide.Weather.allCases {
                     let extra = (at(skies, [sky], only: pool)[hour] ?? []).subtracting(stop.ids).compactMap { names[$0] }.sorted()
-                    if !extra.isEmpty { lines.append("Also in \(sky.rawValue) · " + extra.prefix(5).joined(separator: ", ")) }
+                    if !extra.isEmpty { lines.append(copy.core("Also in %@ · %@", copy.usesLocalizedProse ? sky.cardLabel : sky.rawValue, extra.prefix(5).joined(separator: ", "))) }
                 }
             }
-            if offset + page.count < ordered.count { lines.append("Next offset · \(offset + page.count)") }
+            if offset + page.count < ordered.count { lines.append(copy.core("Next offset · %@", offset + page.count)) }
         }
-        if shown == 0 { lines.append("No shared spot fits. Check conditions or ask for individual windows.") }
+        if shown == 0 { lines.append(copy.core("No shared spot fits. Check conditions or ask for individual windows.")) }
         if !isletsOnly.isEmpty {
             let wanted = isletsOnly.intersection(needed)
             let examples = (wanted.isEmpty ? isletsOnly : wanted).compactMap { names[$0] }.sorted().prefix(5).joined(separator: ", ")
-            lines.append("Only on Starsea islets · \(wanted.count) needed · \(isletsOnly.count - wanted.count) unknown · \(examples)")
+            lines.append(copy.core("Only on Starsea islets · %@ needed · %@ unknown · %@", wanted.count, isletsOnly.count - wanted.count, examples))
         }
-        if question.region == .starsea { lines.append("Each islet has its own list. Use plan_starsea_voyage to choose one.") }
+        if question.region == .starsea { lines.append(copy.core("Each islet has its own list. Use plan_starsea_voyage to choose one.")) }
         if !checks.isEmpty {
             let count = checks.intersection(needed).count
             let examples = checks.compactMap { names[$0] }.sorted().prefix(5).joined(separator: ", ")
-            lines.append("Check only · \(count) needed · \(checks.count - count) unknown · \(examples)")
+            lines.append(copy.core("Check only · %@ needed · %@ unknown · %@", count, checks.count - count, examples))
         }
-        lines.append("Distinct kinds, not sighting odds. Game hours inclusive. An unlisted condition counts as no limit. Unknown means unmarked. Check access.")
+        lines.append(copy.core("Distinct kinds, not sighting odds. Game hours inclusive. An unlisted condition counts as no limit. Unknown means unmarked. Check access."))
         if let notice { lines.append(notice) }
         lines.append("Miracle Parade · " + CreatureGuide.creatureSource.absoluteString)
         return lines.joined(separator: "\n")

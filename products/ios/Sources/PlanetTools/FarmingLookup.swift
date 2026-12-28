@@ -39,8 +39,8 @@ enum FarmingLookup {
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [:]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func balanceReport(_ count: BagCrop, currency: String) -> String {
-        "\(count.quantity) \(currency) · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
+    static func balanceReport(_ count: BagCrop, currency: String, copy: AdviceLanguage = .tool) -> String {
+        copy.tools("%@ %@ · %@ · %@", count.quantity, currency, count.sourceLabel(copy: copy), copy.stamp(count.observedAt))
     }
 
     static let shopping = Tool(name: "plan_seed_shopping", title: "How much Dough for these seeds?",

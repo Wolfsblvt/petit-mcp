@@ -24,9 +24,11 @@ public struct ReportedGift: Codable, Equatable, Sendable {
         return label(name) && label(gift) && note.count <= 1_500 && timing.earliest?.timeIntervalSinceReferenceDate.isFinite == true
     }
 
-    public var report: String {
-        let provenance = source == .screenshot ? "gift history screenshot" : "player report"
-        return "\(name) · \(gift) · \(timing.description) · \(provenance)" + (note.isEmpty ? "" : " · \(note)")
+    public var report: String { report(copy: .tool) }
+
+    public func report(copy: AdviceLanguage) -> String {
+        let provenance = source == .screenshot ? copy.core("gift history screenshot") : copy.core("player report")
+        return "\(name) · \(gift) · \(timing.label(copy: copy)) · \(provenance)" + (note.isEmpty ? "" : " · \(note)")
     }
 
     struct Key: Hashable { let name: String; let timing: Timing }
@@ -53,10 +55,10 @@ extension PlayGoals {
     }
 
     /// Ask about gifts dated after this plan. They don't finish a stop or question a count yet.
-    public func laterGiftWarning(at now: Date = .now) -> String? {
+    public func laterGiftWarning(at now: Date = .now, copy: AdviceLanguage = .tool) -> String? {
         let later = giftReports.filter { !$0.timing.hasBegun(by: now) }
         guard !later.isEmpty else { return nil }
-        return "Check the recorded gift time. These are dated after this plan: " + later.map(\.report).joined(separator: "; ")
+        return copy.core("Check the recorded gift time. These are dated after this plan: %@", later.map { $0.report(copy: copy) }.joined(separator: "; "))
     }
 }
 

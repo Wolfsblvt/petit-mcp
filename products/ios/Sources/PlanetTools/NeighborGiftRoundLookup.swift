@@ -29,7 +29,7 @@ enum NeighborGiftRoundLookup {
 
     /// The round in words, with its card when at least one stop is named.
     static func answer(_ arguments: [String: Value], guide: NeighborGuide, readings: [PlanetReading],
-                       plan: PlayGoals, recipes: RecipeGuide, now: Date = .now) async throws -> (text: String, cards: [AnswerCard]) {
+                       plan: PlayGoals, recipes: RecipeGuide, now: Date = .now, copy: AdviceLanguage = .tool) async throws -> (text: String, cards: [AnswerCard]) {
         guard arguments.keys.allSatisfy({ ["gifted_since", "clock", "candidates", "lowest_favor_first", "limit", "keep_in_bag", "for_tomorrow"].contains($0) }),
               case .bool(let lowest) = arguments["lowest_favor_first"] ?? .bool(false),
               case .bool(let tomorrow) = arguments["for_tomorrow"] ?? .bool(false), !tomorrow || arguments["gifted_since"] == nil,
@@ -37,23 +37,24 @@ enum NeighborGiftRoundLookup {
             throw MCPError.invalidParams("Use an optional round start, Neighbor list, favor ordering, limit from 1 to 100 and exact stock reserves.")
         }
         let reserves = try reserves(arguments["keep_in_bag"])
-        let (plan, nameNote) = await recipes.naming(plan)
+        let (plan, nameNote) = await recipes.naming(plan, language: copy.usesLocalizedProse ? GameLanguage.selected.rawValue : "eng")
         let cutoff: Date?
-        var dateEvidence = nameNote.map { $0 + "\n" } ?? ""
+        var dateEvidence = nameNote.map { copy.tools($0) + "\n" } ?? ""
         if let value = arguments["clock"] {
             guard case .object(let fields) = value, arguments["gifted_since"] == nil else {
                 throw MCPError.invalidParams("Choose a game clock or an explicit gift round start.")
             }
-            let clock = try BeforeResetLookup.clockPlan(fields, at: now)
+            let clock = try BeforeResetLookup.clockPlan(fields, at: now, language: copy)
             guard let start = clock.gameDayStart, let reset = clock.reset else {
                 throw MCPError.invalidParams("Choose the game server or give the next reset time shown in game with its time zone offset.")
             }
             cutoff = tomorrow ? reset : start
-            let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
-            dateEvidence += "Game day started \(clock.local(start)) · \(basis).\n"
+            let basis = clock.usedReportedReset ? copy.tools("reported reset") : copy.tools("published server schedule")
+            dateEvidence += copy.tools("Game day started %@ · %@.\n", clock.local(start), basis)
             if let words = clock.inWords { dateEvidence += words + "\n" }
-            if !tomorrow, let counters = plan.checklist?.giftFootprints(since: start, through: now), !counters.isEmpty {
-                dateEvidence += counters.joined(separator: "\n") + "\nCheck task credit in game. Gift reports are separate.\n"
+            if !tomorrow, let counters = plan.checklist?.giftFootprints(since: start, through: now, copy: copy), !counters.isEmpty {
+                dateEvidence += counters.joined(separator: "\n") + "\n"
+                    + copy.tools("Check task credit in game. Gift reports are separate.") + "\n"
             }
         } else if let value = arguments["gifted_since"] {
             guard case .string(let stamp) = value, let date = PlanetReading.instant(stamp) else {
@@ -61,7 +62,7 @@ enum NeighborGiftRoundLookup {
             }
             cutoff = date
         } else { cutoff = nil }
-        if tomorrow { dateEvidence += "Planned for after the next reset. Today’s gifts no longer count then. Bring these once it has passed.\n" }
+        if tomorrow { dateEvidence += copy.tools("Planned for after the next reset. Today’s gifts no longer count then. Bring these once it has passed.\n") }
         let candidates: [String]?
         if let value = arguments["candidates"] {
             guard case .array(let rows) = value, (1...100).contains(rows.count) else {
@@ -76,14 +77,14 @@ enum NeighborGiftRoundLookup {
         } else { candidates = nil }
         let roster = PlanetReading.rosterForPlanning(in: readings, at: now)
         if let pending = roster.pending {
-            dateEvidence += "Check the roster observation time · \(pending.ISO8601Format()). The later Card is outside this plan.\n"
+            dateEvidence += copy.tools("Check the roster observation time · %@. The later Card is outside this plan.\n", copy.stamp(pending))
         }
         let round = try await guide.planGiftRound(card: roster.card, in: plan, recipes: recipes, since: cutoff, candidates: candidates,
-                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now, language: GameLanguage.selected.rawValue)
-        var card = round.card
-        if tomorrow { card?.summary.append("Planned for after the next reset. Bring these once it has passed.") }
+                                              lowestFavorFirst: lowest, limit: limit, keeping: reserves, at: now, language: GameLanguage.selected.rawValue, copy: copy)
+        var card = round.card(copy: copy)
+        if tomorrow { card?.summary.append(copy.tools("Planned for after the next reset. Bring these once it has passed.")) }
         if let pending = roster.pending {
-            card?.cautions.insert("A later Planet Card is outside this plan. Check its observation time · \(pending.ISO8601Format()).", at: 0)
+            card?.cautions.insert(copy.tools("A later Planet Card is outside this plan. Check its observation time · %@.", copy.stamp(pending)), at: 0)
         }
         return (dateEvidence + round.text, [card].compactMap { $0 })
     }

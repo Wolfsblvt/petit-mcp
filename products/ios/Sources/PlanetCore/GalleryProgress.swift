@@ -25,9 +25,9 @@ public struct GalleryProgress: Sendable {
             else { missing += 1 }
         }
 
-        func line(_ label: String) -> String {
+        func line(_ label: String, copy: AdviceLanguage) -> String {
             let total = donated + missing + conflicting + unknown.count
-            return "\(label) · \(total) published · \(donated) donated · \(missing) not donated · \(unknown.count) unmarked (unknown) · \(conflicting) conflicting"
+            return copy.core("%@ · %@ published · %@ donated · %@ not donated · %@ unmarked (unknown) · %@ conflicting", label, total, donated, missing, unknown.count, conflicting)
         }
     }
 
@@ -35,7 +35,7 @@ public struct GalleryProgress: Sendable {
     public let targets: [CreatureGuide.Creature]
 
     public init(directory: CreatureGuide.Directory, saved: [MuseumDonation], reports: [Observation],
-                language: String, nameUnmarked: Bool) {
+                language: String, nameUnmarked: Bool, copy: AdviceLanguage = .tool) {
         let creatures = Dictionary(directory.creatures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var observations: [String: [Observation]] = [:]
         for row in saved {
@@ -49,8 +49,8 @@ public struct GalleryProgress: Sendable {
             }
             guard let creature = creatures[report.label] ?? (matches.count == 1 ? matches.first : nil) else {
                 let choices = matches.map { "\($0.galleryName(language)) [\($0.id)]" }.sorted()
-                details.append(choices.isEmpty ? "Unresolved mark · \(report.label)" :
-                               "Which creature is “\(report.label)”? " + choices.joined(separator: ", "))
+                details.append(choices.isEmpty ? copy.core("Unresolved mark · %@", report.label) :
+                               copy.core("Which creature is “%@”? %@", report.label, copy.names(choices)))
                 continue
             }
             observations[creature.id, default: []].append(report)
@@ -70,24 +70,24 @@ public struct GalleryProgress: Sendable {
                 exhibits[exhibit, default: Counts()].add(name, marks: marks)
             } else { withoutExhibit += 1 }
             if marks.count > 1 {
-                details.append("\(name) · Conflicting marks. Check in game.")
+                details.append(copy.core("%@ · Conflicting marks. Check in game.", name))
             } else if marks.contains(.notDonated) {
                 pending.append(creature)
-                if !reports.isEmpty { details.append("\(name) · Marked not donated.") }
+                if !reports.isEmpty { details.append(copy.core("%@ · Marked not donated.", name)) }
             }
         }
-        var summary = ["Gallery progress · Unmarked creatures are unknown. Only explicit not donated marks are targets."]
-        if !halls.isEmpty { summary.append("Halls") }
-        for key in halls.keys.sorted() { summary.append(halls[key]!.line(key)) }
-        if !exhibits.isEmpty { summary.append("Exhibits") }
+        var summary = [copy.core("Gallery progress · Unmarked creatures are unknown. Only explicit not donated marks are targets.")]
+        if !halls.isEmpty { summary.append(copy.core("Halls")) }
+        for key in halls.keys.sorted() { summary.append(halls[key]!.line(key, copy: copy)) }
+        if !exhibits.isEmpty { summary.append(copy.core("Exhibits")) }
         for key in exhibits.keys.sorted() {
             let counts = exhibits[key]!
-            summary.append(counts.line(key))
+            summary.append(counts.line(key, copy: copy))
             if nameUnmarked && !counts.unknown.isEmpty {
-                summary.append("Unmarked · " + counts.unknown.sorted().joined(separator: ", "))
+                summary.append(copy.core("Unmarked · %@", copy.names(counts.unknown.sorted())))
             }
         }
-        if withoutExhibit > 0 { summary.append("\(withoutExhibit) directory entries have no published exhibit.") }
+        if withoutExhibit > 0 { summary.append(copy.core("%@ directory entries have no published exhibit.", withoutExhibit)) }
         lines = summary + details
         targets = pending
     }

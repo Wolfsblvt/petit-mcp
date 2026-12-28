@@ -372,15 +372,15 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// A saved counter describes the task board. The gift journal separately describes deliveries.
-        public func giftFootprints(since start: Date, through now: Date) -> [String] {
+        public func giftFootprints(since start: Date, through now: Date, copy: AdviceLanguage = .tool) -> [String] {
             entries.compactMap { entry in
                 guard entry.board == .footprints || entry.board == .starter else { return nil }
                 guard entry.title.caseInsensitiveCompare("Gifts for Neighbors") == .orderedSame ||
                         entry.action.caseInsensitiveCompare("Give gifts to Neighbors") == .orderedSame else { return nil }
                 guard confirmed(entry, since: start, through: now) else {
-                    return "Recheck " + entry.label + " in game for this reset."
+                    return copy.core("Recheck %@ in game for this reset.", entry.label)
                 }
-                let state = completed.contains(entry.id) ? "Reported done" : "Reported open"
+                let state = completed.contains(entry.id) ? copy.core("Reported done") : copy.core("Reported open")
                 return state + " · " + entry.label
             }
         }

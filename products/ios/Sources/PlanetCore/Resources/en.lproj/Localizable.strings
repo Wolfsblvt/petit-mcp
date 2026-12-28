@@ -463,3 +463,312 @@
 "Recount after gift" = "Recount after gift";
 "Recount · conflicting stacks" = "Recount · conflicting stacks";
 "your reserve" = "your reserve";
+
+"Neighbor gift round" = "Neighbor gift round";
+"Saved roster · %@ · %@. Current presence and sign-in are unverified." = "Saved roster · %@ · %@. Current presence and sign-in are unverified.";
+"The roster predates this gift round. Check who is present in game." = "The roster predates this gift round. Check who is present in game.";
+"Check the roster observation time · %@. Use names confirmed in game." = "Check the roster observation time · %@. Use names confirmed in game.";
+"No dated roster is available for this planet. Check the Planet Card and current presence." = "No dated roster is available for this planet. Check the Planet Card and current presence.";
+"Using the supplied names, with favor from the saved Card where available." = "Using the supplied names, with favor from the saved Card where available.";
+"Gift reports checked since %@." = "Gift reports checked since %@.";
+"Game-day start unconfirmed. Verify gifts already given before using the plan." = "Game-day start unconfirmed. Verify gifts already given before using the plan.";
+"%@ · Gift already reported this round." = "%@ · Gift already reported this round.";
+"Showing %@ of %@ eligible named stops." = "Showing %@ of %@ eligible named stops.";
+"No catalogue ingredient or crop counts are saved. Gift and recipe availability is unknown." = "No catalogue ingredient or crop counts are saved. Gift and recipe availability is unknown.";
+"Some bag counts predate this round. Oldest saved count: %@. Recheck the stacks you plan to use." = "Some bag counts predate this round. Oldest saved count: %@. Recheck the stacks you plan to use.";
+"Held outside this round: %@" = "Held outside this round: %@";
+"Who lives here? Refresh the Card or supply names for a partial round. Check gift eligibility in game." = "Who lives here? Refresh the Card or supply names for a partial round. Check gift eligibility in game.";
+"Everyone named already has a gift this round. Tomorrow’s gifts can be planned now." = "Everyone named already has a gift this round. Tomorrow’s gifts can be planned now.";
+"Recount before using: %@. A later gift or completed goal may have used these stacks." = "Recount before using: %@. A later gift or completed goal may have used these stacks.";
+"Pack from the bag: %@" = "Pack from the bag: %@";
+"Gifts to check first are possible choices from the bag left after planning the other stops." = "Gifts to check first are possible choices from the bag left after planning the other stops.";
+"Bond reference: %@" = "Bond reference: %@";
+"Confirm eligibility and actual task credit in game. Alternate gifts are swaps. No gifts, visits or counts were changed." = "Confirm eligibility and actual task credit in game. Alternate gifts are swaps. No gifts, visits or counts were changed.";
+" · Card favor %@" = " · Card favor %@";
+"A date-only report overlaps the start. Check whether it counts before packing." = "A date-only report overlaps the start. Check whether it counts before packing.";
+"Your saved Bond Memo · %@ · %@\n%@" = "Your saved Bond Memo · %@ · %@\n%@";
+"If the Bond bar is full, check the open Memo before spending a gift to gain Bond. %@" = "If the Bond bar is full, check the open Memo before spending a gift to gain Bond. %@";
+"Last reported gift:" = "Last reported gift:";
+"Possible last gifts · order uncertain:" = "Possible last gifts · order uncertain:";
+"If a gift is still needed, recount" = "If a gift is still needed, recount";
+"Recount" = "Recount";
+"%@ %@ [%@] before packing. Last count: %@ · %@ · %@." = "%@ %@ [%@] before packing. Last count: %@ · %@ · %@.";
+"%@ %@ before packing · last count %@" = "%@ %@ before packing · last count %@";
+"If a gift is still needed, bring" = "If a gift is still needed, bring";
+"Bring" = "Bring";
+"%@ %@ [%@] · listed %@. " = "%@ %@ [%@] · listed %@. ";
+"Swap only this stop: %@ [%@]." = "Swap only this stop: %@ [%@].";
+"%@ %@ · listed %@" = "%@ %@ · listed %@";
+"Swap only this stop: %@" = "Swap only this stop: %@";
+"Surplus-first swap: %@ · %@ usable here · possible repeat." = "Surplus-first swap: %@ · %@ usable here · possible repeat.";
+"%@ [%@] · learned recipe · %@. %@" = "%@ [%@] · learned recipe · %@. %@";
+"Check what is left in the bag after the other stops." = "Check what is left in the bag after the other stops.";
+"If a gift is still needed, check the ingredient grades before cooking" = "If a gift is still needed, check the ingredient grades before cooking";
+"Check the ingredient grades before cooking" = "Check the ingredient grades before cooking";
+"%@ %@ [%@] · learned recipe · %@. Check what is left in the bag after the other stops." = "%@ %@ [%@] · learned recipe · %@. Check what is left in the bag after the other stops.";
+"If a gift is still needed, consider cooking" = "If a gift is still needed, consider cooking";
+"Possible cook after confirming the gift:" = "Possible cook after confirming the gift:";
+"Could cook" = "Could cook";
+"Cook" = "Cook";
+"%@ 1 × %@ [%@] · learned recipe · %@." = "%@ 1 × %@ [%@] · learned recipe · %@.";
+"%@ 1 × %@ · %@" = "%@ 1 × %@ · %@";
+"Competes for ingredients with the dish for %@" = "Competes for ingredients with the dish for %@";
+"Competes for ingredients with the dish for %@. Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one." = "Competes for ingredients with the dish for %@. Your counted bag covers one of them, so choose which stop gets it. Nothing is set aside for this one.";
+"Next listed Bond Memo: %@" = "Next listed Bond Memo: %@";
+"Next Bond Memo unavailable. Check the current stage in game." = "Next Bond Memo unavailable. Check the current stage in game.";
+"Several open gift goals match this name. Check the selected gift before packing." = "Several open gift goals match this name. Check the selected gift before packing.";
+"Existing gift plan: %@. Check the bag, recipe or current eligibility." = "Existing gift plan: %@. Check the bag, recipe or current eligibility.";
+"An exact public Neighbor guide could not be matched. Check the name in game." = "An exact public Neighbor guide could not be matched. Check the name in game.";
+"No individual favorites listed." = "No individual favorites listed.";
+"No gift confirmed from the remaining counted supplies. Check your bag for %@." = "No gift confirmed from the remaining counted supplies. Check your bag for %@.";
+
+"%@ (%@, time unknown)" = "%@ (%@, time unknown)";
+
+"No chat reported since reset" = "No chat reported since reset";
+"Check whether the chat was after reset" = "Check whether the chat was after reset";
+"Chat reported since reset" = "Chat reported since reset";
+"Reset time unknown" = "Reset time unknown";
+
+"Player report" = "Player report";
+"Screenshot" = "Screenshot";
+
+"Several open gift goals match this name. Check your plan before packing." = "Several open gift goals match this name. Check your plan before packing.";
+"Open gift goal · %@. A visit doesn’t confirm delivery." = "Open gift goal · %@. A visit doesn’t confirm delivery.";
+"Planned gift · %@ · %@" = "Planned gift · %@ · %@";
+"This roster had no displayed Neighbor names." = "This roster had no displayed Neighbor names.";
+"You’ve recorded a visit today for every named Neighbor on this card." = "You’ve recorded a visit today for every named Neighbor on this card.";
+"Your last recorded visit was %@." = "Your last recorded visit was %@.";
+"Your journal has no visit recorded for them." = "Your journal has no visit recorded for them.";
+" Card favor level: %@." = " Card favor level: %@.";
+" Open requests in your play plan: %@." = " Open requests in your play plan: %@.";
+"Look for %@ for a Neighbor visit.%@ %@%@ Source: %@, %@." = "Look for %@ for a Neighbor visit.%@ %@%@ Source: %@, %@.";
+
+"No gift is confirmed yet" = "No gift is confirmed yet";
+"1 gift is ready to bring" = "1 gift is ready to bring";
+"%@ gifts are ready to bring" = "%@ gifts are ready to bring";
+"%@ from the bag" = "%@ from the bag";
+"%@ to cook" = "%@ to cook";
+"%@ to check" = "%@ to check";
+"Roster · %@" = "Roster · %@";
+"Roster" = "Roster";
+"Gift reports checked since" = "Gift reports checked since";
+"Gift round" = "Gift round";
+"Pack from the bag" = "Pack from the bag";
+"Stops" = "Stops";
+"Check these reports first" = "Check these reports first";
+"Already given this round" = "Already given this round";
+
+"confirmed screenshot" = "confirmed screenshot";
+"automatically read from screenshot" = "automatically read from screenshot";
+"your count for this check, not saved" = "your count for this check, not saved";
+"player count" = "player count";
+
+"No %@ count yet. Save a count from the game." = "No %@ count yet. Save a count from the game.";
+"%@ %@ on %@." = "%@ %@ on %@.";
+" The last count covered the target." = " The last count covered the target.";
+" Save two counts at least 24 hours apart to estimate a pace." = " Save two counts at least 24 hours apart to estimate a pace.";
+"%@ %@ on %@ to %@ Net change %@ (%@ per day), including spending." = "%@ %@ on %@ to %@ Net change %@ (%@ per day), including spending.";
+" The balance was flat." = " The balance was flat.";
+" The balance fell." = " The balance fell.";
+" There’s no date at this pace." = " There’s no date at this pace.";
+" The estimate is too far ahead to show a date." = " The estimate is too far ahead to show a date.";
+" That pace would have reached the target by now. Count again to check." = " That pace would have reached the target by now. Count again to check.";
+" If that pace continues, about %@ for the missing %@ %@." = " If that pace continues, about %@ for the missing %@ %@.";
+
+"Cheapest · %@ · %@ %@" = "Cheapest · %@ · %@ %@";
+" · temporary" = " · temporary";
+"%@ [%@] · 1 listing · %@" = "%@ [%@] · 1 listing · %@";
+"%@ [%@] · %@ listings · %@" = "%@ [%@] · %@ listings · %@";
+"Your budget · %@ %@" = "Your budget · %@ %@";
+"Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game." = "Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game.";
+"This shop does not list %@. Search again without a shop." = "This shop does not list %@. Search again without a shop.";
+"%@ [%@] exists, but no published shop lists it. " = "%@ [%@] exists, but no published shop lists it. ";
+"Look for where it comes from with search_game_guides. If the guides do not say, it is unknown." = "Look for where it comes from with search_game_guides. If the guides do not say, it is unknown.";
+"No item is called exactly %@. Is it one of these? %@" = "No item is called exactly %@. Is it one of these? %@";
+"No published item is called %@. Say that first, and ask which item the player means. " = "No published item is called %@. Say that first, and ask which item the player means. ";
+"Do not suggest shops, events or drops for it." = "Do not suggest shops, events or drops for it.";
+"No matching public listing. Try a shop or shelf name." = "No matching public listing. Try a shop or shelf name.";
+"Which item do you mean? %@" = "Which item do you mean? %@";
+"Which currency? %@" = "Which currency? %@";
+"No matching public listing. Try a shop or shelf name.\n" = "No matching public listing. Try a shop or shelf name.\n";
+"No confirmed %@ balance for this planet. Give an amount or check the backpack.\n" = "No confirmed %@ balance for this planet. Give an amount or check the backpack.\n";
+"Check the %@ count dated %@ before shopping.\n" = "Check the %@ count dated %@ before shopping.\n";
+"Use a shelf ID as shop to see its prices." = "Use a shelf ID as shop to see its prices.";
+"Each offer is compared separately." = "Each offer is compared separately.";
+"No matching offers within that amount." = "No matching offers within that amount.";
+"%@ matching offers" = "%@ matching offers";
+"Pass one currency to see what it buys, cheapest first." = "Pass one currency to see what it buys, cheapest first.";
+"Temporary or introductory offers · check conditions in game" = "Temporary or introductory offers · check conditions in game";
+"No further offers." = "No further offers.";
+"Next offset · %@" = "Next offset · %@";
+
+"The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty." = "The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty.";
+"Check today’s stock, unlocks and purchase limits in game. Each price is for one item." = "Check today’s stock, unlocks and purchase limits in game. Each price is for one item.";
+
+"Temporary offer · check in game" = "Temporary offer · check in game";
+"Up to %@ per purchase" = "Up to %@ per purchase";
+
+"unconfirmed (%@)" = "unconfirmed (%@)";
+"only in the asked season" = "only in the asked season";
+"only at the asked time" = "only at the asked time";
+"only in the asked weather" = "only in the asked weather";
+"you: %@" = "you: %@";
+"Sell price by stars · %@" = "Sell price by stars · %@";
+"Sells for · %@ %@ at one star" = "Sells for · %@ %@ at one star";
+"Listed window · %@" = "Listed window · %@";
+"Matching %@" = "Matching %@";
+"Creature notes the catalogue cannot name · %@" = "Creature notes the catalogue cannot name · %@";
+"Hidden what you already discovered or donated · %@ left" = "Hidden what you already discovered or donated · %@ left";
+"Open a planet to hide what the player already has. Nothing was hidden." = "Open a planet to hide what the player already has. Nothing was hidden.";
+"Nothing listed matches. Clear a condition to see more." = "Nothing listed matches. Clear a condition to see more.";
+
+"What can I catch · %@" = "What can I catch · %@";
+"Any creature" = "Any creature";
+"On this planet · %@" = "On this planet · %@";
+"Collection marks come from this planet’s journal. An unmarked creature has unknown status. Omnidex totals cannot identify it." = "Collection marks come from this planet’s journal. An unmarked creature has unknown status. Omnidex totals cannot identify it.";
+"Without an open planet, your collection status is unknown." = "Without an open planet, your collection status is unknown.";
+
+"%@ · %@ published · %@ donated · %@ not donated · %@ unmarked (unknown) · %@ conflicting" = "%@ · %@ published · %@ donated · %@ not donated · %@ unmarked (unknown) · %@ conflicting";
+"Unresolved mark · %@" = "Unresolved mark · %@";
+"Which creature is “%@”? %@" = "Which creature is “%@”? %@";
+"%@ · Conflicting marks. Check in game." = "%@ · Conflicting marks. Check in game.";
+"%@ · Marked not donated." = "%@ · Marked not donated.";
+"Gallery progress · Unmarked creatures are unknown. Only explicit not donated marks are targets." = "Gallery progress · Unmarked creatures are unknown. Only explicit not donated marks are targets.";
+"Halls" = "Halls";
+"Exhibits" = "Exhibits";
+"Unmarked · %@" = "Unmarked · %@";
+"%@ directory entries have no published exhibit." = "%@ directory entries have no published exhibit.";
+
+"Not donated" = "Not donated";
+
+" Keep %@ in the bag." = " Keep %@ in the bag.";
+" %@ needed for %@." = " %@ needed for %@.";
+"Couldn’t match the market grade. Check in game." = "Couldn’t match the market grade. Check in game.";
+"No count recorded." = "No count recorded.";
+"Recount before packing. " = "Recount before packing. ";
+"Check the count dated after this plan · %@." = "Check the count dated after this plan · %@.";
+" Keep this stack for %@." = " Keep this stack for %@.";
+"%@ counted · %@ · %@." = "%@ counted · %@ · %@.";
+
+"owned" = "owned";
+"missing" = "missing";
+"Catalogue · %@" = "Catalogue · %@";
+"Pairing · %@" = "Pairing · %@";
+"Missing · %@" = "Missing · %@";
+"Open slots · %@" = "Open slots · %@";
+"Listed pieces subtotal" = "Listed pieces subtotal";
+"Standing total" = "Standing total";
+"Unpriced for this check · %@" = "Unpriced for this check · %@";
+"you named it" = "you named it";
+"%@ saved · %@" = "%@ saved · %@";
+"your starting piece" = "your starting piece";
+"neutral accent" = "neutral accent";
+"part of the published set" = "part of the published set";
+"already in your wardrobe" = "already in your wardrobe";
+"At least %@ %@ short" = "At least %@ %@ short";
+"Within budget · %@ %@ left" = "Within budget · %@ %@ left";
+"Full cost unknown · check before buying" = "Full cost unknown · check before buying";
+"Choose a published set or individual pieces." = "Choose a published set or individual pieces.";
+"Player shop prices unavailable." = "Player shop prices unavailable.";
+"Budget · %@ %@" = "Budget · %@ %@";
+"Choose one piece per slot, or a one-piece instead of a top and bottoms." = "Choose one piece per slot, or a one-piece instead of a top and bottoms.";
+"Published sets unavailable." = "Published sets unavailable.";
+"Which set do you mean? %@" = "Which set do you mean? %@";
+"That set leaves out a starting piece. Choose individual pieces instead." = "That set leaves out a starting piece. Choose individual pieces instead.";
+"Try a style, color, material, a starting piece or another budget." = "Try a style, color, material, a starting piece or another budget.";
+
+"none" = "none";
+"Your selection" = "Your selection";
+"Sprout’s mix" = "Sprout’s mix";
+"Miracle Parade · clothing and shop listings" = "Miracle Parade · clothing and shop listings";
+"Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count." = "Missing means zero or unconfirmed ownership. Check stock and unlocks in game. Only standing player prices count.";
+
+"Standing shop total · %@ %@" = "Standing shop total · %@ %@";
+"Without a standing shop price · %@" = "Without a standing shop price · %@";
+"Budget covers %@ of %@ · %@ %@ spent · %@ %@ left" = "Budget covers %@ of %@ · %@ %@ spent · %@ %@ left";
+"Cheapest first · %@" = "Cheapest first · %@";
+"Beyond budget · %@" = "Beyond budget · %@";
+"No standing price in %@ · %@" = "No standing price in %@ · %@";
+"Set · %@ · %@ of %@ pieces fit" = "Set · %@ · %@ of %@ pieces fit";
+"Why I suggest it · %@" = "Why I suggest it · %@";
+"Catalogue · %@ · %@ · %@" = "Catalogue · %@ · %@ · %@";
+"Missing · %@ of %@ fitting pieces" = "Missing · %@ of %@ fitting pieces";
+"Left out · %@ · %@" = "Left out · %@ · %@";
+"Have" = "Have";
+"Missing" = "Missing";
+"Set · %@ · %@ pieces" = "Set · %@ · %@ pieces";
+"Owned outside this look · %@" = "Owned outside this look · %@";
+"Your words · %@" = "Your words · %@";
+"Up to %@ either way round" = "Up to %@ either way round";
+"Couldn’t read the shop table. Prices and budget coverage are unknown." = "Couldn’t read the shop table. Prices and budget coverage are unknown.";
+"Couldn’t read the Home Rating table." = "Couldn’t read the Home Rating table.";
+
+"For the room" = "For the room";
+"For the garden" = "For the garden";
+"My suggestions use names, colours and materials. The catalogue lists no style. Room and garden fit is a guess from kind and slot. Check placement and rotating shelves in game." = "My suggestions use names, colours and materials. The catalogue lists no style. Room and garden fit is a guess from kind and slot. Check placement and rotating shelves in game.";
+
+"Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet." = "Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet.";
+"%@ · this question" = "%@ · this question";
+"%@ · saved from you · %@" = "%@ · saved from you · %@";
+"%@ · latest reading · %@" = "%@ · latest reading · %@";
+
+"One spot" = "One spot";
+"weather" = "weather";
+"hours" = "hours";
+"season" = "season";
+"Any weather" = "Any weather";
+"all day" = "all day";
+"Best" = "Best";
+"Alternative" = "Alternative";
+"%@ needed" = "%@ needed";
+"%@ unknown" = "%@ unknown";
+" (leaves when %@ changes)" = " (leaves when %@ changes)";
+"Needed · " = "Needed · ";
+"Unknown · " = "Unknown · ";
+"Also in %@ · %@" = "Also in %@ · %@";
+"No shared spot fits. Check conditions or ask for individual windows." = "No shared spot fits. Check conditions or ask for individual windows.";
+"Only on Starsea islets · %@ needed · %@ unknown · %@" = "Only on Starsea islets · %@ needed · %@ unknown · %@";
+"Each islet has its own list. Use plan_starsea_voyage to choose one." = "Each islet has its own list. Use plan_starsea_voyage to choose one.";
+"Check only · %@ needed · %@ unknown · %@" = "Check only · %@ needed · %@ unknown · %@";
+"Distinct kinds, not sighting odds. Game hours inclusive. An unlisted condition counts as no limit. Unknown means unmarked. Check access." = "Distinct kinds, not sighting odds. Game hours inclusive. An unlisted condition counts as no limit. Unknown means unmarked. Check access.";
+
+"%@:00 in game" = "%@:00 in game";
+" or " = " or ";
+
+"%@ · Favor %@" = "%@ · Favor %@";
+"1 entry had no name." = "1 entry had no name.";
+"%@ entries had no name." = "%@ entries had no name.";
+"The card returned no resident entries." = "The card returned no resident entries.";
+
+"gift history screenshot" = "gift history screenshot";
+"player report" = "player report";
+"Check the recorded gift time. These are dated after this plan: %@" = "Check the recorded gift time. These are dated after this plan: %@";
+
+"Bond %@ · %@ · Observation time unknown" = "Bond %@ · %@ · Observation time unknown";
+"Less than a day old" = "Less than a day old";
+"1 day old" = "1 day old";
+"%@ days old" = "%@ days old";
+"Bond %@ · %@ · %@ · %@" = "Bond %@ · %@ · %@ · %@";
+
+"Recheck %@ in game for this reset." = "Recheck %@ in game for this reset.";
+"Reported done" = "Reported done";
+"Reported open" = "Reported open";
+
+" · Screenshot captured %@" = " · Screenshot captured %@";
+"Creatures" = "Creatures";
+"Plants" = "Plants";
+"Miscellaneous" = "Miscellaneous";
+"wanted" = "wanted";
+
+"%@ · %@ spare of %@ counted %@ · %@ · %@ on saved visit %@" = "%@ · %@ spare of %@ counted %@ · %@ · %@ on saved visit %@";
+"Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game." = "Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game.";
+"%@ · %@ spare of %@ counted %@" = "%@ · %@ spare of %@ counted %@";
+"Loved by %@" = "Loved by %@";
+"Liked by %@" = "Liked by %@";
+"Liked trait · %@" = "Liked trait · %@";
+"Miracle Parade · possible gifts from your bag. These are alternatives. Residence is unknown." = "Miracle Parade · possible gifts from your bag. These are alternatives. Residence is unknown.";
+"Some item tables were unavailable. Check for other traits before gifting." = "Some item tables were unavailable. Check for other traits before gifting.";
+"Recount before gifting: %@" = "Recount before gifting: %@";
+"No matching likes found for the spare counts." = "No matching likes found for the spare counts.";
+
+"Check counts dated after this plan: %@." = "Check counts dated after this plan: %@.";

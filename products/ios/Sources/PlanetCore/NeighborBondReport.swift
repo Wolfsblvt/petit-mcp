@@ -46,12 +46,14 @@ public struct NeighborBondReading: Sendable {
     public let observedAt: Date?
     public let source: String
 
-    public var report: String {
+    public var report: String { report(copy: .tool) }
+
+    public func report(copy: AdviceLanguage) -> String {
         guard let level else { return source }
-        guard let observedAt else { return "Bond \(level) · \(source) · Observation time unknown" }
+        guard let observedAt else { return copy.core("Bond %@ · %@ · Observation time unknown", level, source) }
         let days = max(0, Int(Date.now.timeIntervalSince(observedAt) / 86_400))
-        let age = days == 0 ? "Less than a day old" : "\(days) \(days == 1 ? "day" : "days") old"
-        return "Bond \(level) · \(source) · " + observedAt.ISO8601Format() + " · " + age
+        let age = days == 0 ? copy.core("Less than a day old") : (days == 1 ? copy.core("1 day old") : copy.core("%@ days old", days))
+        return copy.core("Bond %@ · %@ · %@ · %@", level, source, copy.stamp(observedAt), age)
     }
 }
 

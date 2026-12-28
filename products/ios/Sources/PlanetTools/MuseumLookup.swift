@@ -79,18 +79,18 @@ enum MuseumLookup {
         return result
     }
 
-    static func report(_ plan: PlayGoals, names: GameNames = .init()) -> String {
+    static func report(_ plan: PlayGoals, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
         let marks = plan.museumDonations
-        return (["\(marks.filter { $0.mark == .donated }.count) marked donated · \(marks.filter { $0.mark == .notDonated }.count) marked not donated. Other creatures are unknown."] + marks.map { $0.report(names: names) }).joined(separator: "\n")
+        return ([copy.tools("%@ marked donated · %@ marked not donated. Other creatures are unknown.", marks.filter { $0.mark == .donated }.count, marks.filter { $0.mark == .notDonated }.count)] + marks.map { $0.report(names: names, copy: copy) }).joined(separator: "\n")
     }
 
     static func run(_ name: String, arguments: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope, reader: CatalogueReader, sample: Bool) async throws -> String {
+                    scope: PlayGoalScope, reader: CatalogueReader, sample: Bool, copy: AdviceLanguage = .tool) async throws -> String {
         guard let role = scope.role else { throw MCPError.invalidParams("Open the planet you want to review.") }
         let saved = try await journal.read(scope)
         if name == list.name {
             guard arguments.isEmpty else { throw MCPError.invalidParams("Open the selected planet’s donation list.") }
-            return report(saved, names: await reader.displayNames())
+            return report(saved, names: await reader.displayNames(), copy: copy)
         }
         if name == forget.name {
             guard arguments.count == 2, case .string(let id) = arguments["creature_id"],
@@ -144,26 +144,26 @@ enum MuseumLookup {
         let filters = try CreatureOutingTool.selection(options)
         let guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(using: reader, language: language)
         let gallery = GalleryProgress(directory: guide.directory, saved: saved.museumDonations,
-                                      reports: reports, language: language, nameUnmarked: names)
+                                      reports: reports, language: language, nameUnmarked: names, copy: copy)
         let targets = gallery.targets.filter {
             filters.query.isEmpty || [$0.title, $0.english].contains { $0.localizedStandardContains(filters.query) } || $0.id == filters.query
         }
         let outing = guide.outing(targets: targets, conditions: filters.conditions)
-        var lines = [report(saved)] + gallery.lines
-        if !reports.isEmpty { lines.insert("Saved marks before this comparison", at: 0) }
+        var lines = [report(saved, names: copy.usesLocalizedProse ? await reader.displayNames() : .init(), copy: copy)] + gallery.lines
+        if !reports.isEmpty { lines.insert(copy.tools("Saved marks before this comparison"), at: 0) }
         if let notice = guide.directory.offlineNotice { lines.append(notice) }
         if let notice = guide.isletNotice { lines.append(notice) }
         if gallery.targets.isEmpty {
-            lines.append("Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks.")
+            lines.append(copy.tools("Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks."))
         }
         for creature in outing.targets {
             let stack = saved.recordedIngredients.first { $0.itemID == creature.id }
             lines.append(creature.title + " · " + creature.clues)
             if let stack {
                 let check = saved.countWarning(stack, ingredientID: creature.id, ingredientName: creature.title)
-                lines.append("\(stack.quantity) counted · \(stack.sourceLabel) · \(stack.observedAt.ISO8601Format()). " +
-                             (check ?? "Check bag before catching."))
-            } else { lines.append("No comparable bag count. Check in game.") }
+                lines.append(copy.tools("%@ counted · %@ · %@. ", stack.quantity, stack.sourceLabel(copy: copy), copy.stamp(stack.observedAt)) +
+                             (check ?? copy.tools("Check bag before catching.")))
+            } else { lines.append(copy.tools("No comparable bag count. Check in game.")) }
         }
         for stop in outing.stops { lines.append(stop.title + " · " + stop.summary(for: filters.conditions)) }
         if let later = outing.later { lines.append(later.suggestion) }
@@ -171,9 +171,9 @@ enum MuseumLookup {
             do {
                 let table = try await reader.referenceTable("vignettes")
                 lines += table.vignetteLeads(for: outing.targets).map { $0.name + " · May attract " + $0.creatures.map(\.title).joined(separator: ", ") }
-            } catch { try Task.checkCancellation(); lines.append("Vignette attraction reference unavailable.") }
+            } catch { try Task.checkCancellation(); lines.append(copy.tools("Vignette attraction reference unavailable.")) }
         }
-        lines.append("Catch and donation remain separate. Verify access, bag and game conditions before visiting.")
+        lines.append(copy.tools("Catch and donation remain separate. Verify access, bag and game conditions before visiting."))
         return lines.joined(separator: "\n")
     }
 }

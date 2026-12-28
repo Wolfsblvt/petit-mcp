@@ -78,7 +78,7 @@ struct OutfitPlanView: View {
                                 Toggle(isOn: owning(piece.id)) { pieceLabel(piece) }
                             }
                         }
-                        ForEach(look.summary, id: \.self) { Text($0) }
+                        ForEach(look.summary(copy: .player), id: \.self) { Text($0) }
                     } header: {
                         GuideHeading(look.published ? look.name + " · published set" : look.name)
                     }
@@ -107,7 +107,7 @@ struct OutfitPlanView: View {
                 if let amount = asked.amount { question.budget = (amount, asked.currency) }
                 // The wardrobe joins the answer on this device. Only whole public tables are requested.
                 let plan = asked.saved && scope.role != nil ? try await journal.read(scope) : nil
-                let result = try await OutfitGuide.answer(question, using: .shared, plan: plan)
+                let result = try await OutfitGuide.answer(question, using: .shared, plan: plan, copy: .player)
                 try Task.checkCancellation()
                 answer = result
                 busy = false

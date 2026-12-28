@@ -61,7 +61,8 @@ enum OutfitAndCraftLookup {
     }
 
     static func run(_ tool: String, _ args: [String: Value], reader: CatalogueReader,
-                    journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+                    journal: PlayGoalJournal, scope: PlayGoalScope,
+                    copy: AdviceLanguage = .tool) async throws -> String {
         let fields = tool == outfit.name ? outfitFields : craftFields
         guard args.keys.allSatisfy({ fields[$0] != nil }),
               case .bool(let saved) = args["use_saved"] ?? .bool(false) else {
@@ -75,7 +76,7 @@ enum OutfitAndCraftLookup {
         }
         if tool == outfit.name {
             var question = OutfitGuide.Question()
-            question.language = language
+            question.language = copy.usesLocalizedProse ? GameLanguage.selected.rawValue : language
             if let value = args["feel"] { question.feel = try text(value, limit: 2000) }
             question.setName = try args["set_name"].map { try text($0) }
             question.wearing = try names(args["wearing"], limit: 30)
@@ -91,7 +92,7 @@ enum OutfitAndCraftLookup {
                 }
                 question.budget = (amount, try text(currency))
             }
-            return try await OutfitGuide.report(question, using: reader, plan: plan)
+            return try await OutfitGuide.report(question, using: reader, plan: plan, copy: copy)
         }
         var question = CraftGuide.Question()
         question.language = language

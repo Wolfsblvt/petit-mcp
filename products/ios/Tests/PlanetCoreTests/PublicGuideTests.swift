@@ -266,13 +266,18 @@ final class PublicGuideTests: XCTestCase {
         let journal = PlayGoalJournal()
         let role = PlanetReading.Role(uid: "7", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader(),
+                                                        displayAdviceCards: true)
         let catalogue = try await session.catalogue()
         let unknown = try await session.answer("get_recorded_wallet")
         XCTAssertTrue(unknown.contains("No Dough count"), unknown)
         let saved = try await journal.recordDough(0, replacing: nil, in: scope, now: Date(timeIntervalSince1970: 0))
-        let count = try await session.answer("get_recorded_wallet")
+        let reply = try await session.reply("get_recorded_wallet")
+        let count = reply.text
         XCTAssertTrue(count.contains("0 Dough · player count · 1970-01-01T00:00:00Z"), count)
+        XCTAssertTrue(reply.displayText.contains("0"), reply.displayText)
+        let toolText = try await catalogue.perform("get_recorded_wallet", argumentsJSON: "{}")
+        XCTAssertEqual(toolText, count)
         let trip = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
             #"{"crops":{"Sunbean":2},"available_dough":12}"#)
         XCTAssertTrue(trip.contains("short by 2"), trip)

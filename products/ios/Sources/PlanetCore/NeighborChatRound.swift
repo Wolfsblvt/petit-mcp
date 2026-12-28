@@ -20,7 +20,15 @@ public struct NeighborChatReport: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var sourceLabel: String { source == .screenshot ? "Screenshot" : "Player report" }
-    public var summary: String { "\(name) · \(timing.description) · \(sourceLabel)" }
+    public var summary: String { summary(copy: .tool) }
+
+    public func summary(copy: AdviceLanguage) -> String {
+        "\(name) · \(timing.label(copy: copy)) · \(sourceLabel(copy: copy))"
+    }
+
+    public func sourceLabel(copy: AdviceLanguage) -> String {
+        source == .screenshot ? copy.core("Screenshot") : copy.core("Player report")
+    }
 }
 
 public enum NeighborChatError: LocalizedError {
@@ -39,12 +47,14 @@ public struct NeighborChatRound: Sendable {
     public enum Status: Int, Sendable {
         case unreported, checkTime, recorded, resetUnknown
 
-        public var label: String {
+        public var label: String { label(copy: .tool) }
+
+        public func label(copy: AdviceLanguage) -> String {
             switch self {
-            case .unreported: "No chat reported since reset"
-            case .checkTime: "Check whether the chat was after reset"
-            case .recorded: "Chat reported since reset"
-            case .resetUnknown: "Reset time unknown"
+            case .unreported: copy.core("No chat reported since reset")
+            case .checkTime: copy.core("Check whether the chat was after reset")
+            case .recorded: copy.core("Chat reported since reset")
+            case .resetUnknown: copy.core("Reset time unknown")
             }
         }
     }

@@ -39,12 +39,12 @@ enum NeighborChatLookup {
     static let tools = [plan, history, record, forget]
 
     static func run(_ tool: String, _ args: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope, card: PlanetReading?, at now: Date = .now) async throws -> String {
+                    scope: PlayGoalScope, card: PlanetReading?, at now: Date = .now, copy: AdviceLanguage = .tool) async throws -> String {
         guard let role = scope.role else { throw MCPError.invalidParams("Open the planet you want to check first.") }
         switch tool {
         case plan.name:
             let chats = try await journal.read(scope).neighborChats
-            return try planReport(args, card: card?.role == role ? card : nil, chats: chats, home: ShoppingLookup.gameServer(role), at: now)
+            return try planReport(args, card: card?.role == role ? card : nil, chats: chats, home: ShoppingLookup.gameServer(role), at: now, copy: copy)
         case history.name:
             guard args.keys.allSatisfy(["id", "name"].contains) else { throw MCPError.invalidParams("Use a Neighbor name or report ID.") }
             let id = try args["id"].map { try reportID($0) }
@@ -53,12 +53,12 @@ enum NeighborChatLookup {
             let matches = chats.reversed().filter { chat in
                 (id == nil || chat.id == id) && (name?.caseInsensitiveCompare(chat.name) ?? .orderedSame) == .orderedSame
             }
-            guard let first = matches.first else { return "No matching confirmed chats on this planet." }
+            guard let first = matches.first else { return copy.tools("No matching confirmed chats on this planet.") }
             if id != nil {
                 let data = try JSONEncoder().encode(fields(first))
-                return first.summary + "\n" + String(decoding: data, as: UTF8.self)
+                return first.summary(copy: copy) + "\n" + String(decoding: data, as: UTF8.self)
             }
-            return matches.map { "\($0.summary) · \($0.id.uuidString)" }.joined(separator: "\n")
+            return matches.map { "\($0.summary(copy: copy)) · \($0.id.uuidString)" }.joined(separator: "\n")
         case record.name:
             guard args.keys.allSatisfy(["report", "replacing"].contains) else {
                 throw MCPError.invalidParams("Supply the confirmed chat and the exact previous report only for a correction.")
@@ -82,7 +82,7 @@ enum NeighborChatLookup {
     }
 
     private static func planReport(_ args: [String: Value], card: PlanetReading?, chats: [NeighborChatReport],
-                                   home: BeforeResetGuide.Server?, at now: Date) throws -> String {
+                                   home: BeforeResetGuide.Server?, at now: Date, copy: AdviceLanguage) throws -> String {
         guard args.keys.allSatisfy(["game_server", "next_reset_at", "names"].contains) else {
             throw MCPError.invalidParams("Supply the game server, next reset, or names of Neighbors you checked in game.")
         }
@@ -109,19 +109,19 @@ enum NeighborChatLookup {
         let round = NeighborChatRound(card: card, names: names, chats: chats, clock: clock)
         var lines: [String] = []
         if let reset = round.reset {
-            let basis = clock.usedReportedReset ? "player report" : "published server schedule · \(BeforeResetGuide.resetSource)"
-            lines.append("Checking chats since \(reset.ISO8601Format()) · \(basis)")
-        } else { lines.append("Game reset unknown. Choose the server or report the reset shown in game.") }
+            let basis = clock.usedReportedReset ? copy.tools("player report") : copy.tools("published server schedule · %@", BeforeResetGuide.resetSource)
+            lines.append(copy.tools("Checking chats since %@ · %@", copy.stamp(reset), basis))
+        } else { lines.append(copy.tools("Game reset unknown. Choose the server or report the reset shown in game.")) }
         if let card = round.card {
-            lines.append("Roster · \(card.source) · \(card.observedAt.ISO8601Format())")
-            if let coverage = card.roster?.coverage, !coverage.isEmpty { lines.append(coverage) }
-        } else if names != nil { lines.append("Using the names you confirmed in game.") }
-        if round.stops.isEmpty { lines.append("Give the Neighbor names you checked in game or import a card with a roster.") }
+            lines.append(copy.tools("Roster · %@ · %@", card.source, copy.stamp(card.observedAt)))
+            if let coverage = card.roster?.coverage(copy: copy), !coverage.isEmpty { lines.append(coverage) }
+        } else if names != nil { lines.append(copy.tools("Using the names you confirmed in game.")) }
+        if round.stops.isEmpty { lines.append(copy.tools("Give the Neighbor names you checked in game or import a card with a roster.")) }
         lines += round.stops.map { stop in
-            let previous = stop.latest.map { " · \($0.timing.description) · \($0.sourceLabel)" } ?? ""
-            return "\(stop.name) · \(stop.status.label)" + previous
+            let previous = stop.latest.map { " · \($0.timing.label(copy: copy)) · \($0.sourceLabel(copy: copy))" } ?? ""
+            return "\(stop.name) · \(stop.status.label(copy: copy))" + previous
         }
-        lines.append("Check the current chat in game before counting Bond or task credit. Daily chat reference · \(NeighborChatRound.guide.absoluteString)")
+        lines.append(copy.tools("Check the current chat in game before counting Bond or task credit. Daily chat reference · %@", NeighborChatRound.guide.absoluteString))
         return lines.joined(separator: "\n")
     }
 

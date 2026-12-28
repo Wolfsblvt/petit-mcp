@@ -296,15 +296,17 @@ public struct ResidentRoster: Codable, Hashable, Sendable {
         favorLevels?[ReportedVisit.nameKey(name)]
     }
 
-    public func label(for name: String, names: GameNames = .init()) -> String {
-        let title = names.neighbor(named: name)
+    public func label(for name: String, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
+        let title = copy.usesLocalizedProse ? names.playerNeighbor(named: name) : names.neighbor(named: name)
         guard let level = favorLevel(for: name) else { return title }
-        return "\(title) · Favor \(level)"
+        return copy.core("%@ · Favor %@", title, level)
     }
 
-    public var coverage: String {
-        if unnamedCount == 1 { return "1 entry had no name." }
-        if unnamedCount > 1 { return "\(unnamedCount) entries had no name." }
-        return names.isEmpty ? "The card returned no resident entries." : ""
+    public var coverage: String { coverage(copy: .tool) }
+
+    public func coverage(copy: AdviceLanguage) -> String {
+        if unnamedCount == 1 { return copy.core("1 entry had no name.") }
+        if unnamedCount > 1 { return copy.core("%@ entries had no name.", unnamedCount) }
+        return names.isEmpty ? copy.core("The card returned no resident entries.") : ""
     }
 }

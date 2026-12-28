@@ -189,6 +189,18 @@ public struct GameNames: Codable, Sendable {
         neighbors[ReportedVisit.nameKey(name)] ?? name
     }
 
+    /// A roster name can be reported in either language. Localize only an unambiguous catalogue match.
+    func playerNeighbor(named name: String) -> String {
+        guard language != .eng else { return neighbor(named: name) }
+        let key = ReportedVisit.nameKey(name)
+        let matches = slugs.filter { slug, id in
+            guard slug.hasPrefix("neighbor/"), let entry = entries[id] else { return false }
+            return [entry.english, entry.display].compactMap { $0 }.contains { ReportedVisit.nameKey($0) == key }
+        }
+        let ids = Set(matches.values)
+        return playerName(ids.count == 1 ? ids.first : nil, fallback: name)
+    }
+
     /// Only the generated title follows the catalogue. A renamed goal is player prose.
     public func goal(_ goal: PlayGoal) -> String {
         if let recipe = goal.recipe {
@@ -219,7 +231,7 @@ public struct GameNames: Codable, Sendable {
         return goal.title
     }
 
-    private func playerName(_ id: String?, fallback: String) -> String {
+    public func playerName(_ id: String?, fallback: String) -> String {
         let entry = id.flatMap { entries[$0] }
         let label = entry?.display ?? fallback
         guard language != .eng, entry?.confirmedLanguage != language else { return label }
@@ -236,14 +248,7 @@ public struct GameNames: Codable, Sendable {
         let copy = AdviceLanguage.player
         let item = playerName(gift.giftID, fallback: gift.giftName)
         let neighbor = playerName(slugs["neighbor/" + gift.neighborSlug], fallback: gift.neighborName)
-        let reaction: String
-        switch gift.reaction {
-        case .loved: reaction = copy.core("Loved")
-        case .liked: reaction = copy.core("Liked")
-        case .disliked: reaction = copy.core("Disliked")
-        case .conflicting: reaction = copy.core("Conflicting reports")
-        }
-        return copy.core("Bring %@ to %@. Catalogue reaction: %@.", item, neighbor, reaction)
+        return copy.core("Bring %@ to %@. Catalogue reaction: %@.", item, neighbor, gift.reaction.label(copy: copy))
     }
 
     public func matches(_ id: String?, query: String) -> Bool {

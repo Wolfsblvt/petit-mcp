@@ -519,14 +519,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     /// Keep a later import in the journal, but leave it out of this visit's allocations.
     /// An older count for the same linked crop cannot stand in for the newer observation.
-    func planningBag(at date: Date) -> (plan: Self, warning: String?) {
+    func planningBag(at date: Date, copy: AdviceLanguage = .tool) -> (plan: Self, warning: String?) {
         let later = (recordedIngredients + cropBag).filter { $0.observedAt > date }
         guard !later.isEmpty else { return (self, nil) }
         let ids = Set(later.map { $0.catalogueItemID ?? $0.itemID })
         var plan = self
         plan.reportedIngredients = ingredientBag.filter { !ids.contains($0.itemID) }
         plan.reportedCrops = cropBag.filter { !ids.contains($0.catalogueItemID ?? $0.itemID) }
-        let warning = "Check counts dated after this plan: " + ids.sorted().map(stackLabel).joined(separator: ", ") + "."
+        let warning = copy.core("Check counts dated after this plan: %@.", copy.names(ids.sorted().map(stackLabel)))
         return (plan, warning)
     }
 

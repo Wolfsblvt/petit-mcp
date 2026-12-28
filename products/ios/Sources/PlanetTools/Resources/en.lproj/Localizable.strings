@@ -122,3 +122,69 @@
 
 "Check your bag before setting out." = "Check your bag before setting out.";
 "You recorded a visit today. The gift is still open." = "You recorded a visit today. The gift is still open.";
+
+"published server schedule · %@" = "published server schedule · %@";
+"Checking chats since %@ · %@" = "Checking chats since %@ · %@";
+"Game reset unknown. Choose the server or report the reset shown in game." = "Game reset unknown. Choose the server or report the reset shown in game.";
+"Roster · %@ · %@" = "Roster · %@ · %@";
+"Using the names you confirmed in game." = "Using the names you confirmed in game.";
+"Give the Neighbor names you checked in game or import a card with a roster." = "Give the Neighbor names you checked in game or import a card with a roster.";
+"Check the current chat in game before counting Bond or task credit. Daily chat reference · %@" = "Check the current chat in game before counting Bond or task credit. Daily chat reference · %@";
+
+"reported reset" = "reported reset";
+"Game day started %@ · %@.\n" = "Game day started %@ · %@.\n";
+"Planned for after the next reset. Today’s gifts no longer count then. Bring these once it has passed.\n" = "Planned for after the next reset. Today’s gifts no longer count then. Bring these once it has passed.\n";
+"Check the roster observation time · %@. The later Card is outside this plan.\n" = "Check the roster observation time · %@. The later Card is outside this plan.\n";
+"Planned for after the next reset. Bring these once it has passed." = "Planned for after the next reset. Bring these once it has passed.";
+"A later Planet Card is outside this plan. Check its observation time · %@." = "A later Planet Card is outside this plan. Check its observation time · %@.";
+
+"%@ %@ · %@ · %@" = "%@ %@ · %@ · %@";
+
+"Import a Planet Card with a Neighbor list to plan a visit round." = "Import a Planet Card with a Neighbor list to plan a visit round.";
+"Lowest recorded favor first. Unknown levels last. Ties follow visit history." = "Lowest recorded favor first. Unknown levels last. Ties follow visit history.";
+"no recorded visit" = "no recorded visit";
+"visited today · " = "visited today · ";
+"Gift check for remaining stops only · matched by name. Check gift availability in game." = "Gift check for remaining stops only · matched by name. Check gift availability in game.";
+
+" Lowest recorded favor first among extra stops. Unknown levels last." = " Lowest recorded favor first among extra stops. Unknown levels last.";
+" Time needed is unknown." = " Time needed is unknown.";
+
+"Gift round since %@ · %@ · %@" = "Gift round since %@ · %@ · %@";
+"%@ · Gift already reported this round." = "%@ · Gift already reported this round.";
+"%@ · A date-only report overlaps the start. Check whether the gift already counts." = "%@ · A date-only report overlaps the start. Check whether the gift already counts.";
+"%@ · No gift confirmed for this round." = "%@ · No gift confirmed for this round.";
+"Packing check for open gift goals. Confirm uncertain stops in game before using a gift." = "Packing check for open gift goals. Confirm uncertain stops in game before using a gift.";
+"Check the in-game task counter for actual credit." = "Check the in-game task counter for actual credit.";
+
+"%@ marked donated · %@ marked not donated. Other creatures are unknown." = "%@ marked donated · %@ marked not donated. Other creatures are unknown.";
+"Saved marks before this comparison" = "Saved marks before this comparison";
+"Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks." = "Nothing is marked not donated, so there is no trip yet. Use find_what_to_catch for what is out now, then ask which of those the gallery still lacks.";
+"%@ counted · %@ · %@. " = "%@ counted · %@ · %@. ";
+"Check bag before catching." = "Check bag before catching.";
+"No comparable bag count. Check in game." = "No comparable bag count. Check in game.";
+"Vignette attraction reference unavailable." = "Vignette attraction reference unavailable.";
+"Catch and donation remain separate. Verify access, bag and game conditions before visiting." = "Catch and donation remain separate. Verify access, bag and game conditions before visiting.";
+
+"Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Focus: %@." = "Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Focus: %@.";
+"The saved readings have no unfinished category with both a collected count and a total." = "The saved readings have no unfinished category with both a collected count and a total.";
+
+"The public name list could not be read. Stacks without a name keep their catalogue ID." = "The public name list could not be read. Stacks without a name keep their catalogue ID.";
+"Check task credit in game. Gift reports are separate." = "Check task credit in game. Gift reports are separate.";
+
+"No gift reports on this page." = "No gift reports on this page.";
+"Next offset: %@" = "Next offset: %@";
+
+"No matching confirmed chats on this planet." = "No matching confirmed chats on this planet.";
+
+"Shop unavailable. Check current prices before selling." = "Shop unavailable. Check current prices before selling.";
+
+"No collection notes on this planet. Name something you want to find." = "No collection notes on this planet. Name something you want to find.";
+" After %@. Edits count as reports." = " After %@. Edits count as reports.";
+"No matching reports on this planet." = "No matching reports on this planet.";
+"No further matches." = "No further matches.";
+"Report %@" = "Report %@";
+"Reports %@–%@" = "Reports %@–%@";
+"Your reports only. Unlisted entries are unknown." = "Your reports only. Unlisted entries are unknown.";
+"%@ of %@" = "%@ of %@";
+
+"This answer is available in its original wording." = "This answer is available in its original wording.";

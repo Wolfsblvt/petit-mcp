@@ -2047,6 +2047,17 @@
         }
       }
     },
+    "A change may have started. Check the journal before asking again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Änderung könnte begonnen haben. Schau im Journal nach, bevor du erneut fragst."
+          }
+        }
+      }
+    },
     "A friend can read the text without the app. Tapping the card file opens Pass the Bowl.": {
       "extractionState": "manual",
       "localizations": {
@@ -5870,6 +5881,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prüfe vor dem Kochen die möglichen Zutaten. Ein Treffer kann für eine Gruppe von Artikeln stehen."
+          }
+        }
+      }
+    },
+    "Check the journal and the results below before asking for another change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sieh im Journal und in den Ergebnissen unten nach, bevor du um eine weitere Änderung bittest."
           }
         }
       }
@@ -22127,6 +22149,17 @@
         }
       }
     },
+    "Open Journal evidence for the results gathered so far. Ask about one part to continue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne die Journalbelege für die bisherigen Ergebnisse. Frag nach einem Teil davon, um weiterzumachen."
+          }
+        }
+      }
+    },
     "Open Market to check the saved bids.": {
       "extractionState": "manual",
       "localizations": {
@@ -34086,6 +34119,17 @@
         }
       }
     },
+    "The response was interrupted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort wurde unterbrochen."
+          }
+        }
+      }
+    },
     "The sample keeps visits while this planet is open.": {
       "extractionState": "manual",
       "localizations": {
@@ -34951,6 +34995,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Frage war zu umfangreich für dieses Gerät. Dein Entwurf ist noch da. Frag am besten nach einem Teil davon."
+          }
+        }
+      }
+    },
+    "This question reached the on-device limit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Frage hat das Limit der Antworten auf diesem Gerät erreicht."
           }
         }
       }

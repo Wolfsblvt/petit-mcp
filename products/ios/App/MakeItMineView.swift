@@ -193,7 +193,7 @@ struct DecorateView: View {
                                         Text("Missing \(missing) of \(set.fitting) fitting pieces").font(.subheadline)
                                     }
                                     if let costs = set.costs {
-                                        ForEach(costs.lines, id: \.self) { Text($0).font(.footnote) }
+                                        ForEach(costs.lines(copy: .player), id: \.self) { Text($0).font(.footnote) }
                                     }
                                 }
                             }
@@ -233,7 +233,7 @@ struct DecorateView: View {
             failure = nil
             busy = true
             do {
-                let result = try await DecoratingGuide.answer(asked.question(language: gameNames.code), using: .shared)
+                let result = try await DecoratingGuide.answer(asked.question(language: gameNames.code), using: .shared, copy: .player)
                 try Task.checkCancellation()
                 answer = result
                 busy = false
@@ -335,7 +335,7 @@ struct DecorLookView: View {
                     Section {
                         Text("Missing \(look.missing) of \(look.fitting) fitting pieces").font(.headline)
                         if !look.reasons.isEmpty { Text("Why · \(look.reasons.joined(separator: " · "))") }
-                        if let costs = look.costs { ForEach(costs.lines, id: \.self) { Text($0) } }
+                        if let costs = look.costs { ForEach(costs.lines(copy: .player), id: \.self) { Text($0) } }
                         ForEach(look.craftingMaterials, id: \.self) { Text($0) }
                         if !look.outside.isEmpty {
                             Text("Owned outside this look · \(look.outside.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote)
@@ -380,7 +380,7 @@ struct DecorLookView: View {
                 var question = ask.question(language: gameNames.code)
                 question.setName = set.id
                 question.have = have.sorted()
-                let result = try await DecoratingGuide.answer(question, using: .shared)
+                let result = try await DecoratingGuide.answer(question, using: .shared, copy: .player)
                 try Task.checkCancellation()
                 answer = result
             } catch {

@@ -54,7 +54,8 @@ enum NeighborGiftHistory {
         return "Recorded gift · " + report.report
     }
 
-    static func history(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func history(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                        copy: AdviceLanguage = .tool) async throws -> String {
         guard args.keys.allSatisfy(["name", "offset"].contains), case .string(let name) = args["name"] ?? .string(""),
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
             throw MCPError.invalidParams("Use an optional Neighbor name and a nonnegative offset.")
@@ -63,10 +64,10 @@ enum NeighborGiftHistory {
             .filter { name.isEmpty || $0.name.caseInsensitiveCompare(name) == .orderedSame }
             .sorted { ($0.timing.earliest ?? .distantPast) > ($1.timing.earliest ?? .distantPast) }
         let page = reports.dropFirst(offset).prefix(20)
-        guard !page.isEmpty else { return "No gift reports on this page." }
-        let lines = page.map(\.report)
+        guard !page.isEmpty else { return copy.tools("No gift reports on this page.") }
+        let lines = page.map { $0.report(copy: copy) }
         let remaining = reports.count - offset
-        return (remaining > page.count ? lines + ["Next offset: \(offset + page.count)"] : lines).joined(separator: "\n")
+        return (remaining > page.count ? lines + [copy.tools("Next offset: %@", offset + page.count)] : lines).joined(separator: "\n")
     }
 
     static func remove(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
@@ -77,23 +78,23 @@ enum NeighborGiftHistory {
         return removed ? "Removed the gift report for \(name)." : "No matching gift report for \(name)."
     }
 
-    static func roundReport(_ round: NeighborRound, plan: PlayGoals, since cutoff: Date, names: GameNames = .init()) -> String {
-        var lines = ["Gift round since \(cutoff.ISO8601Format()) · \(round.card.source) · \(round.card.observedAt.ISO8601Format())"]
+    static func roundReport(_ round: NeighborRound, plan: PlayGoals, since cutoff: Date, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
+        var lines = [copy.tools("Gift round since %@ · %@ · %@", copy.stamp(cutoff), round.card.source, copy.stamp(round.card.observedAt))]
         if let warning = plan.laterGiftWarning() { lines.append(warning) }
         for stop in round.stops {
             let label = round.card.roster?.label(for: stop.name, names: names) ?? names.neighbor(named: stop.name)
             switch plan.giftTiming(for: stop.name, since: cutoff) {
-            case .recorded: lines.append("\(label) · Gift already reported this round.")
-            case .checkGift: lines.append("\(label) · A date-only report overlaps the start. Check whether the gift already counts.")
-            case .unreported: lines.append("\(label) · No gift confirmed for this round.")
+            case .recorded: lines.append(copy.tools("%@ · Gift already reported this round.", label))
+            case .checkGift: lines.append(copy.tools("%@ · A date-only report overlaps the start. Check whether the gift already counts.", label))
+            case .unreported: lines.append(copy.tools("%@ · No gift confirmed for this round.", label))
             }
         }
         let goals = round.remainingGiftIDs(in: plan, since: cutoff)
         if !goals.isEmpty {
-            lines.append("Packing check for open gift goals. Confirm uncertain stops in game before using a gift.")
+            lines.append(copy.tools("Packing check for open gift goals. Confirm uncertain stops in game before using a gift."))
             lines.append(plan.packRecipes([], giftGoals: goals, names: names).report)
         }
-        lines.append("Check the in-game task counter for actual credit.")
+        lines.append(copy.tools("Check the in-game task counter for actual credit."))
         return lines.joined(separator: "\n")
     }
 }

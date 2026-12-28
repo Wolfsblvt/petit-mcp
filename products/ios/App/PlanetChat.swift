@@ -282,11 +282,11 @@ private struct JournalPriceAdvice: View {
                     Text("From the saved shop · checked on this device").bold()
                     ForEach(refreshed.indices, id: \.self) { i in
                         if refreshed[i].cards.isEmpty {
-                            Text(refreshed[i].text).textSelection(.enabled)
+                            Text(refreshed[i].displayText).textSelection(.enabled)
                         } else {
                             AnswerCards(cards: refreshed[i].displayCards, scope: scope, readings: readings, goals: goals, sample: sample)
                             DisclosureGroup("Journal evidence") {
-                                Text(refreshed[i].text).textSelection(.enabled)
+                                Text(refreshed[i].displayText).textSelection(.enabled)
                             }
                         }
                     }
@@ -327,6 +327,9 @@ struct JournalMessage: Identifiable {
     var savedPageID: UUID?
     var permitsJournalSave = true
     var localReminder = false
+    var playerText: String?
+
+    var displayText: String { playerText ?? text }
 
     var priceChecks: [LocalPlanetSession.PriceCheck] {
         var seen = Set<LocalPlanetSession.PriceCheck>()
@@ -416,8 +419,8 @@ struct JournalMessageRow: View {
             AnswerCards(cards: message.displayCards, scope: scope, readings: cards, goals: goals, sample: sample,
                         showsActions: !guidesOnly)
                 .disabled(busy)
-            if !message.text.isEmpty {
-                Text(message.text).textSelection(.enabled)
+            if !message.displayText.isEmpty {
+                Text(message.displayText).textSelection(.enabled)
             } else if message.picturePreview == nil && (message.originalPicture != nil || message.savedPageID != nil) {
                 Text("Picture")
             }
@@ -433,7 +436,7 @@ struct JournalMessageRow: View {
             if !message.readings.isEmpty {
                 if message.speaker != "Journal" {
                     DisclosureGroup("Journal evidence") {
-                        ForEach(message.readings, id: \.self) { Text($0.text).font(.footnote).textSelection(.enabled) }
+                        ForEach(message.readings, id: \.self) { Text($0.displayText).font(.footnote).textSelection(.enabled) }
                     }
                 }
                 ForEach(message.sightings, id: \.self) { sighting in
@@ -1423,7 +1426,7 @@ private struct ApplePlanetChat: View {
 
         let opened: LocalPlanetSession
         if guidesOnly {
-            opened = try await LocalPlanetSession.openGuides()
+            opened = try await LocalPlanetSession.openGuides(displayAdviceCards: true)
         } else {
             let shop = sample ? try HomeShopReading.bundledSample() : nil
             let marketRefresh = ForegroundMarket.refreshAction(sample: sample)
@@ -1625,13 +1628,22 @@ private struct ApplePlanetChat: View {
             let ranOut = error is DeviceChatLimit || contextFull(error)
             if !readings.isEmpty || possibleChange {
                 deviceStarted = true
-                let detail = ranOut ? "This question reached the on-device limit. " : (Task.isCancelled ? "Response stopped. " : "The response was interrupted. ")
+                let detail = ranOut ? "This question reached the on-device limit. "
+                    : (Task.isCancelled ? "Response stopped. " : "The response was interrupted. ")
                 let next = possibleChange
                     ? (readings.isEmpty ? "A change may have started. Check the journal before asking again."
                        : "Check the journal and the results below before asking for another change.")
                     : "Open Journal evidence for the results gathered so far. Ask about one part to continue."
+                let copy = AdviceLanguage.player
+                let shownDetail = ranOut ? String(localized: "This question reached the on-device limit.")
+                    : (Task.isCancelled ? String(localized: "Response stopped.") : String(localized: "The response was interrupted."))
+                let shownNext = possibleChange
+                    ? (readings.isEmpty ? String(localized: "A change may have started. Check the journal before asking again.")
+                       : String(localized: "Check the journal and the results below before asking for another change."))
+                    : String(localized: "Open Journal evidence for the results gathered so far. Ask about one part to continue.")
                 messages.append(Message(speaker: "Planet companion", text: detail + next,
-                                        readings: readings, permitsJournalSave: false))
+                                        readings: readings, permitsJournalSave: false,
+                                        playerText: copy.usesLocalizedProse ? shownDetail + " " + shownNext : nil))
                 let currentRevision = await currentJournalRevision()
                 if currentRevision != revision {
                     contextStart = messages.count
@@ -1745,7 +1757,8 @@ private struct ApplePlanetChat: View {
                 let observed = await evidence.take()
                 if !observed.isEmpty {
                     interruptedReadings += observed.map(\.text)
-                    messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed))
+                    messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed,
+                                            playerText: observed.map(\.displayText).joined(separator: "\n")))
                 }
                 if !Task.isCancelled && contextFull(error) {
                     needsFreshQuestion = true

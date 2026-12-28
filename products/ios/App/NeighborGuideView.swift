@@ -690,7 +690,7 @@ struct NeighborGiftRoundView: View {
             let options = current.options
             let report = try await NeighborGuide.shared.planGiftRound(card: savedCard, in: plan, recipes: .shared,
                 since: options.cutoff, candidates: options.names, lowestFavorFirst: options.lowestFavorFirst, keeping: options.reserves,
-                language: gameNames.code)
+                language: gameNames.code, copy: .player)
             guard !Task.isCancelled, check?.id == current.id else { return }
             result = (options, report)
         } catch {
@@ -775,7 +775,7 @@ struct ResidentBirthdayView: View {
                         if !sample, let occasion = guide.reminderOccasion(id: day.id, from: now) {
                             NavigationLink("Remind me") { PublicBirthdaysView(focusedReminder: occasion) }
                         }
-                        if let gift = day.gift { Text(gameNames.packingNote(gift)).foregroundStyle(.secondary) }
+                        if let gift = day.gift { Text(AdviceLanguage.player.usesLocalizedProse ? gameNames.playerPackingNote(gift) : gameNames.packingNote(gift)).foregroundStyle(.secondary) }
                         if let stop = day.visit {
                             if stop.visitedToday { Text("Visited today").foregroundStyle(.secondary) }
                             NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving) { updated in
