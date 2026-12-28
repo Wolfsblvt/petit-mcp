@@ -28,7 +28,7 @@ from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
-from . import catch_log, catch_up, crafting, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, shopping, spare, voyage
+from . import catch_log, catch_up, crafting, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2814,6 +2814,27 @@ def application(settings: CommunitySettings, keys=None):
                                        if planet else None, show, language=language, said_counts=said_counts,
                                        keep=keep_in_bag, season=season, planet_hour=planet_hour, weather=weather,
                                        home=await journal.home(player, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
+
+    @app.tool(title=projects.TITLE, description=projects.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_bigger_project(days: projects.Days = 3, likes: projects.Likes | None = None, starting: date | None = None,
+                                  minutes_per_day: Minutes | None = None, said: projects.Said | None = None,
+                                  language: Language = "eng", planet: PlanetRole | None = None) -> dict[str, Any]:
+        player = player_subject()
+        planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
+        if ask:
+            return ask
+        role = planet.model_dump() if planet else {}
+        card = await journal.card_readings(player, planet.uid, planet.server, prefer_categories=True) if planet else ({}, {})
+        if card[0].get("status") != "saved_observation":
+            card = ({"role": role or None}, {})
+        # The shared card projects Omnidex counts. Home Rating stays in the player's local record card.
+        return await projects.plan(days, starting or datetime.now(UTC).date(), minutes_per_day, likes,
+                                   goals_for_planet(await journal.list(player), role.get("uid"), role.get("server"), []), card,
+                                   await journal.omnidex_counts(player, **role) if planet else [],
+                                   await journal.achievement_readings(player, **role) if planet else [],
+                                   await journal.recipe_planning_evidence(player, **role) if planet else {},
+                                   (await journal.list_museum_donations(player, **role, mark="donated"))["entries"] if planet else [],
+                                   language, said)
 
     @app.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)
     async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_names.Readings | None = None,

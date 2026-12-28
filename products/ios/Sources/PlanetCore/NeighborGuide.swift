@@ -468,6 +468,8 @@ public struct NeighborGuide: Sendable {
             return format
         }
 
+        static func dayText(_ date: Date) -> String { dayFormat.string(from: date) }
+
         public static func gameDate(_ text: String) -> Date? {
             let format = dayFormat
             guard let date = format.date(from: text), format.string(from: date) == text else { return nil }

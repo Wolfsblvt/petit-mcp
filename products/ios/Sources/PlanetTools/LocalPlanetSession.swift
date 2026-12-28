@@ -181,7 +181,7 @@ public struct LocalPlanetSession: Sendable {
         /// Keep the complete evidence in the journal. Send the small model whole lines and a guide link
         /// even when the saved bag, recipe list or gift round fills the available space.
         public var onDeviceText: String {
-            guard ["plan_earn_dough", "plan_friend_visit", "search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
+            guard ["plan_earn_dough", "plan_friend_visit", "plan_bigger_project", "search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
                    "plan_neighbor_gift_round"].contains(operation), text.utf8.count > 1800 else { return text }
             let lines = text.components(separatedBy: "\n")
             var excerpt: [String] = []
@@ -234,6 +234,7 @@ public struct LocalPlanetSession: Sendable {
                 case "find_what_to_catch": cue = "Missing fish together tonight, one place and time, bugs or shore catches"
                 case "plan_earn_dough": cue = "Earn the most Dough tonight, what sells best now, spare bag, catches, gathering and cooking"
                 case "plan_friend_visit": cue = "A friend is coming over, get my planet ready, or what to bring when I visit a friend"
+                case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days"
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
                 case "search_game_guides": cue = "Guide tips, also how to raise Bond, progression and events"
@@ -798,7 +799,8 @@ public struct LocalPlanetSession: Sendable {
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
-                      OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool]
+                      OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool,
+                      BiggerProjectLookup.tool]
             + (guidesOnly ? [ReadingReport.returning] : [])
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -1462,6 +1464,12 @@ public struct LocalPlanetSession: Sendable {
                                                             plan: plan, shop: homeShop, priceTime: priceTime, readings: selected)
                 let warning = shopUnavailable ? "\nShop unavailable. Check current prices before selling." : ""
                 return .init(content: [.text(text: report + warning, annotations: nil, _meta: nil)])
+            }
+            if request.name == BiggerProjectLookup.tool.name {
+                let plan = guidesOnly ? nil : try await goals.read(scope)
+                let report = try await BiggerProjectLookup.run(request.arguments ?? [:], role: scope.role, readings: selected,
+                                                               plan: plan, reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FriendVisitLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)

@@ -21,7 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
-from . import catch_log, catch_up, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, spare
+from . import catch_log, catch_up, dough, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -59,6 +59,7 @@ PLAYER_QUESTIONS = (
     "Earn Dough or what sells best, plan_earn_dough. "
     "For easy achievements tonight, plan_achievements. "
     "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
+    "Days off, plan_bigger_project. "
     "Whose friendship first or Glenn's next unlock, plan_neighbor_bonds. "
     "Which islet, plan_starsea_voyage. "
     "Who to invite to move in, plan_neighbor_invitation. Say it's permanent. "
@@ -69,7 +70,7 @@ PLAYER_QUESTIONS = (
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
     "what to cook, find_dishes_from_my_bag with said_counts; "
-    "quest dish or food request, resolve_quest_dish with clue, Memo or ingredient; "
+    "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
     "one visit, plan_neighbor_visit by name; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
@@ -80,7 +81,7 @@ PLAYER_QUESTIONS = (
     "furniture, plan_furniture per piece, plan_crafting_session for a list; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
     "catching, find_what_to_catch (together: same_spot); "
-    "unknown creature, narrow_creature_sighting, hint first; "
+    "unknown creature, narrow_creature_sighting; "
     "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
     "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
@@ -1868,6 +1869,24 @@ async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Langu
                                    language=language, said_counts=said_counts, keep=keep_in_bag, season=season,
                                    planet_hour=planet_hour, weather=weather,
                                    home=_home(book, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
+
+
+@mcp.tool(title=projects.TITLE, description=projects.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_bigger_project(days: projects.Days = 3, likes: projects.Likes | None = None, starting: date | None = None,
+                              minutes_per_day: Minutes | None = None, said: projects.Said | None = None,
+                              language: Language = "eng", planet: PlanetRole | None = None) -> dict[str, Any]:
+    book = journal()
+    planet, ask = week.resolve_planet(planet, book.planning_roles())
+    if ask:
+        return ask
+    role = planet.model_dump() if planet else {}
+    latest = get_saved_planet(**role) if planet else {}
+    card = (latest, book.collection_card(latest)) if latest.get("retrieval") == "saved_observation" else ({"role": role or None}, {})
+    return await projects.plan(days, starting or datetime.now(UTC).date(), minutes_per_day, likes,
+                               goals_for_planet(book.list_goals(), role.get("uid"), role.get("server"), []), card,
+                               book.omnidex_counts(**role) if planet else [], book.achievement_readings(**role) if planet else [],
+                               book.recipe_planning_evidence(**role) if planet else {},
+                               book.list_museum_donations(**role, mark="donated")["entries"] if planet else [], language, said)
 
 
 @mcp.tool(title="Make room in my bag", description=spare.DESCRIPTION, annotations=READ_SOURCE)

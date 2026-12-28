@@ -7,8 +7,8 @@ from . import catalogue, catching, progress, recipe_book
 
 PATH = "/datasets/achievements"
 COVERAGE = "HoYoLAB and the companion cannot see completed achievements. Check the game for earned tiers."
-OMNIDEX = "Omnidex collection reaches"
-COUNTERS = {"Reach a Home Rating of": "record_card.home_rating", OMNIDEX: "omnidex.collected"}
+OMNIDEX, HOME = "Omnidex collection reaches", "Reach a Home Rating of"
+COUNTERS = {HOME: "record_card.home_rating", OMNIDEX: "omnidex.collected"}
 DONATIONS = {"fish": "Donate Fish", "bug": "Donate Insects", "shore": "Donate Shore-Dwellers"}
 RECIPES = "Discover more recipes"
 DESCRIPTION = ("Which achievements am I close to? Find easy tiers for tonight, or ask by name or goal "
