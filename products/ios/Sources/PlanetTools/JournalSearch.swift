@@ -5,7 +5,7 @@ import PlanetCore
 /// Search permitted pages and read a selected screenshot. Recognized text never becomes page content here.
 enum JournalSearch {
     static let tool = Tool(name: "search_journal_pages", title: "What do I remember?",
-         description: "Recall by page words (query), entry_id for a previous result, or picture_text for words visible in screenshots. For what the player wanted to try or change, set ideas_only=true and use place for an exact current or former place name. Describe ideas as plans, even when marked done; their pictures do not document the result or establish ownership. Other searches default to memories. For a legend or other saved goal, find its ID with list_play_goals and use goal_id to search only pages linked to it in the current journal. After finding a memory, use entry_id and reference_picture (picture number) to read a setup checklist, selected quest objective or recognizable quest-list rows directly from that screenshot. When asked what is needed for a setup, add compare_bag=true to compare visible requirements with dated matching backpack counts in this plan. Treat recognized text as approximate evidence from capture, never as inventory, unlocks or current quest state. Use period for local dates or since inclusive and before exclusive with zones. When a next offset is given, continue with the same filters and that offset, even if a batch has no matches.",
+         description: "Recall by page words (query), entry_id for a previous result, or picture_text for words visible in screenshots. For what the player wanted to try or change, set ideas_only=true and use place for an exact current or former place name. Describe ideas as plans, even when marked done; their pictures do not document the result or establish ownership. Other searches default to memories. For a legend or other saved goal, find its ID with list_play_goals and use goal_id to search only pages linked to it in the current journal. After finding a memory, use entry_id and reference_picture (picture number) to read a setup checklist, selected quest objective or recognizable quest-list rows directly from that screenshot. When asked what is needed for a setup, add compare_bag=true to compare visible requirements with dated matching backpack counts in this plan. Treat recognized text as approximate evidence from capture, never as inventory, unlocks or current quest state. Use period for local dates or since inclusive and before exclusive with zones. Set oldest_first to find when something was first written down. When a next offset is given, continue with the same filters and that offset, even if a batch has no matches.",
          inputSchema: ["type": "object", "additionalProperties": false,
                        "properties": ["query": ["type": "string"], "offset": ["type": "integer", "minimum": 0],
                                       "entry_id": ["type": "string", "format": "uuid"],
@@ -18,18 +18,20 @@ enum JournalSearch {
                                       "period": ["type": "string", "enum": .array(JournalPeriod.allCases.map { .string($0.rawValue) })],
                                       "since": ["type": "string", "format": "date-time"],
                                       "before": ["type": "string", "format": "date-time"],
-                                      "pictures_only": ["type": "boolean"]]],
+                                      "pictures_only": ["type": "boolean"],
+                                      "oldest_first": ["type": "boolean"]]],
          annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static func run(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
                     goals: PlayGoalJournal) async throws
         -> (lines: [String], matches: [MemoryPage]) {
-        guard arguments.keys.allSatisfy({ ["query", "entry_id", "goal_id", "reference_picture", "compare_bag", "place", "picture_text", "offset", "period", "since", "before", "pictures_only", "ideas_only"].contains($0) }),
+        guard arguments.keys.allSatisfy({ ["query", "entry_id", "goal_id", "reference_picture", "compare_bag", "place", "picture_text", "offset", "period", "since", "before", "pictures_only", "ideas_only", "oldest_first"].contains($0) }),
               case .string(let query) = arguments["query"] ?? .string(""),
               case .bool(let ideasOnly) = arguments["ideas_only"] ?? .bool(false),
               case .bool(let picturesOnly) = arguments["pictures_only"] ?? .bool(false),
+              case .bool(let oldestFirst) = arguments["oldest_first"] ?? .bool(false),
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
-            throw MCPError.invalidParams("Use optional search words, dates, pictures_only, ideas_only and a nonnegative offset.")
+            throw MCPError.invalidParams("Use optional search words, dates, pictures_only, ideas_only, oldest_first and a nonnegative offset.")
         }
         var entryID: UUID?
         if let value = arguments["entry_id"] {
@@ -114,28 +116,36 @@ enum JournalSearch {
         // the whole journal in a turn. Find just one extra candidate to tell whether pagination can continue.
         let batchLimit = pictureText == nil ? resultLimit : 3 * resultLimit
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        var skipped = 0
+        var matching = 0
         var batch: [MemoryPage] = []
         var hasMoreCandidates = false
-        for page in visible {
+        // The book is newest first.
+        for page in oldestFirst ? Array(visible.reversed()) : visible {
             if let entryID, page.id != entryID { continue }
             if ideasOnly && !page.isIdea { continue }
             if let linkedPages, !linkedPages.contains(page.id) { continue }
-            if let since, page.date < since { break } // The book is newest first.
-            if let before, page.date >= before { continue }
+            if let since, page.date < since {
+                if oldestFirst { continue }
+                break
+            }
+            if let before, page.date >= before {
+                if oldestFirst { break }
+                continue
+            }
             if (picturesOnly || pictureText != nil) && page.pictures.isEmpty { continue }
             if place != nil {
                 guard let namedPlace else { break }
                 guard page.place?.localizedCaseInsensitiveCompare(namedPlace) == .orderedSame else { continue }
             }
             guard page.matches(terms: terms, voice: .all) else { continue }
-            if skipped < offset {
-                skipped += 1
-            } else if batch.count < batchLimit {
+            matching += 1
+            guard matching > offset else { continue }
+            if batch.count < batchLimit {
                 batch.append(page)
             } else {
                 hasMoreCandidates = true
-                break
+                // Words can be counted to the end. Reading more pictures would take too long.
+                if pictureText != nil { break }
             }
         }
         var matches: [MemoryPage] = []
@@ -197,6 +207,7 @@ enum JournalSearch {
         }
         if missed > 0 { lines.append("Could not check \(missed) pictures.") }
         if hasMore { lines.append("More at offset \(nextOffset).") }
+        if pictureText == nil && matching > batch.count { lines.append("\(matching) pages match in all.") }
         return (lines, matches)
     }
 
