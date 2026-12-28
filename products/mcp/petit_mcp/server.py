@@ -1442,7 +1442,7 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
 
 @mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
 async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
-                             planet_hour: hunting.Hour | None = None, weather: hunting.Weather | None = None,
+                             planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                              region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
                              planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False,
                              language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
