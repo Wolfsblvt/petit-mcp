@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -6,6 +7,36 @@ struct JournalWidgets: WidgetBundle {
     var body: some Widget {
         NextStepWidget()
         JournalPlanetWidget()
+        if #available(iOSApplicationExtension 18.0, *) {
+            JournalQuickControls().body
+        }
+    }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+private struct JournalQuickControls: WidgetBundle {
+    var body: some Widget {
+        JournalQuickControl(action: .screenshots)
+        JournalQuickControl(action: .note)
+        JournalQuickControl(action: .catches)
+    }
+}
+
+@available(iOSApplicationExtension 18.0, *)
+private struct JournalQuickControl: ControlWidget {
+    let action: JournalQuickAction
+
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: action.identifier) {
+            ControlWidgetButton(action: OpenJournalQuickAction(action)) {
+                Label {
+                    Text(action.title)
+                } icon: {
+                    Image(systemName: action.symbol)
+                }
+            }
+        }
+        .displayName(action.title)
     }
 }
 
