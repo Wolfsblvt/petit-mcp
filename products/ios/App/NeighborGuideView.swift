@@ -814,6 +814,7 @@ struct NeighborGiftView: View {
                                 Text("\(gift.title) · \(gift.reaction.rawValue)").tag(Optional(gift.id))
                             }
                         }
+                        .wholeChoiceAtLargeText()
                         .accessibilityIdentifier("gift-choice")
                         .onChange(of: selectedGift) { _ in saveNotice = nil }
                         Button("Save gift visit") {

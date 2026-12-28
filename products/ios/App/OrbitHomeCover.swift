@@ -13,8 +13,13 @@ struct OrbitHomeAction: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let symbol { Label(title, systemImage: symbol) }
-        else { Text(title) }
+        // A Label wraps its words around the icon at the largest text sizes and cuts a letter off.
+        if let symbol {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).accessibilityHidden(true)
+                Text(title)
+            }
+        } else { Text(title) }
     }
 
     var body: some View {

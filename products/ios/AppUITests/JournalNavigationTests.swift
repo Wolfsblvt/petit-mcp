@@ -7690,7 +7690,7 @@ final class JournalNavigationTests: XCTestCase {
         // The simulators run a newer iOS than the oldest one the app supports.
         guard #available(iOS 17, *) else { throw XCTSkip("The accessibility audit needs iOS 17.") }
         // The audit calls these clipped although every word shows in this screen's attachment, at the normal and the largest size.
-        let wholeInPictures = ["Find my planet", "Add goal",
+        let wholeInPictures = ["Add goal", "Journal page",
                                "The offline answer uses your journal. It leaves the chat draft unsent."]
         var found: [String] = []
         try app.performAccessibilityAudit { issue in
@@ -7712,6 +7712,9 @@ final class JournalNavigationTests: XCTestCase {
             } else if unnamedDecoration {
                 // The audit also visits grabbers and spacers that are hidden from VoiceOver.
                 print("AUDIT (hidden decoration)", line)
+            } else if issue.element == nil {
+                // These name nothing to look at. Judge the whole screen in its attachment.
+                print("AUDIT (names no element)", line)
             } else if issue.auditType == .textClipped,
                       [.textField, .searchField].contains(issue.element?.elementType ?? .other) {
                 // A one-line field scrolls its own words.

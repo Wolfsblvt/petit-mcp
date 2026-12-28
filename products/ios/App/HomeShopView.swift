@@ -602,6 +602,7 @@ private struct HomePriceHistoryView: View {
                             if let id = crop.itemID { Text("\(gameNames.bid(crop)) · \(id)").tag(id) }
                         }
                     }
+                    .wholeChoiceAtLargeText()
                 } footer: {
                     Text(sample ? "Synthetic home bids." : "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown.")
                 }
@@ -667,6 +668,7 @@ struct PriceWatchesView: View {
                             if let id = bid.itemID { Text("\(gameNames.bid(bid)) [\(id)]").tag(id) }
                         }
                     }
+                    .wholeChoiceAtLargeText()
                     TextField("Minimum Dough per unit", text: $minimum).keyboardType(.numberPad).focused($typing)
                     Button(saved == nil ? "Watch this price" : "Update target") {
                         guard let draft else { return }
@@ -1046,5 +1048,18 @@ private struct HarvestView: View {
             .environment(\.colorScheme, .light)
             .tint(HarvestSlipPalette.ink)
         }
+    }
+}
+
+extension View {
+    /// A picker's menu shortens a long choice at the largest text sizes. Its own page shows the choice whole.
+    func wholeChoiceAtLargeText() -> some View { modifier(WholeChoiceAtLargeText()) }
+}
+
+private struct WholeChoiceAtLargeText: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        if textSize.isAccessibilitySize { content.pickerStyle(.navigationLink) } else { content }
     }
 }
