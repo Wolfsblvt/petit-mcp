@@ -1,0 +1,498 @@
+    <style>
+      .answer-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
+      .answer-groups:not(:empty) { margin-block: 1rem; }
+      .answer-group { border: 1px solid var(--rule); border-radius: .75rem; padding: .8rem 1rem; }
+      .answer-group h2 { margin: 0 0 .45rem; color: var(--leaf); }
+      .answer-group ul, .answer-group ol { margin: 0; padding-inline-start: 1.25rem; }
+      .answer-group li { padding-block: .4rem; }
+      .answer-group li + li { border-top: 1px solid var(--rule); margin-block-start: .25rem; }
+      .answer-group li::marker { color: var(--leaf); }
+      .answer-group li p { margin-block: .2rem; }
+      .answer-value { font-weight: 650; color: var(--leaf); font-variant-numeric: tabular-nums; }
+      #answer-controls:not(:empty) { margin-block: .85rem 1rem; }
+      .answer-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; border: 0; padding: 0; margin: .55rem 0 0; }
+      #card button, .answer-fields input, .answer-fields select {
+        min-height: 44px; max-width: 100%; padding: .45rem .7rem; border: 1px solid var(--rule);
+        border-radius: .55rem; background: var(--paper); color: var(--ink); font: inherit;
+      }
+      #card button { color: var(--leaf); cursor: pointer; font-weight: 650; text-align: start; }
+      #card button[aria-disabled="true"] { opacity: .7; cursor: default; }
+      #card :focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; }
+      .answer-fields label { display: grid; gap: .15rem; }
+      .answer-fields input { width: 9rem; }
+      #answer-heading:focus { outline: 2px solid var(--leaf); outline-offset: 4px; }
+      #answer-feedback:empty, #answer-context:empty { margin: 0; }
+    </style>
+    <section id="card" hidden>
+      <header class="visit-opening">
+        <p class="label" id="answer-label"></p>
+        <h1 id="answer-heading" tabindex="-1"></h1>
+        <div id="answer-context"></div>
+      </header>
+      <p id="answer-feedback" role="status" aria-atomic="true"></p>
+      <div class="answer-groups" id="answer-groups"></div>
+      <div id="answer-controls"></div>
+      <div id="answer-notes"></div>
+    </section>
+    <script>
+    const toolName = "__EVERYDAY_TOOL__";
+    const [viewName, renderAnswer] = {
+      find_what_to_catch: ["catch guide", renderCatches],
+      browse_shops: ["shop guide", renderShops],
+      plan_earn_dough: ["Dough guide", renderDough],
+      plan_before_reset: ["reset planner", renderReset],
+    }[toolName];
+    document.getElementById("status").textContent = "Opening your " + viewName + "…";
+
+    function render(result) {
+      if (result?.isError || !result?.structuredContent) {
+        status("The " + viewName + " couldn’t load. Ask your assistant to try again.");
+        return;
+      }
+      for (const id of ["answer-context", "answer-controls", "answer-groups", "answer-notes", "answer-feedback"]) {
+        byId(id).replaceChildren();
+      }
+      const data = result.structuredContent;
+      renderAnswer(data);
+      if (data.observed_at) {
+        const label = ["cached", "saved_copy"].includes(data.retrieval) || data.status === "stale"
+          ? "Saved reference" : "Reference read";
+        answerNote(label + " · " + seenAt(data.observed_at));
+      }
+      byId("answer-notes").append(...refreshMessages(data, false));
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+      checkPrices();
+    }
+
+    function answerHeading(label, title, context) {
+      byId("answer-label").textContent = label;
+      byId("answer-heading").textContent = title;
+      if (context) byId("answer-context").append(element("p", context));
+    }
+
+    function answerNote(text) {
+      if (text) byId("answer-notes").append(element("p", text, "source"));
+    }
+
+    function answerGroup(title, rows, ordered = false) {
+      if (!rows.length) return;
+      const group = element("section", "", "answer-group");
+      const list = element(ordered ? "ol" : "ul");
+      list.append(...rows);
+      group.append(element("h2", title), list);
+      byId("answer-groups").append(group);
+    }
+
+    function answerRow(name, value, ...notes) {
+      const row = element("li");
+      row.append(element("strong", name));
+      if (value) row.append(element("p", value, "answer-value"));
+      for (const note of notes.filter(Boolean)) row.append(element("p", note, "source"));
+      return row;
+    }
+
+    function answerExpiry(node, deadline, current, expired) {
+      if (!Number.isFinite(deadline)) return;
+      node.textContent = current;
+      // The shell updates this node in place even while a player is using the controls.
+      node.dataset.seedEnd = deadline / 1000;
+      node.dataset.seedExpiredText = expired;
+    }
+
+    function unixDeadline(seconds) {
+      return Number.isSafeInteger(seconds) && seconds > 0 ? seconds * 1000 : NaN;
+    }
+
+    function canCall() {
+      return Boolean(hostCapabilities.serverTools && toolArguments !== null);
+    }
+
+    function answerButton(label, action) {
+      const button = element("button", label);
+      button.type = "button";
+      button.addEventListener("click", () => { if (!pending) action(button); });
+      return button;
+    }
+
+    function requestAnswer(name, args, feedback, action) {
+      if (pending) return;
+      const controls = [...byId("card").querySelectorAll("button")];
+      for (const button of controls) button.setAttribute("aria-disabled", "true");
+      feedback.textContent = name === "record_catch" ? "Saving this catch…" : "Checking with the server…";
+      callCardTool(name, args, (data, result) => {
+        for (const button of controls) button.removeAttribute("aria-disabled");
+        action(data, result);
+      });
+    }
+
+    function recheck(changes) {
+      const args = {...toolArguments, ...changes};
+      const feedback = byId("answer-feedback");
+      requestAnswer(toolName, args, feedback, (data, result) => {
+        if (!data) {
+          feedback.textContent = "The server didn’t return a new answer. The previous answer is still shown.";
+          return;
+        }
+        toolArguments = args;
+        render(result);
+        byId("answer-heading").focus();
+      });
+    }
+
+    function controls(...nodes) {
+      const group = element("div", "", "answer-fields");
+      group.append(...nodes);
+      byId("answer-controls").append(group);
+    }
+
+    function field(name, input) {
+      const label = element("label", name);
+      label.append(input);
+      return label;
+    }
+
+    function numberField(value, min, max) {
+      const input = element("input");
+      input.type = "number";
+      input.min = min;
+      input.max = max;
+      input.required = true;
+      if (value != null) input.value = value;
+      return input;
+    }
+
+    function numberValue(input) {
+      if (input.reportValidity() && Number.isSafeInteger(input.valueAsNumber)) return input.valueAsNumber;
+    }
+
+    function nextPage(offset, label) {
+      if (canCall() && Number.isInteger(offset)) controls(answerButton(label, () => recheck({offset})));
+    }
+
+    function planetChoices(planets, heading = "Choose a planet") {
+      if (!canCall() || !planets?.length) return;
+      const select = element("select");
+      planets.forEach((planet, index) => {
+        const option = element("option", planetLabel(planet));
+        option.value = index;
+        select.append(option);
+      });
+      controls(field(heading, select), answerButton("Use this planet", () =>
+        recheck({planet: planets[Number(select.value)]})));
+    }
+
+    function conditionsText(asked) {
+      return [asked.habitat, asked.region, asked.season,
+        Number.isInteger(asked.planet_hour) && asked.planet_hour + ":00 in game", asked.weather].filter(Boolean).join(" · ");
+    }
+
+    function windowsText(windows) {
+      return (windows ?? []).slice(0, 2).map(window => [window.regions?.join(", "), window.seasons?.join(", "),
+        window.hours?.map(hours => Array.isArray(hours) ? hours.join("–") : hours).join(", "),
+        window.weather?.join(", ")].filter(Boolean).join(" · ")).filter(Boolean).join(" / ");
+    }
+
+    function conditionsControls(data) {
+      if (!canCall()) return;
+      const asked = data.asked ?? data.conditions ?? {};
+      const hour = numberField(asked.planet_hour, 0, 23);
+      hour.required = false;
+      const weather = element("select");
+      for (const [label, value] of [["Any weather", ""], ["Dry", "dry"], ["Rain", "rain"], ["Snow", "snow"]]) {
+        const option = element("option", label);
+        option.value = value;
+        weather.append(option);
+      }
+      weather.value = asked.weather ?? "";
+      controls(field("Game hour (0–23)", hour), field("Weather", weather),
+        answerButton("Check these conditions", () => {
+          if (!hour.reportValidity()) return;
+          recheck({planet_hour: hour.value ? hour.valueAsNumber : null, weather: weather.value || null,
+            ...(toolName === "find_what_to_catch" ? {offset: 0} : {})});
+        }));
+    }
+
+    function saveCatch(button, creature, planet) {
+      const feedback = byId("answer-feedback");
+      const args = {names: [creature.name], planet, language: toolArguments.language ?? "eng"};
+      requestAnswer("record_catch", args, feedback, data => {
+        const saved = data?.catches?.find(row => row.catalogue_id === creature.id);
+        if (!samePlanet(data?.planet, planet) || !["discovered", "already_discovered"].includes(saved?.status)) {
+          feedback.textContent = "The catch wasn’t confirmed for this list. Check the planet’s journal before trying again.";
+          return;
+        }
+        feedback.textContent = saved.status === "discovered" ? "Recorded " + saved.name + " as caught."
+          : saved.name + " was already recorded.";
+        const receipt = element("p", feedback.textContent, "answer-value");
+        receipt.tabIndex = -1;
+        button.replaceWith(receipt);
+        receipt.focus();
+        if (!byId("recheck-catches")) {
+          const refresh = answerButton("Update collection marks", () => recheck({planet}));
+          refresh.id = "recheck-catches";
+          controls(refresh);
+        }
+      });
+    }
+
+    function renderCatches(data) {
+      const asked = data.asked ?? {};
+      const creatures = data.creatures ?? [];
+      const spots = data.spots ?? [];
+      answerHeading("What can I catch?", data.status !== "ok" ? "Creature reference unavailable"
+        : spots.length ? "Catches at the same spot" : creatures.length ? "Catches for these conditions"
+        : "No catches on this page", conditionsText(asked));
+      if (data.role) byId("answer-context").append(element("p", "Planet " + planetLabel(data.role), "source"));
+      if (!data.you_have && !data.role) answerNote("Choose a planet in chat to check saved collection marks.");
+      if (data.skip_ones_i_have) answerNote(data.skip_ones_i_have);
+      if (data.listed_without_ones_you_have != null) {
+        answerNote("Discovered and donated catches hidden. Remaining matches: " + data.listed_without_ones_you_have + ".");
+      }
+      if (data.unmatched_creature_notes) answerNote("Some saved creature notes could not be matched.");
+      if (data.message || data.action) answerNote(data.message ?? data.action);
+      const groups = {"Still needed": [], "No saved mark": [], "Already discovered or donated": []};
+      for (const creature of creatures) {
+        const mark = creature.you?.status;
+        const owned = ["donated", "discovered"].includes(mark);
+        const needed = mark === "new_to_you";
+        const fit = {listed: "Matches a listed window", open: "No limit listed for these conditions",
+          unconfirmed: "Conditions unconfirmed"}[creature.fit];
+        const evidence = creature.you?.evidence?.filter(entry => needed
+          ? ["wanted", "not_donated"].includes(entry.kind) : entry.kind === mark) ?? [];
+        const dates = evidence.map(entry => entry.observed_at).filter(stamp => Number.isFinite(Date.parse(stamp)));
+        const latest = dates.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+        const windows = windowsText(creature.windows);
+        const row = answerRow(creature.name ?? creature.id, {donated: "Donated", discovered: "Discovered"}[mark],
+          [creature.habitat, fit].filter(Boolean).join(" · "), windows && "Listed windows · " + windows,
+          latest && "Collection mark recorded " + seenAt(latest));
+        if (!owned && canCall() && data.role && creature.name) {
+          row.append(answerButton("Record " + creature.name + " as caught", button => saveCatch(button, creature, data.role)));
+        }
+        groups[owned ? "Already discovered or donated" : needed ? "Still needed" : "No saved mark"].push(row);
+      }
+      for (const [label, rows] of Object.entries(groups)) answerGroup(label, rows);
+      if (spots.length) {
+        answerGroup("Shared spots", spots.map(spot => answerRow(spot.habitat + " · " + spot.regions.join(", "),
+          spot.first_hour + ":00–" + spot.last_hour + ":00 in game",
+          [spot.season, spot.weather === "any" ? "Any weather" : spot.weather].join(" · "),
+          spot.needed?.length && "Still needed · " + spot.needed.join(", "),
+          spot.unknown?.length && "No saved mark · " + spot.unknown.join(", "))));
+      }
+      if (data.check_only?.reason) answerNote(data.check_only.reason);
+      if (data.islets_only) answerNote(data.islets_only);
+      if (creatures.length || spots.length) answerNote("Listed windows show where a catch can appear. Check access and conditions in game.");
+      conditionsControls(data);
+      const offsets = spots.map(spot => spot.next_offset).filter(Number.isInteger);
+      nextPage(data.next_offset ?? (offsets.length ? Math.min(...offsets) : null), "Next catch page");
+    }
+
+    function offerRow(offer) {
+      const row = answerRow(offer.name, priceText(offer),
+        offer.shop, offer.temporary && "Conditional offer · End time unconfirmed",
+        offer.restocks && "Listed restock · " + offer.restocks,
+        offer.limit_per_purchase && "Limit " + offer.limit_per_purchase + " per purchase",
+        offer.shop_level && "Shop level " + offer.shop_level);
+      const sighting = offer.home_sighting;
+      if (sighting) {
+        row.append(element("p", [sighting.source, sighting.label, "Seen " + seenAt(sighting.observed_at), "Shelf price unconfirmed"]
+          .filter(Boolean).join(" · "), "source"));
+        const period = element("p", "Shelf refresh time unknown.", "source");
+        const deadline = unixDeadline(sighting.period_ends_unix);
+        if (sighting.observation_pending) period.textContent = "Shelf reading time needs checking.";
+        else if (sighting.period_expired) period.textContent = "Saved shelf period ended. Check current stock in game.";
+        else if (Number.isFinite(deadline)) answerExpiry(period, deadline, "Recorded shelf refresh · " + seenAt(new Date(deadline)),
+          "Saved shelf period ended. Check current stock in game.");
+        row.append(period);
+      }
+      return row;
+    }
+
+    function priceText(offer) {
+      return offer.price == null || !offer.currency ? "Price unknown" : offer.price.toLocaleString() + " " + offer.currency;
+    }
+
+    function renderShops(data) {
+      const budget = data.budget;
+      const title = {shelves: "Browse the shelves", ok: budget?.status === "known" ? "Offers within your budget" : "Listed offers",
+        nothing_within_budget: "Nothing listed within this budget", no_listed_match: "No listed match",
+        choose_currency: "Choose a currency", balance_unknown: "Balance unknown"}[data.status];
+      const offers = data.entries ?? [];
+      const conditional = data.conditional_offers ?? [];
+      const emptyPage = data.status === "ok" && !offers.length && !conditional.length;
+      const context = budget?.status === "known" ? budget.amount.toLocaleString() + " " + budget.currency : budget?.currency;
+      answerHeading("Shop offers", emptyPage ? "No offers on this page" : title ?? "Shop reference unavailable", context);
+      if (!title && canCall()) controls(answerButton("Try shop lookup again", () => recheck({})));
+      if (budget?.status === "known") {
+        byId("answer-context").append(element("p", [budget.source,
+          budget.observed_at && "Counted " + seenAt(budget.observed_at), budget.observed_at && "Check your current balance in game."]
+          .filter(Boolean).join(" · "), "source"));
+      }
+      if (budget?.future_counts?.length) answerNote("Check the saved balance date before using it.");
+      answerNote(data.unread_shelf);
+      answerNote(data.item_matched);
+      if (!title || data.status === "no_listed_match") answerNote(data.action);
+      answerGroup("Published shelves", (data.shelves ?? []).map(shelf => {
+        const row = answerRow(shelf.shop, shelf.listings + " listed", shelf.currencies.join(", "),
+          shelf.temporary && "Conditional shelf · End time unconfirmed");
+        if (canCall()) row.append(answerButton("Browse " + shelf.shop, () => recheck({shop: shelf.id, offset: 0})));
+        return row;
+      }));
+      answerGroup("Shop listings", offers.map(offerRow));
+      answerGroup("Conditional offers", conditional.map(offerRow));
+      const other = data.other_prices?.cheapest_by_currency ?? [];
+      answerGroup("Examples by currency", other.map(row => answerRow(row.name, priceText(row))));
+      const currencies = budget?.currencies ?? (other.length ? other.map(row => row.currency) : null);
+      if (canCall() && title) {
+        const amount = numberField(budget?.amount ?? toolArguments.budget, 0, Number.MAX_SAFE_INTEGER);
+        const money = element(currencies?.length ? "select" : "input");
+        if (money.tagName === "SELECT") {
+          for (const currency of currencies) money.append(element("option", currency));
+        } else {
+          money.value = budget?.currency ?? toolArguments.currency ?? "";
+          money.placeholder = "e.g. Footprint";
+        }
+        money.required = true;
+        controls(field("Currency", money), field("Budget", amount), answerButton("Check budget", () => {
+          const value = numberValue(amount);
+          if (value !== undefined && money.reportValidity() && money.value.trim()) {
+            recheck({currency: money.value.trim(), budget: value, offset: 0});
+          }
+        }));
+      }
+      nextPage(data.next_offset, "Next offers");
+    }
+
+    function marketPrice(node, text, market) {
+      const deadline = unixDeadline(market?.period_ends_unix);
+      if (!Number.isFinite(deadline)) {
+        node.textContent = "Quote timing unconfirmed · " + text;
+        return;
+      }
+      answerExpiry(node, deadline, text + " · Bid ends " + seenAt(new Date(deadline)), "Bid expired · Was " + text);
+    }
+
+    function renderDough(data) {
+      const choosePlanet = data.status === "choose_planet";
+      const groups = [data.sell, data.catch, data.gather, data.cook_instead, data.cooking_comparisons];
+      answerHeading("Dough tonight", choosePlanet ? "Choose a planet"
+        : groups.some(rows => rows?.length) ? "Ways to earn Dough"
+        : data.incomplete || data.status ? "Dough choices unavailable" : "No priced choices in this plan",
+        [data.minutes && data.minutes + " minutes", conditionsText(data.conditions ?? {})].filter(Boolean).join(" · "));
+      if (choosePlanet) {
+        planetChoices(data.planets);
+        answerNote("Choose which planet’s saved bag and collection to use.");
+        return;
+      }
+      if (!data.role) answerNote("No planet selected. Saved bag and collection marks are unavailable.");
+      if (data.incomplete) answerNote(data.incomplete + " Unavailable: " + data.unavailable.join(", ") + ".");
+      if (data.market?.action) answerNote(data.market.action);
+      if (data.bag) answerNote(data.bag);
+      if (data.recount && Object.keys(data.recount).length) answerNote("Some saved stacks need a recount before use.");
+      if (data.future_counts?.length) answerNote("Counts dated after this plan were left out. Check their dates.");
+      answerGroup("Sell from the bag", (data.sell ?? []).map(stack => {
+        const value = stack.unit_dough == null ? "Price unknown" : stack.unit_dough + " Dough each";
+        const row = answerRow(stack.name, value, stack.quantity + " spare on the last count · " + seenAt(stack.observed_at),
+          stack.price === "normal" && "Normal listed price");
+        if (stack.price && stack.price !== "normal") marketPrice(row.querySelector(".answer-value"), value, data.market);
+        return row;
+      }));
+      answerGroup("Catch", (data.catch ?? []).map(creature => answerRow(creature.name,
+        creature.one_star_dough == null ? "Price unknown" : creature.one_star_dough + " Dough at one star",
+        [creature.habitat, creature.fit === "unconfirmed" && "Conditions unconfirmed"].filter(Boolean).join(" · "),
+        creature.keep_first_for?.length && "Keep the first for " + creature.keep_first_for.join(", "),
+        creature.collection === "unknown" && "No saved collection mark. Check before selling.",
+        windowsText(creature.windows))));
+      answerGroup("Gather", (data.gather ?? []).map(item => answerRow(item.name,
+        item.normal_dough == null ? "Price unknown" : item.normal_dough + " Dough each", item.where)));
+      const dishes = new Map([...(data.cook_instead ?? []), ...(data.cooking_comparisons ?? [])]
+        .map(dish => [dish.recipe_id, dish]));
+      answerGroup("Cook", [...dishes.values()].map(dish => {
+        const range = dish.cooking_sale?.dish_dough;
+        const price = range ? "About " + (range[0] === range[1] ? range[0] : range.join("–")) + " Dough per dish"
+          : "Dish price unknown";
+        const row = answerRow(dish.name, price, dish.check_card && "Check the recipe card in game.");
+        const raw = element("p", dish.raw_dough == null ? "Raw ingredient value unknown"
+          : dish.raw_dough + " Dough for the same ingredients raw", "source");
+        if (dish.raw_dough != null && dish.ingredients?.some(item => item.price && item.price !== "normal")) {
+          marketPrice(raw, raw.textContent, data.market);
+        }
+        row.append(raw);
+        return row;
+      }));
+      const codes = data.codes;
+      if (codes?.status === "ok") {
+        answerGroup("Codes to check", codes.codes.map(code => {
+          const row = answerRow(code.code, code.dough + " Dough if accepted",
+            code.last_checked_on && "Last reported · " + code.last_checked_on);
+          const timing = element("p", "Code expiry unconfirmed", "source");
+          answerExpiry(timing, Date.parse(code.expires_at), "Listed expiry · " + seenAt(code.expires_at), "Listed expiry passed");
+          row.append(timing);
+          return row;
+        }));
+        answerNote(codes.codes.length && codes.coverage);
+      } else if (codes) {
+        answerNote("The Dough code list couldn’t be read.");
+      }
+      if (data.unpriced?.length) answerNote("Some spare stacks have no known price.");
+      if (data.normal_price_note) answerNote(data.normal_price_note);
+      if (groups.some(rows => rows?.length)) answerNote("Prices use the units shown. Catching and gathering rates are unknown.");
+      if (canCall()) {
+        conditionsControls(data);
+        const minutes = numberField(data.minutes, 1, 1440);
+        controls(field("Minutes to play", minutes), answerButton("Update time", () => {
+          const value = numberValue(minutes);
+          if (value !== undefined) recheck({minutes: value});
+        }));
+      }
+    }
+
+    function resetDate(stamp, zone) {
+      return new Date(stamp).toLocaleString(undefined, {
+        dateStyle: "medium", timeStyle: "short", timeZone: zone || undefined,
+      });
+    }
+
+    function renderReset(data) {
+      const reset = data.reset;
+      const next = Date.parse(reset?.next_local);
+      const zone = data.local_timezone;
+      const dated = Number.isFinite(next);
+      const title = dated ? "Reset · " + resetDate(reset.next_local, zone) : "Reset time unknown";
+      answerHeading("Before reset", title, [zone, data.minutes_available && data.minutes_available + " minutes to play"]
+        .filter(Boolean).join(" · "));
+      if (dated) answerExpiry(byId("answer-heading"), next, title, "Reset passed · " + resetDate(reset.next_local, zone));
+      if (reset?.basis === "player_report") answerNote("Reset time from your report.");
+      if (reset?.game_server) answerNote("Game server · " + reset.game_server);
+      if (data.as_of_local) answerNote("Plan checked " + resetDate(data.as_of_local, zone) + (zone ? " · " + zone : ""));
+      if (data.planet_choice) answerNote(data.planet_choice);
+      if (data.featured_crop_rotation?.status && !["ok", "needs_game_server_or_date"].includes(data.featured_crop_rotation.status)) {
+        answerNote("The featured crop calendar couldn’t be read.");
+      }
+      answerNote(data.harvest_bid?.action);
+      const steps = data.actions ?? [];
+      answerGroup("In deadline order", steps.map(step => {
+        const row = answerRow(step.action);
+        const deadline = Date.parse(step.deadline_local);
+        const time = element("p", "Deadline unknown", "answer-value");
+        if (Number.isFinite(deadline)) {
+          const local = resetDate(step.deadline_local, zone);
+          answerExpiry(time, deadline, "By " + local, "Deadline passed · " + local);
+        }
+        row.append(time);
+        return row;
+      }), true);
+      if (steps.length) answerNote("Check task completion in game.");
+      if (!steps.length) answerNote(data.action ?? "No steps returned for this plan.");
+      if (canCall()) {
+        planetChoices(data.planets);
+        const minutes = numberField(data.minutes_available, 1, 1440);
+        controls(field("Minutes to play", minutes), answerButton("Update time", () => {
+          const value = numberValue(minutes);
+          if (value !== undefined) recheck({minutes: value});
+        }), answerButton("Recheck deadlines", () => recheck({})));
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => checkPrices());
+    </script>

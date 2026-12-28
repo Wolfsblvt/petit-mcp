@@ -173,6 +173,10 @@ READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorld
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
+CATCH_VIEW = "ui://petit-planet/catches-v1.html"
+SHOP_VIEW = "ui://petit-planet/shops-v1.html"
+DOUGH_VIEW = "ui://petit-planet/dough-v1.html"
+RESET_VIEW = "ui://petit-planet/before-reset-v1.html"
 SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 CROP_QUOTE_VIEW = "ui://petit-planet/crop-quote-v1.html"
 HARVEST_SALE_VIEW = "ui://petit-planet/harvest-sale-v1.html"
@@ -1397,7 +1401,8 @@ async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
     return await dyeing.with_dyeing(await recipes.furniture_acquisition(item, quantity, language), language)
 
 
-@mcp.tool(title="Browse shops and check prices", description=shopping.GUIDE, annotations=READ_SOURCE)
+@mcp.tool(title="Browse shops and check prices", description=shopping.GUIDE, annotations=READ_SOURCE,
+          meta={"ui": {"resourceUri": SHOP_VIEW}})
 async def browse_shops(shop: Name | None = None, item: Name | None = None, kind: Name | None = None,
                        currency: Name | None = None, budget: ItemCount | None = None, affordable: StrictBool = False,
                        planet: PlanetRole | None = None, language: Language = "eng",
@@ -1754,7 +1759,8 @@ async def find_creature_homes(kind: catching.KindWord | None = None, creature: N
     return {**result, "role": planet.model_dump()} if planet else result
 
 
-@mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
+@mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE,
+          meta={"ui": {"resourceUri": CATCH_VIEW}})
 async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                              planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                              region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
@@ -1906,7 +1912,8 @@ async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | 
                                       book.gift_reports(**role) if planet else visits.GiftReports({}))
 
 
-@mcp.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
+@mcp.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE,
+          meta={"ui": {"resourceUri": DOUGH_VIEW}})
 async def plan_earn_dough(minutes: Minutes | None = None, season: catching.SeasonChoice | None = None,
                           planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                           region: catching.Region | None = None, language: Language = "eng",
@@ -2690,7 +2697,7 @@ async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, 
     return {**result, **market_weeks.price_updates()}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": RESET_VIEW}})
 async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
                             snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                             harvest: Harvest | None = None, home_only: bool = False,
@@ -3259,6 +3266,22 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def harvest_sale_view() -> str:
         """Show the returned sale comparison and let the player reprice the same sale."""
         return _assistant_card("harvest-sale.html")
+
+    @app.resource(CATCH_VIEW, title="Catches", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def catches_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "find_what_to_catch")
+
+    @app.resource(SHOP_VIEW, title="Shop offers", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def shop_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "browse_shops")
+
+    @app.resource(DOUGH_VIEW, title="Ways to earn Dough", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def dough_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "plan_earn_dough")
+
+    @app.resource(RESET_VIEW, title="Before reset", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def reset_view() -> str:
+        return _assistant_card("everyday-answer.html").replace("__EVERYDAY_TOOL__", "plan_before_reset")
 
     @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def seed_view() -> str:

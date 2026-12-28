@@ -52,7 +52,9 @@ from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, c
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
-from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, HARVEST_SALE_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
+from .server import (CALENDAR_VIEW, CATCH_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, DOUGH_VIEW, GIFT_VIEW,
+                     HARVEST_SALE_VIEW, PLAY_PLAN_VIEW, RESET_VIEW, SEED_VIEW, SETUP_VIEW, SHOP_VIEW, SNOWFALL_VIEW,
+                     VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
                      get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
@@ -2601,7 +2603,8 @@ def application(settings: CommunitySettings, keys=None):
         result = await creature_homes.guide(kind, creature, language, records=counts, reports=gifts, collection=collection)
         return {**result, "role": planet.model_dump()} if planet else result
 
-    @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
+    @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE,
+              meta={"ui": {"resourceUri": CATCH_VIEW}})
     async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                                  planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                                  region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
@@ -2625,7 +2628,8 @@ def application(settings: CommunitySettings, keys=None):
         return {**result, "role": planet.model_dump()} if planet is not None else result
 
     @app.tool(title="Browse shops and check prices", annotations=READ_SOURCE,
-              description=shopping.GUIDE + " Give shop_label for dated home sightings from a shared Starmigo display.")
+              description=shopping.GUIDE + " Give shop_label for dated home sightings from a shared Starmigo display.",
+              meta={"ui": {"resourceUri": SHOP_VIEW}})
     async def browse_shops(shop: Name | None = None, item: Name | None = None, kind: Name | None = None,
                            currency: Name | None = None, budget: ItemCount | None = None, affordable: StrictBool = False,
                            planet: PlanetRole | None = None, language: Language = "eng", shop_label: ShopLabel | None = None,
@@ -2790,7 +2794,8 @@ def application(settings: CommunitySettings, keys=None):
                                           await journal.list(player) if planet else [],
                                           await journal.gift_reports(player, **role) if planet else visits.GiftReports({}))
 
-    @app.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE)
+    @app.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE,
+              meta={"ui": {"resourceUri": DOUGH_VIEW}})
     async def plan_earn_dough(minutes: Minutes | None = None, season: catching.SeasonChoice | None = None,
                               planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                               region: catching.Region | None = None, language: Language = "eng",
@@ -3437,7 +3442,7 @@ def application(settings: CommunitySettings, keys=None):
                                                       if r.get("id") is not None and (home_only or str(r["id"]) in paired_ids))]
         return shop, board, None
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": RESET_VIEW}})
     async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
                                 snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                                 harvest: Harvest | None = None, label: ShopLabel | None = None,

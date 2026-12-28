@@ -9,6 +9,19 @@ from petit_mcp.ingredients import reserve_checks
 
 
 class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_everyday_tools_open_readable_app_resources(self):
+        tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+        names = ("find_what_to_catch", "browse_shops", "plan_earn_dough", "plan_before_reset")
+        uris = {tools[name].meta["ui"]["resourceUri"] for name in names}
+        self.assertEqual(len(uris), len(names))
+        for name in names:
+            with self.subTest(name=name):
+                uri = tools[name].meta["ui"]["resourceUri"]
+                card, = await server.mcp.read_resource(uri)
+                self.assertEqual(card.mime_type, "text/html;profile=mcp-app")
+                self.assertIn(f'const toolName = "{name}"', card.content)
+                self.assertIn("ui/initialize", card.content)
+
     async def test_harvest_sales_share_a_card_and_keep_the_single_crop_quote(self):
         tools = {tool.name: tool for tool in await server.mcp.list_tools()}
         sale_uri = "ui://petit-planet/harvest-sale-v1.html"
