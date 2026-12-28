@@ -17,7 +17,7 @@ DESCRIPTION = (
     "size, and your own guesses at what it is, such as anemone or mushroom. Give kind when sure: fish, bug, shore for a creature "
     "on the beach, or plant for flowers, crops, shells and other gathered things. Add habitat when they said where a creature was. "
     "Compare the returned descriptions with what they told you, name the best one or two as a possibility, and ask for one "
-    "detail that separates them. sells_for, dishes, exhibit and you help decide what to keep. For who wants it, use "
+    "detail that separates them. rarity, sells_for, dishes, exhibit and you help decide what to keep. For who wants it, use "
     "find_who_likes_item. If they want a hint or like keeping the mystery, use narrow_creature_sighting instead."
 )
 Look = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=40)]
@@ -85,6 +85,9 @@ def _answer(row: dict, matched: list[str], language: str, marks: dict | None) ->
               "kind": _kind(row)}
     if creature:
         answer["habitat"] = hunting.place_name(row, language)
+        answer["rarity"] = ingredient_groups.creature_rarity(row)
+        if lives := ingredient_groups.recipe_fact(row, "Distribution", language):
+            answer["distribution"] = lives
         answer["windows"] = catching.listed_windows(row["spawn"] if isinstance(row.get("spawn"), list) else [])
         if exhibit := ingredient_groups.recipe_fact(row, "Exhibit", language):
             answer["exhibit"] = exhibit
@@ -122,5 +125,6 @@ async def identify(looks: list[str], kind: str | None, habitat: hunting.Habitat 
             "coverage": "Descriptions cover catchable creatures, gathered things and crops, and some never mention a color. "
                         "A match is a possibility, not proof. A picture or one more detail helps. "
                         + ("Try other words for the same look, or drop the kind and habitat. " if not ranked else "")
+                        + "Everyday creatures have no listed rarity. The stars on one catch show its size instead. "
                         + "Without a saved mark, whether the player already has it is unknown.",
             "source": "https://miracleparade.com"}

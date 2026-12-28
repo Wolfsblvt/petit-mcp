@@ -42,7 +42,7 @@ enum OmnidexLookup {
     }
 
     static let tool = Tool(name: "plan_omnidex_rewards", title: "Which Omnidex reward is closest?",
-        description: "Compare reported subgroup counts with public milestones, even without a planet. Include dated category counts and score when available. Do not divide a combined plants or creatures count.",
+        description: "How do I earn Omni-Vouchers, and which reward is closest? Compare reported subgroup counts with public milestones, even without a planet or a count. Include dated category counts and score when available. Do not divide a combined plants or creatures count.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "subgroup_counts": ["type": "object", "additionalProperties": false, "properties":
                 .object(Dictionary(uniqueKeysWithValues: OmnidexRewards.subgroups.map {
@@ -127,9 +127,6 @@ enum OmnidexLookup {
             throw MCPError.invalidParams("Supply only subgroup counts for this planet.")
         }
         let counts = try Self.counts(args["subgroup_counts"])
-        if role == nil && counts.isEmpty {
-            return "Give a discovery count for fish, insects, shore-dwellers, crops or flowers, or open a planet with saved counts."
-        }
         let guide = try await OmnidexRewards.load(using: reader, language: GameLanguage.selected.rawValue)
         let report = guide.plan(role: role, readings: readings, counts: counts, saved: saved).report
         return [guide.offlineNotice, report].compactMap { $0 }.joined(separator: "\n")

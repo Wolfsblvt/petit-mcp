@@ -48,6 +48,13 @@ class FeaturedWeeks(unittest.IsolatedAsyncioTestCase):
             found = (await self.weeks({"Tomato": ["Tomato"], "Wheat": ["Wheat"]}, "2026-03-14T23:00:00+00:00", region))["greenmarket_weeks"]
             self.assertEqual([row["crop"] for row in found["crops"] if "featured_now_until" in row], [running])
 
+    def test_the_next_price_change_follows_each_servers_clock(self):
+        # 11:30 UTC is 06:30 in America, 12:30 in Europe and 19:30 on both Asian servers.
+        found = market_weeks.price_updates(datetime.fromisoformat("2026-03-10T11:30:00+00:00"))["price_updates"]
+        self.assertEqual(found["server_time"], ["12:00", "20:00"])
+        self.assertEqual(found["next_utc"], {"america": "2026-03-10T17:00:00+00:00", "europe": "2026-03-10T19:00:00+00:00",
+                                             "asia, tw_hk_mo": "2026-03-10T12:00:00+00:00"})
+
     async def test_an_unreadable_calendar_leaves_the_rest_of_the_answer_alone(self):
         for data in (None, {"market": "soon"}, {"market": [{"start": "x"}]}):
             self.assertEqual(await self.weeks({"Tomato": ["Tomato"]}, data=data), {})

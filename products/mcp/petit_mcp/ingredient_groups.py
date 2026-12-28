@@ -62,6 +62,11 @@ def sell_price(item: dict) -> int | float | None:
     return amount
 
 
+def creature_rarity(row: dict) -> str:
+    """The game calls a tier 3 creature rare when it is first caught, and uses the same tier names for furniture."""
+    return {2: "uncommon", 3: "rare"}.get(listed_price(row.get("rarity")), "none listed")
+
+
 def _grade(row: dict, table: str):
     """Plants record the grade they cook at. Creatures record it as their star rarity."""
     value = row.get("cookingGrade") if table != "critter" else listed_price(row.get("rarity"))

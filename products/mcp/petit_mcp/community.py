@@ -28,6 +28,7 @@ from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
+from . import creature_homes
 from . import catch_log, catch_up, crafting, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
@@ -2570,6 +2571,22 @@ def application(settings: CommunitySettings, keys=None):
             donations = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"]
         return await finds.identify(looks, kind, habitat, language, collection, donations)
 
+    @app.tool(title=creature_homes.TITLE, description=creature_homes.DESCRIPTION, annotations=READ_SOURCE)
+    async def find_creature_homes(kind: catching.KindWord | None = None, creature: Name | None = None,
+                                  planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+        player = player_subject()
+        if not planet:
+            planet, _ = week.resolve_planet(None, await journal.planning_roles(player))
+        counts, gifts, collection = [], None, []
+        if planet:
+            counts = await journal.ingredient_counts(player, planet.uid, planet.server)
+            gifts = await journal.gift_reports(player, planet.uid, planet.server)
+            page = await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
+                                                    creatures_only=True)
+            collection = page["entries"]
+        result = await creature_homes.guide(kind, creature, language, records=counts, reports=gifts, collection=collection)
+        return {**result, "role": planet.model_dump()} if planet else result
+
     @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
     async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                                  planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
@@ -3840,7 +3857,7 @@ def application(settings: CommunitySettings, keys=None):
                                     gift_clock: before_reset.ClockReport | None = None,
                                     use_saved_checklist: bool = True) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
-        Works with no planet or goals yet. For a new player's first steps, also use search_game_guides for the beginner guide.
+        Works with no planet or goals yet. first_days then holds what a new player should know early.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
         Set done only when the checkmark or open state is clear. Verify current counters before acting.
         The selected planet's saved board supplies tasks when checklist is omitted, or the personal board in an unscoped plan.
@@ -4077,7 +4094,8 @@ def application(settings: CommunitySettings, keys=None):
         elif not suggestions:
             action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
-        return {"recommendations": suggestions, **goals, "session_settings": settings,
+        return {"recommendations": suggestions, **(await starting.first_days() if suggest_tasks and not roles and uid is None else {}), **goals,
+                "session_settings": settings,
                 "suggest_task_search": suggest_tasks, "write_allowed": WRITE in get_access_token().scopes,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **travel.choices(),

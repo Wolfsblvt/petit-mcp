@@ -237,7 +237,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(answer["suggestion"]["name"], "Fern")
                         self.assertEqual(answer["neighbors"][1]["rewards"]["recipe"]["ownership"], "owned")
                     else:
-                        self.assertEqual(answer["status"], "roster_needed")
+                        # Another player sees only the level they gave, with nothing from the first player's roster.
+                        self.assertEqual([row["name"] for row in answer["neighbors"]], ["Fern"])
+                        self.assertEqual(answer["neighbors"][0]["rewards"]["recipe"]["ownership"], "unknown")
                     named = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Glenn"})
                     self.assertFalse(named["structuredContent"]["neighbors"][0]["listed"])
                     fern = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Fern"})
@@ -843,7 +845,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["structuredContent"]["recommendation"]["first"]["islet"], "Pebble Pond Islet")
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
-        routes = {"list_planets", "find_what_to_catch", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
+        routes = {"list_planets", "find_what_to_catch", "find_creature_homes", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
                   "resolve_quest_dish", "plan_crop_breeding", "plan_flower_breeding", "plan_hair_dye", "plan_before_reset", "plan_recorded_harvest_sale",
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit",
@@ -858,6 +860,31 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         opening = (initialized.instructions or "")[:2000]
         self.assertEqual({name for name in routes if name not in opening}, set())
         self.assertEqual(routes - offered, set())
+
+    async def test_creature_home_crafting_uses_the_callers_saved_bag(self):
+        from test_creature_homes import TABLES
+
+        async def counts(journal, player, uid, server):
+            self.assertEqual((uid, server), ("42", "fixture"))
+            return [{"item_id": "forage.1", "quantity": 2, "observed_at": "2026-01-01T10:00:00Z"}] if player == "reader" else []
+
+        async def public_table(path, **params):
+            self.assertEqual(params, {"langs": "deu,eng"})
+            return {"status": "ok", "data": TABLES[path]}
+
+        with (patch.object(CommunityJournal, "ingredient_counts", counts),
+              patch.object(CommunityJournal, "gift_reports", return_value=None),
+              patch.object(CommunityJournal, "collection_entries", return_value={"entries": []}),
+              patch("petit_mcp.catalogue.fetch", side_effect=public_table)):
+            async with self.running():
+                for player, missing in (("reader", 1), ("another", None)):
+                    result = await self.call(self.token(player, READ), "find_creature_homes",
+                                             {"planet": {"uid": "42", "server": "fixture"},
+                                              "creature": "Testforelle", "language": "deu"})
+                    self.assertFalse(result["isError"], result)
+                    answer = result["structuredContent"]
+                    self.assertEqual(answer["homes"][0]["recipe"]["materials"][0]["missing"], missing)
+                    self.assertEqual(answer["vignettes"]["setups"][0]["name"], "Testteich")
 
     async def test_hosted_wardrobe_guide_distinguishes_outfit_suggestions_and_dye_from_gifts(self):
         tool = "get_neighbor_wardrobe_guide"
@@ -909,8 +936,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await self.call(writer, "set_saved_task_done", check))["isError"])
             self.assertTrue((await self.call(writer, "save_task_checklist", report("Replaced")))["isError"])
 
-            with patch("petit_mcp.catalogue.fetch", side_effect=reset_reference):
+            def reference(path, **params):
+                if path == "/retrieve":
+                    return {"status": "ok", "data": {"chunks": [{"title": "Sample choices", "text": "Sample tip.",
+                                                                 "path": "/guides/things-you-cannot-undo"}]}}
+                return reset_reference(path, **params)
+
+            with patch("petit_mcp.catalogue.fetch", side_effect=reference):
                 visit = await answer(reader, "what_should_i_do_next")
+                self.assertIsNone(visit.get("first_days"))
+                started = await answer(reader, "what_should_i_do_next", {"use_saved_checklist": False})
+                self.assertEqual([row["excerpt"] for row in started["first_days"]["passages"]], ["Sample tip."])
+                self.assertIsNone((await answer(reader, "what_should_i_do_next", planet)).get("first_days"))
                 for skipped in (planet, {"use_saved_checklist": False}):
                     self.assertIsNone((await answer(reader, "what_should_i_do_next", skipped)).get("daily_plan"))
                 self.assertEqual(visit["daily_plan"]["saved_board"]["revision"], updated["revision"])

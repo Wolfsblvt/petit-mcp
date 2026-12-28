@@ -14,13 +14,14 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
 
-from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.fastmcp import Context, FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
+from . import creature_homes
 from . import starboat
 from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
@@ -54,18 +55,17 @@ BAG_GUIDANCE = (
 )
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
-    "\"My sofa\" or garden means the game. "
-    "Nothing needs connecting first. Check records before asking. Use list_planets or answer from chat. "
-    "Bag full, review_bag_space. What did I miss, get_returning_player_brief with away_days or include_game. "
-    "Use their language. "
-    "Earn Dough or what sells best, plan_earn_dough; "
+    "\"My sofa\", garden or pet means in-game. Nothing needs connecting first. "
+    "Check list_planets before asking or answer from chat. Use their language. "
+    "Bag full, review_bag_space. What did I miss, get_returning_player_brief (away_days or include_game). "
+    "Earn Dough, what sells best, plan_earn_dough; "
     "easy achievements tonight, plan_achievements. "
     "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
-    "Days off, plan_bigger_project. "
-    "Whose friendship first or Glenn's next unlock, plan_neighbor_bonds. "
+    "Days off or what unlocks next, plan_bigger_project. "
+    "Whose friendship first, Glenn's next unlock, plan_neighbor_bonds. "
     "Which islet, plan_starsea_voyage. "
-    "Who moves in, plan_neighbor_invitation. "
-    "On request record_catch, undo with take_back_catch. "
+    "Move-ins, plan_neighbor_invitation. "
+    "On request record_catch or take_back_catch. "
     "Shops, stall upgrade, browse_shops with budget; "
     "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
@@ -74,7 +74,7 @@ PLAYER_QUESTIONS = (
     "cook or sell raw, find_dishes_from_my_bag with said_counts; "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
     "a Neighbor's likes or day, plan_neighbor_visit; "
-    "what to plant, compare_crops_to_plant; "
+    "planting, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before bed, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
@@ -82,13 +82,13 @@ PLAYER_QUESTIONS = (
     "crafting, find_crafts_from_my_bag with said_counts; "
     "furniture, plan_furniture; a list, plan_crafting_session; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
-    "catching, find_what_to_catch (same_spot); "
+    "catching, find_what_to_catch (same_spot); pets, find_creature_homes; "
     "my find, identify_what_i_found; a sighting, narrow_creature_sighting; "
     "who likes an item, find_who_likes_item; "
     "my last week, what_did_i_do. "
-    "Save Chef progress with record_cooking_report, changes with change_bag_by_name, "
-    "totals with record_named_bag_counts, visits or gifts with record_neighbor_visit, "
-    "memories with remember_journal_page, such as a friend's planet code and what they like, with the planet when it belongs to one. "
+    "Save Chef progress, record_cooking_report; bag changes, change_bag_by_name; "
+    "bag totals, record_named_bag_counts; visits or gifts, record_neighbor_visit; "
+    "memories, remember_journal_page. Keep a friend's planet code or likes with the relevant planet. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
     "Mark the matching goal with finish_goal, say so, and offer to keep the moment with remember_journal_page. "
@@ -1720,6 +1720,22 @@ async def identify_what_i_found(looks: finds.Looks, kind: finds.FoundKind | None
     return await finds.identify(looks, kind, habitat, language, collection, donations)
 
 
+@mcp.tool(title=creature_homes.TITLE, description=creature_homes.DESCRIPTION, annotations=READ_SOURCE)
+async def find_creature_homes(kind: catching.KindWord | None = None, creature: Name | None = None,
+                              planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+    book = journal()
+    if not planet and book.path.is_file():
+        planet, _ = week.resolve_planet(None, book.planning_roles())
+    counts, gifts, collection = [], None, []
+    if planet:
+        counts = book.ingredient_counts(planet.uid, planet.server)
+        gifts = book.gift_reports(planet.uid, planet.server)
+        collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0,
+                                             creatures_only=True)["entries"]
+    result = await creature_homes.guide(kind, creature, language, records=counts, reports=gifts, collection=collection)
+    return {**result, "role": planet.model_dump()} if planet else result
+
+
 @mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
 async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                              planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
@@ -2526,10 +2542,11 @@ async def crop_buyers_and_weeks(crop: str, quantity: Annotated[int, Field(ge=1)]
                                 limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
     home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip.
-    For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next.
+    For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next,
+    and price_updates when today's prices change.
     To judge a bid the player mentions, place it in published_price: the normal price and Greenmarket range of that grade."""
     weeks, price = await asyncio.gather(market_weeks.featured({crop: [crop]}), crop_prices.published(crop))
-    return {**find_crop_buyers(crop, quantity, limit), **weeks, **price}
+    return {**find_crop_buyers(crop, quantity, limit), **weeks, **price, **market_weeks.price_updates()}
 
 
 def buyer_comparison(shop: dict, board: dict, crop: str, quantity: int, limit: int) -> dict:
@@ -2802,10 +2819,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
                                lowest_favor_first: bool = False, use_saved_checklist: bool = True,
                                gifted_since: AwareDatetime | None = None,
-                               gift_clock: before_reset.ClockReport | None = None) -> PrivatePlayPlan:
+                               gift_clock: before_reset.ClockReport | None = None,
+                               asked_by: Context | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
-    Works with no planet or goals yet. For a new player's first steps, also use search_game_guides for the beginner guide.
+    Works with no planet or goals yet. first_days then holds what a new player should know early.
     For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
     An explicitly supplied checklist overrides saved counters. Otherwise read the saved board for the selected planet,
     or the personal board in an unscoped plan. Set use_saved_checklist=false to skip it for this visit.
@@ -3087,7 +3105,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                    else book.last_planet_card_at(**roles[0]))
     home_crop_period = {"observed_at": shop["observed_at"], **period(shop, "crops")} if shop.get("observed_at") else None
     refresh_available = collector_refresh_available(book.path.parent)
-    return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
+    # The terminal companion calls this plan directly and shows its own first steps.
+    new_player = suggest_tasks and not roles and uid is None and asked_by is not None
+    return {"recommendations": suggestions, **(await starting.first_days() if new_player else {}), **goals,
+            "session_settings": settings, "market_status": shop["status"],
             "market_refresh_available": refresh_available,
             "planet_card_refresh_available": refresh_available,
             **({"home_crop_period": home_crop_period} if home_crop_period else {}),
