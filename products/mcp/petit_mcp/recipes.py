@@ -267,6 +267,16 @@ def _meal_effects_by_recipe(data: dict, language: str, query: str | None, *, gif
     return effects
 
 
+def _meal_effect_choices(data: dict, language: str, *, gifted_only: bool) -> list[dict]:
+    """List each published effect once, without its tier, so "fishing" can find the one that helps with it."""
+    choices = {}
+    for listed in _meal_effects_by_recipe(data, language, None, gifted_only=gifted_only).values():
+        for effect in listed:
+            name = re.sub(r"\s+[IVX]+$", "", effect["name"])
+            choices.setdefault(name, {"name": name, "when": effect["when"], "description": effect["description"]})
+    return sorted(choices.values(), key=lambda choice: choice["name"])
+
+
 async def discoveries(states: PlanningStates, chef_level: int | None, cookware: str | None,
                       language: str, limit: int, offset: int, *, include_discovered: bool = False,
                       ingredient_id: IngredientId | None = None, category: DishCategory | None = None,
@@ -289,6 +299,11 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
         return {**result, "status": "meal_effects_unavailable",
                 "action": "The catalogue did not supply meal effects. Try your effect again later or compare all dishes."}
     effects = _meal_effects_by_recipe(data, language, meal_effect, gifted_only=gifted_effects_only)
+    if meal_effect and not effects:
+        return {**result, "status": "choose_meal_effect",
+                "meal_effects": _meal_effect_choices(data, language, gifted_only=gifted_effects_only),
+                "action": "Ask again with the listed name whose description fits what the player wants to do. "
+                          "If none fits, say the catalogue lists no such effect."}
     teachers = secret_recipe_teachers(data, language)
     links = None
     if ingredient_id is not None:

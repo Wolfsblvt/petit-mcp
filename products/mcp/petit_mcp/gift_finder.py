@@ -1,5 +1,6 @@
 """Start from an item and show which Neighbors are known to love, like or dislike it, and why."""
 
+import asyncio
 import re
 from typing import Any
 
@@ -13,6 +14,7 @@ FRUIT_HINT = "fruit dishes"
 CREATURE_TAGS = {"fish": "creature:aquatic-creature", "critter": "creature:shore-dweller"}
 REACTION_ORDER = {"loved": 0, "liked": 1, "mixed": 2, "disliked": 3, "unknown": 4}
 CLOSE_NAMES = 6
+BAG_IDEAS = 6
 DESCRIPTION = (
     "Start from one item and see which Neighbors are known to love, like or dislike it, and why. Use it for “Who should "
     "I give my strawberries to?”, “Wem schenke ich diese Erdbeeren?” or “does anyone like this?”. Pass the item as the player "
@@ -215,6 +217,32 @@ def _line(entry: dict, language: str, verdict: dict, here: dict | None, gifted: 
 def _order(line: dict) -> tuple:
     exact = any(row["basis"].startswith("listed_") for row in line["why"])
     return REACTION_ORDER[line["reaction"]], not exact, line["name"] or ""
+
+
+async def bag_ideas(records: list[dict], language: str, reserves: dict[str, int] | None = None) -> dict[str, Any]:
+    """With no resident known, start from the counted bag: which stacks are somebody's listed favorite."""
+    spare = {row["item_id"]: row["quantity"] - (reserves or {}).get(row["item_id"], 0) for row in records}
+    spare = {key: count for key, count in spare.items() if count > 0}
+    if not spare or sample.sample_active.get():
+        return {}
+    (reference, by_name, _), lookup = await asyncio.gather(
+        neighbors.neighbor_index(language), catalogue.held_items(set(spare), language if language == "eng" else f"{language},eng"))
+    if reference["status"] != "ok" or lookup["status"] != "ok":
+        return {}
+    observed = {row["item_id"]: row["observed_at"] for row in records}
+    ideas = []
+    for key, item in lookup["items"].items():
+        reactions = [(catalogue.localized(entry.get("name"), language), reaction(entry, key, item_tags(item)))
+                     for entry in unique_entries(by_name)]
+        fans = {verdict: sorted(name for name, found in reactions if name and found["reaction"] == verdict)
+                for verdict in ("loved", "liked")}
+        if any(fans.values()):
+            ideas.append({"item_id": key, "name": catalogue.localized(item.get("name"), language), "spare": spare[key],
+                          "counted_at": observed[key], **{f"{verdict}_by": names for verdict, names in fans.items() if names}})
+    ideas.sort(key=lambda idea: (-len(idea.get("loved_by", [])), -len(idea.get("liked_by", [])), idea["name"] or ""))
+    return {"ideas_from_bag": ideas[:BAG_IDEAS],
+            "action": "No residents are saved for this planet. Name these counted stacks and who likes them, "
+                      "then ask which of those Neighbors live here."} if ideas else {}
 
 
 async def who_likes(text: str, language: str, roster: dict | None = None, gifted: dict | None = None) -> dict[str, Any]:

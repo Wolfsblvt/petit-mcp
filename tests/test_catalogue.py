@@ -284,6 +284,14 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([passage["url"] for passage in found["passages"]],
                          [catalogue.SOURCE + "/greennote#grades", catalogue.SOURCE + "/guides/crops"])
 
+    async def test_earning_guides_send_the_assistant_to_the_players_own_bag_first(self):
+        def row(path):
+            return {"title": "Sample", "path": path, "text": "A sample passage."}
+        for path, own in (("/guides/how-to-earn-dough#cook", True), ("/guides/how-to-make-dough-fast", True), ("/currencies/dough", False)):
+            with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": [row(path)]}}):
+                found = await catalogue.search_guides("earn", 4, "eng")
+            self.assertEqual("plan_recorded_harvest_sale" in found.get("for_this_player", ""), own, path)
+
     async def test_simultaneous_readers_share_only_the_same_public_query(self):
         requests = []
         started = asyncio.Event()
