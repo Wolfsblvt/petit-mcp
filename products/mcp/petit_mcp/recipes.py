@@ -18,6 +18,7 @@ from .visits import GiftReports
 
 RecipeSlug = Annotated[str, Field(pattern=f"^{catalogue.SEGMENT.pattern}$", max_length=120)]
 MAX_RECIPES = 20
+LOOK_FOR = 3
 CraftingList = Annotated[dict[RecipeSlug, Annotated[int, Field(ge=1, strict=True)]], Field(min_length=1, max_length=MAX_RECIPES)]
 ChefLevel = Annotated[int, Field(ge=1, strict=True)]
 Cookware = Annotated[str, Field(min_length=1, max_length=100)]
@@ -924,11 +925,14 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
                 status = "check_recent_gifts"
         elif grades and status == "covered_by_recorded_counts":
             status = "check_ingredient_grades"
+        # "Rice (Rare)" alone reads as if any counted rice might do, so name what the empty slot takes.
+        fitting = [[item["name"] for item in slot["alternatives"] if item.get("name")][:LOOK_FOR] for slot in detail["requirements"]]
         slots = [{"ingredient": row["label"], "needed": row["needed"], "use": row["use"], "unfilled": row["unfilled"],
+                  **({"look_for": names} if row["unfilled"] and names else {}),
                   **({"swap_to_check": row["swap_to_check"]} if "swap_to_check" in row else {}),
                   "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"],
                   **({"other_fits": row["other_fits"]} if row.get("other_fits") else {})}
-                 for row in comparison["slots"]]
+                 for row, names in zip(comparison["slots"], fitting, strict=True)]
         raw = _raw_value(detail, comparison)
         if raw is not None:
             candidate = {**candidate, "ingredients_sell_for": raw}
