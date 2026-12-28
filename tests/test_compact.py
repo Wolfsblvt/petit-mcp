@@ -1,0 +1,63 @@
+import json
+import tempfile
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from petit_mcp import server
+from petit_mcp.compact import money_names
+from petit_mcp.ingredients import reserve_checks
+
+
+class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_text_answer_carries_the_same_facts_without_indentation(self):
+        with tempfile.TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            content = await server.mcp.call_tool("remember_my_planet", {"planet": {
+                "uid": "100000042", "game_server": "europe", "name": "Süßer Garten"}})
+            listed = await server.mcp.call_tool("list_planets", {})
+        text = content[0].text
+        self.assertNotIn("\n", text)
+        self.assertIn("Süßer Garten", text)
+        self.assertEqual(json.loads(text)["planet"]["uid"], "100000042")
+        for block in listed[0] if isinstance(listed, tuple) else listed:
+            self.assertNotIn("\n", block.text)
+
+    async def test_words_a_player_wrote_keep_their_line_breaks(self):
+        with tempfile.TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}):
+            content, _ = await server.mcp.call_tool("remember_journal_page", {
+                "entry_id": "5b2e2b1e-1f0a-4a53-9a0b-0f8f1b7f2f10", "title": "Bench", "player_text": "By the river.\nSunset!"})
+            found, _ = await server.mcp.call_tool("search_journal_pages", {"query": "river"})
+        self.assertNotIn("\n", content[0].text)
+        self.assertIn("By the river.\nSunset!", json.dumps(json.loads(found[0].text), ensure_ascii=False).replace("\\n", "\n"))
+
+    async def test_an_amount_in_dough_says_what_the_player_calls_it(self):
+        plan = {"total_dough": 540, "note": "Ask for Omni-Vouchers too."}
+        with patch.object(server, "compare_harvest_sale", return_value=plan):
+            german = await server.mcp.call_tool("plan_harvest_sale", {"harvest": [
+                {"crop": "Weizen", "quantity": 2}], "language": "deu"})
+            english = await server.mcp.call_tool("plan_harvest_sale", {"harvest": [{"crop": "Wheat", "quantity": 2}]})
+        names = {"Dough": "Moneten", "Omni-Voucher": "Omni-Gutschein"}
+        self.assertEqual(json.loads(german[0].text), {**plan, "money_names": names})
+        self.assertNotIn("money_names", json.loads(english[0].text))
+
+    async def test_structured_answers_carry_the_same_names_as_their_text(self):
+        with patch.object(server.shopping, "browse", AsyncMock(return_value={"price_dough": 5})), \
+                patch.object(server, "get_market_observation", return_value=None):
+            text, structured = await server.mcp.call_tool("browse_shops", {"shop": "Glenn", "language": "fra"})
+        self.assertEqual(structured, {"price_dough": 5, "money_names": {"Dough": "Sous"}})
+        self.assertEqual(json.loads(text[0].text), structured)
+
+    def test_money_already_in_the_players_words_needs_no_second_name(self):
+        self.assertEqual(money_names({"currency": "Moneten", "price_dough": 5}, "deu"), {})
+        self.assertEqual(money_names({"note": "Sourdough and doughnuts"}, "deu"), {})
+        self.assertEqual(money_names({"price_dough": 5}, "eng"), {})
+        self.assertEqual(money_names([{"price_dough": 5}], "deu"), {})
+
+    def test_an_unknown_id_says_nothing_was_set_aside(self):
+        checks = reserve_checks([{"item_id": "crop.1", "quantity": 9, "observed_at": "2026-12-27T20:00:00+00:00"}],
+                                {"crop.1": 3, "forage.99": 3})
+        self.assertEqual(list(checks), ["forage.99"])
+        self.assertIn("nothing is set aside", checks["forage.99"]["action"])
+
+
+if __name__ == "__main__":
+    unittest.main()

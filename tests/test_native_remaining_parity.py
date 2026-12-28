@@ -68,8 +68,8 @@ class NativeRemainingParity(unittest.IsolatedAsyncioTestCase):
 
     async def test_chef_progress_never_borrows_a_later_level(self):
         with patch("petit_mcp.catalogue.fetch", side_effect=fetch):
-            four = await self.call("plan_chef_progress", {"chef_level": 4})
-            five = await self.call("plan_chef_progress", {"chef_level": 5})
+            four = await self.call("get_chef_level_requirements", {"chef_level": 4})
+            five = await self.call("get_chef_level_requirements", {"chef_level": 5})
         self.assertEqual(four["next"]["requirement"], "Next requirement")
         self.assertEqual(four["highest_listed_level"], 7)
         self.assertIsNone(five["next"])
@@ -98,7 +98,7 @@ class NativeRemainingParity(unittest.IsolatedAsyncioTestCase):
                 {"name": "Twin Reed", "quantity": 2}, {"name": "Unknown thing", "quantity": 1}]})
             conflict = await self.call("record_named_bag_counts", {**ROLE, "readings": [
                 {"name": "Glow Moss", "quantity": 4}, {"name": "glow moss", "quantity": 5}]})
-            saved = {row["item_id"]: row["quantity"] for row in server.list_ingredient_counts("42", "one")["counts"]}
+            saved = {row["item_id"]: row["quantity"] for row in (await server.list_ingredient_counts("42", "one"))["counts"]}
         self.assertEqual(saved, {"item.10": 4, "item.11": 0})
         self.assertEqual({row["reason"] for row in result["unresolved"]}, {"ambiguous", "no_exact_match"})
         self.assertEqual({row["reason"] for row in conflict["unresolved"]}, {"conflicting_quantities"})

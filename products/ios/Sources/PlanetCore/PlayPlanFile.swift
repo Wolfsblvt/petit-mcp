@@ -148,6 +148,7 @@ private extension PlayGoals {
                   goal.bookmark?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,
                   goal.identifiedCreature.map({ !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }) != false,
                   goal.validSightings, goal.validStoryEntries, goal.validJournalPageLinks,
+                  goal.validPortableDetails,
                   goal.setup?.valid != false,
                   goal.neighborRequest?.valid != false, goal.validBatch,
                   !(goal.completed && goal.isPutAway),

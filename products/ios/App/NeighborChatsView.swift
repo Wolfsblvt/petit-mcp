@@ -87,6 +87,8 @@ struct NeighborChatsView: View {
         }
         .navigationTitle("Neighbor chats")
         .scrollDismissesKeyboard(.immediately)
+        .onAppear { server = server ?? GameServerChoice.saved(for: scope) }
+        .onChange(of: server) { GameServerChoice.save($0, for: scope) }
         .task(id: scope) { await load() }
         .sheet(item: $selection) { selected in
             NeighborChatEditor(journal: journal, scope: scope, name: selected.name, previous: selected.previous) { plan in

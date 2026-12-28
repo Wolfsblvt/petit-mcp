@@ -779,7 +779,7 @@ struct PlayGoalEditor: View {
 
     @ViewBuilder private var requestSection: some View {
         if let request = goal.neighborRequest {
-            Section(request.kind.label) {
+            Section {
                 Text(request.goalTitle).font(.headline)
                 Text(request.objective)
                 Text("\(request.status.label) · \(request.provenance)").font(.footnote).foregroundStyle(.secondary)
@@ -789,7 +789,11 @@ struct PlayGoalEditor: View {
                                       initialQuery: title, initialNeighbor: request.neighbor)
                     }
                 }
-            } footer: { Text("The Completed switch applies to this play goal. Use Neighbor requests to update the game report.") }
+            } header: {
+                Text(request.kind.label)
+            } footer: {
+                Text("The Completed switch applies to this play goal. Use Neighbor requests to update the game report.")
+            }
         }
     }
 
