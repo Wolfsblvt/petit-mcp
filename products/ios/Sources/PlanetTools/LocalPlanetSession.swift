@@ -539,7 +539,8 @@ public struct LocalPlanetSession: Sendable {
         if let nativeAdvice, Self.playerWordedReads.contains(name) || Self.playerWordedChanges.contains(name) {
             result = try await nativeAdvice(.init(name: name, arguments: arguments), &presentation)
         } else {
-            result = try await client.callTool(name: name, arguments: arguments)
+            let reply = try await client.callTool(name: name, arguments: arguments)
+            result = .init(content: reply.content, isError: reply.isError)
         }
         guard result.isError != true else { throw MCPError.internalError("The planet operation failed.") }
         var lines: [String] = []
