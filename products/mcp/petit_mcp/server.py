@@ -1188,8 +1188,13 @@ def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
                          limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
     """Read visit notes and date-only gift reports for this planet, optionally for one Neighbor.
+    With a name, journal_pages also lists the newest pages that mention them.
     Follow next_offset for visits or next_gift_day_offset for gift days using the offset argument."""
-    return journal().visits(uid, server, name, limit, offset)
+    book = journal()
+    history = book.visits(uid, server, name, limit, offset)
+    if not name or offset:
+        return history
+    return history | pages.naming(pages.recallable_everywhere(book), PlanetRole(uid=uid, server=server), name)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

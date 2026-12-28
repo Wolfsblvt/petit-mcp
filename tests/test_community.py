@@ -2990,9 +2990,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("visited_at", saved)
             await answer(writer, "record_neighbor_visit", chat)
             await answer(other, "record_neighbor_visit", {**report, "gift": "forage.2", "note": "Other player"})
+            page = {"entry_id": str(uuid4()), "title": "Tea", "player_text": "Vale liked the pears", "planet": role}
+            await answer(writer, "remember_journal_page", page)
+            await answer(other, "remember_journal_page", {**page, "player_text": "Vale from someone else"})
 
             reader = self.token(player, "planet.read")
             history = await answer(reader, "list_neighbor_visits", {**role, "name": "vale"})
+            self.assertEqual([row["player_text"] for row in history["journal_pages"]["newest"]], ["Vale liked the pears"])
             self.assertIsNone(history["visits"][0]["gift"])
             self.assertEqual(history["gift_days"][0]["note"], report["note"])
             self.assertEqual((await answer(other, "list_neighbor_visits", role))["gift_days"][0]["gift"], "forage.2")

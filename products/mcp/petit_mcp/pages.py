@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sqlite3
 from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
@@ -293,6 +294,26 @@ def recallable(book: Journal, planet: PlanetRole | None) -> list[dict]:
         return [dict(row) for row in db.execute("""
             SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,image_format,recall
             FROM journal_pages WHERE scope=? AND recall=1""", (scope(planet),))]
+
+
+def naming(rows, planet: PlanetRole, name: str) -> dict:
+    """The newest recallable pages that mention a Neighbor, from this planet's journal and the personal one."""
+    said = re.escape(name.strip().casefold())
+    # Chinese, Japanese and Thai write names without spaces around them.
+    word = re.compile(said if re.search(r"[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name) else rf"(?<!\w){said}(?!\w)")
+    found = [row for row in rows if row["scope"] in ("personal", scope(planet))
+             and any(word.search((row[field] or "").casefold())
+                     for field in ("title", "place", "player_text", "agent_note", "correction"))]
+    found.sort(key=lambda row: datetime.fromisoformat(str(row["happened_at"] or row["recorded_at"])), reverse=True)
+
+    def brief(row) -> dict:
+        voice = next((field for field in ("correction", "player_text", "agent_note") if (row[field] or "").strip()), None)
+        text = (row[voice] or "").strip() if voice else ""
+        return {"scope": row["scope"], "entry_id": row["entry_id"], "title": row["title"],
+                "happened_at": row["happened_at"], "recorded_at": row["recorded_at"],
+                **({voice: text if len(text) <= 280 else text[:280].rstrip() + "…"} if voice else {})}
+    return {"journal_pages": {"matching_pages": len(found), "newest": [brief(row) for row in found[:3]],
+                              **({"action": "Read a whole page with search_journal_pages and its entry_id."} if found else {})}}
 
 
 def book_rows(book: Journal, planet: PlanetRole | None, *, include_private: bool = False) -> list[dict]:

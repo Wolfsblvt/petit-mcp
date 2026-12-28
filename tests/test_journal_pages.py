@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from mcp import ClientSession, StdioServerParameters
@@ -27,6 +28,31 @@ GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAG
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_asking_about_a_neighbor_finds_the_pages_that_mention_them(self):
+        from petit_mcp import server
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)):
+            book, home, other = Journal(Path(state) / "companion.sqlite3"), PlanetRole(uid="42", server="garden"), PlanetRole(uid="7", server="garden")
+            def keep(planet, title, player="", agent="", day=1, **kept):
+                entry = uuid4()
+                pages.save(book, planet, entry, title, player, agent, datetime(2026, 3, day, tzinfo=UTC), None, **kept)
+                return str(entry)
+            keep(home, "Tea by the river", "Vale laughed at my hat. " + "It was windy. " * 40, day=2)
+            newest = keep(None, "A birthday plan", agent="Vale likes pears", day=3)
+            keep(home, "Valentine flowers", "Nothing to do with a neighbor", day=4)
+            keep(other, "Another planet", "Vale lives here too", day=5)
+            keep(home, "Secret", "Vale must not see this", day=6, recall=False)
+            found = server.list_neighbor_visits(uid="42", server="garden", name="vale")["journal_pages"]
+            self.assertEqual((found["matching_pages"], found["newest"][0]["entry_id"]), (2, newest))
+            self.assertEqual(found["newest"][0]["agent_note"], "Vale likes pears")
+            self.assertTrue(found["newest"][1]["player_text"].endswith("…"))
+            pages.correct(book, home, UUID(found["newest"][1]["entry_id"]), "It was Orchard, and Vale only watched")
+            corrected = server.list_neighbor_visits(uid="42", server="garden", name="Vale")["journal_pages"]["newest"][1]
+            self.assertIn("only watched", corrected["correction"])
+            self.assertNotIn("player_text", corrected)
+            self.assertEqual(server.list_neighbor_visits(uid="42", server="garden", name="Orla")["journal_pages"],
+                             {"matching_pages": 0, "newest": []})
+            self.assertNotIn("journal_pages", server.list_neighbor_visits(uid="42", server="garden"))
+
     def test_v31_preserves_an_older_phone_correction_without_inventing_a_date(self):
         with TemporaryDirectory() as state:
             root = Path(state)
