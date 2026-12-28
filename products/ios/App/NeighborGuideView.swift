@@ -95,6 +95,7 @@ struct NeighborGuideView: View {
             }
         }
         .navigationTitle("Neighbor gift guide")
+        .scrollDismissesKeyboard(.immediately)
         .task {
             guard sample, examples.isEmpty else { return }
             do { examples = try NeighborGuide.sampleVisits(from: sampleCalendar()) }
@@ -143,6 +144,7 @@ struct MoveInCheck: View {
     @State private var message: String?
     @State private var busy = false
     @State private var revision = 0
+    @FocusState private var counting: Bool
 
     private var choice: MoveIn.Candidate? {
         comparison?.candidates.first { $0.id == (wish?.id ?? selected) }
@@ -227,8 +229,8 @@ struct MoveInCheck: View {
                 Text("Taffeh").tag("Taffeh")
             }
             if !name.isEmpty {
-                TextField("Bond level", text: $bond).keyboardType(.numberPad)
-                TextField("Starsea encounters", text: $encounters).keyboardType(.numberPad)
+                TextField("Bond level", text: $bond).keyboardType(.numberPad).focused($counting)
+                TextField("Starsea encounters", text: $encounters).keyboardType(.numberPad).focused($counting)
                 Text("A new reading replaces the previous one for \(name). Leave unknown counts blank.")
             }
             DatePicker("Observed", selection: $date, in: ...Date.now)
@@ -249,6 +251,7 @@ struct MoveInCheck: View {
             message = "Use whole numbers or leave the field blank."
             return
         }
+        counting = false
         busy = true
         Task { @MainActor in
             defer { busy = false }

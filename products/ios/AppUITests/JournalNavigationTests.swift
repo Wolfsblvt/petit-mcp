@@ -1831,8 +1831,12 @@ final class JournalNavigationTests: XCTestCase {
         revealVisitRow(include, in: app)
         XCTAssertEqual(include.value as? String, "1")
         XCTAssertTrue(second.waitForExistence(timeout: 8), app.debugDescription)
+        // The journal under this sheet can hold the same picture, so compare how many there are.
+        let copies = app.images.matching(identifier: "Picture 2 of 2 · An afternoon harvest")
+        let before = copies.count
         changeSwitch(include, to: "0")
-        XCTAssertTrue(second.waitForNonExistence(timeout: 8))
+        let removed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in copies.count == before - 1 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 8), .completed, app.debugDescription)
         let one = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "1 selected")).firstMatch
         XCTAssertTrue(one.waitForExistence(timeout: 8), app.debugDescription)
         let send = app.buttons["Send this copy"]
@@ -4299,6 +4303,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Save report", in: app)
         let progress = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Reported · Bond 2")).firstMatch
         XCTAssertTrue(app.staticTexts["Saved on this device."].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         revealVisitRow(progress, in: app, towardStart: true)
         revealVisitRow(save, in: app)
         save.tap()
@@ -5932,6 +5937,10 @@ final class JournalNavigationTests: XCTestCase {
             for _ in 0..<(start == towardStart ? 4 : 8) where !row.isHittable {
                 if start { list.swipeDown() } else { list.swipeUp() }
             }
+        }
+        // A fast swipe can pass a short row. Look back in smaller steps before calling it missing.
+        for _ in 0..<8 where !row.isHittable {
+            if towardStart { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
         }
         XCTAssertTrue(row.isHittable, app.debugDescription)
     }
