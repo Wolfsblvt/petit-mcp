@@ -1193,11 +1193,13 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
                          language: Language = "eng") -> dict[str, Any]:
-    """Find a furniture piece by name or public furniture ID. A part of a name such as "bridge" lists matching pieces to
+    """How much a furniture piece costs, where to get it and what crafting it takes, by name or public furniture ID. A part of a name such as "bridge" lists matching pieces to
     choose from. Show where the catalogue says to get it and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
     For a Giftarium redemption use giftarium_offer for the published voucher cost for that quantity.
     Treat glenn_temporary_offer as a published conditional price and check the offer in game.
-    Check currency, availability and recipe unlocks in game. To compare materials with the bag, use plan_recipe_from_journal."""
+    shop_prices names each listed shop's price and currency, and shop_total covers the quantity. value_without_currency is not a
+    price: say that no shop price is listed. Check availability and recipe unlocks in game. To compare materials with the bag,
+    use plan_recipe_from_journal."""
     return await recipes.furniture_acquisition(item, quantity, language)
 
 

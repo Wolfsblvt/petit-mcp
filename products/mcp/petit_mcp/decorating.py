@@ -12,6 +12,7 @@ from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field, StringCon
 from . import catalogue
 from .collection import Name, Note
 from .ingredients import ItemId
+from .reference_tables import regular_price, shop_offers
 
 Place = Literal["room", "garden"]
 Colour = Literal["brown", "white", "green", "yellow", "blue", "multicolor", "orange", "red", "black", "gray", "pink",
@@ -187,40 +188,6 @@ def fits_size(size: tuple[float, float] | None, limit: tuple[float, float] | Non
         return None
     (w, d), (lw, ld) = size, limit
     return (w <= lw and d <= ld) or (d <= lw and w <= ld)
-
-
-def shop_offers(table: dict, language: str) -> dict[str, list[dict]]:
-    """Every listed shop price for each furniture piece, with the currency the table states."""
-    offers: dict[str, list[dict]] = {}
-    for section in table.get("sections") or []:
-        if not isinstance(section, dict):
-            continue
-        temporary = section.get("id") == "glenn-offers"
-        shop = catalogue.localized(section.get("title"), language)
-        for row in section.get("rows") or []:
-            items = row.get("item") if isinstance(row, dict) else None
-            if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
-                continue
-            ref, price = items[0].get("ref"), row.get("price")
-            currency = catalogue.localized(row.get("currency"), "eng")
-            if not isinstance(ref, str) or not ref.startswith("furniture.") or type(price) is not int or price <= 0 \
-                    or not currency:
-                continue
-            offer = {"shop": shop, "price": price, "currency": currency}
-            if temporary:
-                offer["temporary"] = True
-            if restocks := catalogue.localized(row.get("restocks"), language):
-                offer["restocks"] = restocks
-            if type(level := row.get("level")) is int and level > 1:
-                offer["shop_level"] = level
-            offers.setdefault(ref, []).append(offer)
-    return offers
-
-
-def regular_price(offers: list[dict], currency: str | None = None) -> dict | None:
-    """The cheapest standing price, optionally in one currency. A temporary half-price offer is shown, not counted."""
-    standing = [o for o in offers if not o.get("temporary") and (currency is None or o["currency"] == currency)]
-    return min(standing, key=lambda o: o["price"]) if standing else None
 
 
 def piece(row: dict, language: str, offers: dict[str, list[dict]], set_names: dict[str, str]) -> dict:
