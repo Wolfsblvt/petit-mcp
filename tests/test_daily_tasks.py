@@ -103,6 +103,9 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(server.save_task_checklist(board, planet)["board"], saved)
                 self.assertEqual(server.get_saved_task_checklist()["status"], "missing")
                 self.assertEqual(server.get_saved_task_checklist(PlanetRole(uid="2", server="fixture"))["status"], "missing")
+                self.assertIn("daily_plan", await server.what_should_i_do_next())
+                other = {"uid": "2", "server": "fixture"}
+                server.journal().record_bag_counts(**other, counts={"forage.1": 1}, observed_at=board.observed_at)
                 self.assertNotIn("daily_plan", await server.what_should_i_do_next())
                 plan = await server.what_should_i_do_next(uid="1", server="fixture")
                 self.assertEqual(plan["daily_plan"]["activities"], [])

@@ -24,7 +24,7 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             direct = await server.plan_seed_shopping(order.crops, planet=role)
             visit = await server.what_should_i_do_next(**role.model_dump(), seed_order=order)
             override = await server.plan_seed_shopping(order.crops, planet=role, available_dough=0)
-            self.assertEqual(server.list_ingredient_counts(**role.model_dump())["counts"][0]["quantity"], 2)
+            self.assertEqual(server.dated_ingredient_counts(**role.model_dump())["counts"][0]["quantity"], 2)
 
         budget = direct["budget"]
         self.assertEqual(budget["status"], "balance_unknown")
