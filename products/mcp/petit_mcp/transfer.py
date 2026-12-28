@@ -112,6 +112,10 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                 donations = museum.rows_for_transfer(db.execute("SELECT * FROM museum_donations ORDER BY uid,server,creature_id"))
                 preferences = Journal.read_preferences(db)
                 goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
+                finished = dict(db.execute("SELECT id, finished_at FROM goal_finished"))
+                for goal in goals:
+                    if goal["done"] and goal["id"] in finished:
+                        goal["finished_at"] = finished[goal["id"]]
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
                 for row in db.execute("SELECT * FROM dated_bag_counts ORDER BY uid,server,item_id"):
                     entry = dict(row)
@@ -164,8 +168,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup.update(format="petit-player-v28", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
                           told_planets=told_planets)
-        if any("look" in goal for goal in goals):
-            # Only a journal with a decorating look needs the newer format, so other backups still open on older readers.
+        if any("look" in goal or "finished_at" in goal for goal in goals):
             backup.update(format="petit-player-v29", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
                           told_planets=told_planets)
@@ -420,6 +423,12 @@ def restore_player(source: Path, directory: Path) -> dict:
             for goal in goals:
                 db.execute("INSERT INTO goals VALUES (?, ?, ?, ?, ?)",
                            tuple(goal[k] for k in ("id", "title", "priority", "minutes", "done")))
+                if "finished_at" in goal:
+                    stamp = goal["finished_at"]
+                    if version < 29 or type(goal["done"]) not in (bool, int) or goal["done"] != 1 or not isinstance(stamp, str):
+                        raise ValueError("A finish date requires a completed goal in a v29 backup.")
+                    utc_instant(stamp)
+                    db.execute("INSERT INTO goal_finished VALUES (?,?)", (goal["id"], stamp))
                 if "paused" in goal:
                     if version < 15 or goal["paused"] is not True or goal["done"]:
                         raise ValueError("Only unfinished goals can be put away in a v15 backup.")

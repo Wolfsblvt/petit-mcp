@@ -44,7 +44,7 @@ Ask â€œI want to decorate my house in a cozy cottage style, what should I get?â€
 
 Open a set with `set_name`, or name pieces, to see each piece with how the catalogue says to get it, its colours and materials, and its shop prices with their currency. A piece without a shop listing has no price, and a buy value without a currency is not shown. Pass `have` with the pieces the player owns and the list shrinks to what is missing. An unclear name returns choices. Set `home_rating` to see where the look would stand on the public Home Rating criteria; style is never counted because the catalogue lists none for any piece.
 
-To keep the look, pass `look_draft` as `look` to `save_goal`. Later, `plan_decorating` with `goal_id` opens the same pieces again and adds anything else the player now has; save the new draft with `edit_goal`. The tables are read whole, so the player's words and owned pieces never reach the public reference. A journal with a kept look exports as `petit-player-v29`.
+To keep the look, pass `look_draft` as `look` to `save_goal`. Later, `plan_decorating` with `goal_id` opens the same pieces again and adds anything else the player now has; save the new draft with `edit_goal`. The tables are read whole, so the player's words and owned pieces never reach the public reference. Full backups use `petit-player-v29` when a goal has a saved look or a recorded finish date. Restoring the backup keeps the date for your weekly recap.
 
 ## Keep up with what I just did
 
