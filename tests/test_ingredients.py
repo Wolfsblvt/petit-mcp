@@ -432,6 +432,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             checked = server.dated_ingredient_counts(**role, item_ids=["fruit.1", "fruit.2", "fruit.4"])
             self.assertEqual(checked["role"], role)
             self.assertEqual(checked["unrecorded_item_ids"], ["fruit.4"])
+            self.assertEqual(checked["other_counted_items"], 1)
             fruit, zero = checked["counts"]
             self.assertEqual((fruit["item_id"], fruit["quantity"], fruit["source"]), ("fruit.1", 3, "screenshot"))
             self.assertEqual(datetime.fromisoformat(fruit["recount"]["gifted_at"]), gift_at)

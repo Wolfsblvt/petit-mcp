@@ -177,6 +177,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             await fixture.seed(call)
             first, second = await fixture.pages(call)
             self.assertEqual(first["role"], fixture.role)
+            plain = {key: value for key, value in fixture.request.items() if key != "learned_only"}
+            offered = (await call("plan_neighbor_gift_from_journal", plain))["dishes_to_cook"]["dishes"]
+            self.assertEqual(len(offered), 3)
+            self.assertTrue(all((dish["journal_state"], dish["reaction"]) == ("discovered", "unknown") for dish in offered))
+            self.assertEqual(offered[0]["because_they_like"], ["Desserts"])
+            self.assertEqual([(row["item_id"], row["count"]) for row in offered[0]["uses"]], [("forage.1", 2)])
             cooking = first["cooking"]
             self.assertEqual(cooking["matching_or_unconfirmed"], 3)
             self.assertIsNone(cooking["next_offset"])
@@ -230,6 +236,26 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertIn("disagree", conflict["dishes"][0]["cookware_action"])
             usable = await report("cookware", 4)
             self.assertEqual(usable["suggested_recipe_id"], "recipe.10")
+            # With nothing published about the Neighbor, the counted bag still gives the player something to try.
+            taste, hints = fixture.neighbor, fixture.guide
+            fixture.neighbor = {key: value for key, value in taste.items() if key not in {"lovedGifts", "likedGifts", "extra"}}
+            with patch("petit_mcp.neighbors.category_hints", return_value=None):
+                for request in (plain, {**plain, "include_cooking": True}):
+                    tests = await call("plan_neighbor_gift_from_journal", request)
+                    self.assertIn("any gift is a test", tests["taste_unknown"])
+                    dish = tests["dishes_to_cook"]["dishes"][0]
+                    self.assertNotIn("reaction", dish)
+                    self.assertEqual((dish["journal_state"], dish["uses"][0]["count"]), ("discovered", 2))
+                    held = await call("plan_neighbor_gift_from_journal", {**request, "keep_in_bag": {"forage.1": 1, "forage.11": 1}})
+                    self.assertNotIn("dishes_to_cook", held)
+            fixture.neighbor, fixture.guide = taste, hints
+            # A favorite in the bag answers the question without a cooking lookup.
+            await call("record_bag_counts", {**fixture.role, "counts": {"recipe.12": 1}, "observed_at": "2026-03-05T10:00:00Z"})
+            fixture.calls.clear()
+            in_hand = await call("plan_neighbor_gift_from_journal", plain)
+            self.assertEqual(in_hand["suggestion"]["id"], "recipe.12")
+            self.assertNotIn("dishes_to_cook", in_hand)
+            self.assertNotIn("/datasets/cooking", {path for path, _ in fixture.calls})
 
     async def test_gift_comparison_checks_required_fish_and_seafood_slots(self):
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "aster", "name": {"eng": "Aster"}}
@@ -360,8 +386,12 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             server.record_collection_entry(**role, entry_id="recipe.1", name="Dish 1", state="discovered")
             request = {**role, "slug": "aster"}
             _, basic = await server.mcp.call_tool("plan_neighbor_gift_from_journal", request)
-            lookup.assert_not_awaited()
+            self.assertNotIn("cooking", basic)
+            self.assertEqual([(dish["name"], dish["uses"][0]["count"]) for dish in basic["dishes_to_cook"]["dishes"]], [("Dish 1", 2)])
             _, included = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "include_cooking": True})
+            with patch.object(Journal, "recipe_planning_evidence", return_value={"recipe.1": "locked"}):
+                _, locked = await server.mcp.call_tool("plan_neighbor_gift_from_journal", request)
+            self.assertNotIn("dishes_to_cook", locked)
             _, learned = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {**request, "learned_only": True})
             _, effect = await server.mcp.call_tool("plan_neighbor_gift_from_journal", {
                 **request, "gift_effect": "Sample Effect"})
@@ -545,6 +575,19 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(round_plan["suggestions"][0]["category_hints"], visit["category_hints"])
             self.assertEqual(round_plan["packing_list"], [])
         self.assertIsNone(neighbors.category_hints("unknown"))
+
+    async def test_a_neighbor_with_no_published_taste_points_to_the_counted_bag(self):
+        source = {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
+        quiet = {"id": "neighbor.900", "kind": "neighbor", "slug": "quiet", "name": {"eng": "Quiet"}}
+        with patch("petit_mcp.catalogue.detail", return_value={**source, "data": quiet}):
+            unknown = await neighbors.gift_from_records("quiet", "eng", [], {})
+        self.assertIn("No source lists anything Quiet likes", unknown["taste_unknown"])
+        hinted = {**quiet, "extra": [{"label": {"eng": "Also likes"}, "value": {"eng": "White"}}]}
+        loved = {**quiet, "lovedGifts": [{"id": "sample.tea"}]}
+        for entry in (hinted, loved):
+            with patch("petit_mcp.catalogue.detail", return_value={**source, "data": entry}), \
+                    patch("petit_mcp.catalogue.fetch", return_value={**source, "data": []}):
+                self.assertNotIn("taste_unknown", await neighbors.gift_from_records("quiet", "eng", [], {}))
 
     async def test_unavailable_catalogue_keeps_dated_category_hints_without_a_gift_suggestion(self):
         unavailable = {"status": "source_unavailable", "source": "fixture"}

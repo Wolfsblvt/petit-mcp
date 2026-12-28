@@ -2738,6 +2738,7 @@ def application(settings: CommunitySettings, keys=None):
         """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
         this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown.
         Use keep_in_bag or goal_ids to reserve ingredients. If gift_options is present, offer both choices.
+        If no counted item suits them, dishes_to_cook names dishes the counted ingredients can make. Offer those too.
         Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
         Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.
         If cooking gives a suggested_recipe_id, match it to the dish on that page and check the dated counts.
@@ -2760,13 +2761,16 @@ def application(settings: CommunitySettings, keys=None):
             return {**budget, "status": "goal_requirements_unavailable", "role": role}
         result = await neighbors.gift_from_records(slug, language, records, reports,
                                                    history=await journal.latest_neighbor_gifts(player, uid, server, at=datetime.now(UTC)), reserves=reserves)
-        if (include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None) and result["status"] == "ok":
+        if result["status"] == "ok":
             states = await journal.recipe_planning_evidence(player, uid, server)
+            cookware = cooking_progress.report_view(await journal.cooking_reports(player, uid, server), None)["cookware"]
             usable_records = [{**row, "quantity": max(0, row["quantity"] - reserves.get(row["item_id"], 0))} for row in records]
-            result["cooking"] = await neighbors.cooking_gifts(result, role,
-                    states, usable_records, reports, language, cooking_offset, learned_only=learned_only, gift_effect=gift_effect,
-                    category_offset=category_cooking_offset,
-                    cookware=cooking_progress.report_view(await journal.cooking_reports(player, uid, server), None)["cookware"])
+            if include_cooking or learned_only or gift_effect is not None or category_cooking_offset is not None:
+                result["cooking"] = await neighbors.cooking_gifts(result, role, states, usable_records, reports, language,
+                    cooking_offset, learned_only=learned_only, gift_effect=gift_effect,
+                    category_offset=category_cooking_offset, cookware=cookware)
+            if not result.get("cooking") or result.get("taste_unknown"):
+                result.update(await neighbors.dishes_to_give(result, role, states, usable_records, reports, language, cookware))
         return {**result, **budget, "role": role}
 
     async def museum_plan(reports: list[hunting.MuseumReport], language: Language,

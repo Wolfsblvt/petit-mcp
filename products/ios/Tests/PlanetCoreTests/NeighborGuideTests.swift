@@ -306,11 +306,12 @@ final class NeighborGuideTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftCatalogue.self]
         let guide = NeighborGuide(session: URLSession(configuration: config))
+        let recipes = RecipeGuide(session: URLSession(configuration: config))
         let visit = try await guide.visit("orchard-friend")
         let role = PlanetReading.Role(uid: "7", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: recipes, neighbors: guide)
         let tools = try await session.catalogue()
         let tool = "plan_neighbor_gift_from_journal"
         let args = #"{"slug":"orchard-friend"}"#
