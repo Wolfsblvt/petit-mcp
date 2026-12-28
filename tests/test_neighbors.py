@@ -559,6 +559,24 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("recorded_choices", answer)
             self.assertEqual(await server.plan_neighbor_visit("unknown"), unavailable)
 
+    async def test_a_neighbor_answers_to_the_name_the_player_uses(self):
+        entry = {"id": "neighbor.3", "kind": "neighbor", "slug": "sample-keeper", "name": {"eng": "Sample Keeper", "deu": "Musterhändler"},
+                 "description": {"eng": "Runs the sample shop.", "deu": "Führt den Musterladen."},
+                 "lovedGifts": [], "likedGifts": [], "dislikedGifts": []}
+
+        def respond(path, **params):
+            data = {"/neighbor": [entry], "/neighbor/sample-keeper": entry}.get(path)
+            return {"status": "ok", "source": "fixture", "data": data} if data else {"status": "not_found"}
+        with patch("petit_mcp.catalogue.fetch", side_effect=respond):
+            for said, language in (("sample-keeper", "eng"), ("Sample Keeper", "eng"), ("MUSTERHÄNDLER", "deu"), ("Sample Keeper", "deu")):
+                with self.subTest(said=said, language=language):
+                    plan = await server.plan_neighbor_visit(said, language=language)
+                    self.assertEqual(plan["neighbor"]["id"], "neighbor.3")
+            self.assertEqual(plan["neighbor_profile"]["about"], "Führt den Musterladen.")
+            for said in ("Nobody", "Nobody Here"):
+                missing = await server.plan_neighbor_visit(said)
+                self.assertEqual((missing["status"], missing["listed_neighbors"]), ("not_found", ["Sample Keeper"]))
+
     async def test_pre_launch_profiles_keep_their_encounter_caution_without_gift_advice(self):
         for slug in ("frostia", "nerina"):
             entry = {"id": "neighbor.sample", "kind": "neighbor", "slug": slug,

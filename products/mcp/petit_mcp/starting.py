@@ -9,21 +9,20 @@ always say that today's shop or a buyer may pay differently.
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from . import bag_names, catalogue, ingredient_groups, recipe_book, recipes
+from . import bag_names, catalogue, ingredient_groups, market_weeks, recipe_book, recipes
+from .before_reset import REGIONS
 from .collection import Name
-from .ingredients import PlanetUid, plan_from_records
+from .ingredients import PlanetRole, PlanetUid, plan_from_records
 from .planning import is_open_goal, known_planets
 
 TOLD = "told by the player"
 SAID = "said in this chat"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo"]
-# HoYoLAB region IDs, as collector readings record them for each game server.
-REGIONS: dict[str, str] = {"america": "os_usa", "europe": "os_euro", "asia": "os_asia", "tw_hk_mo": "os_cht"}
 NO_PLANET_YET = ("No planet is known yet. Answer from what the player tells you; nothing needs connecting first. "
                  "For a new player's first steps, use search_game_guides for the beginner guide. "
-                 "For counts they mention, use find_dishes_from_my_bag with said_counts. "
+                 "For counts they mention, use find_dishes_from_my_bag or find_crafts_from_my_bag with said_counts. "
                  "If they ask you to keep something, ask for the UID and game server shown in game and use remember_my_planet. "
                  "Connecting a collector is an optional later step that adds dated readings to the same planet.")
 NORMAL_PRICE_CAVEAT = ("These are the catalogue's normal sell prices, not a current bid. "
@@ -42,6 +41,17 @@ class ToldPlanet(BaseModel):
     @property
     def server(self) -> str:
         return REGIONS[self.game_server]
+
+
+class SavedPlanetName(PlanetRole):
+    """A named planet as a full player backup carries it, with the date the player told it."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Name | None = None
+    told_at: AwareDatetime
+
+    def values(self) -> tuple:
+        return self.uid, self.server, self.name, self.told_at.astimezone(UTC).isoformat()
 
 
 def told_row(uid: str, server: str, name: str | None) -> dict:
@@ -85,7 +95,7 @@ def _singular(name: str) -> str | None:
 
 async def said_counts(readings: bag_names.Readings, language: str) -> dict:
     """Resolve the names a player says in chat against the public index. Nothing is saved or sent as player text."""
-    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True)
+    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)
     if reference["status"] != "ok":
         return reference
     matched = dict(reference["matched"])
@@ -190,7 +200,7 @@ async def keep_reasons(records: list[dict], states: dict, goals: list[dict], lan
     return result
 
 
-async def normal_price_guide(stacks: list[dict], language: str, keep: dict | None = None) -> dict:
+async def normal_price_guide(stacks: list[dict], language: str, keep: dict | None = None, region: str | None = None) -> dict:
     """Rank what is worth more at normal public prices when no market reading is available.
 
     stacks hold item_id and quantity. keep maps item IDs to {"quantity", "for"} from keep_reasons."""
@@ -221,7 +231,8 @@ async def normal_price_guide(stacks: list[dict], language: str, keep: dict | Non
               "caveat": NORMAL_PRICE_CAVEAT}
     if unpriced:
         result["no_public_price"] = unpriced
-    return result
+    named = {row["name"] or row["item_id"]: [row["name"], items.get(row["item_id"], {}).get("slug")] for row in rows}
+    return {**result, **await market_weeks.featured(named, region)}
 
 
 NO_LIVE_PRICES = frozenset({"needs_fresh_prices", "needs_joint_refresh"})

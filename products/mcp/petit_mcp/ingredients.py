@@ -84,7 +84,9 @@ def reserve_checks(records: list[dict], requested: dict[str, int] | None, report
         if not amount:
             continue
         if item not in rows:
-            checks[item] = {"requested": amount}
+            checks[item] = {"requested": amount,
+                            "action": f"No counted stack has the ID {item}, so nothing is set aside from this bag. "
+                                      "Match the ID to a counted stack, or ask for a count."}
             continue
         row = rows[item]
         counted = row["quantity"]
