@@ -63,7 +63,7 @@ public struct HomeGalaxy: Equatable, Sendable {
         var found: [String: Set<CatchGuide.Region>] = [:]
         for row in goods {
             guard let name = row["name"]?.label, sources.contains(RecipeGuide.catalogueNameKey(name)) else { continue }
-            let places = places(row)
+            let places = Self.places(row)
             guard !places.isEmpty else { return [:] }
             found[name] = places
         }
