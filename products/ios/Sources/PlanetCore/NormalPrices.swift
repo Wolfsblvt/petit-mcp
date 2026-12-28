@@ -6,6 +6,7 @@ public struct SaidCounts: Sendable {
     public let names: [String: String]
     /// What could not be matched, one line each, so the assistant can ask which item the player meant.
     public let unresolved: [String]
+    var uncertainIDs: Set<String> = []
 }
 
 /// A public item with its normal sell price. The price may be a number or a labelled value.
@@ -50,6 +51,7 @@ extension CatalogueReader {
         var names: [String: String] = [:]
         var quantities: [String: Set<Int>] = [:]
         var unresolved: [String] = []
+        var uncertain = Set<String>()
         var seen = Set<String>()
         for stack in said {
             // An unclear name is asked about. Only a name with no match at all is tried in the singular.
@@ -59,6 +61,9 @@ extension CatalogueReader {
                 quantities[entry.id, default: []].insert(stack.quantity)
             } else if seen.insert(RecipeGuide.catalogueNameKey(stack.crop)).inserted {
                 let choices = open[singular ?? stack.crop]?.candidates ?? []
+                if open[singular ?? stack.crop]?.reason == .ambiguous {
+                    uncertain.formUnion(choices.map(\.id))
+                }
                 unresolved.append(choices.isEmpty ? "\(stack.crop) · no exact match in the public list"
                     : "\(stack.crop) · could mean " + choices.prefix(5).map(\.line).joined(separator: "; "))
             }
@@ -66,9 +71,12 @@ extension CatalogueReader {
         var counts: [String: Int] = [:]
         for (id, amounts) in quantities.sorted(by: { $0.key < $1.key }) {
             if amounts.count == 1, let amount = amounts.first { counts[id] = amount }
-            else { unresolved.append("\(names[id] ?? id) · said as \(amounts.sorted().map(String.init).joined(separator: " and ")). Ask which count is right") }
+            else {
+                uncertain.insert(id)
+                unresolved.append("\(names[id] ?? id) · said as \(amounts.sorted().map(String.init).joined(separator: " and ")). Ask which count is right")
+            }
         }
-        return SaidCounts(counts: counts, names: names, unresolved: unresolved)
+        return SaidCounts(counts: counts, names: names, unresolved: unresolved, uncertainIDs: uncertain)
     }
 
     private func pricedItems(_ ids: Set<String>, language: String) async throws -> [String: PricedItem] {

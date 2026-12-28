@@ -88,6 +88,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Decorate a room or garden | Server change in [#326](https://github.com/Wolfsblvt/petit-mcp/pull/326) | `plan_decorating` | Read-only look with game names for pieces and sets |
 | Suggest or price a player outfit | `plan_outfit` | Same name | Both use published sets, named pieces and dated clothing counts. The phone uses `use_saved` for the open planet. Prices cover missing pieces in one currency at a time |
 | Find crafts from my materials | `find_crafts_from_my_bag` | Same name | Each design gets the same bag. The phone uses `use_saved` for the open planet and `said_counts` for this check only. An open amount leaves its shortfall and batch limit unknown |
+| Make room in a full bag | `review_bag_space` | Same name | Both reserve open plans and learned recipes before showing spare units. The phone pages through 12 stacks at a time after checking the whole bag. Spoken counts apply only to this answer |
 | What can I cook from my bag | `find_dishes_from_my_bag` | Same name | The phone uses `browse` for the public menu and `ingredient` for a game name or ID. Both support `dish_type` and `best_paid_first` with a raw value for a fully priced allocation |
 | Undiscovered dishes | `plan_dish_discoveries` | Same name | Both filter by dish type and can rank by listed minimum price. The phone matches ingredients in the game language or English |
 | Chef Level plan from saved progress | `plan_cooking_progress` | Same name | Same |
@@ -139,7 +140,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Fresh Planet Card | `refresh_player_data` | `refresh_planet_card` | Same ability |
 | Battle Chronicle profile through the SDK | `get_planet_snapshot` | Planet Card and account readers | No phone meaning: the phone reads its own sources and does not ship the Python SDK |
 | Compare readings | `get_observed_changes` | `compare_planet_readings` | Same ability |
-| Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | Same |
+| Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | Both add a separate game recap with `away_days` or `include_game`, even without a comparison reading. The phone uses `offset` for more collection reports |
 | Sources and refresh options | `get_connection_status` | `get_reading_coverage` and the account screen | Same ability |
 | Residents and favor | `get_observed_neighbors` | `get_resident_roster`, `compare_neighbor_rosters` | Same ability |
 | Omnidex progress and rewards | `get_collection_progress`, `plan_omnidex_rewards` | Same names, plus `next_collection_visit` | Same |

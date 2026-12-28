@@ -19,6 +19,42 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         let route = url.path + "?" + query.map { "\($0.name)=\($0.value ?? "")" }.sorted().joined(separator: "&")
         let body: String
         switch route {
+        case "/v1/news?langs=deu,eng&limit=20":
+            body = #"""
+            [{"officialId":"10","date":"2026-03-08","title":{"eng":"Garden","deu":"Garten"}},
+             {"officialId":"11","date":"2026-02-01","title":{"eng":"Old notice"}},
+             {"officialId":"12","date":"2026-04-01","title":{"eng":"Future notice"}}]
+            """#
+        case "/v1/datasets/events?langs=deu,eng":
+            body = #"""
+            {"sections":[{"rows":[
+              {"id":"a","name":{"eng":"Festival","deu":"Fest"},"start":"2026-02-20","end":"2026-03-04"},
+              {"id":"b","name":{"eng":"Market","deu":"Markt"},"start":"2026-03-01","end":"2026-03-15"},
+              {"id":"c","name":{"eng":"Open"},"start":"2026-03-01","untilClaimed":"yes"},
+              {"id":"d","name":{"eng":"Future event"},"start":"2026-03-11","end":"2026-03-12"}]}]}
+            """#
+        case "/v1/datasets/redeem-codes?langs=eng":
+            body = #"{"sections":[{"id":"codes","rows":[{"code":"TRYME"},{"code":"CLOSED","state":"expired"}]}]}"#
+        case "/v1/search-index?lang=deu&langs=deu,eng":
+            body = #"[{"id":"crop.1","kind":"crop","name":"Birne"}]"#
+        case "/v1/search-index?lang=eng&langs=eng":
+            body = #"[{"id":"crop.1","kind":"crop","name":"Pear"}]"#
+        case "/v1/crop?langs=deu,eng":
+            body = #"[{"id":"crop.1","name":{"eng":"Pear","deu":"Birne"},"sellPrice":{"value":5}}]"#
+        case "/v1/neighbor?langs=deu,eng":
+            body = #"""
+            [{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Fern","deu":"Farn"},"lovedGifts":[{"id":"crop.1"}]},
+             {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Cove"},"likedGifts":[{"id":"crop.1"}]}]
+            """#
+        case "/v1/recipe?langs=deu,eng":
+            body = #"""
+            [{"id":"recipe.1","slug":"pie","name":{"eng":"Pie","deu":"Kuchen"},
+              "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Pear + Pear"}}]},
+             {"id":"recipe.2","slug":"drink","name":{"eng":"Juice","deu":"Saft"},
+              "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Pear"}}]}]
+            """#
+        case "/v1/forage?langs=deu,eng", "/v1/critter?langs=deu,eng", "/v1/item?langs=deu,eng", "/v1/clothing?langs=deu,eng":
+            body = "[]"
         case "/v1/furniture?langs=eng", "/v1/furniture?langs=deu,eng":
             body = #"""
             [{"id":"furniture.1","kind":"furniture","name":{"eng":"Sample Bench","deu":"Musterbank"},"buyPrice":{"value":21},
@@ -147,6 +183,84 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testReturningWithoutReadingsFiltersPublicPagesLocally() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let name = "get_returning_player_brief"
+        let answer = try await tools.perform(name, argumentsJSON:
+            #"{"since":"2026-03-01T10:00:00+02:00","game_date":"2026-03-10","language":"deu","include_game":true}"#)
+        XCTAssertTrue(answer.hasPrefix("First check · Check Markt"), answer)
+        for expected in ["Fest", "Garten", "Ended since", "Until claimed", "TRYME", "Your changes"] {
+            XCTAssertTrue(answer.contains(expected), answer)
+        }
+        for excluded in ["Old notice", "Future", "CLOSED"] { XCTAssertFalse(answer.contains(excluded), answer) }
+        let saved = try await tools.perform(name, argumentsJSON: "{}")
+        XCTAssertFalse(saved.contains("First check"), saved)
+        let recent = try await tools.perform(name, argumentsJSON: #"{"away_days":14,"language":"deu"}"#)
+        XCTAssertTrue(recent.contains("TRYME") && recent.contains("Your changes"), recent)
+        await session.close()
+    }
+
+    func testPublicRecapKeepsCodesWhenTheOtherTablesFail() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("get_returning_player_brief", argumentsJSON: #"{"away_days":14}"#)
+        XCTAssertTrue(answer.contains("TRYME") && answer.contains("Events unavailable"), answer)
+        XCTAssertTrue(answer.contains("Notices unavailable"), answer)
+        XCTAssertFalse(answer.contains("Your changes"), answer)
+        let plain = try await tools.perform("get_returning_player_brief", argumentsJSON: "{}")
+        XCTAssertTrue(plain.contains("TRYME"), plain)
+        await session.close()
+    }
+
+    func testBagSharesOneAllocationAndDoesNotSaveSpokenCounts() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let journal = PlayGoalJournal()
+        let mark = RecipeBookEntry(uid: "42", server: "one", recipeID: "recipe.1", name: "Pie",
+                                   mark: .learned, observedAt: "2026-01-01T00:00:00Z")
+        try await journal.recordRecipeBook([mark], in: scope)
+        let card = PlanetReading(role: try XCTUnwrap(scope.role), source: "Card", observedAt: .now,
+                                 counters: [:], roster: .init(names: ["Fern"], unnamedCount: 0))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let name = "review_bag_space"
+        let answer = try await tools.perform(name, argumentsJSON:
+            #"{"language":"deu","said_counts":[{"name":"Birne","quantity":6}],"keep_in_bag":{"crop.1":1}}"#)
+        for expected in ["keep 2 for Kuchen", "keep 1 for your reserve", "3 spare", "5 Moneten each, 15 total", "Saft", "unsaved", "Gift Farn"] {
+            XCTAssertTrue(answer.contains(expected), answer)
+        }
+        XCTAssertFalse(answer.contains("Cove"), answer)
+        let plan = try await journal.read(scope)
+        XCTAssertTrue(plan.ingredientBag.isEmpty)
+        let conflicted = try await tools.perform(name, argumentsJSON:
+            #"{"language":"deu","said_counts":[{"name":"Birne","quantity":6},{"name":"Pear","quantity":2}]}"#)
+        XCTAssertTrue(conflicted.contains("Ask which count"), conflicted)
+        XCTAssertFalse(conflicted.contains("Moneten"), conflicted)
+        await session.close()
+    }
+
+    func testReviewCountsAMarkedBatchOnceAndExcludesLaterGifts() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let stool = SavedRecipe(try await guide().recipe("stool"))
+        let goal = try await journal.change(.save, title: "Craft Stool", recipe: stool, crafts: 2, in: scope)
+        _ = try await journal.countIngredient(goalID: goal.id, itemID: "material.10", quantity: 7, in: scope)
+        let mark = RecipeBookEntry(uid: "42", server: "one", recipeID: "recipe.52", name: "Stool",
+                                   mark: .learned, observedAt: "2026-01-01T00:00:00Z")
+        try await journal.recordRecipeBook([mark], in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(answer.contains("keep 4 for Craft Stool") && answer.contains("3 spare"), answer)
+        let gift = ReportedGift(name: "Fern", gift: "material.10", timing: .instant(.now))
+        try await journal.recordGift(gift, in: scope)
+        let after = try await tools.perform("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(after.contains("Recount"), after)
+        XCTAssertFalse(after.contains("3 spare"), after)
+        await session.close()
     }
 
     func testWhatToPlantUsesTheGameLanguageAndKeepsReportsOnThePhone() async throws {

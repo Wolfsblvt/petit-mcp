@@ -166,6 +166,7 @@ public actor CatalogueReader {
         private let name, when, rewards: LocalText?
         private let href, untilClaimed: String?
         public var title: String { name?.eng ?? "" }
+        func title(in language: String) -> String { name?.localized(language) ?? title }
         public var timing: String? { when?.eng }
         /// The structured start and end already communicate a plain published date range.
         public var supplementalTiming: String? {
@@ -203,23 +204,10 @@ public actor CatalogueReader {
         guard let startDay = NeighborGuide.BirthdayCalendar.gameDate(starting), (1...30).contains(limit),
               let nextWeek = Calendar(identifier: .gregorian).date(byAdding: .day, value: 7, to: startDay)
         else { throw Failure.invalidQuery }
-        let raw = try await read(EventTable.self, path: "datasets/events", route: "datasets", params: [])
-        let rows = raw.sections.flatMap(\.rows)
-        func eventDate(_ value: String) -> Date? {
-            let day = String(value.prefix(10))
-            guard let date = NeighborGuide.BirthdayCalendar.gameDate(day) else { return nil }
-            if value.count != 10, ISO8601DateFormatter().date(from: value) == nil { return nil }
-            return date
-        }
+        let rows = try await eventWindows(language: "eng")
         var ranked: [(priority: Int, day: Date, event: EventWindow)] = []
         var weekDeadlineCount = 0
-        for row in rows {
-            guard !row.title.isEmpty, let start = eventDate(row.start) else { throw Failure.unavailable }
-            let end: Date?
-            if let rawEnd = row.end {
-                guard let day = eventDate(rawEnd), day >= start else { throw Failure.unavailable }
-                end = day
-            } else { end = nil }
+        for (row, start, end) in rows {
             if let end, end < startDay { continue }
             if let end, end < nextWeek {
                 ranked.append((0, end, row))
@@ -236,6 +224,24 @@ public actor CatalogueReader {
                              weekDeadlineCount: weekDeadlineCount)
     }
 
+    /// Validate the whole table before either calendar selects a window.
+    func eventWindows(language: String) async throws -> [(event: EventWindow, start: Date, end: Date?)] {
+        let raw = try await read(EventTable.self, path: "datasets/events", route: "datasets", params: [], language: language)
+        let rows = raw.sections.flatMap(\.rows)
+        func eventDate(_ value: String) -> Date? {
+            let day = String(value.prefix(10))
+            guard let date = NeighborGuide.BirthdayCalendar.gameDate(day) else { return nil }
+            if value.count != 10, ISO8601DateFormatter().date(from: value) == nil { return nil }
+            return date
+        }
+        return try rows.map { row in
+            guard !row.title.isEmpty, let start = eventDate(row.start) else { throw Failure.unavailable }
+            guard let rawEnd = row.end else { return (row, start, nil) }
+            guard let end = eventDate(rawEnd), end >= start else { throw Failure.unavailable }
+            return (row, start, end)
+        }
+    }
+
     /// Official notice identity and community-provided index text are kept together with their source.
     public struct Announcement: Decodable, Sendable, Identifiable {
         public let date: String
@@ -244,6 +250,9 @@ public actor CatalogueReader {
         public let category: String?
         public var id: String { officialId }
         public var headline: String { officialTitles?.eng ?? title?.eng ?? "" }
+        func headline(in language: String) -> String {
+            officialTitles?.names[language] ?? title?.names[language] ?? headline
+        }
         public var communitySummary: String? { summary?.eng }
         public var officialURL: URL? {
             guard officialId.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil else { return nil }
@@ -251,13 +260,13 @@ public actor CatalogueReader {
         }
     }
 
-    public func recentNews(since: String? = nil, limit: Int = 8) async throws -> [Announcement] {
+    public func recentNews(since: String? = nil, limit: Int = 8, language: String = "eng") async throws -> [Announcement] {
         guard (1...20).contains(limit), since.map({ NeighborGuide.BirthdayCalendar.gameDate($0) != nil }) ?? true else {
             throw Failure.invalidQuery
         }
         var params = [URLQueryItem(name: "limit", value: String(limit))]
         if let since { params.append(.init(name: "since", value: since)) }
-        let rows = try await read([Announcement].self, path: "news", route: "news", params: params)
+        let rows = try await read([Announcement].self, path: "news", route: "news", params: params, language: language)
         guard rows.allSatisfy({ $0.officialURL != nil && !$0.headline.isEmpty && NeighborGuide.BirthdayCalendar.gameDate($0.date) != nil }) else {
             throw Failure.unavailable
         }
@@ -306,7 +315,7 @@ public actor CatalogueReader {
         public let unavailable: [String]
     }
 
-    private struct LocalText: Decodable, Sendable { let eng: String? }
+    private typealias LocalText = IngredientTables.LocalText
 
     private struct IngredientEntry: Decodable, Sendable {
         struct Reference: Decodable, Sendable { let name: LocalText? }

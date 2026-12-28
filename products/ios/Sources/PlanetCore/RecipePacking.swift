@@ -568,7 +568,7 @@ private func largestCoveredBatch(_ requirements: [RecipeRequirement], counts: [S
 private enum PackingNode: Hashable { case bag, item(String), slot(Int), recipe }
 
 /// Residual edges let a flexible slot give a stack back to a later slot that needs that exact item.
-private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int], preferAbundant: Bool = false)
+func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int], preferAbundant: Bool = false)
     -> (used: [[String: Int]], spare: Set<String>) {
     var edges: [PackingNode: [PackingNode]] = [:]
     var capacity: [PackingNode: [PackingNode: Int]] = [:]

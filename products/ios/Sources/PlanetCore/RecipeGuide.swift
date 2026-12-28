@@ -177,7 +177,7 @@ public actor RecipeGuide {
 
                 /// Add every table member that fits, keeping the card's examples first.
                 /// The slot stays partial unless the rebuilt list agrees with the card's own total for every option.
-                fileprivate mutating func complete(using tables: IngredientTables?) {
+                mutating func complete(using tables: IngredientTables?) {
                     guard (options ?? []).contains(where: \.listsLess) else { return }
                     let wanted: Int? = grade.flatMap { IngredientTables.grades[($0.name ?? "").lowercased()] }
                     // An unfamiliar grade cannot be matched to the tables, so only the card's own examples count.
