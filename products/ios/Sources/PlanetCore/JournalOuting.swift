@@ -24,17 +24,24 @@ public struct JournalOuting: Equatable, Sendable {
     public let pageID: UUID?
     public private(set) var sighting: CreatureGuide.Sighting? = nil
 
+    /// Count whole days, so two evenings start with different ideas.
+    public static func today(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        max(0, calendar.ordinality(of: .day, in: .era, for: now) ?? 0)
+    }
+
     /// Rotate through distinct invitations for the same mood without changing the saved journal.
+    /// The day chooses where to start. A remembered place or clue still comes before a general idea.
     public static func suggest(mood: Mood, minutes: Int, pages: [MemoryPage], plan: PlayGoals?,
-                               reroll: Int = 0) -> JournalOuting {
+                               reroll: Int = 0, day: Int = 0) -> JournalOuting {
         let turn = max(0, reroll)
         let options: [Mood] = [.unwind, .discover, .make, .visit, .wander]
-        let choice = mood == .surprise ? options[turn % options.count] : mood
+        let choice = mood == .surprise ? options[(turn % options.count + day % options.count) % options.count] : mood
         let round = mood == .surprise ? turn / options.count : turn
-        let places = uniquePlaces(pages)
-        let clues = plan?.goals.filter { goal in
+        let places = starting(uniquePlaces(pages), on: day)
+        let clues = starting(plan?.goals.filter { goal in
             goal.isOpen && goal.identifiedCreature == nil && (goal.sighting != nil || !goal.sightingReports.isEmpty)
-        } ?? []
+        } ?? [], on: day)
+        let opensDay = (round % 2 + day % 2) % 2 == 0
         let short = minutes <= 5
 
         switch choice {
@@ -47,7 +54,7 @@ public struct JournalOuting: Equatable, Sendable {
                                      optionalStep: short ? nil : "Find a different angle. Take a picture only if you feel like keeping it.",
                                      reason: rememberedReason(page), pageID: page.id)
             }
-            if round % 2 == 0 {
+            if opensDay {
                 return invitation("Follow a sound that makes you curious.",
                                   "Wander until the sound changes. See if you can find where it starts.",
                                   "Leave yourself a word or a picture so you could find the spot again.", short: short)
@@ -65,7 +72,7 @@ public struct JournalOuting: Equatable, Sendable {
                                      reason: sighting.map { "Your saved clue · " + $0.clues }, pageID: nil,
                                      sighting: sighting)
             }
-            return round % 2 == 0
+            return opensDay
                 ? invitation("See what’s moving near a place you tend to pass.",
                              "Stop at the edge of water or a patch of grass and watch for movement.",
                              "Give anything unfamiliar a nickname before checking the creature guide.", short: short)
@@ -80,7 +87,7 @@ public struct JournalOuting: Equatable, Sendable {
                                      optionalStep: short ? nil : "Try moving something you already own, or keep the idea for next time.",
                                      reason: rememberedReason(page), pageID: page.id)
             }
-            return round % 2 == 0
+            return opensDay
                 ? invitation("Make a place somebody might want to pause.",
                              "Find a spot for a favorite object you already own. Try it from two angles.",
                              "Keep the version you’d want to pass on a walk.", short: short)
@@ -88,7 +95,7 @@ public struct JournalOuting: Equatable, Sendable {
                              "Find one object in a color you like and try it somewhere unexpected.",
                              "Take a picture before you decide whether to move it back.", short: short)
         case .visit:
-            return round % 2 == 0
+            return opensDay
                 ? invitation("Make a little time for somebody who’s around.",
                              "Say hello to a Neighbor you happen to see. Notice what they’re up to.",
                              "If they’re busy, leave the visit for later and enjoy the walk back.", short: short)
@@ -98,6 +105,12 @@ public struct JournalOuting: Equatable, Sendable {
         case .surprise:
             return invitation("Take the long way home.", "Turn down a path you usually walk past.", nil, short: short)
         }
+    }
+
+    private static func starting<Item>(_ items: [Item], on day: Int) -> [Item] {
+        guard !items.isEmpty else { return items }
+        let start = day % items.count
+        return Array(items[start...] + items[..<start])
     }
 
     private static func uniquePlaces(_ pages: [MemoryPage]) -> [MemoryPage] {

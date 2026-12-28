@@ -10,7 +10,9 @@ Open **Recipe guide for this planet → Discover a dish** to look for a new reci
 
 Expand a dish to add it to wanted, mark it discovered or open its ingredients and save a cooking goal. Marking a dish keeps the existing clue. **Return … to wanted** corrects the latest discovery. The sample planet uses two offline dishes. On a real planet only the public table and index are needed for the list. The local MCP operation `plan_dish_discoveries` accepts optional `chef_level`, `cookware` and `offset` and returns up to eight ideas. Pass a returned slug to `lookup_cooking_recipe` for details.
 
-Both **Discover a dish** and the public menu under **What can I make?** offer an **Ingredient** filter. Try Wheat or Egg. The phone searches Miracle Parade’s public ingredient list locally. A cooking link or exact ingredient label suggests a dish to check. A label can describe a group such as fruit. The bag comparison puts recipes that explicitly list the selected item first on each page. Another ingredient can still cover the same slot. The assistant can pass an English name or exact forage ID in `ingredient` to `plan_dish_discoveries` or to `find_dishes_from_my_bag` with `browse` enabled.
+Both **Discover a dish** and the public menu under **What can I make?** offer an **Ingredient** filter. Try Wheat or Egg. The phone searches Miracle Parade’s public ingredient list locally. A cooking link or exact ingredient label suggests a dish to check. A label can describe a group such as fruit. The bag comparison puts recipes that explicitly list the selected item first on each page. Another ingredient can still cover the same slot. Sprout can pass an English name such as strawberries or an exact crop, forage or creature ID in `ingredient` to `plan_dish_discoveries` or to `find_dishes_from_my_bag` with `browse` enabled.
+
+Ask “What can I cook that’s sweet?” or “Which dishes use strawberries? Should I cook them or sell them raw?” Both tools accept `dish_type` for Dessert, Drink, Soup and other listed types. Set `best_paid_first` to see the highest listed minimums first among similarly ready options. The bag check compares one dish at a time with the normal sell value of the exact ingredients allocated to it. Missing ingredients or prices leave the raw value unknown. Check the grade and today’s offer in game.
 
 ## What can I make?
 
@@ -27,6 +29,8 @@ If you set aside four Oats and counted three, the Chef and quest guides keep all
 If a cooking report is dated ahead of the plan, check the capture time. The journal keeps it and the plan uses earlier readings until that time arrives. If that report is the only one mentioning a pot or other appliance, check it in game before cooking.
 
 The same applies to a recipe marked learned ahead of the plan. Check its time in the journal. If you have an earlier independent discovery for that recipe, the guide can still use it.
+
+You can also ask Sprout what the next Chef Levels need without opening a planet. Try “What does Chef Level 5 need?” Sprout reads the published milestones around the level you give (`get_chef_level_requirements`). The level is your report, a level the table skips stays unlisted, and the answer never uses your bag or saved progress. For a plan that does, use **Plan Chef progress**.
 
 For discoveries, the phone checks public cooking links for up to three of your largest unreserved crop or forage stacks before choosing the first page. With Pineapple and Carrot, for example, look for Pinecarrot Blaze and check the Blender. The recipe card and your counts decide whether the dish fits the rotation. The phone matches the public lists locally.
 
@@ -48,9 +52,22 @@ You can also enter a feature title. If the feature explicitly requires a Memo, t
 
 The cooking table can name a teacher for an exact recipe even when the recipe card only mentions an activity. Check the Neighbor’s event and your own recipe book before cooking. A listed teacher gives you a place to look for the unlock.
 
+## Use what you have already told Sprout
+
+Sprout answers from your own records before it asks you anything. These apply in chat and on the Recipe guide screens, and nothing below saves a new count, name or level.
+
+- **Named stacks.** Counts that arrived only by catalogue ID, such as a desktop transfer, are named from Miracle Parade’s public name list. The phone picks the names locally, so the catalogue never learns which items you hold. Cooking, Chef progress, quest, gift and before-reset answers then read “Oats [item.101]” instead of a bare ID. If the list can’t be read, the answer keeps the ID and says so.
+- **Your saved Chef Level.** Without a level in your question, dish menus, discovery ideas, Chef progress and quest answers compare each dish with the Chef Level from your latest saved cooking report and name that report and its date. A saved level only marks a dish as reached or a number of levels above it. Higher dishes stay in the list, because you may have levelled up since. A level you type wins, and it filters the menu.
+- **Something to cook for a Neighbor.** A gift-round stop with no packed gift can suggest a learned dish that the rest of the bag covers when the Neighbor’s public profile lists a matching category, such as stews or fruit dishes. Their individual reaction stays unknown, so confirm the gift in game first.
+- **A dish for the cooking Footprint.** When a saved checklist has an open “Cook a dish” Footprint, the before-reset plan names a learned dish that your counted bag covers after the stock set aside for gifts, goals and your minimums. If no dish is covered, it says what to check first: a count to redo, a locked appliance, a dish reported at its daily cap or missing recipe-book marks.
+- **Which game day it is.** Gift, cooking and before-reset plans say the time now, when the game day began and how long remains until the next reset. A dish reported at its daily cap says to cook it again after the reset that follows that report.
+- **Starting from a conversation.** Say “I have 5 potatoes and some wheat” and Sprout compares dishes for the counts that have a number, without saving them. They replace saved counts for the same items in that answer only. A name that matches no item, or two items, is listed so you can say which one you meant. Ask Sprout to record them in your bag when you want to keep them.
+
 ## Save a recipe or a craft
 
 Already have a goal like “Reading corner by the pond”? Open it and tap **Choose a recipe**, search for the seat you want to make, then tap **Use this recipe** and **Save**. You can also ask chat to attach the recipe to that goal. Your title, notes, bookmark and estimate stay together. The same recipe on two goals counts as two crafts when you pack both.
+
+To make more than one each time, open the goal and set **Batch** under its recipe, then **Save**. Visit packing, sale reservations, gift suggestions and bag checks plan that many crafts until you change it. One craft is the default. You can also ask Sprout “Save my stool goal as three crafts.” A single check can still try another quantity without changing the saved batch.
 
 On a planet, the latest open bookmark and a goal search in **Ask the journal** with one match show what to check for that goal alone. Open the saved goal and tap **Check ingredients in my bag** to update a count or include other plans before selling. To change the recipe on an open goal, tap **Remove recipe from goal**, then choose another one or leave it empty. Save to apply the change. Your counts stay in the bag.
 
@@ -66,6 +83,12 @@ Choose **Add cooking goal** to keep those instructions on the phone. Open the go
 
 For furniture and other crafting recipes, **Crafting materials** shows the quantity of each fixed material. Choose **Add crafting goal** in a planet’s guide to save the list and compare multiple crafts with its recorded bag offline. The phone looks up material names by their public catalogue IDs. When no name is available it keeps the ID so you can still record the matching stack.
 
+Ask “How much is a Sample Bench?” or “How do I make three?” Sprout uses `plan_furniture` with the exact catalogue name or furniture ID. It shows acquisition clues, recipes and the materials for a single recipe with a known yield. Shop prices name their currency. Temporary offers and Giftarium vouchers appear separately. Check the shelf in game. If several pieces share a name, choose by ID.
+
+Ask “I want a cozy cottage room. What should I get?” Sprout uses `plan_decorating` to suggest sets and individual pieces. It explains the colours, materials and names behind each suggestion. Room and garden fit is an estimate from kind and slot. The catalogue gives no style or placement rule.
+
+Open a set by name or choose pieces by name or ID. Tell Sprout which ones you own, the largest footprint that fits and how much you want to spend in Dough, Footprint or Bazaar Jelly. The budget starts with the cheapest missing pieces priced in that currency. Temporary offers stay outside the total. Ask about Home Rating to see the applicable tiers if the fitting pieces stood in one home. The rest of the home can change the result. This question saves nothing.
+
 ## Find and count ingredients
 
 When a cooking goal fits this visit, **First move**, the planet journal and local chat tell you which ingredient slot to check for one craft. If the recorded quantities cover it, the recommendation gives the oldest count used and the listed cooking station when known. Open **Check ingredients for…** from the planet or first-move screen to correct a count and see the updated advice.
@@ -76,7 +99,9 @@ When Miracle Parade lists a single purchase price at Glenn’s Goods, **Gatherin
 
 For a saved recipe, ask chat “Where could I find the ingredients I’m missing?” The local `lookup_cooking_recipe` tool accepts `find_stops: true` alongside the craft counts and gift goals. With that option off, packing a saved recipe still works offline.
 
-In a planet’s play plan, open the saved cooking goal and choose **Check ingredients in my bag**. Enter the number of crafts and tap a named ingredient to record how many you actually have. Zero means you counted none. Forgetting a count returns it to unknown. A crop matched through the public grade table shares its count with this planet’s crop bag. Other ingredients are kept by catalogue ID. Recipe searches and the grade table come from Miracle Parade. Your counts and the comparison stay on your device.
+In a planet’s play plan, open the saved cooking goal and choose **Check ingredients in my bag**. Enter the number of crafts and tap a named ingredient to record how many you actually have. Zero means you counted none. Forgetting a count returns it to unknown.
+
+When Sprout asks for a count during a recipe check, you can answer with the number you see without saving it. Sprout passes it in `counts_for_this_check` to `lookup_cooking_recipe`. That answer uses your number in place of the saved count, even zero, and labels it “your count for this check, not saved”. Your bag keeps its saved counts. To keep the number, record it in **Check ingredients in my bag**. A crop matched through the public grade table shares its count with this planet’s crop bag. Other ingredients are kept by catalogue ID. Recipe searches and the grade table come from Miracle Parade. Your counts and the comparison stay on your device.
 
 The packing list assigns each recorded unit to one ingredient slot. When the bag covers the dish, **Price the remaining harvest** sets aside the required units before comparing the device’s saved home and board prices. An estimate leaves all counts intact. In on-device chat try “Can I make two of my saved dish, and what harvest could I sell afterward?” For older saved dishes, adding the recipe again fills in the ingredient IDs used for the comparison.
 
@@ -90,13 +115,15 @@ Open an ingredient or crafting material and choose **Read a bag screenshot**. Ch
 
 When one image covers several ingredients or gifts, open **Review counts from one screenshot** on the packing list. Check the capture time, choose a recognized line or enter a quantity for each visible stack, then use **Save counts**. Blank fields leave saved counts alone. Zero records an empty stack. A conflict with a newer count stops the whole save. Clear that row to save just the others, or correct the capture time.
 
+In planet chat you can also read stacks out by the names the game shows: “I have 4 Glow Moss and no Bark.” Sprout matches each English name with the public catalogue on your device, then records the matched stacks together with the date of your report (`record_named_bag_counts`). For a screenshot, Sprout asks for its capture time. A name that matches several entries, or none, is listed as not recorded and its count stays as it was. Two different counts for one item record nothing for it. A newer count already saved for a stack is kept, and the older reading is reported rather than applied. If a named stack is already kept in another part of the bag, Sprout stops and asks you to review the Backpack screen.
+
 ## Pack gifts and several recipes
 
 For a saved gift visit on a planet, open the goal and choose **Check this gift in my bag**. Count the exact item, including zero if you have none. From a recipe, expand **Pack gifts too** to set aside one for each selected Neighbor. A gift and a recipe can share a counted stack even when the catalogue labels differ. The app prices only what remains after both fit. In **First move**, a leading gift or recipe opens the packing list with the other gifts and recipes that fit this visit. Finishing a goal never deducts inventory. Update your counts after playing.
 
 The local assistant can pass open gift goal IDs as `gift_goals` on a saved recipe lookup. To record or forget a gift count with `change_crop_bag`, supply its catalogue item ID and use the saved gift goal ID in `recipe_goal_id`. A crop or forage gift saved without the grade table may need to be saved again online before you can enter its count.
 
-For several recipes, open **Make other recipes too** on a planet’s ingredient screen. Enter a craft count beside each additional open goal you want to include. Even if you start with another activity, **Check ingredients for this visit** starts with one craft for each recipe that fits the plan. Clear a field to drop it from this comparison. Look beside the first recipe or gift in **First move**, or under **Pack for this visit** on the planet. The phone shares stacks across the selected goals and shows what each recipe needs before pricing any surplus. Your counts stay in the bag. The selection clears when you leave.
+For several recipes, open **Make other recipes too** on a planet’s ingredient screen. Enter a craft count beside each additional open goal you want to include. Even if you start with another activity, **Check ingredients for this visit** starts with each recipe’s saved batch for the recipes that fit the plan. Clear a field to drop it from this comparison. Look beside the first recipe or gift in **First move**, or under **Pack for this visit** on the planet. The phone shares stacks across the selected goals and shows what each recipe needs before pricing any surplus. Your counts stay in the bag. The selection clears when you leave.
 
 If you’re short, look for **Try 1 for Cook Fruit Tart** or a similar suggestion. Each button changes one recipe to the largest quantity your counts cover while keeping all the other recipes and gifts. Edit the quantity to try a different split. You can also ask the journal “Can I make three tarts and keep the pear for my visit? If I’m short, how many can I make?” Name the saved recipe and gift goals so it can check them together.
 
@@ -104,11 +131,15 @@ Choose **Try two recipes together** in the sample guide and count ten Wheat. Add
 
 Tap **Use largest counted batch (2)** to plan two loaves from those same ten wheat. Pricing the remaining two wheat now gives 42 Dough. The calculation works offline for saved cooking and crafting goals, shares stacks across eligible slots, and keeps your original count. You can also ask on-device chat how many crafts the saved bag covers.
 
+On a planet, Sprout can also check a crafting list without saving anything. Ask “Can one bag cover two benches and a stool?” The local `plan_crafting_session` tool takes public recipe slugs with craft counts, open saved goals, or both. Each saved goal uses its saved batch. If the recorded counts fall short, Sprout suggests one recipe to make fewer of while keeping the others. Your goals and counts stay unchanged.
+
 [Compare the surplus at home and at other planets](crops-and-bids.md#price-the-surplus-in-your-bag).
 
 ## Pass the Bowl
 
 Open **Pass the Bowl** in a recipe guide, or **Make a traveling recipe** from a dish you found. Enter the ingredients and quantities you actually used, name your version and add a sentence if you like. Review the card before sending it.
+
+An assistant connected to a companion server can start a bowl or pass one on. Tell it your ingredients, or give it the recipe file a friend sent and name the one ingredient you change. It shows the card for you to review, then gives you the words to paste or the contents of `Traveling recipe.json`, which opens in the app.
 
 **Share as text** opens the share sheet with a copy a friend can read without the app. **Share recipe file** and **Save card to Files** make a file a friend can open in **Pass the Bowl**. They choose one ingredient to change, give their version a name and share it again. Earlier versions appear in the preview and travel only when included. The card contains the chosen titles, ingredients and notes. You confirm what you cooked in the game and can check your counted bag separately in the recipe guide.
 
