@@ -601,7 +601,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(nativePreview.incoming.doughCounts, saved.doughCounts)
         let portable = try await journal.exportPortablePlayer(in: scope)
         XCTAssertTrue(String(decoding: portable.data, as: UTF8.self).contains("petit-player-v34"))
-        let receiver = PlayGoalScope(journalID: UUID(), role: scope.role)
+        let receiver = PlayGoalScope(journalID: UUID(), role: try XCTUnwrap(scope.role))
         let portablePreview = try await journal.previewPortablePlayer(portable.data, in: receiver)
         XCTAssertEqual(portablePreview.plan.incoming.doughCounts.map(\.quantity), [10, 9, 8])
         let corrected = try await journal.editDough(try XCTUnwrap(first.dough), amount: 10, in: scope)
