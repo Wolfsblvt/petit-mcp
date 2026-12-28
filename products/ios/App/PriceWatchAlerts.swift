@@ -9,6 +9,11 @@ enum PriceWatchAlerts {
     nonisolated static let prefix = "price-watch."
 
     static func settings() async -> PriceNoticeSettings {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_DENY_PRICE_ALERTS"] == "1" {
+            return PriceNoticeSettings(allowed: false, liveChecks: false, backgroundChecks: false)
+        }
+        #endif
         let current = await UNUserNotificationCenter.current().notificationSettings()
         let allowed = current.authorizationStatus == .authorized && current.alertSetting == .enabled
         let defaults = UserDefaults.standard
@@ -22,6 +27,11 @@ enum PriceWatchAlerts {
 
     /// Only the player's switch can request permission. A denied request leaves the target intact.
     static func allowNotifications() async throws -> PriceNoticeSettings {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_DENY_PRICE_ALERTS"] == "1" {
+            return await settings()
+        }
+        #endif
         let center = UNUserNotificationCenter.current()
         let current = await center.notificationSettings()
         if current.authorizationStatus == .notDetermined || current.authorizationStatus == .provisional {

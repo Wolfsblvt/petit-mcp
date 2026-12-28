@@ -511,6 +511,15 @@ public actor CatalogueReader {
     }
 
     private func guideData(_ request: URLRequest, address: URL, route: String) async throws -> Data {
+        #if targetEnvironment(simulator)
+        let environment = ProcessInfo.processInfo.environment
+        if let roster = environment["JOURNAL_TEST_MOVE_IN"], environment["JOURNAL_TEST_PLAY_PLAN"] != nil {
+            // The move-in guide reads four public tables. Keep the fixture offline even for missing tables.
+            if address.path == "/v1/neighbor" { return Data(roster.utf8) }
+            if address.path.hasPrefix("/v1/datasets/") { return Data(#"{"sections":[]}"#.utf8) }
+            throw Failure.unavailable
+        }
+        #endif
         if let pending = pendingGuides[address] { return try await pending.value }
         let task = Task { try await fetch(request, route: route) }
         pendingGuides[address] = task

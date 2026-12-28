@@ -14,7 +14,8 @@ private struct RewardFirstMove: View {
     @State private var advice: String?
 
     var body: some View {
-        Group {
+        // One container owns the task. A Group in a list hands it to each branch, so the answer would restart it.
+        VStack(alignment: .leading) {
             if let advice {
                 Text(advice).textSelection(.enabled)
             } else {

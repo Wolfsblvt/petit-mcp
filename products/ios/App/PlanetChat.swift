@@ -1147,6 +1147,29 @@ private struct ApplePlanetChat: View {
 
     @MainActor
     private func connect() async {
+        #if targetEnvironment(simulator)
+        if canKeepJournalPage, let value = ProcessInfo.processInfo.environment["JOURNAL_TEST_CHAT_PAGE"],
+           let id = UUID(uuidString: value) {
+            guard messages.isEmpty else { return }
+            // Exercise the real local save and book receipts without an available model.
+            do {
+                let session = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, memories: .device)
+                defer { Task { await session.close() } }
+                let tools = try await session.catalogue()
+                let saved = try await tools.reply("remember_journal_page", argumentsJSON: """
+                    {"entry_id":"\(id)","title":"Lantern walk","player_text":"The lights came on at dusk."}
+                    """)
+                let book = try await tools.reply("make_journal_book", argumentsJSON: """
+                    {"title":"Evening walks","pages_in_order":["\(id)"]}
+                    """)
+                try Task.checkCancellation()
+                messages = [Message(speaker: "Sprout", text: "Lantern walk", readings: [saved, book])]
+            } catch {
+                if !Task.isCancelled { notice = "Couldn’t open the sample chat." }
+            }
+            return
+        }
+        #endif
         notice = provider.unavailable()
         guard notice == nil else { return }
         do { _ = try await currentLocalTools() }

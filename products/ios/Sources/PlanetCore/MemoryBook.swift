@@ -152,7 +152,16 @@ public struct KeepsakeDraft: Codable, Equatable, Sendable {
 
 /// One writer for every window. Photos and entries commit together, separate from play plans and readings.
 public actor MemoryBook {
-    public static let device = MemoryBook(directory: .applicationSupportDirectory)
+    public static let device: MemoryBook = {
+        #if targetEnvironment(simulator)
+        // A chat receipt and the journal must reopen the same synthetic personal book.
+        if let value = ProcessInfo.processInfo.environment["JOURNAL_TEST_CHAT_PAGE"],
+           let id = UUID(uuidString: value) {
+            return MemoryBook(directory: URL.temporaryDirectory.appendingPathComponent(id.uuidString))
+        }
+        #endif
+        return MemoryBook(directory: .applicationSupportDirectory)
+    }()
     public static let portablePictureLimit = 32
     /// Posted with the affected scope when existing material changes or loses recall permission.
     public static let recallDidChange = Notification.Name("PlanetJournal.memoryRecallDidChange")
