@@ -1,6 +1,7 @@
 """Exercise one read-only call across a whole synthetic roster and the named lookup."""
 
 from datetime import UTC, datetime
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -176,3 +177,21 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
         compatible = state / "without-bond.json"
         transfer.export_player(state, compatible)
         self.assertIn('"petit-player-v21"', compatible.read_text())
+
+    async def test_a_level_read_out_now_takes_the_servers_time_and_survives_a_retry(self):
+        async def tell(report_id, level):
+            content = await server.mcp.call_tool("record_neighbor_report", {**ROLE, "report_id": report_id, "report": {
+                "type": "bond", "neighbor": "Maple", "bond_level": level, "source": "player_report"}})
+            return json.loads(content[0].text)
+
+        before = datetime.now(UTC).replace(microsecond=0)
+        first = str(uuid4())
+        saved = await tell(first, 4)
+        at = datetime.fromisoformat(saved["report"]["observed_at"])
+        self.assertTrue(before <= at <= datetime.now(UTC))
+        with patch("petit_mcp.neighbor_reports.datetime", wraps=datetime) as later:
+            later.now.return_value = at.replace(year=at.year + 1)
+            retry = await tell(first, 4)
+        self.assertEqual((retry["status"], retry["report"]), ("recorded", saved["report"]))
+        # A new level needs its own ID, or it would overwrite what the player said before.
+        self.assertEqual((await tell(first, 5))["status"], "report_changed")

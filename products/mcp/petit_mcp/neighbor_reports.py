@@ -100,6 +100,26 @@ class Bond(BaseModel):
 Report = Annotated[Chat | Request | Snowfall | Bond, Field(discriminator="type")]
 
 
+class ToldBond(Bond):
+    """A level the player reads out now. An assistant without a clock would otherwise invent a time of day."""
+
+    observed_at: ObservationTime | None = Field(default=None, description="Omit for right now")
+
+
+Told = Annotated[Chat | Request | Snowfall | ToldBond, Field(discriminator="type")]
+
+
+def seen(report: Told, report_id: UUID, entries: Iterable[dict]) -> Report:
+    """Date a reading given now. A retry keeps the time from its first attempt."""
+    if not isinstance(report, ToldBond):
+        return report
+    facts = report.model_dump(exclude={"observed_at"})
+    at = report.observed_at or next(
+        (row["report"]["observed_at"] for row in choose(entries, "bond", report_id)
+         if {key: row["report"][key] for key in facts} == facts), datetime.now(UTC).isoformat(timespec="seconds"))
+    return Bond(**facts, observed_at=at)
+
+
 def bond_reports(entries: Iterable[dict]) -> list[dict]:
     return [entry["report"] for entry in entries if entry["report"]["type"] in ("bond", "snowfall")
             and entry["report"].get("bond_level") is not None]

@@ -6,7 +6,7 @@ enum NeighborBondJournal {
     private static let id: Value = ["type": "string", "format": "uuid"]
     private static let report: Value = [
         "type": "object", "additionalProperties": false,
-        "required": ["neighbor", "bond_level", "source", "observed_at"],
+        "required": ["neighbor", "bond_level", "source"],
         "properties": [
             "neighbor": MoveInLookup.name, "bond_level": MoveInLookup.count, "observed_at": MoveInLookup.date,
             "source": ["type": "string", "enum": ["player_report", "screenshot"]],
@@ -14,7 +14,7 @@ enum NeighborBondJournal {
     ]
 
     static let record = Tool(name: "record_neighbor_bond", title: "Remember or correct a Neighbor’s Bond",
-        description: "When asked, save a confirmed Bond level for any Neighbor on this planet. Use the actual observation or screenshot capture time, with offset. Never use Planet Card favor. Use a new UUID for a new observation, reuse it for retry, and supply the exact previous report as replacing when correcting it.",
+        description: "When asked, save a confirmed Bond level for any Neighbor on this planet. Omit observed_at for now, else give the observation or screenshot capture time with offset. Never use Planet Card favor. Use a new UUID for a new observation, reuse it for retry, and supply the exact previous report as replacing when correcting it.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["report_id", "report"],
                       "properties": ["report_id": id, "report": report, "replacing": report]],
         annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
@@ -52,8 +52,14 @@ enum NeighborBondJournal {
             return report
         }
         if name == record.name {
-            guard let id, args.keys.allSatisfy(["report_id", "report", "replacing"].contains) else { throw invalid }
-            let report = try decode(args["report"], id: id)
+            guard let id, args.keys.allSatisfy(["report_id", "report", "replacing"].contains),
+                  case .object(var told) = args["report"] else { throw invalid }
+            if told["observed_at"] == nil {
+                // Read out now. A retry keeps the time from its first attempt.
+                let first = try await journal.read(scope).bondReports.first { $0.id == id }
+                told["observed_at"] = .string(first?.observedAt ?? PlanetReading.exportTimestamp(.now))
+            }
+            let report = try decode(.object(told), id: id)
             let previous = try args["replacing"].map { try decode($0, id: id) }
             try await journal.saveBond(report, replacing: previous, in: scope)
             return "Saved Bond \(report.bondLevel) for \(report.neighbor) · \(report.source.title) · \(report.observedAt) · \(id.uuidString)"

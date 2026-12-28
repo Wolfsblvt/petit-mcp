@@ -2196,12 +2196,13 @@ def application(settings: CommunitySettings, keys=None):
         return {"reports": neighbor_reports.choose(rows, report_type, report_id, name)}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-    async def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
+    async def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Told,
                                      replacing: neighbor_reports.Report | None = None) -> dict:
         """Remember a confirmed chat, request, Bond level or Snowfall report when asked. For any Neighbor use type=bond,
-        neighbor, bond_level, source and observed_at (with offset). Never save Card favor as Bond. Give newer readings
+        neighbor, bond_level and source. Omit observed_at for now, else give it with offset. Never save Card favor as Bond. Give newer readings
         new IDs. Reuse the ID for retries. To correct a reading pass its exact previous report as replacing."""
         player = player_subject(write=True)
+        report = neighbor_reports.seen(report, report_id, await journal.list_neighbor_reports(player, uid, server))
         entry = neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report)
         result, = await journal.record_neighbor_reports(player, [entry], replacing)
         return {**entry.model_dump(mode="json", exclude_none=True), **result}

@@ -1219,12 +1219,14 @@ def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
+def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Told,
                            replacing: neighbor_reports.Report | None = None) -> dict:
     """Remember a confirmed chat, request, Bond level or Snowfall report when asked. For any Neighbor use type=bond,
-    neighbor, bond_level, source and observed_at (with offset). Never save Card favor as Bond. Give newer readings
+    neighbor, bond_level and source. Omit observed_at for now, else give it with offset. Never save Card favor as Bond. Give newer readings
     new IDs. Reuse the ID for retries. To correct a reading pass its exact previous report as replacing."""
-    return journal().record_neighbor_report(neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report), replacing)
+    book = journal()
+    report = neighbor_reports.seen(report, report_id, book.list_neighbor_reports(uid, server))
+    return book.record_neighbor_report(neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report), replacing)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
