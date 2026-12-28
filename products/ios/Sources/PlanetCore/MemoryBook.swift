@@ -153,11 +153,12 @@ public struct KeepsakeDraft: Codable, Equatable, Sendable {
 /// One writer for every window. Photos and entries commit together, separate from play plans and readings.
 public actor MemoryBook {
     public static let device = MemoryBook(directory: .applicationSupportDirectory)
+    public static let portablePictureLimit = 32
     /// Posted with the affected scope when existing material changes or loses recall permission.
     public static let recallDidChange = Notification.Name("PlanetJournal.memoryRecallDidChange")
     /// An open journal can reload after a page or draft changes in its book.
     public static let journalDidChange = Notification.Name("PlanetJournal.memoryJournalDidChange")
-    public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged, placeNameInUse }
+    public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged, placeNameInUse, pictureLimit }
     private let directory: URL
     private var storage: Storage?
     private var revisions: [PlayGoalScope: Int] = [:]
@@ -318,7 +319,8 @@ public actor MemoryBook {
     public func save(id: UUID, in scope: PlayGoalScope, title: String = "", playerText: String = "",
                      agentNote: String = "", agentName: String = "Sprout", pictures: [Data] = [], happenedAt: Date? = nil,
                      allowsRecall: Bool = true, place: String? = nil, travelingRecipe: TravelingRecipe? = nil,
-                     travelingInvitation: TravelingInvitation? = nil, postcard: TravelingPostcard.Captions? = nil) throws -> MemoryPage {
+                     travelingInvitation: TravelingInvitation? = nil, postcard: TravelingPostcard.Captions? = nil,
+                     requireNew: Bool = false) throws -> MemoryPage {
         let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
         let card = travelingRecipe?.readableCard ?? travelingInvitation?.readableCard ?? postcard?.readableCard
@@ -338,7 +340,7 @@ public actor MemoryBook {
                               travelingInvitation: travelingInvitation ?? existing?.travelingInvitation,
                               postcard: postcard, keptCardText: card ?? existing?.keptCardText)
         if let existing {
-            guard existing == page else { throw Problem.changed }
+            guard !requireNew, existing == page else { throw Problem.changed }
             return existing
         }
         pages.insert(page, at: 0)
@@ -439,6 +441,28 @@ public actor MemoryBook {
         current[index].agentName = "Sprout"
         try open().write(current, in: scope)
         invalidateRecall(in: scope)
+        return current[index]
+    }
+
+    /// Append to the exact page the player reviewed, preserving its words, date and recall choice.
+    /// The page and all new originals commit together, even when another window has edited the book.
+    public func addPictures(_ pictures: [Data], to page: MemoryPage, in scope: PlayGoalScope) throws -> MemoryPage {
+        var current = try pages(in: scope)
+        guard let index = current.firstIndex(of: page) else { throw Problem.changed }
+        let (keys, originals) = try Self.preparePictures(pictures)
+        var seen = Set(page.pictures)
+        let added = keys.filter { seen.insert($0).inserted }
+        guard !added.isEmpty else { return page }
+        let all = page.pictures + added
+        guard all.count <= Self.portablePictureLimit else { throw Problem.pictureLimit }
+        let bytes = try all.map { key in
+            if let data = originals[key] { return data }
+            return try original(key, in: scope)
+        }
+        guard Self.withinPictureLimits(bytes) else { throw Problem.pictureLimit }
+        current[index].pictures = all
+        try open().write(current, in: scope, adding: originals)
+        if page.allowsRecall { invalidateRecall(in: scope) }
         return current[index]
     }
 
@@ -1022,6 +1046,11 @@ struct PortableJournalPage: Decodable, Sendable {
 }
 
 extension MemoryBook {
+    /// Portable pages accept a single original or up to 32 pictures sharing 20 MiB.
+    private static func withinPictureLimits(_ bytes: [Data]) -> Bool {
+        bytes.count <= portablePictureLimit && (bytes.count < 2 || bytes.reduce(0, { $0 + $1.count }) <= 20 * 1024 * 1024)
+    }
+
     /// Only the open book's recallable pages can travel with its plan. A moved,
     /// forgotten or private page must never be replaced by a same-ID page elsewhere.
     func portablePages(_ ids: Set<UUID>, in scope: PlayGoalScope) throws -> [UUID: Data] {
@@ -1029,7 +1058,7 @@ extension MemoryBook {
         var result: [UUID: Data] = [:]
         for page in try pages(in: scope) where ids.contains(page.id) && page.allowsRecall {
             let bytes = try page.pictures.map { try original($0, in: scope) }
-            guard bytes.count <= 32, bytes.count < 2 || bytes.reduce(0, { $0 + $1.count }) <= 20 * 1024 * 1024,
+            guard Self.withinPictureLimits(bytes),
                   bytes.allSatisfy(Self.portablePicture),
                   page.place.map({ $0.unicodeScalars.count <= 120 && $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") == $0 }) != false
             else { continue }
@@ -1079,7 +1108,7 @@ extension MemoryBook {
                   row.correction != nil || row.corrected_at == nil,
                   row.corrected_at.map({ PlanetReading.instant($0) != nil }) != false,
                   (row.image == nil) == (row.image_sha256 == nil), extras.isEmpty || row.image != nil,
-                  keys.count <= 32, Set(keys).count == keys.count, hash == row.request_hash else {
+                  keys.count <= Self.portablePictureLimit, Set(keys).count == keys.count, hash == row.request_hash else {
                 throw PortablePlayerError.invalidFile
             }
             for (key, data) in zip(keys, bytes) {

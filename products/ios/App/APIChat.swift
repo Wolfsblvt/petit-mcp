@@ -109,7 +109,7 @@ private struct ProviderSetup: View {
                 Text("\(provider.rawValue) receives what you type here, this conversation’s history, tool descriptions and results. Earlier chats and drafts stay separate. Each request can incur API charges, including follow-ups after a tool runs.")
                 Toggle("Include this journal", isOn: $includeJournal)
                 if includeJournal {
-                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. The assistant can check your connected Planet Card, the current status of the signed-in HoYoLAB check-in account, and any live prices enabled in Market. Changes you request are saved in this plan.")
+                    Text("Results can include planet IDs, login times, web check-in status and counts, notes, buyer codes and seed visit codes. The assistant can check your connected Planet Card, the current status of the signed-in HoYoLAB check-in account, and any live prices enabled in Market. Changes you request are saved in this plan. You can ask to save a new journal page. Pictures you add to it stay on this device.")
                 } else {
                     Text("Public guides only. The model can’t read or change your saved journal.")
                 }
@@ -310,6 +310,7 @@ private struct APIConversation: View {
                     }
                     opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals,
                                                                homeShop: shop, samplePrices: sample, deviceMoveIn: false, checkIn: .device,
+                                                               pageWriter: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
                                                                priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                                marketRefresh: marketRefresh,

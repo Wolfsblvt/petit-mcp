@@ -24,7 +24,7 @@ enum JournalPageTools {
     private static let savedAt: Value = ["type": "string", "format": "date-time"]
 
     static let remember = Tool(name: "remember_journal_page", title: "Remember a page in my journal",
-        description: "Only on the player's explicit request, save a dated memory to this journal on this device. Say where it was saved. Generate a UUID and reuse it for retries. Put the player's exact words in player_text and your interpretation in agent_note. Omit an unknown event time. This saves text only; pictures are added from the journal screens. A page taken back in this conversation is not saved again: use a fresh UUID only for a new explicit request.",
+        description: "Only on the player's explicit request, save a dated memory to this journal on this device. Say where it was saved. Generate a UUID and reuse it for retries. Put the player's exact words in player_text and your interpretation in agent_note. Omit an unknown event time. The player can add pictures from the answer. Never choose or request picture data. A page taken back in this conversation is not saved again: use a fresh UUID only for a new explicit request.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["entry_id"], "properties": [
             "entry_id": entryID, "title": ["type": "string", "maxLength": 200],
             "player_text": ["type": "string"], "agent_note": ["type": "string"], "happened_at": savedAt]],
@@ -83,10 +83,10 @@ enum JournalPageTools {
     }
 
     static func run(_ name: String, _ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
-                    receipts: JournalPageReceipts) async throws -> (text: String, page: UUID?) {
+                    receipts: JournalPageReceipts, canUndo: Bool) async throws -> (text: String, page: MemoryPage?) {
         let reply: String
         switch name {
-        case remember.name: return try await save(arguments, in: scope, memories: memories, receipts: receipts)
+        case remember.name: return try await save(arguments, in: scope, memories: memories, receipts: receipts, canUndo: canUndo)
         case correct.name: reply = try await amend(arguments, in: scope, memories: memories)
         case forget.name: reply = try await remove(arguments, in: scope, memories: memories, receipts: receipts)
         default: reply = try await takeBack(arguments, in: scope, memories: memories, receipts: receipts)
@@ -95,7 +95,7 @@ enum JournalPageTools {
     }
 
     private static func save(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
-                             receipts: JournalPageReceipts) async throws -> (text: String, page: UUID?) {
+                             receipts: JournalPageReceipts, canUndo: Bool) async throws -> (text: String, page: MemoryPage?) {
         let id = try pageID(arguments, allowing: ["title", "player_text", "agent_note", "happened_at"])
         if await receipts.isTakenBack(id) {
             return ("This page was taken back in this conversation, so it was not saved again. Use a new UUID only if the player asks for a new page.", nil)
@@ -110,11 +110,13 @@ enum JournalPageTools {
             }
             happened = date
         }
+        // A provider with save-only access must never get a receipt for a pre-existing page.
+        let priorSave = await receipts.savedAt(id)
         let existed = try await memories.pages(in: scope).contains { $0.id == id }
         let page: MemoryPage
         do {
             page = try await memories.save(id: id, in: scope, title: title, playerText: words, agentNote: note,
-                                           happenedAt: happened)
+                                           happenedAt: happened, requireNew: !existed || (!canUndo && priorSave == nil))
         } catch MemoryBook.Problem.empty {
             throw MCPError.invalidParams("Include the player's words or your note. A title alone is not a page.")
         } catch MemoryBook.Problem.changed {
@@ -125,10 +127,11 @@ enum JournalPageTools {
                      "Page \(page.id.uuidString) · \(label(page)) · saved at \(stamp(page.recordedAt))"]
         if !page.playerText.isEmpty { lines.append("Player: " + page.playerText) }
         if !page.agentNote.isEmpty { lines.append("Agent note: " + page.agentNote) }
-        if let savedAt = await receipts.savedAt(id), abs(savedAt.timeIntervalSince(page.recordedAt)) < 0.01 {
+        let savedHere = await receipts.savedAt(id) == page.recordedAt
+        if canUndo && savedHere {
             lines.append("To take this back: undo_journal_save with entry_id \(id.uuidString) and expected_saved_at \(stamp(page.recordedAt)).")
         }
-        return (lines.joined(separator: "\n"), id)
+        return (lines.joined(separator: "\n"), savedHere ? page : nil)
     }
 
     private static func amend(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook) async throws -> String {
@@ -177,7 +180,8 @@ enum JournalPageTools {
         let refusal = "This page can’t be taken back here. Only an unchanged page saved in this conversation can be. Do not use forget_journal_page unless the player asks to forget that page itself."
         guard let savedAt = await receipts.savedAt(id), abs(savedAt.timeIntervalSince(expected)) < 0.01,
               let page = try await visiblePage(id, in: scope, memories: memories),
-              abs(page.recordedAt.timeIntervalSince(savedAt)) < 0.01, page.correction == nil else { return refusal }
+              abs(page.recordedAt.timeIntervalSince(savedAt)) < 0.01, page.correction == nil,
+              page.pictures.isEmpty else { return refusal }
         do {
             try await memories.forget(page, in: scope)
         } catch MemoryBook.Problem.changed {

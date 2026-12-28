@@ -441,6 +441,87 @@ private extension CookingTable {
 }
 
 extension RecipeGuide {
+    private enum RewardStock: Int {
+        case covered, checkGrades, checkCounts, short, incomplete, unavailable
+    }
+
+    /// Compare one discovery against the supplies left after this visit's recipes and gifts.
+    /// Keep discovery order within each stock status, as in the private visit planner.
+    public func rewardDish(from menu: DishGuide, in stored: PlayGoals, packing goals: [PlayGoal],
+                           language: String, sample: Bool) async throws -> String {
+        let now = Date.now
+        let (plan, warning) = stored.planningBag(at: now)
+        var lines = [warning].compactMap { $0 }
+        let cooking = CookingReadings(plan.cookingReports, at: now)
+        if !cooking.future.isEmpty { lines.append("Check cooking reports dated after this visit.") }
+        let level = cooking.fact { $0.chefLevel }?.value
+        let ideas = menu.ideas(in: plan, chefLevel: level, cookware: nil, at: now)
+        let hasCounts = !plan.recordedIngredients.isEmpty || !plan.cropBag.isEmpty
+        let hasLocks = plan.recipeBookEntries.contains { $0.mark == .locked } || plan.recipeTimeWarning(at: now) != nil
+        let limit = hasCounts || !cooking.cookware.isEmpty || hasLocks ? 6 : 1
+        var reserves: [String: Int] = [:]
+        if !goals.isEmpty {
+            let batches = goals.compactMap { goal in goal.recipe.map { (recipe: $0, crafts: goal.batchSize) } }
+            let held = RecipePacking.cooking(batches, holding: goals.compactMap(\.giftVisit), in: plan, reserving: [:])
+            if !held.covered {
+                lines.append("Check supplies for your planned recipes and gifts before choosing another dish.")
+                lines.append(held.report)
+                return lines.joined(separator: "\n")
+            }
+            reserves = held.ingredientUses
+            lines.append("Your visit’s recipes and gifts keep their reserved ingredients.")
+        }
+
+        var blocked: [String] = []
+        var best: (stock: RewardStock, report: String)?
+        for idea in ideas.prefix(limit) {
+            let state = PlayGoals.recipeKnowledge(idea.observation, legacy: idea.entry, at: now)
+            if idea.ambiguous || state == .locked || state == .conflicting || state == .pending {
+                blocked.append("Check the recipe book for \(idea.title) · \(idea.status).")
+                continue
+            }
+            if let check = CookingReadings.cookwareCheck(for: idea.dish.cookware, in: cooking.cookware) {
+                blocked.append("\(idea.title) · " + check)
+                continue
+            }
+            let heading = [idea.title, idea.dish.conditions, idea.status].joined(separator: " · ")
+            var stock = RewardStock.unavailable
+            var report = "The ingredient list couldn’t be checked. Confirm it in game."
+            if !sample, let slug = idea.dish.slug,
+               let detail = try? await recipe(slug, language: language), detail.id == idea.id, !detail.isMaterialCraft {
+                let card = SavedRecipe(detail)
+                let packed = RecipePacking.cooking([(card, 1)], in: plan, reserving: reserves)
+                report = packed.report
+                if packed.covered {
+                    stock = card.requirements?.contains { $0.requiresGradeCheck == true } == true ? .checkGrades : .covered
+                } else if card.requirements?.allSatisfy({ ($0.quantity ?? 0) > 0 && !$0.choices.isEmpty }) != true {
+                    stock = .incomplete
+                } else if !packed.recheck.isEmpty || packed.hasUncheckedOptions {
+                    stock = .checkCounts
+                } else if !packed.gaps.isEmpty {
+                    stock = .short
+                }
+                for gap in packed.gaps {
+                    let options = gap.slot.choices.prefix(3).map(\.name).joined(separator: " or ")
+                    if options != gap.slot.label { report += "\n\(gap.slot.label) · Try \(options)." }
+                }
+            }
+            try Task.checkCancellation()
+            if stock.rawValue < (best?.stock.rawValue ?? Int.max) { best = (stock, heading + "\n" + report) }
+            if stock == .covered { break }
+        }
+        if let best {
+            lines.append(best.report)
+            if best.stock != .covered && best.stock != .checkGrades { lines += blocked }
+            lines.append("Check the discovery mark, Chef Level and cookware in game before cooking.")
+        } else if blocked.isEmpty {
+            lines.append("No distinct dish to suggest from this menu. Check your recipe book.")
+        } else {
+            lines += blocked
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// Search this public list locally so typing and bag quantities stay on the phone.
     public func cookingIngredients(language: String = "eng") async throws -> [CookingIngredient] {
         try await cookingIngredients(list: "forage", language: language)

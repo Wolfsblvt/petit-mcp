@@ -50,6 +50,38 @@ final class ModelTurnTests: XCTestCase {
         await session.close()
     }
 
+    func testBothProvidersCanSaveAPageWithoutReadingTheBookOrSendingPictures() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), pageWriter: book)
+        let catalogue = try await session.catalogue()
+        XCTAssertTrue(catalogue.contains("remember_journal_page"))
+        for name in ["search_journal_pages", "open_journal_picture", "forget_journal_page", "correct_journal_page", "undo_journal_save"] {
+            XCTAssertFalse(catalogue.contains(name))
+        }
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let providers: [(ModelTurn.Provider, String)] = [
+            (.responses, #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","call_id":"c","name":"remember_journal_page","arguments":"{\"entry_id\":\"\#(UUID())\",\"agent_note\":\"A picnic\"}"}]}}"#),
+            (.claude(maxTokens: 1024), #"{"type":"message","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"c","name":"remember_journal_page","input":{"entry_id":"\#(UUID())","agent_note":"A picnic"}}]}"#)
+        ]
+        for (provider, response) in providers {
+            let turn = ModelTurn(provider: provider, model: "fixture", prompt: "Save our picnic.", catalogue: catalogue)
+            try await turn.receive(Data(response.utf8))
+            let receipts = await turn.receipts
+            let receipt = try XCTUnwrap(receipts.first)
+            let pages = try await book.pages(in: .personal)
+            let page = try XCTUnwrap(pages.first { $0.id == receipt.pageIDs.first })
+            XCTAssertEqual(receipt.pageSavedAt, page.recordedAt)
+            let updated = try await book.addPictures([png], to: page, in: .personal)
+            let request = String(decoding: try await turn.request(), as: UTF8.self)
+            XCTAssertFalse(request.contains("planet-journal/saved-at"))
+            XCTAssertFalse(request.contains(png.base64EncodedString()))
+            XCTAssertFalse(request.contains(try XCTUnwrap(updated.pictures.first)))
+        }
+        await session.close()
+    }
+
     func testNewGuideOnlyConversationCannotCallAPlanOperation() async throws {
         let session = try await LocalPlanetSession.openGuides()
         let turn = ModelTurn(provider: .responses, model: "fixture", prompt: "What do I plant?",

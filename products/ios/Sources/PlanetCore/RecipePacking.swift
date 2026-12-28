@@ -50,6 +50,8 @@ public struct RecipePacking: Sendable {
     var gaps: [Gap] = []
     /// Stacks to count again before the allocation can be trusted. They may have been spent on a recipe or gift.
     var recheck: [String] = []
+    /// An unchecked substitute can free up a stack even in a slot already filled.
+    var hasUncheckedOptions = false
 
     struct Gap: Sendable {
         let goal: String
@@ -547,7 +549,7 @@ extension RecipePacking {
                      nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
                      smallerBatches: alternatives, smallerPreviews: previewAlternatives,
                      unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps,
-                     recheck: recheck.sorted())
+                     recheck: recheck.sorted(), hasUncheckedOptions: unchecked)
     }
 }
 

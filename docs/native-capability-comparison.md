@@ -40,7 +40,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 - **Saved batch size**: same evidence, same fit. A recipe goal saved with 3 crafts reserves three crafts in visit packing, bag checks, `plan_crafting_session` and `lookup_cooking_recipe` unless that check names its own crafts. One craft is stored as absent, so older goals and backups open unchanged.
 - **Counts for this check only**: same evidence, same result. `lookup_cooking_recipe` takes `counts_for_this_check` by catalogue item ID, as `plan_recipe_from_journal` does on the server. A given count replaces the saved count for that answer, including zero, is labelled as not saved and never triggers a recount reminder. Nothing is written to the journal. Personal labels and `price_surplus` cannot use one-off counts.
 - **Visit notes**. Tell Sprout “I visited Tika yesterday” or give a date or exact time. `set_neighbor_visited` keeps a day-only report in the device’s time zone with the time unknown. `list_neighbor_visits` recalls it and the player’s note. **Plan Neighbor visits** still offers today’s mark and note. Exact visits travel in the portable player file. Day-only visits stay in the native plan.
-- **Reward priority**. Choose **Omnidex reward first** in **First move** or ask Sprout for `plan_play_session` with `prioritize_reward`. The choice applies to this visit. A saved preference supplies the starting choice. One-visit `subgroup_counts` imply priority. When Dishes is closest, Sprout names candidates from the menu, skipping learned dishes and asking the player to check the Omnidex before cooking. The servers can also check ingredients against visit reservations.
+- **Reward priority**. Choose **Omnidex reward first** in **First move** or ask Sprout for `plan_play_session` with `prioritize_reward`. The choice applies to this visit. A saved preference supplies the starting choice. One-visit `subgroup_counts` imply priority. When Dishes alone is closest, Sprout checks the recipe book, Chef Level and cookware, then compares one dish with the bag after the visit’s reservations. The answer names shortages, uncounted ingredients and stacks to check again. Confirm the discovery mark in game.
 - **Private pages**: this was never a gap. Since the page editors gained “Just for you”, a private page has stayed out of Sprout’s recall, outings, landmarks, Sprout’s picture access and shared albums unless the player includes private pages. It stays readable in the journal and can be opened to Sprout again from the same switch. An earlier version of this page listed it as missing.
 
 ## Questions Sprout can now answer
@@ -74,7 +74,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Find goals and bookmarks | `list_goals` | `list_play_goals` | Same |
 | Remember why a goal mattered | `save_goal` with `journal_page`, `edit_goal` with `add_journal_page`, `list_goals` | Goal editor, `search_journal_pages` with `goal_id` | Both follow the original and later pages. The phone transfers links from the selected planet in v31 |
 | Which goals use this ingredient | `find_goals_by_ingredient` | `list_play_goals` with ingredient words or an exact item ID | Same ability |
-| Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Both name dish candidates for a nearby Dishes reward. The phone offers a one-visit switch and checks recipe notes. The servers also consider available ingredients |
+| Choose a first move for the time available | `what_should_i_do_next` | `plan_play_session`, First move screen | Both check the counted bag for one reward dish after reservations. The phone uses scheduled recipe batches, gifts and goals held for later |
 | Remember play preferences | `get_play_preferences`, `update_play_preferences` | Same names | Differs: per plan; `prioritize_reward` on planet plans only |
 | Before the next reset | `plan_before_reset` | Same name | Same |
 | Setup or blueprint checklist | `plan_setup_requirements`, `plan_saved_setup_goal` | Screenshot importer saves the checklist on a goal; `list_play_goals` with a goal ID compares it with the bag | App for capture, Sprout for the comparison |
@@ -187,7 +187,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
-| Save a page | `remember_journal_page` | Same name, Journal screen, screenshot importer, write-along | Differs: from chat the phone saves text only, and pictures are added on the journal screens |
+| Save a page | `remember_journal_page` | Same name, Journal screen, screenshot importer, write-along | The player can add pictures from the save receipt in on-device chat or OpenAI and Claude API chat with **Include this journal**. The picker saves originals locally and keeps the page’s privacy setting |
 | Correct, forget or undo a saved page | `correct_journal_page`, `forget_journal_page`, `undo_journal_save` | Same names, Journal screen revise and forget | Differs: undo takes back only an unchanged page saved earlier in the same conversation, and a page taken back stays taken back if a retry reuses its ID. A page the player withdrew from assistant recall cannot be corrected or forgotten from chat |
 | Keep a page out of assistant recall | `keep_journal_page_private` | “Just for you” switch in the page editors | App: the player decides on the page |
 | Recall pages and suggest an outing | `search_journal_pages` | Same name, plus `suggest_journal_outing` | Same |
@@ -220,6 +220,6 @@ For game names, Sprout can pass the optional `language` field to the tools above
 
 The phone recognises appliance questions in all fourteen game languages. `plan_memo`, `search_catalogue` and `search_game_guides` use the public quests table to show the matching Memo and its listed clues, next to any other results. `plan_memo` and `search_catalogue` match the question on the device. `search_game_guides` sends it to the public guide search.
 
-## Remaining gaps
+## Pictures on a page Sprout saved
 
-Chat saves text-only pages. The phone’s reward advice checks recipe knowledge and conditions. It leaves ingredient availability for a separate cooking check.
+Choose **Add pictures to this page** below the answer, select pictures in order and review them before tapping **Save pictures**. The model receives the text save receipt. Adding pictures sends nothing to the model. The page keeps its date, both voices and **Just for you** setting. Adding a picture changes the page, so chat can no longer undo the original save.

@@ -20,6 +20,7 @@ public struct LocalPlanetSession: Sendable {
     private static let outingQueryKey = "planet-journal/outing-query"
     private static let goalKey = "planet-journal/goal"
     private static let pageKey = "planet-journal/pages"
+    private static let pageSaveKey = "planet-journal/saved-at"
     private static let bookKey = "planet-journal/book"
     private static let sightingKey = "planet-journal/sighting"
     private static let priceChangeKey = "planet-journal/price-change-unix"
@@ -168,6 +169,8 @@ public struct LocalPlanetSession: Sendable {
         public let goal: GoalLink?
         public let matchingBag: BagLink?
         public let pageIDs: [UUID]
+        /// Local save receipt only. A search result or an ID in answer text cannot invite a picture.
+        public let pageSavedAt: Date?
         public let book: JournalBookRequest?
 
         /// A named want may fall outside the category suggested by the Planet Card.
@@ -498,6 +501,7 @@ public struct LocalPlanetSession: Sendable {
         var goal: GoalLink?
         var matchingBag: BagLink?
         var pageIDs: [UUID] = []
+        var pageSavedAt: Date?
         var book: JournalBookRequest?
         var savedSighting: CreatureGuide.Sighting?
         var observations: [ReadingEvidence] = []
@@ -509,6 +513,10 @@ public struct LocalPlanetSession: Sendable {
             lines.append(text)
             if name == JournalBookRequest.tool.name, case .string(let proposal) = metadata?[Self.bookKey] {
                 book = try JSONDecoder().decode(JournalBookRequest.self, from: Data(proposal.utf8))
+            }
+            if name == JournalPageTools.remember.name, case .string(let stamp) = metadata?[Self.pageSaveKey],
+               let seconds = Double(stamp) {
+                pageSavedAt = Date(timeIntervalSinceReferenceDate: seconds)
             }
             if case .array(let ids) = metadata?[Self.pageKey] {
                 for case .string(let value) in ids {
@@ -567,7 +575,7 @@ public struct LocalPlanetSession: Sendable {
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
-                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, book: book)
+                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, pageSavedAt: pageSavedAt, book: book)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -655,6 +663,7 @@ public struct LocalPlanetSession: Sendable {
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
                             gradeReader: CatalogueReader = .shared, samplePrices: Bool = false, deviceMoveIn: Bool = true,
                             checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
+                            pageWriter: MemoryBook? = nil,
                             shopJournal: HomeShopJournal? = nil,
                             priceNoticeSettings: (@Sendable () async -> PriceNoticeSettings)? = nil,
                             marketRefresh: (@Sendable () async -> String)? = nil,
@@ -664,7 +673,8 @@ public struct LocalPlanetSession: Sendable {
                           neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
                           deviceMoveIn: deviceMoveIn && !samplePrices,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
-                          memories: samplePrices ? nil : memories, shopJournal: samplePrices ? nil : shopJournal,
+                          memories: samplePrices ? nil : memories, pageWriter: samplePrices ? nil : pageWriter,
+                          shopJournal: samplePrices ? nil : shopJournal,
                           priceNoticeSettings: samplePrices ? nil : priceNoticeSettings,
                           marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh,
                           checkInRefresh: scope == .personal && !samplePrices && checkIn != nil ? checkInRefresh : nil)
@@ -680,6 +690,7 @@ public struct LocalPlanetSession: Sendable {
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
                                 samplePrices: Bool, guidesOnly: Bool, deviceMoveIn: Bool = false, webSession: URLSession = .shared,
                                 checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
+                                pageWriter: MemoryBook? = nil,
                                 shopJournal: HomeShopJournal? = nil,
                                 priceNoticeSettings: (@Sendable () async -> PriceNoticeSettings)? = nil,
                                 marketRefresh: (@Sendable () async -> String)? = nil,
@@ -787,8 +798,13 @@ public struct LocalPlanetSession: Sendable {
                     (checkInRefresh == nil ? "For a fresh reading open Web check-in rewards on the device." : "Use check_web_check_in_now when current status matters."),
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let memoryTools: [Tool] = memories == nil ? [] :
-            [JournalSearch.tool, JournalOutingTool.tool, JournalBookRequest.tool] + JournalPageTools.all
+        // API chat may write a new page without gaining recall or editing access to the book.
+        let memoryTools: [Tool]
+        if memories != nil {
+            memoryTools = [JournalSearch.tool, JournalOutingTool.tool, JournalBookRequest.tool] + JournalPageTools.all
+        } else {
+            memoryTools = pageWriter == nil ? [] : [JournalPageTools.remember]
+        }
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools
         let moveInTools = deviceMoveIn ? MoveInLookup.tools : []
         let sharedTools = guides + accountTools + memoryTools + reportTools + moveInTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
@@ -931,10 +947,13 @@ public struct LocalPlanetSession: Sendable {
                                                                 scope: scope, card: rosterCard)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if let memories, JournalPageTools.all.contains(where: { $0.name == request.name }) {
+            if let book = memories ?? pageWriter, JournalPageTools.all.contains(where: { $0.name == request.name }) {
                 let result = try await JournalPageTools.run(request.name, request.arguments ?? [:], in: scope,
-                                                            memories: memories, receipts: pageReceipts)
-                let metadata = result.page.map { Metadata(additionalFields: [Self.pageKey: .array([.string($0.uuidString)])]) }
+                                                            memories: book, receipts: pageReceipts, canUndo: memories != nil)
+                let metadata = result.page.map { page in
+                    Metadata(additionalFields: [Self.pageKey: .array([.string(page.id.uuidString)]),
+                                                Self.pageSaveKey: .string(String(page.recordedAt.timeIntervalSinceReferenceDate))])
+                }
                 return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
             }
             if request.name == PlayGoalTools.delete.name {
@@ -1693,7 +1712,8 @@ public struct LocalPlanetSession: Sendable {
                                             rosterCard: rosterCard, lowestFavorFirst: lowest, names: visitNames)
                 if rewardFirst {
                     let reward = await OmnidexLookup.priorityMove(role: scope.role, readings: selected, counts: rewardCounts,
-                                                                  reader: gradeReader, saved: plan, recipes: recipes,
+                                                                  reader: gradeReader, saved: plan, packing: agenda.packingGoals,
+                                                                  recipes: recipes,
                                                                   language: language, sample: samplePrices)
                     if let move = reward.move { moves.insert(move, at: 0) }
                     if let reason = reward.reason { moves.append("Reward priority · " + reason) }
@@ -1906,9 +1926,9 @@ public struct LocalPlanetSession: Sendable {
 
     /// First move and chat use the same reward comparison and dish candidates.
     public static func rewardAdvice(scope: PlayGoalScope, readings: [PlanetReading], plan: PlayGoals,
-                                    sample: Bool) async -> String {
+                                    sample: Bool, packing: [PlayGoal]? = nil) async -> String {
         let reply = await OmnidexLookup.priorityMove(role: scope.role, readings: readings, counts: [:],
-                                                     reader: .shared, saved: plan,
+                                                     reader: .shared, saved: plan, packing: packing ?? plan.agenda().packingGoals,
                                                      language: GameLanguage.selected.rawValue, sample: sample)
         return reply.move ?? reply.reason ?? "Check your Omnidex in game."
     }
@@ -2124,6 +2144,6 @@ extension LocalPlanetSession.Reply {
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
                   nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil,
-                  matchingBag: nil, pageIDs: [], book: nil)
+                  matchingBag: nil, pageIDs: [], pageSavedAt: nil, book: nil)
     }
 }

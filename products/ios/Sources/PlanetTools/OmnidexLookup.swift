@@ -73,7 +73,7 @@ enum OmnidexLookup {
     /// Put the closest known discovery reward first, leaving the other moves and their budget intact.
     /// Without a known milestone the move stays out and the reason explains what is missing.
     static func priorityMove(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int],
-                             reader: CatalogueReader, saved: PlayGoals, recipes: RecipeGuide = .shared,
+                             reader: CatalogueReader, saved: PlayGoals, packing: [PlayGoal], recipes: RecipeGuide = .shared,
                              language: String = GameLanguage.selected.rawValue,
                              sample: Bool = false) async -> (move: String?, reason: String?) {
         if role == nil && counts.isEmpty {
@@ -107,21 +107,11 @@ enum OmnidexLookup {
         for track in nearest {
             lines.append([track.summary, track.prizes, track.source].filter { !$0.isEmpty }.joined(separator: " · "))
         }
-        if nearest.contains(where: { $0.id == "dishes" }) {
+        if nearest.count == 1, nearest.first?.id == "dishes" {
             do {
                 let menu = sample ? DishGuide.sample : try await recipes.dishGuide(language: language)
-                let ideas = menu.ideas(in: saved, chefLevel: nil, cookware: nil).filter { idea in
-                    let knowledge = PlayGoals.recipeKnowledge(idea.observation, legacy: idea.entry)
-                    return !idea.ambiguous && knowledge != .conflicting && knowledge != .pending
-                }
-                if ideas.isEmpty {
-                    lines.append("No distinct dish to suggest from this menu. Check your recipe book.")
-                } else {
-                    lines.append("Check whether these dishes are undiscovered before cooking:")
-                    for idea in ideas.prefix(min(3, gap)) {
-                        lines.append([idea.title, idea.dish.conditions, idea.status].joined(separator: " · "))
-                    }
-                }
+                lines.append(try await recipes.rewardDish(from: menu, in: saved, packing: packing,
+                                                          language: language, sample: sample))
             } catch {
                 lines.append("The dish menu couldn’t be read. Check your recipe book or try again later.")
             }
