@@ -228,6 +228,7 @@ public struct ReferenceTable: Decodable, Sendable {
     private let title, intro: [String: String]?
     private enum CodingKeys: CodingKey { case title, intro, sections }
     fileprivate var language = "eng"
+    var savedAt: Date?
     private let sections: [Section]
     public var name: String { title?["eng"] ?? "Reference table" }
     public var detail: String { intro?["eng"] ?? "" }
@@ -356,8 +357,10 @@ extension CatalogueReader {
 
     public func referenceTable(_ key: String, language: String = "eng") async throws -> ReferenceTable {
         guard ReferenceTable.validKey(key) else { throw Failure.invalidSlug }
-        var table = try await read(ReferenceTable.self, path: "datasets/" + key, route: "datasets", params: [],
-                                   language: language, publicGuide: true)
+        let result = try await wholeTable(ReferenceTable.self, path: "datasets/" + key, route: "datasets",
+                                          language: language)
+        var table = result.table
+        table.savedAt = result.savedAt
         table.language = language
         return table
     }

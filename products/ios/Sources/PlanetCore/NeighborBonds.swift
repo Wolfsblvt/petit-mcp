@@ -5,20 +5,51 @@ public enum NeighborBonds {
     private static let bff = 8
     private static func key(_ name: String) -> String { RecipeGuide.catalogueNameKey(name) }
 
-    private struct Gift {
+    fileprivate struct Gift: Sendable {
         let name: String
         let owned: Bool
         let matches: Bool
     }
 
-    private struct Resident {
-        let name: String
-        let favor: Int?
-        let bond: Int?
+    public struct Answer: Sendable {
+        public let context: [String]
+        public let recommendation: String
+        public let residents: [Resident]
+        public let unmatched: [String]
+        public let sources: [String]
+        fileprivate var byVisit = false
+
+        /// Keep catalogue order in chat and put the recommended visit first on the page.
+        public var text: String {
+            (context + [recommendation] + residents.map(\.line) + unmatched + sources).joined(separator: "\n")
+        }
+
+        public var visitOrder: [Resident] {
+            if byVisit {
+                return residents.sorted {
+                    if $0.listed != $1.listed { return $0.listed }
+                    return ($0.visit?.reportedAt ?? .distantPast) < ($1.visit?.reportedAt ?? .distantPast)
+                }
+            }
+            return residents.sorted { $0.priority > $1.priority }
+        }
+    }
+
+    public struct Resident: Sendable {
+        public let name: String
+        public let favor: Int?
+        public let bond: Int?
         let visit: ReportedVisit?
         let listed: Bool
-        let gifts: [Gift]
-        let text: String
+        fileprivate let gifts: [Gift]
+        public let details: [String]
+        fileprivate var line: String { ([name] + details).joined(separator: " · ") }
+
+        fileprivate var priority: (Int, Int) {
+            guard listed, gifts.contains(where: { !$0.owned }) else { return (0, 0) }
+            if let bond { return (2, bond) }
+            return (1, favor ?? -1)
+        }
     }
 
     private static func aliases(_ value: CatalogueValue?) -> Set<String> {
@@ -65,13 +96,12 @@ public enum NeighborBonds {
         if neglected, let first = listed.min(by: { ($0.visit?.reportedAt ?? .distantPast) < ($1.visit?.reportedAt ?? .distantPast) }) {
             return first.name + (first.visit == nil ? " · No saved visit. Check when you last saw them." : " · Oldest last recorded visit.")
         }
-        let eligible = listed.filter { $0.gifts.contains { !$0.owned } }
-        if let first = eligible.max(by: { ($0.bond ?? -1) < ($1.bond ?? -1) }), let level = first.bond {
+        guard let first = listed.max(by: { $0.priority < $1.priority }), first.priority.0 > 0 else {
+            return "No outstanding listed reward to compare. Try a visit or check the game for more."
+        }
+        if let level = first.bond {
             if level >= bff { return first.name + " · Already at the listed BFF level. Check the unconfirmed gifts in game." }
             return "\(first.name) · Fewest levels to BFF among reported Bonds with a reward to check. \(bff - level) left to Bond 8."
-        }
-        guard let first = eligible.max(by: { ($0.favor ?? -1) < ($1.favor ?? -1) }) else {
-            return "No outstanding listed reward to compare. Try a visit or check the game for more."
         }
         let reason = first.favor == nil ? "" : "Highest displayed favor. "
         return "Check \(first.name) first in Starcove. \(reason)No reported Bond levels to compare."
@@ -80,6 +110,14 @@ public enum NeighborBonds {
     public static func answer(neighbor: String?, reward: String?, neglected: Bool, progress: [MoveInProgress],
                               later: Bool, language: String, readings: [PlanetReading], plan: PlayGoals?,
                               reader: CatalogueReader, now: Date) async throws -> String {
+        try await compare(neighbor: neighbor, reward: reward, neglected: neglected, progress: progress,
+                          later: later, language: language, readings: readings, plan: plan, reader: reader, now: now).text
+    }
+
+    public static func compare(neighbor: String? = nil, reward: String? = nil, neglected: Bool = false,
+                               progress: [MoveInProgress] = [], later: Bool = false, language: String,
+                               readings: [PlanetReading], plan: PlayGoals?, reader: CatalogueReader,
+                               now: Date = .now) async throws -> Answer {
         guard CatalogueReader.languageCodes.contains(language), progress.allSatisfy({ $0.valid(at: now) && $0.bond != nil }) else {
             throw CatalogueReader.Failure.invalidQuery
         }
@@ -91,7 +129,8 @@ public enum NeighborBonds {
         if let card { lines.append("Card · " + card.observedAt.ISO8601Format() + " · " + (card.roster?.coverage ?? "")) }
         if let pending = roster.pending { lines.append("Later Card excluded · " + pending.ISO8601Format()) }
         if names.isEmpty && neighbor == nil {
-            return (lines + ["Choose a planet with a roster or give a Neighbor name."]).joined(separator: "\n")
+            return Answer(context: lines, recommendation: "Choose a planet with a roster or give a Neighbor name.",
+                          residents: [], unmatched: [], sources: [])
         }
         let paths = ["neighbor", "datasets/bond-levels"]
         let (tables, sources) = try await NeighborTables.load(paths: paths, langs: CatalogueReader.languageCodes.joined(separator: ","), reader: reader)
@@ -99,7 +138,8 @@ public enum NeighborBonds {
               let sections = tables["datasets/bond-levels"]?["sections"]?.array,
               sections.contains(where: { ["bond-memos", "bff-gifts"].contains($0["id"]?.label ?? "") &&
                   $0["rows"]?.array?.isEmpty == false }) else {
-            return (lines + ["Public tables unavailable. Try again later."] + sources).joined(separator: "\n")
+            return Answer(context: lines, recommendation: "Public tables unavailable. Try again later.",
+                          residents: [], unmatched: [], sources: sources)
         }
         let facts = NeighborTables(tables: tables, language: language)
         let saved = plan?.datedMoveInReports(at: now).filter { $0.bond != nil } ?? []
@@ -126,7 +166,7 @@ public enum NeighborBonds {
             let level: Int? = conflict ? nil : current.first?.bond
             let visit = plan?.visits.filter { $0.reportedAt <= now && keys.contains(key($0.name)) }
                 .max { $0.reportedAt < $1.reportedAt }
-            var text = [name, "Favor " + (favor.map { String($0) } ?? "unknown"), "Bond " + (level.map { String($0) } ?? "unknown")]
+            var text = ["Favor " + (favor.map { String($0) } ?? "unknown"), "Bond " + (level.map { String($0) } ?? "unknown")]
             if conflict { text.append("Conflicting reports. Check Bond in game.") }
             if let latest, !conflict {
                 let source = supplied.first?.observedAt == latest ? "Player report" : "Saved report"
@@ -153,23 +193,25 @@ public enum NeighborBonds {
                 }
             }
             rows.append(Resident(name: name, favor: favor, bond: level, visit: visit, listed: listed,
-                                 gifts: gifts, text: text.joined(separator: " · ")))
+                                 gifts: gifts, details: text))
         }
+        let recommendation: String
+        var unmatched: [String] = []
         if neighbor != nil && rows.count != 1 {
             let choices = rows.map(\.name).joined(separator: ", ")
-            lines.append(choices.isEmpty ? "Check the name against the Neighbor list." : "Which Neighbor? " + choices)
+            recommendation = choices.isEmpty ? "Check the name against the Neighbor list." : "Which Neighbor? " + choices
+            rows = []
         } else {
-            lines.append(suggestion(rows, target: target, neglected: neglected))
-            lines += rows.map(\.text)
+            recommendation = suggestion(rows, target: target, neglected: neglected)
             if neighbor == nil {
                 for name in names where !used.contains(name) {
                     let favor = card?.roster?.favorLevel(for: name).map { String($0) } ?? "unknown"
-                    lines.append("\(name) · Favor \(favor) · No matching catalogue name. Check the spelling in game.")
+                    unmatched.append("\(name) · Favor \(favor) · No matching catalogue name. Check the spelling in game.")
                 }
             }
         }
-        lines += sources.filter { $0.hasPrefix("Saved reference") }
-        return lines.joined(separator: "\n")
+        return Answer(context: lines, recommendation: recommendation, residents: rows, unmatched: unmatched,
+                      sources: sources.filter { $0.hasPrefix("Saved reference") }, byVisit: neglected)
     }
 
     private static func requirements(_ rows: [CatalogueValue], level: Int?, language: String, later: Bool) -> String {

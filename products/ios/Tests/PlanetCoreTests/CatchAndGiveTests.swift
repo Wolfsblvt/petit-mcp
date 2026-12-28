@@ -187,7 +187,7 @@ final class CatchAndGiveTests: XCTestCase {
                                                       goals: journal, gradeReader: reader(), deviceMoveIn: false)
         let cloudTools = try await cloud.catalogue()
         let redacted = try await cloudTools.perform("find_what_to_catch", argumentsJSON: ask)
-        XCTAssertTrue(redacted.contains("Tell me your galaxy"), redacted)
+        XCTAssertTrue(redacted.contains("Galaxy unknown"), redacted)
         XCTAssertTrue(redacted.contains("Frost Trout · fish"), redacted)
         XCTAssertFalse(redacted.contains("latest reading"), redacted)
         _ = try await tools.perform("record_move_in_progress", argumentsJSON: #"{"galaxy":"Taffeh"}"#)

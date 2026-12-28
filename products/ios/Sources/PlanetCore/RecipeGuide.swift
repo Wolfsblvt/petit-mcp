@@ -353,7 +353,7 @@ public actor RecipeGuide {
 
     /// A voyage can use only the whole public recipe list, never a player-selected detail URL.
     func voyageRecipe(_ name: String, language: String) async throws -> SavedRecipe? {
-        let rows = try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: [], language: language)
+        let rows = try await reader.wholeTable([Recipe].self, path: "recipe", route: "recipe-list", language: language).table
         let key = Self.catalogueNameKey(name)
         let matches = rows.filter { row in
             [row.id, row.slug, row.name.eng, row.name.localized(language)].compactMap { $0 }

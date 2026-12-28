@@ -1114,7 +1114,8 @@ final class JournalNavigationTests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .phone,
            phoneAlmanac.waitForExistence(timeout: 5) {
             let guide = phoneAlmanac.buttons[name]
-            XCTAssertTrue(guide.waitForExistence(timeout: 10), app.debugDescription)
+            _ = guide.waitForExistence(timeout: 5)
+            for _ in 0..<3 where !guide.isHittable { phoneAlmanac.swipeUp() }
             XCTAssertTrue(guide.isHittable, app.debugDescription)
             guide.tap()
         } else {
@@ -3014,7 +3015,7 @@ final class JournalNavigationTests: XCTestCase {
             guard let overlay, overlay.exists else { return true }
             return row.frame.midY < overlay.frame.minY
         }
-        for _ in 0..<4 where !canTap() { list.swipeUp() }
+        for _ in 0..<6 where !canTap() { list.swipeUp() }
         guard canTap() else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
     }
@@ -5955,6 +5956,27 @@ final class JournalNavigationTests: XCTestCase {
         journal.tap()
         app.buttons["Leave and open Journal"].tap()
         XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testTonightOnTheSamplePlanetWithoutChat() {
+        executionTimeAllowance = 240
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        openSamplePlanet(in: app)
+        for (page, evidence) in [
+            ("Plan a Starsea voyage", "Bring one Star Anchor"),
+            ("Earn Dough tonight", "Catch Blue fin"),
+            ("Whose friendship first?", "No reported Bond levels"),
+            ("Close achievements", "4 left")
+        ] {
+            openJournalRow(page, in: app)
+            let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", evidence)).firstMatch
+            // The page shows its conditions first, so the evidence can start below the first screen.
+            if !row.waitForExistence(timeout: 10) { app.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+            goBack(in: app)
+            XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 5))
+        }
     }
 
     func testCatchPageTellsApartWhatTheSamplePlanetStillNeeds() {

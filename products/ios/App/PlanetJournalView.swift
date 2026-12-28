@@ -956,6 +956,7 @@ struct PlanetJournalView: View {
         Section {
             Button("Your planet", action: openPlanetOverview)
         }
+        TonightLinks(context: TonightContext())
         Section("Cook and give") {
             NavigationLink("Recipe guide") { RecipeGuideView() }
             NavigationLink("Neighbor gift guide") { NeighborGuideView() }
@@ -965,7 +966,6 @@ struct PlanetJournalView: View {
         }
         Section("Plans") {
             NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
-            NavigationLink("Plan a Starsea voyage") { VoyagePlanView() }
             if includeOuting { outingLink(planets: planets, initial: initial) }
         }
         Section("Grow") {
@@ -2818,6 +2818,8 @@ private struct PlanetTimeline: View {
                         }
                     }
                 }
+                TonightLinks(context: TonightContext(journal: goals, scope: .init(journalID: journalID, role: role),
+                                                     sample: sample, readings: cards))
                 NavigationLink("Ask about this planet") {
                     PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample)
                 }
@@ -3908,7 +3910,9 @@ struct JournalAnswerLinks: View {
             NavigationLink("Open redeem codes") { RedeemCodesView() }
         }
         if used.contains("plan_starsea_voyage") {
-            NavigationLink("Open the Starsea planner") { VoyagePlanView() }
+            NavigationLink("Open the Starsea planner") {
+                VoyagePlanView(context: TonightContext(journal: goals, scope: scope, sample: sample, readings: cards))
+            }
         }
         if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette", "save_vignette_goal"]) {
             NavigationLink("Browse reference tables") { ReferenceTablesView(journal: goals, scope: scope, sample: sample) }
