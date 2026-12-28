@@ -8,9 +8,11 @@ Get help with Dear Little Planet, an independent companion for Petit Planet on i
 
 - **Try the app without an account.** Open **Explore a sample planet** and choose a first move, or choose **Open my journal** and save a page. [Try a first visit offline](README.md#try-a-first-visit-offline)
 - **My planet or bids look old.** Check the saved date and source. Reopen the game page from the app, read the current display and review it before saving. [Planet Cards and saved data](saved-data.md) · [Read home crop bids](crops-and-bids.md#compare-prices-and-plan-a-sale)
-- **I’m signed in elsewhere and the app still asks.** Dear Little Planet keeps its own game sign-in. If the app’s provider page can’t complete it, you can open a saved readings file or try the sample planet while you recover access. [If sign-in stops](saved-data.md#if-sign-in-stops)
+- **I don’t see a sign-in prompt, or I’m already signed in elsewhere.** Open **Find my planet**. HoYoLAB asks you to sign in if it needs to, since Dear Little Planet keeps its own game sign-in. If you can see your planet, tap **Read this card**, review it, and keep it on this device. If sign-in stops, you can import a saved readings file or try the sample planet. [If sign-in stops](saved-data.md#if-sign-in-stops)
 - **Dear Little Planet is missing from Share.** Earlier builds list it as **Planet Journal**. If neither appears, check that the installed build includes the signed Share extension. You can also use **Add screenshots** in the app to select the same pictures from Photos or Files. [Add a game screenshot](README.md#add-a-game-screenshot)
-- **Move or remove a journal.** Export the records you want to keep, then use the app’s removal controls for the selected source. [Transfer a plan or planet](saved-data.md#move-a-planet-or-play-plan) · [Privacy and data](privacy.md)
+- **Move or remove a journal.** Export the records you want to keep, then use the app’s removal controls for the selected source. [Back up journal pages](README.md#take-your-pages-to-another-device) · [Transfer a plan or planet](saved-data.md#move-a-planet-or-play-plan) · [Privacy and data](privacy.md)
+
+<span id="contact"></span>
 
 ## Contact the project
 

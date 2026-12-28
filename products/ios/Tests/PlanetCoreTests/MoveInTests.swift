@@ -114,6 +114,16 @@ final class MoveInTests: XCTestCase {
         let glenn = try await publicTools.perform("plan_neighbor_bonds", argumentsJSON: #"{"neighbor":"Glenn"}"#)
         XCTAssertTrue(glenn.contains("No rows listed"), glenn)
         XCTAssertFalse(glenn.contains("First song"), glenn)
+        let everyone = try await publicTools.perform("plan_neighbor_bonds", argumentsJSON: "{}")
+        XCTAssertTrue(everyone.contains("Vale · Blue Coat · Secret Recipe: Plum Tart"), everyone)
+        XCTAssertTrue(everyone.contains("Fern · Green Coat · Secret Recipe: Apple Tart"), everyone)
+        XCTAssertFalse(everyone.contains("Glenn"), everyone)
+        let told = try await publicTools.perform("plan_neighbor_bonds", argumentsJSON:
+            #"{"progress":[{"neighbor":"Vale","bond_level":2},{"neighbor":"Fern","bond_level":7},{"neighbor":"Misspelled","bond_level":1}]}"#)
+        for expected in ["Fern · Fewest levels", "Vale · Favor unknown · Bond 2", "Misspelled · No matching catalogue name"] {
+            XCTAssertTrue(told.contains(expected), told)
+        }
+        XCTAssertFalse(told.contains("Glenn"), told)
         await publicSession.close()
         await session.close()
     }
@@ -178,6 +188,43 @@ final class MoveInTests: XCTestCase {
         XCTAssertTrue(choice.details.contains("Meet at the dock."))
         XCTAssertTrue(choice.details.contains("Perks and skills unknown."))
         XCTAssertNil(choice.gap)
+    }
+
+    func testRememberBondThroughSproutAndMoveBetweenPlans() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let source = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: source, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let id = UUID()
+        let record = #"{"neighbor":"Maple","bond_level":4,"source":"screenshot","observed_at":"2026-03-07T08:00:00Z"}"#
+        _ = try await tools.perform("record_neighbor_bond", argumentsJSON:
+            #"{"report_id":"\#(id)","report":\#(record)}"#)
+        let answer = try await tools.perform("plan_neighbor_bonds", argumentsJSON: #"{}"#)
+        XCTAssertTrue(answer.contains("Maple"), answer)
+        XCTAssertTrue(answer.contains("Bond 4"), answer)
+        let correction = record.replacingOccurrences(of: #""bond_level":4"#, with: #""bond_level":3"#)
+        _ = try await tools.perform("record_neighbor_bond", argumentsJSON:
+            #"{"report_id":"\#(id)","report":\#(correction),"replacing":\#(record)}"#)
+
+        let portable = try await source.exportPortablePlayer(in: scope)
+        XCTAssertTrue(String(decoding: portable.data, as: UTF8.self).contains("petit-player-v33"))
+        let destination = PlayGoalJournal()
+        let preview = try await destination.previewPortablePlayer(portable.data, in: scope)
+        let transferred = try await destination.restore(preview.plan)
+        XCTAssertEqual(transferred.bondReports.first?.bondLevel, 3)
+        XCTAssertEqual(transferred.bondReports.first?.source, .screenshot)
+        XCTAssertEqual(transferred.bondReports.first?.id, id)
+
+        let native = try await source.exportPlan(in: scope)
+        XCTAssertTrue(String(decoding: native, as: UTF8.self).contains("petit-play-plan-v10"))
+        let nativePreview = try await destination.previewPlan(native, in: scope)
+        XCTAssertEqual(nativePreview.incoming.bondReports, transferred.bondReports)
+        _ = try await tools.perform("forget_neighbor_bond", argumentsJSON: #"{"report_id":"\#(id)"}"#)
+        let remaining = try await source.read(scope)
+        XCTAssertTrue(remaining.bondReports.isEmpty)
+        let compatible = try await source.exportPlan(in: scope)
+        XCTAssertFalse(String(decoding: compatible, as: UTF8.self).contains("petit-play-plan-v10"))
+        await session.close()
     }
 
     func testSaveReopenAndCheckOfflineWithoutDisclosingChoiceToCloud() async throws {

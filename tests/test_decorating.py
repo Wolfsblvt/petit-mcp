@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -89,6 +90,16 @@ UPGRADES = {"sections": [{"id": "my-house", "rows": [
      "interior": {"eng": "3 Rooms"}, "cost": [{"name": {"eng": "Dough"}, "qty": 150000}]}]}]}
 
 
+def design(number, makes, *materials):
+    return {"id": f"recipe.{number}", "kind": "recipe", "output": {"id": f"furniture.{makes}", "kind": "furniture"},
+            "materials": [{"qty": qty, "item": {"id": item}} for item, qty in materials]}
+
+
+DESIGNS = [design(4, 4, ("forage.1", 6), ("critter.1", 1)), design(11, 11, ("forage.1", 2), ("forage.2", 3))]
+FORAGE = [{"id": "forage.1", "name": {"eng": "Timber", "deu": "Holz"}}, {"id": "forage.2", "name": {"eng": "Ore"}}]
+CRITTERS = [{"id": "critter.1", "name": {"eng": "Glow Bug"}}]
+
+
 class Catalogue:
     """A public catalogue that records exactly what the companion asked it."""
 
@@ -98,7 +109,8 @@ class Catalogue:
     async def fetch(self, path, **params):
         self.calls.append((path, params))
         data = {"/furniture": FURNITURE, "/datasets/shops": SHOPS, "/datasets/furniture-sets": SETS,
-                "/datasets/home-rating": RATING, "/datasets/upgrades": UPGRADES}.get(path)
+                "/datasets/home-rating": RATING, "/datasets/upgrades": UPGRADES,
+                "/recipe": DESIGNS, "/forage": FORAGE, "/critter": CRITTERS}.get(path)
         if data is None:
             raise AssertionError(path)
         return {"status": "ok", "source": "fixture", "observed_at": "2026-12-01T00:00:00Z",
@@ -242,6 +254,24 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["look_draft"]["have"], ["furniture.1", "furniture.2"])
         self.assertNotIn("home_rating", result)
 
+    async def test_a_look_adds_up_the_materials_of_the_craftable_pieces_still_missing(self):
+        look = await decorating.decorate(pieces=["Hearthside Lamp", "Hearthside Chair"], language="deu")
+        rows = {row["name"]: row for row in look["pieces"]}
+        self.assertEqual(rows["Hearthside Lamp"]["craft_from"], ["6 Holz", "1 Glow Bug"])
+        self.assertNotIn("craft_from", rows["Hearthside Chair"])
+        cost = look["missing_crafting_materials"]
+        self.assertEqual((cost["pieces"], [(row["name"], row["quantity"]) for row in cost["total"]]),
+                         (1, [("Holz", 6), ("Glow Bug", 1)]))
+        # Only whole public tables are read, so the player's look stays private.
+        self.assertTrue(all(set(params) == {"langs"} for _, params in self.catalogue.calls))
+        self.catalogue.calls.clear()
+        owned = await decorating.decorate(pieces=["Hearthside Lamp"], have=["Hearthside Lamp"])
+        self.assertNotIn("missing_crafting_materials", owned)
+        self.assertNotIn("/recipe", [path for path, _ in self.catalogue.calls])
+        with patch.object(sys.modules[__name__], "DESIGNS", []):
+            unknown = await decorating.decorate(pieces=["Hearthside Lamp"])
+        self.assertEqual(unknown["materials_not_listed"], ["Hearthside Lamp"])
+
     async def test_home_rating_comes_only_when_asked_and_leaves_style_uncounted(self):
         result = await self.call("plan_decorating", {"pieces": ["Hearthside Bed", "Hearthside Chair", "Hearthside Table",
                                                                 "Hearthside Rug", "Steel Loft Sofa"], "home_rating": True})
@@ -281,7 +311,7 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         for private in ("Zimmer", "Kaminecke", "Kaminbett", "cozy"):
             self.assertNotIn(private, sent)
         self.assertEqual({path for path, _ in self.catalogue.calls},
-                         {"/furniture", "/datasets/shops", "/datasets/furniture-sets"})
+                         {"/furniture", "/datasets/shops", "/datasets/furniture-sets", "/recipe", "/forage", "/critter"})
 
     async def test_words_it_cannot_read_ask_for_more_instead_of_guessing(self):
         result = await self.call("plan_decorating", {"feel": "something nice"})

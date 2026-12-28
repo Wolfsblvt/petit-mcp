@@ -467,6 +467,24 @@ def quantity(value, crafts: int) -> int | None:
     return value * crafts if type(value) is int and value > 0 else None
 
 
+def material_requirements(recipe: dict) -> dict[str, int] | None:
+    """Add repeated lines before checking a stack. An empty or partial card can't prove a fit."""
+    lines = recipe.get("materials")
+    if not isinstance(lines, list) or not lines:
+        return None
+    totals = Counter()
+    for line in lines:
+        item = line.get("item") if isinstance(line, dict) else None
+        key = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(key, str) or not catalogue.PUBLIC_ITEM.fullmatch(key):
+            return None
+        amount = quantity(line.get("qty"), 1)
+        if amount is None:
+            return None
+        totals[key] += amount
+    return dict(totals)
+
+
 async def output_options(item_ids: set[str], language: str) -> dict:
     """Find recipes whose published output is an exact requested item."""
     source = await catalogue.fetch("/recipe", langs=language)

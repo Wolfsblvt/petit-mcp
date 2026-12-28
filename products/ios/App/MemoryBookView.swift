@@ -69,7 +69,7 @@ struct MemoryBookView: View {
                            moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview,
                            showRoomChrome: showRoomChrome) { selected = $0.id }
                     .id(scope)
-            } else { ProgressView() }
+            } else { ProgressView().accessibilityLabel("Opening journal") }
         }
         .navigationTitle("My journal")
         .task(id: selected) { await load() }
@@ -97,7 +97,8 @@ struct MemoryBookView: View {
     }
 
     private func load() async {
-        scope = nil
+        // Coming back to the same book keeps it open, with any sheet above it.
+        if loaded != selected { scope = nil }
         failure = false
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-JournalPictureSearch"),
@@ -138,6 +139,7 @@ struct MemoryBookView: View {
 }
 
 struct DatedPages: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let scope: PlayGoalScope
     let name: String
     private let allowsPlaceRename: Bool
@@ -146,6 +148,7 @@ struct DatedPages: View {
     private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
     private let showRoomChrome: Bool
     @Environment(\.horizontalSizeClass) private var journalWidth
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -161,6 +164,7 @@ struct DatedPages: View {
     @State private var resuming: MemoryPage?
     @State private var discarding: MemoryPage?
     @State private var showingSettings = false
+    @State private var addingScreenshots = false
     @AppStorage(JournalSearch.preferenceKey) private var searchEnabled = true
     @ObservedObject private var journalSearch = JournalSearch.shared
     @State private var writing: Bool?
@@ -182,7 +186,8 @@ struct DatedPages: View {
         _place = State(initialValue: place)
     }
 
-    var body: some View {
+    /// The page list and its bar. The compiler needs this apart from the sheets and dialogs in body.
+    @ViewBuilder private var pageList: some View {
         let months = Set(pages.map(\.month)).sorted(by: >)
         let places = Array(Set(pages.compactMap(\.place))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -207,10 +212,11 @@ struct DatedPages: View {
                     .accessibilityIdentifier("journal-search-result")
                 }
             }
-            Picker("By", selection: $voice) {
-                ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            if textSize.isAccessibilitySize {
+                voicePicker.pickerStyle(.menu)
+            } else {
+                voicePicker.pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
             Button("Write a page") { composing = true }
             if pages.contains(where: { !$0.pictures.isEmpty }) {
                 Picker("Browse", selection: $gallery) {
@@ -255,10 +261,12 @@ struct DatedPages: View {
                     ForEach(visibleDrafts) { draft in
                         VStack(alignment: .leading, spacing: 6) {
                             Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
-                                 ?? "Untitled page").lineLimit(2)
+                                 ?? "Untitled page").lineLimit(textSize.isAccessibilitySize ? nil : 2)
                             if let place = draft.place { Text(place).font(.footnote) }
                             Text("\(draft.recordedAt.formatted()) · \(draft.pictures.count) pictures").font(.caption)
-                            HStack(spacing: 24) {
+                            let actions = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                : AnyLayout(HStackLayout(spacing: 24))
+                            actions {
                                 Button("Resume") { resuming = draft }
                                 Button("Discard", role: .destructive) { discarding = draft }
                             }.buttonStyle(.borderless)
@@ -280,6 +288,9 @@ struct DatedPages: View {
                         Section {
                             PageContent(scope: scope, page: page, voice: voice)
                             Button("Open page") { editing = page }
+                                .accessibilityLabel(page.title.isEmpty ? "Open journal page" : "Open page \(page.title)")
+                                .accessibilityValue(page.date.formatted())
+                                .accessibilityIdentifier("Open page")
                         }
                     }
                 }
@@ -314,10 +325,21 @@ struct DatedPages: View {
                             .labelStyle(.iconOnly)
                     }
                 } else {
-                    ScreenshotButton(scope: scope, name: name, place: place, changed: { Task { await reload() } })
-                        .accessibilityLabel("Add screenshots to this journal")
+                    Button { addingScreenshots = true } label: {
+                        Label("Add screenshots to this journal", systemImage: "photo.badge.plus")
+                            .labelStyle(.iconOnly)
+                    }
                 }
             }
+        }
+    }
+
+    var body: some View {
+        pageList
+        // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
+        .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
+            ScreenshotInbox(scope: scope, name: name, shared: nil, place: place) { addingScreenshots = false }
+                .preferredColorScheme(colorScheme)
         }
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
@@ -418,6 +440,12 @@ struct DatedPages: View {
             NavigationStack {
                 ReviewMemoryPage(scope: scope, page: page, moveDestinations: moveDestinations, didMove: didMove)
             }
+        }
+    }
+
+    private var voicePicker: some View {
+        Picker("By", selection: $voice) {
+            ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
     }
 
@@ -1640,8 +1668,11 @@ private struct JournalPicture: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
             } else if failed { Text("Couldn’t open the saved picture.") }
-            else if let shape { Color.clear.aspectRatio(shape, contentMode: .fit).overlay { ProgressView() } }
-            else { ProgressView() }
+            else if let shape {
+                Color.clear.aspectRatio(shape, contentMode: .fit)
+                    .overlay { ProgressView().accessibilityLabel("Opening journal picture") }
+            }
+            else { ProgressView().accessibilityLabel("Opening journal picture") }
         }
         .task(id: page.pictures[index]) {
             image = nil
@@ -2151,6 +2182,7 @@ struct ReviewMemoryPage: View {
     @State private var moment: Date?
     @State private var initialized = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var correction = ""
     @State private var place = ""
     @State private var places: [String] = []
@@ -2294,10 +2326,14 @@ struct ReviewMemoryPage: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save changes") {
+                Button {
                     if removals.isEmpty { change(delete: false) }
                     else { confirmingRemoval = true }
+                } label: {
+                    // The page's name needs the room beside these buttons at the largest text sizes.
+                    if textSize.isAccessibilitySize { Text("Save") } else { Text("Save changes") }
                 }
+                .accessibilityLabel("Save changes")
                 .disabled(wouldBeEmpty)
                 .confirmationDialog(removals.count == 1 ? "Remove this picture?" : "Remove these \(removals.count) pictures?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
                     Button("Remove and save changes", role: .destructive) { change(delete: false) }

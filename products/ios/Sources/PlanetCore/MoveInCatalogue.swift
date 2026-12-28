@@ -44,11 +44,13 @@ extension MoveIn {
             for row in people {
                 guard let id = row["id"]?.label, let english = row["name"]?.label else { continue }
                 let name = row["name"]?.localized(language) ?? english
-                let aliases = Set([english, name, row["slug"]?.label].compactMap { $0 }.map(RecipeGuide.catalogueNameKey))
+                let aliases = NeighborBonds.aliases(row["name"])
+                    .union([id, english, name, row["slug"]?.label].compactMap { $0 }.map(RecipeGuide.catalogueNameKey))
                 let matches = progress.filter { aliases.contains(RecipeGuide.catalogueNameKey($0.neighbor)) }
                 guard matches.count <= 1 else { throw CatalogueReader.Failure.invalidQuery }
                 let history = recorded.filter { aliases.contains(RecipeGuide.catalogueNameKey($0.neighbor)) }
-                let current = (history + matches).max { $0.observedAt < $1.observedAt }
+                let current = (history + matches).filter { $0.encounters != nil }.max { $0.observedAt < $1.observedAt }
+                let bond = plan.bondReading(for: aliases, supplied: matches, now: now)
                 reports.removeAll { aliases.contains(RecipeGuide.catalogueNameKey($0.neighbor)) }
                 let visited = plan.visits.filter { aliases.contains(RecipeGuide.catalogueNameKey($0.name)) && $0.reportedAt <= now }
                     .map(\.reportedAt).max()
@@ -62,8 +64,8 @@ extension MoveIn {
                     meeting: row.field("unlock")?.localized(language),
                     letter: row.field("unlock")?.label?.contains("PuffPost") == true,
                     benefits: facts.benefits(row, id: id), house: facts.house(row, id: id),
-                    memos: facts.memos(id: id, level: current?.bond), seen: seen != nil, residence: residence,
-                    visit: visited, progress: current, seasonal: season?.text, seasonalBlocked: season?.blocked ?? false,
+                    memos: facts.memos(id: id, level: bond?.level), seen: seen != nil, residence: residence,
+                    visit: visited, progress: current, bond: bond, seasonal: season?.text, seasonalBlocked: season?.blocked ?? false,
                     goal: saved.first { $0.moveIn?.id == id }))
             }
         }
@@ -82,6 +84,12 @@ extension MoveIn {
             if let seasonal = seasonalCheck(report.neighbor, reports: [report], now: now) {
                 unmatched.append(seasonal.text)
             }
+        }
+        var bondNames = Set<String>()
+        for report in plan.bondReports where !candidates.contains(where: { $0.matches(report.neighbor) }) {
+            guard bondNames.insert(RecipeGuide.catalogueNameKey(report.neighbor)).inserted,
+                  let bond = plan.bondReading(for: [report.neighbor], now: now) else { continue }
+            unmatched.append("\(report.neighbor) · \(bond.report) · No matching move-in route in the public list.")
         }
         for visit in plan.visits where visit.reportedAt <= now && !candidates.contains(where: { $0.matches(visit.name) }) {
             unmatched.append("Visit · \(visit.name) · \(visit.reportedAt.ISO8601Format())")
@@ -112,7 +120,16 @@ extension MoveIn {
 extension PlayGoals {
     /// Keep encounter-only readings available for invitations and dated Bond readings for both guides.
     func datedMoveInReports(at now: Date) -> [MoveInProgress] {
-        return (moveInReports ?? []).filter { $0.observedAt <= now } + snowfallReports.compactMap { report -> MoveInProgress? in
+        let moveIn = (moveInReports ?? []).filter { $0.observedAt <= now }.map { report in
+            guard report.bond == nil, report.encounters != nil else { return report }
+            let key = RecipeGuide.catalogueNameKey(report.neighbor)
+            let levels = Set(bondReports.filter {
+                $0.instant == report.observedAt && RecipeGuide.catalogueNameKey($0.neighbor) == key
+            }.map(\.bondLevel))
+            return MoveInProgress(neighbor: report.neighbor, bond: levels.count == 1 ? levels.first : nil,
+                                  encounters: report.encounters, observedAt: report.observedAt)
+        }
+        return moveIn + snowfallReports.compactMap { report -> MoveInProgress? in
             guard report.hasInvitationFacts, let instant = report.instant, instant <= now else { return nil }
             return MoveInProgress(neighbor: report.neighbor, bond: report.bondLevel,
                                   encounters: report.starseaEncounters, observedAt: instant)

@@ -10,9 +10,18 @@ Your journal holds the pages, original pictures, unfinished drafts, plans, bag c
 
 The temporary Share inbox is excluded from device backups. The saved journal, original pictures, drafts and readings can be included in regular backups according to your device settings. [Apple’s file storage guidance](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
 
-**Just for you** excludes a page from assistant recall. Earlier builds label the same choice **Keep just for me**. The page still lives in the journal. Only you can include it in a book from **Make a keepsake**. Sprout’s book review leaves it out. The phone makes the file locally. Your choice in the system share sheet determines who receives the copy, including original picture metadata. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in its native app.
+**Just for you** excludes a page from assistant recall. Earlier builds label the same choice **Keep just for me**. The page still lives in the journal. Only you can include it in a book from **Make a keepsake**. Sprout’s book review leaves it out. The phone makes the file locally. Your choice in the system share sheet determines who receives the copy, including original picture metadata. Opening a game account, using an optional cloud assistant or exporting a file is a separate choice. Dear Little Planet does not include advertising or analytics in the app.
 
-With **Show journal in iPhone Search** on, swipe down on the Home Screen and search for words from a saved page, its title or its place. The app supplies page previews and named places to Apple's on-device search index, with protection while the phone is locked. Pages marked **Just for you**, drafts and cards you haven't saved stay out. Turn the switch off in **My journal → Journal settings** to remove results from every journal. Your saved pages stay in the app.
+## What shows outside the app
+
+Widgets and notifications can be read by anyone who sees your screen. The app shows them only after you add the widget or turn on the alert.
+
+- **Your next step** shows step titles from your plan on the Home Screen or the Lock Screen. While the phone is locked, the Lock Screen follows your iPhone’s setting for hiding widget details.
+- **Your planet** shows an illustrated globe with the landmark you chose.
+- **Reminders and price alerts** name the occasion, the crop and its price, or the time your home shop’s bids end. Choose whether notifications show previews in your iPhone’s notification settings.
+- **iPhone Search** finds your saved pages while **Show journal in iPhone Search** is on. Swipe down on the Home Screen and search for words from a page, its title or its place. The app supplies page previews and named places to Apple’s on-device search index, with protection while the phone is locked. Pages marked **Just for you**, drafts and cards you haven’t saved stay out. Turn the switch off in **My journal → Journal settings** to remove results from every journal. Your saved pages stay in the app.
+
+Everything else, including notes and account details, stays in the app. Siri and Shortcuts can speak or show an answer when you run a Dear Planet shortcut, and Apple handles your spoken request. [Ask Siri, Dictation and privacy](https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/)
 
 ## When the app connects
 
@@ -36,4 +45,4 @@ Cloud conversations start with public guides. **Include this journal** can also 
 - To remove an API key from the device, use **Forget saved key** in API chat. To revoke it or manage data already sent, use the provider’s account controls.
 - Files exports and shares make separate copies. Check the destination and who can open them. For example, a file in iCloud Drive uses your Files provider, and a postcard shared to another app uses that app. Manage those copies and any original Photos or Files items where they live.
 
-For a private question about your data, email Wolfsblvt Works or use its contact form and mention Dear Little Planet. Share only the information needed to answer your question. This page is hosted on GitHub, which handles requests to view it. [Email](mailto:legal@wolfsblvt.works) · [Contact form](https://contact.wolfsblvt.works/) · [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) · [Dear Little Planet support](support.md)
+For a private question about your data, email Wolfsblvt Works or use its contact form and mention Dear Little Planet. Share only the information needed to answer your question. If you read this guide on GitHub, GitHub handles requests for that copy. [Email](mailto:legal@wolfsblvt.works) · [Contact form](https://contact.wolfsblvt.works/) · [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) · [Dear Little Planet support](support.md)

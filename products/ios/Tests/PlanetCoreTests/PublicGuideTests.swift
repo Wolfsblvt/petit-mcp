@@ -573,6 +573,44 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(current.dough, newer.dough)
     }
 
+    func testDoughHistoryPlansInSproutAndSurvivesBothPhoneExports() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let at = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970))
+        let baseline = at.addingTimeInterval(-172_800)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let first = try await journal.recordDough(8, replacing: nil, in: scope, now: baseline)
+        let next = try await journal.recordDough(10, replacing: first.dough, in: scope, now: at)
+        let earlier = at.addingTimeInterval(-120).ISO8601Format()
+        _ = try await tools.perform("record_named_bag_counts", argumentsJSON:
+            """
+            {"readings":[{"name":"Dough","quantity":9}],"observed_at":"\(earlier)"}
+            """)
+        let saved = try await journal.read(scope)
+        XCTAssertEqual(saved.doughCounts.map(\.quantity), [10, 9, 8])
+        let estimate = DoughOutlook(counts: saved.doughCounts, target: 14, at: at)
+        XCTAssertEqual(estimate.estimatedAt, at.addingTimeInterval(345_600))
+        let wallet = try await tools.perform("get_recorded_wallet", argumentsJSON: #"{"target_dough":14}"#)
+        XCTAssertTrue(wallet.contains("Net change +2"), wallet)
+        let seeds = try await tools.perform("plan_seed_shopping", argumentsJSON: #"{"crops":{"Sunbean":2}}"#)
+        XCTAssertTrue(seeds.contains("Net change +2"), seeds)
+        let native = try await journal.exportPlan(in: scope)
+        XCTAssertTrue(String(decoding: native, as: UTF8.self).contains("petit-play-plan-v11"))
+        let nativePreview = try await journal.previewPlan(native, in: scope)
+        XCTAssertEqual(nativePreview.incoming.doughCounts, saved.doughCounts)
+        let portable = try await journal.exportPortablePlayer(in: scope)
+        XCTAssertTrue(String(decoding: portable.data, as: UTF8.self).contains("petit-player-v34"))
+        let receiver = PlayGoalScope(journalID: UUID(), role: try XCTUnwrap(scope.role))
+        let portablePreview = try await journal.previewPortablePlayer(portable.data, in: receiver)
+        XCTAssertEqual(portablePreview.plan.incoming.doughCounts.map(\.quantity), [10, 9, 8])
+        let corrected = try await journal.editDough(try XCTUnwrap(first.dough), amount: 10, in: scope)
+        XCTAssertNil(DoughOutlook(counts: corrected.doughCounts, target: 14, at: at).estimatedAt)
+        let removed = try await journal.editDough(try XCTUnwrap(next.dough), amount: nil, in: scope)
+        XCTAssertEqual(removed.dough?.quantity, 9)
+        await session.close()
+    }
+
     func testSeedShortfallLeadsToASurplusSaleWithoutChangingTheBag() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
@@ -977,13 +1015,19 @@ final class PublicGuideTests: XCTestCase {
         let answer = try await catalogue.perform("plan_omnidex_rewards", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
         XCTAssertTrue(answer.contains("Check Dishes or Flowers"))
         XCTAssertTrue(answer.contains("Your count for this visit"))
-        XCTAssertFalse(answer.contains("Glass float"))
+        // The fish prize is listed for a track without a count. It is never offered as a close reward.
+        let listed = answer.components(separatedBy: "No count yet.")
+        XCTAssertEqual(listed.count, 2, answer)
+        XCTAssertTrue(listed.last?.contains("Glass float") == true, answer)
+        XCTAssertFalse(listed[0].contains("Glass float"), answer)
         await session.close()
 
         let personal = try await LocalPlanetSession.open(in: .personal, readings: cards, goals: PlayGoalJournal(), gradeReader: reader)
         let tools = try await personal.catalogue()
-        let hint = try await tools.perform("plan_omnidex_rewards", argumentsJSON: "{}")
-        XCTAssertTrue(hint.contains("Give a discovery count"))
+        let newcomer = try await tools.perform("plan_omnidex_rewards", argumentsJSON: "{}")
+        XCTAssertTrue(newcomer.contains("No count yet. All listed milestones:"), newcomer)
+        XCTAssertTrue(newcomer.contains("Dishes · ") && newcomer.contains("Orchard ribbon × 2"), newcomer)
+        XCTAssertFalse(newcomer.contains("Older card"), newcomer)
         let flowers = try await tools.perform("plan_omnidex_rewards", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
         XCTAssertTrue(flowers.contains("Check Flowers for your closest known reward."))
         XCTAssertFalse(flowers.contains("Older card"))

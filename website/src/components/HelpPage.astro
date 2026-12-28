@@ -1,0 +1,43 @@
+---
+import BrandHomeLink from "./BrandHomeLink.astro";
+import SiteIcons from "./SiteIcons.astro";
+import "../styles/home.css";
+import "../styles/guide.css";
+
+const { title, description, section } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f6f1e4" />
+    <meta name="robots" content={section === "privacy" ? "noindex, nosnippet" : "noindex"} />
+    <SiteIcons />
+    <title>{title} · Dear Little Planet</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="masthead frame">
+      <BrandHomeLink />
+      <nav aria-label="Main">
+        <a href="/guide/" aria-current={section === "guide-index" ? "page" : undefined}>Player guide</a>
+        <a href="/support/" aria-current={section === "support" ? "page" : undefined}>Support</a>
+        <a href="/privacy/" aria-current={section === "privacy" ? "page" : undefined}>Privacy and data</a>
+      </nav>
+    </header>
+    <main id="main" class="frame help-page" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="footer frame">
+      <p>A Wolfsblvt Works product</p>
+      <nav aria-label="Project">
+        <a href="/guide/">Player guide</a>
+        <a href="/support/">Support</a>
+        <a href="/privacy/">Privacy and data</a>
+        <a href="https://github.com/Wolfsblvt/petit-mcp">Source on GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>
