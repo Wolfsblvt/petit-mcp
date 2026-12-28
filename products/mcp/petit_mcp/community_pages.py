@@ -261,9 +261,13 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
         Use all voices for current advice. Read player corrections first. Open pictures separately."""
         player = owner()
         async with journal.connect() as conn:
-            rows = await records(conn, player, pages.scope(planet), entry_id)
-        return pages.search_results(rows, planet, query, voice, limit, offset,
-                                    since=since, before=before, pictures_only=pictures_only)
+            rows = await records(conn, player, None if entry_id is None else pages.scope(planet), entry_id)
+        filters = {"since": since, "before": before, "pictures_only": pictures_only}
+        here = [row for row in rows if row["scope"] == pages.scope(planet)]
+        answer = pages.search_results(here, planet, query, voice, limit, offset, **filters)
+        if entry_id is None and not offset:
+            answer |= pages.other_journals(rows, planet, query, voice, **filters)
+        return answer
 
     @app.tool(annotations=read, structured_output=False)
     async def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,

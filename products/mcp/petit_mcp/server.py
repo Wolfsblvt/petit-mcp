@@ -253,8 +253,11 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
     Set pictures_only for screenshots. All query terms must appear in the selected voices or page title, in any order.
     Search reads page text. Use open_journal_picture to see text inside a screenshot.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
-    return pages.search(journal(), planet, query, voice, entry_id, limit, offset,
-                        since=since, before=before, pictures_only=pictures_only)
+    filters = {"since": since, "before": before, "pictures_only": pictures_only}
+    answer = pages.search(journal(), planet, query, voice, entry_id, limit, offset, **filters)
+    if entry_id is None and not offset:
+        answer |= pages.other_journals(pages.recallable_everywhere(journal()), planet, query, voice, **filters)
+    return answer
 
 
 @mcp.tool(annotations=READ_LOCAL, structured_output=False)
