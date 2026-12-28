@@ -28,6 +28,7 @@ from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, wo
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import DayGift, GiftReports, Visit
 from test_before_reset import public_reference as reset_reference
+from test_catch_and_give import Catalogue as CatchCatalogue
 from test_cooking_progress import paged_catalogue, public_fixture as cooking_catalogue, seed_paged_cooking
 from test_crop_breeding import reference as farming_reference
 from test_personal_answers import BERRY, GRAIN, ROLE as PERSONAL_ROLE, call as private_call, public as personal_catalogue
@@ -79,6 +80,70 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments or {}}})
         response.raise_for_status()
         return response.json()["result"]
+
+    async def test_hosted_catch_and_gift_questions_read_only_the_callers_own_marks(self):
+        """The two journal reads are replaced, so this proves the hosted wiring and not the PostgreSQL queries."""
+        planet = {"uid": "88", "server": "garden"}
+        reset = datetime.now(UTC) + timedelta(hours=5)
+        roster = {"status": "observed", "observed_at": "2026-12-01T00:00:00+00:00", "entries": [
+            {"name": "Cove", "favor_level": 6}, {"name": "Elm"}], "unnamed_rows": 0}
+        marks = [{"entry_id": "critter.1", "name": "Frost Trout", "state": "discovered", "category": "creatures",
+                  "observed_at": "2026-12-01T00:00:00+00:00"}]
+        donated = [{"creature_id": "critter.3", "name": "River Minnow", "mark": "donated", "source": "player_report",
+                    "observed_at": "2026-12-01T00:00:00+00:00"}]
+        catalogue = CatchCatalogue()
+        seen = []
+
+        async def collection(journal, player, uid, server, *args, **kwargs):
+            seen.append(("collection", player, uid, server))
+            return {"entries": marks if player == "player-one" else []}
+
+        async def donations(journal, player, uid, server, mark=None):
+            seen.append(("donations", player, uid, server))
+            return {"entries": donated if player == "player-one" else []}
+
+        async def roster_of(journal, player, uid, server):
+            seen.append(("roster", player, uid, server))
+            return roster if player == "player-one" else {"status": "no_neighbor_observation"}
+
+        async def gifts(journal, player, uid, server, since, *, at=None):
+            seen.append(("gifts", player, uid, server))
+            return {"cove": "2026-12-28T00:30:00+00:00"} if player == "player-one" else {}
+
+        async with self.running():
+            with patch("petit_mcp.catalogue.fetch", side_effect=catalogue.fetch), \
+                    patch.object(CommunityJournal, "collection_entries", collection), \
+                    patch.object(CommunityJournal, "list_museum_donations", donations), \
+                    patch.object(CommunityJournal, "roster", roster_of), \
+                    patch.object(CommunityJournal, "gifted_neighbors_since", gifts):
+                async def answer(player, name, arguments):
+                    result = await self.call(self.token(player, READ), name, arguments)
+                    self.assertFalse(result["isError"], result["content"])
+                    return result["structuredContent"]
+
+                catch = {"kind": "fish", "season": "winter", "planet": planet}
+                mine = await answer("player-one", "find_what_to_catch", catch)
+                self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["Frost Trout"], "discovered")
+                self.assertEqual({row["name"]: row["you"]["status"] for row in mine["creatures"]}["River Minnow"], "donated")
+                theirs = await answer("player-two", "find_what_to_catch", catch)
+                self.assertEqual({row["you"]["status"] for row in theirs["creatures"]}, {"unknown"})
+                bare = await answer("player-two", "find_what_to_catch", {"kind": "insects", "weather": "snow"})
+                self.assertEqual([row["name"] for row in bare["creatures"]], ["Snow Beetle"])
+
+                clock = {"next_reset_at": reset.isoformat()}
+                likes = await answer("player-one", "find_who_likes_item",
+                                     {"item": "sample berries", "planet": planet, "clock": clock})
+                self.assertEqual([row["name"] for row in likes["on_your_planet"]], ["Cove", "Elm"])
+                self.assertEqual(likes["on_your_planet"][0]["favor_level"], 6)
+                self.assertEqual(likes["on_your_planet"][0]["gift_today"]["status"], "reported")
+                stranger = await answer("player-two", "find_who_likes_item", {"item": "Sample Berry", "planet": planet})
+                self.assertEqual(stranger["on_your_planet"], [])
+                self.assertEqual(stranger["roster"]["status"], "no_neighbor_observation")
+                self.assertTrue({"player-one", "player-two"} >= {row[1] for row in seen})
+                self.assertEqual({row[0] for row in seen if row[1] == "player-two"}, {"collection", "donations", "roster"})
+        private = json.dumps(catalogue.calls)
+        for text in ("player-one", "player-two", "Cove", "Elm", "88"):
+            self.assertNotIn(text, private)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_cooking_uses_the_same_reset_window_for_chef_and_dish_caps(self):

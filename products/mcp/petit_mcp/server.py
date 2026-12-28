@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, farming, gathering, gift_finder, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
 from .journal import Journal
 from . import arbor, bag_names, before_reset, cooking_progress, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, vignettes, voyage, wallet
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -54,7 +54,7 @@ PLAYER_QUESTIONS = (
     "This server holds the player's own dated planet records and helps from conversation alone. Nothing needs connecting first. "
     "Use saved records before general game facts, and look for a saved level, count or roster before asking for it. "
     "Find the planet with list_planets. With none yet, answer from what the player says. "
-    "A collector is an optional later step for live readings, never a condition for helping. Then choose by question: "
+    "A collector is optional and only adds live readings. Then choose by question: "
     "what to do first, what_should_i_do_next, plus the beginner guide in search_game_guides for a new player; "
     "today's gifts, plan_neighbor_gift_round, or plan_neighbor_gift_from_journal with include_cooking for one Neighbor; "
     "Chef Level, Banquets, proficiency caps or what to cook next, plan_cooking_progress, which reads the saved Chef Level; "
@@ -65,8 +65,11 @@ PLAYER_QUESTIONS = (
     "before reset, plan_before_reset, and plan_neighbor_chats for conversations; "
     "selling, plan_recorded_harvest_sale for the saved bag or plan_harvest_sale for stacks the player names; "
     "furniture or crafting, plan_furniture for each piece, then plan_crafting_session for the whole list; "
-    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, hint first. "
-    "When the player tells you something to keep, such as progress they just made, use record_cooking_report for Chef Level, XP or proficiency, "
+    "a cozy outing, a surprise or \"take me somewhere\", suggest_journal_outing with that planet, hint first; "
+    "what to fish or catch by season, hour, weather or place, find_what_to_catch; "
+    "a creature they saw but cannot name, narrow_creature_sighting, hint first; "
+    "who would like an item, find_who_likes_item. "
+    "To keep what the player tells you, such as progress just made, use record_cooking_report for Chef Level, XP or proficiency, "
     "record_named_bag_counts for counts by item name, record_neighbor_visit for a gift or visit, "
     "and remember_journal_page for a moment or anything else worth remembering, such as a friend's planet code and what they like, "
     "with the planet when it belongs to one. "
@@ -871,6 +874,22 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
     return plan
 
 
+@mcp.tool(title="Who would like this?", description=gift_finder.DESCRIPTION, annotations=READ_SOURCE)
+async def find_who_likes_item(item: Name, planet: PlanetRole | None = None, language: Language = "eng",
+                              clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
+    roster = gifted = timing = None
+    if planet is not None:
+        book = journal()
+        roster = _planning_roster(book, planet.uid, planet.server)
+        if clock is not None:
+            since, timing = before_reset.gift_round_timing(clock, None, None)
+            gifted = book.gifted_neighbors_since(planet.uid, planet.server, since, at=datetime.now(UTC))
+    result = await gift_finder.who_likes(item, language, roster, gifted)
+    if timing:
+        result.update(timing)
+    return {**result, "role": planet.model_dump()} if planet is not None else result
+
+
 @mcp.tool(title="Compare gifts for a Neighbor", annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
 async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | None = None,
                                         language: Language = "eng",
@@ -1322,6 +1341,23 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True, query=query)
     trip = await hunting.outing(page, biome, season, planet_hour, language, weather, include_vignettes=include_vignettes)
     return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
+
+
+@mcp.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
+async def find_what_to_catch(kind: catching.KindWord | None = None, season: hunting.Season | None = None,
+                             planet_hour: hunting.Hour | None = None, weather: hunting.Weather | None = None,
+                             region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
+                             planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False,
+                             language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
+                             offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+    collection = donations = None
+    if planet is not None:
+        book = journal()
+        collection = book.collection_entries(planet.uid, planet.server, None, None, 2000, 0, creatures_only=True)["entries"]
+        donations = book.list_museum_donations(planet.uid, planet.server)["entries"]
+    result = await catching.catchable(kind, habitat, region, season, planet_hour, weather, language, limit=limit,
+                                      offset=offset, skip_have=skip_ones_i_have, collection=collection, donations=donations)
+    return {**result, "role": planet.model_dump()} if planet is not None else result
 
 
 async def _museum_plan(reports: list[hunting.MuseumReport], language: Language,

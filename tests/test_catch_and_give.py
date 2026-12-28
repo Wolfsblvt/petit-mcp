@@ -1,0 +1,309 @@
+"""What can I catch, and who would like this? Synthetic catalogue and journals only."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from petit_mcp import catching, gift_finder, server
+from petit_mcp.ingredients import PlanetRole
+from petit_mcp.journal import Journal
+
+SECRET = "SECRET descriptive answer"
+PLANET = {"uid": "77", "server": "fixture"}
+
+
+def extra(**facts):
+    return [{"label": {"eng": label.replace("_", " ")}, "value": {"eng": value}} for label, value in facts.items()]
+
+
+def creature(number, name, category, habitat, window=None, german=None, **notes):
+    return {"id": f"critter.{number}", "slug": name.lower().replace(" ", "-"), "kind": "critter", "name": {"eng": name, **(
+            {"deu": german} if german else {})}, "category": category, "habitat": habitat,
+            "description": {"eng": SECRET}, "spawn": [window] if window is not None else [],
+            "extra": extra(Shadow_size=notes.get("size", "Medium"), Islets="Fixture Islet", Exhibit="Fixture Gallery")}
+
+
+def biome(*regions):
+    return [{"id": f"planetoid.{region}", "kind": "planetoid"} for region in regions]
+
+
+CREATURES = [
+    creature(1, "Frost Trout", "fish", "InlandRiver", {"biomes": biome("tafa"), "seasons": ["winter"]}, german="Frostforelle"),
+    creature(2, "Winter Eel", "fish", "Sea", {"biomes": biome("hexia", "tafa"), "seasons": ["winter", "spring"],
+                                              "hours": [[20, 24]]}),
+    creature(3, "River Minnow", "fish", "InlandRiver", {"biomes": biome("hexia")}),
+    creature(4, "Summer Carp", "fish", "InlandRiver", {"biomes": biome("hexia"), "seasons": ["summer"]}),
+    creature(5, "Snow Beetle", "bug", "Trees", {"biomes": biome("hexia"), "seasons": ["winter"], "weather": ["snow"]}),
+    creature(6, "Tide Crab", "critter", "IntertidalZone", {"biomes": biome("starsea"), "seasons": ["winter"], "weather": ["rain"]}),
+    creature(7, "Odd Carp", "fish", "Sea", {"biomes": biome("hexia"), "seasons": "winter"}),
+]
+NEIGHBOR_TABLE = [
+    {"id": "neighbor.1", "slug": "aster", "kind": "neighbor", "name": {"eng": "Aster", "deu": "Astra"},
+     "lovedGifts": [{"id": "crop.10"}], "likedGifts": [], "dislikedGifts": [],
+     "likedTags": {"value": ["color:red"]}, "dislikedTags": {"value": ["plant:pepper"]}},
+    {"id": "neighbor.2", "slug": "brook", "kind": "neighbor", "name": {"eng": "Brook"}, "lovedGifts": [], "likedGifts": [],
+     "dislikedGifts": [], "likedTags": {"value": ["plant:berry"]}, "dislikedTags": {"value": ["color:red"]}},
+    {"id": "neighbor.3", "slug": "cove", "kind": "neighbor", "name": {"eng": "Cove"}, "lovedGifts": [], "likedGifts": [],
+     "dislikedGifts": [{"id": "crop.10"}], "likedTags": {"value": None}, "dislikedTags": {"value": None}},
+    {"id": "neighbor.4", "slug": "dawn", "kind": "neighbor", "name": {"eng": "Dawn"}, "lovedGifts": [], "likedGifts": [],
+     "dislikedGifts": [], "likedTags": {"value": None}, "dislikedTags": {"value": None}},
+    {"id": "neighbor.5", "slug": "elm", "kind": "neighbor", "name": {"eng": "Elm"}, "lovedGifts": [], "likedGifts": [],
+     "dislikedGifts": [], "likedTags": {"value": ["color:blue"]}, "dislikedTags": {"value": None}},
+    {"id": "neighbor.6", "slug": "fern", "kind": "neighbor", "role": "npc", "name": {"eng": "Fern the shopkeeper"},
+     "lovedGifts": [], "likedGifts": [], "dislikedGifts": [], "likedTags": {"value": None}, "dislikedTags": {"value": None}},
+]
+BERRY = {"id": "crop.10", "slug": "sample-berry", "kind": "crop", "name": {"eng": "Sample Berry", "deu": "Probebeere"},
+         "countsAs": [{"key": "berry", "name": {"eng": "Berry"}}, {"key": "red-fruit", "name": {"eng": "Red Fruit"}},
+                      {"key": "fruit", "name": {"eng": "Fruit"}}], "extra": []}
+INDEX = {"eng": [{"id": "crop.10", "kind": "crop", "slug": "sample-berry", "name": "Sample Berry"},
+                 {"id": "crop.11", "kind": "crop", "slug": "sample-berry-seeds", "name": "Sample Berry Seeds"},
+                 {"id": "critter.1", "kind": "critter", "slug": "frost-trout", "name": "Frost Trout"}],
+         "deu": [{"id": "crop.10", "kind": "crop", "slug": "sample-berry", "name": "Probebeere"}]}
+
+
+class Catalogue:
+    """A public catalogue that records exactly what the companion asked it."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def fetch(self, path, **params):
+        self.calls.append((path, params))
+        data = {"/critter": CREATURES, "/neighbor": NEIGHBOR_TABLE, "/crop": [BERRY],
+                "/search-index": INDEX.get(params.get("lang"), [])}.get(path)
+        if data is None:
+            raise AssertionError(path)
+        return {"status": "ok", "source": "fixture", "observed_at": "2026-12-01T00:00:00Z", "data": list(data)}
+
+
+class FixtureJournal(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.state = TemporaryDirectory()
+        self.addCleanup(self.state.cleanup)
+        environment = patch.dict("os.environ", {"PETIT_STATE_DIR": self.state.name})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.book = Journal(Path(self.state.name) / "companion.sqlite3")
+        self.catalogue = Catalogue()
+        patcher = patch("petit_mcp.catalogue.fetch", side_effect=self.catalogue.fetch)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def call(self, name, arguments):
+        result = await server.mcp.call_tool(name, arguments)
+        return result[1] if isinstance(result, tuple) else result
+
+    def public_requests(self):
+        """Everything the catalogue was ever sent: paths and parameters."""
+        return json.dumps(self.catalogue.calls)
+
+
+class WhatCanICatch(FixtureJournal):
+    async def test_winter_fish_show_where_and_what_only_comes_in_winter(self):
+        answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter"})
+        names = [row["name"] for row in answer["creatures"]]
+        self.assertEqual(names, ["Frost Trout", "Winter Eel", "River Minnow", "Odd Carp"])
+        trout, eel, minnow, odd = answer["creatures"]
+        self.assertEqual((trout["fit"], trout["only_in_asked_season"]), ("listed", True))
+        self.assertEqual((eel["fit"], eel.get("only_in_asked_season")), ("listed", None))
+        self.assertEqual(minnow["fit"], "open")
+        self.assertEqual((odd["fit"], odd["unconfirmed_conditions"]), ("unconfirmed", ["season"]))
+        self.assertEqual(trout["windows"][0]["regions"], ["tafa"])
+        self.assertEqual(trout["habitat"], "Inland river")
+        self.assertEqual(trout["clues"]["islets"], "Fixture Islet")
+        self.assertEqual((answer["matching"], answer["only_in_asked_season"]), (4, 1))
+        self.assertEqual(answer["by_fit"], {"listed": 2, "open": 1, "unconfirmed": 1})
+        self.assertNotIn("Summer Carp", names)
+        self.assertNotIn("you", trout)
+
+    async def test_hour_weather_region_and_kind_narrow_the_list(self):
+        night = await self.call("find_what_to_catch", {"season": "winter", "planet_hour": 22, "region": "hexia"})
+        listed = [row["name"] for row in night["creatures"] if row["fit"] == "listed"]
+        self.assertEqual(listed, ["Snow Beetle", "River Minnow", "Winter Eel"])
+        self.assertNotIn("Frost Trout", [row["name"] for row in night["creatures"]])
+        late = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "planet_hour": 12})
+        self.assertEqual([row["name"] for row in late["creatures"]], ["Frost Trout", "River Minnow", "Odd Carp"])
+        snowing = await self.call("find_what_to_catch", {"kind": "insects", "weather": "snow"})
+        self.assertEqual([row["name"] for row in snowing["creatures"]], ["Snow Beetle"])
+        shore = await self.call("find_what_to_catch", {"kind": "shore", "weather": "dry"})
+        self.assertEqual(shore["creatures"], [])
+        by_river = await self.call("find_what_to_catch", {"habitat": "river", "season": "summer"})
+        self.assertEqual([row["name"] for row in by_river["creatures"]][:1], ["Summer Carp"])
+
+    async def test_names_arrive_in_the_players_language(self):
+        answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "language": "german"})
+        self.assertEqual(answer["creatures"][0]["name"], "Frostforelle")
+        self.assertEqual(self.catalogue.calls[0], ("/critter", {"langs": "deu,eng"}))
+
+    async def test_a_planet_tells_what_is_theirs_from_what_is_new_and_leaves_the_rest_unknown(self):
+        planet = PlanetRole(**PLANET)
+        await self.call("record_collection_entry", {**PLANET, "entry_id": "critter.1", "name": "Frost Trout",
+                                                    "state": "discovered", "category": "creatures"})
+        await self.call("record_collection_entry", {**PLANET, "entry_id": "local.eel", "name": "winter eel",
+                                                    "state": "wanted", "category": "creatures"})
+        await self.call("record_collection_entry", {**PLANET, "entry_id": "local.lost", "name": "Unlisted Fin",
+                                                    "state": "wanted", "category": "creatures"})
+        await self.call("record_museum_donations", {"entries": [{**PLANET, "creature_id": "critter.3", "name": "River Minnow",
+                                                                  "mark": "donated", "source": "player_report"}]})
+        answer = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "planet": PLANET})
+        status = {row["name"]: row["you"]["status"] for row in answer["creatures"]}
+        self.assertEqual(status, {"Winter Eel": "new_to_you", "Odd Carp": "unknown", "Frost Trout": "discovered",
+                                  "River Minnow": "donated"})
+        self.assertEqual([row["name"] for row in answer["creatures"]][:2], ["Winter Eel", "Frost Trout"])
+        self.assertEqual(answer["you_have"], {"new_to_you": 1, "unknown": 1, "discovered": 1, "donated": 1})
+        self.assertEqual(answer["unmatched_creature_notes"], 1)
+        self.assertEqual(answer["role"], planet.model_dump())
+        fresh = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "planet": PLANET,
+                                                       "skip_ones_i_have": True})
+        self.assertEqual([row["name"] for row in fresh["creatures"]], ["Winter Eel", "Odd Carp"])
+        self.assertEqual(fresh["listed_without_ones_you_have"], 2)
+        other = await self.call("find_what_to_catch", {"kind": "fish", "planet": {"uid": "78", "server": "fixture"}})
+        self.assertEqual({row["you"]["status"] for row in other["creatures"]}, {"unknown"})
+
+    async def test_nothing_private_reaches_the_source_and_no_answer_is_given_away(self):
+        server.save_goal(id="mystery", title="The thing in the river", note="hint river small rain 22 PRIVATE-CLUE")
+        await self.call("record_collection_entry", {**PLANET, "entry_id": "local.x", "name": "Private Nickname",
+                                                    "state": "wanted", "category": "creatures"})
+        answer = await self.call("find_what_to_catch", {"season": "winter", "planet": PLANET})
+        self.assertEqual(self.catalogue.calls, [("/critter", {"langs": "eng"})])
+        for private in ("Private Nickname", "PRIVATE-CLUE", PLANET["uid"], "mystery"):
+            self.assertNotIn(private, self.public_requests())
+        for private in ("Private Nickname", "PRIVATE-CLUE", "mystery"):
+            self.assertNotIn(private, json.dumps(answer))
+        self.assertNotIn(SECRET, json.dumps(answer))
+        self.assertNotIn("description", json.dumps(answer))
+        self.assertIn("narrow_creature_sighting", answer["coverage"])
+
+    async def test_a_sighting_is_not_a_catch_question(self):
+        tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+        asked = set(tools["find_what_to_catch"].inputSchema["properties"])
+        self.assertFalse(asked & {"shadow_size", "query", "reveal_names", "biome"})
+        self.assertIn("narrow_creature_sighting", tools["find_what_to_catch"].description)
+        hinted = await self.call("narrow_creature_sighting", {"habitat": "InlandRiver", "season": "winter"})
+        self.assertNotIn("creatures", hinted)
+        self.assertNotIn("candidates", hinted)
+
+    async def test_marks_are_unknown_when_the_catalogue_cannot_name_a_creature(self):
+        answer = await catching.catchable(None, None, None, None, None, None, "eng", collection=[
+            {"entry_id": "local.a", "name": "Winter Eel", "category": "creatures", "state": "discovered"},
+            {"entry_id": "local.b", "name": "winter eel", "category": "creatures", "state": "wanted"}], donations=[])
+        self.assertNotIn("unmatched_creature_notes", answer)
+        self.assertEqual({row["name"]: row["you"]["status"] for row in answer["creatures"] if row["name"] == "Winter Eel"},
+                         {"Winter Eel": "discovered"})
+        duplicate = [{**creature(9, "Twin", "fish", "Sea")}, {**creature(10, "Twin", "fish", "Sea")}]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": duplicate}):
+            twins = await catching.catchable(None, None, None, None, None, None, "eng", collection=[
+                {"entry_id": "local.t", "name": "Twin", "category": "creatures", "state": "discovered"}], donations=[])
+        self.assertEqual(twins["unmatched_creature_notes"], 1)
+        self.assertEqual({row["you"]["status"] for row in twins["creatures"]}, {"unknown"})
+
+
+class WhoWouldLikeThis(FixtureJournal):
+    def roster(self, *names):
+        when = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+        self.book.remember({"role": PLANET, "source": "Fixture Planet Card", "observed_at": when, "facts": {"neighbors": {
+            "entries": [{"name": name, "favor_level": level} for name, level in names]}}})
+
+    async def test_an_item_shows_who_loves_likes_or_dislikes_it_and_why(self):
+        answer = await self.call("find_who_likes_item", {"item": "sample berries"})
+        self.assertEqual(answer["item"]["id"], "crop.10")
+        lines = {row["name"]: row for row in answer["neighbors"]}
+        self.assertEqual([row["name"] for row in answer["neighbors"]], ["Aster", "Brook", "Cove"])
+        self.assertEqual(lines["Aster"]["reaction"], "loved")
+        self.assertEqual([(row["basis"], row.get("tag")) for row in lines["Aster"]["why"]],
+                         [("listed_loved", None), ("liked_trait", "color:red")])
+        self.assertEqual(lines["Aster"]["why"][1]["item_is"], "counts as Red Fruit")
+        self.assertEqual(lines["Brook"]["reaction"], "mixed")
+        self.assertEqual({row["basis"] for row in lines["Brook"]["why"]}, {"liked_trait", "disliked_trait"})
+        self.assertEqual((lines["Cove"]["reaction"], lines["Cove"]["why"]), ("disliked", [{"basis": "listed_disliked"}]))
+        self.assertEqual(answer["no_listed_reaction"], ["Elm"])
+        self.assertEqual(answer["no_preferences_published"], ["Dawn"])
+        self.assertNotIn("Fern the shopkeeper", str(answer))
+        self.assertIn("Give planet", answer["next"])
+        self.assertNotIn("on_your_planet", answer)
+        self.assertEqual({tag["tag"] for tag in answer["item"]["traits"]}, {"color:red", "plant:berry", "plant:red-fruit", "plant:fruit"})
+
+    async def test_the_planets_neighbors_come_first_with_favor_and_todays_reported_gifts(self):
+        self.roster(("Elm", 2), ("Cove", 7), ("Aster", 4), ("Visitor", 1))
+        now = datetime.now(UTC)
+        await self.call("record_neighbor_visit", {**PLANET, "name": "Cove", "gift": "Anything",
+                                                  "visited_at": (now - timedelta(hours=1)).isoformat()})
+        clock = {"next_reset_at": (now + timedelta(hours=6)).isoformat()}
+        answer = await self.call("find_who_likes_item", {"item": "Sample Berry", "planet": PLANET, "clock": clock})
+        here = answer["on_your_planet"]
+        self.assertEqual([row["name"] for row in here], ["Aster", "Cove", "Elm"])
+        aster, cove, elm = here
+        self.assertEqual((aster["favor_level"], aster["gift_today"]["status"]), (4, "none_reported"))
+        self.assertEqual((cove["favor_level"], cove["reaction"], cove["gift_today"]["status"]), (7, "disliked", "reported"))
+        self.assertEqual((elm["reaction"], elm["why"], elm["favor_level"], elm["preferences_published"]), ("unknown", [], 2, True))
+        self.assertEqual([row["name"] for row in answer["neighbors"]], ["Brook"])
+        self.assertEqual(answer["roster"]["names_not_matched"], ["Visitor"])
+        self.assertIn("gift_reset", answer)
+        unclocked = await self.call("find_who_likes_item", {"item": "Sample Berry", "planet": PLANET})
+        self.assertNotIn("gift_today", unclocked["on_your_planet"][0])
+
+    async def test_a_planet_without_a_roster_still_answers_and_says_what_is_missing(self):
+        answer = await self.call("find_who_likes_item", {"item": "Sample Berry", "planet": PLANET})
+        self.assertEqual(answer["on_your_planet"], [])
+        self.assertEqual(answer["roster"]["status"], "no_neighbor_observation")
+        self.assertEqual([row["name"] for row in answer["neighbors"]], ["Aster", "Brook", "Cove"])
+
+    async def test_the_players_words_work_in_another_language_and_stay_off_the_source(self):
+        self.roster(("Astra", 3))
+        answer = await self.call("find_who_likes_item", {"item": "Probebeeren", "language": "ger", "planet": PLANET})
+        self.assertEqual(answer["item"]["name"], "Probebeere")
+        self.assertEqual(answer["on_your_planet"][0]["name"], "Astra")
+        for private in ("Probebeeren", "Astra", PLANET["uid"]):
+            self.assertNotIn(private, self.public_requests())
+        self.assertEqual({path for path, _ in self.catalogue.calls}, {"/neighbor", "/search-index", "/crop"})
+
+    async def test_an_unclear_item_is_asked_about_not_guessed(self):
+        answer = await self.call("find_who_likes_item", {"item": "berry"})
+        self.assertEqual(answer["status"], "choose_item")
+        self.assertEqual({row["id"] for row in answer["candidates"]}, {"crop.10", "crop.11"})
+        gone = await self.call("find_who_likes_item", {"item": "Unheard Gadget"})
+        self.assertEqual(gone["status"], "item_not_found")
+
+    def test_singular_forms_and_labels(self):
+        self.assertEqual(gift_finder.singular_forms("strawberries")[0], "strawberry")
+        self.assertIn("tomato", gift_finder.singular_forms("tomatoes"))
+        self.assertEqual(gift_finder.tag_label("ingredient:contains-fruit"), "contains fruit")
+
+    def test_furniture_clothing_and_dishes_are_compared_on_what_the_catalogue_lists(self):
+        chair = {"id": "furniture.1", "kind": "furniture", "colors": {"value": ["color:red", "color:white"]},
+                 "materials": {"value": ["material:wood"]}, "subType": {"value": "furniture:seating"},
+                 "leafType": {"value": "furniture:desk"}}
+        self.assertEqual(set(gift_finder.item_tags(chair)), {"color:red", "color:white", "material:wood",
+                                                              "furniture:seating", "furniture:desk"})
+        dish = {"id": "recipe.1", "kind": "recipe", "extra": extra(Dish_type="Grilled Dish · Simple",
+                                                                    Ingredients="Fruit + Fish (Rare) + Tomato")}
+        self.assertEqual(set(gift_finder.item_tags(dish)), {"dish:grilled-dish", "ingredient:contains-fruit",
+                                                             "ingredient:contains-tomato"})
+        named = {"id": "recipe.2", "kind": "recipe", "extra": extra(Ingredients="Milk + Wheat + Strawberry")}
+        self.assertEqual(gift_finder.item_tags(named), {})
+        self.assertEqual(gift_finder.item_tags({"id": "critter.1", "kind": "critter", "category": "fish"}),
+                         {"creature:aquatic-creature": "its kind of creature"})
+
+
+class FindingThemFromTheirWords(unittest.IsolatedAsyncioTestCase):
+    async def test_both_questions_reach_their_tool_in_a_shortened_introduction(self):
+        # A client was observed passing on only the first 4,000 characters.
+        opening = server.instructions[:4000]
+        tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+        for tool in ("find_what_to_catch", "find_who_likes_item", "narrow_creature_sighting"):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, opening)
+                self.assertIn(tool, tools)
+        for tool, cues in (("find_what_to_catch", ("fish in winter", "Fluss angeln")),
+                           ("find_who_likes_item", ("give my strawberries to", "Erdbeeren"))):
+            for cue in cues:
+                self.assertIn(cue, tools[tool].description)
+        for tool in ("find_what_to_catch", "find_who_likes_item"):
+            self.assertTrue(tools[tool].annotations.readOnlyHint)
+
+
+if __name__ == "__main__":
+    unittest.main()
