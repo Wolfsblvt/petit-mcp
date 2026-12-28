@@ -46,7 +46,7 @@ struct ScreenshotButton: View {
                 .sheet(isPresented: $presenting, onDismiss: changed) {
                     ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
                                     shared: shared, place: place) { presenting = false }
-                        .preferredColorScheme(colorScheme)
+                        .modifier(ScreenshotSheetLook(scheme: colorScheme))
                 }
         } else {
             Menu {
@@ -63,7 +63,7 @@ struct ScreenshotButton: View {
                         ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
                     }
                 }
-                .preferredColorScheme(colorScheme)
+                .modifier(ScreenshotSheetLook(scheme: colorScheme))
             }
         }
     }
@@ -95,6 +95,12 @@ struct ScreenshotButton: View {
             }
         }
     }
+}
+
+/// A navigation bar hands its white tint to the sheets its buttons open. That hides the white words on a filled button.
+private struct ScreenshotSheetLook: ViewModifier {
+    let scheme: ColorScheme
+    func body(content: Content) -> some View { content.tint(.blue).preferredColorScheme(scheme) }
 }
 
 struct PlanetInbox: View {
@@ -1221,12 +1227,10 @@ private struct ScreenshotCard: View {
         }
         if let text = item.text, !text.snippets.isEmpty {
             Text("Tap a line to keep it in your note").font(.caption)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(text.snippets, id: \.self) { line in
-                        Button(line) { item.words += (item.words.isEmpty ? "" : "\n") + line }
-                    }
-                }.buttonStyle(.bordered)
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading) { snippetButtons(text.snippets) }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) { HStack { snippetButtons(text.snippets) } }
             }
         }
         Toggle("Just for you", isOn: $item.privatePage)
@@ -1242,6 +1246,12 @@ private struct ScreenshotCard: View {
             Button(saveTitle) { save(data) }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("save-screenshot")
+        }
+    }
+
+    private func snippetButtons(_ lines: [String]) -> some View {
+        ForEach(lines, id: \.self) { line in
+            Button(line) { item.words += (item.words.isEmpty ? "" : "\n") + line }.buttonStyle(.bordered)
         }
     }
 

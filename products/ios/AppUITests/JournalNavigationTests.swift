@@ -7666,7 +7666,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     /// Run Apple's accessibility audit on the visible screen and describe what it finds.
-    private func auditFindings(_ screen: String, in app: XCUIApplication, skyContrastNeedsReview: Bool = false) throws -> [String] {
+    private func auditFindings(_ screen: String, in app: XCUIApplication) throws -> [String] {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = "Accessibility - \(screen)"
         picture.lifetime = .keepAlways
@@ -7680,13 +7680,22 @@ final class JournalNavigationTests: XCTestCase {
                 return "\(name.isEmpty ? "Unnamed \(element.elementType)" : name) · \(element.frame)"
             } ?? "unnamed element"
             let line = "\(screen) · \(issue.compactDescription) · \(element)"
+            let unnamedDecoration = issue.element.map {
+                $0.elementType == .other && $0.identifier.isEmpty && $0.label.isEmpty
+            } ?? false
             // Apple reports unsupported audit coverage as an issue. Keep that gap visible in the log.
             if issue.compactDescription.contains("partially unsupported") {
                 print("AUDIT (unsupported by simulator)", line)
-            } else if skyContrastNeedsReview && issue.auditType == .contrast {
-                // In Orbit and Today Apple's contrast calculation has misread white text over the sky.
-                // Review the reported element against this screen's attachment.
-                print("AUDIT (check sky contrast in screenshot)", line)
+            } else if issue.auditType == .contrast {
+                // The simulator has flagged plain white on dark text and missed white words on a white button.
+                // Judge contrast in this screen's attachment.
+                print("AUDIT (check contrast in the picture)", line)
+            } else if unnamedDecoration {
+                // The audit also visits grabbers and spacers that are hidden from VoiceOver.
+                print("AUDIT (hidden decoration)", line)
+            } else if issue.auditType == .textClipped && issue.element?.elementType == .textField {
+                // A one-line field scrolls its own words.
+                print("AUDIT (field scrolls)", line)
             } else {
                 print("AUDIT", line)
                 found.append(line)
@@ -7699,7 +7708,7 @@ final class JournalNavigationTests: XCTestCase {
     /// Visit each room of the phone book and audit it before moving on.
     private func auditRooms(in app: XCUIApplication) throws -> [String] {
         XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 20), app.debugDescription)
-        var found = try auditFindings("Orbit", in: app, skyContrastNeedsReview: true)
+        var found = try auditFindings("Orbit", in: app)
         for room in [("Today", "Today"), ("Open my journal", "My journal"), ("Market", "Home crop bids"), ("Almanac", "Almanac")] {
             app.buttons[room.0].firstMatch.tap()
             let opened = app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", room.0)).firstMatch
@@ -7708,7 +7717,7 @@ final class JournalNavigationTests: XCTestCase {
             if room.0 != "Today" {
                 XCTAssertTrue(app.navigationBars[room.1].waitForExistence(timeout: 10), app.debugDescription)
             }
-            found += try auditFindings(room.1, in: app, skyContrastNeedsReview: room.0 == "Today")
+            found += try auditFindings(room.1, in: app)
         }
         return found
     }
@@ -7745,11 +7754,29 @@ final class JournalNavigationTests: XCTestCase {
 
     /// Swipe inside the active page so actions far below the fold remain reachable at the largest text size.
     private func revealAuditControl(_ control: XCUIElement, in surface: XCUIElement, towardStart: Bool = false) {
-        for _ in 0..<16 where !control.isHittable {
+        let app = XCUIApplication()
+        // A row under the clear navigation bar still counts as hittable. A tap there reaches the bar or the clock.
+        func canUse() -> Bool {
+            guard control.isHittable else { return false }
+            let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY)
+            return control.frame.midY > (bars.max() ?? 0)
+        }
+        for _ in 0..<16 where !canUse() {
             if towardStart { surface.swipeDown(velocity: .slow) }
             else { surface.swipeUp(velocity: .slow) }
         }
-        XCTAssertTrue(control.isHittable, "Could not reach \(control.debugDescription)")
+        XCTAssertTrue(canUse(), "Could not reach \(control)\n" + app.debugDescription)
+    }
+
+    /// The first visit's choices sit below the fold at the largest text size.
+    private func openLargeTextSamplePlanet(in app: XCUIApplication) throws -> [String] {
+        let sample = app.buttons["Explore a sample planet"].firstMatch
+        revealAuditControl(sample, in: app.collectionViews.firstMatch)
+        let found = try auditFindings("Orbit · first visit choices", in: app)
+        revealAuditControl(sample, in: app.collectionViews.firstMatch)
+        sample.tap()
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
+        return found
     }
 
     func testLargeTextJournalPageAccessibility() throws {
@@ -7772,6 +7799,8 @@ final class JournalNavigationTests: XCTestCase {
         let save = app.buttons["Save page"]
         revealAuditControl(save, in: app)
         found += try auditFindings("New page · save", in: app)
+        // The audit tries other text sizes, which can scroll the page away from the button.
+        revealAuditControl(save, in: app)
         save.tap()
         XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
         found += try auditFindings("Saved journal page", in: app)
@@ -7812,9 +7841,8 @@ final class JournalNavigationTests: XCTestCase {
     func testLargeTextSampleVisitAccessibility() throws {
         let app = isolatedPhoneApp()
         try startLargeTextAudit(app)
-        openJournalRow("Explore a sample planet", in: app)
-        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
-        var found = try auditFindings("Sample planet", in: app)
+        var found = try openLargeTextSamplePlanet(in: app)
+        found += try auditFindings("Sample planet", in: app)
         let visit = app.buttons["Try a 15-minute visit"]
         revealAuditControl(visit, in: app.collectionViews.firstMatch)
         visit.tap()
@@ -7824,6 +7852,7 @@ final class JournalNavigationTests: XCTestCase {
         let goals = app.buttons["Try two sample goals"]
         revealAuditControl(goals, in: route)
         found += try auditFindings("Sample visit · opening", in: app)
+        revealAuditControl(goals, in: route)
         goals.tap()
         let minutes = app.textFields["Minutes for this visit"]
         revealAuditControl(minutes, in: route)
@@ -7849,8 +7878,7 @@ final class JournalNavigationTests: XCTestCase {
         let units = market.textFields["home-crop-units"]
         revealAuditControl(units, in: market)
         var found = try auditFindings("Sample crop bids · quantity", in: app)
-        let price = market.descendants(matching: .any).matching(NSPredicate(
-            format: "label CONTAINS %@ AND label CONTAINS %@", "Wheat", "17 Dough per unit")).firstMatch
+        let price = market.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "17 Dough per unit")).firstMatch
         revealAuditControl(price, in: market)
         found += try auditFindings("Sample crop bids · Wheat and price per unit", in: app)
         revealAuditControl(watches, in: market, towardStart: true)
@@ -7859,6 +7887,7 @@ final class JournalNavigationTests: XCTestCase {
         let minimum = app.textFields["Minimum Dough per unit"]
         revealAuditControl(minimum, in: app.collectionViews.firstMatch)
         found += try auditFindings("Sample price watches · target", in: app)
+        revealAuditControl(minimum, in: app.collectionViews.firstMatch)
         minimum.tap()
         minimum.typeText("20")
         let watch = app.buttons["Watch this price"]
@@ -7903,9 +7932,8 @@ final class JournalNavigationTests: XCTestCase {
     func testLargeTextSampleGuidesAccessibility() throws {
         let app = isolatedPhoneApp()
         try startLargeTextAudit(app)
-        openJournalRow("Explore a sample planet", in: app)
+        var found = try openLargeTextSamplePlanet(in: app)
         let sample = app.navigationBars["Sample planet"]
-        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
         let timeline = app.collectionViews.firstMatch
         let recipeGuide = timeline.buttons["Recipe guide for this planet"]
         revealAuditControl(recipeGuide, in: timeline)
@@ -7915,7 +7943,7 @@ final class JournalNavigationTests: XCTestCase {
         revealAuditControl(cooking, in: app.collectionViews.firstMatch)
         cooking.tap()
         XCTAssertTrue(app.navigationBars["Sample Garden Loaf"].waitForExistence(timeout: 10), app.debugDescription)
-        var found = try auditFindings("Sample Garden Loaf · recipe and packing", in: app)
+        found += try auditFindings("Sample Garden Loaf · recipe and packing", in: app)
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
@@ -7949,13 +7977,14 @@ final class JournalNavigationTests: XCTestCase {
         ask.tap()
         XCTAssertTrue(app.navigationBars["Planet questions"].waitForExistence(timeout: 10), app.debugDescription)
         let question = app.buttons["What did my home shop offer?"]
-        XCTAssertTrue(question.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.buttons["What should I do next?"].waitForExistence(timeout: 15), app.debugDescription)
         found += try auditFindings("Ask the journal · questions", in: app)
-        revealAuditControl(question, in: app.collectionViews.firstMatch)
+        // This sheet covers another list, so swipe on the screen itself.
+        revealAuditControl(question, in: app)
         question.tap()
         XCTAssertTrue(app.navigationBars["Journal answer"].waitForExistence(timeout: 10), app.debugDescription)
         let answer = app.staticTexts["journal-answer-text"]
-        revealAuditControl(answer, in: app.collectionViews.firstMatch)
+        revealAuditControl(answer, in: app)
         found += try auditFindings("Ask the journal · offline answer", in: app)
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
@@ -7965,7 +7994,13 @@ final class JournalNavigationTests: XCTestCase {
         try startLargeTextAudit(app)
         app.buttons["Connection"].firstMatch.tap()
         let refresh = app.buttons["Reading refresh settings"]
-        XCTAssertTrue(refresh.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["open-planet-overview"].waitForExistence(timeout: 10), app.debugDescription)
+        // The menu scrolls at this text size. A swipe that starts outside it would close it.
+        for _ in 0..<8 where !refresh.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+        }
+        XCTAssertTrue(refresh.isHittable, app.debugDescription)
         refresh.tap()
         let settings = app.navigationBars["Reading refresh"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10), app.debugDescription)

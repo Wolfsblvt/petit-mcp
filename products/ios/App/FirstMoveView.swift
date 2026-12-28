@@ -1434,6 +1434,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             Button { editing = PlayGoal(title: "") } label: {
                                 Label("Add goal", systemImage: "plus")
                                     .font(.caption.weight(.semibold))
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .frame(minHeight: 44)
                             }
                             .buttonStyle(.borderless)

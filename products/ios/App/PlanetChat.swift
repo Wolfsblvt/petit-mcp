@@ -1287,6 +1287,7 @@ private struct ApplePlanetChat: View {
                 offlineAnswer.buttonStyle(.bordered)
                 Text("The offline answer uses your journal. It leaves the chat draft unsent.")
                     .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
             if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
