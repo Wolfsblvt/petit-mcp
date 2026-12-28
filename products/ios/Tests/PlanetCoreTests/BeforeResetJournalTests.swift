@@ -546,3 +546,89 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertFalse(finished.footprints(since: start, through: now).needsRecheck)
     }
 }
+
+/// An open "Cook a dish" Footprint and one learned dish that takes two Oats (material.101).
+private final class CookingFootprintCatalogue: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let body: String
+        guard let url = request.url, url.host == "api.miracleparade.com", !request.httpShouldHandleCookies,
+              request.httpBody == nil, url.query == "langs=eng" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        switch url.path {
+        case "/v1/datasets/daily-tasks":
+            body = #"{"sections":[{"id":"footprints","rows":[{"set":1,"task":{"eng":"Cook dinner"},"goal":{"eng":"Cook a dish"}}]}]}"#
+        case "/v1/datasets/crop-grades":
+            body = #"{"sections":[{"rows":[{"item":[{"ref":"crop.8","name":{"eng":"Sunbean"}}]}]}]}"#
+        case "/v1/datasets/calendar":
+            body = #"{"seasons":[],"market":[{"start":"2026-12-26T06:00:00","end":"2026-12-27T05:59:59","groups":[{"crops":[{"eng":"Sunbean"}]}]}]}"#
+        case "/v1/datasets/cooking":
+            body = #"""
+            {"sections":[{"id":"dishes","rows":[
+              {"chef":1,"category":{"eng":"Simple"},"dish":[{"ref":"recipe.101","name":{"eng":"Oat Broth"}}],"cookware":{"eng":"Cooking Pot"}}]}]}
+            """#
+        case "/v1/recipe":
+            body = #"[{"id":"recipe.101","slug":"oat-broth","name":{"eng":"Oat Broth"}}]"#
+        case "/v1/recipe/oat-broth":
+            body = #"""
+            {"id":"recipe.101","slug":"oat-broth","name":{"eng":"Oat Broth"},
+             "dish":{"cookware":{"eng":"Cooking Pot"},"source":{"type":"chef"},"slots":[
+               {"label":{"eng":"Grain"},"qty":2,"options":[{"fits":[{"id":"material.101","name":{"eng":"Oats"},"sellPrice":3}]}]}]}}
+            """#
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class CookingFootprintTests: XCTestCase {
+    private let role = PlanetReading.Role(uid: "7", server: "fixture")
+
+    func testAnOpenCookingFootprintNamesALearnedDishTheBagCoversAndSaysWhichGameDayItIs() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CookingFootprintCatalogue.self]
+        let session = URLSession(configuration: config)
+        let reader = CatalogueReader(session: session)
+        let guide = RecipeGuide(session: session)
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let counted = "2026-12-27T04:00:00Z"
+        let packet = Data(#"""
+        {"format":"petit-player-v3","exported_at":"\#(counted)","goals":[],"observations":[],"markets":{},"crop_watches":[],
+         "ingredient_counts":[{"uid":"7","server":"fixture","item_id":"material.101","quantity":5,"observed_at":"\#(counted)"}]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(packet, in: scope)
+        _ = try await journal.restore(preview.plan)
+        _ = try await journal.recordRecipeBook([.init(uid: role.uid, server: role.server, recipeID: "recipe.101",
+                                                     name: "Oat Broth", mark: .learned, observedAt: counted)], in: scope)
+        let tasks = try JSONDecoder().decode(DailyGuide.self, from: Data(
+            #"{"sections":[{"id":"footprints","rows":[{"set":1,"task":{"eng":"Cook dinner"},"goal":{"eng":"Cook a dish"}}]}]}"#.utf8))
+        let list = DailyGuide.Checklist(guide: tasks, openIDs: tasks.search("Cook dinner").map(\.id),
+                                        at: now.addingTimeInterval(-600))
+        _ = try await journal.saveChecklist(list, replacing: nil, in: scope)
+        let saved = try await journal.read(scope)
+        let shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide, homeShop: shop,
+                                                       gradeReader: reader, samplePrices: true)
+        let tools = try await local.catalogue()
+        let clock = #"{"clock":{"game_server":"europe","local_timezone":"America/New_York"}}"#
+        let plan = try await tools.perform("plan_before_reset", argumentsJSON: clock)
+        XCTAssertTrue(plan.contains("Do this confirmed open Footprint · Cook a dish. Cook Oat Broth."), plan)
+        XCTAssertTrue(plan.contains("Dish for the cooking Footprint · Cook Oat Broth. It is learned, and your counted bag covers it"), plan)
+        XCTAssertTrue(plan.contains("It is Sat 26 Dec 23:50 (America/New_York). This game day began Sat 26 Dec 00:00"), plan)
+        await local.close()
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after, saved, "Naming and planning never save back.")
+    }
+}

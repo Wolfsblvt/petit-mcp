@@ -22,6 +22,62 @@ The HTTP test saves against a simulated file service, closes the session and ope
 
 In a compatible MCP App, the kept page opens the saved original beside the player's words and the companion's note. **Keep just for me** keeps that page on the connected private server and withdraws its text and picture from future assistant recall. The current card may still display the words and original it already received. The earlier ChatGPT conversation and copies already provided to the host may remain. Read the withheld page, copy its original or allow recall again through the [local journal commands](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the server's state directory. A native journal kept on the phone stays on that device unless the player separately shares it. The inline card has been exercised in a compatible-client fixture. Actual ChatGPT rendering, permission prompts and picture delivery still need a live client test.
 
+## Take me somewhere
+
+Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest_journal_outing` returns a hint first. Ask to see the outing for the idea, the page or open saved clue behind it and why it came up. `next_reroll` tries another idea with the same mood and time. The suggestion reads only recallable pages for the chosen planet or the personal journal, plus open goals with a `hint` clue. It never reads prices or bag counts, so “No farming tonight” holds even when prices are excellent. An empty journal still works.
+
+Starting an outing saves nothing. To keep a memory afterwards, the assistant passes the outing’s place to `remember_journal_page`. Pages on this server can carry a `place`, which search matches, full backups preserve and phone packets carry into the journal on the phone.
+
+## Revisit a place
+
+Ask “How has my river bench changed?” `revisit_journal_place` lists the corners of the planet the player has named, or tells one corner’s story from its oldest page to its newest. With pictures on two pages it names the first and the latest, so the assistant can open both and compare what is visible. Open goals that mention the place come along. A correction replaces the words it corrects. Private pages are left out and not counted.
+
+## What can I catch, and who would like this?
+
+Ask “What can I fish in winter, and where?” `find_what_to_catch` lists the creatures by kind, season, in-game hour, weather, region or habitat, with where each can be found and its catch notes. With your planet it separates what you have discovered or donated from what is new to you. A creature you never marked stays unknown. The answer never includes catalogue descriptions, and a creature you saw and want a hint about goes to `narrow_creature_sighting` instead.
+
+Ask “Who should I give my strawberries to?” `find_who_likes_item` shows who loves, likes or dislikes the item and why. Your planet's Neighbors come first with their dated Favor, and a game server or reset time adds the gifts already reported today. Your bag, roster and marks stay on this server.
+
+## Help me decorate
+
+Ask “I want to decorate my house in a cozy cottage style, what should I get?” `plan_decorating` reads how the player wants a room, the house or the garden to feel, in their words, and suggests a few furniture sets and pieces. Each suggestion says why it fits, such as “10 of 12 pieces are wood” or a set name that matches. That reason is the companion's reading and is shown apart from what the catalogue lists. “Something with cats” finds pieces with a cat in their name. Add a place, kinds of pieces, a size such as `2x2` or a budget in Dough, Footprints or Bazaar Jelly when the player names one.
+
+Open a set with `set_name`, or name pieces, to see each piece with how the catalogue says to get it, its colours and materials, and its shop prices with their currency. A piece without a shop listing has no price, and a buy value without a currency is not shown. Pass `have` with the pieces the player owns and the list shrinks to what is missing. An unclear name returns choices. Set `home_rating` to see where the look would stand on the public Home Rating criteria; style is never counted because the catalogue lists none for any piece.
+
+To keep the look, pass `look_draft` as `look` to `save_goal`. Later, `plan_decorating` with `goal_id` opens the same pieces again and adds anything else the player now has; save the new draft with `edit_goal`. The tables are read whole, so the player's words and owned pieces never reach the public reference. Full backups use `petit-player-v29` when a goal has a saved look or a recorded finish date. Restoring the backup keeps the date for your weekly recap.
+
+## Keep up with what I just did
+
+Say “My friend gave me 3 pumpkins, add that to my stuff” or “I picked 12 wheat and used two eggs.” `change_bag_by_name` takes every item in the sentence by the names players use, changes each saved count and says what each stack is now, so the assistant never does the sum. A plural such as “pumpkins” is read as “Pumpkin”. Any other name must match one item exactly; otherwise it comes back as a question and nothing is saved for it.
+
+A stack with no saved count stays unknown, because there is nothing to add to. The answer says a count is needed, and the assistant asks how many the player has. A use larger than the saved count is not saved, and the answer says what the count is. If a Neighbor gift was reported after that count, the answer flags the stack for a recount. Adding more keeps the earlier count's date, so later plans still ask for that recount until the gift is taken out or the stack is counted. Each change carries the assistant's `change_id`: repeating the same call returns the first answer and leaves the bag alone, and a reused ID with different items is refused.
+
+`undo_bag_change` takes a mistaken change back once. Each stack returns to its earlier count and date, including a screenshot reading. A stack counted or changed since is left as it is and listed in `left_alone`. The same `change_id` never applies again. Change records only exist so repeats and take-backs are safe. They stay on this server and are not part of full backups.
+
+## Tell me my week
+
+Ask “What did I do on my planet last week?” `what_did_i_do` answers for any stretch the player names, from `since` up to but not including `before`: journal pages and the places they name, gifts and Neighbor visits, cooking reports and learned recipes, museum donations, discoveries, goals marked finished, and how the profile moved between the last saved readings at each end of the stretch. It uses the planet's journal and the personal one, and the player's only planet when none is named.
+
+Each entry says whether its date is **when it happened** (the player said so) or **only when it was written down**: a saved mark or reading says the state was seen then, not when the thing took place. What was never saved appears under `nothing_saved` in plain words, and the assistant is told not to fill it in. Private pages are left out and not counted. Goals carry a finish date from the moment this version first saw them finish; earlier finished goals are counted as undated and are never placed in a stretch. A busy stretch shows the first entries of each section with `see_more`. Call again with that `section` and `offset` to read the rest.
+
+## Share an invitation
+
+`make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.
+
+`make_traveling_recipe` starts a **Pass the Bowl** card, and `pass_traveling_recipe` opens one a friend sent and can change a single ingredient. Both use the phone’s recipe file, so either side can continue the chain. Every version must differ from the one before it by exactly one ingredient. `open_traveling_recipe_attachment` opens the file from ChatGPT under the same limits as an invitation. The cards hold only the words chosen for the exchange. They never touch the saved bag, recipe book or journal.
+
+## A little book to keep
+
+Ask “Make me a little recap of my planet so far, something I could keep.” `make_journal_book` makes one HTML file from the chosen pages, with their dates, places and original pictures. It opens offline in any browser, prints with one page per memory and needs no app, model or service later. Choose the planet or the personal journal, a time span with `since` and `before`, and whose words to include. To set the order, pass the exact page IDs in `pages_in_order`. Use `leave_out` to drop pages. The title and `opening_words` are the player’s own. Words the assistant writes for the book go in `assistant_words` and are marked as an assistant’s. So are the assistant notes saved on each page. `time_zone` prints dates in the player’s zone. The saved journal stays unchanged.
+
+Pages kept just for the player never go into a book an assistant makes. The book says so in one plain line and never describes them. At your own computer, `petit-book --state-dir … --title … --out book.html --include-private` makes a book that also contains your private pages, marked **Just for me**.
+
+`make_journal_postcard` puts one or two pictures from pages with pictures, plus the player’s caption, into a file a friend can open without the app. No dates, places, notes or other journal details go with it. The pictures are new copies, upright and at most 1,200 pixels on a side, made from the pixels alone, as on the phone. A photo’s original capture details, such as where and when it was taken, stay behind. Check a picture for names or account details that are visible in it.
+
+A book is different. It keeps your saved originals, and an original photo can carry where and when it was taken. That is right for a book you keep. Before you share one widely, make a postcard of the pictures you want to send. The book card says so beside the save button.
+
+The file reaches you in one of three ways. The book card collects it over the same authenticated connection and saves it through the host where the host supports MCP Apps file downloads. In hosts that can only open links, the card makes a link that works once and expires after ten minutes. It sits under the Access-protected `/mcp/books/` path, so your own Access sign-in guards it as well. A link check or preview that only asks for the headers does not use it up. Assistants never receive the file’s handle, which goes to the card alone, so they cannot make a link themselves. In an app that shows no card, the assistant’s answer carries one such link to give you. It opens once, only after your own sign-in, and the assistant can’t open it. Started from a stdio client such as a desktop app, the companion also writes the file into `books` in its state directory. A made file waits in memory for 30 minutes. A restart forgets it, and you can ask for the book again. Files are made one at a time, so a second request waits its turn. Taking back a page, keeping it private or removing it also drops any waiting file that holds it, and its link. If you take a page back while a file that holds it is being made, that file is not kept, and you are asked to try again. A copy the companion already wrote into `books` on your computer is yours to delete. The assistant cannot reach it.
+
 ## Find a web reward
 
 Ask “How many web check-ins until I get more Stone?” The **Web check-in** card uses this month’s HoYoLAB sequence. It starts with the count in your question, then a live account count if available. Otherwise it can estimate from a saved browser count for the same month. Check the date beside the count. The estimate describes the sequence at that reading and leaves today’s status unknown. Ask for a web check-in refresh when you need current status.

@@ -54,9 +54,11 @@ extension PlayGoalJournal {
     }
 
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
-        let plan = try read(scope)
+        var plan = try read(scope)
+        plan.bagChanges = nil
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
+        let format = if plan.usesEverydayAnswers { "petit-play-plan-v8" }
+            else if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
             else if plan.goals.contains(where: { $0.neighborRequest != nil }) { "petit-play-plan-v6" }
             else if !plan.neighborChats.isEmpty { "petit-play-plan-v5" }
             else if !plan.snowfallReports.isEmpty { "petit-play-plan-v4" }
@@ -76,7 +78,9 @@ extension PlayGoalJournal {
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
               let version = file.format.last?.wholeNumberValue,
-              (1...7).contains(version), file.format == "petit-play-plan-v\(version)",
+              (1...8).contains(version), file.format == "petit-play-plan-v\(version)",
+              file.plan.bagChanges == nil,
+              !file.plan.usesEverydayAnswers || version >= 8,
               file.plan.cropFields.isEmpty || version >= 7,
               version >= 6 || !file.plan.goals.contains(where: { $0.neighborRequest != nil }),
               file.plan.neighborChats.isEmpty || version >= 5,
@@ -97,7 +101,7 @@ extension PlayGoalJournal {
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty ||
             !file.plan.visits.isEmpty || !file.plan.collectionNotes.isEmpty || !file.plan.giftReports.isEmpty ||
             !file.plan.cookingReports.isEmpty || !file.plan.snowfallReports.isEmpty || !file.plan.neighborChats.isEmpty ||
-            !file.plan.cropFields.isEmpty {
+            !file.plan.cropFields.isEmpty || file.plan.prioritizeReward != nil {
             throw PlayPlanFileError.unreadable
         }
         return try PlayPlanRestore(scope: scope, current: read(scope), incoming: file.plan, exportedAt: file.exportedAt)
@@ -105,9 +109,15 @@ extension PlayGoalJournal {
 }
 
 private extension PlayGoals {
+    /// Saved batch sizes, visit notes and the reward preference arrived together in format 8.
+    var usesEverydayAnswers: Bool {
+        prioritizeReward != nil || visits.contains { $0.note != nil } || goals.contains { $0.batchSize > 1 }
+    }
+
     var hasValidRecords: Bool {
         guard checklist?.valid != false, minutes.map({ (1...1440).contains($0) }) != false,
-              Set(goals.map(\.id)).count == goals.count else { return false }
+              Set(goals.map(\.id)).count == goals.count,
+              visits.allSatisfy(\.validNote) else { return false }
         guard Set(personalSteps.map(\.id)).count == personalSteps.count,
               personalSteps.allSatisfy(\.valid) else { return false }
         guard Set(giftReports.map(\.key)).count == giftReports.count,
@@ -128,7 +138,7 @@ private extension PlayGoals {
               watches.allSatisfy({ !$0.itemID.isEmpty && !$0.name.isEmpty && $0.minimum > 0 }) else { return false }
         for bag in [cropBag, ingredientBag] {
             guard Set(bag.map(\.itemID)).count == bag.count,
-                  bag.allSatisfy({ !$0.itemID.isEmpty && $0.quantity >= 0 &&
+                  bag.allSatisfy({ !$0.itemID.isEmpty && $0.quantity >= 0 && $0.origin != .thisCheck &&
                       ($0.iconSample == nil || $0.iconSample?.count == 240) }) else { return false }
         }
         guard ingredientBag.allSatisfy({ $0.catalogueItemID == nil }), cropBag.allSatisfy({ stack in
@@ -140,8 +150,9 @@ private extension PlayGoals {
                   goal.bookmark?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,
                   goal.identifiedCreature.map({ !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }) != false,
                   goal.validSightings, goal.validStoryEntries, goal.validJournalPageLinks,
+                  goal.validPortableDetails,
                   goal.setup?.valid != false,
-                  goal.neighborRequest?.valid != false,
+                  goal.neighborRequest?.valid != false, goal.validBatch,
                   !(goal.completed && goal.isPutAway),
                   (1...5).contains(goal.priority), goal.minutes.map({ (1...1440).contains($0) }) != false,
                   goal.recipe == nil || goal.giftVisit == nil else { return false }
