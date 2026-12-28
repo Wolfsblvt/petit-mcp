@@ -115,7 +115,7 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertTrue(newer.skipped.contains { $0.contains("Planet names") })
         XCTAssertTrue(newer.skipped.contains { $0.contains("Garden") && $0.contains("crafts") })
         XCTAssertEqual(newer.plan.incoming.goals.first?.decoratingLook?.pieces, ["furniture.1"])
-        for version in [28, 30] {
+        for version in [28, 31] {
             backup["format"] = "petit-player-v\(version)"
             do {
                 _ = try await journal.previewPortablePlayer(JSONSerialization.data(withJSONObject: backup), in: scope)
@@ -489,6 +489,30 @@ final class PortablePlayerTests: XCTestCase {
         let conflict = try await journal.previewPortablePlayer(transfer("2026-12-26T16:00:00Z", quantity: 4), in: scope)
         XCTAssertTrue(conflict.added.isEmpty)
         XCTAssertEqual(conflict.plan.incoming.recordedIngredients.first?.quantity, 3)
+    }
+
+    func testPagesWithSeveralOriginalsStayInTheirVersion30Archive() async throws {
+        func packet(_ version: Int) -> Data {
+            Data(#"""
+            {"format":"petit-player-v\#(version)","exported_at":"2026-01-02T03:04:05Z","goals":[],"observations":[],"markets":{},
+             "crop_watches":[],"ingredient_counts":[],"home_price_history":[],"collection_entries":[],"play_preferences":{},
+             "home_stock_history":[],"neighbor_visits":[],"saved_task_boards":[],"museum_donations":[],"journal_taken_back":[],
+             "cooking_reports":[],"neighbor_gift_days":[],"neighbor_reports":[],"crop_field_reports":[],"told_planets":[],
+             "journal_pages":[{"scope":"fixture/123","id":"00000000-0000-4000-8000-000000000028",
+                               "extra_pictures":[{"image":"AA==","image_sha256":"fixture"}]}],
+             "recipe_book_entries":[{"uid":"123","server":"fixture","recipe_id":"recipe.1","name":"Tart","mark":"learned",
+                                     "observed_at":"2026-01-02T03:04:05Z"}]}
+            """#.utf8)
+        }
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let preview = try await journal.previewPortablePlayer(packet(30), in: scope)
+        XCTAssertEqual(preview.added.count, 1)
+        XCTAssertTrue(preview.skipped.contains { $0.contains("1 page stays in the source file with original pictures") })
+        do {
+            _ = try await journal.previewPortablePlayer(packet(29), in: scope)
+            XCTFail("Ordered originals need the version 30 format")
+        } catch PortablePlayerError.invalidFile {}
     }
 
     func testPortablePreviewLeavesCurrentConflictsAndNewerPlanIntact() async throws {

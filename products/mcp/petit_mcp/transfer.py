@@ -27,7 +27,7 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 30))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 31))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -170,6 +170,10 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                           told_planets=told_planets)
         if any("look" in goal or "finished_at" in goal for goal in goals):
             backup.update(format="petit-player-v29", journal_taken_back=taken_back, cooking_reports=cooking_reports,
+                          neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
+                          told_planets=told_planets)
+        if any(page.get("extra_pictures") for page in memories):
+            backup.update(format="petit-player-v30", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
                           told_planets=told_planets)
     else:
@@ -377,6 +381,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         raise ValueError("Invalid journal pages.")
     if not isinstance(taken_back, list):
         raise ValueError("Invalid journal take-back decisions.")
+    if version < 30 and any(isinstance(page, dict) and page.get("extra_pictures") for page in memories):
+        raise ValueError("Ordered journal pictures require a version 30 player backup.")
     preferences = PlayPreferences.model_validate(backup["play_preferences"]).model_dump(exclude_none=True) if version >= 6 else {}
     if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients, collection, visits)) or not isinstance(markets, dict):
         raise ValueError("Incomplete player export.")

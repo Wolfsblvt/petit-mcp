@@ -29,7 +29,7 @@
       .kept-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }
       .kept-actions button { min-height: 44px; padding: .5rem .85rem; border: 1px solid var(--page-rule);
         border-radius: .6rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-      .kept-actions button:first-child, #kept-again { background: #ffc94a; border-color: #ffc94a; color: #3a2438; }
+      .kept-receipt .kept-actions button:first-child, #kept-again { background: #ffc94a; border-color: #ffc94a; color: #3a2438; }
       .kept-actions button:disabled { opacity: .6; cursor: default; }
     </style>
     <section id="card" hidden>
@@ -43,6 +43,7 @@
           <figure id="kept-picture" hidden>
             <img id="kept-original" alt="Original picture from your saved journal page" hidden>
             <figcaption class="source" id="kept-picture-note" role="status"></figcaption>
+            <div class="kept-actions"><button type="button" class="goal-choice" id="kept-next" hidden>Next picture</button></div>
           </figure>
           <div id="kept-voices"></div>
         </div>
@@ -88,6 +89,8 @@
       image.removeAttribute("src");
       byId("kept-picture").hidden = true;
       byId("kept-picture-note").textContent = "";
+      byId("kept-next").hidden = true;
+      byId("kept-next").onclick = null;
     }
 
     function showPrivate(receipt, alreadyDisplayed = false) {
@@ -132,7 +135,7 @@
       showKeptVoices({});
       clearKeptPicture();
       feedback.textContent = "This page was removed from your journal. Your conversation stays here."
-        + (imageSaved ? " To keep the picture again, use the original from the chat or attach it again." : "");
+        + (imageSaved ? " To keep its pictures again, use the originals from the chat or attach them again." : "");
       toolArguments = null;
       open.hidden = undo.hidden = true;
       open.onclick = undo.onclick = null;
@@ -149,8 +152,8 @@
             : "Couldn’t confirm delivery. Check your chat before trying again.";
         }});
         const picture = imageSaved === true
-          ? " Keep the original picture too. If it is unavailable, ask me to attach it again before saving."
-          : " If the page included an original picture, use that original or ask me to attach it again before saving.";
+          ? " Keep every original picture too, in the same order. If any is unavailable, ask me to attach it again before saving."
+          : " If the page included original pictures, use those originals in order or ask me to attach them again before saving.";
         send({id, method: "ui/message", params: {role: "user", content: [{type: "text",
           text: `Please keep the page I took back (previous page ID ${entry_id}, journal ${scope}, storage ${storage}) after all. Use a fresh page UUID for this new save in the same journal, preserving my original words and the separate companion note.${picture}`}]}});
       };
@@ -219,23 +222,31 @@
         return;
       }
 
-      function readOriginal(page) {
+      function readOriginal(page, number = 1) {
         if (!page.image_format) return;
+        const count = page.pictures?.length || 1;
+        const format = page.pictures?.[number - 1]?.format ?? page.image_format;
+        const label = count > 1 ? `Original picture ${number} of ${count}` : "Original picture";
+        const next = byId("kept-next");
+        next.hidden = count === 1;
+        next.onclick = () => readOriginal(page, number % count + 1);
         const figure = byId("kept-picture");
         const note = byId("kept-picture-note");
         const image = byId("kept-original");
         figure.hidden = false;
+        image.hidden = true;
         note.textContent = "Loading the saved original…";
-        callCardTool("open_journal_picture", {...args, expected_saved_at: receipt.recorded_at}, (_data, envelope) => {
+        const target = {...args, expected_saved_at: receipt.recorded_at, ...(number > 1 && {picture_number: number})};
+        callCardTool("open_journal_picture", target, (_data, envelope) => {
           const pictures = envelope?.content?.filter(block => block.type === "image") ?? [];
           const original = pictures.length === 1 ? pictures[0] : null;
-          const expected = page.image_format === "png" ? "image/png" : "image/jpeg";
+          const expected = format === "png" ? "image/png" : "image/jpeg";
           if (!original || original.mimeType !== expected || typeof original.data !== "string"
               || !/^[A-Za-z0-9+/]+={0,2}$/.test(original.data)) {
             note.textContent = "The original picture could not be opened. Try opening the page again.";
             return;
           }
-          image.onload = () => { image.hidden = false; note.textContent = "Original picture · saved with this page"; };
+          image.onload = () => { image.hidden = false; note.textContent = label + " · saved with this page"; };
           image.onerror = () => { image.hidden = true; note.textContent = "This client could not display the original. Try opening the page again."; };
           image.src = "data:" + expected + ";base64," + original.data;
         });
@@ -257,7 +268,8 @@
           undo.hidden = !!page.corrected_at || receipt.status !== "saved" || typeof receipt.undo_id !== "string";
           privateChoice.hidden = !["single_player_journal", "hosted_workspace"].includes(receipt.storage);
           byId("kept-privacy-note").hidden = privateChoice.hidden;
-          feedback.textContent = saved + (page.image_format ? " With your original picture." : " Text only.");
+          feedback.textContent = saved + (page.pictures?.length > 1 ? ` With your ${page.pictures.length} original pictures.`
+            : page.image_format ? " With your original picture." : " Text only.");
           readOriginal(page);
         });
       };
@@ -274,6 +286,7 @@
             feedback.textContent = "Couldn’t confirm the private choice. Try again or check your journal. Earlier chat content may remain.";
             return;
           }
+          byId("kept-next").hidden = true;
           showPrivate(receipt, true);
         });
       };

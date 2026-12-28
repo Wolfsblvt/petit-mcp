@@ -13,7 +13,7 @@ from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, Field
 
 from . import book, pages
-from .attachments import ChatAttachment, MAX_ATTACHMENT_BYTES, read_attachment
+from .attachments import ChatAttachment, read_attachment
 from .ingredients import PlanetRole
 
 CREATE_PAGES = """CREATE TABLE IF NOT EXISTS petit_journal_pages (
@@ -46,13 +46,24 @@ async def is_taken_back(conn, key) -> bool:
         WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
     return bool(await result.fetchone())
 
+CREATE_PICTURES = """CREATE TABLE IF NOT EXISTS petit_journal_page_pictures (
+    issuer text NOT NULL, player text NOT NULL, scope text NOT NULL, entry_id text NOT NULL,
+    position integer NOT NULL, image bytea NOT NULL, image_format text NOT NULL, image_sha256 text NOT NULL,
+    PRIMARY KEY (issuer,player,scope,entry_id,position),
+    FOREIGN KEY (issuer,player,scope,entry_id) REFERENCES petit_journal_pages ON DELETE CASCADE)"""
+
 COLUMNS = """scope,entry_id,recorded_at,happened_at,title,place,player_text,agent_note,
-             image_format,image_sha256,correction,corrected_at,recall"""
+             image_format,image_sha256,correction,corrected_at,recall,
+             COALESCE((SELECT jsonb_agg(jsonb_build_object('number',position,'format',picture.image_format,
+                                                           'sha256',picture.image_sha256) ORDER BY position)
+                       FROM petit_journal_page_pictures AS picture
+                       WHERE (picture.issuer,picture.player,picture.scope,picture.entry_id) =
+                             (page.issuer,page.player,page.scope,page.entry_id)), '[]'::jsonb) AS extra_pictures"""
 
 
 async def records(conn, owner: tuple[str, str], scope: str | None = None, entry_id: UUID | None = None) -> list[dict]:
     """The workspace export contains stable references. Only an explicit picture open reads bytes."""
-    query = f"SELECT {COLUMNS} FROM petit_journal_pages WHERE issuer=%s AND player=%s AND recall"
+    query = f"SELECT {COLUMNS} FROM petit_journal_pages AS page WHERE issuer=%s AND player=%s AND recall"
     params = list(owner)
     if scope is not None:
         query += " AND scope=%s"
@@ -66,12 +77,13 @@ async def records(conn, owner: tuple[str, str], scope: str | None = None, entry_
         for field in ("recorded_at", "happened_at", "corrected_at"):
             if row[field]:
                 row[field] = row[field].astimezone(UTC).isoformat()
+        row["pictures"] = pages.picture_references(row["image_format"], row["image_sha256"], row.pop("extra_pictures"))
     return rows
 
 
 async def book_rows(conn, owner: tuple[str, str], scope: str) -> list[dict]:
     """Recallable pages for a keepsake, with each picture's stored size but no picture."""
-    result = await conn.execute(f"""SELECT {COLUMNS},octet_length(image) AS image_size FROM petit_journal_pages
+    result = await conn.execute(f"""SELECT {COLUMNS},octet_length(image) AS image_size FROM petit_journal_pages AS page
         WHERE issuer=%s AND player=%s AND scope=%s AND recall""", (*owner, scope))
     rows = await result.fetchall()
     for row in rows:
@@ -93,13 +105,22 @@ async def book_pictures(conn, owner: tuple[str, str], scope: str, entry_ids: lis
 PRIVATE_PAGE_LIMIT = 20
 
 
+def verified_base64(image: bytes | None, digest: str | None) -> str | None:
+    """Encode an original for its owner only if it still matches the saved reference."""
+    if not image and not digest:
+        return None
+    if not image or sha256(image).hexdigest() != digest:
+        raise ValueError("A saved original failed its integrity check.")
+    return base64.b64encode(image).decode("ascii")
+
+
 async def private_records(conn, owner: tuple[str, str], scope: str | None, entry_id: UUID | None,
                           offset: int) -> dict:
     """Owner recovery only. Discover withheld pages or retrieve one scoped original."""
     if entry_id is not None and scope is None:
         raise ValueError("An original requires its exact journal scope.")
     columns = COLUMNS + (",image" if entry_id else "")
-    query = f"SELECT {columns} FROM petit_journal_pages WHERE issuer=%s AND player=%s AND NOT recall"
+    query = f"SELECT {columns} FROM petit_journal_pages AS page WHERE issuer=%s AND player=%s AND NOT recall"
     params = list(owner)
     if scope is not None:
         query += " AND scope=%s"
@@ -116,11 +137,14 @@ async def private_records(conn, owner: tuple[str, str], scope: str | None, entry
         for field in ("recorded_at", "happened_at", "corrected_at"):
             if row[field]:
                 row[field] = row[field].astimezone(UTC).isoformat()
+        row["pictures"] = pages.picture_references(row["image_format"], row["image_sha256"], row.pop("extra_pictures"))
         if entry_id:
-            image = row.pop("image")
-            if image and sha256(image).hexdigest() != row["image_sha256"]:
-                raise ValueError("A saved original failed its integrity check.")
-            row["image_base64"] = base64.b64encode(image).decode("ascii") if image else None
+            row["image_base64"] = verified_base64(row.pop("image"), row["image_sha256"])
+            extra = await conn.execute("""SELECT position,image FROM petit_journal_page_pictures
+                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", (*owner, row["scope"], row["entry_id"]))
+            originals = {picture["position"]: picture["image"] for picture in await extra.fetchall()}
+            for reference in row["pictures"][1:]:
+                reference["image_base64"] = verified_base64(originals.get(reference["number"]), reference["sha256"])
     return {"scope": scope, "pages": rows, "next_offset": next_offset}
 
 
@@ -141,17 +165,15 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
 
     async def save(player: tuple[str, str], entry_id: UUID, title: str, player_text: str, agent_note: str,
                    happened_at: datetime | None, image_base64: str | None, planet: PlanetRole | None,
-                   place: str | None = None) -> dict:
-        if image_base64 and len(image_base64) > 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3):
-            raise ValueError("Choose a picture of at most 20 MiB.")
-        image, kind, digest = pages.picture(image_base64)
-        if image and len(image) > MAX_ATTACHMENT_BYTES:
-            raise ValueError("Choose a picture of at most 20 MiB.")
+                   place: str | None = None, pictures_base64: list[str] | None = None) -> dict:
+        originals = pages.original_pictures(image_base64, pictures_base64, bounded=True)
+        image, kind, digest = originals[0] if originals else (None, None, None)
         place = pages.place_name(place)
         if not (player_text.strip() or agent_note.strip() or image):
             raise ValueError("Include words or an original picture.")
         event = happened_at.isoformat() if happened_at else None
-        fingerprint = pages.fingerprint(title, player_text, agent_note, event, digest, place)
+        fingerprint = pages.fingerprint(title, player_text, agent_note, event, digest, place,
+                                        [item[2] for item in originals[1:]])
         key = (*player, pages.scope(planet), str(entry_id))
         undo_id = str(uuid4())
         async with journal.connect() as conn:
@@ -171,9 +193,16 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             row = await result.fetchone()
             if not row or row["request_hash"] != fingerprint:
                 raise ValueError("This page ID could not be reused. Check the existing page before retrying.")
+            if created.rowcount and len(originals) > 1:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany("""INSERT INTO petit_journal_page_pictures
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                        [(*key, number, *original) for number, original in enumerate(originals[1:], 2)])
         return {"status": "saved" if created.rowcount else "already_saved", "scope": pages.scope(planet),
                 "entry_id": str(entry_id), "recorded_at": row["recorded_at"].astimezone(UTC).isoformat(), "happened_at": event,
-                "image_saved": image is not None, "image_sha256": digest, "title": title, "place": place, "recall": True,
+                "image_saved": image is not None, "image_sha256": digest,
+                "pictures": pages.picture_references(kind, digest, pages.extra_references(originals)),
+                "title": title, "place": place, "recall": True,
                 "storage": "hosted_workspace", "player_text": row["player_text"], "agent_note": row["agent_note"],
                 "correction": row["correction"], "undo_id": undo_id if created.rowcount else None}
 
@@ -184,16 +213,18 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                                     happened_at: AwareDatetime | None = None, image_base64: str | None = None,
-                                    planet: pages.PagePlanet = None, place: pages.Place | None = None) -> dict[str, Any]:
+                                    planet: pages.PagePlanet = None, pictures_base64: list[str] | None = None,
+                                    place: pages.Place | None = None) -> dict[str, Any]:
         """Only on request, save this to the hosted workspace, visible to its authorized readers.
         Tell the player that the page was saved on the workspace server.
         Use a fresh UUID per page, reuse for retries. Separate exact player words from your notes.
         A taken_back result honors Undo. A private result honors withdrawn recall; never bypass it by resaving.
         Use a fresh UUID only on a new explicit keep request.
+        Supply one original with image_base64 or originals in order with pictures_base64 (20 MiB combined).
         Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file.
         Use place only for the corner of the planet the player names or the outing they kept a memory of."""
         return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet,
-                          place)
+                          place, pictures_base64)
 
     @app.tool(meta={**pages.KEPT_PAGE_META, "openai/fileParams": ["picture"]},
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
@@ -236,17 +267,24 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
 
     @app.tool(annotations=read, structured_output=False)
     async def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,
-                                   expected_saved_at: AwareDatetime | None = None) -> Image:
-        """Open an original picture for a visual question. Use the same planet as the page."""
-        key = (*owner(), pages.scope(planet), str(entry_id))
+                                   expected_saved_at: AwareDatetime | None = None,
+                                   picture_number: Annotated[int, Field(ge=1)] = 1) -> Image:
+        """Open an original picture for a visual question. Use the same planet and a picture_number from the page."""
+        key = (*owner(), pages.scope(planet), str(entry_id), expected_saved_at, expected_saved_at)
+        # Every original follows its page's current recall choice and save time.
+        page = """petit_journal_pages AS page WHERE page.issuer=%s AND page.player=%s AND page.scope=%s
+            AND page.entry_id=%s AND page.recall AND (%s::timestamptz IS NULL OR page.recorded_at=%s)"""
         async with journal.connect() as conn:
-            result = await conn.execute("""SELECT image,image_format,image_sha256 FROM petit_journal_pages
-                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall
-                AND (%s::timestamptz IS NULL OR recorded_at=%s)""", (*key, expected_saved_at, expected_saved_at))
+            if picture_number == 1:
+                result = await conn.execute(f"SELECT image,image_format,image_sha256 FROM {page}", key)
+            else:
+                result = await conn.execute(f"""SELECT picture.image,picture.image_format,picture.image_sha256
+                    FROM petit_journal_page_pictures AS picture WHERE picture.position=%s AND EXISTS (
+                        SELECT 1 FROM {page} AND (page.issuer,page.player,page.scope,page.entry_id) =
+                                                 (picture.issuer,picture.player,picture.scope,picture.entry_id))""",
+                    (picture_number, *key))
             row = await result.fetchone()
-        if not row or not row["image"] or sha256(row["image"]).hexdigest() != row["image_sha256"]:
-            raise ValueError("No verified picture is available for that page in this journal.")
-        return Image(data=row["image"], format=row["image_format"])
+        return pages.verified_picture(row)
 
     @app.tool(meta=pages.APP_ACTION_META,
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -288,7 +326,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
 
     @app.tool(annotations=edit)
     async def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dict[str, Any]:
-        """On explicit request remove one page and picture from this workspace. Other copies remain separate."""
+        """On explicit request remove one page and all its pictures from this workspace. Other copies remain separate."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
             await lock_journal(conn, key[:2])

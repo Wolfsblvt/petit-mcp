@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–29)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–30)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -717,10 +717,11 @@ private struct PortablePlayerPacket {
     init(_ data: Data, existingGoals: [PlayGoal]) throws {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...29).first(where: { format == "petit-player-v\($0)" }),
+              let version = (1...30).first(where: { format == "petit-player-v\($0)" }),
               version >= 25 || object["neighbor_reports"] == nil,
               version >= 27 || object["crop_field_reports"] == nil,
-              version >= 28 || object["told_planets"] == nil else {
+              version >= 28 || object["told_planets"] == nil,
+              version >= 30 || !Self.hasOrderedPictures(object["journal_pages"]) else {
             throw PortablePlayerError.invalidFile
         }
         guard let timestamp = object["exported_at"] as? String,
@@ -900,6 +901,11 @@ private struct PortablePlayerPacket {
     static func role(_ role: PlanetReading.Role) -> Bool {
         role.uid.range(of: #"^[0-9]{1,24}$"#, options: .regularExpression) != nil &&
         role.server.range(of: #"^[a-zA-Z0-9_-]{1,80}$"#, options: .regularExpression) != nil
+    }
+
+    /// Later originals of a journal page joined the portable format in version 30.
+    private static func hasOrderedPictures(_ pages: Any?) -> Bool {
+        (pages as? [[String: Any]] ?? []).contains { !(($0["extra_pictures"] as? [Any]) ?? []).isEmpty }
     }
 
     private static func validJournalScope(_ scope: String) -> Bool {

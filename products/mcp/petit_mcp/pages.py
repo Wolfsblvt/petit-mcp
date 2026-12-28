@@ -13,6 +13,7 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from mcp.server.fastmcp import Image
 from pydantic import AwareDatetime, BaseModel, Field, StrictBool
 
+from .attachments import MAX_ATTACHMENT_BYTES
 from .ingredients import PlanetRole
 from .journal import Journal
 from .private_files import write_private
@@ -21,6 +22,7 @@ Voice = Literal["all", "player", "agent"]
 KEPT_PAGE_VIEW = "ui://petit-planet/kept-page-v1.html"
 KEPT_PAGE_META = {"ui": {"resourceUri": KEPT_PAGE_VIEW}}
 APP_ACTION_META = {"ui": {"visibility": ["app"]}}
+MAX_PAGE_PICTURES = 32
 
 
 def scope(planet: PlanetRole | None) -> str:
@@ -28,9 +30,11 @@ def scope(planet: PlanetRole | None) -> str:
 
 
 def fingerprint(title: str, player_text: str, agent_note: str, event: str | None, digest: str | None,
-                place: str | None = None) -> str:
-    # A page without a place keeps the retry identity it had before places existed.
+                place: str | None = None, extra_digests: list[str] | None = None) -> str:
+    # A page without a place or further pictures keeps the retry identity it had before either existed.
     fields = [title, player_text, agent_note, event, digest] + ([place] if place is not None else [])
+    if extra_digests:
+        fields.append(extra_digests)
     return sha256(json.dumps(fields).encode()).hexdigest()
 
 
@@ -85,16 +89,57 @@ def picture(encoded: str | None) -> tuple[bytes | None, str | None, str | None]:
     return data, kind, sha256(data).hexdigest()
 
 
+def original_pictures(image_base64: str | None, pictures_base64: list[str] | None, *,
+                      bounded: bool = False) -> list[tuple[bytes, str, str]]:
+    """Validate all originals before the transaction. Existing single-image clients retain their contract."""
+    if image_base64 is not None and pictures_base64 is not None:
+        raise ValueError("Supply the single picture or the ordered picture list.")
+    if pictures_base64 is not None:
+        bounded = True
+        encoded = pictures_base64
+    else:
+        encoded = [image_base64] if image_base64 is not None else []
+    if len(encoded) > MAX_PAGE_PICTURES:
+        raise ValueError(f"Choose up to {MAX_PAGE_PICTURES} originals for this page.")
+    originals = []
+    remaining = MAX_ATTACHMENT_BYTES
+    for item in encoded:
+        if bounded and len(item) > 4 * ((remaining + 2) // 3):
+            raise ValueError("Choose original pictures totaling at most 20 MiB.")
+        data, kind, digest = picture(item)
+        if data is None or kind is None or digest is None:
+            raise ValueError("Each picture needs original bytes.")
+        remaining -= len(data)
+        if bounded and remaining < 0:
+            raise ValueError("Choose original pictures totaling at most 20 MiB.")
+        originals.append((data, kind, digest))
+    if len({item[2] for item in originals}) != len(originals):
+        raise ValueError("Choose each original once per page.")
+    return originals
+
+
+def picture_references(image_format: str | None, image_sha256: str | None, extra=()) -> list[dict]:
+    """The first original keeps its previous image fields. All originals have numbered references."""
+    first = [{"number": 1, "format": image_format, "sha256": image_sha256}] if image_format else []
+    return first + list(extra)
+
+
+def extra_references(originals: list[tuple[bytes, str, str]]) -> list[dict]:
+    return [{"number": number, "format": kind, "sha256": digest}
+            for number, (_, kind, digest) in enumerate(originals[1:], 2)]
+
+
 def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, player_text: str,
          agent_note: str, happened_at: datetime | None, image_base64: str | None, *, recall: bool = True,
-         place: str | None = None) -> dict:
-    """Commit both voices and the picture together. Reuse an ID only for the same save."""
-    image, kind, digest = picture(image_base64)
+         place: str | None = None, pictures_base64: list[str] | None = None) -> dict:
+    """Commit both voices and all originals together. A retry preserves the order."""
+    originals = original_pictures(image_base64, pictures_base64)
+    image, kind, digest = originals[0] if originals else (None, None, None)
     place = place_name(place)
     if not (player_text.strip() or agent_note.strip() or image):
         raise ValueError("Include words or an original picture. A title alone is not a page.")
     event = happened_at.isoformat() if happened_at else None
-    request_hash = fingerprint(title, player_text, agent_note, event, digest, place)
+    request_hash = fingerprint(title, player_text, agent_note, event, digest, place, [item[2] for item in originals[1:]])
     key = scope(planet), str(entry_id)
     undo_id = str(uuid4()) if recall else None
     with book.open() as db:
@@ -114,12 +159,19 @@ def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, p
             return private_receipt(*key, "single_player_journal")
         if row["request_hash"] != request_hash or bool(row["recall"]) != recall:
             raise ValueError("This page ID already holds a different memory. Choose a new ID for a new page.")
+        if created:
+            insert_extra_pictures(db, key, originals[1:])
     return {"status": "saved" if created else "already_saved", "scope": key[0], "entry_id": key[1],
             "recorded_at": row["recorded_at"], "happened_at": event, "image_sha256": digest,
-            "image_saved": image is not None, "title": title, "place": place, "recall": recall,
-            "storage": "single_player_journal",
+            "image_saved": image is not None, "pictures": picture_references(kind, digest, extra_references(originals)),
+            "title": title, "place": place, "recall": recall, "storage": "single_player_journal",
             "player_text": row["player_text"], "agent_note": row["agent_note"], "correction": row["correction"],
             "undo_id": undo_id if created else None}
+
+
+def insert_extra_pictures(db: sqlite3.Connection, key: tuple[str, str], originals: list[tuple[bytes, str, str]]) -> None:
+    db.executemany("INSERT INTO journal_page_pictures VALUES (?,?,?,?,?,?)",
+                   ((*key, number, *original) for number, original in enumerate(originals, 2)))
 
 
 def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled: bool) -> dict:
@@ -153,7 +205,11 @@ def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
     with book.open() as db:
         rows = db.execute("""
             SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,
-                   image_format,image_sha256,correction,corrected_at,recall
+                   image_format,image_sha256,correction,corrected_at,recall,
+                   (SELECT json_group_array(json_object('number',position,'format',image_format,'sha256',image_sha256))
+                    FROM (SELECT position,image_format,image_sha256 FROM journal_page_pictures AS pictures
+                          WHERE pictures.scope=journal_pages.scope AND pictures.entry_id=journal_pages.id
+                          ORDER BY position)) AS extra_pictures
             FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND (? IS NULL OR id=?)
             ORDER BY utc_instant(coalesce(happened_at,recorded_at)) DESC,recorded_at DESC,id
         """, (scope(planet), local_player, str(entry_id) if entry_id else None, str(entry_id)))
@@ -171,6 +227,9 @@ def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, li
     fields = ("title", "place", "player_text", "agent_note", "correction")
     for row in rows:
         page = dict(row)
+        if "pictures" not in page:
+            extra = json.loads(page.pop("extra_pictures"))
+            page["pictures"] = picture_references(page["image_format"], page["image_sha256"], extra)
         if pictures_only and not page["image_format"]:
             continue
         if since or before:
@@ -230,13 +289,24 @@ def book_pictures(book: Journal, planet: PlanetRole | None, entry_ids: list[str]
 
 
 def open_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False,
-                 expected_saved_at: datetime | None = None) -> Image:
+                 expected_saved_at: datetime | None = None, picture_number: int = 1) -> Image:
+    stamp = expected_saved_at.isoformat() if expected_saved_at else None
+    key = scope(planet), str(entry_id), local_player, stamp, stamp
+    page = """journal_pages AS page WHERE page.scope=? AND page.id=? AND (page.recall=1 OR ?)
+        AND (? IS NULL OR utc_instant(page.recorded_at)=utc_instant(?))"""
     with book.open() as db:
-        stamp = expected_saved_at.isoformat() if expected_saved_at else None
-        row = db.execute("""SELECT image,image_format,image_sha256 FROM journal_pages
-            WHERE scope=? AND id=? AND (recall=1 OR ?)
-            AND (? IS NULL OR utc_instant(recorded_at)=utc_instant(?))""",
-                         (scope(planet), str(entry_id), local_player, stamp, stamp)).fetchone()
+        if picture_number == 1:
+            row = db.execute(f"SELECT image,image_format,image_sha256 FROM {page}", key).fetchone()
+        else:
+            row = db.execute(f"""SELECT image,image_format,image_sha256 FROM journal_page_pictures AS picture
+                WHERE position=? AND EXISTS (SELECT 1 FROM {page} AND page.scope=picture.scope
+                                                              AND page.id=picture.entry_id)""",
+                             (picture_number, *key)).fetchone()
+    return verified_picture(row)
+
+
+def verified_picture(row) -> Image:
+    """Return original bytes only if they still match the saved reference."""
     if not row or not row["image"]:
         raise ValueError("No picture is available for that page in this journal.")
     if sha256(row["image"]).hexdigest() != row["image_sha256"]:
@@ -281,6 +351,11 @@ def undo_save(book: Journal, planet: PlanetRole | None, entry_id: UUID, undo_id:
     return {"status": "removed" if changed else "not_undoable", "entry_id": key[1], "scope": key[0]}
 
 
+class ArchivedPicture(BaseModel):
+    image: str
+    image_sha256: str
+
+
 class ArchivedPage(BaseModel):
     """Full private backups carry original bytes and the retry identity of each page."""
     scope: str
@@ -294,12 +369,17 @@ class ArchivedPage(BaseModel):
     corrected_at: AwareDatetime | None
     image: str | None
     image_sha256: str | None
+    extra_pictures: list[ArchivedPicture] | None = None
     request_hash: str
     recall: StrictBool
     place: str | None = None
 
 
 def export_pages(db: sqlite3.Connection) -> list[dict]:
+    extras = {}
+    for row in db.execute("SELECT * FROM journal_page_pictures ORDER BY scope,entry_id,position"):
+        extras.setdefault((row["scope"], row["entry_id"]), []).append(
+            {"image": base64.b64encode(row["image"]).decode(), "image_sha256": row["image_sha256"]})
     records = []
     for row in db.execute("SELECT * FROM journal_pages ORDER BY scope,id"):
         record = dict(row)
@@ -309,6 +389,8 @@ def export_pages(db: sqlite3.Connection) -> list[dict]:
         record["recall"] = bool(row["recall"])
         if row["image"]:
             record["image"] = base64.b64encode(row["image"]).decode()
+        if pictures := extras.get((row["scope"], row["id"])):
+            record["extra_pictures"] = pictures
         records.append(record)
     return records
 
@@ -343,12 +425,22 @@ def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
         if page.scope != "personal":
             server, _, uid = page.scope.partition("/")
             PlanetRole(uid=uid, server=server)
-        data, kind, digest = picture(page.image)
+        if page.extra_pictures:
+            if page.image is None:
+                raise ValueError("A multi-picture page is missing its first original.")
+            encoded = [page.image, *(entry.image for entry in page.extra_pictures)]
+            originals = original_pictures(None, encoded)
+            if [item[2] for item in originals[1:]] != [entry.image_sha256 for entry in page.extra_pictures]:
+                raise ValueError("A journal picture has changed since capture.")
+        else:
+            originals = original_pictures(page.image, None)
+        data, kind, digest = originals[0] if originals else (None, None, None)
         event = page.happened_at.isoformat() if page.happened_at else None
         if page.place is not None and place_name(page.place) != page.place:
             raise ValueError("The journal page has an unreadable place name.")
-        if digest != page.image_sha256 or fingerprint(page.title, page.player_text, page.agent_note, event, digest,
-                                                      page.place) != page.request_hash:
+        expected = fingerprint(page.title, page.player_text, page.agent_note, event, digest, page.place,
+                               [item[2] for item in originals[1:]])
+        if digest != page.image_sha256 or expected != page.request_hash:
             raise ValueError("The journal page or its picture has changed since capture.")
         if (page.correction is None) != (page.corrected_at is None):
             raise ValueError("Incomplete journal correction.")
@@ -359,6 +451,7 @@ def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
         """, (page.scope, str(page.id), page.request_hash, page.recorded_at.isoformat(), event, page.title,
               page.player_text, page.agent_note, data, kind, digest, page.correction,
               page.corrected_at.isoformat() if page.corrected_at else None, page.recall, page.place))
+        insert_extra_pictures(db, (page.scope, str(page.id)), originals[1:])
 
 
 def export_phone_pages(book: Journal, planet: PlanetRole | None, entry_ids: list[UUID], destination: Path,
@@ -381,12 +474,11 @@ def export_phone_pages(book: Journal, planet: PlanetRole | None, entry_ids: list
                     raise ValueError("No such page in this journal.")
                 omitted.append(str(entry_id))
                 continue
-            originals = {}
-            if row["image"]:
-                digest = sha256(row["image"]).hexdigest()
-                if digest != row["image_sha256"]:
-                    raise ValueError("Picture differs from its original bytes.")
-                originals[digest] = base64.b64encode(row["image"]).decode("ascii")
+            extra = db.execute("""SELECT image,image_format,image_sha256 FROM journal_page_pictures
+                                  WHERE scope=? AND entry_id=? ORDER BY position""",
+                               (scope(planet), str(entry_id))).fetchall()
+            originals = {picture["image_sha256"]: verified_picture(picture).to_image_content().data
+                         for picture in [row, *extra] if picture["image"] is not None}
             if selected_images is not None and set(originals) != selected_images[entry_id]:
                 omitted.append(str(entry_id))
                 continue
@@ -444,8 +536,10 @@ def import_moments(book: Journal, planet: PlanetRole | None, selections: list[Pa
             receipts.append({"file": path.name, "status": "unreadable"})
             continue
         with book.open() as db:
-            existing = db.execute("SELECT id,recall FROM journal_pages WHERE scope=? AND image_sha256=? ORDER BY recorded_at,id LIMIT 1",
-                                  (scope(planet), digest)).fetchone()
+            existing = db.execute("""SELECT p.id,p.recall FROM journal_pages p WHERE p.scope=? AND
+                (p.image_sha256=? OR EXISTS (SELECT 1 FROM journal_page_pictures extra
+                    WHERE extra.scope=p.scope AND extra.entry_id=p.id AND extra.image_sha256=?))
+                ORDER BY p.recorded_at,p.id LIMIT 1""", (scope(planet), digest, digest)).fetchone()
         if existing:
             receipts.append({"file": path.name, "status": "already_saved", "entry_id": existing["id"],
                              "image_sha256": digest, "recall": bool(existing["recall"])})
@@ -474,7 +568,7 @@ def main(argv: list[str] | None = None) -> None:
     """Local player capture for clients without an image attachment transport."""
     parser = argparse.ArgumentParser(description="Save a page for your private companion to recall.")
     parser.add_argument("--state-dir", required=True, type=Path)
-    parser.add_argument("--image", type=Path, help="PNG or JPEG to copy with its original metadata")
+    parser.add_argument("--image", type=Path, action="append", help="PNG or JPEG original. Repeat to keep them in order.")
     parser.add_argument("--moments", type=Path, nargs="+", help="Save separate pages from selected PNG or JPEG files or one level of an album folder")
     parser.add_argument("--use-album-dates", action="store_true", help="Confirm timestamp filenames as capture dates for the selected moments")
     parser.add_argument("--phone-packet", type=Path, help="Copy the selected moments to one private Planet Journal restore file")
@@ -492,9 +586,12 @@ def main(argv: list[str] | None = None) -> None:
     mode.add_argument("--export-page", type=Path, help="Write one private page for the phone's restore preview")
     mode.add_argument("--delete", action="store_true", help="Permanently remove --entry-id and its picture")
     parser.add_argument("--offset", type=int, default=0, help="Skip this many entries when browsing")
+    parser.add_argument("--picture-number", type=int, default=1, help="Number of the original to copy, starting at 1")
     args = parser.parse_args(argv)
     if args.offset < 0 or (args.offset and not args.browse):
         parser.error("Use a nonnegative --offset with --browse.")
+    if args.picture_number < 1 or (args.picture_number != 1 and not args.copy_picture):
+        parser.error("Use a positive --picture-number with --copy-picture.")
     needs_id = args.set_recall or args.copy_picture or args.export_page or args.delete
     if needs_id and not args.entry_id:
         parser.error("Specify the page with --entry-id.")
@@ -524,7 +621,8 @@ def main(argv: list[str] | None = None) -> None:
         elif args.export_page:
             receipt = export_phone_page(book, role, args.entry_id, args.export_page)
         elif args.copy_picture:
-            original = open_picture(book, role, args.entry_id, local_player=True).to_image_content()
+            original = open_picture(book, role, args.entry_id, local_player=True,
+                                    picture_number=args.picture_number).to_image_content()
             write_private(args.copy_picture, base64.b64decode(original.data))
             receipt = {"status": "copied", "entry_id": str(args.entry_id), "type": original.mimeType}
         elif args.moments:
@@ -539,9 +637,10 @@ def main(argv: list[str] | None = None) -> None:
                 receipt["phone_packet"] = export_phone_pages(book, role, list(selected), args.phone_packet,
                                                             selected_images=selected)
         else:
-            image = base64.b64encode(args.image.read_bytes()).decode() if args.image else None
+            encoded = [base64.b64encode(path.read_bytes()).decode() for path in (args.image or [])]
+            image = encoded[0] if len(encoded) == 1 else None
             receipt = save(book, role, args.entry_id or uuid4(), args.title, args.text, "", args.happened_at,
-                           image, recall=not args.private)
+                           image, recall=not args.private, pictures_base64=encoded if len(encoded) > 1 else None)
     except (OSError, sqlite3.Error, ValueError) as error:
         parser.exit(1, f"Journal operation failed ({type(error).__name__}). Check the page ID, planet, file and destination.\n")
     print(json.dumps(receipt))
