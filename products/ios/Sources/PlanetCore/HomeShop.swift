@@ -49,7 +49,7 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
         return date > now ? date : nil
     }
 
-    public func report(at now: Date = Date(), units: Int? = nil) -> String {
+    public func report(at now: Date = Date(), units: Int? = nil, names: GameNames = .init()) -> String {
         var lines = ["Starmigo home shop · " + observedAt.ISO8601Format(), period(at: now)]
         if let endsAt { lines.append("Period ends: " + endsAt.ISO8601Format()) }
         lines.append(board?.coverage ?? "No crop board from the same visit is attached.")
@@ -57,11 +57,11 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
         if bids.isEmpty { lines.append("No crops were listed in this display.") }
         for bid in bids {
             let id = bid.itemID.map { " [\($0)]" } ?? ""
-            lines.append("\(bid.label)\(id): \(price(for: bid, units: units))")
+            lines.append("\(names.bid(bid))\(id): \(price(for: bid, units: units))")
             if let comparison = boardComparison(for: bid, units: units, at: now) { lines.append(comparison) }
         }
         for crop in boardOnlyCrops {
-            lines.append("Board only · \(crop.label) [\(crop.itemID ?? "")] · no home bid listed")
+            lines.append("Board only · \(names.bid(crop)) [\(crop.itemID ?? "")] · no home bid listed")
             if let comparison = boardComparison(for: crop, units: units, at: now) { lines.append(comparison) }
         }
         lines.append("This shop display has no planet identifier.")

@@ -99,11 +99,11 @@ extension HomeShopReading {
     }
 
     /// The caller still checks each exact grade against the display before showing this advice.
-    public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda, watches: [PriceWatch] = []) -> String? {
+    public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda, watches: [PriceWatch] = [], names: GameNames = .init()) -> String? {
         let travel = watches.contains { $0.evaluate(self, at: now).advice.visitCode != nil }
         guard observedAt <= now, let deadline = travel ? comparisonEnd : endsAt, now < deadline else { return nil }
         if let crossing = watchCheckpoints(for: agenda, deadline: deadline).first(where: { now >= $0.start }) {
-            return "Check the bid before “\(crossing.goal.title)”. Based on your estimates, it would expire by the time you finish that goal."
+            return "Check the bid before “\(names.goal(crossing.goal))”. Based on your estimates, it would expire by the time you finish that goal."
         }
         if let start = watchPriorityStart(minutes: minutes, deadline: deadline), now >= start {
             return "Check the bid first. This price period ends during your visit."
@@ -120,11 +120,11 @@ extension HomeShopReading {
         }
     }
 
-    public func watchReport(_ watches: [PriceWatch], at now: Date, matchesOnly: Bool = false) -> String {
+    public func watchReport(_ watches: [PriceWatch], at now: Date, matchesOnly: Bool = false, names: GameNames = .init()) -> String {
         let lines = watches.compactMap { watch -> String? in
             let result = watch.evaluate(self, at: now)
             if matchesOnly && !result.reached { return nil }
-            return watch.label + "\n" + result.advice.text
+            return names.watch(watch) + "\n" + result.advice.text
         }
         guard !lines.isEmpty else { return matchesOnly ? "" : "No price watches saved on this device." }
         var report = ["Starmigo home shop · \(observedAt.ISO8601Format()) · \(period(at: now))"]

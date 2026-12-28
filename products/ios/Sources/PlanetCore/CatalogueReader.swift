@@ -7,13 +7,29 @@ extension CodingUserInfoKey {
 /// Public Miracle Parade catalogue requests, with a separate retry window per API route.
 public actor CatalogueReader {
     public static let languageCodes = GameLanguage.allCases.map(\.rawValue)
-    public static let shared = CatalogueReader(session: .shared)
+    public static let shared = CatalogueReader(session: .shared, nameDirectory: deviceNameDirectory)
+
+    private static var deviceNameDirectory: URL? {
+        #if targetEnvironment(simulator)
+        if let id = ProcessInfo.processInfo.environment["JOURNAL_TEST_PLAY_PLAN"], let fixture = UUID(uuidString: id) {
+            return FileManager.default.temporaryDirectory.appendingPathComponent("PlanetJournalUITests")
+                .appendingPathComponent(fixture.uuidString).appendingPathComponent("GameNames")
+        }
+        #endif
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("GameNames", isDirectory: true)
+    }
     /// The source refuses a larger page, which would look like an outage to the player.
     public static let searchLimit = 20
     private let session: URLSession
+    var displayIndexes: [GameLanguage: GameNames] = [:]
+    let nameDirectory: URL?
     private var resumeAt: [String: Date] = [:]
     private var pendingGuides: [URL: Task<Data, Error>] = [:]
-    public init(session: URLSession) { self.session = session }
+    public init(session: URLSession, nameDirectory: URL? = nil) {
+        self.session = session
+        self.nameDirectory = nameDirectory
+    }
 
     public enum Failure: LocalizedError {
         case invalidQuery, invalidSlug, unavailable, missing, rateLimited(Date?)

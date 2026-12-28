@@ -492,6 +492,7 @@ struct PlanetJournalView: View {
                         Text(language.label).tag(language)
                     }
                 }
+                .accessibilityIdentifier("game-language")
                 Picker("Sprout chat provider", selection: $sproutEntry) {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                 }
@@ -1040,8 +1041,7 @@ struct PlanetJournalView: View {
     private func prepareTodayEvidenceFixture(for card: PlanetReading) async throws {
         let process = ProcessInfo.processInfo
         let environment = process.environment
-        guard let shopJSON = environment["JOURNAL_TEST_TODAY_EVIDENCE"],
-              let planID = environment["JOURNAL_TEST_PLAY_PLAN"], UUID(uuidString: planID) != nil,
+        guard let planID = environment["JOURNAL_TEST_PLAY_PLAN"], UUID(uuidString: planID) != nil,
               let shopID = environment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"], UUID(uuidString: shopID) != nil,
               process.arguments.contains("-ReviewSampleBoard"),
               let cardID = UserDefaults.standard.string(forKey: "viewedPlanetCardJournal"), UUID(uuidString: cardID) != nil,
@@ -1051,6 +1051,20 @@ struct PlanetJournalView: View {
         let goals = PlayGoalJournal.device
         let previous = try await goals.read(scope)
         guard previous.goals.isEmpty else { return }
+        if environment["JOURNAL_TEST_GAME_NAMES"] != nil {
+            let card = try JSONDecoder().decode(RecipeGuide.Recipe.self, from: Data(#"""
+            {"id":"recipe.2","slug":"moon-cake","name":{"eng":"Moon cake"},
+             "materials":[{"qty":1,"item":{"id":"crop.1","name":{"eng":"Moonberry"}}}]}
+            """#.utf8))
+            let recipe = SavedRecipe(card)
+            var goal = PlayGoal(title: recipe.defaultGoalTitle, priority: 5, minutes: 5)
+            goal.recipe = recipe
+            try await goals.setMinutes(15, in: scope)
+            try await goals.save(goal, in: scope)
+            try await goals.save(PlayGoal(title: "Visit Moonberry Hill", priority: 4, minutes: 4), in: scope)
+            return
+        }
+        guard let shopJSON = environment["JOURNAL_TEST_TODAY_EVIDENCE"] else { return }
         let shop = try JSONDecoder().decode(HomeShopReading.self, from: Data(shopJSON.utf8))
         _ = try await HomeShopJournal.appDisplay.save(shop)
         try await goals.recordCrops([("fixture-wheat", "Wheat", 6), ("fixture-pears", "Pears", 4)], in: scope)
@@ -2189,7 +2203,7 @@ private struct SavedGoalSearch: View {
         .navigationTitle("Goals and clues")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Goal, ingredient, bookmark or clue")
-        .task(id: query) {
+        .task(id: [query, gameNames.code, String(gameNames.isEmpty)]) {
             do {
                 var plans: [PlayGoalScope: FirstMoveView.Planet] = [:]
                 for (origin, saved) in Dictionary(grouping: planets, by: \.origin) {
@@ -2622,12 +2636,12 @@ private struct PlanetTimeline: View {
                     if let bookmark = nextGoal.bookmark { Text("Where I left it · " + bookmark.text) }
                     if let note = nextGoal.note { Text(note) }
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
-                    if let gift = nextGoal.giftVisit { Text(gift.packingNote) }
+                    if let gift = nextGoal.giftVisit { Text(gameNames.packingNote(gift)) }
                 }
                 if let packing = agenda.packingGoals.first, let role = cards.first?.role {
                     Section("Pack for this visit") {
                         if packing.id != nextGoal.id { Text(gameNames.goal(packing)).font(.headline) }
-                        Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals).nextAction)
+                        Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals, names: gameNames).nextAction)
                         RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
                                              sample: sample) { self.plan = $0 }
                     }
@@ -3175,7 +3189,7 @@ struct NeighborRoundView: View {
                                     Text("Your note · \(visit.reportedAt.formatted(date: .abbreviated, time: .omitted))\n" + words)
                                         .font(.footnote)
                                 }
-                                if let note = stop.giftNote { Text(note) }
+                                if let note = stop.giftNote(names: gameNames) { Text(note) }
                                 ForEach(stop.requestGoals) { goal in
                                     NavigationLink {
                                         PlayPlanView(journal: journal, scope: scope, sample: sample, requestedGoalID: goal.id)
@@ -3226,6 +3240,7 @@ struct NeighborRoundView: View {
 }
 
 struct PlanetQuestions: View {
+    @Environment(\.gameNames) private var gameNames
     let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
@@ -3272,7 +3287,7 @@ struct PlanetQuestions: View {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
             if terms.isEmpty, let savedGoal, let list = choices.first(where: { $0.id == "list_play_goals" }) {
                 Section("From your play plan") {
-                    Button("Check “\(savedGoal.title)”") {
+                    Button("Check “\(gameNames.goal(savedGoal))”") {
                         selected = Selection(question: list, harvest: nil, goalID: savedGoal.id)
                     }
                 }
@@ -3380,6 +3395,12 @@ private struct JournalAnswer: View {
     let targetDough: Int?
     let travel: SaleTravel
     @Environment(\.dismiss) private var dismiss
+    private struct AnswerRequest: Equatable {
+        let options: Options
+        let language: GameLanguage
+        let hasNames: Bool
+    }
+
     @State var options = Options()
     @State private var countedGrades: [BagCrop] = []
     @State private var gradeReadFailed = false
@@ -3589,7 +3610,7 @@ private struct JournalAnswer: View {
                     countedGrades = []
                 }
             }
-            .task(id: options) {
+            .task(id: AnswerRequest(options: options, language: gameNames.language, hasNames: !gameNames.isEmpty)) {
                 collections = []
                 nextOffset = nil
                 outing = nil

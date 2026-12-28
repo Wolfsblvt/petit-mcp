@@ -38,12 +38,16 @@ struct CropGradePicker: View {
         }
         .navigationTitle("Miracle Parade crops")
         .searchable(text: $query, prompt: "Crop name or grade ID")
-        .task { if grades == nil { await load() } }
+        .task(id: gameNames.code) { await load() }
     }
 
     private func load() async {
         error = nil
-        do { grades = try await CatalogueReader.shared.cropGrades(language: gameNames.code) }
+        do {
+            let result = try await CatalogueReader.shared.cropGrades(language: gameNames.code)
+            try Task.checkCancellation()
+            grades = result
+        }
         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

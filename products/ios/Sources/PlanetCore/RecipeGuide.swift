@@ -47,7 +47,7 @@ public actor RecipeGuide {
         var sourceType: String? { dish?.sourceType }
         var chefLevel: Int? { dish?.sourceChefLevel }
         var sourceText: String? { dish?.sourceText }
-        public var cookwareMemo: String? { MemoGuide.applianceMemo(for: station) }
+        public var cookwareMemo: String? { MemoGuide.applianceMemo(for: station, language: language) }
         public var quality: String? { fact("Quality") }
         public var isMaterialCraft: Bool { dish == nil && materials?.isEmpty == false }
         public var materialRequirements: [RecipeRequirement] {

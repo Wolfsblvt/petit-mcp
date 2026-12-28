@@ -109,15 +109,69 @@ extension CatalogueReader {
         return joined + byID.values.sorted { $0.id < $1.id }.map { ($0, nil) }
     }
 
+    /// Keep a public display index beside the journal, independent of URLCache eviction.
+    /// No player data or search terms enter this file.
+    public func savedNames(_ language: GameLanguage) -> GameNames? {
+        if let index = displayIndexes[language] { return index }
+        guard let file = nameDirectory?.appendingPathComponent(language.rawValue + ".json"),
+              let data = try? Data(contentsOf: file), let index = try? JSONDecoder().decode(GameNames.self, from: data),
+              index.language == language, !index.isEmpty else { return nil }
+        displayIndexes[language] = index
+        return index
+    }
+
+    private func remember(_ index: GameNames) {
+        guard !index.isEmpty else { return }
+        displayIndexes[index.language] = index
+        guard var directory = nameDirectory else { return }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try directory.setResourceValues(values)
+            let file = directory.appendingPathComponent(index.code + ".json")
+            try JSONEncoder().encode(index).write(to: file, options: .atomic)
+        } catch {
+            // The current visit can still use the in-memory index.
+        }
+    }
+
+    /// Reuse the active display index for saved reports. An untouched English install needs
+    /// no request. A deliberate switch back to English can relabel entries saved in another language.
+    public func displayNames(_ language: GameLanguage = .selected) async -> GameNames {
+        if let saved = savedNames(language) { return saved }
+        guard language != .eng || GameLanguage.isChosen else { return GameNames() }
+        return (try? await gameNames(language)) ?? GameNames(language: language)
+    }
+
     /// Read whole public indexes, never the player's bag or search terms. An offline language
     /// switch can still use the independently cached English index.
     public func gameNames(_ language: GameLanguage) async throws -> GameNames {
+        #if targetEnvironment(simulator)
+        let environment = ProcessInfo.processInfo.environment
+        if let fixture = environment["JOURNAL_TEST_GAME_NAMES"], environment["JOURNAL_TEST_PLAY_PLAN"] != nil {
+            if let table = try? JSONDecoder().decode([String: [IndexName]].self, from: Data(fixture.utf8)),
+               let rows = table[language.rawValue], let english = table["eng"] {
+                let byID = Dictionary(english.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                let index = GameNames(language: language, rows: rows.map { ($0, byID[$0.id]) })
+                remember(index)
+                return index
+            }
+            guard let saved = savedNames(language) else { throw Failure.unavailable }
+            return saved
+        }
+        #endif
         do {
             let rows = try await nameIndex(language: language.rawValue, publicGuide: true)
-            return GameNames(language: language, rows: rows)
+            try Task.checkCancellation()
+            let index = GameNames(language: language, rows: rows)
+            remember(index)
+            return index
         } catch {
             try Task.checkCancellation()
+            if let saved = savedNames(language) { return saved }
             guard language != .eng else { throw error }
+            if let english = savedNames(.eng) { return english.forLanguage(language) }
             let rows = try await nameIndex(language: "eng", publicGuide: true)
             return GameNames(language: language, rows: rows)
         }

@@ -54,11 +54,13 @@ public struct NeighborRound: Sendable {
             return NeighborGuide.giftHints(for: name)
         }
 
-        public var giftNote: String? {
+        public var giftNote: String? { giftNote(names: .init()) }
+
+        public func giftNote(names: GameNames) -> String? {
             if gifts.count > 1 { return "Several open gift goals match this name. Check your plan before packing." }
             guard let gift = giftGoal?.giftVisit else { return nil }
-            return visitedToday ? "Open gift goal · \(gift.giftName). A visit doesn’t confirm delivery."
-                : "Planned gift · \(gift.giftName) · \(gift.reaction.rawValue)"
+            return visitedToday ? "Open gift goal · \(names.name(gift.giftID, fallback: gift.giftName)). A visit doesn’t confirm delivery."
+                : "Planned gift · \(names.name(gift.giftID, fallback: gift.giftName)) · \(gift.reaction.rawValue)"
         }
     }
 
@@ -75,12 +77,14 @@ public struct NeighborRound: Sendable {
         stops.compactMap { plan.giftTiming(for: $0.name, since: cutoff) == .recorded ? nil : $0.giftGoal?.id }
     }
 
-    public var advice: String {
+    public var advice: String { advice(names: .init()) }
+
+    public func advice(names: GameNames) -> String {
         guard let next else {
             return stops.isEmpty ? "This roster had no displayed Neighbor names." :
                 "You’ve recorded a visit today for every named Neighbor on this card."
         }
-        return advice(for: next)
+        return advice(for: next, names: names)
     }
 
     /// Gift visits already follow the plan’s time budget and skips. Don’t suggest them again as extras.
@@ -88,19 +92,21 @@ public struct NeighborRound: Sendable {
         stops.first { !$0.visitedToday && $0.gifts.isEmpty && $0.requestGoals.isEmpty }
     }
 
-    public var additionalVisit: String? { additionalStop.map { advice(for: $0) } }
+    public var additionalVisit: String? { additionalVisit(names: .init()) }
+
+    public func additionalVisit(names: GameNames) -> String? { additionalStop.map { advice(for: $0, names: names) } }
 
     /// Only tie a report to the goal when one open gift matches the displayed name.
     public func visitedToday(forGiftGoal id: UUID) -> Bool {
         stops.contains { $0.visitedToday && $0.giftGoal?.id == id }
     }
 
-    private func advice(for next: Stop) -> String {
+    private func advice(for next: Stop, names: GameNames) -> String {
         let reason = next.lastVisit.map { "Your last recorded visit was \($0.dateLabel)." }
             ?? "Your journal has no visit recorded for them."
         let favor = card.roster?.favorLevel(for: next.name).map { " Card favor level: \($0)." } ?? ""
-        let requests = next.requestGoals.isEmpty ? "" : " Open requests in your play plan: " + next.requestGoals.map(\.title).joined(separator: ", ") + "."
-        return "Look for \(next.name) for a Neighbor visit.\(favor) \(reason)\(requests) Source: \(card.source), \(card.observedAt.ISO8601Format())."
+        let requests = next.requestGoals.isEmpty ? "" : " Open requests in your play plan: " + next.requestGoals.map(names.goal).joined(separator: ", ") + "."
+        return "Look for \(names.neighbor(named: next.name)) for a Neighbor visit.\(favor) \(reason)\(requests) Source: \(card.source), \(card.observedAt.ISO8601Format())."
     }
 
     public init?(card: PlanetReading?, reports: [ReportedVisit], goals: [PlayGoal] = [],

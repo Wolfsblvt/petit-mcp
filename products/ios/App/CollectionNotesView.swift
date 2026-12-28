@@ -43,7 +43,7 @@ struct WantedMove: View {
 
     var body: some View {
         if let entry = plan.nextWanted(for: focus) {
-            Text(entry.wantedAdvice).font(leading ? .headline : .body).textSelection(.enabled)
+            Text(entry.wantedAdvice(names: gameNames)).font(leading ? .headline : .body).textSelection(.enabled)
             if entry.category.rawValue != focus?.category {
                 CollectionVisitLink(categoryName: entry.category.rawValue, journal: journal, scope: scope, sample: sample)
             }

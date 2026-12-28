@@ -32,8 +32,10 @@ public struct MuseumDonation: Codable, Equatable, Identifiable, Sendable {
             !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && instant != nil
     }
 
-    public var report: String {
-        "\(name) [\(creatureID)] · \(mark == .donated ? "Donated" : "Not donated") · \(source.rawValue) · \(observedAt)"
+    public var report: String { report(names: .init()) }
+
+    public func report(names: GameNames) -> String {
+        "\(names.name(creatureID, fallback: name)) [\(creatureID)] · \(mark == .donated ? "Donated" : "Not donated") · \(source.rawValue) · \(observedAt)"
     }
 }
 

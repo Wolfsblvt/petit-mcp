@@ -42,7 +42,7 @@ struct MemoGuideView: View {
                 TextField("Neighbor name or ID", text: $neighbor)
             } footer: {
                 Text(sample ? "Sample stories and unlocks for practice." :
-                     "Search the English guide on your device. Story clues may include later stages. Check your current objective in game.")
+                     "Search by game name or English name on your device. Story clues may include later stages. Check your current objective in game.")
             }
             if let guide {
                 let matches = guide.search(query, neighbor: neighbor)
@@ -68,7 +68,7 @@ struct MemoGuideView: View {
             } else { ProgressView("Opening Memo guide…") }
         }
         .navigationTitle("Memos and unlocks")
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 if sample {
@@ -76,7 +76,11 @@ struct MemoGuideView: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(MemoGuide.self, from: Data(contentsOf: file))
-                } else { guide = try await MemoGuide.load(language: gameNames.code) }
+                } else {
+                    let result = try await MemoGuide.load(language: gameNames.code)
+                    try Task.checkCancellation()
+                    guide = result
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -670,7 +674,7 @@ private struct ReferenceRowsView: View {
         .searchable(text: $query, prompt: "Search this table")
         .onChange(of: query) { _ in visible = 12 }
         .onChange(of: section) { _ in visible = 12 }
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             if listing.key == "vignettes" { playerPlan = try? await journal.read(scope) }
             do {

@@ -22,7 +22,7 @@ struct PlayPlanView: View {
             if let plan, !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let matches = plan.findGoals(search, names: gameNames)
                 if matches.isEmpty { Text("No matching goals in this plan. Try fewer words.") }
-                if scope.role != nil, let check = plan.packingForMatches(matches), let first = check.goals.first {
+                if scope.role != nil, let check = plan.packingForMatches(matches, names: gameNames), let first = check.goals.first {
                     Section {
                         Text(check.goals.map(gameNames.goal).joined(separator: ", "))
                         Text(check.step)
@@ -43,7 +43,7 @@ struct PlayPlanView: View {
                 if open.count == 1, let goal = open.first { visitLink(for: goal) }
                 if matches.count == 1, let goal = matches.first { questionLink(for: goal) }
                 if open.count == 1, let goal = open.first, scope.role != nil,
-                   let step = plan.packingStep(for: goal.id) {
+                   let step = plan.packingStep(for: goal.id, names: gameNames) {
                     Section("For this goal alone") {
                         Text(step)
                         GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample,
@@ -67,7 +67,7 @@ struct PlayPlanView: View {
                                 if let detail = recent.savedPlanDetail {
                                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                                 }
-                                if scope.role != nil, let step = plan.packingStep(for: recent.id) {
+                                if scope.role != nil, let step = plan.packingStep(for: recent.id, names: gameNames) {
                                     Text("For this goal alone: " + step).font(.callout)
                                 }
                                 Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
@@ -335,13 +335,13 @@ struct PlayPlanFiles: View {
                     }
                     if !preview.incoming.collectionNotes.isEmpty || !preview.current.collectionNotes.isEmpty {
                         DisclosureGroup("Collection notes in file (\(preview.incoming.collectionNotes.count))") {
-                            ForEach(preview.incoming.collectionNotes) { entry in Text(entry.description) }
+                            ForEach(preview.incoming.collectionNotes) { entry in Text(entry.description(names: gameNames)) }
                         }
                         Text("Restoring replaces all \(preview.current.collectionNotes.count) collection notes on this planet.")
                     }
                     if !preview.incoming.museumDonations.isEmpty || !preview.current.museumDonations.isEmpty {
                         DisclosureGroup("Donation marks in file (\(preview.incoming.museumDonations.count))") {
-                            ForEach(preview.incoming.museumDonations) { Text($0.report).font(.footnote) }
+                            ForEach(preview.incoming.museumDonations) { Text($0.report(names: gameNames)).font(.footnote) }
                         }
                         Text("Restoring replaces this planet’s \(preview.current.museumDonations.count) saved donation marks.")
                             .font(.footnote).foregroundStyle(.secondary)

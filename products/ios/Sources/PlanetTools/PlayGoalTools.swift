@@ -75,7 +75,7 @@ enum PlayGoalTools {
     }
 
     static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
-                       memories: MemoryBook?) async throws -> String {
+                       memories: MemoryBook?, names: GameNames = .init()) async throws -> String {
         guard Set(arguments.keys) == ["goal_id", "title"], case .string(let raw) = arguments["goal_id"],
               let id = UUID(uuidString: raw), case .string(let typed) = arguments["title"] else {
             throw MCPError.invalidParams("Give the goal's ID from list_play_goals and its exact title.")
@@ -84,13 +84,14 @@ enum PlayGoalTools {
             return "No goal with that ID is in this plan, so nothing was deleted. It may already be gone."
         }
         let named = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard goal.title.caseInsensitiveCompare(named) == .orderedSame else {
+        guard goal.title.caseInsensitiveCompare(named) == .orderedSame ||
+              names.goal(goal).caseInsensitiveCompare(named) == .orderedSame else {
             throw MCPError.invalidParams("That ID belongs to “\(goal.title)”, not “\(named)”. Nothing was deleted. Confirm which goal the player means.")
         }
         let receipt = try await journal.deleteForUndo(goal, in: scope, memories: memories)
-        return ["Deleted “\(goal.title)” from this play plan.",
+        return ["Deleted “\(names.goal(goal))” from this play plan.",
                 "To bring it back while the app is running, use undo_goal_deletion with undo_id \(receipt.uuidString).",
-                "It held:", describe(goal),
+                "It held:", describe(goal, names: names),
                 "Journal pages, bag counts and other goals are unchanged."]
             .joined(separator: "\n")
     }
@@ -144,11 +145,11 @@ enum PlayGoalTools {
     }
 
     static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool,
-                          includeMoveIn: Bool = false) throws -> (text: String, links: [PlayGoal]) {
+                          includeMoveIn: Bool = false, names: GameNames = .init()) throws -> (text: String, links: [PlayGoal]) {
         func summary(_ goal: PlayGoal) -> String {
-            guard includeMoveIn, goal.moveIn != nil, let detail = goal.savedPlanDetail else { return describe(goal) }
+            guard includeMoveIn, goal.moveIn != nil, let detail = goal.savedPlanDetail(names: names) else { return describe(goal, names: names) }
             let check = goal.isOpen ? " · Check progress with plan_neighbor_invitation, goal_id " + goal.id.uuidString : ""
-            return describe(goal) + "\n" + detail + check
+            return describe(goal, names: names) + "\n" + detail + check
         }
         if let value = arguments["goal_id"] {
             guard arguments.count == 1, case .string(let raw) = value, let id = UUID(uuidString: raw) else {
@@ -157,18 +158,18 @@ enum PlayGoalTools {
             guard let goal = plan.goals.first(where: { $0.id == id }) else {
                 return ("That goal is no longer in this plan. Search your current goals.", [])
             }
-            return (summary(goal) + packingNote(goal, plan: plan, onPlanet: onPlanet), [goal])
+            return (summary(goal) + packingNote(goal, plan: plan, onPlanet: onPlanet, names: names), [goal])
         }
         if let value = arguments["market_id"] {
             guard onPlanet, arguments.count == 1, case .string(let id) = value,
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw MCPError.invalidParams("Choose a planet and supply one exact market ID without other search fields.")
             }
-            let check = plan.checkCropGrade(id)
+            let check = plan.checkCropGrade(id, names: names)
             var text = check.report
             for goal in check.goals {
-                text += "\n" + describe(goal)
-                if let detail = goal.ingredientMatch(marketID: id) { text += "\n" + detail }
+                text += "\n" + describe(goal, names: names)
+                if let detail = goal.ingredientMatch(marketID: id, names: names) { text += "\n" + detail }
             }
             return (text, check.goals)
         }
@@ -176,30 +177,30 @@ enum PlayGoalTools {
             throw MCPError.invalidParams("Search this play plan with words from a saved goal.")
         }
         guard !plan.goals.isEmpty else { return ("This play plan has no saved goals.", []) }
-        let matches = plan.findGoals(query, includeMoveIn: includeMoveIn)
+        let matches = plan.findGoals(query, includeMoveIn: includeMoveIn, names: names)
         guard !matches.isEmpty else { return ("No matching goals in this plan. Try fewer words.", []) }
         let searched = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var text = matches.map { goal in
-            summary(goal) + (goal.ingredientMatch(query).map { "\n" + $0 } ?? "")
+            summary(goal) + (goal.ingredientMatch(query, names: names).map { "\n" + $0 } ?? "")
         }.joined(separator: "\n")
         let open = matches.filter { $0.isOpen }
         if matches.count == 1, let single = matches.first {
-            return (text + packingNote(single, plan: plan, onPlanet: onPlanet), [single])
-        } else if onPlanet, open.count == 1, let goal = open.first, let step = plan.packingStep(for: goal.id) {
-            text += "\nOnly open match · “\(goal.title)”\n" + step
-        } else if onPlanet, searched, let check = plan.packingForMatches(matches) {
-            let names = check.goals.map(\.title).joined(separator: ", ")
-            text += "\nOne bag for \(check.goals.count) matching goals · \(names)"
+            return (text + packingNote(single, plan: plan, onPlanet: onPlanet, names: names), [single])
+        } else if onPlanet, open.count == 1, let goal = open.first, let step = plan.packingStep(for: goal.id, names: names) {
+            text += "\nOnly open match · “\(names.goal(goal))”\n" + step
+        } else if onPlanet, searched, let check = plan.packingForMatches(matches, names: names) {
+            let titles = check.goals.map(names.goal).joined(separator: ", ")
+            text += "\nOne bag for \(check.goals.count) matching goals · \(titles)"
             text += "\nEach recipe at its saved batch and one item per gift. " + check.step
             return (text, check.goals)
         }
         return (text, [])
     }
 
-    private static func packingNote(_ goal: PlayGoal, plan: PlayGoals, onPlanet: Bool) -> String {
+    private static func packingNote(_ goal: PlayGoal, plan: PlayGoals, onPlanet: Bool, names: GameNames) -> String {
         guard onPlanet, goal.isOpen else { return "" }
         let setup = goal.setup.map { "\n" + $0.comparisonReport(in: plan) } ?? ""
-        let packing = plan.packingStep(for: goal.id).map { "\nFor this goal alone: " + $0 } ?? ""
+        let packing = plan.packingStep(for: goal.id, names: names).map { "\nFor this goal alone: " + $0 } ?? ""
         return setup + packing
     }
 
@@ -213,21 +214,22 @@ enum PlayGoalTools {
         return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "") + sighting + request
     }
 
-    static func describe(_ goal: PlayGoal) -> String {
+    static func describe(_ goal: PlayGoal, names: GameNames = .init()) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
         let status = goal.isPutAway ? "put away · excluded from visits and packing" : (goal.completed ? "completed" : "open")
         let batch = goal.batchSize > 1 ? " × \(goal.batchSize) crafts" : ""
-        let dish = goal.recipe.map { " · saved recipe: " + $0.title + batch } ?? ""
-        let gift = goal.giftVisit.map { "\n\($0.packingNote) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
+        let dish = goal.recipe.map { " · saved recipe: " + names.recipe($0) + batch } ?? ""
+        let gift = goal.giftVisit.map { "\n\(names.packingNote($0)) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
         let reports = goal.sightingReports.map { "\nSeparate sighting (saved \($0.savedAt.ISO8601Format())): " + $0.sighting.clues }
         let identification = goal.identifiedCreature.map { "\nPlayer's identification: " + $0 } ?? ""
         let story = goal.storyEntries.map { "\nPlayer's \($0.kind.title.lowercased()) (saved \($0.savedAt.ISO8601Format())): " + $0.text }
-        let summary = "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
+        let summary = "\(names.goal(goal)) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
         let setup = goal.setup.map { "\n" + $0.report } ?? ""
         return [summary, dish, gift, setup, playerNotes(goal), reports.joined(), story.joined(), identification].joined()
     }
 
-    static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> PlayGoal {
+    static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide,
+                      names: GameNames = .init()) async throws -> PlayGoal {
         let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "crafts", "note", "bookmark", "sighting", "discovery_name", "story_kind"]
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
@@ -278,7 +280,7 @@ enum PlayGoalTools {
             return try await journal.change(action, title: title, id: id, priority: integer("priority"),
                                                 minutes: integer("estimated_minutes"), recipe: recipe, note: note,
                                                 bookmark: bookmark, sighting: sighting, discoveryName: discovery,
-                                                storyKind: storyKind, crafts: integer("crafts"), in: scope)
+                                                storyKind: storyKind, crafts: integer("crafts"), in: scope, names: names)
         } catch PlayGoalJournal.InputError.ambiguousGoal {
             throw MCPError.invalidParams("Several goals match that title or recipe. List this plan’s goals and use the matching goal ID.")
         } catch PlayGoalJournal.InputError.missingGoal {

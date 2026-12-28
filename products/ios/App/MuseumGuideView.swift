@@ -56,7 +56,7 @@ struct MuseumGuideView: View {
                             selected = creature
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(creature.title).font(.headline)
+                                Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
                                 Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? "Donated" : "Not donated" } ?? "Unknown")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
@@ -75,17 +75,19 @@ struct MuseumGuideView: View {
         .navigationTitle("Omni-Gallery")
         .searchable(text: $query, prompt: "Creature name or ID")
         .onChange(of: query) { _ in visible = 30 }
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             notice = nil
             do {
                 plan = try await journal.read(scope)
-                guide = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(language: gameNames.code)
+                let result = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(language: gameNames.code)
+                try Task.checkCancellation()
+                guide = result
             } catch { if !Task.isCancelled { notice = error.localizedDescription } }
         }
         .sheet(item: $selected) { creature in
             NavigationStack {
                 Form {
-                    Text(creature.title).font(.headline)
+                    Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
                     Text(creature.id).font(.caption)
                     Picker("Visible mark", selection: $mark) {
                         Text("Donated").tag(MuseumDonation.Mark.donated)
@@ -126,6 +128,7 @@ struct MuseumGuideView: View {
 }
 
 private struct MuseumCatchTripView: View {
+    @Environment(\.gameNames) private var gameNames
     let guide: CreatureGuide
     let plan: PlayGoals
     @State private var conditions = CreatureGuide.Conditions()
@@ -155,7 +158,7 @@ private struct MuseumCatchTripView: View {
                 if outing.targets.isEmpty { Text("No confirmed undonated targets matched the directory.") }
                 ForEach(outing.targets) { creature in
                     VStack(alignment: .leading) {
-                        Text(creature.title).font(.headline)
+                        Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
                         Text(creature.clues).font(.footnote)
                         if let count = plan.recordedIngredients.first(where: { $0.itemID == creature.id }) {
                             Text("\(count.quantity) counted · \(count.observedAt.formatted()) · \(count.sourceLabel)").font(.caption)

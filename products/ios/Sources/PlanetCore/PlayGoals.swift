@@ -247,8 +247,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// Only list alternatives that have a confirmed link to this market grade.
-    public func ingredientMatch(marketID: String) -> String? {
-        ingredientMatch { marketIDs?[$0.id] == marketID }
+    public func ingredientMatch(marketID: String, names: GameNames = .init()) -> String? {
+        ingredientMatch(names: names) { marketIDs?[$0.id] == marketID }
     }
 
     private func ingredientMatch(names: GameNames = .init(), _ matches: (RecipeIngredient) -> Bool) -> String? {
@@ -378,38 +378,40 @@ public struct PlayAgenda: Sendable {
     /// Alternatives to the featured offer, each retaining the currently scheduled goals.
     public let otherVisits: [ExtensionOption]
 
-    fileprivate var orderComparison: String?
+    fileprivate var usualOrder: [PlayGoal]?
+    fileprivate var usualRemaining: Int?
 
     /// The full visit time before subtracting scheduled goals. Nil means the player set no budget.
     fileprivate var budget: Int?
 
     /// Explain what the first choice changed or why it couldn't lead this visit.
-    public func firstChoiceNotice(_ id: UUID?) -> String? {
+    public func firstChoiceNotice(_ id: UUID?, names: GameNames = .init()) -> String? {
         guard let id else { return nil }
         if let goal = skipped.first(where: { $0.id == id }) {
-            return "“\(goal.title)” is skipped. Bring it back to try it first."
+            return "“\(names.goal(goal))” is skipped. Bring it back to try it first."
         }
         if let goal = needsEstimate.first(where: { $0.id == id }) {
-            return "“\(goal.title)” needs a time estimate for this visit."
+            return "“\(names.goal(goal))” needs a time estimate for this visit."
         }
         if let goal = outsideBudget.first(where: { $0.id == id }) {
-            return "“\(goal.title)” needs more time than this visit allows."
+            return "“\(names.goal(goal))” needs more time than this visit allows."
         }
-        return selected.first?.id == id ? orderComparison : nil
+        guard selected.first?.id == id, let usualOrder else { return nil }
+        return compared(with: usualOrder, remaining: usualRemaining, names: names)
     }
 
-    fileprivate func compared(with previous: PlayAgenda, preview: Bool = false) -> String {
+    fileprivate func compared(with previous: [PlayGoal], remaining: Int?, preview: Bool = false, names: GameNames) -> String {
         let currentIDs = Set(selected.map(\.id))
-        let previousIDs = Set(previous.selected.map(\.id))
+        let previousIDs = Set(previous.map(\.id))
         if currentIDs == previousIDs {
             if preview {
-                return selected == previous.selected ? "Already first in this plan." : "Same goals, in a different order."
+                return selected == previous ? "Already first in this plan." : "Same goals, in a different order."
             }
-            return selected.first?.id == previous.selected.first?.id
+            return selected.first?.id == previous.first?.id
                 ? "Already first in your usual order." : "Same goals as usual, in a different order."
         }
-        let added = selected.filter { !previousIDs.contains($0.id) }.map { "“\($0.title)”" }
-        let displaced = previous.selected.filter { !currentIDs.contains($0.id) }.map { "“\($0.title)”" }
+        let added = selected.filter { !previousIDs.contains($0.id) }.map { "“\(names.goal($0))”" }
+        let displaced = previous.filter { !currentIDs.contains($0.id) }.map { "“\(names.goal($0))”" }
         let group = remainingMinutes == nil ? "your first three goals" : "this visit"
         let newTitles = added.joined(separator: ", ")
         let oldTitles = displaced.joined(separator: ", ")
@@ -426,7 +428,7 @@ public struct PlayAgenda: Sendable {
             let verb = added.count == 1 ? "takes" : "take"
             summary = "For \(group), \(newTitles) \(verb) the place of \(oldTitles)."
         }
-        if let remainingMinutes, let original = previous.remainingMinutes, original != remainingMinutes {
+        if let remainingMinutes, let original = remaining, original != remainingMinutes {
             if preview { return summary + " You’d have \(remainingMinutes) min free instead of \(original)." }
             let difference = abs(remainingMinutes - original)
             let direction = remainingMinutes > original ? "more" : "fewer"
@@ -644,13 +646,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// Offer a return to the newest open bookmark without overriding the player's visit choices.
-    public func bookmarkOffer(in agenda: PlayAgenda, preferring first: UUID? = nil)
+    public func bookmarkOffer(in agenda: PlayAgenda, preferring first: UUID? = nil, names: GameNames = .init())
         -> (goal: PlayGoal, bookmark: PlayGoal.Bookmark, preview: String, needsTime: Bool)? {
         guard !goals.contains(where: { $0.id == first && $0.isOpen }),
               let goal = latestOpenBookmark, let bookmark = goal.bookmark,
               agenda.selected.first?.id != goal.id,
               !agenda.skipped.contains(where: { $0.id == goal.id }),
-              let preview = firstChoicePreview(goal.id, in: agenda) else { return nil }
+              let preview = firstChoicePreview(goal.id, in: agenda, names: names) else { return nil }
         let needsTime = agenda.budget.map { (goal.minutes ?? .max) > $0 } ?? false
         return (goal, bookmark, preview, needsTime)
     }
@@ -682,18 +684,19 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         if let firstGoalID, visit.selected.first?.id == firstGoalID {
             let usual = schedule(budget: budget, personalMinutes: personalMinutes, skipping: ids, firstGoalID: nil,
                                  includeExtensions: false)
-            visit.orderComparison = visit.compared(with: usual)
+            visit.usualOrder = usual.selected
+            visit.usualRemaining = usual.remainingMinutes
         }
         return visit
     }
 
     /// Compare a new first choice with the visit on screen, including its temporary estimates and skips.
-    public func firstChoicePreview(_ id: UUID, in current: PlayAgenda) -> String? {
+    public func firstChoicePreview(_ id: UUID, in current: PlayAgenda, names: GameNames = .init()) -> String? {
         let trial = schedule(budget: current.budget, personalMinutes: current.personalMinutes,
                              skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
                              includeExtensions: false)
-        guard trial.selected.first?.id == id else { return trial.firstChoiceNotice(id) }
-        return trial.compared(with: current, preview: true)
+        guard trial.selected.first?.id == id else { return trial.firstChoiceNotice(id, names: names) }
+        return trial.compared(with: current.selected, remaining: current.remainingMinutes, preview: true, names: names)
     }
 
     private func schedule(budget: Int?, personalMinutes: Int, skipping ids: Set<UUID>, firstGoalID: UUID?,
@@ -1331,7 +1334,7 @@ public actor PlayGoalJournal {
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
                        bookmark: String? = nil, sighting: CreatureGuide.Sighting? = nil,
                        discoveryName: String? = nil, storyKind: PlayGoal.StoryEntry.Kind? = nil,
-                       crafts: Int? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
+                       crafts: Int? = nil, in scope: PlayGoalScope, names: GameNames = .init()) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         guard crafts.map({ action == .save && (1...PlayGoal.batchLimit).contains($0) }) != false else { throw InputError.invalidGoal }
@@ -1349,7 +1352,8 @@ public actor PlayGoalJournal {
             if let id { return goal.id == id }
             if recipe != nil && goal.giftVisit != nil { return false }
             if let recipe, let existing = goal.recipe, existing.slug != recipe.slug { return false }
-            return goal.title.caseInsensitiveCompare(name) == .orderedSame
+            return goal.title.caseInsensitiveCompare(name) == .orderedSame ||
+                names.goal(goal).caseInsensitiveCompare(name) == .orderedSame
         }
         guard matches.count <= 1 else { throw InputError.ambiguousGoal }
         guard matches.first != nil || (action == .save && id == nil) else { throw InputError.missingGoal }
@@ -1357,7 +1361,8 @@ public actor PlayGoalJournal {
         switch action {
         case .save:
             guard recipe == nil || goal.giftVisit == nil else { throw InputError.invalidGoal }
-            if guideMatches.isEmpty { goal.title = name }
+            // An edit using the displayed title must not freeze a translated label as player prose.
+            if guideMatches.isEmpty && name != names.goal(goal) { goal.title = name }
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
             if let note { goal.setNote(note) }

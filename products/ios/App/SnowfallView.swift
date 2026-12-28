@@ -84,7 +84,7 @@ struct SnowfallView: View {
         }
         .navigationTitle("Season of Snowfall")
         .scrollDismissesKeyboard(.immediately)
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 if sample {
@@ -92,7 +92,11 @@ struct SnowfallView: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(SnowfallGuide.self, from: Data(contentsOf: file))
-                } else { guide = try await SnowfallGuide.load(language: gameNames.code) }
+                } else {
+                    let result = try await SnowfallGuide.load(language: gameNames.code)
+                    try Task.checkCancellation()
+                    guide = result
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

@@ -132,11 +132,11 @@ public struct PantryMenu: Sendable {
         return Self(dishes: dishes, total: dishes.count, nextOffset: nil, unavailable: [])
     }
 
-    public func choices(in plan: PlayGoals, bestPaidFirst: Bool = false) -> [Choice] {
+    public func choices(in plan: PlayGoals, bestPaidFirst: Bool = false, names: GameNames = .init()) -> [Choice] {
         dishes.map { dish in
             let packing = bestPaidFirst
                 ? RecipePacking.cooking([(dish.recipe, 1)], in: plan, reserving: [:])
-                : dish.recipe.packing(in: plan)
+                : dish.recipe.packing(in: plan, names: names)
             return Choice(dish: dish, packing: packing)
         }.sorted {
             if $0.dish.ingredientListed != $1.dish.ingredientListed { return $0.dish.ingredientListed }

@@ -47,16 +47,20 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
             note.localizedCaseInsensitiveContains(query) || category.rawValue.localizedCaseInsensitiveContains(query)
     }
 
-    public var description: String {
+    public var description: String { description(names: .init()) }
+
+    public func description(names: GameNames) -> String {
         let detail = note.isEmpty ? "" : "\n" + note
         let capture = screenshotCapturedAt.map { " · Screenshot captured " + $0.ISO8601Format() } ?? ""
         let identity = catalogueID.map { " [\($0)]" } ?? ""
-        return "\(name) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + identity + capture + detail
+        return "\(names.note(self)) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + identity + capture + detail
     }
 
-    public var wantedAdvice: String {
+    public var wantedAdvice: String { wantedAdvice(names: .init()) }
+
+    public func wantedAdvice(names: GameNames) -> String {
         let hint = note.isEmpty ? "" : "\nYour note: " + note
-        return "Look for \(name) · \(category.rawValue.capitalized). From your wanted list. Time needed is unknown." + hint
+        return "Look for \(names.note(self)) · \(category.rawValue.capitalized). From your wanted list. Time needed is unknown." + hint
     }
 }
 

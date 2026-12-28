@@ -38,7 +38,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/search-index?lang=deu&langs=deu,eng":
             body = #"[{"id":"crop.1","kind":"crop","name":"Birne"}]"#
         case "/v1/search-index?lang=eng&langs=eng":
-            body = #"[{"id":"crop.1","kind":"crop","name":"Pear"}]"#
+            body = #"[{"id":"crop.1","kind":"crop","name":"Pear"},{"id":"recipe.77","kind":"recipe","name":"Oven-Baked Potato"}]"#
         case "/v1/crop?langs=deu,eng":
             body = #"[{"id":"crop.1","name":{"eng":"Pear","deu":"Birne"},"sellPrice":{"value":5}}]"#
         case "/v1/neighbor?langs=deu,eng":
@@ -110,6 +110,12 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             """#
         case "/v1/currency?langs=eng":
             body = #"[{"id":"currency.200003","name":{"eng":"Footprint"}}]"#
+        case "/v1/datasets/quests?langs=deu,eng":
+            body = #"""
+            {"sections":[{"id":"planet-memos","rows":[
+              {"memo":{"eng":"More New Kitchen Appliances","deu":"Neue Geräte"},
+               "unlock":{"eng":"Visit the workshop.","deu":"Besuche die Werkstatt."}}]}]}
+            """#
         case "/v1/datasets/quests?langs=eng":
             body = #"""
             {"sections":[{"id":"neighbor-memos","rows":[
@@ -360,6 +366,43 @@ final class NativeToolParityTests: XCTestCase {
         let unknown = try await publicTools.perform("browse_shops", argumentsJSON: #"{"currency":"Footprints","affordable":true}"#)
         XCTAssertTrue(unknown.contains("No confirmed Footprint balance"), unknown)
         await guides.close()
+    }
+
+    func testMixerQuestionUsesThePublicMemoAndItsGameTitle() async throws {
+        let guide = try await MemoGuide.load(using: reader(), language: "deu")
+        for question in ["What does the Mixer Memo need?", "Wo bekomme ich den Entsafter?"] {
+            let result = try XCTUnwrap(guide.search(question).first)
+            XCTAssertEqual(result.title, "Neue Geräte")
+            XCTAssertTrue(result.details.contains("Besuche die Werkstatt."))
+            XCTAssertTrue(guide.applianceClues(in: question).first?.contains("Neue Geräte") == true)
+        }
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        gradeReader: reader())
+        let tools = try await session.catalogue()
+        for tool in ["plan_memo", "search_game_guides", "search_catalogue"] {
+            let answer = try await tools.perform(tool, argumentsJSON: #"{"query":"What does the Mixer Memo need?"}"#)
+            XCTAssertTrue(answer.contains("Mobai") && answer.contains("Visit the workshop"), answer)
+        }
+        // An oven also bakes: the Memo joins the dishes the player may have meant.
+        let dishes = try await tools.perform("search_catalogue", argumentsJSON: #"{"query":"oven"}"#)
+        XCTAssertTrue(dishes.contains("Mobai") && dishes.contains("Oven-Baked Potato"), dishes)
+        await session.close()
+    }
+
+    func testDisplayNamesSurviveAColdReaderWithoutAResponseCache() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ParityCatalogue.self]
+        let online = CatalogueReader(session: URLSession(configuration: config), nameDirectory: folder)
+        let names = try await online.gameNames(.deu)
+        XCTAssertEqual(names.market("1", fallback: "Pear"), "Birne")
+        let reopened = CatalogueReader(session: URLSession(configuration: .ephemeral), nameDirectory: folder)
+        let saved = await reopened.savedNames(.deu)
+        XCTAssertEqual(saved?.market("1", fallback: "Pear"), "Birne")
+        XCTAssertTrue(saved?.matches("crop.1", query: "Pear") == true)
+        let other = await reopened.savedNames(.fra)
+        XCTAssertNil(other)
     }
 
     func testFeaturedWeeksUseServerClockAndApplianceQuestionsUseMemos() async throws {

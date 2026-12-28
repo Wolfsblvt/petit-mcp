@@ -99,7 +99,7 @@ private struct OrbitVisitCue: View {
             let current = visitAgenda(activePlan, at: clock.date)
             if let market, let current,
                let watch = (currentToday ? activePlan?.watches ?? [] : watches).first(where: { $0.evaluate(market, at: clock.date).reached }),
-               let reason = market.watchLead(at: clock.date, minutes: minutes, agenda: current, watches: [watch]) {
+               let reason = market.watchLead(at: clock.date, minutes: minutes, agenda: current, watches: [watch], names: gameNames) {
                 cue(title: "Price target met · " + gameNames.market(watch.itemID, fallback: watch.name), detail: reason,
                     action: "Check bids", symbol: "tag", open: openMarket)
             } else if let goal = current?.selected.first {

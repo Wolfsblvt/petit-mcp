@@ -65,13 +65,13 @@ public struct RecipePacking: Sendable {
 
     public func saleAdvice(in plan: PlayGoals, using shop: HomeShopReading?, keep: [String: Int] = [:],
                            at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(),
-                           confirmedBy stockDate: Date? = nil) -> MarketAdvice {
+                           confirmedBy stockDate: Date? = nil, names: GameNames = .init()) -> MarketAdvice {
         guard covered else { return MarketAdvice(report) }
         if !unresolvedMarketItems.isEmpty {
             return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
         }
         let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketUses, at: now, targetDough: targetDough, travel: travel,
-                                        confirmedBy: stockDate)
+                                        confirmedBy: stockDate, names: names)
         return MarketAdvice(report: report + "\n\n" + surplus.text, including: surplus)
     }
 }
@@ -114,8 +114,8 @@ extension SavedRecipe {
         }
     }
 
-    public func packing(in plan: PlayGoals, crafts: Int = 1) -> RecipePacking {
-        RecipePacking.pack([(nil, self, crafts)], in: plan)
+    public func packing(in plan: PlayGoals, crafts: Int = 1, names: GameNames = .init()) -> RecipePacking {
+        RecipePacking.pack([(nil, self, crafts)], in: plan, gameNames: names)
     }
 }
 
@@ -199,10 +199,10 @@ extension PlayGoals {
     }
 
     /// Share one bag across a search result without changing which goals are scheduled.
-    public func packingForMatches(_ matches: [PlayGoal]) -> (goals: [PlayGoal], step: String)? {
+    public func packingForMatches(_ matches: [PlayGoal], names: GameNames = .init()) -> (goals: [PlayGoal], step: String)? {
         let open = matches.filter { $0.packingTarget != nil }
         guard open.count > 1 else { return nil }
-        return (open, packOneEach(open).nextAction)
+        return (open, packOneEach(open, names: names).nextAction)
     }
 
     /// Compare a draft with the usual visit or individual goals, omitting the recipe being replaced.
@@ -224,15 +224,15 @@ extension PlayGoals {
     }
 
     /// Compare only open uses of this grade. A possible ingredient may be covered by another stack.
-    public func checkCropGrade(_ id: String) -> (goals: [PlayGoal], report: String) {
+    public func checkCropGrade(_ id: String, names: GameNames = .init()) -> (goals: [PlayGoal], report: String) {
         let matches = openPackingGoals.filter { $0.canUseCrop(id) }
         let crop = cropBag.first { $0.itemID == id }
-        var lines = [crop.map(cropReport) ?? "No count recorded for market grade [\(id)]."]
+        var lines = [crop.map { cropReport($0, names: names) } ?? "No count recorded for market grade [\(id)]."]
         guard !matches.isEmpty else {
             lines.append("No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling.")
             return ([], lines.joined(separator: "\n"))
         }
-        let packing = packOneEach(matches)
+        let packing = packOneEach(matches, names: names)
         lines.append(matches.count == 1 ? "For this goal alone" : "One bag for \(matches.count) matching goals")
         lines.append("Each recipe at its saved batch and one item per gift. This check doesn’t reserve anything.")
         if let crop, packing.covered, packing.unresolvedMarketItems.isEmpty, !needsRecount(crop) {
@@ -246,11 +246,11 @@ extension PlayGoals {
     }
 
     /// What to check for one open goal, independent of the order or budget of a visit.
-    public func packingStep(for goalID: UUID) -> String? {
+    public func packingStep(for goalID: UUID, names: GameNames = .init()) -> String? {
         guard let goal = goals.first(where: { $0.id == goalID && $0.isOpen }) else { return nil }
-        if goal.giftVisit != nil { return packRecipes([], giftGoals: [goalID]).nextAction }
+        if goal.giftVisit != nil { return packRecipes([], giftGoals: [goalID], names: names).nextAction }
         guard goal.recipe != nil else { return nil }
-        return packRecipes([(goalID, goal.batchSize)]).nextAction
+        return packRecipes([(goalID, goal.batchSize)], names: names).nextAction
     }
 
     /// Which stacks can't give up one unit without losing an ingredient? Try each open recipe's saved batch.
@@ -361,9 +361,9 @@ extension RecipePacking {
         for (id, recipe, crafts) in orders {
             guard let slots = recipe.requirements, !slots.isEmpty else {
                 if id == nil {
-                    return .unavailable("\(recipe.title) has no ingredient IDs. Check the requirements in game.")
+                    return .unavailable("\(gameNames.recipe(recipe)) has no ingredient IDs. Check the requirements in game.")
                 }
-                return .unavailable("\(recipe.title) has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements.")
+                return .unavailable("\(gameNames.recipe(recipe)) has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements.")
             }
             let title = gameNames.recipe(recipe)
             groups.append(("\(crafts) × \(title)", title, crafts, slots, recipe.marketIDs))
@@ -379,11 +379,11 @@ extension RecipePacking {
                     let linked = linkedCrops[item.id]
                     let bagMarket = linked?.count == 1 ? linked?.first?.itemID : nil
                     if let saved = group.grades?[item.id], let bagMarket, saved != bagMarket {
-                        return .unavailable("The saved goal and bag disagree on the market grade for \(item.name). Check the grade before selling.")
+                        return .unavailable("The saved goal and bag disagree on the market grade for \(gameNames.name(item.id, fallback: item.name)). Check the grade before selling.")
                     }
                     guard let market = group.grades?[item.id] ?? bagMarket else { continue }
                     if let prior = marketIDs[item.id], prior != market {
-                        return .unavailable("The saved goals disagree on the market grade for \(item.name). Refresh them before selling.")
+                        return .unavailable("The saved goals disagree on the market grade for \(gameNames.name(item.id, fallback: item.name)). Refresh them before selling.")
                     }
                     marketIDs[item.id] = market
                 }
@@ -414,7 +414,7 @@ extension RecipePacking {
                 let unreserved = max(0, row.quantity - (reserves[id] ?? 0))
                 if recountIDs.contains(id) {
                     // A stack held in full still needs its recount before the hold can be trusted.
-                    excludedRecounts.insert(names[id] ?? row.label)
+                    excludedRecounts.insert(gameNames.name(id, fallback: names[id] ?? row.label))
                 } else {
                     usable[id] = unreserved
                 }
@@ -442,8 +442,8 @@ extension RecipePacking {
                 lines.append("\n" + group.label)
             }
             guard let target = needed[index], !slot.choices.isEmpty else {
-                if firstCheck == nil { firstCheck = "Check the \(slot.label) requirement in the in-game recipe." }
-                lines.append("\(slot.label): check the required quantity and eligible items in game.")
+                if firstCheck == nil { firstCheck = "Check the \(label) requirement in the in-game recipe." }
+                lines.append("\(label): check the required quantity and eligible items in game.")
                 continue
             }
             let used = allocation[index]
@@ -488,7 +488,7 @@ extension RecipePacking {
         let giftChecks = usedRecounts.sorted().compactMap { id -> String? in
             guard let stack = counts[id],
                   let gift = plan.possibleGiftUse(of: stack, ingredientID: id, ingredientName: names[id], at: now) else { return nil }
-            let name = names[id] ?? stack.label
+            let name = gameNames.name(id, fallback: names[id] ?? stack.label)
             return "\(name) [\(id)] · \(stack.quantity) counted \(stack.observedAt.ISO8601Format()). "
                 + "Your gift report for \(gift.name) · \(gift.gift) · \(gift.timing.description) may affect this count."
         }
@@ -534,7 +534,7 @@ extension RecipePacking {
                 }
                 guard best > 0 else { continue }
                 guard let id = order.goalID else {
-                    previewAlternatives.append(SmallerPreview(slug: order.recipe.slug, title: order.recipe.title, crafts: best))
+                    previewAlternatives.append(SmallerPreview(slug: order.recipe.slug, title: gameNames.recipe(order.recipe), crafts: best))
                     continue
                 }
                 let title = plan.goals.first { $0.id == id }.map(gameNames.goal) ?? gameNames.recipe(order.recipe)

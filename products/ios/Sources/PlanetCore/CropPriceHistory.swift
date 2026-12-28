@@ -127,7 +127,7 @@ extension HomeShopReading {
     }
 
     /// Return the next change to the period shown with this exact pair of displays.
-    public func bidChangeReport(since: Date?, at now: Date) -> (text: String, next: Date?) {
+    public func bidChangeReport(since: Date?, at now: Date, names: GameNames = .init()) -> (text: String, next: Date?) {
         let displays = pricesByDate
         guard let latest = displays.last else { return ("No saved home bids.", nil) }
         let stamp = latest.observedAt.ISO8601Format()
@@ -155,7 +155,7 @@ extension HomeShopReading {
             guard let id = bid.itemID, !id.isEmpty, seen.insert(id).inserted,
                   let previous = earlier.quote(for: id).value, let current = latest.quote(for: id).value else { continue }
             matched = true
-            if previous != current { changes.append("\(bid.label) [\(id)] · \(previous) → \(current)") }
+            if previous != current { changes.append("\(names.bid(bid)) [\(id)] · \(previous) → \(current)") }
         }
         if changes.isEmpty {
             lines.append(matched ? "Confirmed bids for matching grades stayed the same." : "No matching grades with confirmed bids in both displays.")

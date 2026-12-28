@@ -100,12 +100,14 @@ struct CropCareView: View {
         }
         .navigationTitle("Crop care")
         .scrollDismissesKeyboard(.immediately)
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
-                if guide == nil {
-                    if sample { guide = try example("sample-farming") }
-                    else { guide = try await FarmingGuide.load(language: gameNames.code) }
+                if sample { guide = try example("sample-farming") }
+                else {
+                    let result = try await FarmingGuide.load(language: gameNames.code)
+                    try Task.checkCancellation()
+                    guide = result
                 }
                 if sample { table = try example("sample-seeds") }
                 else { table = try await CropTable.load(language: gameNames.code) }

@@ -18,6 +18,8 @@ Expand a dish to add it to wanted, mark it discovered or open its ingredients an
 
 Both **Discover a dish** and the public menu under **What can I make?** offer an **Ingredient** filter. Try Wheat or Egg. The phone searches Miracle Parade’s public ingredient list locally. A cooking link or exact ingredient label suggests a dish to check. A label can describe a group such as fruit. The bag comparison puts recipes that explicitly list the selected item first on each page. Another ingredient can still cover the same slot. Sprout can pass a game name such as Erdbeeren with `language` set to `deu`, an English name such as strawberries, or an exact crop, forage or creature ID in `ingredient` to `plan_dish_discoveries` or to `find_dishes_from_my_bag` with `browse` enabled.
 
+Ask **“What does the Mixer Memo need?”** or search **Memos and unlocks** for the appliance. Mixer, juicer, blender and the name in your game all lead to **More New Kitchen Appliances**. Sprout can show the title and requirements from the public quest table in your game language when available. Talk to Mobai and check your current stage in game.
+
 Ask “What can I cook that’s sweet?” or “Which dishes use strawberries? Should I cook them or sell them raw?” Both tools accept `dish_type` for Dessert, Drink, Soup and other listed types. Set `best_paid_first` to see the highest listed minimums first among similarly ready options. The bag check compares one dish at a time with the normal sell value of the exact ingredients allocated to it. Missing ingredients or prices leave the raw value unknown. Check the grade and today’s offer in game.
 
 ## What can I make?

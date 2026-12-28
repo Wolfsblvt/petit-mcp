@@ -6,13 +6,10 @@ extension CatalogueReader {
 
     /// Display names are separate from the original observations used to detect a possible gift.
     public func backpackReport(_ plan: PlayGoals, language: String) async throws -> String {
-        let ids = Set(plan.recordedIngredients.map(\.itemID) + plan.cropBag.compactMap(\.catalogueItemID))
-        guard !ids.isEmpty else { return plan.backpackReport }
-        let rows = try await nameIndex(language: language, publicGuide: true)
-        var names: [String: String] = [:]
-        for (row, english) in rows where ids.contains(row.id) {
-            names[row.id] = row.displayName ?? english?.displayName
-        }
+        guard let code = GameLanguage(rawValue: language) else { throw Failure.invalidQuery }
+        guard !plan.recordedIngredients.isEmpty || !plan.cropBag.isEmpty else { return plan.backpackReport }
+        if let saved = savedNames(code) { return plan.backpackReport(names: saved) }
+        let names = try await gameNames(code)
         return plan.backpackReport(names: names)
     }
 

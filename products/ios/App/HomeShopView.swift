@@ -534,7 +534,7 @@ private struct HomeBidAssessmentView: View {
         }
         .navigationTitle("Published price ranges")
         .searchable(text: $query, prompt: Text("Crop name or item ID"))
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             loadFailed = false
             do {
                 let table = try await CropTable.load(language: gameNames.code)
@@ -685,7 +685,7 @@ private struct PriceWatchesView: View {
                         if let preview {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Preview · not saved").font(.headline)
-                                Text(preview.label)
+                                Text(gameNames.watch(preview))
                                 MarketAdviceView(advice: preview.evaluate(reading, at: time).advice)
                             }
                         }
@@ -815,7 +815,7 @@ private struct HarvestView: View {
             TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
                 let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
                 let advice = validTarget && !harvest.isEmpty
-                    ? reading.harvestAdvice(harvest, at: at, targetDough: Int(target), travel: travel) : nil
+                    ? reading.harvestAdvice(harvest, at: at, targetDough: Int(target), travel: travel, names: gameNames) : nil
                 if wide {
                     HStack(alignment: .top, spacing: 28) {
                         ScrollView { quantities.padding(.vertical, 18) }

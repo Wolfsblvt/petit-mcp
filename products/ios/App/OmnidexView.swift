@@ -169,7 +169,7 @@ struct RewardVisit: View {
         }
         .navigationTitle("Omnidex rewards")
         .scrollDismissesKeyboard(.immediately)
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 playerPlan = try await journal.read(scope)
@@ -178,7 +178,11 @@ struct RewardVisit: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(OmnidexRewards.self, from: Data(contentsOf: file))
-                } else { guide = try await OmnidexRewards.load(language: gameNames.code) }
+                } else {
+                    let result = try await OmnidexRewards.load(language: gameNames.code)
+                    try Task.checkCancellation()
+                    guide = result
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

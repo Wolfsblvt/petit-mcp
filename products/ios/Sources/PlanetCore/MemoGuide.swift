@@ -34,9 +34,9 @@ public struct MemoGuide: Decodable, Sendable {
             var lines: [String] = []
             let people = (neighbor ?? []).compactMap { $0.name?.gameName(language) ?? $0.ref }
             if !people.isEmpty { lines.append("Neighbors: " + people.joined(separator: ", ")) }
-            if let condition = unlock?["eng"] { lines.append("Requirement: " + condition) }
-            if let story = description?["eng"] { lines.append("Story clues: " + story) }
-            if description?["eng"] == nil && unlock?["eng"] == nil { lines.append("Check the objective in your in-game Memo.") }
+            if let condition = unlock?.gameName(language) { lines.append("Requirement: " + condition) }
+            if let story = description?.gameName(language) { lines.append("Story clues: " + story) }
+            if description?.gameName(language) == nil && unlock?.gameName(language) == nil { lines.append("Check the objective in your in-game Memo.") }
             return lines
         }
     }
@@ -62,22 +62,64 @@ public struct MemoGuide: Decodable, Sendable {
         }
     }
 
-    // These Memos name an appliance explicitly. Recipe discovery levels are separate.
-    private static let appliances = [
-        "oven": "Try Out New Kitchen Appliances",
-        "blender": "More New Kitchen Appliances"
-    ]
+    // The game names and everyday aliases match the server's cookware lookup.
+    // Match the player's language only: "four potatoes" in English is not an oven.
+    private enum Appliance: CaseIterable {
+        case blender, oven
 
-    static func applianceMemo(for station: String?) -> String? {
-        station.flatMap { appliances[key($0)] }
+        var memo: String {
+            switch self {
+            case .blender: "More New Kitchen Appliances"
+            case .oven: "Try Out New Kitchen Appliances"
+            }
+        }
+
+        var names: [GameLanguage: String] {
+            switch self {
+            case .blender: [
+            .eng: "Blender", .deu: "Entsafter", .fra: "Mixeur", .spa: "Licuadora",
+            .por: "Liquidificador", .ita: "Frullatore", .rus: "Блендер", .tur: "Blender",
+            .vie: "Máy Ép Trái Cây", .tha: "เครื่องคั้นน้ำผลไม้", .jpn: "ミキサー", .kor: "착즙기",
+            .chs: "榨汁机", .cht: "榨汁機"
+            ]
+            case .oven: [
+            .eng: "Oven", .deu: "Ofen", .fra: "Four", .spa: "Horno",
+            .por: "Forno", .ita: "Forno", .rus: "Духовая печь", .tur: "Fırın",
+            .vie: "Lò Nướng", .tha: "เตาอบ", .jpn: "オーブン", .kor: "오븐",
+            .chs: "烤箱", .cht: "烤箱"
+            ]
+            }
+        }
+
+        func name(in language: GameLanguage) -> String { names[language] ?? names[.eng]! }
+
+        func matches(_ query: String, language: GameLanguage) -> Bool {
+            let local = MemoGuide.key(name(in: language))
+            if [.tha, .jpn, .kor, .chs, .cht].contains(language), query.contains(local) { return true }
+            let aliases = self == .blender ? ["mixer", "juicer"] : ["backofen"]
+            let words = aliases + [local, MemoGuide.key(name(in: .eng))]
+            return words.contains { word in
+                let pattern = #"(?<!\w)"# + NSRegularExpression.escapedPattern(for: word) + #"s?(?!\w)"#
+                return query.range(of: pattern, options: .regularExpression) != nil
+            }
+        }
     }
 
-    /// Recognize the appliance locally, including a question phrased in full.
-    public static func applianceClues(in query: String) -> [String] {
-        let words = Set(key(query).split { !$0.isLetter }.map(String.init))
-        return appliances.keys.sorted().compactMap { name in
-            guard words.contains(name) || words.contains(name + "s"), let memo = appliances[name] else { return nil }
-            return "\(name.capitalized) · Talk to Mobai. Check the Memo “\(memo)” for your current stage.\nhttps://miracleparade.com/data/quests"
+    static func applianceMemo(for station: String?, language: String = "eng") -> String? {
+        guard let station else { return nil }
+        let code = GameLanguage(rawValue: language) ?? .eng
+        return Appliance.allCases.first { $0.matches(key(station), language: code) }?.memo
+    }
+
+    private static func appliances(in query: String, language: GameLanguage) -> [Appliance] {
+        let said = key(query)
+        return Appliance.allCases.filter { $0.matches(said, language: language) }
+    }
+
+    /// Keep a useful answer even when the public quest table is unavailable.
+    public static func applianceClues(in query: String, language: GameLanguage = .eng) -> [String] {
+        appliances(in: query, language: language).map {
+            "\($0.name(in: language)) · Talk to Mobai. Check the Memo “\($0.memo)” for your current stage.\nhttps://miracleparade.com/data/quests"
         }
     }
 
@@ -102,10 +144,25 @@ public struct MemoGuide: Decodable, Sendable {
             .folding(options: .caseInsensitive, locale: nil).replacingOccurrences(of: "’", with: "'")
     }
 
+    /// Join the appliance to its published Memo by the English title. Keep all coincident titles.
+    public func applianceClues(in query: String) -> [String] {
+        let code = GameLanguage(rawValue: language) ?? .eng
+        let rows = sections.filter { $0.id == "planet-memos" }.flatMap(\.rows)
+        return Self.appliances(in: query, language: code).map { appliance in
+            let titles = rows.filter { Self.key($0.title) == Self.key(appliance.memo) }.map { $0.title(in: language) }
+            let title = titles.isEmpty ? appliance.memo : titles.joined(separator: "” or “")
+            return "\(appliance.name(in: code)) · Talk to Mobai. Check the Memo “\(title)” for your current stage.\nhttps://miracleparade.com/data/quests"
+        }
+    }
+
     /// Show features by default. Keep every possible Memo when titles coincide.
     public func search(_ query: String = "", neighbor: String = "") -> [Entry] {
         let key = Self.key(query)
-        let wanted = Self.applianceMemo(for: key).map(Self.key) ?? key
+        let appliances = Self.appliances(in: query, language: GameLanguage(rawValue: language) ?? .eng)
+        let wanted = appliances.isEmpty ? [key] : appliances.map { Self.key($0.memo) }
+        func matches(_ row: Row) -> Bool {
+            wanted.contains { $0.isEmpty || Self.key(row.title).contains($0) || Self.key(row.title(in: language)).contains($0) }
+        }
         let person = Self.key(neighbor)
         let features = sections.filter { $0.id == "feature-unlocks" }.flatMap(\.rows)
         let memos = sections.filter { ["neighbor-memos", "planet-memos"].contains($0.id) }
@@ -115,11 +172,11 @@ public struct MemoGuide: Decodable, Sendable {
             let names = (row.neighbor ?? []).compactMap { $0.name?.gameName(language) }
             let item = Entry(id: id, title: row.title(in: language), category: category, details: details.joined(separator: "\n"),
                              neighborNames: names, recipeClues: recipeClues)
-            if Self.key(row.title) == wanted || Self.key(item.title) == wanted { exact.append(item) } else { partial.append(item) }
+            if wanted.contains(Self.key(row.title)) || wanted.contains(Self.key(item.title)) { exact.append(item) } else { partial.append(item) }
         }
         if person.isEmpty {
             for (index, row) in features.enumerated() where !row.title.isEmpty {
-                guard wanted.isEmpty || Self.key(row.title).contains(wanted) || Self.key(row.title(in: language)).contains(wanted) else { continue }
+                guard matches(row) else { continue }
                 var details = row.clues(in: language)
                 var requiredMemos: [Row] = []
                 if let required = row.requiredMemo {
@@ -130,11 +187,11 @@ public struct MemoGuide: Decodable, Sendable {
                 append(row, "feature-\(index)", "Feature", details, recipeClues: requiredMemos.flatMap(\.recipeClues))
             }
         }
-        if !wanted.isEmpty || !person.isEmpty {
+        if !key.isEmpty || !person.isEmpty {
             for section in memos {
                 for (index, row) in section.rows.enumerated() where !row.title.isEmpty {
                     let title = Self.key(row.title)
-                    guard wanted.isEmpty || title.contains(wanted) || Self.key(row.title(in: language)).contains(wanted) else { continue }
+                    guard matches(row) else { continue }
                     let people = (row.neighbor ?? []).flatMap { [$0.ref, $0.name?["eng"], $0.name?[language]] }.compactMap { $0 }
                     guard person.isEmpty || people.contains(where: { Self.key($0) == person }) else { continue }
                     let unlocks = features.filter { $0.requiredMemo == title }.map { $0.title(in: language) }

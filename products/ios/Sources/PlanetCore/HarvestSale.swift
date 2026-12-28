@@ -162,12 +162,12 @@ private func confirmed(_ prices: [Int?]) -> Int? {
 extension HomeShopReading {
     /// Find a sale plan using home and at most one buyer on the paired crop board.
     public func harvestReport(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false,
-                              targetDough: Int? = nil, travel: SaleTravel = .init()) -> String {
-        harvestAdvice(harvest, at: now, exactItemIDs: exactItemIDs, targetDough: targetDough, travel: travel).text
+                              targetDough: Int? = nil, travel: SaleTravel = .init(), names: GameNames = .init()) -> String {
+        harvestAdvice(harvest, at: now, exactItemIDs: exactItemIDs, targetDough: targetDough, travel: travel, names: names).text
     }
 
     public func harvestAdvice(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false,
-                              targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
+                              targetDough: Int? = nil, travel: SaleTravel = .init(), names: GameNames = .init()) -> MarketAdvice {
         let source = "Starmigo home shop · \(observedAt.ISO8601Format())"
         let market = travel.homeOnly ? nil : board
         let evidence = [travel.note, source, market?.coverage].compactMap { $0 }.joined(separator: "\n")
@@ -192,7 +192,8 @@ extension HomeShopReading {
             let named: (String?) -> Bool = { $0?.caseInsensitiveCompare(query) == .orderedSame }
             // Skipping a buyer must not silently resolve an ambiguous crop to another grade.
             let exact = exactItemIDs || bids.contains { $0.itemID == query } || listed.contains { $0.itemID == query }
-            let matches = Set(bids.filter { named($0.name) }.compactMap(\.itemID) + listed.filter { named($0.name) }.map(\.itemID))
+            let matches = Set(bids.filter { named($0.name) || named(names.bid($0)) }.compactMap(\.itemID)
+                + listed.filter { named($0.name) || named(names.market($0.itemID, fallback: "")) }.map(\.itemID))
             if !exact && matches.count > 1 {
                 return MarketAdvice("Choose the grade of \(query) by item ID: \(matches.sorted().joined(separator: ", ")).")
             }
@@ -206,7 +207,7 @@ extension HomeShopReading {
             let groups = Dictionary(grouping: eligible, by: \.code)
             let buyers = groups.compactMapValues { confirmed($0.map(\.unitPrice)) }
             uncertain = uncertain || buyers.count < groups.count || (home.count > 1 && price == nil)
-            let name = home.compactMap(\.name).first ?? offers.compactMap(\.name).first ?? query
+            let name = names.market(id, fallback: home.compactMap(\.name).first ?? offers.compactMap(\.name).first ?? query)
             let label = id.map { "\(name) [\($0)]" } ?? name
             if let id, market?.leavesAwayBidsUnchecked(for: id) == true { outsideFilter.append(label) }
             stacks.append(PricedStack(label: label, units: stack.quantity, home: price, buyers: buyers))
