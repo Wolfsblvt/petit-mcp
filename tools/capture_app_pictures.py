@@ -47,6 +47,19 @@ def png_dimensions(path: Path) -> tuple[int, int]:
     return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
 
 
+def without_exif(jpeg: bytes) -> bytes:
+    """Drop the orientation tag XCTest leaves behind, or viewers turn the upright pixels again."""
+    if jpeg[:2] != b"\xff\xd8":
+        raise ValueError("Expected a JPEG picture.")
+    kept, at = [jpeg[:2]], 2
+    while jpeg[at:at + 1] == b"\xff" and jpeg[at + 1] != 0xDA:
+        end = at + 2 + int.from_bytes(jpeg[at + 2:at + 4], "big")
+        if jpeg[at + 1] != 0xE1:
+            kept.append(jpeg[at:end])
+        at = end
+    return b"".join(kept) + jpeg[at:]
+
+
 def export_pictures(run: Path, folder: str, dimensions: tuple[int, int], names: tuple[str, ...]) -> None:
     result = run / f"{folder}.xcresult"
     attachments = run / f"{folder}-attachments"
@@ -86,7 +99,8 @@ def export_pictures(run: Path, folder: str, dimensions: tuple[int, int], names: 
         else:
             # App Store Connect accepts JPEG. Encoding as JPEG removes alpha without resizing the capture.
             command("sips", *(("--rotate", "270") if turned[name] else ()), "-s", "format", "jpeg", "-s", "formatOptions", "100",
-                    str(source), "--out", str(output / f"{name}.jpg"))
+                    str(source), "--out", str(picture := output / f"{name}.jpg"))
+            picture.write_bytes(without_exif(picture.read_bytes()))
 
 
 def capture(run: Path, folder: str, simulator: tuple[str, str], dimensions: tuple[int, int],
