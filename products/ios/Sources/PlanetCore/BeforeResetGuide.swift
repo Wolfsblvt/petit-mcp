@@ -34,16 +34,35 @@ public struct BeforeResetGuide: Sendable {
             }
             return TimeZone(secondsFromGMT: hours * 3600)!
         }
+    }
 
-        /// The game hour and its next changeover in this server's fixed clock.
-        public func currentGameHour(at instant: Date = .now) -> (hour: Int, serverTime: String, validUntil: String) {
+    /// The hour on one game server, and until when the creatures listed for it stay.
+    ///
+    /// Creatures change at 06:00 and 18:00. The public listing doesn't say which side those two hours belong to.
+    public struct Clock: Hashable, Sendable {
+        private static let changes = [6, 18]
+        public let server: Server
+        public let hour: Int
+        public let now: Date
+        public let holdsUntil: Date
+
+        public init(_ server: Server, at now: Date = .now) {
             var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = zone
-            let parts = calendar.dateComponents([.year, .month, .day, .hour], from: instant)
-            let hour = parts.hour ?? 0
-            let nextHour = calendar.date(byAdding: .hour, value: 1, to: calendar.date(from: parts)!)!
-            let stamp = BeforeResetGuide.formatter("yyyy-MM-dd HH:mm", zone: zone)
-            return (hour, stamp.string(from: instant), stamp.string(from: nextHour))
+            calendar.timeZone = server.zone
+            let hour = calendar.component(.hour, from: now)
+            let next = Self.changes.contains(hour) ? hour + 1 : Self.changes.first { hour < $0 } ?? Self.changes[0] + 24
+            self.server = server
+            self.hour = hour
+            self.now = now
+            holdsUntil = calendar.startOfDay(for: now).addingTimeInterval(TimeInterval(next * 3600))
+        }
+
+        public func line(copy: AdviceLanguage) -> String {
+            let time = BeforeResetGuide.formatter("HH:mm", zone: server.zone)
+            let (current, end) = (time.string(from: now), time.string(from: holdsUntil))
+            return Self.changes.contains(hour)
+                ? copy.core("It’s %@ on the %@ server. Creatures change during this hour, so check in game.", current, server.displayName)
+                : copy.core("It’s %@ on the %@ server. The creatures change at %@.", current, server.displayName, end)
         }
     }
 

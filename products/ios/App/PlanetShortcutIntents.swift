@@ -43,7 +43,10 @@ struct CatchNowIntent: AppIntent {
         do { selection = try await PlanetShortcut.select(planet) }
         catch PlanetShortcut.Problem.choosePlanet { throw $planet.needsValueError("Which planet? You can also say Personal.") }
         let plan = try await PlayGoalJournal.device.read(selection.scope)
-        let hour = Calendar.current.component(.hour, from: now)
+        let server = GameServerChoice.saved(for: selection.scope)
+            ?? selection.scope.role.flatMap { BeforeResetGuide.Server(region: $0.server) }
+        let clock = server.map { BeforeResetGuide.Clock($0, at: now) }
+        let hour = clock?.hour ?? Calendar.current.component(.hour, from: now)
         var question = CatchGuide.Question(kind: kind?.kind, hour: hour)
         question.language = GameLanguage.selected.rawValue
         question.useHome(HomeGalaxy(plan: plan, readings: selection.readings, at: now))
@@ -55,7 +58,7 @@ struct CatchNowIntent: AppIntent {
             let matches = rows.isEmpty ? "No catches listed for this hour." : "You might find " + rows.joined(separator: ", ") + "."
             let season = saved.answer.question.season == nil ? " Season unconfirmed." : ""
             let area = question.region == nil ? " Galaxy unconfirmed." : ""
-            text = matches + " Saved guide\(PlanetShortcut.dated(saved.referenceDate)). Using your phone’s hour.\(season)\(area) Check conditions in game."
+            text = matches + " Saved guide\(PlanetShortcut.dated(saved.referenceDate)). \(clock?.line(copy: .tool) ?? "Using your phone’s hour.")\(season)\(area) Check conditions in game."
             let names = saved.answer.rows.map { row in
                 row.place.map { String(localized: "\(row.name) at \($0)") } ?? row.name
             }
@@ -63,7 +66,8 @@ struct CatchNowIntent: AppIntent {
             let result = names.isEmpty ? String(localized: "No catches listed for this hour.")
                 : String(localized: "You might find \(list).")
             let date = PlanetShortcut.shownDate(saved.referenceDate)
-            let source = String(localized: "Saved guide · \(date). Using your phone’s hour.")
+            let source = clock.map { String(localized: "Saved guide · \(date).") + " " + $0.line(copy: .player) }
+                ?? String(localized: "Saved guide · \(date). Using your phone’s hour.")
             var lines = [result, source]
             if saved.answer.question.season == nil { lines.append(String(localized: "Season unconfirmed.")) }
             if question.region == nil { lines.append(String(localized: "Galaxy unconfirmed.")) }

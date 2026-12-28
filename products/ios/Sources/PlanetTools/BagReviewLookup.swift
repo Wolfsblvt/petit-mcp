@@ -4,7 +4,7 @@ import PlanetCore
 
 enum BagReviewLookup {
     static let earnings = Tool(name: "plan_earn_dough", title: "How do I earn the most Dough tonight?",
-        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. For furniture use find_crafts_from_my_bag with for_dough. Pass minutes, game conditions, language and said_counts by name for this answer only. Use planet_hour now and game_server when the player names a server. Season defaults to the current calendar; use year for all seasons. Use keep_in_bag for extra holds by ID. Keep collection needs. Use missing_dough for a date from saved balances. Give dated prices per item, not an evening total.",
+        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. For furniture use find_crafts_from_my_bag with for_dough. Pass minutes, game conditions, language and said_counts by name for this answer only. planet_hour now is the hour on the planet’s game server, or on game_server. Season defaults to the current calendar; use year for all seasons. Use keep_in_bag for extra holds by ID. Keep collection needs. Use missing_dough for a date from saved balances. Give dated prices per item, not an evening total.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
             "missing_dough": ["type": "integer", "minimum": 0],
@@ -13,7 +13,7 @@ enum BagReviewLookup {
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
                                      ["type": "string", "description": "Now, tonight (22) or by day (12)"]]],
-            "game_server": ["type": "string", "enum": ["os_usa", "os_euro", "os_asia", "os_cht", "heart_of_luca"]],
+            "game_server": BeforeResetLookup.clockFields["game_server"]!,
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
             "galaxy": CatchAndGiveLookup.galaxyField,
             "region": ["type": "string", "enum": ["hexia", "tafa", "starsea"]]
@@ -50,7 +50,7 @@ enum BagReviewLookup {
         }
         let report = try await reader.doughPlan(plan: plan, said: said, keep: keep, question: question,
                                                minutes: minutes, shop: shop, priceTime: priceTime, presentation: copy)
-        let text = [question.currentTimeLine(copy: copy), outlook, report.text].compactMap { $0 }.joined(separator: "\n\n")
+        let text = [question.clock?.line(copy: copy), outlook, report.text].compactMap { $0 }.joined(separator: "\n\n")
         return (text, report)
     }
 

@@ -150,7 +150,7 @@ enum MuseumLookup {
         }
         let outing = guide.outing(targets: targets, conditions: filters.conditions)
         var lines = [report(saved, names: copy.usesLocalizedProse ? await reader.displayNames() : .init(), copy: copy)] + gallery.lines
-        if let currentServerTime = filters.currentServerTime { lines.insert(currentServerTime, at: 0) }
+        if let clock = filters.clock { lines.insert(clock.line(copy: copy), at: 0) }
         if !reports.isEmpty { lines.insert(copy.tools("Saved marks before this comparison"), at: 0) }
         if let notice = guide.directory.offlineNotice { lines.append(notice) }
         if let notice = guide.isletNotice { lines.append(notice) }

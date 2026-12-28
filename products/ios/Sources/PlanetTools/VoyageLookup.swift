@@ -16,7 +16,7 @@ enum VoyageLookup {
                 "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
                 "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
                 "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23], ["type": "string", "enum": ["now"]]]],
-                "game_server": ["type": "string", "enum": ["os_usa", "os_euro", "os_asia", "os_cht", "heart_of_luca"]],
+                "game_server": BeforeResetLookup.clockFields["game_server"]!,
                 "voyage_unlocked": ["type": "boolean"],
                 "anchors": count, "planned_landings": ["type": "integer", "minimum": 1],
                 "zone": name, "destination": name, "dockable_islets": choices,
@@ -36,11 +36,9 @@ enum VoyageLookup {
         var clockLine: String?
         var decodedValues = values
         if case .string("now")? = values["planet_hour"] {
-            guard let clock = CatchAndGiveLookup.gameClock(values["game_server"], role: role, readings: readings, at: referenceTime ?? .now) else {
-                throw MCPError.invalidParams("Which game server? Give game_server or connect a saved planet server before asking for now.")
-            }
+            let clock = try CatchAndGiveLookup.clockForNow(values["game_server"], role: role, readings: readings, at: referenceTime ?? .now)
             decodedValues["planet_hour"] = .int(clock.hour)
-            clockLine = "Current game hour · \(clock.server.displayName) · \(clock.serverTime) · valid until \(clock.validUntil)"
+            clockLine = clock.line(copy: .tool)
         }
         decodedValues.removeValue(forKey: "game_server")
         let report: VoyageGuide.Report

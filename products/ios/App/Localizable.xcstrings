@@ -32128,6 +32128,17 @@
         }
       }
     },
+    "Saved guide · %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherter Guide · %@."
+          }
+        }
+      }
+    },
     "Saved guide · %@. Using your phone’s hour.": {
       "extractionState": "manual",
       "localizations": {

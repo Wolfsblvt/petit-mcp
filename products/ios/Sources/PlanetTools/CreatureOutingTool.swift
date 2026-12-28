@@ -7,7 +7,8 @@ public struct CreatureOutingSelection: Hashable, Sendable {
     public let query: String
     public let conditions: CreatureGuide.Conditions
     public var includeVignettes = false
-    public var currentServerTime: String?
+    /// The game clock behind “now”.
+    public var clock: BeforeResetGuide.Clock?
 }
 
 /// Use the in-game conditions supplied by the player. The phone's clock and weather can differ.
@@ -17,7 +18,7 @@ enum CreatureOutingTool {
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23], ["type": "string", "enum": ["now"]]]],
-            "game_server": ["type": "string", "enum": ["os_usa", "os_euro", "os_asia", "os_cht", "heart_of_luca"]]
+            "game_server": BeforeResetLookup.clockFields["game_server"]!
     ]
 
     static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
@@ -63,16 +64,13 @@ enum CreatureOutingTool {
             query = value.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var inputs = arguments
-        var currentServerTime: String?
+        var clock: BeforeResetGuide.Clock?
         if case .string("now")? = arguments["planet_hour"] {
-            guard let clock = CatchAndGiveLookup.gameClock(arguments["game_server"], role: role, readings: readings, at: now) else {
-                throw MCPError.invalidParams("Which game server? Give game_server or connect a saved planet server before asking for now.")
-            }
-            inputs["planet_hour"] = .int(clock.hour)
-            currentServerTime = "Current game hour · \(clock.server.displayName) · \(clock.serverTime) · valid until \(clock.validUntil)"
+            let now = try CatchAndGiveLookup.clockForNow(arguments["game_server"], role: role, readings: readings, at: now)
+            inputs["planet_hour"] = .int(now.hour)
+            clock = now
         }
-        return CreatureOutingSelection(query: query, conditions: try conditions(inputs), includeVignettes: includeVignettes,
-                                       currentServerTime: currentServerTime)
+        return CreatureOutingSelection(query: query, conditions: try conditions(inputs), includeVignettes: includeVignettes, clock: clock)
     }
 
     private static func conditions(_ arguments: [String: Value]) throws -> CreatureGuide.Conditions {
@@ -196,14 +194,14 @@ enum CreatureOutingTool {
             question.useHome(home)
             question.language = language
             let catches = try await CatchGuide.answer(question, using: reader, sample: sample, plan: plan)
-            return [filters.currentServerTime, "No wanted creatures on this planet. Here’s what could come out in those conditions.", catches.text]
+            return [filters.clock?.line(copy: .tool), "No wanted creatures on this planet. Here’s what could come out in those conditions.", catches.text]
                 .compactMap { $0 }.joined(separator: "\n")
         }
         let guide = try await CreatureGuide.load(using: reader, language: language)
         let outing = guide.outing(for: wanted, conditions: conditions)
         let title = conditions.biome?.title ?? "Possible islet stops"
         var lines = [title + " · Check unlocks, weather and sightings in game."]
-        if let currentServerTime = filters.currentServerTime { lines.insert(currentServerTime, at: 0) }
+        if let clock = filters.clock { lines.insert(clock.line(copy: .tool), at: 0) }
         if let notice = guide.directory.offlineNotice { lines.append(notice) }
         if conditions.includesIslets, let notice = guide.isletNotice { lines.append(notice) }
         if outing.stops.isEmpty && !(conditions.includesIslets && guide.missingIslets) {

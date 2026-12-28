@@ -11,7 +11,7 @@ enum FriendVisitLookup {
     private static let conditions: Set<String> = ["language", "season", "planet_hour", "game_server", "weather", "galaxy"]
 
     static let tool = Tool(name: "plan_friend_visit", title: "Get ready for a friend’s visit",
-        description: "My friend is coming over to my planet, can you help me get it ready? I’m visiting a friend, what should I bring? Can we visit each other from different servers? Use part hosting when they come here and visiting when the player goes there. Call it right away without asking who the friend is. Galaxy is where the visit happens, so name the friend’s when visiting. Use planet_hour now and game_server when the player names a server. It checks materials for a gift, spare things and flowers after saved plans, the player’s own places to show, and one catching stop to share. Give a short plan. Counts said here are not saved, and nothing about the friend is saved or sent.",
+        description: "My friend is coming over to my planet, can you help me get it ready? I’m visiting a friend, what should I bring? Can we visit each other from different servers? Use part hosting when they come here and visiting when the player goes there. Call it right away without asking who the friend is. Galaxy is where the visit happens, so name the friend’s when visiting. planet_hour now is the hour on the planet’s game server, or on game_server. It checks materials for a gift, spare things and flowers after saved plans, the player’s own places to show, and one catching stop to share. Give a short plan. Counts said here are not saved, and nothing about the friend is saved or sent.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "part": ["type": "string", "enum": ["hosting", "visiting"]],
             "language": CatalogueLanguage.schema, "said_counts": PantryLookup.saidCountsSchema,
@@ -19,7 +19,7 @@ enum FriendVisitLookup {
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
             "planet_hour": ["anyOf": [["type": "integer", "minimum": 0, "maximum": 23],
                                       ["type": "string", "description": "Now, tonight (22) or by day (12)"]]],
-            "game_server": ["type": "string", "enum": ["os_usa", "os_euro", "os_asia", "os_cht", "heart_of_luca"]],
+            "game_server": BeforeResetLookup.clockFields["game_server"]!,
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
             "galaxy": CatchAndGiveLookup.galaxyField
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -38,6 +38,6 @@ enum FriendVisitLookup {
             hosting: hosting, plan: plan, said: args["said_counts"].map(PantryLookup.saidStacks) ?? [],
             keep: NeighborGiftRoundLookup.reserves(args["keep_in_bag"]), question: question,
             show: hosting ? Array(JournalTreasures(pages: pages, plan: plan).lines.prefix(3)) : [])
-        return [question.currentTimeLine(copy: .tool), report].compactMap { $0 }.joined(separator: "\n\n")
+        return [question.clock?.line(copy: .tool), report].compactMap { $0 }.joined(separator: "\n\n")
     }
 }

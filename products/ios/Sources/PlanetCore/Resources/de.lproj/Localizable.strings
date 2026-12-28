@@ -29,8 +29,11 @@
 "Cook · %@" = "Kochen · %@";
 "Craft %@" = "%@ herstellen";
 "Crop bid · Recheck before selling" = "Ernteangebot · Vor dem Verkauf erneut prüfen";
+"not out right now" = "gerade nicht unterwegs";
+"Not out right now" = "Gerade nicht unterwegs";
+"It’s %@ on the %@ server. Creatures change during this hour, so check in game." = "Auf dem Server %2$@ ist es %1$@ Uhr. In dieser Stunde wechseln die Lebewesen, also schau im Spiel nach.";
+"It’s %@ on the %@ server. The creatures change at %@." = "Auf dem Server %2$@ ist es %1$@ Uhr. Die Lebewesen wechseln um %3$@ Uhr.";
 "Current season unavailable. Check it in game." = "Aktuelle Jahreszeit unbekannt. Prüfe sie im Spiel.";
-"Current game hour · %@." = "Aktuelle Spielstunde · %@.";
 "Deadline falls during this visit" = "Die Frist endet während dieses Besuchs";
 "Deadline passed · %@" = "Frist abgelaufen · %@";
 "Deadline unknown" = "Frist unbekannt";
