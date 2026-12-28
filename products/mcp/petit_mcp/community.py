@@ -49,7 +49,7 @@ from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, Submitte
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
 from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
-from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, find_goals, goals_for_planet, journal_page_hint, plan_goals, session_settings
+from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SETUP_VIEW, SNOWFALL_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
@@ -3180,14 +3180,14 @@ def application(settings: CommunitySettings, keys=None):
     async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
         """Recall where you left off. What did I promise myself, or want to go back for? Check search_journal_pages too, because
         wishes often sit in a page rather than a goal. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
-        Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
+        Pass goal_id alone to read one current entry by exact ID. An empty result means no match, and names the open goals in case one was saved in other words.
         For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
         Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
         Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
         goals = await journal.list(player_subject(), recall=True)
-        return {"source": "player journal", "query": query, "goals": find_goals(goals, query, goal_id), **journal_page_hint(goal_id)}
+        return goal_list(goals, query, goal_id)
 
     @app.tool(annotations=READ_SOURCE)
     async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",

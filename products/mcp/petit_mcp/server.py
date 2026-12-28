@@ -37,7 +37,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits, GoalPage
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, goals_for_planet, journal_page_hint, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -90,6 +90,8 @@ PLAYER_QUESTIONS = (
     "totals with record_named_bag_counts, visits or gifts with record_neighbor_visit, "
     "memories with remember_journal_page, such as a friend's planet code and what they like, with the planet when it belongs to one. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
+    "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
+    "Mark the matching goal with finish_goal, say so, and offer to keep the moment with remember_journal_page. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
@@ -2145,13 +2147,13 @@ async def plan_saved_setup_goal(goal_id: GoalId, language: Language = "eng") -> 
 def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
     """Recall where you left off. What did I promise myself, or want to go back for? Check search_journal_pages too, because
     wishes often sit in a page rather than a goal. Find words in titles, notes, bookmarks, story entries, recipes, setup requirements or a decorating look, newest bookmarks first.
-    Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
+    Pass goal_id alone to read one current entry by exact ID. An empty result means no match, and names the open goals in case one was saved in other words.
     For why the player wanted it, read journal_page and supporting_journal_pages. A correction supersedes the earlier account.
     Only recallable pages appear. Use their scope and entry_id to reopen the page or its pictures.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     Use plan_saved_setup_goal to compare a saved setup with its planet's recorded bag.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(recall=True), query, goal_id), **journal_page_hint(goal_id)}
+    return goal_list(journal().list_goals(recall=True), query, goal_id)
 
 
 @mcp.tool(annotations=READ_SOURCE)
