@@ -324,6 +324,11 @@ class CommunityJournal:
                 PRIMARY KEY (issuer, player, uid, server, item_id))""")
             await conn.execute("""ALTER TABLE petit_ingredient_counts ADD COLUMN IF NOT EXISTS
                 source text NOT NULL DEFAULT 'player_report' CHECK(source IN ('player_report','screenshot'))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_dough_history (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                observed_at timestamptz NOT NULL, quantity bigint NOT NULL CHECK(quantity >= 0),
+                source text NOT NULL CHECK(source IN ('player_report','screenshot')),
+                PRIMARY KEY (issuer,player,uid,server,observed_at))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_omnidex_counts (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 track text NOT NULL, collected bigint NOT NULL, total bigint NOT NULL, observed_at timestamptz NOT NULL,
@@ -949,7 +954,20 @@ class CommunityJournal:
         check_observation_time(observed_at)
         owner = (self.settings.issuer, player, uid, server)
         same_time = set()
+        historical = set()
         async with self.connect() as conn:
+            if wallet.DOUGH in counts:
+                await self._lock_bag(conn, owner)
+                prior = await (await conn.execute("""SELECT quantity,observed_at,source FROM petit_ingredient_counts
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s FOR UPDATE""",
+                                                   (*owner, wallet.DOUGH))).fetchone()
+                if prior and observed_at < prior["observed_at"]:
+                    if await self._archive_dough(conn, owner, observed_at, counts[wallet.DOUGH], source):
+                        historical.add(wallet.DOUGH)
+                    else:
+                        same_time.add(wallet.DOUGH)
+                elif prior and observed_at > prior["observed_at"]:
+                    await self._archive_dough(conn, owner, prior["observed_at"], prior["quantity"], prior["source"])
             result = await conn.execute("""INSERT INTO petit_ingredient_counts AS saved
                 (issuer,player,uid,server,item_id,quantity,observed_at,source)
                 SELECT %s,%s,%s,%s,stack.item_id,stack.quantity,%s,%s
@@ -959,12 +977,12 @@ class CommunityJournal:
                 WHERE excluded.observed_at > saved.observed_at OR (excluded.observed_at = saved.observed_at
                     AND (excluded.source = 'player_report' OR (saved.source = 'screenshot' AND saved.quantity = excluded.quantity)))
                 RETURNING item_id""", (*owner, observed_at, source, list(counts), list(counts.values())))
-            recorded = {row["item_id"] for row in await result.fetchall()}
+            recorded = historical | {row["item_id"] for row in await result.fetchall()}
             if source == "screenshot" and len(recorded) != len(counts):
                 held = await conn.execute("""SELECT item_id FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
                     AND uid=%s AND server=%s AND observed_at=%s AND item_id=ANY(%s::text[])""",
                     (*owner, observed_at, sorted(counts.keys() - recorded)))
-                same_time = {row["item_id"] for row in await held.fetchall()}
+                same_time.update(row["item_id"] for row in await held.fetchall())
         return bag_receipt(counts, recorded, observed_at.astimezone(UTC).isoformat(timespec="microseconds"), same_time=same_time)
 
     async def ingredient_counts(self, player, uid, server):
@@ -974,12 +992,61 @@ class CommunityJournal:
                 (self.settings.issuer, player, uid, server))
             return [{**row, "observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()]
 
-    async def forget_ingredient(self, player, uid, server, item_id):
+    @staticmethod
+    async def _lock_bag(conn, owner):
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (json.dumps(["bag_change", *owner]),))
+
+    @staticmethod
+    async def _archive_dough(conn, owner, observed_at, quantity, source):
+        result = await conn.execute("""INSERT INTO petit_dough_history AS saved VALUES (%s,%s,%s,%s,%s,%s,%s)
+            ON CONFLICT(issuer,player,uid,server,observed_at) DO UPDATE SET quantity=excluded.quantity,source=excluded.source
+            WHERE excluded.source='player_report' OR (saved.source='screenshot' AND saved.quantity=excluded.quantity)""",
+                                    (*owner, observed_at, quantity, source))
+        return result.rowcount
+
+    async def dough_counts(self, player, uid, server):
+        owner = (self.settings.issuer, player, uid, server)
         async with self.connect() as conn:
-            result = await conn.execute("""DELETE FROM petit_ingredient_counts
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""",
-                (self.settings.issuer, player, uid, server, item_id))
-            return {"item_id": item_id, "removed": bool(result.rowcount)}
+            result = await conn.execute("""SELECT item_id,quantity,observed_at,source FROM petit_ingredient_counts
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id='currency.200002' UNION ALL
+                SELECT 'currency.200002',quantity,observed_at,source FROM petit_dough_history
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY observed_at DESC""", (*owner, *owner))
+            return [{**row, "observed_at": row["observed_at"].astimezone(UTC).isoformat()} for row in await result.fetchall()]
+
+    async def forget_ingredient(self, player, uid, server, item_id, observed_at=None):
+        if observed_at is not None and item_id != wallet.DOUGH:
+            raise ValueError("A dated removal is only available for Dough.")
+        owner = (self.settings.issuer, player, uid, server)
+        async with self.connect() as conn:
+            if item_id == wallet.DOUGH:
+                await self._lock_bag(conn, owner)
+            if observed_at is None:
+                result = await conn.execute("""DELETE FROM petit_ingredient_counts
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""", (*owner, item_id))
+                removed = result.rowcount
+                if item_id == wallet.DOUGH:
+                    history = await conn.execute("""DELETE FROM petit_dough_history
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", owner)
+                    removed += history.rowcount
+            else:
+                history = await conn.execute("""DELETE FROM petit_dough_history
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND observed_at=%s""", (*owner, observed_at))
+                result = await conn.execute("""DELETE FROM petit_ingredient_counts
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s AND observed_at=%s""",
+                                            (*owner, item_id, observed_at))
+                removed = history.rowcount + result.rowcount
+                if result.rowcount:
+                    prior = await (await conn.execute("""SELECT observed_at,quantity,source FROM petit_dough_history
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY observed_at DESC LIMIT 1""",
+                                                       owner)).fetchone()
+                    if prior:
+                        await conn.execute("""INSERT INTO petit_ingredient_counts
+                            (issuer,player,uid,server,item_id,quantity,observed_at,source) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                           (*owner, item_id, prior["quantity"], prior["observed_at"], prior["source"]))
+                        await conn.execute("""DELETE FROM petit_dough_history
+                            WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND observed_at=%s""",
+                                           (*owner, prior["observed_at"]))
+            return {"item_id": item_id, "removed": bool(removed)}
 
     async def _stored_bag_change(self, conn, owner, change_id, *, lock: bool = False) -> dict | None:
         result = await conn.execute("""SELECT change_id,fingerprint,status,receipt,stacks FROM petit_bag_changes
@@ -1001,7 +1068,7 @@ class CommunityJournal:
         owner = (self.settings.issuer, player, uid, server)
         async with self.connect() as conn:
             # One planet's bag changes take turns, so two calls never start from the same count.
-            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (json.dumps(["bag_change", *owner]),))
+            await self._lock_bag(conn, owner)
             if repeated := bag_changes.replay(await self._stored_bag_change(conn, owner, change_id, lock=True), request):
                 return repeated
             result = await conn.execute("""SELECT item_id,quantity,observed_at,source FROM petit_ingredient_counts
@@ -1014,11 +1081,19 @@ class CommunityJournal:
             for outcome in outcomes:
                 if outcome["status"] != "saved":
                     continue
-                written = bag_changes.dated(outcome, before[outcome["item_id"]]["observed_at"], now)
+                previous = before[outcome["item_id"]]
+                previous_at = datetime.fromisoformat(previous["observed_at"])
+                written = bag_changes.dated(outcome, previous["observed_at"], now)
+                archived = outcome["item_id"] == wallet.DOUGH and written > previous_at
+                if archived:
+                    await self._archive_dough(conn, owner, previous_at, previous["quantity"], previous["source"])
                 await conn.execute("""UPDATE petit_ingredient_counts SET quantity=%s, observed_at=%s, source='player_report'
                     WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""",
                                    (writes[outcome["item_id"]], written, *owner, outcome["item_id"]))
-                stacks.append(bag_changes.stored_stack(outcome, written.isoformat(), before[outcome["item_id"]]))
+                stack = bag_changes.stored_stack(outcome, written.isoformat(), previous)
+                if archived:
+                    stack["archived_dough"] = True
+                stacks.append(stack)
             answer = bag_changes.receipt(change_id, now.isoformat(), outcomes, unresolved)
             if stacks:
                 await conn.execute("""INSERT INTO petit_bag_changes
@@ -1031,7 +1106,7 @@ class CommunityJournal:
         """Put back each stack the change left alone since, and say plainly which ones were counted again."""
         owner = (self.settings.issuer, player, uid, server)
         async with self.connect() as conn:
-            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (json.dumps(["bag_change", *owner]),))
+            await self._lock_bag(conn, owner)
             stored = await self._stored_bag_change(conn, owner, change_id, lock=True)
             if stored is None:
                 return {"status": "unknown_change", "change_id": str(change_id),
@@ -1042,12 +1117,22 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=ANY(%s::text[]) FOR UPDATE""",
                                         (*owner, [stack["item_id"] for stack in stored["stacks"]]))
             current = {row["item_id"]: {**row, "observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()}
-            restore, kept = bag_changes.restorable(stored["stacks"], current)
+            prior = None
+            if any(stack.get("archived_dough") for stack in stored["stacks"]):
+                row = await (await conn.execute("""SELECT observed_at,quantity,source FROM petit_dough_history
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY observed_at DESC LIMIT 1""",
+                                               owner)).fetchone()
+                prior = {**row, "observed_at": row["observed_at"].isoformat()} if row else None
+            restore, kept = bag_changes.restorable(stored["stacks"], current, dough_history=prior)
             for stack in restore:
+                previous_at = datetime.fromisoformat(stack["was_counted_at"])
                 await conn.execute("""UPDATE petit_ingredient_counts SET quantity=%s, observed_at=%s, source=%s
                     WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""",
-                                   (stack["was"], datetime.fromisoformat(stack["was_counted_at"]), stack["was_source"],
+                                   (stack["was"], previous_at, stack["was_source"],
                                     *owner, stack["item_id"]))
+                if stack["item_id"] == wallet.DOUGH:
+                    await conn.execute("""DELETE FROM petit_dough_history
+                        WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND observed_at=%s""", (*owner, previous_at))
             await conn.execute("""UPDATE petit_bag_changes SET status='taken_back'
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND change_id=%s""", (*owner, str(change_id)))
         return bag_changes.take_back_receipt(change_id, restore, kept)
@@ -1747,6 +1832,10 @@ class CommunityJournal:
                 FROM petit_collection_entries WHERE issuer=%s AND player=%s ORDER BY uid,server,entry_id""", owner)
             data = {"goals": await self._goal_rows(goals), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
+            older_dough = await conn.execute("""SELECT uid,server,'currency.200002' AS item_id,quantity,observed_at,source
+                FROM petit_dough_history WHERE issuer=%s AND player=%s ORDER BY uid,server,observed_at""", owner)
+            if rows := await older_dough.fetchall():
+                data["dough_history"] = [{**row, "observed_at": row["observed_at"].astimezone(UTC).isoformat()} for row in rows]
             data["collection_entries"] = await entries.fetchall()
             reports = await conn.execute("""SELECT uid,server,track,collected,total,observed_at FROM petit_omnidex_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,track""", owner)
@@ -1807,7 +1896,8 @@ class CommunityJournal:
                     if row.get("first_received_at"):
                         row["first_received_at"] = row["first_received_at"].astimezone(UTC).isoformat()
             workspace = workspace_id(*owner)
-            content = {"format": "petit-workspace-v1", "workspace_id": workspace, "records": data}
+            content = {"format": "petit-workspace-v2" if "dough_history" in data else "petit-workspace-v1",
+                       "workspace_id": workspace, "records": data}
             revision_input = {**content, "withheld": [{**row, "recorded_at": row["recorded_at"].isoformat()}
                                                         for row in withheld]} if withheld else content
             # Include undo in the reviewed revision, but never in the exported records.
@@ -1832,6 +1922,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_dough_history WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_bag_changes WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_omnidex_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
@@ -2734,7 +2825,8 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, quantity: ItemCount,
                                      observed_at: AwareDatetime | None = None) -> dict:
-        """Record one absolute bag count the player reports for this planet in their workspace."""
+        """Record an absolute count for this planet. Zero is known. Dough (currency.200002) keeps earlier dates.
+        To correct a Dough count, give its exact observed_at again."""
         return await journal.record_ingredient(player_subject(write=True), uid, server, item_id, quantity,
                                                observed_at or datetime.now(UTC))
 
@@ -2823,7 +2915,8 @@ def application(settings: CommunitySettings, keys=None):
                               region: catching.Region | None = None, language: Language = "eng",
                               said_counts: bag_names.SaidCounts | None = None, keep_in_bag: BagCounts | None = None,
                               planet: PlanetRole | None = None, label: ShopLabel | None = None,
-                              galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
+                              galaxy: galaxies.Galaxy | None = None,
+                              missing_dough: ItemCount | None = None) -> dict[str, Any]:
         player = player_subject()
         planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
         if ask:
@@ -2843,6 +2936,9 @@ def application(settings: CommunitySettings, keys=None):
                                   language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
                                   minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region,
                                   home=await journal.home(player, planet, galaxy) if not region else galaxies.Home())
+        if missing_dough is not None:
+            result["dough_outlook"] = wallet.dough_outlook(
+                await journal.dough_counts(player, **role) if planet else [], missing=missing_dough)
         if label:
             result["shop_label"] = label
         if issue:
@@ -2944,9 +3040,12 @@ def application(settings: CommunitySettings, keys=None):
                                   language, said_counts, keep_in_bag)
 
     @app.tool(annotations=READ_SOURCE)
-    async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:
-        """Read the selected planet's dated currency balances in this player's workspace."""
-        return await wallet.balances(await journal.ingredient_counts(player_subject(), uid, server), language)
+    async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng",
+                                  target_dough: ItemCount | None = None) -> dict:
+        """Read dated currency counts and Dough history. For an affordability date, give the full cost as target_dough."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        return await wallet.recorded_wallet(records, await journal.dough_counts(player, uid, server), language, target_dough)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
@@ -3004,9 +3103,10 @@ def application(settings: CommunitySettings, keys=None):
         return {**result, "role": {"uid": uid, "server": server}}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-    async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
-        """Remove one recorded count in your workspace, returning that count to unknown."""
-        return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id)
+    async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId,
+                                      observed_at: AwareDatetime | None = None) -> dict:
+        """Forget a stack and its history, or give the exact observed_at to remove just one Dough count."""
+        return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id, observed_at)
 
     @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
     async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
@@ -3205,6 +3305,9 @@ def application(settings: CommunitySettings, keys=None):
         For recallable original picture bytes use open_journal_picture before clearing the workspace."""
         player = player_subject()
         result = await journal.workspace_data(player, include_records=True)
+        records = result["records"]
+        if records.get("dough_history"):
+            result["dough_player_file"] = transfer.dough_packet(records["ingredient_counts"], records["dough_history"])
         community_events.emit("workspace.export", "success", workspace=workspace_id(settings.issuer, player))
         return result
 
@@ -3644,7 +3747,8 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         records = await journal.ingredient_counts(player, planet.uid, planet.server) if planet and available_dough is None else []
         records, future_counts = bag_counts_at(records, datetime.now(UTC))
-        return await seed_plan(player, shop_label, crops, language, available_dough, records, future_counts)
+        counts = await journal.dough_counts(player, planet.uid, planet.server) if planet and available_dough is None else None
+        return await seed_plan(player, shop_label, crops, language, available_dough, records, future_counts, counts)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_seed_planting(targets: seed_shopping.ShoppingList, seed_counts: seed_shopping.SeedCounts,
@@ -3656,12 +3760,13 @@ def application(settings: CommunitySettings, keys=None):
         shopping = await plan_seed_shopping(purchases, shop_label, language, available_dough, planet) if purchases else None
         return {**review, "purchase_quantities": purchases, "shopping": shopping}
 
-    async def seed_plan(player, shop_label, crops, language, available_dough, records, future_counts):
+    async def seed_plan(player, shop_label, crops, language, available_dough, records, future_counts, dough_counts):
         shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}
         board = await journal.board(player, shop_label, "seed") if shop_label else None
         listings = board.shopping_input() if board else {"status": "seed_board_not_shared"}
         result = await seed_shopping.plan(crops, shop, listings, language,
-                                          available_dough=available_dough, records=records, future_counts=future_counts)
+                                          available_dough=available_dough, records=records, future_counts=future_counts,
+                                          dough_counts=dough_counts)
         return {**result, "shop_label": shop_label}
 
     @app.tool(annotations=READ_LOCAL)
@@ -4076,8 +4181,9 @@ def application(settings: CommunitySettings, keys=None):
                 shop_label = shops[0]["label"]
         shopping = None
         if seed_order is not None:
+            counts = await journal.dough_counts(player, roles[0]["uid"], roles[0]["server"]) if needs_wallet and len(roles) == 1 else None
             shopping = await seed_plan(player, shop_label, seed_order.crops, language, seed_order.available_dough,
-                                       records, future_counts)
+                                       records, future_counts, counts)
         target = target_dough or seed_shopping.funding_gap(shopping)
         if harvest is not None:
             if shop_label is not None:

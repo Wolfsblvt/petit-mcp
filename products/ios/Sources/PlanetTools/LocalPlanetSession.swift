@@ -709,8 +709,9 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: true))
         let planetTools = NeighborChatLookup.tools + [NeighborRequestLookup.list, NeighborRequestLookup.record,
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
-                 description: "Read this planet’s dated Dough count. The current balance in game may differ.",
-                 inputSchema: ["type": "object", "additionalProperties": false, "properties": ["language": CatalogueLanguage.schema]],
+                 description: "Read this planet’s dated Dough history and its net change after spending. For an affordability date, give the full cost as target_dough.",
+                 inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+                    "language": CatalogueLanguage.schema, "target_dough": ["type": "integer", "minimum": 0]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.catchNames, CollectionTools.page, CollectionTools.undoCatch,
             OmnidexLookup.record, OmnidexLookup.list, CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
@@ -1091,7 +1092,9 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == FarmingLookup.shopping.name || request.name == FarmingLookup.planting.name {
                 let args = request.arguments ?? [:]
-                let saved = try await FarmingLookup.savedDough(args, goals: goals, scope: scope)
+                let counts = if scope.role != nil && args["available_dough"] == nil {
+                    try await goals.read(scope).doughCounts
+                } else { [BagCrop]() }
                 let canPriceBag = tools.contains { $0.name == CropBagTools.sale.name }
                 let shop: HomeShopReading?
                 var unavailable = false
@@ -1100,13 +1103,14 @@ public struct LocalPlanetSession: Sendable {
                     catch { shop = nil; unavailable = true }
                 } else { shop = homeShop }
                 let at = sampleDate.map { max($0, shop?.seedBoard?.observedAt ?? $0) } ?? Date.now
+                let saved = counts.first.flatMap { $0.observedAt <= Date.now ? $0 : nil }
                 let report: String
                 if request.name == FarmingLookup.planting.name {
                     report = try await FarmingLookup.plantingReport(args, reader: gradeReader, saved: saved,
-                                                                     canPriceBag: canPriceBag, shop: shop, at: at)
+                                                                     canPriceBag: canPriceBag, shop: shop, at: at, doughCounts: counts)
                 } else {
                     report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved,
-                                                                     canPriceBag: canPriceBag, shop: shop, at: at)
+                                                                     canPriceBag: canPriceBag, shop: shop, at: at, doughCounts: counts)
                 }
                 let note = unavailable ? "\nCouldn’t read the saved shop. Check the seed shelf before traveling." : ""
                 let prefix = samplePrices ? "Sample display.\n" : ""
@@ -1599,13 +1603,26 @@ public struct LocalPlanetSession: Sendable {
             switch request.name {
             case "get_recorded_wallet":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
-                guard (request.arguments ?? [:]).keys.allSatisfy({ $0 == "language" }) else {
-                    throw MCPError.invalidParams("Give only the game language.")
+                let args = request.arguments ?? [:]
+                guard args.keys.allSatisfy({ ["language", "target_dough"].contains($0) }) else {
+                    throw MCPError.invalidParams("Give the game language or a target Dough amount.")
                 }
-                let currency = GameMoney.name("Dough", language: try CatalogueLanguage.read(request.arguments?["language"]))
+                var target: Int?
+                if let value = args["target_dough"] {
+                    guard case .int(let amount) = value, amount >= 0 else {
+                        throw MCPError.invalidParams("Give a nonnegative whole Dough amount.")
+                    }
+                    target = amount
+                }
+                let currency = GameMoney.name("Dough", language: try CatalogueLanguage.read(args["language"]))
                 let plan = try await goals.read(scope)
-                answer = plan.dough.map { FarmingLookup.balanceReport($0, currency: currency) }
-                    ?? "No \(currency) count recorded for this planet. Open Play plan to add one."
+                let outlook = DoughOutlook(counts: plan.doughCounts, target: target, currency: currency)
+                if target == nil, plan.doughCounts.count == 1, let last = plan.dough {
+                    answer = FarmingLookup.balanceReport(last, currency: currency)
+                } else {
+                    answer = ([outlook.report] + plan.doughCounts.map { FarmingLookup.balanceReport($0, currency: currency) })
+                        .joined(separator: "\n")
+                }
             case "check_price_watches":
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
                 if let args = request.arguments, !args.isEmpty {

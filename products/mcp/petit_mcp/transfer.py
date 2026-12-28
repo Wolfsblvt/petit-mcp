@@ -13,7 +13,7 @@ from pydantic import TypeAdapter
 
 from .account import now
 from . import (checkin, cooking_progress, crop_breeding, museum, neighbor_reports, omnidex_rewards, pages, price_history, recipe_book, saved_tasks,
-               shop_stock, starting)
+               shop_stock, starting, wallet)
 from .connect import save
 from .journal import Journal, utc_instant
 from .private_files import write_private
@@ -28,7 +28,7 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 34))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 35))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -42,7 +42,7 @@ def portable_neighbor_reports(backup: dict) -> list[neighbor_reports.Entry]:
     entries = TypeAdapter(list[neighbor_reports.Entry]).validate_python(backup["neighbor_reports"])
     if backup["format"] == "petit-player-v25" and any(entry.report.type == "snowfall" for entry in entries):
         raise ValueError("Snowfall reports require a version 26 player backup.")
-    if backup["format"] != "petit-player-v33" and any(entry.report.type == "bond" for entry in entries):
+    if backup["format"] not in PLAYER_FORMATS[32:] and any(entry.report.type == "bond" for entry in entries):
         raise ValueError("Bond reports require a version 33 player backup.")
     return entries
 
@@ -62,6 +62,13 @@ def neighbor_report_packet(reports: list[dict]) -> dict:
 def crop_field_packet(reports: list[dict]) -> dict:
     """Export a planet's confirmed field reports using the portable player envelope."""
     return {**neighbor_report_packet([]), "format": "petit-player-v27", "crop_field_reports": reports}
+
+
+def dough_packet(current: list[dict], history: list[dict]) -> dict:
+    """Make the hosted wallet movable with the same file the phone and private server already open."""
+    return {**neighbor_report_packet([]), "format": "petit-player-v34",
+            "ingredient_counts": [row for row in current if row["item_id"] == wallet.DOUGH],
+            "dough_history": history, "crop_field_reports": [], "told_planets": [], "omnidex_counts": []}
 
 
 def portable_crop_fields(backup: dict) -> list[crop_breeding.Entry]:
@@ -90,6 +97,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     goals, observations, markets = [], [], {}
     watches = []
     ingredients = []
+    dough_history = []
     collection = []
     omnidex_counts = []
     book_entries = []
@@ -132,6 +140,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                     if entry["source"] == "player_report":
                         del entry["source"]
                     ingredients.append(entry)
+                dough_history = [dict(row) for row in db.execute("""SELECT uid,server,'currency.200002' AS item_id,
+                    quantity,observed_at,source FROM dough_history ORDER BY uid,server,observed_at""")]
                 collection = [dict(row) for row in db.execute("SELECT * FROM collection_entries ORDER BY uid,server,entry_id")]
                 visits = [dict(row) for row in db.execute("""SELECT uid,server,name,visited_at,gift,note FROM neighbor_visits
                     ORDER BY uid,server,name_key,visited_at""")]
@@ -199,6 +209,10 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         if neighbor_report_format(interactions) == "petit-player-v33":
             backup.update(format="petit-player-v33", crop_field_reports=crop_fields,
                           told_planets=told_planets, omnidex_counts=omnidex_counts)
+        if dough_history:
+            backup.update(format="petit-player-v34", dough_history=dough_history, journal_taken_back=taken_back,
+                          cooking_reports=cooking_reports, neighbor_gift_days=gift_days, neighbor_reports=interactions,
+                          crop_field_reports=crop_fields, told_planets=told_planets, omnidex_counts=omnidex_counts)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:
             backup.update(format="petit-readings-v2", home_price_history=history)
@@ -213,6 +227,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         result["omnidex_counts"] = len(omnidex_counts)
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
+    if dough_history:
+        result["dough_history"] = len(dough_history)
     if collection:
         result["collection_entries"] = len(collection)
     if preferences:
@@ -390,6 +406,9 @@ def restore_player(source: Path, directory: Path) -> dict:
     if not isinstance(backup, dict) or backup.get("format") not in PLAYER_FORMATS:
         raise ValueError("Unknown player export format.")
     version = PLAYER_FORMATS.index(backup["format"]) + 1
+    if version < 34 and "dough_history" in backup:
+        raise ValueError("Earlier Dough counts require a version 34 player backup.")
+    dough_history = TypeAdapter(list[RecordedIngredient]).validate_python(backup["dough_history"]) if version >= 34 else []
     if version < 32 and "omnidex_counts" in backup:
         raise ValueError("Omnidex reports require a version 32 player backup.")
     if version < 25 and "neighbor_reports" in backup:
@@ -467,6 +486,14 @@ def restore_player(source: Path, directory: Path) -> dict:
                     row.quantity, row.observed_at.astimezone(UTC).isoformat(timespec="microseconds")))
                 if row.source == "screenshot":
                     db.execute("INSERT INTO screenshot_stacks VALUES (?,?,?)", (row.uid, row.server, row.item_id))
+            for row in dough_history:
+                stamp = row.observed_at.astimezone(UTC).isoformat(timespec="microseconds")
+                latest = db.execute("SELECT observed_at FROM ingredient_counts WHERE uid=? AND server=? AND item_id=?",
+                                    (row.uid, row.server, wallet.DOUGH)).fetchone()
+                if row.item_id != wallet.DOUGH or not latest or stamp >= latest["observed_at"]:
+                    raise ValueError("Each earlier Dough count must precede the latest count for its planet.")
+                db.execute("INSERT INTO dough_history VALUES (?,?,?,?,?)",
+                           (row.uid, row.server, stamp, row.quantity, row.source))
             for watch in watches:
                 crop, minimum = watch["crop"], watch["minimum_unit_bid"]
                 if not isinstance(crop, str) or not crop.strip() or type(minimum) is not int or minimum <= 0:
@@ -548,6 +575,8 @@ def restore_player(source: Path, directory: Path) -> dict:
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
+    if dough_history:
+        result["dough_history"] = len(dough_history)
     if "home_price_history" in backup and (version < 20 or history_count):
         result["home_price_readings"] = history_count
     if version == 7 or (version >= 8 and "web_check_in" in backup):

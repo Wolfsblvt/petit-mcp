@@ -1889,7 +1889,8 @@ def undo_collection_forget(uid: PlanetUid, server: Region, entry_id: ItemId, und
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
 def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, quantity: ItemCount,
                             observed_at: datetime | None = None) -> dict:
-    """Record an absolute bag count the player reports for this planet. Use the catalogue item ID. Zero is known."""
+    """Record an absolute count for this planet. Zero is known. Dough (currency.200002) keeps earlier dates.
+    To correct a Dough count, give its exact observed_at again."""
     return journal().record_ingredient(uid, server, item_id, quantity, observed_at or datetime.now(UTC))
 
 
@@ -1942,7 +1943,8 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
                           planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
                           region: catching.Region | None = None, language: Language = "eng",
                           said_counts: bag_names.SaidCounts | None = None, keep_in_bag: BagCounts | None = None,
-                          planet: PlanetRole | None = None, galaxy: galaxies.Galaxy | None = None) -> dict[str, Any]:
+                          planet: PlanetRole | None = None, galaxy: galaxies.Galaxy | None = None,
+                          missing_dough: ItemCount | None = None) -> dict[str, Any]:
     book = journal()
     planet, ask = week.resolve_planet(planet, book.planning_roles())
     if ask:
@@ -1960,6 +1962,8 @@ async def plan_earn_dough(minutes: Minutes | None = None, season: catching.Seaso
                               language=language, said_counts=said_counts, keep=keep_in_bag, shop=shop, board=board,
                               minutes=minutes, season=season, planet_hour=planet_hour, weather=weather, region=region,
                               home=_home(book, planet, galaxy) if not region else galaxies.Home())
+    if missing_dough is not None:
+        result["dough_outlook"] = wallet.dough_outlook(book.dough_counts(**role) if planet else [], missing=missing_dough)
     return {**with_market_warning(result, shop, board), **market_weeks.price_updates()}
 
 
@@ -2054,9 +2058,11 @@ async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_na
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:
-    """Read this planet's dated currency counts. Use record_bag_counts to save a balance you checked in game."""
-    return await wallet.balances(journal().ingredient_counts(uid, server), language)
+async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng",
+                              target_dough: ItemCount | None = None) -> dict:
+    """Read dated currency counts and Dough history. For an affordability date, give the full cost as target_dough."""
+    book = journal()
+    return await wallet.recorded_wallet(book.ingredient_counts(uid, server), book.dough_counts(uid, server), language, target_dough)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -2153,9 +2159,9 @@ def undo_bag_change(uid: PlanetUid, server: Region, change_id: UUID) -> dict[str
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
-    """Remove a player's record of one stack, returning its count to unknown."""
-    return journal().forget_ingredient(uid, server, item_id)
+def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, observed_at: datetime | None = None) -> dict:
+    """Forget a stack and its history, or give the exact observed_at to remove just one Dough count."""
+    return journal().forget_ingredient(uid, server, item_id, observed_at)
 
 
 @mcp.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
@@ -2458,7 +2464,8 @@ async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Langua
     shop = get_market_observation("shop")
     board = get_market_observation("seed_list")
     result = await seed_shopping.plan(crops, shop, board, language, available_dough=available_dough,
-                                      records=records, future_counts=future_counts)
+                                      records=records, future_counts=future_counts,
+                                      dough_counts=book.dough_counts(planet.uid, planet.server) if planet and available_dough is None else None)
     if result["status"] == "planned" and collector_refresh_available(book.path.parent):
         result["market_refresh_available"] = True
     return with_market_warning(result, shop, board)
@@ -3019,7 +3026,9 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         seed_board = get_market_observation("seed_list")
         shopping = await seed_shopping.plan(seed_order.crops, shop, seed_board, language,
                                             available_dough=seed_order.available_dough, records=records,
-                                            future_counts=future_counts)
+                                            future_counts=future_counts,
+                                            dough_counts=book.dough_counts(**roles[0])
+                                            if len(roles) == 1 and seed_order.available_dough is None else None)
     target = target_dough or seed_shopping.funding_gap(shopping)
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1, target_dough=target, travel=travel)

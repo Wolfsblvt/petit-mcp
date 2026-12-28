@@ -20,7 +20,7 @@ public enum PortablePlayerError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidFile: "Choose a valid Petit player export (versions 1–31)."
+        case .invalidFile: "Choose a valid Petit player export (versions 1–34)."
         case .invalidExportDate: "The player file has an invalid export date. Keep the original file and check its format."
         case .missingPlanet: "Open the play plan for the exact planet you want to transfer."
         }
@@ -320,6 +320,31 @@ extension PlayGoalJournal {
             added.append("Museum donation · " + entry.report)
         }
         let marketCrops = Self.portableMarketCrops(in: current)
+        var dough = current.doughCounts
+        let doughRows = packet.rows("ingredient_counts").filter {
+            ($0 as? [String: Any])?["item_id"] as? String == PlayGoals.doughID
+        } + packet.rows("dough_history")
+        for row in doughRows {
+            let entry = try PortablePlayerPacket.decode(PortableIngredient.self, row)
+            guard entry.uid == role.uid, entry.server == role.server else {
+                skipped.append("Dough · belongs to another planet.")
+                continue
+            }
+            guard entry.itemID == PlayGoals.doughID, entry.quantity >= 0,
+                  let date = PlanetReading.instant(entry.observedAt),
+                  entry.source == nil || entry.source == "player_report" || entry.source == "screenshot" else {
+                throw PortablePlayerError.invalidFile
+            }
+            if let old = dough.first(where: { $0.observedAt == date }) {
+                if old.quantity != entry.quantity || (old.origin == nil) != (entry.source != "screenshot") {
+                    skipped.append("Dough · kept the saved count from \(entry.observedAt).")
+                }
+                continue
+            }
+            dough.append(BagCrop(itemID: PlayGoals.doughID, name: "Dough", quantity: entry.quantity,
+                                observedAt: date, origin: entry.source == "screenshot" ? .screenshot : nil))
+            added.append("Dough · \(entry.quantity) from \(entry.observedAt)")
+        }
         for (index, row) in packet.rows("ingredient_counts").enumerated() {
             guard let entry = try? PortablePlayerPacket.decode(PortableIngredient.self, row),
                   PortablePlayerPacket.keys(row, required: ["uid", "server", "item_id", "quantity", "observed_at"], optional: ["source"]),
@@ -331,6 +356,7 @@ extension PlayGoalJournal {
                 continue
             }
             let origin: BagCrop.Origin? = entry.source == "screenshot" ? .screenshot : nil
+            if entry.itemID == PlayGoals.doughID { continue }
             if entry.quantity > 0 {
                 let id = PortablePlayerPacket.nameKey(entry.itemID)
                 let names = knownNames[entry.itemID] ?? []
@@ -408,6 +434,7 @@ extension PlayGoalJournal {
         merged.setPortableRecords(book: book, collection: notes, ingredients: ingredients, visits: visits,
                                   donations: donations, gifts: gifts, cooking: cooking, chats: chats, snowfall: snowfall, bonds: bonds,
                                   cropFields: cropFields, goals: goals)
+        if !dough.isEmpty { merged.replaceDoughCounts(dough) }
         let plan = PlayPlanRestore(scope: scope, current: current, incoming: merged, exportedAt: packet.exportedAt,
                                    journalPages: pagePreview, memories: memories)
         return PortablePlayerPreview(plan: plan, added: added, skipped: skipped)
@@ -449,7 +476,7 @@ extension PlayGoalJournal {
                 omitted.append("Bag · \(stack.label): personal label or unsupported count.")
                 continue
             }
-            if plan.needsRecount(stack, ingredientID: id, ingredientName: count.marketLabel) {
+            if id != PlayGoals.doughID && plan.needsRecount(stack, ingredientID: id, ingredientName: count.marketLabel) {
                 omitted.append("Bag · \(label) [\(id)]: recount before using the count from \(PlanetReading.exportTimestamp(stack.observedAt)). A recipe or gift may have used this stack. The original count stays in the native plan.")
                 continue
             }
@@ -708,6 +735,19 @@ extension PlayGoalJournal {
             }
             included.append("\(bondRows.count) Bond reports")
         }
+        if let older = plan.earlierDough, !older.isEmpty {
+            packet["format"] = "petit-player-v34"
+            for key in ["journal_taken_back", "cooking_reports", "neighbor_gift_days", "neighbor_reports",
+                        "crop_field_reports", "told_planets", "omnidex_counts"] {
+                if packet[key] == nil { packet[key] = [Any]() }
+            }
+            packet["dough_history"] = older.map { count in
+                ["uid": role.uid, "server": role.server, "item_id": PlayGoals.doughID, "quantity": count.quantity,
+                 "observed_at": PlanetReading.exportTimestamp(count.observedAt),
+                 "source": count.origin == nil ? "player_report" : "screenshot"]
+            }
+            included.append("\(older.count) earlier Dough counts")
+        }
         included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
                      "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
                      "\(collection.count) collection note\(collection.count == 1 ? "" : "s")",
@@ -873,7 +913,8 @@ private struct PortablePlayerPacket {
     init(_ data: Data, existingGoals: [PlayGoal], scope: String) throws {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let format = object["format"] as? String,
-              let version = (1...33).first(where: { format == "petit-player-v\($0)" }),
+              let version = (1...34).first(where: { format == "petit-player-v\($0)" }),
+              version >= 34 || object["dough_history"] == nil,
               version >= 25 || object["neighbor_reports"] == nil,
               version >= 27 || object["crop_field_reports"] == nil,
               version >= 28 || object["told_planets"] == nil,
@@ -890,7 +931,7 @@ private struct PortablePlayerPacket {
                       (9, "neighbor_visits"), (16, "journal_pages"), (18, "saved_task_boards"), (20, "recipe_book_entries"),
                       (21, "museum_donations"), (22, "journal_taken_back"), (23, "cooking_reports"),
                       (24, "neighbor_gift_days"), (25, "neighbor_reports"), (27, "crop_field_reports"),
-                      (28, "told_planets"), (32, "omnidex_counts")]
+                      (28, "told_planets"), (32, "omnidex_counts"), (34, "dough_history")]
         guard arrays.filter({ $0.0 <= version }).allSatisfy({ object[$0.1] is [Any] }),
               object["markets"] is [String: Any], version < 6 || object["play_preferences"] is [String: Any],
               version != 7 || object["web_check_in"] is [String: Any] else { throw PortablePlayerError.invalidFile }
@@ -900,7 +941,7 @@ private struct PortablePlayerPacket {
         if (version < 26 && reportTypes.contains("snowfall")) || (version < 33 && reportTypes.contains("bond")) {
             throw PortablePlayerError.invalidFile
         }
-        let mapped = ["omnidex_counts", "recipe_book_entries", "ingredient_counts", "collection_entries", "neighbor_visits",
+        let mapped = ["omnidex_counts", "recipe_book_entries", "ingredient_counts", "dough_history", "collection_entries", "neighbor_visits",
                       "museum_donations", "cooking_reports", "neighbor_gift_days", "neighbor_reports", "crop_field_reports"]
         var unmapped: [String] = []
         var goals: [PlayGoal] = []

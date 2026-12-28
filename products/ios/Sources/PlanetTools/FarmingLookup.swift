@@ -52,7 +52,8 @@ enum FarmingLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func shoppingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
-                               canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now) async throws -> String {
+                               canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now,
+                               doughCounts: [BagCrop] = []) async throws -> String {
         guard args.keys.allSatisfy({ ["crops", "available_dough", "language"].contains($0) }),
               case .object(let crops) = args["crops"], !crops.isEmpty else {
             throw MCPError.invalidParams("Give a list of crops and seed quantities.")
@@ -76,7 +77,7 @@ enum FarmingLookup {
         let currency = GameMoney.name("Dough", language: language)
         let table = try await CropTable.load(using: reader, language: language)
         let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency,
-                                          shop: shop, at: now)
+                                          shop: shop, at: now, doughCounts: budget == nil ? doughCounts : [])
         var lines = estimate.report
         lines += try await table.shelves(for: order.keys.sorted(), using: reader)
         if let budget { lines.append("Trip budget · \(budget) \(currency)") }
@@ -137,14 +138,9 @@ enum FarmingLookup {
             "available_dough": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    /// The selected planet's last Dough count, unless the visit gives its own budget.
-    static func savedDough(_ args: [String: Value], goals: PlayGoalJournal, scope: PlayGoalScope) async throws -> BagCrop? {
-        guard scope.role != nil, args["available_dough"] == nil else { return nil }
-        return try await goals.read(scope).dough
-    }
-
     static func plantingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
-                               canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now) async throws -> String {
+                               canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now,
+                               doughCounts: [BagCrop] = []) async throws -> String {
         guard args.keys.allSatisfy({ ["targets", "seed_counts", "available_dough", "language"].contains($0) }),
               case .object(let targetValues) = args["targets"], !targetValues.isEmpty, targetValues.count <= 100,
               case .object(let countValues) = args["seed_counts"], countValues.count <= 100 else {
@@ -167,7 +163,8 @@ enum FarmingLookup {
             shopping["language"] = args["language"]
             if let budget = args["available_dough"] { shopping["available_dough"] = budget }
             lines.append("")
-            lines.append(try await shoppingReport(shopping, reader: reader, saved: saved, canPriceBag: canPriceBag, shop: shop, at: now))
+            lines.append(try await shoppingReport(shopping, reader: reader, saved: saved, canPriceBag: canPriceBag,
+                                                  shop: shop, at: now, doughCounts: doughCounts))
         }
         return (lines + [SeedPlanting.coverage]).joined(separator: "\n")
     }

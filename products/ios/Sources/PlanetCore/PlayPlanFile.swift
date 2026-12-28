@@ -71,7 +71,8 @@ extension PlayGoalJournal {
         plan.notifyingGrades = nil
         plan.notifiedPeriods = nil
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if !plan.bondReports.isEmpty { "petit-play-plan-v10" }
+        let format = if plan.earlierDough != nil { "petit-play-plan-v11" }
+            else if !plan.bondReports.isEmpty { "petit-play-plan-v10" }
             else if plan.hasMoveInRecords || plan.usesDatedReports { "petit-play-plan-v9" }
             else if plan.usesEverydayAnswers { "petit-play-plan-v8" }
             else if !plan.cropFields.isEmpty { "petit-play-plan-v7" }
@@ -93,7 +94,8 @@ extension PlayGoalJournal {
 
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
-              let version = (1...10).first(where: { file.format == "petit-play-plan-v\($0)" }),
+              let version = (1...11).first(where: { file.format == "petit-play-plan-v\($0)" }),
+              file.plan.earlierDough == nil || version >= 11,
               file.plan.bondReports.isEmpty || version >= 10,
               !file.plan.hasMoveInRecords || version >= 9,
               file.plan.bagChanges == nil,
@@ -143,6 +145,11 @@ private extension PlayGoals {
     }
 
     var hasValidRecords: Bool {
+        if let older = earlierDough {
+            guard let dough, !older.isEmpty, Set(older.map(\.observedAt)).count == older.count,
+                  older.allSatisfy({ $0.itemID == Self.doughID && $0.quantity >= 0 &&
+                      $0.observedAt < dough.observedAt && $0.origin != .thisCheck }) else { return false }
+        }
         guard moveInGalaxy?.valid != false, moveInReports?.allSatisfy({ $0.valid(at: .now) }) != false,
               goals.allSatisfy({ $0.moveIn.map { !$0.id.isEmpty && !$0.name.isEmpty && $0.savedAt <= .now } != false })
         else { return false }

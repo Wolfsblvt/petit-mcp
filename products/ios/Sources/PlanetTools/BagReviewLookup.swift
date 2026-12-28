@@ -4,9 +4,10 @@ import PlanetCore
 
 enum BagReviewLookup {
     static let earnings = Tool(name: "plan_earn_dough", title: "How do I earn the most Dough tonight?",
-        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. For furniture use find_crafts_from_my_bag with for_dough. Pass minutes, game conditions, language and said_counts by name for this answer only. Season defaults to the current calendar; use year for all seasons. Use keep_in_bag for extra holds by ID. Keep collection needs. Give dated prices per item, not an evening total.",
+        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. For furniture use find_crafts_from_my_bag with for_dough. Pass minutes, game conditions, language and said_counts by name for this answer only. Season defaults to the current calendar; use year for all seasons. Use keep_in_bag for extra holds by ID. Keep collection needs. Use missing_dough for a date from saved balances. Give dated prices per item, not an evening total.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
+            "missing_dough": ["type": "integer", "minimum": 0],
             "language": CatalogueLanguage.schema, "said_counts": PantryLookup.saidCountsSchema,
             "keep_in_bag": NeighborGiftRoundLookup.reserveSchema,
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
@@ -20,7 +21,7 @@ enum BagReviewLookup {
     static func earn(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
                      shop: HomeShopReading?, priceTime: Date, readings: [PlanetReading] = []) async throws -> String {
         let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "region", "galaxy"]
-        guard args.keys.allSatisfy(conditions.union(["minutes", "said_counts", "keep_in_bag"]).contains) else {
+        guard args.keys.allSatisfy(conditions.union(["minutes", "said_counts", "keep_in_bag", "missing_dough"]).contains) else {
             throw MCPError.invalidParams("Use game conditions, minutes, counts or reserves.")
         }
         var minutes: Int?
@@ -34,8 +35,16 @@ enum BagReviewLookup {
         question.bestPaidFirst = true
         let said = try args["said_counts"].map(PantryLookup.saidStacks) ?? []
         let keep = try NeighborGiftRoundLookup.reserves(args["keep_in_bag"])
-        return try await reader.earnDough(plan: plan, said: said, keep: keep, question: question,
-                                          minutes: minutes, shop: shop, priceTime: priceTime)
+        var outlook: String?
+        if let value = args["missing_dough"] {
+            guard case .int(let amount) = value, amount >= 0 else {
+                throw MCPError.invalidParams("Give a nonnegative whole Dough amount.")
+            }
+            outlook = DoughOutlook(counts: plan?.doughCounts ?? [], missing: amount).report
+        }
+        let report = try await reader.earnDough(plan: plan, said: said, keep: keep, question: question,
+                                               minutes: minutes, shop: shop, priceTime: priceTime)
+        return [outlook, report].compactMap { $0 }.joined(separator: "\n\n")
     }
 
     static let tool = Tool(name: "review_bag_space", title: "My bag is full. What can I spare?",

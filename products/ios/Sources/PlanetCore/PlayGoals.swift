@@ -506,6 +506,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     var reportedIngredients: [BagCrop]?
+    var earlierDough: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
 
     /// Keep a later import in the journal, but leave it out of this visit's allocations.
@@ -586,7 +587,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         return check
     }
 
-    fileprivate static let doughID = "currency.200002"
+    static let doughID = "currency.200002"
     /// The same dated count used for this currency in the player's bag. Missing means unknown.
     public var dough: BagCrop? { ingredientBag.first { $0.itemID == Self.doughID } }
 
@@ -1046,12 +1047,28 @@ public actor PlayGoalJournal {
         guard scope.role != nil, amount.map({ $0 >= 0 }) != false else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             guard plan.dough == previous else { throw InputError.supersededCount }
-            var bag = plan.ingredientBag.filter { $0.itemID != PlayGoals.doughID }
             if let amount {
-                bag.append(try Self.stack(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
-                                          previous: previous, now: now, screenshotTakenAt: screenshotTakenAt))
+                let count = try Self.stack(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
+                                           previous: previous, now: now, screenshotTakenAt: screenshotTakenAt)
+                plan.replaceDoughCounts(plan.doughCounts.filter { $0.observedAt != count.observedAt } + [count])
+            } else {
+                plan.replaceDoughCounts([])
             }
-            plan.reportedIngredients = bag
+        }
+    }
+
+    /// Correct the amount at one observed time, or remove that observation.
+    @discardableResult
+    public func editDough(_ count: BagCrop, amount: Int?, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard scope.role != nil, amount.map({ $0 >= 0 }) != false else { throw InputError.invalidBagCount }
+        return try update(scope) { plan in
+            guard plan.doughCounts.contains(count) else { throw InputError.supersededCount }
+            var counts = plan.doughCounts.filter { $0.observedAt != count.observedAt }
+            if let amount {
+                counts.append(BagCrop(itemID: PlayGoals.doughID, name: "Dough", quantity: amount,
+                                      observedAt: count.observedAt))
+            }
+            plan.replaceDoughCounts(counts)
         }
     }
 
@@ -1921,6 +1938,19 @@ public actor PlayGoalJournal {
                 let market = item.marketGrade
                 let id = market?.itemID ?? item.id
                 guard seen.insert(id).inserted else { throw InputError.invalidBagCount }
+                if id == PlayGoals.doughID {
+                    let date = screenshotTakenAt ?? now
+                    if let screenshotTakenAt, let old = plan.doughCounts.first(where: { $0.observedAt == screenshotTakenAt }),
+                       old.origin == nil || old.quantity != quantity {
+                        keptNewer.append(item.name)
+                        continue
+                    }
+                    let stack = try Self.stack(itemID: id, name: item.name, quantity: quantity,
+                                               previous: nil, now: now, screenshotTakenAt: screenshotTakenAt)
+                    plan.replaceDoughCounts(plan.doughCounts.filter { $0.observedAt != date } + [stack])
+                    recorded.append(stack)
+                    continue
+                }
                 let isCrop = market != nil
                 guard !(isCrop ? plan.ingredientBag : plan.cropBag).contains(where: { $0.itemID == id }) else {
                     throw InputError.changedPlan
