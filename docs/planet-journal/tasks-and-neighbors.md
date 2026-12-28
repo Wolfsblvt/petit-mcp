@@ -100,7 +100,7 @@ Open the Neighbor and choose **Compare possible gifts**. Search for a public ite
 
 On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names.
 
-When you choose **Review this card**, check the resident names before saving. The journal matches each displayed portrait with the card’s reported favor level on your device. It discards the portrait address. **Favor 0** means the card reported zero. A name alone means the level was unavailable or the match was uncertain. You can compare changes when both cards report a level for the same name. A level tells you nothing about today’s visits or gift deliveries.
+After you tap **Read this card** (called **Review this card** in earlier builds), check the resident names before saving. The journal matches each displayed portrait with the card’s reported favor level on your device. It discards the portrait address. **Favor 0** means the card reported zero. A name alone means the level was unavailable or the match was uncertain. You can compare changes when both cards report a level for the same name. A level tells you nothing about today’s visits or gift deliveries.
 
 The roster works offline and identifies any entries the card left unnamed. Tap a name to open the gift guide with the search filled in. **Find Neighbor** sends the name to the public catalogue. You can also choose **Which Neighbors were listed?** in **Ask about this planet**. A newer reading with only a resident count leaves the dated list available.
 
@@ -117,6 +117,8 @@ Tap a report under **Chat history** to correct it or forget it. Ask Sprout “Wh
 Open **Neighbor requests** from your planet or visit round. Record the objective, status and any title you saw, then open the saved play goal to set a priority and time estimate. From a published Neighbor Memo, **Report my current objective** fills in the reference title and an unambiguous Neighbor. Enter what the game actually asks you to do. The saved report keeps its source and any known observation time. You can reopen a named Memo for its prerequisites, and Sprout can surface the saved objective in your visit. [Published Neighbor requests](https://api.miracleparade.com/v1/datasets/neighbor-requests?langs=eng)
 
 Finishing a play goal checks it off in the companion. To report a change in game, use **Update report** and choose the status you confirmed. If the in-game Bond bar is full, check the open Bond Memo before spending a gift to gain more Bond. The native play-plan backup preserves request reports and their local goals. Version 25 desktop transfer carries the game report. Importing it into a matching planet creates a goal for a new request and preserves an existing goal’s local status and estimates. [Bond and gifting reference](https://miracleparade.com/guides/neighbor-gift-guide)
+
+### Plan gifts for Neighbors
 
 Choose **Plan gifts for the whole round** from the planet’s Neighbor gift guide or its resident visits. Confirm when the gift round started if you know it. Use the saved roster or enter the names you checked in game, then set aside items needed for other plans. The guide uses one bag for every stop and shows swaps, cooking options and gifts you already reported. If only a date is known and it overlaps the round start, check that gift in game before packing.
 
