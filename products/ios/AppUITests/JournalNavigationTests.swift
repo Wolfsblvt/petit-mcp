@@ -5347,7 +5347,7 @@ final class JournalNavigationTests: XCTestCase {
         route.tap()
         let skip = app.collectionViews["visit-plan"].buttons.matching(
             NSPredicate(format: "label == %@ AND value == %@", "Skip goal for now", "Craft Moon cake")).firstMatch
-        revealVisitRow(skip, in: app, towardStart: true)
+        revealVisitRow(skip, in: app)
         skip.tap()
         // A goal can be both the next step and a row in the plan below it.
         revealVisitRow(app.staticTexts["Visit Moonberry Hill"].firstMatch, in: app)
