@@ -1138,6 +1138,7 @@ private struct CloudConversation: View {
 
 @available(iOS 26, *)
 private struct ApplePlanetChat: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
@@ -1175,75 +1176,21 @@ private struct ApplePlanetChat: View {
         VStack(spacing: 0) {
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        ForEach(messages) { message in
-                            JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
-                                              guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
+                    VStack(alignment: .leading, spacing: 16) {
+                        messageHistory
+                        if textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
+                            Divider()
+                            composer
                         }
-                        if catalogue == nil && !canKeepJournalPage && !draft.isEmpty {
-                            Text("Unsent question").font(.caption).foregroundStyle(.secondary)
-                            Text(draft).textSelection(.enabled)
-                        }
-                        if let notice { Text(notice).foregroundStyle(.secondary) }
-                        if let offlineAnswer, transcript == nil, !deviceStarted, response == nil {
-                            if let savedGoal {
-                                Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
-                                    .font(.footnote)
-                            } else if let clue {
-                                Text("Your first question includes up to \(LocalPlanetSession.collectionPageSize) current notes matching “\(clue.query)” on this planet, even if you edit the question.")
-                                    .font(.footnote)
-                            }
-                            offlineAnswer.buttonStyle(.bordered)
-                            Text("The offline answer uses your journal. It leaves the chat draft unsent.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
-                        if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
-                        if response != nil { ProgressView("Reading your question…") }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
                 .onChange(of: messages.last?.id) { latest in
                     if let latest { scroll.scrollTo(latest, anchor: .bottom) }
                 }
             }
-            if catalogue != nil || canKeepJournalPage {
+            if !textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
                 Divider()
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
-                    if catalogue != nil {
-                        Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
-                    }
-                    if needsFreshQuestion {
-                        Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
-                            .font(.footnote)
-                    }
-                    TextField(catalogue == nil ? "Write a journal note" : (guidesOnly ? "Ask about a public guide" : "Ask about this planet"),
-                              text: $draft, axis: .vertical)
-                        .textFieldStyle(.roundedBorder).lineLimit(1...4)
-                        .disabled(captureBusy)
-                        .focused($draftFocused)
-                        .accessibilityIdentifier("planet-chat-draft")
-                    if let response { Button("Stop response") { response.cancel() } }
-                    else if canKeepJournalPage {
-                        JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
-                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
-                            if let revision {
-                                if let memoryRevision, revision != memoryRevision {
-                                    contextStart = messages.count
-                                    transcript = nil
-                                    interruptedReadings.removeAll()
-                                }
-                                memoryRevision = revision
-                                pictureContext = "Player: \(question.text.prefix(600))\nSprout: \(answer.text.prefix(1200))"
-                            }
-                            messages += [question, answer]
-                        }
-                    }
-                    else {
-                        Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
-                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }.padding()
+                composer.padding()
             }
         }
         #if compiler(>=6.4)
@@ -1269,6 +1216,75 @@ private struct ApplePlanetChat: View {
             if let connection { Task { await connection.close() } }
             connection = nil
             catalogue = nil
+        }
+    }
+
+    private var messageHistory: some View {
+        LazyVStack(alignment: .leading, spacing: 16) {
+            ForEach(messages) { message in
+                JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
+                                  guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
+            }
+            if catalogue == nil && !canKeepJournalPage && !draft.isEmpty {
+                Text("Unsent question").font(.caption).foregroundStyle(.secondary)
+                Text(draft).textSelection(.enabled)
+            }
+            if let notice { Text(notice).foregroundStyle(.secondary) }
+            if let offlineAnswer, transcript == nil, !deviceStarted, response == nil {
+                if let savedGoal {
+                    Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
+                        .font(.footnote)
+                } else if let clue {
+                    Text("Your first question includes up to \(LocalPlanetSession.collectionPageSize) current notes matching “\(clue.query)” on this planet, even if you edit the question.")
+                        .font(.footnote)
+                }
+                offlineAnswer.buttonStyle(.bordered)
+                Text("The offline answer uses your journal. It leaves the chat draft unsent.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
+            if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
+            if response != nil { ProgressView("Reading your question…") }
+        }
+    }
+
+    // At large sizes this scrolls with the conversation, leaving space to reach every action.
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
+            if catalogue != nil {
+                Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
+            }
+            if needsFreshQuestion {
+                Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
+                    .font(.footnote)
+            }
+            TextField(catalogue == nil ? "Write a journal note" : (guidesOnly ? "Ask about a public guide" : "Ask about this planet"),
+                      text: $draft, axis: .vertical)
+                .textFieldStyle(.roundedBorder).lineLimit(1...4)
+                .disabled(captureBusy)
+                .focused($draftFocused)
+                .accessibilityIdentifier("planet-chat-draft")
+            if let response { Button("Stop response") { response.cancel() } }
+            else if canKeepJournalPage {
+                JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
+                                   sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
+                    if let revision {
+                        if let memoryRevision, revision != memoryRevision {
+                            contextStart = messages.count
+                            transcript = nil
+                            interruptedReadings.removeAll()
+                        }
+                        memoryRevision = revision
+                        pictureContext = "Player: \(question.text.prefix(600))\nSprout: \(answer.text.prefix(1200))"
+                    }
+                    messages += [question, answer]
+                }
+            }
+            else {
+                Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
     }
 

@@ -998,6 +998,7 @@ private struct NeighborCookingView: View {
 
 /// An explicit public-item shortlist. Comparing a gift never reserves it or edits the player's bag.
 private struct NeighborGiftComparisonView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let visit: NeighborGuide.Visit
     let sample: Bool
@@ -1056,8 +1057,13 @@ private struct NeighborGiftComparisonView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Gift clues").font(.headline)
                         ForEach(hints.lines, id: \.self) { Text($0).font(.subheadline) }
-                        HStack { Link("PetitPlanet.tools", destination: hints.guide); Link("Petit Planet Wiki", destination: hints.wiki) }
-                            .font(.footnote)
+                        let sources = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+                            : AnyLayout(HStackLayout())
+                        sources {
+                            Link("PetitPlanet.tools", destination: hints.guide)
+                            Link("Petit Planet Wiki", destination: hints.wiki)
+                        }
+                        .font(.footnote)
                     }
                 }
                 let broaderPreferences = visit.profileFacts.filter {
@@ -1177,9 +1183,14 @@ private struct NeighborGiftComparisonView: View {
                 }
                 if candidate.traits.isEmpty { Text("No item traits available.").font(.footnote).foregroundStyle(.secondary) }
             } else { Text(comparing ? "Reading item…" : "Details unavailable").font(.footnote).foregroundStyle(.secondary) }
-            Button("Remove", role: .destructive) { selected.removeAll { $0.id == choice.id } }
-                .font(.footnote)
-                .accessibilityLabel("Remove \(gameNames.name(choice.id, fallback: choice.name)) from comparison")
+            Button(role: .destructive) {
+                selected.removeAll { $0.id == choice.id }
+            } label: {
+                Text("Remove").font(.footnote)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Remove \(gameNames.name(choice.id, fallback: choice.name)) from comparison")
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
