@@ -431,7 +431,9 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
         selection = book.select_book(pages.book_rows(source, planet), voice, since=since, before=before,
                                      order=pages_in_order, leave_out=leave_out,
                                      first_page=first_page, last_page=last_page, time_zone_name=time_zone)
-        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name)
+        also_in = {} if pages_in_order else pages.other_journals(
+            pages.recallable_everywhere(source), planet, "", voice, book.OTHER_JOURNALS_NOTE, since=since, before=before)
+        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in)
         mode = draft.picture_mode()
         if mode == "volumes":
             return draft.volumes(books, "local", began)
@@ -449,7 +451,7 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
             pictures = draft.copies
         made = book.make_book(selection, pictures, books, "local", title=title, voice=voice, folder=book_folder,
                               since=began, print_copies=mode == "copies", **draft.render_options)
-        return books.result("local", made)
+        return books.result("local", made | also_in)
 
     async with making_books.turn():
         return await making_books.run(make)

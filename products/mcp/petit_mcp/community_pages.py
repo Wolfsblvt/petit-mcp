@@ -381,7 +381,9 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                 selection = book.select_book(await book_rows(conn, player, scope), voice, since=since, before=before,
                                              order=pages_in_order, leave_out=leave_out,
                                              first_page=first_page, last_page=last_page, time_zone_name=time_zone)
-                draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name)
+                also_in = {} if pages_in_order else pages.other_journals(
+                    await records(conn, player), planet, "", voice, book.OTHER_JOURNALS_NOTE, since=since, before=before)
+                draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in)
                 mode = await making.run(draft.picture_mode)
                 if mode == "volumes":
                     return await making.run(draft.volumes, shelf, player, began)
@@ -398,7 +400,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                     pictures = draft.copies
             made = await making.run(book.make_book, selection, pictures, shelf, player, title=title, voice=voice,
                                     since=began, print_copies=mode == "copies", **draft.render_options)
-        return shelf.result(player, made)
+        return shelf.result(player, made | also_in)
 
     @app.tool(title="Make a postcard or greeting card", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
     async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
