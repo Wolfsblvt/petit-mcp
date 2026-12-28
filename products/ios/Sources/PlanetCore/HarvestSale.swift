@@ -36,11 +36,23 @@ public struct MarketAdvice: Equatable, Sendable {
         public let endsAt: Date
     }
 
+    /// A dated bag count behind a priced stack, by market ID.
+    public struct CountedStack: Equatable, Sendable {
+        public let counted: Int
+        public let kept: Int
+        public let observedAt: Date
+    }
+
     public let text: String
     public let visitCode: String?
     public let backupVisitCode: String?
     public let harvest: HarvestBreakdown?
     public let timedQuote: TimedQuote?
+    /// The comparison behind this advice, kept through packing and recount wrappers for the answer card.
+    public let pricedSale: HarvestBreakdown?
+    /// Notices a wrapper put ahead of the sale: stacks to recount and prices that were left out.
+    public let cautions: [String]
+    public let counts: [String: CountedStack]
 
     init(_ text: String, visitCode: String? = nil, backupVisitCode: String? = nil) {
         self.text = text
@@ -48,19 +60,28 @@ public struct MarketAdvice: Equatable, Sendable {
         self.backupVisitCode = backupVisitCode
         harvest = nil
         timedQuote = nil
+        pricedSale = nil
+        cautions = []
+        counts = [:]
     }
 
     /// Packing and recount notices travel with the sale as one report. Keep both copy actions.
-    init(report: String, including sale: MarketAdvice) {
+    init(report: String, including sale: MarketAdvice, cautions: [String] = [], counts: [String: CountedStack] = [:]) {
         text = report
         visitCode = sale.visitCode
         backupVisitCode = sale.backupVisitCode
         harvest = nil
         timedQuote = sale.timedQuote
+        pricedSale = sale.pricedSale
+        self.cautions = cautions + sale.cautions
+        self.counts = sale.counts.merging(counts) { _, later in later }
     }
 
     init(_ breakdown: HarvestBreakdown, evidence: String, recommendedExpiry: Date) {
         harvest = breakdown
+        pricedSale = breakdown
+        cautions = []
+        counts = [:]
         timedQuote = breakdown.total.map { _ in TimedQuote(headline: breakdown.headline, endsAt: recommendedExpiry) }
         visitCode = breakdown.buyer
         backupVisitCode = breakdown.backupBuyer?.buyer

@@ -366,6 +366,49 @@ final class RecipeGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testRecipeCardShowsWhatTheCountsCoverAndWhatIsMissing() async throws {
+        let guide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let recipe = SavedRecipe(try await guide.recipe("fruit-tart"))
+        let goal = try await journal.change(.save, title: "Make tart", recipe: recipe, in: scope)
+        let counted = Date(timeIntervalSince1970: 3600)
+        try await journal.countIngredient(goalID: goal.id, itemID: "crop.001", quantity: 2, in: scope, now: counted)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+
+        // Two Pears fill one slot. Berry was never counted, so the other slot is a prompt to look, not a shortage.
+        let unsure = try await session.recipeReply(savedGoalID: goal.id.uuidString)
+        let card = try XCTUnwrap(unsure.cards.first)
+        XCTAssertEqual(card.kind, .recipe)
+        XCTAssertFalse(unsure.text.contains("Bag check"), unsure.text)
+        let rows = card.sections.flatMap(\.rows)
+        XCTAssertEqual(rows.map(\.title).sorted(), ["Fruit", "Pear"])
+        XCTAssertEqual(Set(rows.map(\.mark)), [.ready, .check])
+        XCTAssertTrue(rows.flatMap(\.details).contains { $0.counted == counted }, "\(rows)")
+        XCTAssertEqual(card.evidence.first, AnswerCard.Evidence("Oldest count used", counted))
+        XCTAssertEqual(card.actions, [.checkGoalBag(goal.id), .openRecipes])
+
+        // A reported zero is a count. The gap becomes a known shortage.
+        let short = try await session.recipeReply(savedGoalID: goal.id.uuidString, countsForThisCheck: ["forage.77": 0])
+        let shortRows = try XCTUnwrap(short.cards.first).sections.flatMap(\.rows)
+        XCTAssertEqual(Set(shortRows.map(\.mark)), [.ready, .short])
+
+        let enough = try await session.recipeReply(savedGoalID: goal.id.uuidString,
+                                                   countsForThisCheck: ["crop.001": 4, "forage.77": 0])
+        let covered = try XCTUnwrap(enough.cards.first)
+        XCTAssertEqual(covered.sections.flatMap(\.rows).map(\.mark), [.ready, .ready])
+        XCTAssertEqual(covered.figure, "Enough for 1")
+        XCTAssertTrue(covered.summary.contains { $0.hasPrefix("Counts for this check only, not saved") }, "\(covered.summary)")
+
+        // Reading a recipe lists its ingredients. A name search is still a choice to make, so it has no card.
+        let read = try await session.recipeReply(slug: "fruit-tart")
+        XCTAssertEqual(read.cards.first?.headline, "Fruit Tart")
+        XCTAssertEqual(read.cards.first?.sections.first?.rows.count, 2)
+        let search = try await session.recipeReply(query: "Soup & fruit")
+        XCTAssertTrue(search.cards.isEmpty)
+        await session.close()
+    }
+
     func testPlanGatheringTripUsesOnlyDatedCountsOnTheOpenPlanet() async throws {
         let guide = guide()
         let journal = PlayGoalJournal()

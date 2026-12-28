@@ -31,7 +31,8 @@ extension HomeShopReading {
     }
 }
 
-private enum HarvestSlipPalette {
+/// The journal's paper slip. The harvest receipt and the answer cards share it.
+enum HarvestSlipPalette {
     static let paper = Color(red: 1, green: 0.96, blue: 0.83)
     static let ink = Color(red: 0.23, green: 0.14, blue: 0.22)
     static let honey = Color(red: 1, green: 0.83, blue: 0.42)
