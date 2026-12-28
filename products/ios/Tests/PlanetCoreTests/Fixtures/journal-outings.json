@@ -261,6 +261,52 @@
    "optional_step": "Find a different angle. Take a picture only if you feel like keeping it.",
    "reason": "From your journal · First sunset\nI moved the bench for the view.",
    "page_title": "First sunset"
+  },
+  {
+   "mood": "wander",
+   "minutes": 15,
+   "reroll": 0,
+   "day": 1,
+   "long_ago": true,
+   "hint": "Your journal has been quiet about this one for a while.",
+   "opening": "Go back to River bench and stop for a look.",
+   "optional_step": "See what changed since. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "surprise",
+   "minutes": 15,
+   "reroll": 1,
+   "long_ago": true,
+   "hint": "Your journal has been quiet about this one for a while.",
+   "opening": "Go back to Lantern steps and stop for a look.",
+   "optional_step": "See what changed since. Take a picture only if you feel like keeping it.",
+   "reason": "From your journal · Lantern steps\nQuiet after the rain.",
+   "page_title": ""
+  },
+  {
+   "mood": "make",
+   "minutes": 20,
+   "reroll": 2,
+   "long_ago": true,
+   "hint": "Your journal has been quiet about this one for a while.",
+   "opening": "Go back to River bench and stop for a look.",
+   "optional_step": "Imagine one small change you could make there.",
+   "reason": "From your journal · First sunset\nI moved the bench for the view.",
+   "page_title": "First sunset"
+  },
+  {
+   "mood": "unwind",
+   "minutes": 5,
+   "reroll": 1,
+   "day": 2,
+   "long_ago": true,
+   "hint": "Your journal has been quiet about this one for a while.",
+   "opening": "Go back to Lantern steps and stop for a look.",
+   "optional_step": null,
+   "reason": "From your journal · Lantern steps\nQuiet after the rain.",
+   "page_title": ""
   }
  ]
 }

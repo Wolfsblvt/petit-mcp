@@ -19,6 +19,7 @@ final class JournalOutingParityTests: XCTestCase {
             let minutes: Int
             let reroll: Int
             let day: Int?
+            let long_ago: Bool?
             let hint: String
             let opening: String
             let optional_step: String?
@@ -49,7 +50,7 @@ final class JournalOutingParityTests: XCTestCase {
         for expected in shared.cases {
             let mood = try XCTUnwrap(JournalOuting.Mood(rawValue: expected.mood))
             let outing = JournalOuting.suggest(mood: mood, minutes: expected.minutes, pages: pages, plan: nil,
-                                               reroll: expected.reroll, day: expected.day ?? 0)
+                                               reroll: expected.reroll, day: expected.day ?? 0, longAgo: expected.long_ago ?? false)
             let label = "\(expected.mood) \(expected.minutes) \(expected.reroll) \(expected.day ?? 0)"
             XCTAssertEqual(outing.hint, expected.hint, label)
             XCTAssertEqual(outing.opening, expected.opening, label)
@@ -57,6 +58,10 @@ final class JournalOutingParityTests: XCTestCase {
             XCTAssertEqual(outing.reason, expected.reason, label)
             XCTAssertEqual(pages.first { $0.id == outing.pageID }?.title, expected.page_title, label)
         }
+        // The second bench page is the latest word on it, though the first one explains it.
+        let forgotten = JournalOuting.suggest(mood: .wander, minutes: 15, pages: pages, plan: nil, longAgo: true)
+        XCTAssertEqual(forgotten.lastInJournal, start.addingTimeInterval(2 * 86_400))
+        XCTAssertNil(JournalOuting.suggest(mood: .wander, minutes: 15, pages: [], plan: nil, longAgo: true).pageID)
     }
 
     func testInvitationFilesOpenOnTheOtherProduct() throws {
