@@ -1504,7 +1504,7 @@ public struct LocalPlanetSession: Sendable {
                    "plan_neighbor_round", "set_neighbor_visited", "list_neighbor_visits", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
-            let answer: String
+            var answer: String
             var collection: CollectionVisit?
             var wantedCategory: CollectionNote.Category?
             var priceChange: Date?

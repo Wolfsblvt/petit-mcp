@@ -190,7 +190,7 @@ final class CropBoardTests: XCTestCase {
         XCTAssertEqual(restored.watches, [watch])
         XCTAssertFalse(restored.notifies(watch))
         XCTAssertNil(restored.notifiedPeriod(for: watch))
-        _ = try await session.reply("change_price_watch", argumentsJSON: #"{"action":"remove","item_id":"41"}"#)
+        _ = try await session.catalogue().perform("change_price_watch", argumentsJSON: #"{"action":"remove","item_id":"41"}"#)
         let removed = try await journal.claimPriceNotice(itemID: "41", reading: shop, at: observed, settings: alerts)
         XCTAssertNil(removed)
         let added = try await journal.setWatch(itemID: "41", minimum: 20, display: shop)
