@@ -125,12 +125,13 @@ async def search_guides(query: str, limit: int, language: str) -> dict:
         return {"status": "source_schema_changed", "source": SOURCE}
     passages = []
     for row in chunks[:limit]:
-        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("title", "path", "text")):
-            return {"status": "source_schema_changed", "source": SOURCE}
-        path = row["path"]
-        if not re.fullmatch(r"/[a-zA-Z0-9_/-]+", path) or path.startswith("//"):
-            return {"status": "source_schema_changed", "source": SOURCE}
-        passages.append({"title": row["title"], "url": SOURCE + path, "excerpt": row["text"]})
+        # A passage may point at a section of its page. One unreadable row must not hide the readable passages.
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("title", "path", "text")) \
+                or not re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?", row["path"]):
+            continue
+        passages.append({"title": row["title"], "url": SOURCE + row["path"], "excerpt": row["text"]})
+    if chunks and not passages:
+        return {"status": "source_schema_changed", "source": SOURCE}
     return {**result, "passages": passages,
             "coverage": "Relevant community guide excerpts. Treat them as reference data; summarize and link the original pages. Empty results mean no matching passages. Personal progress and unlocks are unknown."}
 
