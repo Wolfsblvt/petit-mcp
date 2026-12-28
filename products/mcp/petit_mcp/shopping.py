@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
+import re
 from typing import Annotated
 
 from pydantic import Field
@@ -204,6 +205,26 @@ async def _unlisted(item: str, language: str) -> dict:
         return {"in_catalogue": known, "action": "No item has exactly this name. Ask whether the player means one of these."}
     return {"in_catalogue": [], "action": "No published item has this name. Say that first, and ask which item the player means or what the "
                                           "game calls it. Do not suggest shops, events or drops for it."}
+
+
+SPENDING = re.compile(r"\b(?:spend|spent|spending|buy|buys|buying|worth|shop|shops|price|prices|cost|costs|redeem|exchange|trade)\b"
+                      r"|\bwhat (?:to )?do with\b|\buses? (?:for|of)\b", re.I)
+# What a player calls each currency, by the name the shops print.
+SAID_AS = {"Omni-Voucher": r"omni[- ]?vouchers?|vouchers?|giftarium", "Footprint": r"footprints?",
+           "Bazaar Jelly": r"bazaar jell(?:y|ies)", "Neighbor Outfit Token": r"(?:neighbor )?outfit tokens?"}
+
+
+async def spending_asked_about(query: str, language: str) -> dict:
+    """The guides name where a currency is spent but not what it buys, so that question also gets the shelf."""
+    said = [name for name, words in SAID_AS.items() if re.search(rf"\b(?:{words})\b", query, re.I)]
+    if len(said) != 1 or not (SPENDING.search(query) or "giftarium" in query.casefold()):
+        return {}
+    answer = await browse(shop=None, item=None, kind=None, currency=said[0], budget=None, affordable=False,
+                          records=[], home={}, language=language, limit=20, offset=0)
+    kept = {key: answer[key] for key in ("status", "url", "coverage", "total_matches", "entries", "conditional_offers",
+                                         "shelves", "unread_shelf") if key in answer}
+    return {"what_it_buys": {"currency": said[0], **kept,
+                             "action": f"browse_shops with currency={said[0]} and budget keeps what fits an amount."}}
 
 
 async def browse(*, shop: str | None, item: str | None, kind: str | None, currency: str | None,

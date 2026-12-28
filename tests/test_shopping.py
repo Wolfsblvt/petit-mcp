@@ -99,6 +99,28 @@ class Shopping(unittest.IsolatedAsyncioTestCase):
         missing = await self.ask(kind="Beds")
         self.assertEqual((missing["status"], missing["furniture_kinds"]), ("no_listed_match", ["Lighting", "Seating", "Tables"]))
 
+    async def test_asking_what_to_spend_a_currency_on_brings_its_shelf_along(self):
+        def with_guides(path, **params):
+            return {"status": "ok", "data": {"chunks": []}} if path == "/retrieve" else public_tables(path, **params)
+
+        async def search(query, **args):
+            return (await server.mcp.call_tool("search_game_guides", {"query": query, **args}))[1]
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=with_guides):
+            vouchers = await search("Omni-Voucher what to spend on")
+            german = await search("what do omni vouchers buy", language="deu")
+            footprints = await search("best thing to buy with footprints")
+            for query in ("how do I earn footprints", "how do I get Omni-Vouchers", "spend Omni-Vouchers or Footprints",
+                          "what is my crop worth"):
+                self.assertNotIn("what_it_buys", await search(query))
+        shelf = vouchers["what_it_buys"]
+        self.assertEqual([(row["name"], row["price"]) for row in shelf["entries"]], [("Fish Fountain", 50), ("Ray Hat", 100)])
+        self.assertEqual((shelf["total_matches"], shelf["currency"]), (2, "Omni-Voucher"))
+        self.assertIn("Check today's shelf", shelf["coverage"])
+        self.assertEqual(german["what_it_buys"]["entries"][0]["name"], "Fischbrunnen")
+        self.assertEqual({row["id"] for row in footprints["what_it_buys"]["shelves"]},
+                         {"loomix-trendy-picks", "loomix-hairstyles", "loomix-event"})
+
     async def test_glenns_shelves_say_what_a_better_shop_adds(self):
         glenn = await self.ask(shop="Glenn's Goods")
         self.assertEqual(glenn["shop_levels"]["adds"], [
