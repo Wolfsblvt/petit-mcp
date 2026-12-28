@@ -1376,6 +1376,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                   let role = update.scope.role, cardJournal != nil else { return }
             applyCardReadings(update.readings, scope: update.scope, role: role)
         }
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored).receive(on: RunLoop.main)) { change in
+            if let scope = change.object as? PlayGoalScope, scope == saved?.scope { attempt += 1 }
+        }
         .task(id: phase == .active ? saved.map { BackgroundReadings.ForegroundCheckKey(scope: $0.scope, revision: foregroundCardRevision) } : nil) {
             guard phase == .active, let scope = saved?.scope else { return }
             await keepCardCurrent(in: scope)

@@ -689,9 +689,10 @@ private struct PictureGallery: View {
     }
 }
 
-@MainActor private struct MemoryTransferView: View {
+@MainActor struct MemoryTransferView: View {
     let scope: PlayGoalScope
     let name: String
+    var incoming: URL? = nil
     @State private var reviewed: [MemoryPage]?
     @State private var preview: MemoryBook.RestorePreview?
     @State private var exportFile: StagedJournalExport?
@@ -708,25 +709,25 @@ private struct PictureGallery: View {
         var stopping = false
     }
 
-    private static let backupType = UTType(exportedAs: "com.wolfsblvt.petitplanet.journal-backup")
-
     var body: some View {
         List {
-            Section {
-                if let reviewed {
-                    Text("\(reviewed.count) pages · \(Set(reviewed.flatMap(\.pictures)).count) pictures")
-                    Text("\(reviewed.filter { !$0.allowsRecall }.count) private pages included")
-                    Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
-                }
-            } header: { Text(name) } footer: {
-                Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
-            }
-            .disabled(transfer != nil)
-            if let reviewed, !reviewed.isEmpty {
-                NavigationLink("Make a keepsake") {
-                    JournalKeepsakeView(scope: scope)
+            if incoming == nil {
+                Section {
+                    if let reviewed {
+                        Text("\(reviewed.count) pages · \(Set(reviewed.flatMap(\.pictures)).count) pictures")
+                        Text("\(reviewed.filter { !$0.allowsRecall }.count) private pages included")
+                        Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
+                    }
+                } header: { Text(name) } footer: {
+                    Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
                 }
                 .disabled(transfer != nil)
+                if let reviewed, !reviewed.isEmpty {
+                    NavigationLink("Make a keepsake") {
+                        JournalKeepsakeView(scope: scope)
+                    }
+                    .disabled(transfer != nil)
+                }
             }
             if let message { Text(message) }
             if let status {
@@ -750,7 +751,7 @@ private struct PictureGallery: View {
                 }
             }
             Section {
-                Button("Choose a journal backup") { importing = true }
+                if incoming == nil { Button("Choose a journal backup") { importing = true } }
                 if let preview {
                     Text("\(preview.additions.count) new pages · \(preview.pictureCount) pictures")
                     Text("\(preview.duplicates) already here · \(preview.conflicts.count) different versions skipped")
@@ -762,15 +763,20 @@ private struct PictureGallery: View {
                         Text("\(page.date.formatted()) · \(page.title.isEmpty ? String(page.playerText.prefix(60)) : page.title)")
                     }
                     Button("Add new pages to this book") { restore(preview) }.disabled(preview.additions.isEmpty)
-                    Button("Cancel preview") { self.preview = nil }
+                    if incoming == nil { Button("Cancel preview") { self.preview = nil } }
                 }
             } header: { Text("Restore into \(name)") } footer: {
-                Text("Only missing pages are added. A backup may bring back pages you deleted. Check the list before restoring.")
+                if incoming == nil || preview != nil {
+                    Text("Only missing pages are added. A backup may bring back pages you deleted. Check the list before restoring.")
+                }
             }
             .disabled(transfer != nil)
         }
         .navigationTitle("Journal backup")
-        .task { await load() }
+        .task {
+            if let incoming { checkBackup(.success(incoming)) }
+            else { await load() }
+        }
         .onDisappear {
             transfer?.cancel()
             preview = nil
@@ -785,31 +791,34 @@ private struct PictureGallery: View {
                 }
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [Self.backupType, .json]) { result in
-            preview = nil
-            begin("Checking backup") { progress in
-                do {
-                    let checked = try await MemoryBook.device.preview(from: result.get(), in: scope, progress: progress)
-                    try Task.checkCancellation()
-                    preview = checked
-                } catch is CancellationError {
-                    // Closing the transfer screen and Stop both cancel this check.
-                } catch MemoryBook.ArchiveProblem.wrongBook {
-                    message = "Open the matching planet or personal book first."
-                } catch MemoryBook.ArchiveProblem.missingPicture {
-                    message = "A picture is missing. Choose another backup."
-                } catch MemoryBook.ArchiveProblem.newerVersion {
-                    message = "Update Dear Little Planet to open this newer backup."
-                } catch MemoryBook.ArchiveProblem.tooLarge {
-                    message = "This backup is too large to open. For an older JSON backup, try exporting the book again as a streamed backup."
-                } catch {
-                    if (error as NSError).code != NSUserCancelledError {
-                        message = "Couldn’t verify this backup. No pages were added."
-                    }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [SharedFileFormat.journal.contentType, .json],
+                      onCompletion: checkBackup)
+        .journalTransferDirectory()
+    }
+
+    private func checkBackup(_ result: Result<URL, Error>) {
+        preview = nil
+        begin("Checking backup") { progress in
+            do {
+                let checked = try await MemoryBook.device.preview(from: result.get(), in: scope, progress: progress)
+                try Task.checkCancellation()
+                preview = checked
+            } catch is CancellationError {
+                // Closing the transfer screen and Stop both cancel this check.
+            } catch MemoryBook.ArchiveProblem.wrongBook {
+                message = "Choose the matching planet or personal journal to open this backup."
+            } catch MemoryBook.ArchiveProblem.missingPicture {
+                message = "This backup is missing a picture, so try another copy."
+            } catch MemoryBook.ArchiveProblem.newerVersion {
+                message = "Update Dear Little Planet to open this newer backup."
+            } catch MemoryBook.ArchiveProblem.tooLarge {
+                message = "This backup is too large to open. For an older JSON backup, try exporting the book again as a streamed backup."
+            } catch {
+                if (error as NSError).code != NSUserCancelledError {
+                    message = "This backup couldn’t be verified, so try another copy."
                 }
             }
         }
-        .journalTransferDirectory()
     }
 
     private func load() async {
@@ -2522,7 +2531,7 @@ struct ReviewMemoryPage: View {
                 // The outcome is a separate memory. Saving it does not invent a completion decision.
             }
         }
-        .fileExporter(isPresented: $exporting, document: exportDocument, contentType: .json,
+        .fileExporter(isPresented: $exporting, document: exportDocument, contentType: SharedFileFormat.journal.contentType,
                       defaultFilename: "Dear Little Planet page") { result in
             exportDocument = nil
             switch result {

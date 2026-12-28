@@ -74,7 +74,7 @@ struct WebCheckInView: View {
                         }
                         Button("Cancel import", role: .cancel) { self.incoming = nil; fileMessage = nil }
                     } else {
-                        JournalImportButton(title: "Import web check-in", select: preview)
+                        JournalImportButton(title: "Import web check-in", select: preview, fileKind: .readings)
                     }
                     if let fileMessage { Text(fileMessage) }
                 } header: {

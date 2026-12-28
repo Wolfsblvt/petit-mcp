@@ -71,7 +71,7 @@ public struct TravelingPostcard: Sendable {
 
     public enum Problem: Error { case invalidCard }
     private static let format = "planet-journal-traveling-postcard-1"
-    private static let maximumFileBytes = 12 * 1024 * 1024
+    static let maximumFileBytes = 12 * 1024 * 1024
     private struct Envelope: Codable {
         let format: String
         let front: Side

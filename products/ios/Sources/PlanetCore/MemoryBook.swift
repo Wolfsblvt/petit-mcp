@@ -1328,12 +1328,14 @@ extension MemoryBook {
         try Task.checkCancellation()
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        if try file.read(upToCount: JournalBackupFile.signature.count) == JournalBackupFile.signature {
-            return try previewBackup(file, in: scope, progress: progress)
+        return try SharedFileFormat.readFile(at: url) { coordinated in
+            let file = try FileHandle(forReadingFrom: coordinated)
+            defer { try? file.close() }
+            if try file.read(upToCount: JournalBackupFile.signature.count) == JournalBackupFile.signature {
+                return try previewBackup(file, in: scope, progress: progress)
+            }
+            return try previewLegacy(file, in: scope, progress: progress)
         }
-        return try previewLegacy(file, in: scope, progress: progress)
     }
 
     private func previewLegacy(_ file: FileHandle, in scope: PlayGoalScope, progress: TransferProgress?) throws -> RestorePreview {

@@ -54,8 +54,8 @@ extension PlayGoalJournal {
         let plan = try exportPlan(in: scope, at: date)
         let stamp = date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
         let prefix = "Petit Planet " + stamp
-        let readingsURL = directory.appendingPathComponent(prefix + " readings.json")
-        let planURL = directory.appendingPathComponent(prefix + " play plan.json")
+        let readingsURL = directory.appendingPathComponent(prefix + " readings." + SharedFileFormat.readings.filenameExtension)
+        let planURL = directory.appendingPathComponent(prefix + " play plan." + SharedFileFormat.plan.filenameExtension)
         try progress.write(to: readingsURL, options: .withoutOverwriting)
         do {
             try plan.write(to: planURL, options: .withoutOverwriting)

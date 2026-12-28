@@ -1,7 +1,160 @@
+import CryptoKit
 import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    @MainActor
+    func testOpenSharedRecipeFromColdStart() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
+        continueAfterFailure = false
+        let file = try sharedFile("bowl.petitrecipe", Data(#"""
+        {"format":"planet-journal-traveling-recipe-1","versions":[{
+          "id":"C0C7EF7A-097E-40F0-A315-AAF37FA86066","title":"Synthetic pear bowl","ingredients":["1 pear","1 cup rice"]
+        }]}
+        """#.utf8))
+        let app = XCUIApplication()
+        if app.state != .notRunning { app.terminate() }
+        app.open(file)
+        let replacement = app.textFields["traveling-recipe-replacement"]
+        XCTAssertTrue(replacement.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertEqual(app.textFields["traveling-recipe-title"].value as? String, "Synthetic pear bowl")
+        XCTAssertFalse(app.buttons["Keep in this journal"].exists)
+        app.buttons["close-shared-file"].tap()
+    }
+
+    @MainActor
+    func testOpenSharedPostcardOverAnUnsavedInvitation() throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("This journey uses the simulator's warm system URL delivery.") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalTestSharedFiles"]
+        // app.open(_:) starts the app again, which would lose the unsaved invitation this journey is about.
+        func openWhileRunning(_ file: URL) throws {
+            XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: "planetjournal-widget://shared-file" + file.path)))
+        }
+        let invitation = try sharedFile("hunt.petitinvitation", Data(#"""
+        {"format":"planet-journal-traveling-invitation-1","kind":"scavengerHunt",
+         "title":"Synthetic bench hunt","prompt":"Find a quiet bench."}
+        """#.utf8))
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Traveling invitations", in: app)
+        let title = app.textFields["invitation-title"]
+        title.tap()
+        title.typeText("Unsaved bench hunt")
+        let prompt = app.descendants(matching: .any)["invitation-prompt"].firstMatch
+        prompt.tap()
+        prompt.typeText("Find the quiet bench.")
+        openJournalSheetRow("Review invitation", in: app)
+        XCTAssertTrue(app.navigationBars["Share invitation"].waitForExistence(timeout: 10), app.debugDescription)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { drawing in
+            UIColor.systemGreen.setFill()
+            drawing.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let postcard = try sharedFile("postcard.petitpostcard", JSONSerialization.data(withJSONObject: [
+            "format": "planet-journal-traveling-postcard-1",
+            "front": ["picture": image.base64EncodedString(), "caption": "Synthetic green field"]
+        ]))
+        try openWhileRunning(postcard)
+        XCTAssertTrue(app.staticTexts["Synthetic green field"].waitForExistence(timeout: 12), app.debugDescription)
+        // The invitation's own sheet underneath still has this button. The postcard on top must not offer it.
+        let copy = app.buttons["Keep a private journal copy"]
+        XCTAssertFalse(copy.exists && copy.isHittable)
+        app.buttons["close-shared-file"].tap()
+        XCTAssertTrue(app.navigationBars["Share invitation"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertEqual(title.value as? String, "Unsaved bench hunt")
+
+        try openWhileRunning(invitation)
+        let reply = app.descendants(matching: .any)["invitation-reply"].firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Synthetic bench hunt"].exists)
+        app.buttons["close-shared-file"].tap()
+    }
+
+    @MainActor
+    func testOpenSharedReadingsPlanAndJournalPreview() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let readings = try sharedFile("readings.petitreadings", Data(#"""
+        {"format":"petit-readings-v1","observations":[{
+          "role":{"uid":"100000918","server":"test_region"},"source":"Synthetic Card","observed_at":"2026-01-03T00:00:00Z",
+          "facts":{"omnidex":{"collected":6}}
+        }],"markets":{}}
+        """#.utf8))
+        app.open(readings)
+        let close = app.buttons["close-shared-file"]
+        XCTAssertTrue(app.buttons["Import these readings"].waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Readings saved under Imported planets."].exists)
+        close.tap()
+
+        let plan = try sharedFile("device.petitplan", Data(#"""
+        {"format":"petit-play-plan-v1","exportedAt":0,"plan":{"goals":[]}}
+        """#.utf8))
+        app.open(plan)
+        let personal = app.buttons["shared-file-personal"]
+        XCTAssertTrue(personal.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertFalse(app.buttons["Restore this plan"].exists)
+        personal.tap()
+        XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 12), app.debugDescription)
+        app.buttons["Choose again"].tap()
+        close.tap()
+
+        let index = Data(#"""
+        {"pages":[{"id":"CFB11CBF-75F2-4568-9D30-0B9BEF43D013","recordedAt":0,"title":"Synthetic private page",
+          "playerText":"Private fixture","agentNote":"","pictures":[],"allowsRecall":false}]}
+        """#.utf8)
+        let digest = SHA256.hash(data: index)
+        let legacy = try JSONSerialization.data(withJSONObject: [
+            "format": "petit-journal-v1", "index": index.base64EncodedString(),
+            "indexSHA256": digest.map { String(format: "%02x", $0) }.joined(), "pictures": [:]
+        ])
+        var binary = Data("petit-journal\n".utf8)
+        for value in [UInt64(2), UInt64(index.count)] {
+            binary.append(contentsOf: withUnsafeBytes(of: value.bigEndian) { Array($0) })
+        }
+        binary.append(contentsOf: digest)
+        binary.append(index)
+        for (name, data) in [("single-page.json", legacy), ("backup.petitjournal", binary)] {
+            app.open(try sharedFile(name, data))
+            XCTAssertTrue(personal.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic private page")).firstMatch.exists)
+            personal.tap()
+            XCTAssertTrue(app.buttons["Add new pages to this book"].waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["1 new pages will stay private. Other new pages are available to on-device chat."].exists)
+            app.buttons["Choose again"].tap()
+            close.tap()
+        }
+    }
+
+    @MainActor
+    func testOpenSharedFileExplainsDamagedForeignAndNewerFiles() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        for (bytes, expected) in [
+            ("{", "try another copy"),
+            (#"{"format":"foreign-v1"}"#, "made for Dear Little Planet"),
+            (#"{"format":"petit-play-plan-v99"}"#, "Update Dear Little Planet")
+        ] {
+            app.open(try sharedFile("unknown.petitplan", Data(bytes.utf8)))
+            let problem = app.staticTexts["shared-file-problem"]
+            XCTAssertTrue(problem.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(problem.label.contains(expected), problem.label)
+            app.buttons["close-shared-file"].tap()
+        }
+    }
+
+    private func sharedFile(_ filename: String, _ data: Data) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(filename)
+        try data.write(to: url)
+        return url
+    }
+
     func testLegacyOpeningOptOutRemainsVisibleAfterReview() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
@@ -1174,7 +1327,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("save-both-plan-files", in: app)
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10),
-              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.petitreadings") })
         else { return XCTFail(app.debugDescription) }
         app.terminate()
         app.launch()
@@ -1233,7 +1386,7 @@ final class JournalNavigationTests: XCTestCase {
             openJournalRow("save-both-plan-files", in: app)
             let receipt = app.staticTexts["plan-file-feedback"]
             guard receipt.waitForExistence(timeout: 10),
-                  let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+                  let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.petitreadings") })
             else { return XCTFail(app.debugDescription) }
             app.terminate()
             app.launch()
@@ -1883,7 +2036,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("save-both-plan-files", in: app)
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10),
-              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.petitreadings") })
         else { return XCTFail(app.debugDescription) }
         app.terminate()
         app.launch()
@@ -2431,7 +2584,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Save both files in the journal folder", in: app)
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10),
-              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.json") })
+              let readings = receipt.label.components(separatedBy: "\n").first(where: { $0.hasSuffix(" readings.petitreadings") })
         else { return XCTFail(app.debugDescription) }
         app.terminate()
         app.launch()
@@ -3105,7 +3258,7 @@ final class JournalNavigationTests: XCTestCase {
 
     private func exportedCardName(startingWith name: String, in app: XCUIApplication) -> String? {
         let receipt = app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Saved " + name, ".json"
+            format: "label BEGINSWITH %@ AND label CONTAINS %@", "Saved " + name, ".petit"
         )).firstMatch
         guard receipt.waitForExistence(timeout: 12) else {
             XCTFail("No saved-file receipt. " + app.debugDescription)
@@ -3618,8 +3771,8 @@ final class JournalNavigationTests: XCTestCase {
         let receipt = app.staticTexts["plan-file-feedback"]
         guard receipt.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let names = receipt.label.components(separatedBy: "\n")
-        guard let readingsFile = names.first(where: { $0.hasSuffix(" readings.json") }),
-              let planFile = names.first(where: { $0.hasSuffix(" play plan.json") })
+        guard let readingsFile = names.first(where: { $0.hasSuffix(" readings.petitreadings") }),
+              let planFile = names.first(where: { $0.hasSuffix(" play plan.petitplan") })
         else { return XCTFail(receipt.label) }
         app.terminate()
         app.launch()

@@ -160,6 +160,13 @@ struct PlayPlanView: View {
                 }
             } catch { self.error = "Couldn’t open the saved play plan." }
         }
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope else { return }
+            Task {
+                do { plan = try await journal.read(scope) }
+                catch { self.error = "Couldn’t reload this plan." }
+            }
+        }
         .sheet(item: $editing) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,
                            readings: readings, countsChanged: { plan = $0 },
@@ -245,7 +252,7 @@ struct GoalSummary: View {
 }
 
 struct JournalExportDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .html] }
+    static var readableContentTypes: [UTType] { [.json, .html] + SharedFileFormat.allCases.map(\.contentType) }
     let data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws {
@@ -272,10 +279,13 @@ struct PlayPlanFiles: View {
     let scope: PlayGoalScope
     let readings: [PlanetReading]
     let sample: Bool
+    var incomingPlan: Data? = nil
+    var destinationTitle: String? = nil
     let didRestore: (PlayGoals) -> Void
     @State private var document: JournalExportDocument?
     @State private var filename = ""
     @State private var exporting = false
+    @State private var exportType: UTType = .json
     @State private var busy = false
     @State private var preview: PlayPlanRestore?
     @State private var portablePreview: PortablePlayerPreview?
@@ -285,6 +295,7 @@ struct PlayPlanFiles: View {
     var body: some View {
         List {
             if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
+            if incomingPlan != nil, busy, preview == nil { ProgressView("Checking play plan…") }
             if let portablePreview {
                 Section("Review player import") {
                     Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
@@ -326,7 +337,7 @@ struct PlayPlanFiles: View {
                 Section("Review import") {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
-                    Text("On this device: " + summary(preview.current))
+                    Text((destinationTitle == nil ? "On this device: " : "Current plan: ") + summary(preview.current))
                     if !preview.incoming.personalSteps.isEmpty {
                         DisclosureGroup("Your steps in this file") {
                             ForEach(preview.incoming.personalSteps) { step in
@@ -394,6 +405,9 @@ struct PlayPlanFiles: View {
                             }
                         }
                     }
+                    if let destinationTitle {
+                        LabeledContent("Plan to replace", value: destinationTitle)
+                    }
                     Text("Restoring replaces this plan with the saved version, including its time budget and collection focus.")
                     Button("Restore this plan", role: .destructive) {
                         busy = true
@@ -407,9 +421,9 @@ struct PlayPlanFiles: View {
                             self.preview = nil
                         }
                     }
-                    Button("Cancel import") { self.preview = nil }
+                    if incomingPlan == nil { Button("Cancel import") { self.preview = nil } }
                 }
-            } else {
+            } else if incomingPlan == nil {
                 Section {
                     Text(scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "My device plan")
                     Button("Export this plan to Files") {
@@ -419,11 +433,11 @@ struct PlayPlanFiles: View {
                             do {
                                 let date = Date()
                                 let data = try await journal.exportPlan(in: scope, at: date)
-                                showExporter(data, name: "Petit Planet play plan", date: date)
+                                showExporter(data, name: "Petit Planet play plan", date: date, type: .plan)
                             } catch { message = "Couldn’t open this plan for export." }
                         }
                     }
-                    JournalImportButton(title: "Import a plan from Files", select: readPlan)
+                    JournalImportButton(title: "Import a plan from Files", select: readPlan, fileKind: .plan)
                 } footer: {
                     Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.")
                 }
@@ -474,7 +488,7 @@ struct PlayPlanFiles: View {
                         Button("Export this planet’s readings to Files") {
                             do {
                                 let data = try PlanetReading.exportProgress(for: role, in: readings)
-                                showExporter(data, name: "Petit Planet readings", date: .now)
+                                showExporter(data, name: "Petit Planet readings", date: .now, type: .readings)
                             } catch { message = "Couldn’t export the saved planet readings." }
                         }
                     } header: { Text("Moving to a new device?") } footer: {
@@ -485,7 +499,25 @@ struct PlayPlanFiles: View {
         }
         .disabled(busy)
         .navigationTitle("Transfer play plan")
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: filename) { result in
+        .task {
+            if let incomingPlan {
+                busy = true
+                defer { busy = false }
+                do {
+                    let checked = try await journal.previewPlan(incomingPlan, in: scope)
+                    try Task.checkCancellation()
+                    preview = checked
+                } catch is CancellationError {
+                    return
+                } catch PlayPlanFileError.wrongPlan(let role) {
+                    message = role.map { "Choose planet \($0.uid) on \($0.server) to open this plan." }
+                        ?? "Choose My device plan to open this file."
+                } catch {
+                    message = "This play plan couldn’t be read, so try another copy."
+                }
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: filename) { result in
             switch result {
             case .success(let url): message = "Exported " + url.lastPathComponent
             case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
@@ -518,10 +550,11 @@ struct PlayPlanFiles: View {
         }
     }
 
-    private func showExporter(_ data: Data, name: String, date: Date) {
+    private func showExporter(_ data: Data, name: String, date: Date, type: SharedFileFormat? = nil) {
         message = nil
         document = JournalExportDocument(data: data)
         filename = name + " " + date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
+        exportType = type?.contentType ?? .json
         exporting = true
     }
 

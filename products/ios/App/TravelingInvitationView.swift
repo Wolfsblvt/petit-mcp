@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct TravelingInvitationView: View {
-    let scope: PlayGoalScope
+    let scope: PlayGoalScope?
     @State private var kind = TravelingInvitation.Kind.outing
     @State private var title: String
     @State private var prompt: String
@@ -18,7 +18,7 @@ struct TravelingInvitationView: View {
         let includeReply: Bool
     }
 
-    init(scope: PlayGoalScope, seedTitle: String = "", seedPrompt: String = "", startingCard: TravelingInvitation? = nil) {
+    init(scope: PlayGoalScope?, seedTitle: String = "", seedPrompt: String = "", startingCard: TravelingInvitation? = nil) {
         self.scope = scope
         _title = State(initialValue: seedTitle)
         _prompt = State(initialValue: seedPrompt)
@@ -27,7 +27,7 @@ struct TravelingInvitationView: View {
 
     var body: some View {
         Form {
-            JournalImportButton(title: "Open an invitation from Files", select: open)
+            JournalImportButton(title: "Open an invitation from Files", select: open, fileKind: .invitation)
             if let received {
                 Section {
                     InvitationPaper(card: received)
@@ -111,7 +111,7 @@ private struct InvitationPaper: View {
 }
 
 private struct InvitationShare: View {
-    let scope: PlayGoalScope
+    let scope: PlayGoalScope?
     let card: TravelingInvitation
     @Environment(\.dismiss) private var dismiss
     @State var includeReply: Bool
@@ -159,10 +159,12 @@ private struct InvitationShare: View {
                             exporting = true
                         } catch { message = "Couldn’t prepare this invitation." }
                     }
-                    Button("Keep a private journal copy") { keepPage() }.disabled(saving)
-                    if let saved {
-                        NavigationLink("Open the saved invitation page") {
-                            ReviewMemoryPage(scope: scope, page: saved)
+                    if let scope {
+                        Button("Keep a private journal copy") { keepPage(in: scope) }.disabled(saving)
+                        if let saved {
+                            NavigationLink("Open the saved invitation page") {
+                                ReviewMemoryPage(scope: scope, page: saved)
+                            }
                         }
                     }
                     if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
@@ -171,7 +173,7 @@ private struct InvitationShare: View {
             .navigationTitle("Share invitation")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
-            .fileExporter(isPresented: $exporting, document: file, contentType: .json,
+            .fileExporter(isPresented: $exporting, document: file, contentType: SharedFileFormat.invitation.contentType,
                           defaultFilename: "Traveling invitation") { result in
                 switch result {
                 case .success(let url): message = "Saved " + url.lastPathComponent
@@ -189,7 +191,7 @@ private struct InvitationShare: View {
         picture = renderer.uiImage?.pngData().map { Picture(includesReply: included, image: JournalShareImage(png: $0)) }
     }
 
-    private func keepPage() {
+    private func keepPage(in scope: PlayGoalScope) {
         let chosen = selection
         saving = true
         Task { @MainActor in
@@ -207,6 +209,8 @@ private struct InvitationAttachment: Transferable {
     let card: TravelingInvitation
 
     static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: SharedFileFormat.invitation.contentType) { try $0.card.file() }
+            .suggestedFileName(SharedFileFormat.invitation.filename("Traveling invitation"))
         DataRepresentation(exportedContentType: .json) { try $0.card.file() }
             .suggestedFileName("Traveling invitation.json")
     }

@@ -645,7 +645,7 @@ struct TravelingRecipeView: View {
 
     var body: some View {
         Form {
-            JournalImportButton(title: "Open a traveling recipe from Files", select: open)
+            JournalImportButton(title: "Open a traveling recipe from Files", select: open, fileKind: .recipe)
             if let received {
                 Section("The bowl that reached you") {
                     Text(received.readableCard).textSelection(.enabled)
@@ -785,7 +785,7 @@ private struct TravelingRecipeShare: View {
                     }
                     if let feedback { Text(feedback).font(.footnote) }
                 } footer: {
-                    Text("A friend can read the text without the app. A card file can be opened in Pass the Bowl.")
+                    Text("A friend can read the text without the app. Tapping the card file opens Pass the Bowl.")
                 }
             }
             .navigationTitle("Share this recipe")
@@ -796,7 +796,7 @@ private struct TravelingRecipeShare: View {
                 renderer.scale = 2
                 if let png = renderer.uiImage?.pngData() { picture = JournalShareImage(png: png) }
             }
-            .fileExporter(isPresented: $exporting, document: document, contentType: .json,
+            .fileExporter(isPresented: $exporting, document: document, contentType: SharedFileFormat.recipe.contentType,
                           defaultFilename: "Traveling recipe") { result in
                 switch result {
                 case .success(let url): feedback = "Saved " + url.lastPathComponent
@@ -850,6 +850,8 @@ private struct TravelingRecipeAttachment: Transferable {
     let card: TravelingRecipe
 
     static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: SharedFileFormat.recipe.contentType) { try $0.card.file() }
+            .suggestedFileName(SharedFileFormat.recipe.filename("Traveling recipe"))
         DataRepresentation(exportedContentType: .json) { try $0.card.file() }
             .suggestedFileName("Traveling recipe.json")
     }
