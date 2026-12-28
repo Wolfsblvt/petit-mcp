@@ -364,7 +364,7 @@ async def creature_references(entries: list[dict], language: str, *, directory_o
     ids = [row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])]
     names = {catalogue.name_key(row["name"]): set() for row in entries
              if row.get("category") == "creatures" and row["entry_id"] not in ids}
-    if not ids and not names:
+    if not ids and not names and not directory_only:
         return {"status": "no_catalogue_ids", "source": catalogue.SOURCE}, {}, {}
     langs = "eng" if language == "eng" else f"{language},eng"
 
@@ -395,8 +395,39 @@ async def creature_references(entries: list[dict], language: str, *, directory_o
     return direct, refs, {}
 
 
+def gallery_progress(refs: dict, matched: dict, exhibits: dict, language: str, name_unmarked: bool) -> dict:
+    """How far each published exhibit's marks go. Creatures without a mark are unknown, not missing."""
+    marks = {row["catalogue_id"]: row["donation_status"] for rows in exhibits.values() for row in rows}
+    galleries = {}
+    for key, ref in refs.items():
+        if exhibit := catch_clues(ref, language).get("exhibit"):
+            row = galleries.setdefault(exhibit, {"exhibit": exhibit, "published": 0, "donated": 0, "not_donated": 0,
+                                                 "unmarked": 0, "names": []})
+            row["published"] += 1
+            if key in marks:
+                row[marks[key]] += 1
+            elif key in matched:
+                row["conflicting"] = row.get("conflicting", 0) + 1
+            else:
+                row["unmarked"] += 1
+                row["names"].append(catalogue.localized(ref.get("name"), language) or key)
+    for row in galleries.values():
+        names = sorted(row.pop("names"), key=str.casefold)
+        if name_unmarked and names:
+            row["unmarked_names"] = names
+    halls = {}
+    for row in galleries.values():
+        # "Aquarium · Coral Zone" belongs to the Aquarium.
+        hall = row["exhibit"].split(" · ")[0]
+        total = halls.setdefault(hall, {"hall": hall})
+        for key, count in row.items():
+            if isinstance(count, int):
+                total[key] = total.get(key, 0) + count
+    return {"halls": [halls[name] for name in sorted(halls)], "exhibits": [galleries[name] for name in sorted(galleries)]}
+
+
 async def museum_donations(reports: list[MuseumReport], language: str, *,
-                           saved: list[dict] | None = None) -> dict:
+                           saved: list[dict] | None = None, name_unmarked: bool = False) -> dict:
     """Group explicit donation observations by exhibit using resolved creature IDs."""
     labels = dict.fromkeys(label for report in reports for label in report.reports)
     if saved is not None:
@@ -460,7 +491,8 @@ async def museum_donations(reports: list[MuseumReport], language: str, *,
     by_exhibit = sorted(exhibits, key=lambda name: (name is None, name or ""))
     return {"catalogue": reference, "exhibits": [{"exhibit": name, "creatures": exhibits[name]} for name in by_exhibit],
             "unresolved": unresolved,
-            **({"saved_donations": saved} if saved is not None else {}),
+            **({"saved_donations": saved, "gallery_progress": gallery_progress(refs, matched, exhibits, language, name_unmarked)}
+               if saved is not None and refs else {"saved_donations": saved} if saved is not None else {}),
             "coverage": "Only supplied and saved donation observations are shown. Omitted creatures have unknown donation status. "
                         "Saved marks remain available when reference clues are missing. Unmatched report labels and IDs need confirmation. "
                         "Catch clues describe the public catalogue and do not establish which creatures are currently in your bag."}
@@ -600,6 +632,11 @@ def field_note(target: dict) -> str | None:
         if value := target["catch_clues"].get(key):
             parts.append(f"{label} {value}")
     return " · ".join(parts) if len(parts) > 1 else None
+
+
+def wants_nothing(page: dict, report: Outing) -> bool:
+    """The player has no wanted creature on this planet, rather than an empty search or a later page."""
+    return not page["entries"] and not report.query and not report.offset
 
 
 async def include(suggestions: list[dict], page: dict, report: Outing, language: str) -> dict:

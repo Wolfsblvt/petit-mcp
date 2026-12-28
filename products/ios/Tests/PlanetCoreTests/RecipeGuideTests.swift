@@ -79,7 +79,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
             status = 200
         } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "sample bond", "limit": "4"] {
-            body = #"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."}]}"#
+            body = ##"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."},{"title":"Sample Bond levels","path":"/guides/sample-bond#levels","text":"Each level lists its Memo."},{"title":"Elsewhere","path":"//example.test/page","text":"Not a guide page."}]}"##
             status = 200
         } else if url.path == "/v1/datasets/calendar", fields == ["langs": "eng"] {
             body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
@@ -378,6 +378,8 @@ final class RecipeGuideTests: XCTestCase {
         let passages = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"sample bond"}"#)
         XCTAssertTrue(passages.contains("https://miracleparade.com/guides/sample-bond"), passages)
         XCTAssertTrue(passages.contains("Complete the sample Memo."), passages)
+        XCTAssertTrue(passages.contains("https://miracleparade.com/guides/sample-bond#levels"), passages)
+        XCTAssertFalse(passages.contains("Elsewhere"), passages)
         let calendar = try await tools.perform("get_game_calendar", argumentsJSON: #"{"starting":"2026-12-15","windows":2}"#)
         XCTAssertTrue(calendar.contains("Featured crops: Wheat"), calendar)
         XCTAssertTrue(calendar.contains("Featured crops: Rice"), calendar)

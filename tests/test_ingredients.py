@@ -483,6 +483,8 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                                                        offset=first["next_offset"], category="Simple")
             self.assertEqual([dish["recipe_id"] for dish in second["dishes"]], ["recipe.6"])
             self.assertIsNone(second["next_offset"])
+            soups = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", dish_type="Soup")
+            self.assertEqual(([dish["recipe_id"] for dish in soups["dishes"]], soups["menu"]["dish_type"]), (["recipe.3"], "Soup"))
             bag = await server.find_dishes_from_my_bag("42", "one", category="Signature")
             self.assertEqual((bag["status"], bag["menu"]["category"]), ("needs_bag_counts", "Signature"))
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "20"}):

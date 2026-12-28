@@ -348,10 +348,11 @@ def _remaining_proficiency_cooks(dish: dict) -> int | None:
     return remaining["value"]
 
 
-def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int]) -> list[dict]:
+def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int], recount: dict[str, int]) -> list[dict]:
     """One line per distinct slot: its need, the counted stacks that fit and a few cheap others.
 
     Slots that accept the same items share a line, so a dish asking for two Grains reads as one need of two.
+    A stack in recount was counted before a gift of the same item. It is neither held nor missing until recounted.
     """
     groups: dict[tuple, dict] = {}
     for slot, allocation in zip(requirements, stock["slots"], strict=True):
@@ -376,9 +377,13 @@ def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int]) 
                 for item in slot["alternatives"] if counts.get(item["id"])]
         if held:
             line["held"] = held
+        if unsure := [f"{item.get('name') or item['id']} [{item['id']}] ×{recount[item['id']]} before a reported gift"
+                      for item in slot["alternatives"] if item["id"] in recount]:
+            line["recount_first"] = unsure
         if group["unfilled"] is None or group["unfilled"] > 0:
             line["unfilled"] = group["unfilled"]
-        if cheap := [item.get("name") or item["id"] for item in slot["alternatives"] if not counts.get(item["id"])]:
+        if cheap := [item.get("name") or item["id"] for item in slot["alternatives"]
+                     if not counts.get(item["id"]) and item["id"] not in recount]:
             line["cheap_options"] = cheap
         if slot.get("other_fits"):
             line["more_fits"] = slot["other_fits"]
@@ -392,7 +397,7 @@ def _ingredients(requirements: list[dict], stock: dict, counts: dict[str, int]) 
 DETAILED_DISHES = 8
 
 
-def _candidate_view(row: dict, counts: dict[str, int], detailed: bool) -> dict:
+def _candidate_view(row: dict, counts: dict[str, int], recount: dict[str, int], detailed: bool) -> dict:
     """Show a dish once: its slots with their allocation, not the same list twice."""
     hidden = {"requirements", "stock", "reference_details", "cookware_unlock"}
     view = {key: value for key, value in row.items() if key not in hidden}
@@ -407,7 +412,7 @@ def _candidate_view(row: dict, counts: dict[str, int], detailed: bool) -> dict:
     if "meal_effects" in view:
         view["meal_effects"] = [effect["name"] for effect in view["meal_effects"]]
     view["stock_status"] = row["stock"]["status"]
-    lines = _ingredients(row["requirements"], row["stock"], counts)
+    lines = _ingredients(row["requirements"], row["stock"], counts, recount)
     if detailed:
         return {**view, "ingredients": lines}
     return {**view, "slots_still_unfilled": [line["slot"] for line in lines if "unfilled" in line]}
@@ -544,14 +549,14 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
     named_items = {row["item_id"]: row["name"] for row in records if row.get("name")}
     named_items.update({item["id"]: item.get("name") for row in candidates for slot in row["requirements"]
                         for item in slot["alternatives"] if item.get("name")})
-    recount = []
+    recount: dict[str, int] = {}
     if gift_reports:
         if checks := reserve_checks(records, set_aside, gift_reports, named_items):
             output["reserve_checks"] = checks
         for row in records:
             if gift_reports.after_count(row["item_id"], named_items.get(row["item_id"]), row["observed_at"]):
                 counts.pop(row["item_id"], None)
-                recount.append(row["item_id"])
+                recount[row["item_id"]] = row["quantity"]
     for row in candidates:
         row["stock"] = _allocation(row["requirements"], counts)
     def cost(row):
@@ -583,7 +588,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
             {key: ([effect["name"] for effect in value] if key == "meal_effects" else value)
              for key, value in dish.items() if key != "cookware_unlock"} for dish in future.get("dishes", [])]}
     output.update(status="ok" if all(page.get("status") == "ok" for page in pages) else "partial_reference",
-                  candidates=[_candidate_view(row, counts, index < DETAILED_DISHES) for index, row in enumerate(ranked)],
+                  candidates=[_candidate_view(row, counts, recount, index < DETAILED_DISHES) for index, row in enumerate(ranked)],
                   candidate_detail=f"Ingredient lines cover the first {DETAILED_DISHES} dishes. Check another dish's slots with plan_recipe_from_journal.",
                   rotations={"proficiency_first": _rotation(proficiency_first, counts),
                              "discovery_first": _rotation(discovery_first, counts)},
@@ -591,13 +596,17 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                 "wait": "Reported at its daily cap. Cook it after the reset that follows that report."} for row in ranked
                                if row["when"] == "later_reset"],
                   **({"cookware_unlock": unlocks} if unlocks else {}),
-                  future_discoveries=future, recount_after_gifts=recount,
+                  future_discoveries=future, recount_after_gifts=list(recount),
                   next_offset=next_offset, next_page=next_page,
                   # A stack named by any dish slot carries that name, so the bag reads without an extra lookup.
                   bag_counts=[{**row, "name": named_items[row["item_id"]]} if named_items.get(row["item_id"]) else row
                               for row in records],
                   guidance="Prioritize four qualifying dishes for Lv. 7 while building toward eight for Lv. 10. Discover affordable accessible recipes toward 50 for Banquets, then 65. After a per-dish cap, switch dishes or discover recipes; check XP and the game-day reset. Recount stale stacks and confirm grades. Trial cooks are conditional, not predicted gains.")
     return output
+
+
+# One visible ingredient, or each one the quest names.
+IngredientClue = Name | Annotated[list[Name], Field(min_length=1, max_length=5)]
 
 
 def _word_coverage(clue: str, name: str) -> float:
@@ -608,9 +617,26 @@ def _word_coverage(clue: str, name: str) -> float:
     return found / len(words) if found >= 2 else 0
 
 
+def _named_foods(pantry: ingredient_groups.Pantry, dish_clue: str, listed: list[str]) -> tuple[dict[str, set[str]], list[str]]:
+    """The foods the player named: each listed clue, then any food words inside the dish clue itself."""
+    named = {clue: pantry.labels(clue) for clue in listed}
+    unread = [clue for clue, labels in named.items() if not labels]
+    words = re.findall(r"\w+", dish_clue)
+    known = {catalogue.name_key(form) for clue in listed for form in (clue, *catalogue.singular_forms(clue))}
+    while words:
+        size = next((size for size in (3, 2, 1) if len(words) >= size and pantry.labels(" ".join(words[:size]))), None)
+        if size:
+            said = " ".join(words[:size])
+            keys = {catalogue.name_key(form) for form in (said, *catalogue.singular_forms(said))}
+            if not keys & known:
+                named[said], known = pantry.labels(said), known | keys
+        words = words[size or 1:]
+    return {clue: labels for clue, labels in named.items() if labels}, unread
+
+
 async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: str, states: dict,
                      records: list[dict], language: str, set_aside: dict | None, gift_reports=None,
-                     ingredient_clue: str | None = None, order_reward_dough: int | None = None, *,
+                     ingredient_clue: IngredientClue | None = None, order_reward_dough: int | None = None, *,
                      cookware: dict | None = None, ingredient_grade: str | None = None,
                      chef_evidence: dict | None = None) -> dict:
     """Resolve public names locally. A near match remains a candidate, even if affordable."""
@@ -621,7 +647,14 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
     if ref.get("status") != "ok" or not isinstance(ref.get("data"), list):
         return {"status": "reference_unavailable", "memo": quest}
     clue = catalogue.name_key(dish_clue)
-    ingredient = catalogue.name_key(ingredient_clue)
+    foods = [ingredient_clue] if isinstance(ingredient_clue, str) else list(ingredient_clue or ())
+    ingredient = catalogue.name_key(foods[0]) if len(foods) == 1 else ""
+    # "Something with mushrooms" names no dish, so the ingredient is the only clue to a title.
+    def titled(text):
+        return any(text in catalogue.name_key(row.get(field)) for row in ref["data"] if row.get("kind") == "recipe"
+                   for field in ("name", "alt"))
+    if ingredient and ingredient != clue and ingredient in clue and not titled(clue) and titled(ingredient):
+        clue = ingredient
     grade = catalogue.name_key(ingredient_grade)
     memo_clues = memos.recipe_clues(quest or {})
     choices = []
@@ -636,9 +669,28 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         if not (exact or named_in_memo) and isinstance(output, dict) and output.get("kind") == "furniture":
             continue
         score = max(max(SequenceMatcher(None, clue, alias).ratio(), _word_coverage(clue, alias)) for alias in aliases)
-        if exact or named_in_memo or any(clue in alias for alias in aliases) or score >= 0.55:
+        # "Egg" is not in "Veggie" or "Eggplant", so a very short clue has to be a word of the title.
+        part = rf"(?<!\w){re.escape(clue)}s?(?!\w)" if len(clue) < 4 and clue.isascii() else re.escape(clue)
+        if exact or named_in_memo or any(re.search(part, alias) for alias in aliases) or score >= 0.55:
             choices.append((exact, named_in_memo, score, item))
     choices.sort(key=lambda hit: hit[:3], reverse=True)
+    # A named dish is the answer. Without one, look at what the dishes are made of.
+    by_food = {}
+    if not any(exact or named for exact, named, *_ in choices):
+        pantry = await ingredient_groups.read_pantry(language)
+        named_foods, unread = _named_foods(pantry, dish_clue, foods) if pantry else ({}, [])
+        if named_foods or unread:
+            by_food = ingredient_groups.dishes_with(pantry, named_foods, unread)
+            for dish in by_food["dishes"]:
+                if dish["recipe_id"] in states:
+                    dish["learned_evidence"] = states[dish["recipe_id"]]
+            index = {row["id"]: row for row in ref["data"] if row.get("kind") == "recipe" and row.get("slug") and row.get("name")}
+            shortlisted = {item["id"] for *_, item in choices}
+            choices += [(False, False, 0, index[dish["recipe_id"]]) for dish in by_food["dishes"][:3]
+                        if dish["recipe_id"] in index and dish["recipe_id"] not in shortlisted]
+        elif foods and not pantry:
+            by_food = {"status": "reference_unavailable", "named": foods}
+    takes_all = {dish["recipe_id"] for dish in by_food.get("dishes", [])}
     exact_matches = {item["id"]: item["name"] for exact, _, _, item in choices if exact}
     memo_matches = {item["id"]: item["name"] for _, named, _, item in choices if named}
     conflict = {}
@@ -650,7 +702,9 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         }
     results = []
     listed = ingredient_groups.holding({row["item_id"] for row in records} | set(set_aside or ()))
-    for exact, named, _, item in choices[:8]:
+    # Dishes that take every named food keep their place beside looser title matches.
+    choices.sort(key=lambda hit: (hit[0], hit[1], hit[3]["id"] in takes_all), reverse=True)
+    for exact, named, _, item in choices[:4 if takes_all else 8]:
         detail = await recipes.plan_dish_card(item["id"], item["slug"], language, listed=listed)
         if detail.get("status") == "ok":
             detail = plan_from_records(detail, uid, server, records, set_aside=set_aside, reports=gift_reports)
@@ -689,7 +743,9 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
                          or any(ingredient in catalogue.name_key(option.get("name")) for option in slot["alternatives"]))
                 ]
         results.append({"name": item["name"], "recipe_id": item["id"], "slug": item["slug"],
-                        "exact_name": exact, "named_in_memo": named, "learned_evidence": states.get(item["id"], "unrecorded"),
+                        "exact_name": exact, "named_in_memo": named,
+                        **({"takes_named_ingredients": True} if item["id"] in takes_all else {}),
+                        "learned_evidence": states.get(item["id"], "unrecorded"),
                         "recipe": detail})
     if ingredient or grade:
         # A slot clue can break a tie in name evidence, but it does not confirm the requested dish.
@@ -713,7 +769,8 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
     used_names = {used["item_id"]: used["name"] for row in results
                   for used in row["recipe"].get("stock_comparison", {}).get("records_used", []) if used.get("name")}
     checks = reserve_checks(records, set_aside, gift_reports, used_names)
-    return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest, "matches": results,
+    return {"status": "candidates" if results else "no_matches", **conflict, "memo": quest,
+            **({"by_ingredients": by_food} if by_food else {}), "matches": results,
             **({"reserve_checks": checks} if checks else {}),
             **({"chef_level_evidence": chef_evidence} if chef_evidence else {}),
             **({"bag_names": names} if names else {}),
