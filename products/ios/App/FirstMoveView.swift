@@ -982,8 +982,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                                 }
                             }
-                            if !compactVisit || draft.showRouteChoices {
+                            // Someone who chose this sighting for the visit needs its clues to do it, not to change the plan.
+                            if !compactVisit || draft.showRouteChoices || goal.id == draft.firstGoalID {
                                 savedClue(for: goal, scope: saved.scope)
+                            }
+                            if !compactVisit || draft.showRouteChoices {
                                 if goal.setup != nil {
                                     Button("Check setup and backpack") {
                                         editing = saved.plan.goals.first { $0.id == goal.id }
@@ -1038,28 +1041,6 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         Text(line).font(leads ? .headline : .body)
                             .textSelection(.enabled)
                     }
-                    if let suggestion {
-                        CollectionVisitLink(categoryName: suggestion.category, journal: goals, scope: saved.scope, sample: sample)
-                    }
-                    if let card = saved.rosterCard, card.roster?.names.isEmpty == false {
-                        if let roster = card.roster, roster.names.contains(where: { roster.favorLevel(for: $0) != nil }) {
-                            Toggle("Lowest favor first", isOn: $draft.lowestFavorFirst)
-                                .accessibilityHint("Changes extra visits and the Neighbor round. Your scheduled goals stay in order.")
-                        }
-                        NeighborVisitMove(card: card, plan: saved.plan, journal: goals, scope: saved.scope,
-                                          lowestFavorFirst: draft.lowestFavorFirst) {
-                            self.saved?.plan = $0
-                        }
-                        .disabled(updating)
-                    }
-                    collectionChoice(in: saved)
-                    personalSteps(at: now, agenda: agenda, inline: inBook || wide)
-                    if !inBook && saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
-                        NavigationLink("Match daily tasks") {
-                            DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
-                        }
-                    }
-                    NavigationLink("Check event deadlines") { GameEventCalendarView() }
                     if let longer = agenda.longerVisit {
                         Button("Try \(longer.minutes) minutes") { draft.minutes = String(longer.minutes) }
                             .accessibilityHint("Replan this visit. Your usual budget stays the same.")
@@ -1083,6 +1064,28 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             }
                         }
                     }
+                    if let suggestion {
+                        CollectionVisitLink(categoryName: suggestion.category, journal: goals, scope: saved.scope, sample: sample)
+                    }
+                    if let card = saved.rosterCard, card.roster?.names.isEmpty == false {
+                        if let roster = card.roster, roster.names.contains(where: { roster.favorLevel(for: $0) != nil }) {
+                            Toggle("Lowest favor first", isOn: $draft.lowestFavorFirst)
+                                .accessibilityHint("Changes extra visits and the Neighbor round. Your scheduled goals stay in order.")
+                        }
+                        NeighborVisitMove(card: card, plan: saved.plan, journal: goals, scope: saved.scope,
+                                          lowestFavorFirst: draft.lowestFavorFirst) {
+                            self.saved?.plan = $0
+                        }
+                        .disabled(updating)
+                    }
+                    collectionChoice(in: saved)
+                    personalSteps(at: now, agenda: agenda, inline: inBook || wide)
+                    if !inBook && saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
+                        NavigationLink("Match daily tasks") {
+                            DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
+                        }
+                    }
+                    NavigationLink("Check event deadlines") { GameEventCalendarView() }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     if let firstPackingID, agenda.keptForLater.first?.id == firstPackingID {
                         RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) {
