@@ -54,7 +54,7 @@ enum GuidePagePalette {
     static let note = Color(red: 1, green: 230.0 / 255, blue: 168.0 / 255)
     /// The slip of the row that is open beside its list. A solid colour, so the words on it keep their contrast.
     static let chosen = adaptive(UIColor(red: 1, green: 230.0 / 255, blue: 168.0 / 255, alpha: 1),
-                                 UIColor(red: 86.0 / 255, green: 82.0 / 255, blue: 94.0 / 255, alpha: 1))
+                                 UIColor(red: 62.0 / 255, green: 76.0 / 255, blue: 144.0 / 255, alpha: 1))
     static let skyEdge = adaptive(.clear, UIColor.white.withAlphaComponent(0.25))
     /// The red ink of a row's “still needed” stamp. Readable on the slip in both appearances.
     static let stampRed = adaptive(UIColor(red: 0.69, green: 0.20, blue: 0.16, alpha: 1),
