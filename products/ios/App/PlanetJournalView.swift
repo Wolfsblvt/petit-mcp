@@ -510,10 +510,13 @@ struct PlanetJournalView: View {
                         Text(language.label).tag(language)
                     }
                 }
+                // Without this, a menu lists every choice in place, with no word on what they are.
+                .pickerStyle(.menu)
                 .accessibilityIdentifier("game-language")
                 Picker("Sprout chat provider", selection: $sproutEntry) {
                     ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
                 }
+                .pickerStyle(.menu)
                 Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
                 Button("Companion MCP") { managingCompanion = true }
