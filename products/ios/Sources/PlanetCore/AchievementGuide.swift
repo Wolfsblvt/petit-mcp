@@ -24,10 +24,16 @@ public struct AchievementGuide: Decodable, Sendable {
         var threshold: String { "tier \(tier) · \(count) · \(points) points" }
     }
 
-    private struct Evidence {
+    struct Evidence: Sendable {
         let count: Int
         let source: String
         let minimum: Bool
+    }
+
+    /// The next tier that still leaves something to do on every day.
+    struct Step: Sendable {
+        let line: String
+        let remaining: Int
     }
 
     private struct Result {
@@ -42,7 +48,9 @@ public struct AchievementGuide: Decodable, Sendable {
     }
 
     private let sections: [Section]
-    private static let counters = ["Reach a Home Rating of": "record_card.home_rating",
+    static let homeGoal = "Reach a Home Rating of"
+    private static let recipeGoal = "Discover more recipes"
+    private static let counters = [homeGoal: "record_card.home_rating",
                                    "Omnidex collection reaches": "omnidex.collected"]
     private static let donations: [CatchGuide.Kind: String] = [.fish: "Donate Fish", .bug: "Donate Insects",
                                                                  .shore: "Donate Shore-Dwellers"]
@@ -73,7 +81,7 @@ public struct AchievementGuide: Decodable, Sendable {
             return [learned, discovered].compactMap { $0 }.filter { $0 <= now }.max()
         }
         if let latest = dates.max() {
-            counts["Discover more recipes"] = Evidence(count: dates.count, source: "Saved learned recipes · " + latest.ISO8601Format(), minimum: true)
+            counts[recipeGoal] = Evidence(count: dates.count, source: "Saved learned recipes · " + latest.ISO8601Format(), minimum: true)
         }
         return counts
     }
@@ -120,8 +128,7 @@ public struct AchievementGuide: Decodable, Sendable {
                       rank: evidence.minimum ? .bounded : .measured, order: (gap, -next.points))
     }
 
-    public static func answer(query: String, count: Int?, language: String, readings: [PlanetReading],
-                              plan: PlayGoals?, reader: CatalogueReader) async throws -> String {
+    private static func ladders(_ reader: CatalogueReader, language: String) async throws -> [Goal: [Row]] {
         let guide = try await reader.read(Self.self, path: "datasets/achievements", route: "datasets", params: [],
                                           language: language, publicGuide: true)
         let rows = guide.sections.flatMap(\.rows)
@@ -131,6 +138,49 @@ public struct AchievementGuide: Decodable, Sendable {
             guard let goal = row.identity else { throw CatalogueReader.Failure.unavailable }
             all[goal, default: []].append(row)
         }
+        return all
+    }
+
+    /// Saved readings and marks by English goal. A count said now replaces them for this answer only.
+    static func evidence(readings: [PlanetReading], plan: PlayGoals?, said: [String: Int] = [:], reader: CatalogueReader,
+                         donations wanted: Bool = true) async throws -> [String: Evidence] {
+        let now = Date.now
+        var evidence = savedCounts(readings, plan: plan, now: now)
+        if let plan, wanted {
+            do {
+                evidence.merge(try await donated(plan, reader: reader, now: now)) { _, new in new }
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        let spoken: [String: String?] = ["home_rating": homeGoal, "recipes": recipeGoal, "donated_fish": donations[.fish],
+                      "donated_insects": donations[.bug], "donated_shore": donations[.shore]]
+        for case (let key, let goal?) in spoken {
+            guard let count = said[key] else { continue }
+            evidence[goal] = Evidence(count: count, source: "Player report for this answer", minimum: false)
+        }
+        return evidence
+    }
+
+    static func nextTiers(_ evidence: [String: Evidence], atLeast days: Int, language: String,
+                          reader: CatalogueReader) async throws -> [BiggerProject.Kind: Step] {
+        var steps: [BiggerProject.Kind: Step] = [:]
+        for (goal, rows) in try await ladders(reader, language: language) {
+            let kind: BiggerProject.Kind? = goal.text == recipeGoal ? .cooking : donations.values.contains(goal.text) ? .museum : nil
+            let tiers = rows.sorted { $0.count < $1.count }
+            guard let kind, let count = evidence[goal.text]?.count,
+                  let next = tiers.first(where: { $0.count > count }) else { continue }
+            let remaining = next.count - count
+            guard remaining >= days, remaining < steps[kind]?.remaining ?? .max else { continue }
+            let result = compare(tiers, language: language, evidence: evidence[goal.text], listTiers: false)
+            steps[kind] = Step(line: result.line, remaining: remaining)
+        }
+        return steps
+    }
+
+    public static func answer(query: String, count: Int?, language: String, readings: [PlanetReading],
+                              plan: PlayGoals?, reader: CatalogueReader) async throws -> String {
+        let all = try await ladders(reader, language: language)
         let search = key(query)
         let exact = all.filter { $0.value.contains { $0.labels(language).contains(search) } }
         let groups = !exact.isEmpty ? exact : all.filter { group in
@@ -145,15 +195,8 @@ public struct AchievementGuide: Decodable, Sendable {
             return "Which goal does this count describe?\n" + choices.sorted().joined(separator: "\n") + "\n" + footer
         }
 
-        let now = Date.now
-        var evidence = count == nil ? savedCounts(readings, plan: plan, now: now) : [:]
-        if count == nil, let plan, !goals.isDisjoint(with: donations.values) {
-            do {
-                evidence.merge(try await donated(plan, reader: reader, now: now)) { _, new in new }
-            } catch {
-                try Task.checkCancellation()
-            }
-        }
+        let evidence = count == nil ? try await Self.evidence(
+            readings: readings, plan: plan, reader: reader, donations: !goals.isDisjoint(with: donations.values)) : [:]
         let results = groups.map { goal, entries in
             let tiers = entries.sorted { $0.count < $1.count }
             let current = count.map { Evidence(count: $0, source: "Player report for this answer", minimum: false) }

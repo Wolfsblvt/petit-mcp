@@ -29,6 +29,20 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
                 {"name":{"eng":"Recipe Supplier"},"goal":{"eng":"Discover more recipes"},"tier":1,"count":5,"points":100}
             ]}]}
             """#
+        case "/v1/datasets/omnidex?langs=deu,eng":
+            body = #"""
+            {"sections":[{"id":"collection-milestones","rows":[
+              {"category":{"eng":"Fish"},"count":30,"reward":[{"name":{"eng":"Omni-Voucher"},"qty":10}]},
+              {"category":{"eng":"Fish"},"count":60,"reward":[{"name":{"eng":"Omni-Voucher"},"qty":20}]},
+              {"category":{"eng":"Insects"},"count":12,"reward":[{"name":{"eng":"Dough"},"qty":500}]}]}]}
+            """#
+        case "/v1/datasets/upgrades?langs=deu,eng":
+            body = #"""
+            {"sections":[{"id":"my-house","rows":[
+              {"house":{"eng":"Small Cottage"},"unlock":{"eng":"No Home Rating needed"},"days":1,"cost":[{"name":{"eng":"Dough"},"qty":1200}]},
+              {"house":{"eng":"Cozy Villa","deu":"Gemütliche Villa"},"unlock":{"eng":"Reach a Home Rating of 1,000"},"days":1,"storage":300,
+               "cost":[{"name":{"eng":"Dough","deu":"Teig"},"qty":150000}]}]}]}
+            """#
         case "/v1/news?langs=deu,eng&limit=20":
             body = #"""
             [{"officialId":"10","date":"2026-03-08","title":{"eng":"Garden","deu":"Garten"}},
@@ -353,6 +367,50 @@ final class NativeToolParityTests: XCTestCase {
         for absent in ["Old Dock", "saved from you", "Planetmaker"] { XCTAssertFalse(away.contains(absent), away) }
         let saved = try await journal.read(scope)
         XCTAssertTrue(saved.ingredientBag.isEmpty)
+        await session.close()
+    }
+
+    func testDaysOffSplitTheNextHouseAndPutTheOwnGoalFirst() async throws {
+        let role = PlanetReading.Role(uid: "42", server: "one")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        try await journal.save(PlayGoal(title: "Rebuild the pond garden", minutes: 240), in: scope)
+        try await journal.save(PlayGoal(title: "Finish the path", minutes: 15), in: scope)
+        let card = PlanetReading(role: role, source: "Card", observedAt: .now.addingTimeInterval(-3_600),
+                                 counters: ["record_card.home_rating": 850])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let name = "plan_bigger_project"
+        XCTAssertTrue(tools.selectionIndex.contains("plan_bigger_project · Days off"))
+        XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("never a promise"))
+
+        let answer = try await tools.perform(name, argumentsJSON:
+            #"{"days":3,"starting":"2026-03-03","likes":"home","minutes_per_day":60,"language":"deu","said":{"fish":27,"insects":11}}"#)
+
+        for expected in ["1 · Rebuild the pond garden · You saved this goal · 240 min · about 80 min a day · 4 days at 60 min",
+                         "2 · Gemütliche Villa · Home Rating 850 of 1000 · 150 points to go",
+                         "2026-03-03: 75 · 2026-03-04: 75", "150000 Teig", "Order by 2026-03-04",
+                         "3 · Fish · 27 of 30 · 3 to go", "2026-03-05: 1", "Fits beside it · Finish the path · 15 min; Insects · 11 of 12",
+                         "Ends soon · Fest (2026-03-04)"] {
+            XCTAssertTrue(answer.contains(expected), "\(expected)\n\n\(answer)")
+        }
+        let saved = try await journal.read(scope)
+        XCTAssertTrue(saved.omnidexCounts.isEmpty)
+        await session.close()
+    }
+
+    func testDaysOffWithoutEvidenceAskForOneNumberAndThenUseIt() async throws {
+        let session = try await LocalPlanetSession.open(in: .init(journalID: UUID(), role: nil), readings: [], goals: PlayGoalJournal(),
+                                                        gradeReader: reader())
+        let tools = try await session.catalogue()
+
+        let first = try await tools.perform("plan_bigger_project", argumentsJSON: #"{"likes":"cooking","starting":"2026-03-03","language":"deu"}"#)
+        XCTAssertTrue(first.contains("1 · More recipes · How many recipes have you learned?"), first)
+
+        let told = try await tools.perform("plan_bigger_project", argumentsJSON:
+            #"{"likes":"cooking","starting":"2026-03-03","language":"deu","said":{"recipes":1}}"#)
+        XCTAssertTrue(told.contains("1 · Recipe Supplier · Discover more recipes · 1 (Player report for this answer)"), told)
+        XCTAssertTrue(told.contains("2026-03-03: 2 · 2026-03-04: 1 · 2026-03-05: 1"), told)
         await session.close()
     }
 
