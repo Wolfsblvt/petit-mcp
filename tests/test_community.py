@@ -1732,6 +1732,34 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await answer(other, "forget_journal_page", replacement))["status"], "removed")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_a_kept_look_survives_other_edits_and_stays_with_its_player(self):
+        await CommunityJournal(self.settings).prepare()
+        look = {"feel": "cozy", "set": "Hearthside", "pieces": ["furniture.1", "furniture.2"], "have": ["furniture.1"]}
+        async with self.running():
+            alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))
+
+            async def call(token, name, args=None):
+                result = await self.call(token, name, args)
+                self.assertFalse(result["isError"], result["content"])
+                return json.loads(result["content"][0]["text"])
+
+            async def kept(token):
+                goal = next(g for g in (await call(token, "list_goals"))["goals"] if g["id"] == "bedroom")
+                return goal.get("look")
+
+            await call(alice, "save_goal", {"id": "bedroom", "title": "Cozy bedroom", "look": look})
+            await call(bob, "save_goal", {"id": "bedroom", "title": "Another bedroom"})
+            self.assertEqual({key: (await kept(alice))[key] for key in look}, look)
+            self.assertIsNone(await kept(bob))
+            await call(alice, "save_goal", {"id": "bedroom", "title": "Cozy bedroom", "priority": 5})
+            await call(alice, "edit_goal", {"id": "bedroom", "changes": {"note": "The rug first"}})
+            self.assertEqual((await kept(alice))["pieces"], look["pieces"])
+            await call(alice, "edit_goal", {"id": "bedroom", "changes": {"look": {**look, "have": look["pieces"]}}})
+            self.assertEqual((await kept(alice))["have"], look["pieces"])
+            await call(alice, "edit_goal", {"id": "bedroom", "changes": {"look": None}})
+            self.assertIsNone(await kept(alice))
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_native_overview_and_settings_follow_the_signed_in_player(self):
         await CommunityJournal(self.settings).prepare()
         role = {"uid": "42", "server": "test"}
