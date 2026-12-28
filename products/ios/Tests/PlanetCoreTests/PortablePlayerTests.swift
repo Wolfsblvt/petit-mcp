@@ -44,6 +44,29 @@ final class PortablePlayerTests: XCTestCase {
         } catch PortablePlayerError.invalidFile {}
     }
 
+    func testPlanetsNamedInAConversationStayInTheSourceFile() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "os_euro"))
+        func packet(_ version: Int) -> Data {
+            Data(#"""
+            {"format":"petit-player-v\#(version)","exported_at":"2026-12-26T15:00:00Z","goals":[],"observations":[],"markets":{},
+             "crop_watches":[],"ingredient_counts":[{"uid":"123","server":"os_euro","item_id":"forage.10","quantity":4,
+             "observed_at":"2026-12-26T14:00:00Z"}],"home_price_history":[],"collection_entries":[],"play_preferences":{},
+             "home_stock_history":[],"neighbor_visits":[],"journal_pages":[],"saved_task_boards":[],"recipe_book_entries":[],
+             "museum_donations":[],"journal_taken_back":[],"cooking_reports":[],"neighbor_gift_days":[],"neighbor_reports":[],
+             "crop_field_reports":[],"told_planets":[{"uid":"123","server":"os_euro","name":"Quiet Landing",
+             "told_at":"2026-12-26T13:00:00Z"}]}
+            """#.utf8)
+        }
+        let preview = try await journal.previewPortablePlayer(packet(28), in: scope)
+        XCTAssertFalse(preview.added.isEmpty)
+        XCTAssertTrue(preview.skipped.contains { $0.contains("1 planet named in a conversation stays in the source file") })
+        do {
+            _ = try await journal.previewPortablePlayer(packet(27), in: scope)
+            XCTFail("Version 27 cannot carry named planets.")
+        } catch PortablePlayerError.invalidFile {}
+    }
+
     func testPythonNativeSnowfallRoundTrip() async throws {
         guard let path = ProcessInfo.processInfo.environment["PETIT_NATIVE_TRANSFER_DIR"] else {
             throw XCTSkip("Set PETIT_NATIVE_TRANSFER_DIR using tests/native_player_transfer.py prepare.")

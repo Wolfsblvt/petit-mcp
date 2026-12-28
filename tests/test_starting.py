@@ -1,6 +1,8 @@
 """A player can start with only a conversation: say counts, name a planet, and ask about selling without live prices."""
 
 from datetime import UTC, datetime
+import json
+from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -9,6 +11,9 @@ import httpx
 from pydantic import ValidationError
 
 from petit_mcp import catalogue, server, starting
+from petit_mcp.journal import Journal
+from petit_mcp.server import private_dir
+from petit_mcp.transfer import export_player, import_crop_field_reports, player_packet, restore_player
 
 WHEAT = {"id": "forage.1", "kind": "forage", "name": "Wheat", "slug": "wheat", "sellPrice": {"game": 12, "value": 12},
          "cooksInto": [{"id": "recipe.1", "kind": "recipe"}]}
@@ -111,6 +116,29 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("told_name", (await server.list_planets())["roles"][0])
         counted, = (await server.list_ingredient_counts(**role))["counts"]
         self.assertEqual((counted["name"], counted["quantity"], counted["source"]), ("Wheat", 9, "player_report"))
+
+    async def test_a_named_planet_survives_a_full_backup_and_no_readings_export_carries_it(self):
+        server.remember_my_planet(starting.ToldPlanet(uid="100000042", game_server="europe", name="Quiet Landing"))
+        server.remember_my_planet(starting.ToldPlanet(uid="100000043", game_server="asia"))
+        with TemporaryDirectory() as root:
+            path, restored = Path(root) / "player.json", Path(root) / "restored"
+            self.assertEqual(export_player(private_dir(), path)["told_planets"], 2)
+            self.assertNotIn("told_planets", player_packet(private_dir(), readings_only=True)[0])
+            self.assertEqual(restore_player(path, restored)["told_planets"], 2)
+            book = Journal(restored / "companion.sqlite3")
+            self.assertEqual(book.told_planets(), server.journal().told_planets())
+            again = Path(root) / "again.json"
+            export_player(restored, again)
+            packet, repeated = json.loads(path.read_text(encoding="utf-8")), json.loads(again.read_text(encoding="utf-8"))
+            self.assertEqual(packet["format"], "petit-player-v28")
+            self.assertEqual(repeated["told_planets"], packet["told_planets"])
+            # A backup with a named planet still opens for the single-planet report imports.
+            self.assertEqual(import_crop_field_reports(path, restored, ("100000042", "os_euro"))["added"], 0)
+            for change in ({"format": "petit-player-v27"}, {"told_planets": [{"uid": "x", "server": "os_euro", "name": None}]}):
+                path.write_text(json.dumps({**packet, **change}), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    restore_player(path, Path(root) / "refused")
+                self.assertFalse((Path(root) / "refused").exists())
 
     async def test_saved_and_said_counts_combine_for_one_answer(self):
         role = {"uid": "7", "server": "os_euro"}

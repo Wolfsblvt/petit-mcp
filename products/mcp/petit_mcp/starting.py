@@ -9,11 +9,11 @@ always say that today's shop or a buyer may pay differently.
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from . import bag_names, catalogue, ingredient_groups, recipe_book, recipes
 from .collection import Name
-from .ingredients import PlanetUid, plan_from_records
+from .ingredients import PlanetRole, PlanetUid, plan_from_records
 from .planning import is_open_goal, known_planets
 
 TOLD = "told by the player"
@@ -42,6 +42,17 @@ class ToldPlanet(BaseModel):
     @property
     def server(self) -> str:
         return REGIONS[self.game_server]
+
+
+class SavedPlanetName(PlanetRole):
+    """A named planet as a full player backup carries it, with the date the player told it."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Name | None = None
+    told_at: AwareDatetime
+
+    def values(self) -> tuple:
+        return self.uid, self.server, self.name, self.told_at.astimezone(UTC).isoformat()
 
 
 def told_row(uid: str, server: str, name: str | None) -> dict:
