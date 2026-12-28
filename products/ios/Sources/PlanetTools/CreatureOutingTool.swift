@@ -19,7 +19,7 @@ enum CreatureOutingTool {
     ]
 
     static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
-        description: "Match wanted creatures with Miracle Parade by English name. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Set include_vignettes to check published setups that attract the matched creatures. Use only reported game conditions. Missing rules are uncertain.",
+        description: "Match wanted creatures with Miracle Parade by English name. With an empty wanted list and reported conditions, show possible catches instead. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Set include_vignettes to check published setups that attract the matched creatures. Use only reported game conditions. Missing rules are uncertain.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": .object(conditionFields.merging([
                         "query": ["type": "string", "minLength": 1], "include_vignettes": ["type": "boolean"]
@@ -159,7 +159,14 @@ enum CreatureOutingTool {
         let wanted = plan.wantedCreatures(matching: query)
         guard !wanted.isEmpty else {
             if !query.isEmpty { return "No wanted creatures matched your search on this planet." }
-            return "No creatures on this planet’s wanted list. Add one under My collection notes."
+            guard conditions.hasWindowFilters || conditions.biome != nil else {
+                return "No creatures on this planet’s wanted list. Add one under My collection notes."
+            }
+            let region = conditions.biome.flatMap { CatchGuide.Region(rawValue: $0.rawValue.replacingOccurrences(of: "planetoid.", with: "")) }
+            let question = CatchGuide.Question(region: region, season: conditions.season, hour: conditions.hour,
+                                               weather: conditions.weather)
+            let catches = try await CatchGuide.answer(question, using: reader, sample: sample, plan: plan)
+            return "No wanted creatures on this planet. Here’s what could come out in those conditions.\n" + catches.text
         }
         let guide = try await CreatureGuide.load(using: reader)
         let outing = guide.outing(for: wanted, conditions: conditions)

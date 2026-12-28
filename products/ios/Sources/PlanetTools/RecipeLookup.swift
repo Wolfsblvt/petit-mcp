@@ -15,7 +15,7 @@ enum RecipeLookup {
                            "crafts": ["type": "integer", "minimum": 1]]]]
 
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet, preview a public slug with crafts before saving. A saved recipe goal checks its saved batch unless crafts is given. For either bag check, include saved recipes in also_make and open gifts in gift_goals to share one bag. If the player gives a count in follow-up, pass it by catalogue item ID in counts_for_this_check to use it for this answer without saving it. Zero is a reported count. Use price_surplus with saved_goal_id only.",
+        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet, preview a public slug with crafts before saving. A saved recipe goal checks its saved batch unless crafts is given. For either bag check, include saved recipes in also_make and open gifts in gift_goals to share one bag. If a reported gift may have used a stack, ask for a fresh count before cooking. Pass follow-up counts by catalogue item ID in counts_for_this_check to use them for this answer without saving. Zero is a reported count. Use price_surplus with saved_goal_id only.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],

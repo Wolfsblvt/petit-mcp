@@ -125,11 +125,15 @@ public actor CatalogueReader {
             public let start, end: String
             public let season: String?
             private let groups: [CropGroup]?
-            private struct CropGroup: Decodable, Sendable { let crops: [LocalText] }
+            private struct CropGroup: Decodable, Sendable { let crops: [[String: String]] }
+
+            var cropNames: [String] {
+                (groups ?? []).flatMap(\.crops).flatMap { $0.values }
+            }
 
             public var featuredCrops: [String] {
                 var seen = Set<String>()
-                return (groups ?? []).flatMap(\.crops).compactMap(\.eng).filter { seen.insert($0).inserted }
+                return (groups ?? []).flatMap(\.crops).compactMap { $0["eng"] }.filter { seen.insert($0).inserted }
             }
         }
         public let seasons, market: [Window]
@@ -141,14 +145,18 @@ public actor CatalogueReader {
             throw Failure.invalidQuery
         }
         let response = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
-        func upcoming(_ rows: [GameCalendar.Window]) throws -> [GameCalendar.Window] {
-            guard rows.allSatisfy({ row in
-                row.start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil &&
-                row.end.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil && row.start <= row.end
-            }) else { throw Failure.unavailable }
-            return Array(rows.filter { String($0.end.prefix(10)) >= starting }.sorted { $0.start < $1.start }.prefix(windows))
-        }
-        return GameCalendar(seasons: try upcoming(response.seasons), market: try upcoming(response.market))
+        let seasons = try upcoming(response.seasons, starting: starting)
+        let market = try upcoming(response.market, starting: starting)
+        return GameCalendar(seasons: Array(seasons.prefix(windows)), market: Array(market.prefix(windows)))
+    }
+
+    /// Filter the whole rotation before limiting a crop-specific answer to its next appearance.
+    func upcoming(_ rows: [GameCalendar.Window], starting: String) throws -> [GameCalendar.Window] {
+        guard rows.allSatisfy({ row in
+            row.start.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil &&
+            row.end.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) != nil && row.start <= row.end
+        }) else { throw Failure.unavailable }
+        return rows.filter { String($0.end.prefix(10)) >= starting }.sorted { $0.start < $1.start }
     }
 
     public struct EventWindow: Decodable, Identifiable, Sendable {

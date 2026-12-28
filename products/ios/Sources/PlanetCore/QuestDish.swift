@@ -142,7 +142,6 @@ extension RecipeGuide {
                     lines.append("The card and cooking table name different teachers. Check the in-game event.")
                 }
             }
-            if let cookwareMemo = detail.cookwareMemo { lines.append("Cookware Memo: " + cookwareMemo) }
             if let check = CookingReadings.cookwareCheck(for: saved.station, in: cookware) {
                 lines.append(check + " The pantry and reward figures below are estimates for after that check.")
             }

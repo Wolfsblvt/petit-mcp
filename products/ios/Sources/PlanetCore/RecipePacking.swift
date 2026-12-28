@@ -403,6 +403,7 @@ extension RecipePacking {
         })
         let available: [String: Int]
         var excludedRecounts = Set<String>()
+        var usedRecounts = Set<String>()
         if cookingReserves != nil || stockDate != nil {
             let reserves = cookingReserves ?? [:]
             var usable: [String: Int] = [:]
@@ -447,7 +448,10 @@ extension RecipePacking {
             for item in slot.choices {
                 if let amount = used[item.id], let row = counts[item.id] {
                     if cookingReserves != nil { ingredientUses[item.id, default: 0] += amount }
-                    if recountIDs.contains(item.id) { recheck.insert(item.name) }
+                    if recountIDs.contains(item.id) {
+                        recheck.insert(item.name)
+                        usedRecounts.insert(item.id)
+                    }
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
@@ -472,14 +476,28 @@ extension RecipePacking {
             }
         }
         let covered = firstCheck == nil
-        if !covered { recheck.formUnion(excludedRecounts) }
+        if !covered {
+            recheck.formUnion(excludedRecounts)
+            usedRecounts.formUnion(recountIDs)
+        }
+        let giftChecks = usedRecounts.sorted().compactMap { id -> String? in
+            guard let stack = counts[id],
+                  let gift = plan.possibleGiftUse(of: stack, ingredientID: id, ingredientName: names[id], at: now) else { return nil }
+            let name = names[id] ?? stack.label
+            return "\(name) [\(id)] · \(stack.quantity) counted \(stack.observedAt.ISO8601Format()). "
+                + "Your gift report for \(gift.name) · \(gift.gift) · \(gift.timing.description) may affect this count."
+        }
         let bundle = gifts.isEmpty ? "these \(orders.count) recipes together" : "all \(groups.count) goals together"
         let target = groups.count == 1 ? groups[0].label : bundle
         let station = orders.count == 1 ? orders[0].recipe.station : nil
         let check = if orders.isEmpty { "Check your bag for \(target) before setting out." }
             else if cookingReserves != nil { "Check the ingredients for \(target) before cooking." }
             else { "Check the ingredients for \(target) before selling." }
-        let headline = covered ? "Recorded counts cover \(target)." : check
+        let headline = if !giftChecks.isEmpty {
+            "Recount before relying on the ingredients for \(target)."
+        } else {
+            covered ? "Recorded counts cover \(target)." : check
+        }
         let summary = groups.map(\.label).joined(separator: ", ")
         let reminder = recheck.isEmpty ? nil : "Recheck " + recheck.sorted().joined(separator: ", ") + ". You may have used some for a recipe or gift."
         let gradeCheck = requirements.contains { $0.requiresGradeCheck == true }
@@ -489,6 +507,7 @@ extension RecipePacking {
                                         station.map { "Check the \($0) for this dish." },
                                         oldestCount.map { "Oldest count used: \($0.ISO8601Format())." }]
             .compactMap { $0 }.joined(separator: " ")
+        lines.insert(contentsOf: giftChecks, at: 0)
         if let reminder { lines.insert(reminder, at: 0) }
         if let gradeCheck { lines.insert(gradeCheck, at: 0) }
         var alternatives: [SmallerBatch] = []
@@ -519,7 +538,7 @@ extension RecipePacking {
         }
         let warning = future.isEmpty ? nil : "Check counts dated after this plan: " + future.joined(separator: ", ") + "."
         if let warning { lines.insert(warning, at: 0) }
-        return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
+        return .init(covered: covered && giftChecks.isEmpty, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: warning ?? reminder ?? nextAction, marketUses: uses,
                      smallerBatches: alternatives, smallerPreviews: previewAlternatives,
                      unresolvedMarketItems: unresolved.sorted(), ingredientUses: ingredientUses, gaps: gaps,

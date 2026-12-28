@@ -21,23 +21,15 @@ struct FurniturePrice: Sendable {
 
     static func read(_ table: CatalogueValue) -> [String: [FurniturePrice]] {
         var prices: [String: [FurniturePrice]] = [:]
-        for section in table["sections"]?.array ?? [] {
-            let temporary = section["id"]?.string == "glenn-offers"
-            let shop = section["title"]?.label ?? (temporary ? "Glenn’s Goods" : "Shop")
-            for row in section["rows"]?.array ?? [] {
-                guard let items = row["item"]?.array, items.count == 1, let id = items.first?["ref"]?.string,
-                      RecipeGuide.isFurnitureID(id), case .integer(let amount) = row["price"], amount > 0,
-                      let currency = row["currency"]?.label else { continue }
-                let price = FurniturePrice(shop: shop, currency: currency, amount: amount, temporary: temporary,
-                                           restocks: row["restocks"]?.label, level: row["level"]?.whole, limit: row["limit"]?.whole)
-                prices[id, default: []].append(price)
-            }
+        for listing in ShopListing.read(table) {
+            guard let id = listing.id, RecipeGuide.isFurnitureID(id), listing.price.amount > 0 else { continue }
+            prices[id, default: []].append(listing.price)
         }
         return prices
     }
 }
 
-private extension CatalogueValue {
+extension CatalogueValue {
     var label: String? {
         guard let text = (english ?? string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text

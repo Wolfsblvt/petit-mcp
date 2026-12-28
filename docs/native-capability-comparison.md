@@ -23,6 +23,13 @@ The phone offers `plan_furniture`, `plan_decorating`, `plan_crafting_session`, `
 - **Crafting session**: same fit and the same smaller-batch or extra-craft suggestion. A saved recipe goal uses its saved batch size on both sides: `save_goal` crafts on the server, `change_play_goal` crafts or the goal editor’s Batch stepper on the phone. With one recipe, the phone says the largest batch the recorded counts cover where the server suggests trying that batch.
 - **Play preferences**: the server keeps one default visit length, collection focus and reward priority per player. The phone keeps them per play plan, because each planet already owns its usual visit length, collection focus and Omnidex rewards, and the personal plan has a visit length only. Omitting a field keeps it and null forgets it, as on the server. Every change reports the previous values and the exact call that restores them.
 
+## Shopping, selling weeks and cooking
+
+- **Shop prices**. Ask Sprout what Loomix sells, open a shelf by ID or ask what fits 500 Footprints. `browse_shops` gives the cheapest priced listing per currency on each shelf. A budget checks one offer at a time. With `affordable` and a currency it uses the open planet’s dated count. Check stock in game. The phone matches English names and reads the whole shops and currency tables on device.
+- **Selling**. `get_greenmarket_weeks` finds the current and next featured weeks for a crop across the whole calendar. Use `include_weeks` on a harvest or bag sale to add the dates to a saved price comparison. The phone uses the game server when known and labels the UTC fallback. Compare bids for the grade before selling.
+- **Cooking**. `plan_memo` links the oven and blender to Mobai’s Memos. A later gift report can put a recipe count in doubt. The bag check names the stack, its count and the gift. Give Sprout an updated count for this check or save a fresh count to reuse it.
+- **Rain**. Ask what comes out in the rain without a wanted list. `find_what_to_catch` names creatures and habitats using the conditions you give. With an empty list, `plan_creature_outing` can also answer a question about those conditions.
+
 ## Everyday answers
 
 Five abilities players meet most were closed or corrected together. The offline parity tests also cover the saved batch and one-off counts.

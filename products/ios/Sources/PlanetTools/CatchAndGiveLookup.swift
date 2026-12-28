@@ -6,7 +6,7 @@ import PlanetCore
 /// The open planet's marks, roster and gift reports join on the device; only whole public tables are requested.
 enum CatchAndGiveLookup {
     static let catchTool = Tool(name: "find_what_to_catch", title: "What can I catch?",
-        description: "List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
+        description: "For “It’s raining. What should I do?” use weather rain, even with no wanted list. List what the player can catch: fish, bugs or shore creatures, by season, in-game hour, weather, region "
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
             + "For planet_hour, use tonight (22) or by day (12). Creatures listed only in the asked season, time or weather "

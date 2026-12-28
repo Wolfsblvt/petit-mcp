@@ -219,6 +219,18 @@ final class CatchAndGiveTests: XCTestCase {
         await other.close()
     }
 
+    func testRainWithoutWantedCreaturesUsesOnlyTheReportedConditions() async throws {
+        let (session, tools) = try await planet()
+        let rain = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"weather":"rain"}"#)
+        XCTAssertTrue(rain.contains("Tide Crab") && rain.contains("Rain"), rain)
+        XCTAssertFalse(rain.contains("Snow Beetle"), rain)
+        let summer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"weather":"rain","season":"summer"}"#)
+        XCTAssertFalse(summer.contains("Tide Crab"), summer)
+        XCTAssertTrue(summer.contains("Summer Carp"), summer)
+        XCTAssertTrue(CatchCatalogue.requests.allSatisfy { $0 == "/v1/critter?langs=eng" })
+        await session.close()
+    }
+
     func testNothingPrivateReachesTheSourceAndNoAnswerIsGivenAway() async throws {
         let (session, tools) = try await planet()
         _ = try await tools.perform("record_collection_entry", argumentsJSON:

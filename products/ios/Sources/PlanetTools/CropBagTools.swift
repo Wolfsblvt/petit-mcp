@@ -73,9 +73,10 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let sale = Tool(name: "plan_bag_sale", title: "What surplus could I sell at the home shop?",
-        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack each recipe goal’s saved batch and one gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount.",
+        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack each recipe goal’s saved batch and one gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount. Set include_weeks to also check the public Greenmarket calendar for counted crops.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
+            "include_weeks": ["type": "boolean"],
             "reserve_goal_ids": reservedGoals,
             "target_dough": ["type": "integer", "minimum": 1],
             "home_only": homeOnly, "skip_buyer_codes": skipBuyers,
@@ -84,7 +85,7 @@ enum CropBagTools {
             "first_goal_id": LocalPlanetSession.firstGoalSchema,
             "visit_estimates": LocalPlanetSession.visitEstimatesSchema,
             "keep": keepSchema]],
-        annotations: .init(readOnlyHint: true, openWorldHint: false))
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let normalPrices = Tool(name: "get_normal_sell_prices", title: "What are these worth at normal prices?",
         description: "Rank stacks by the catalogue's normal sell price. Use it when no live Starmigo price is saved or the player asks what something normally sells for. Give harvest as in-game names or exact IDs with quantities, or leave it out to price this planet's recorded bag surplus. The bag keeps one cook of each learned dish and what open goals need, and any minimum totals passed in keep by exact ID. Says that today's shop or a buyer may pay differently.",
@@ -170,7 +171,8 @@ enum CropBagTools {
         case sale.name:
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
                                                     "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",
-                                                    "home_only", "skip_buyer_codes"]),
+                                                    "home_only", "skip_buyer_codes", "include_weeks"]),
+                  case .bool(let includeWeeks) = arguments["include_weeks"] ?? .bool(false),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
             }
@@ -183,10 +185,13 @@ enum CropBagTools {
             let extra = try reservations(arguments["reserve_goal_ids"], in: plan)
             let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-            return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
+            let sale = prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
                                          availableMinutes: minutes, skipping: skipped, firstGoalID: first,
                                          reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target,
                                          travel: try travel(arguments))
+            guard includeWeeks, sampleDate == nil else { return sale }
+            let crops = plan.cropBag.filter { $0.quantity > 0 }.map(\.label)
+            return sale + (try await ShoppingLookup.saleWeeks(crops, reader: reader, role: scope.role))
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

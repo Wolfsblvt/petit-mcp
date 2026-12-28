@@ -72,6 +72,20 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"item":[{"ref":"furniture.2"}],"price":[{"qty":6,"name":{"eng":"Omni-Voucher"}}]},
               {"item":[{"ref":"furniture.7"}],"price":[{"qty":15,"name":{"eng":"Omni-Voucher"}}]}]}]}
             """#
+        case "/v1/currency?langs=eng":
+            body = #"[{"id":"currency.200003","name":{"eng":"Footprint"}}]"#
+        case "/v1/datasets/quests?langs=eng":
+            body = #"""
+            {"sections":[{"id":"neighbor-memos","rows":[
+              {"memo":{"eng":"More New Kitchen Appliances"},"description":{"eng":"Visit the workshop."}}]}]}
+            """#
+        case "/v1/datasets/calendar?langs=eng":
+            body = #"""
+            {"seasons":[],"market":[
+              {"start":"2026-03-01T06:00:00","end":"2026-03-08T05:59:59","groups":[{"crops":[{"eng":"Tomato"}]}]},
+              {"start":"2026-03-08T06:00:00","end":"2026-03-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},
+              {"start":"2026-05-01T06:00:00","end":"2026-05-08T05:59:59","groups":[{"crops":[{"eng":"Tomato"}]}]}]}
+            """#
         case "/v1/datasets/shops?langs=eng":
             body = #"""
             {"sections":[{"id":"glenn-furniture","title":{"eng":"Glenn’s Goods"},"rows":[
@@ -82,6 +96,13 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
               {"item":[{"ref":"furniture.1"}],"price":17,"currency":{"eng":" "}}]},
               {"id":"loomix","title":{"eng":"Loomix Mart"},"rows":[
               {"item":[{"ref":"furniture.10"}],"price":700,"currency":{"eng":"Footprint"}}]},
+              {"id":"loomix-hairstyles","title":{"eng":"Loomix Mart: Hairstyles"},"rows":[
+              {"item":[{"name":{"eng":"Lake Curls"}}],"price":400,"currency":{"eng":"Footprint"},"limit":1},
+              {"item":[{"name":{"eng":"Cloud Fringe"}}],"price":500,"currency":{"eng":"Footprint"}},
+              {"item":[{"name":{"eng":"No Currency"}}],"price":1}]},
+              {"id":"loomix-event","title":{"eng":"Loomix Mart: Festival"},"rows":[
+              {"item":[{"name":{"eng":"Berry Hat"}}],"price":150,"currency":{"eng":"Footprint"},"restocks":{"eng":"Limited time"}}]},
+              {"id":"box-contents","rows":[{"item":[{"name":{"eng":"Surprise"}}],"price":0,"currency":{"eng":"Footprint"}}]},
               {"id":"glenn-offers","rows":[
               {"item":[{"ref":"furniture.8"}],"price":25,"currency":{"eng":"Dough"},"level":2,"limit":10}]}]}
             """#
@@ -101,6 +122,79 @@ final class NativeToolParityTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParityCatalogue.self]
         return RecipeGuide(session: URLSession(configuration: config))
+    }
+
+    private func reader() -> CatalogueReader {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ParityCatalogue.self]
+        return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testShopQuestionsStayLocalAndUseOnlyTheOpenPlanetBalance() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let data = Data(#"""
+        {"format":"petit-player-v3","exported_at":"2026-03-01T10:00:00Z","goals":[],"observations":[],
+         "crop_watches":[],"markets":{},"ingredient_counts":[
+            {"uid":"42","server":"one","item_id":"currency.200003","quantity":400,"observed_at":"2026-03-01T10:00:00Z"}
+         ]}
+        """#.utf8)
+        let preview = try await journal.previewPortablePlayer(data, in: scope)
+        _ = try await journal.restore(preview.plan)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+        let shelves = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"Loomix"}"#)
+        XCTAssertTrue(shelves.contains("loomix-hairstyles") && shelves.contains("Cheapest · Lake Curls · 400 Footprint"), shelves)
+        let price = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"Lake Curls"}"#)
+        XCTAssertTrue(price.contains("400 Footprint each") && price.contains("up to 1 per purchase"), price)
+        let budget = try await tools.perform("browse_shops", argumentsJSON: #"{"budget":500,"currency":"Footprints"}"#)
+        XCTAssertTrue(budget.contains("Lake Curls") && budget.contains("Cloud Fringe"), budget)
+        XCTAssertTrue(budget.contains("Temporary or introductory offers") && budget.contains("Berry Hat"), budget)
+        XCTAssertFalse(budget.contains("700 Footprint") || budget.contains("No Currency") || budget.contains("Surprise"), budget)
+        let saved = try await tools.perform("browse_shops", argumentsJSON: #"{"currency":"Footprints","affordable":true}"#)
+        XCTAssertTrue(saved.contains("400 Footprint") && saved.contains("2026-03-01T10:00:00Z"), saved)
+        XCTAssertFalse(saved.contains("Cloud Fringe"), saved)
+        let page = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"loomix-hairstyles","limit":1,"offset":1}"#)
+        XCTAssertTrue(page.contains("Cloud Fringe") && !page.contains("Lake Curls"), page)
+        let mixed = try await tools.perform("browse_shops", argumentsJSON: #"{"budget":500}"#)
+        XCTAssertTrue(mixed.contains("Which currency?"), mixed)
+        let zero = try await tools.perform("browse_shops", argumentsJSON: #"{"currency":"Footprints","budget":0,"affordable":true}"#)
+        XCTAssertTrue(zero.contains("No matching offers within that amount."), zero)
+        let instructions = SproutVoice.gameplayInstructions(in: tools)
+        XCTAssertTrue(instructions.contains("browse_shops") && instructions.contains("get_greenmarket_weeks"), instructions)
+        await session.close()
+
+        let guides = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let publicTools = try await guides.catalogue()
+        let unknown = try await publicTools.perform("browse_shops", argumentsJSON: #"{"currency":"Footprints","affordable":true}"#)
+        XCTAssertTrue(unknown.contains("No confirmed Footprint balance"), unknown)
+        await guides.close()
+    }
+
+    func testFeaturedWeeksUseServerClockAndApplianceQuestionsUseMemos() async throws {
+        let reader = reader()
+        let now = try XCTUnwrap(PlanetReading.instant("2026-03-08T05:30:00Z"))
+        let america = try await reader.greenmarketWeeks(for: ["Plump Tomatoes"], server: .america, at: now)
+        XCTAssertTrue(america.contains("Featured now · through 2026-03-08T05:59:59"), america)
+        XCTAssertTrue(america.contains("Next featured · 2026-05-01"), america)
+        let europe = try await reader.greenmarketWeeks(for: ["Tomatoes"], server: .europe, at: now)
+        XCTAssertFalse(europe.contains("Featured now"), europe)
+        XCTAssertTrue(europe.contains("Next featured · 2026-05-01") && europe.contains("compare bids"), europe)
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(3600),
+                                   bids: [.init(itemID: "41", name: "Tomato", unitPrice: 7)])
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        homeShop: shop, gradeReader: reader)
+        let tools = try await session.catalogue()
+        let sale = try await tools.perform("get_home_crop_bids", argumentsJSON:
+            #"{"harvest":[{"crop":"41","quantity":2}],"include_weeks":true}"#)
+        XCTAssertTrue(sale.contains("Greenmarket · Featured weeks") && sale.contains("Tomato"), sale)
+        let timing = try await tools.perform("get_greenmarket_weeks", argumentsJSON: #"{"crop":"Tomatoes","game_server":"america"}"#)
+        XCTAssertTrue(timing.contains("America game time") && timing.contains("compare bids"), timing)
+        let memo = try await tools.perform("plan_memo", argumentsJSON: #"{"query":"blender"}"#)
+        XCTAssertTrue(memo.contains("Mobai") && memo.contains("More New Kitchen Appliances") && memo.contains("Visit the workshop"), memo)
+        let guide = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"How do I unlock the oven?"}"#)
+        XCTAssertTrue(guide.contains("Try Out New Kitchen Appliances") && guide.contains("Mobai"), guide)
+        await session.close()
     }
 
     func testFurnitureUsesCurrencyBearingShopRowsInsteadOfBuyValue() async throws {

@@ -569,6 +569,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var homeOnly: Bool?
         @Guide(description: "For plan_bag_sale or get_home_crop_bids with harvest, exact Star Codes of unavailable buyers for this comparison.")
         var skipBuyerCodes: [String]?
+        @Guide(description: "For plan_bag_sale or get_home_crop_bids with harvest, true to add each crop’s featured selling weeks from the public calendar.")
+        var includeWeeks: Bool?
         @Guide(description: "For plan_bag_sale only, use the exact market item ID in crop and minimum total to keep in quantity. This includes units packed for this visit.")
         var reserves: [CropStack]?
         @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
@@ -612,7 +614,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
                                                                   skipped: Set(arguments.skipBuyerCodes ?? [])),
                                                lowestFavorFirst: arguments.lowestFavorFirst, reportOffset: arguments.reportOffset,
-                                               prioritizeReward: arguments.prioritizeReward)
+                                               prioritizeReward: arguments.prioritizeReward, includeWeeks: arguments.includeWeeks)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text

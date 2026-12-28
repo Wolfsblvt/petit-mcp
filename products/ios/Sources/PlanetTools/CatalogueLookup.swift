@@ -363,10 +363,21 @@ enum CatalogueLookup {
               case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
-        let passages = try await reader.searchGuides(query, limit: limit)
-        guard !passages.isEmpty else { return "Miracle Parade returned no matching guide passages." }
+        let clues = MemoGuide.applianceClues(in: query)
+        let passages: [CatalogueReader.GuidePassage]
+        do {
+            passages = try await reader.searchGuides(query, limit: limit)
+        } catch {
+            try Task.checkCancellation()
+            // The appliance Memo is known here, so an unavailable search still answers how to unlock one.
+            guard !clues.isEmpty else { throw error }
+            return clues.joined(separator: "\n\n")
+        }
+        guard !passages.isEmpty else {
+            return clues.isEmpty ? "Miracle Parade returned no matching guide passages." : clues.joined(separator: "\n\n")
+        }
         let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }
-        return (["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
+        return (clues + ["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
     }
 
     static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
