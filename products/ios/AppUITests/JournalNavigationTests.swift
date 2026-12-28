@@ -1757,22 +1757,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Export listed player records", in: app)
         let save = app.buttons["Save"]
         XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-        // Files may start at On My iPhone rather than the journal folder. Choose
-        // the journal folder explicitly so the exported file can be reopened there.
-        let currentFolder = app.buttons.matching(NSPredicate(format: "label IN %@",
-            ["Dear Planet, Actions Menu", "Planet Journal, Actions Menu"])).firstMatch
-        if !currentFolder.exists {
-            let folder = journalFilesFolder(in: app)
-            XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
-            folder.tap()
-        }
-        XCTAssertTrue(currentFolder.waitForExistence(timeout: 10), app.debugDescription)
+        // Files can open at On My iPhone rather than the journal folder. Save there and find it again below.
+        let exportPicker = app.debugDescription
         save.tap()
         let exported = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Exported Petit Planet player records ")).firstMatch
         XCTAssertTrue(exported.waitForExistence(timeout: 20), app.debugDescription)
         let filename = String(exported.label.dropFirst("Exported ".count))
         openJournalRow("Import player records from Files", in: app)
-        openJournalSheetRow(filename, in: app)
+        openExportedCard(filename, in: app, exportPicker: exportPicker)
         XCTAssertTrue(app.staticTexts["No new supported records to import."].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertFalse(app.buttons["Import listed records"].isEnabled, app.debugDescription)
         openJournalRow("Cancel import", in: app)
@@ -3882,7 +3874,12 @@ final class JournalNavigationTests: XCTestCase {
         let held = app.staticTexts["Keeping supplies for later: Cook Sample Garden Loaf"]
         XCTAssertTrue(held.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts["15 min left after planned goals."].exists)
-        openJournalRow("Compare this visit’s surplus", in: app)
+        let surplus = app.buttons["Compare this visit’s surplus"]
+        revealVisitRow(surplus, in: app)
+        // A row under the tab bar still counts as hittable, but the tap doesn't open it.
+        if surplus.frame.maxY > app.frame.maxY - 120 { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        surplus.tap()
+        XCTAssertTrue(surplus.waitForNonExistence(timeout: 10), app.debugDescription)
         let protected = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Also packing for: Cook Sample Garden Loaf", "keep 4 · 6 available")).firstMatch
         if !protected.isHittable { app.swipeUp() }
@@ -3946,7 +3943,9 @@ final class JournalNavigationTests: XCTestCase {
         skip.tap()
         XCTAssertTrue(home.waitForExistence(timeout: 5), app.debugDescription)
         let recount = app.buttons["Recount Wheat [sample-wheat]"]
-        for _ in 0..<3 where !recount.isHittable { app.swipeDown() }
+        // A row under the clear navigation bar counts as hittable, but the bar takes the tap.
+        let bar = app.navigationBars["Bag surplus"]
+        for _ in 0..<3 where !recount.isHittable || recount.frame.minY < bar.frame.maxY { app.swipeDown() }
         XCTAssertTrue(recount.isHittable, app.debugDescription)
         recount.tap()
         let correction = app.alerts["Update crop count"]
@@ -4871,8 +4870,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review crop bids"].tap()
         XCTAssertTrue(app.staticTexts["Seed board didn’t return a reading."].waitForExistence(timeout: 8))
         openJournalSheetRow("Save this display", in: app)
-        XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Seed board was unavailable during this read."].exists)
+        XCTAssertTrue(app.buttons["Save this display"].waitForNonExistence(timeout: 8), app.debugDescription)
+        // Today returns near the row that opened Starmigo. The saved reading can be further down the list.
+        revealVisitRow(app.staticTexts["Within recorded price period"], in: app)
+        revealVisitRow(app.staticTexts["Seed board was unavailable during this read."], in: app)
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Target met · 27 Dough per unit")).firstMatch
         // The compact book puts the action above readings and returns near the row that opened Starmigo.
         for _ in 0..<4 where !result.isHittable { app.swipeDown() }
@@ -5931,8 +5932,11 @@ final class JournalNavigationTests: XCTestCase {
 
     private func revealVisitRow(_ row: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
         let list = app.collectionViews.firstMatch
-        for _ in 0..<4 where !row.isHittable {
-            if towardStart { list.swipeDown() } else { list.swipeUp() }
+        // The plan rearranges itself as goals change, so the row can be on the other side.
+        for start in [towardStart, !towardStart] {
+            for _ in 0..<(start == towardStart ? 4 : 8) where !row.isHittable {
+                if start { list.swipeDown() } else { list.swipeUp() }
+            }
         }
         // A fast swipe can pass a short row. Look back in smaller steps before calling it missing.
         for _ in 0..<8 where !row.isHittable {
@@ -5943,7 +5947,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
         continueAfterFailure = false
-        executionTimeAllowance = 300
+        executionTimeAllowance = 420
         let app = isolatedPlayPlanApp()
         app.launch()
 
@@ -6066,7 +6070,9 @@ final class JournalNavigationTests: XCTestCase {
         guard undo.waitForExistence(timeout: 10) else {
             return XCTFail("Finishing the goal did not offer Undo. " + app.debugDescription)
         }
+        revealVisitRow(visit, towardStart: true)
         XCTAssertEqual(visit.value as? String, "5")
+        revealVisitRow(undo)
         XCTAssertFalse(next.exists)
         undo.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
@@ -6079,12 +6085,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["That’s all the time planned. Enter more minutes to keep playing."].waitForExistence(timeout: 5))
         undo.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
+        revealVisitRow(visit, towardStart: true)
         XCTAssertEqual(visit.value as? String, "10")
         replaceVisitMinutes("4", in: visit, app: app)
         let longer = app.buttons["Try 10 minutes"]
-        XCTAssertTrue(longer.waitForExistence(timeout: 5), app.debugDescription)
+        revealVisitRow(longer)
         longer.tap()
         XCTAssertTrue(next.waitForExistence(timeout: 5))
+        revealVisitRow(visit, towardStart: true)
         XCTAssertEqual(visit.value as? String, "10")
         XCTAssertFalse(longer.exists)
         app.buttons["Almanac"].firstMatch.tap()

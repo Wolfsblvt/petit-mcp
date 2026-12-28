@@ -181,7 +181,7 @@ public struct LocalPlanetSession: Sendable {
         /// Keep the complete evidence in the journal. Send the small model whole lines and a guide link
         /// even when the saved bag, recipe list or gift round fills the available space.
         public var onDeviceText: String {
-            guard ["plan_earn_dough", "plan_friend_visit", "plan_bigger_project", "plan_my_week", "identify_what_i_found", "search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
+            guard ["plan_earn_dough", "plan_friend_visit", "plan_bigger_project", "identify_what_i_found", "search_game_guides", "plan_bag_sale", "find_dishes_from_my_bag", "plan_dish_discoveries",
                    "plan_neighbor_gift_round"].contains(operation), text.utf8.count > 1800 else { return text }
             let lines = text.components(separatedBy: "\n")
             var excerpt: [String] = []
@@ -236,7 +236,6 @@ public struct LocalPlanetSession: Sendable {
                 case "plan_earn_dough": cue = "Earn the most Dough tonight, what sells best now, spare bag, catches, gathering and cooking"
                 case "plan_friend_visit": cue = "A friend is coming over, get my planet ready, or what to bring when I visit a friend"
                 case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days"
-                case "plan_my_week": cue = "A checklist for this week to tick off, what not to miss, events ending and birthdays"
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
                 case "search_game_guides": cue = "Guide tips, also how to raise Bond, progression and events"
@@ -802,7 +801,7 @@ public struct LocalPlanetSession: Sendable {
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
                       OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool,
-                      BiggerProjectLookup.tool, MyWeekLookup.tool, FoundThingLookup.tool]
+                      BiggerProjectLookup.tool, FoundThingLookup.tool]
             + (guidesOnly ? [ReadingReport.returning] : [])
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -847,7 +846,7 @@ public struct LocalPlanetSession: Sendable {
         let shopTools = canReadShop ? [
             FarmingLookup.homeBidAssessment,
             Tool(name: "find_shop_stock", title: "Where did I see a seed or shop good?",
-                 description: "Search this device’s saved Starmigo shelves and last paired seed board by item name or exact ID. The display has no planet ID. Each section gives its own date. Confirm stock in game before traveling. For which shop sells an item and its price, use browse_shops.",
+                 description: "Search this device’s saved Starmigo shelves and last paired seed board by item name or exact ID. The display has no planet ID. Each section gives its own date. Confirm stock in game before traveling.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["query": ["type": "string", "minLength": 1]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -1476,12 +1475,6 @@ public struct LocalPlanetSession: Sendable {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await BiggerProjectLookup.run(request.arguments ?? [:], role: scope.role, readings: selected,
                                                                plan: plan, reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
-            }
-            if request.name == MyWeekLookup.tool.name {
-                let report = try await MyWeekLookup.run(request.arguments ?? [:], card: rosterCard,
-                                                        plan: guidesOnly ? nil : try await goals.read(scope), guide: neighbors,
-                                                        reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FriendVisitLookup.tool.name {

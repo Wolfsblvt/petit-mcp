@@ -28,7 +28,7 @@ from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
-from . import catch_log, catch_up, crafting, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, shopping, spare, voyage
+from . import catch_log, catch_up, crafting, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
@@ -2826,19 +2826,6 @@ def application(settings: CommunitySettings, keys=None):
                                        if planet else None, show, language=language, said_counts=said_counts,
                                        keep=keep_in_bag, season=season, planet_hour=planet_hour, weather=weather,
                                        home=await journal.home(player, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
-
-    @app.tool(title=my_week.TITLE, description=my_week.DESCRIPTION, annotations=READ_SOURCE)
-    async def plan_my_week(starting: date | None = None, days: projects.Days = 7, language: Language = "eng",
-                           planet: PlanetRole | None = None) -> dict[str, Any]:
-        player = player_subject()
-        planet, ask = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
-        if ask:
-            return ask
-        role = planet.model_dump() if planet else {}
-        goals = await journal.list(player)
-        return await my_week.plan(starting or datetime.now(UTC).date(), days, goals,
-                                  goals_for_planet(goals, role.get("uid"), role.get("server"), []),
-                                  await journal.roster(player, **role) if planet else None, language)
 
     @app.tool(title=projects.TITLE, description=projects.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_bigger_project(days: projects.Days = 3, likes: projects.Likes | None = None, starting: date | None = None,

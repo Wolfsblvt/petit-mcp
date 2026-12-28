@@ -81,13 +81,6 @@ RATING = {"sections": [
         criterion("Matching material", "4 or more pieces share the same material.", 30, 120)]},
     {"id": "star-levels", "rows": [{"rank": {"eng": "Decor ★2"}, "score": 350, "unlocks": {"eng": "Bigger houses"}}]}]}
 
-UPGRADES = {"sections": [{"id": "my-house", "rows": [
-    {"house": {"eng": "Moss Hut"}, "unlock": {"eng": "Your starter home"}, "storage": 50},
-    {"house": {"eng": "Fern Cabin"}, "unlock": {"eng": "No Home Rating needed"}, "storage": 100, "days": 1,
-     "interior": {"eng": "8 x 8 tiles"}, "cost": [{"name": {"eng": "Dough"}, "qty": 1200}]},
-    {"house": {"eng": "Cloud Villa"}, "unlock": {"eng": "Reach a Home Rating of 1,350"}, "storage": 300, "days": 1,
-     "interior": {"eng": "3 Rooms"}, "cost": [{"name": {"eng": "Dough"}, "qty": 150000}]}]}]}
-
 
 class Catalogue:
     """A public catalogue that records exactly what the companion asked it."""
@@ -98,7 +91,7 @@ class Catalogue:
     async def fetch(self, path, **params):
         self.calls.append((path, params))
         data = {"/furniture": FURNITURE, "/datasets/shops": SHOPS, "/datasets/furniture-sets": SETS,
-                "/datasets/home-rating": RATING, "/datasets/upgrades": UPGRADES}.get(path)
+                "/datasets/home-rating": RATING}.get(path)
         if data is None:
             raise AssertionError(path)
         return {"status": "ok", "source": "fixture", "observed_at": "2026-12-01T00:00:00Z",
@@ -240,8 +233,6 @@ class Decorating(unittest.IsolatedAsyncioTestCase):
         criteria = {row["criterion"]: row for row in rules["home_rating"]["criteria"]}
         self.assertEqual((criteria["Matching style"]["cap"], criteria["Matching style"]["tiers"][0]["points"]), (120, 30))
         self.assertEqual(rules["home_rating"]["star_levels"], [{"level": "Decor ★2", "needs": 350, "unlocks": "Bigger houses"}])
-        self.assertEqual([(row["house"], row["home_rating"], row["cost"][0]["quantity"]) for row in rules["home_rating"]["houses"]],
-                         [("Fern Cabin", 0, 1200), ("Cloud Villa", 1350, 150000)])
         ideas = await self.call("plan_decorating", {"feel": "cozy", "home_rating": True})
         self.assertEqual(ideas["home_rating"]["criteria"], rules["home_rating"]["criteria"])
 

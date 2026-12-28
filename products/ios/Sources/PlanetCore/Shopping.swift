@@ -93,36 +93,6 @@ struct ShopListing: Sendable {
 }
 
 extension CatalogueReader {
-    /// Tell an item no published shop lists from a name the catalogue does not know. The name is compared on the phone.
-    private func unlisted(_ item: String, language: String) async throws -> String {
-        let index: [(row: IndexName, english: IndexName?)]
-        do { index = try await nameIndex(language: language) } catch {
-            try Task.checkCancellation()
-            return "No matching public listing. Try a shop or shelf name."
-        }
-        let key = RecipeGuide.catalogueNameKey(item)
-        func names(_ entry: (row: IndexName, english: IndexName?)) -> [String] {
-            [entry.row.displayName, entry.english?.displayName].compactMap { $0 }
-        }
-        if let entry = index.first(where: { $0.row.id == item || names($0).map(RecipeGuide.catalogueNameKey).contains(key) }) {
-            return "\(names(entry).first ?? item) [\(entry.row.id)] exists, but no published shop lists it. "
-                + "Look for where it comes from with search_game_guides. If the guides do not say, it is unknown."
-        }
-        let words = key.split(separator: " ")
-        let close = key.count > 2 ? index.compactMap { entry in
-            names(entry).first { name in
-                let known = RecipeGuide.catalogueNameKey(name)
-                return words.allSatisfy { known.contains($0) }
-            }
-        } : []
-        if !close.isEmpty {
-            let shortest = close.sorted { ($0.count, $0) < ($1.count, $1) }.prefix(3)
-            return "No item is called exactly \(item). Is it one of these? " + shortest.joined(separator: ", ")
-        }
-        return "No published item is called \(item). Say that first, and ask which item the player means. "
-            + "Do not suggest shops, events or drops for it."
-    }
-
     /// Compare independent offers on the phone. Only the two fixed public tables can leave the device.
     public func shopReport(shop: String?, item: String?, kind: String?, currency: String?, budget: Int?,
                            affordable: Bool, plan: PlayGoals?, limit: Int, offset: Int, language: String = "eng", at now: Date = .now) async throws -> String {
@@ -150,7 +120,6 @@ extension CatalogueReader {
                 // The published reference and listed price remain available.
             }
         }
-        var itemListed = false
         if let item {
             let key = RecipeGuide.catalogueNameKey(item)
             let exact = rows.filter { $0.id == key || [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains(key) }
@@ -161,7 +130,6 @@ extension CatalogueReader {
                 try Task.checkCancellation()
             }
             rows = named
-            itemListed = !named.isEmpty
             let choices = Set(rows.map { row in row.id.map { id in "\(row.name) [\(id)]" } ?? row.name })
             if !exact.isEmpty && Set(rows.map { $0.id ?? $0.english }).count > 1 {
                 return "Which item do you mean? " + choices.sorted().joined(separator: ", ")
@@ -172,12 +140,7 @@ extension CatalogueReader {
             rows = rows.filter { [$0.price.currency, $0.displayCurrency].map(ShopListing.currencyKey).contains(ShopListing.currencyKey(currency)) }
         }
         let source = "Miracle Parade · https://miracleparade.com/data/shops"
-        guard !rows.isEmpty else {
-            // An item filtered out by type or currency is on a shelf, so its name is fine.
-            guard let item, !itemListed else { return "No matching public listing. Try a shop or shelf name.\n" + source }
-            if shop != nil { return "This shop does not list \(item). Search again without a shop.\n" + source }
-            return try await unlisted(item, language: language) + "\n" + source
-        }
+        guard !rows.isEmpty else { return "No matching public listing. Try a shop or shelf name.\n" + source }
         var lines = [source, "Check today’s stock, unlocks and purchase limits in game. Each price is for one item."]
         if affordable || budget != nil {
             let currencies = Set(rows.map { $0.price.currency }).sorted()

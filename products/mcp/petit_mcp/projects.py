@@ -1,12 +1,13 @@
 """A bigger aim over several days: what the saved evidence says is reachable, split into fair shares."""
 
 import asyncio
+import re
 from datetime import date, timedelta
 from typing import Annotated, Literal, get_args
 
 from pydantic import Field
 
-from . import achievements, catalogue, decorating, omnidex_rewards
+from . import achievements, catalogue, omnidex_rewards
 from .ingredients import ItemCount
 
 TITLE = "Something bigger to work towards"
@@ -27,6 +28,7 @@ SAID_GOALS = {"home_rating": achievements.HOME, "recipes": achievements.RECIPES,
 LISTED = 3
 SMALL_GOAL_MINUTES = 60
 SOON = 7
+GATE = re.compile(r"Home Rating of ([\d,]+)")
 TRACK_HELP = {"fish": ("find_what_to_catch", "Catch fish you have not registered yet."),
               "insects": ("find_what_to_catch", "Catch insects you have not registered yet."),
               "shore-dwellers": ("find_what_to_catch", "Pick up shore finds you have not registered yet."),
@@ -74,10 +76,23 @@ def own_goals(goals: list[dict], days: int, minutes: int | None) -> tuple[list, 
     return large, small
 
 
+def houses(table: object, language: str) -> list[dict]:
+    rows = []
+    for section in (table.get("sections") if isinstance(table, dict) else None) or []:
+        for row in section.get("rows", []) if section.get("id") == "my-house" else []:
+            gate = GATE.search(catalogue.localized(row.get("unlock"), "eng") or "")
+            cost = [{"name": catalogue.localized(part.get("name"), language), "quantity": part.get("qty")} for part in row.get("cost") or []]
+            if gate:
+                rows.append({"house": catalogue.localized(row.get("house"), language), "home_rating": int(gate[1].replace(",", "")),
+                             "cost": cost, "build_days": row.get("days"), "interior": catalogue.localized(row.get("interior"), language),
+                             "storage": row.get("storage")})
+    return sorted(rows, key=lambda row: row["home_rating"])
+
+
 def home_project(rating: dict | None, table: object, days: int, starting: date, language: str) -> dict | None:
     if not rating:
         return None
-    upcoming = next((row for row in decorating.houses(table, language) if row["home_rating"] > rating["count"]), None)
+    upcoming = next((row for row in houses(table, language) if row["home_rating"] > rating["count"]), None)
     if not upcoming:
         return None
     remaining = upcoming["home_rating"] - rating["count"]

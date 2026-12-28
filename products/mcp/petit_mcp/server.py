@@ -21,7 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
-from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
+from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
                                 refresh_recovery_action, refresh_warnings, request_collection, saved_check_in)
@@ -1884,20 +1884,6 @@ async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Langu
                                    home=_home(book, planet, galaxy) if part == "hosting" else galaxies.resolve(galaxy))
 
 
-@mcp.tool(title=my_week.TITLE, description=my_week.DESCRIPTION, annotations=READ_SOURCE)
-async def plan_my_week(starting: date | None = None, days: projects.Days = 7, language: Language = "eng",
-                       planet: PlanetRole | None = None) -> dict[str, Any]:
-    book = journal()
-    planet, ask = week.resolve_planet(planet, book.planning_roles())
-    if ask:
-        return ask
-    role = planet.model_dump() if planet else {}
-    goals = book.list_goals()
-    return await my_week.plan(starting or datetime.now(UTC).date(), days, goals,
-                              goals_for_planet(goals, role.get("uid"), role.get("server"), []),
-                              _planning_roster(book, **role) if planet else None, language)
-
-
 @mcp.tool(title=projects.TITLE, description=projects.DESCRIPTION, annotations=READ_SOURCE)
 async def plan_bigger_project(days: projects.Days = 3, likes: projects.Likes | None = None, starting: date | None = None,
                               minutes_per_day: Minutes | None = None, said: projects.Said | None = None,
@@ -2368,8 +2354,7 @@ def _home_stock_matches(book: Journal, shop: dict, section: shop_stock.Shelf, te
 @mcp.tool(annotations=READ_LOCAL)
 def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
                     limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Search the player's own saved Starmigo displays for a seed or good, by name, part of it or exact item ID.
-    For which shop sells an item and what it costs, use browse_shops. This tool knows no prices.
+    """Find a seed or good by display name, part of its name or exact Starmigo item ID.
     If the seed board has an item filter, missing matches outside that filter are unchecked.
     If the latest shop read lacks a shelf, previous_matches are dated sightings. Refresh before relying on them."""
     term = query.strip().casefold()
@@ -2384,9 +2369,7 @@ def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
             "home_goods": goods,
             "seed_board": stock_matches(board, "entries", term, limit),
             "coverage": "Dated home stock and one displayed seed board. Confirm availability before visiting. "
-                        "A missing match does not establish that other planets lack the item.",
-            "next": "This covers only the player's saved displays, without prices. Before answering where an item is sold or "
-                    "what it costs, call browse_shops with its name."}
+                        "A missing match does not establish that other planets lack the item."}
     return with_market_warning(result, seeds, goods, shop, board)
 
 
