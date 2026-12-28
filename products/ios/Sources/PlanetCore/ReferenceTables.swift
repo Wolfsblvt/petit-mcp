@@ -261,16 +261,26 @@ public struct ReferenceTable: Decodable, Sendable {
         }
     }
 
+    /// Resolve published Vignette names and attractions locally. Nil IDs select all published attractions.
+    func vignetteAttractions(for ids: Set<String>?, localizedNames: Bool = false)
+        -> [(match: Match, name: String, creatures: [ItemReference])] {
+        matches().compactMap { match in
+            guard let name = match.fields.first(where: { $0.id == "name" }),
+                  let attractions = match.fields.first(where: { $0.id == "attracts" })?.items else { return nil }
+            let matching = attractions.filter { item in
+                guard let ref = item.ref else { return false }
+                return ids?.contains(ref) ?? true
+            }
+            let title = localizedNames ? name.translated ?? name.value : name.value
+            return matching.isEmpty ? nil : (match, title, matching)
+        }
+    }
+
     /// Join published attractions to already matched catalogue IDs, never the player's names or notes.
     public func vignetteLeads(for targets: [CreatureGuide.Creature]) -> [VignetteLead] {
-        guard !targets.isEmpty else { return [] }
-        let leads = matches().compactMap { match -> VignetteLead? in
-            guard let name = match.fields.first(where: { $0.id == "name" })?.value,
-                  let attractions = match.fields.first(where: { $0.id == "attracts" })?.items else { return nil }
-            let ids = Set(attractions.compactMap(\.ref))
-            let creatures = targets.filter { ids.contains($0.id) }
-            guard !creatures.isEmpty else { return nil }
-            return VignetteLead(match: match, name: name, creatures: creatures)
+        let leads = vignetteAttractions(for: Set(targets.map(\.id))).map { entry in
+            let ids = Set(entry.creatures.compactMap(\.ref))
+            return VignetteLead(match: entry.match, name: entry.name, creatures: targets.filter { ids.contains($0.id) })
         }
         return leads.sorted {
             if $0.creatures.count != $1.creatures.count { return $0.creatures.count > $1.creatures.count }

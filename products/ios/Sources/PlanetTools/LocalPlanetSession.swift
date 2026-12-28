@@ -777,7 +777,7 @@ public struct LocalPlanetSession: Sendable {
                       FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
-                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool,
+                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool, CreatureHomesLookup.tool,
                       OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool,
                       BiggerProjectLookup.tool, MyWeekLookup.tool, FoundThingLookup.tool]
             + (guidesOnly ? [ReadingReport.returning] : [])
@@ -1396,6 +1396,12 @@ public struct LocalPlanetSession: Sendable {
             if request.name == FoundThingLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await FoundThingLookup.run(request.arguments ?? [:], plan: plan, reader: gradeReader, sample: samplePrices)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CreatureHomesLookup.tool.name {
+                let plan = guidesOnly ? nil : try await goals.read(scope)
+                let report = try await CreatureHomesLookup.report(request.arguments ?? [:], plan: plan,
+                                                                  reader: gradeReader, sample: samplePrices)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.giftTool.name {

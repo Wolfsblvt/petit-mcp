@@ -195,7 +195,8 @@ def _rank(design: dict) -> tuple:
 
 
 async def find(*, records: list[dict], reports: GiftReports | None, said_counts: SaidCounts | None,
-               item: str | None, place: str | None, crafts: int, language: str, limit: int, offset: int) -> dict:
+               item: str | None, place: str | None, crafts: int, language: str, limit: int, offset: int,
+               item_ids: set[str] | None = None) -> dict:
     """Read the same four lists for every question. Only a public language code goes upstream."""
     langs = "eng" if language == "eng" else f"{language},eng"
     paths = ("/recipe", "/furniture", "/forage", "/critter")
@@ -216,6 +217,8 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
             continue
         if not isinstance(card.get("id"), str) or not isinstance(output.get("id"), str):
             continue
+        if item_ids is not None and output["id"] not in item_ids:
+            continue
         listed += 1
         needs = recipes.material_requirements(card)
         for key, amount in (needs or {}).items():
@@ -233,7 +236,7 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
     for match, card, piece, needs in designs:
         if match != best:
             continue
-        if not item and not any(bag[key]["quantity"] or "check" in bag[key] or "recount" in bag[key]
+        if not item and item_ids is None and not any(bag[key]["quantity"] or "check" in bag[key] or "recount" in bag[key]
                                 or "future_count" in bag[key] or bag[key].get("source") == starting.SAID
                                 for key in needs or {}):
             continue
