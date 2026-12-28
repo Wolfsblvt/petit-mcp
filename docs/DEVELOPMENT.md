@@ -625,6 +625,8 @@ python3 tools/capture_app_pictures.py
 
 The command builds the app once in Release configuration for Simulator. It uses two disposable simulators, sets the status bar to 9:41 with a full battery, and drives the app through its normal controls in English. A capture-only compilation condition includes the synthetic journal records and the screenshot journey. Ordinary builds and test runs omit both. The journal illustration uses the app’s artwork. “Sample companion” identifies the authored fixture note, and the run never requests model inference or signs into an account.
 
+Without a Mac, start **Capture app pictures** under Actions. It runs the same command and keeps the pictures and logs as `app-pictures`. It also runs on a pull request that changes the capture script.
+
 Each run prints its own directory under `artifacts/app-pictures/`. Review the JPEGs at listing size before delivery. The script checks the pixel dimensions of the native captures and exports them without cropping or resizing.
 
 | File in the run directory | Screen | Device and pixels |
