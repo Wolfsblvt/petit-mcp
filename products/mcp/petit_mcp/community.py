@@ -2220,7 +2220,7 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         roster = await journal.roster(player, uid, server) if candidates is None else {}
         rows = await journal.list_neighbor_reports(player, uid, server)
-        return neighbor_reports.chats_for_round(rows, roster, candidates, clock or before_reset.ClockReport())
+        return neighbor_reports.chats_for_round(rows, roster, candidates, before_reset.clock_for(clock, server) or before_reset.ClockReport())
 
     @app.tool(annotations=READ_LOCAL)
     async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
@@ -2255,6 +2255,8 @@ def application(settings: CommunitySettings, keys=None):
         to reserve ingredients. Treat each gift_options alternative as a swap for one stop. Omit limit to include every
         named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
+        if gifted_since is None and since is None:
+            clock = before_reset.clock_for(clock, server)
         gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since, for_tomorrow=for_tomorrow)
         now = datetime.now(UTC)
         latest = await journal.latest_visits(player, uid, server, at=now)
@@ -2350,7 +2352,7 @@ def application(settings: CommunitySettings, keys=None):
         return await cooking_progress.progression(uid, server, await journal.cooking_reports(player, uid, server),
             await journal.recipe_planning_evidence(player, uid, server), await journal.ingredient_counts(player, uid, server),
             language, game_day, target_level, set_aside, await journal.gift_reports(player, uid, server), offset,
-            clock=clock, previous_game_day_start=previous_game_day_start)
+            clock=clock if game_day else before_reset.clock_for(clock, server), previous_game_day_start=previous_game_day_start)
 
     @app.tool(annotations=READ_SOURCE)
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
@@ -2671,7 +2673,7 @@ def application(settings: CommunitySettings, keys=None):
         if planet is not None:
             player = player_subject()
             roster = await journal.roster(player, planet.uid, planet.server)
-            if clock is not None:
+            if (clock := before_reset.clock_for(clock, planet.server)) is not None:
                 since, timing = before_reset.gift_round_timing(clock, None, None)
                 gifted = await journal.gifted_neighbors_since(player, planet.uid, planet.server, since, at=datetime.now(UTC))
         result = await gift_finder.who_likes(item, language, roster, gifted)
@@ -3422,23 +3424,27 @@ def application(settings: CommunitySettings, keys=None):
         return shop, board, None
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_before_reset(clock: before_reset.ClockReport, minutes: Minutes | None = None,
+    async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
                                 snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                                 harvest: Harvest | None = None, label: ShopLabel | None = None,
                                 home_only: bool = False, language: Language = "eng", *, planet: PlanetRole | None = None,
                                 use_saved_plan: bool = True, keep: BagCounts | None = None,
                                 gift_reserves: BagCounts | None = None) -> dict[str, Any]:
-        """Rank actions before reset in the player's local time. Give the game server or reported reset time.
-        Select an exact planet to reuse its saved Footprints and bag. A supplied checklist or harvest overrides that part.
+        """Rank actions before reset in the player's local time. The player's only saved planet, its game server, saved
+        Footprints and bag are used unless you name another planet or give the game server or a reported reset time.
+        A supplied checklist or harvest overrides that part.
         It also lists known Neighbors with no gift reported since the last reset.
         Use use_saved_plan=false for this request's reports only. Set a shop label for prices. Saved stock protects open
         recipe goals and confirmed gift_reserves by catalogue ID. Use keep for total minimums including those reservations.
         Check gift_reserve_checks for shortages or missing counts. Check current counters and bids before acting."""
+        player, choice = player_subject(), None
+        if planet is None and use_saved_plan:
+            planet, choice = week.resolve_planet(None, await journal.planning_roles(player))
+        clock = before_reset.clock_for(clock, planet.server if planet else None) or before_reset.ClockReport()
         use_journal = planet is not None and use_saved_plan
         if (keep or gift_reserves) and (not use_journal or harvest is not None):
             raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
         comparison, bag, saved_board, now, route = None, None, None, None, None
-        player = player_subject()
         if use_journal:
             if checklist is None:
                 saved_board = await journal.task_board(player, planet)
@@ -3485,7 +3491,7 @@ def application(settings: CommunitySettings, keys=None):
                                          neighbor_route=route, kitchen=kitchen)
         if saved_board is not None:
             result["saved_board"] = saved_board.reference()
-        return result
+        return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel | None = None, keep: BagCounts | None = None,

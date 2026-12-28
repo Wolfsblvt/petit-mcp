@@ -1096,7 +1096,7 @@ async def find_who_likes_item(item: Name, planet: PlanetRole | None = None, lang
     if planet is not None:
         book = journal()
         roster = _planning_roster(book, planet.uid, planet.server)
-        if clock is not None:
+        if (clock := before_reset.clock_for(clock, planet.server)) is not None:
             since, timing = before_reset.gift_round_timing(clock, None, None)
             gifted = book.gifted_neighbors_since(planet.uid, planet.server, since, at=datetime.now(UTC))
     result = await gift_finder.who_likes(item, language, roster, gifted)
@@ -1227,7 +1227,7 @@ def plan_neighbor_chats(uid: PlanetUid, server: Region, clock: before_reset.Cloc
     Date-only reports that span the reset need confirmation. Visits and gifts have their own timelines."""
     book = journal()
     roster = book.observed_neighbors(uid, server) if candidates is None else {}
-    return neighbor_reports.chats_for_round(book.list_neighbor_reports(uid, server), roster, candidates, clock or before_reset.ClockReport())
+    return neighbor_reports.chats_for_round(book.list_neighbor_reports(uid, server), roster, candidates, before_reset.clock_for(clock, server) or before_reset.ClockReport())
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -1265,6 +1265,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
     the remaining bag; check cookware, stale counts and unknown recipes. When gift_options is present, offer the varied
     and surplus-first choices. The two options are alternatives for one stop, with the other allocations held."""
+    if gifted_since is None and since is None:
+        clock = before_reset.clock_for(clock, server)
     gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since, for_tomorrow=for_tomorrow)
     book = journal()
     roster = _planning_roster(book, uid, server)
@@ -1567,7 +1569,8 @@ async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name |
     book = journal()
     return await cooking_progress.progression(uid, server, book.cooking_reports(uid, server),
         book.recipe_planning_evidence(uid, server), book.ingredient_counts(uid, server), language, game_day,
-        target_level, set_aside, book.gift_reports(uid, server), offset, clock=clock, previous_game_day_start=previous_game_day_start)
+        target_level, set_aside, book.gift_reports(uid, server), offset,
+        clock=clock if game_day else before_reset.clock_for(clock, server), previous_game_day_start=previous_game_day_start)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -2672,13 +2675,17 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                             harvest: Harvest | None = None, home_only: bool = False,
                             language: Language = "eng", *, planet: PlanetRole | None = None, use_saved_plan: bool = True,
                             keep: BagCounts | None = None, gift_reserves: BagCounts | None = None) -> dict[str, Any]:
-    """Choose what to do before the next game-day reset. Give the game server or a reported reset time with offset.
-    An exact planet supplies its saved board and crop bag unless the player gives a checklist or already-free harvest.
+    """Choose what to do before the next game-day reset. The player's only saved planet and its game server are used
+    unless you name another planet, or give the game server or a reported reset time with offset.
+    A planet supplies its saved board and crop bag unless the player gives a checklist or already-free harvest.
     It also lists known Neighbors with no gift reported since the last reset. Pass the same clock to plan_neighbor_gift_round.
     Before pricing saved stock, protect open recipe plans and confirmed gift_reserves by exact catalogue item ID. Use keep
     for total minimums including those reservations. Check gift_reserve_checks for shortages or missing counts.
     Use an IANA zone for local deadlines. Set use_saved_plan=false to use only reports in this call."""
-    clock = clock or before_reset.ClockReport()
+    choice = None
+    if planet is None and use_saved_plan:
+        planet, choice = week.resolve_planet(None, journal().planning_roles())
+    clock = before_reset.clock_for(clock, planet.server if planet else None) or before_reset.ClockReport()
     book = journal() if planet is not None and use_saved_plan else None
     if (keep or gift_reserves) and (book is None or harvest is not None):
         raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
@@ -2719,7 +2726,7 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                                      neighbor_route=route, kitchen=kitchen)
     if saved_board is not None:
         result["saved_board"] = saved_board.reference()
-    return result
+    return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
 
 @mcp.tool(annotations=READ_SOURCE)

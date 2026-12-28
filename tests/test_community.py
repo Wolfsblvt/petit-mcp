@@ -1038,6 +1038,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     patch("petit_mcp.recipes.plan", return_value=recipe):
                 plan = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.8": 1}})
                 short = await answer(reader, "plan_before_reset", {**request, "gift_reserves": {"crop.9": 6}})
+                unnamed = await answer(reader, "plan_before_reset", {"clock": timing, "label": "orchard", "home_only": True})
                 without_shop = await answer(reader, "plan_before_reset", {key: value for key, value in request.items() if key != "label"})
                 other_plan = await answer(other, "plan_before_reset", request)
                 session = await answer(reader, "what_should_i_do_next", planet)
@@ -1050,7 +1051,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 with patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
                     planner_time.now.return_value = now
                     seasonal = await answer(reader, "plan_before_reset", {
-                        "clock": {"game_server": "europe"}, "checklist": {"observed_at": now.isoformat(), "tasks": [
+                        "use_saved_plan": False, "clock": {"game_server": "europe"}, "checklist": {"observed_at": now.isoformat(), "tasks": [
                             {"board": "footprints", "title": "Ordinary", "done": False},
                             {"board": "footprints", "title": "Open catch", "done": False},
                             {"board": "footprints", "title": "Claimed", "done": True,
@@ -1058,6 +1059,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         ]},
                     })
 
+            self.assertEqual(unnamed["saved_board"], plan["saved_board"])
+            self.assertEqual(unnamed["recorded_harvest"]["status"], plan["recorded_harvest"]["status"])
             self.assertEqual(seasonal["actions"][0]["deadline_local"], closing.isoformat())
             self.assertIn("Catch a fish", seasonal["actions"][0]["action"])
             self.assertEqual(seasonal["snowfall_footprints"]["unresolved"][0]["status"], "needs_confirmation")
