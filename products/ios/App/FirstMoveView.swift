@@ -324,7 +324,7 @@ struct FirstMoveView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text("Plan").foregroundStyle(.secondary)
-                            Text(planet.map { planetNames[$0] ?? "Planet \($0.role.uid)" } ?? String(localized: "My device plan"))
+                            Text(planet.map { planetNames[$0] ?? String(localized: "Planet \($0.role.uid)") } ?? String(localized: "My device plan"))
                                 .fontWeight(.semibold)
                                 .lineLimit(timeTextSize.isAccessibilitySize ? nil : 1)
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)

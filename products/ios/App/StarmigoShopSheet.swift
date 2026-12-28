@@ -504,9 +504,9 @@ struct BuyerListings: View {
         ForEach(Array(board.offers.enumerated()), id: \.offset) { _, offer in
             VStack(alignment: .leading, spacing: 4) {
                 Text(offer.code).font(.headline).textSelection(.enabled)
-                Text(gameNames.market(offer.itemID, fallback: offer.name ?? "Item") + " · " + offer.itemID)
+                Text(gameNames.market(offer.itemID, fallback: offer.name ?? String(localized: "Item")) + " · " + offer.itemID)
                     .font(.subheadline)
-                Text(offer.unitPrice.map { "\($0) Dough per unit" } ?? String(localized: "Price unknown"))
+                Text(offer.unitPrice.map { String(localized: "\($0) Dough per unit") } ?? String(localized: "Price unknown"))
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)

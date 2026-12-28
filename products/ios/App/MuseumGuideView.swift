@@ -61,7 +61,7 @@ struct MuseumGuideView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
-                                Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? "Donated" : "Not donated" } ?? String(localized: "Unknown"))
+                                Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? String(localized: "Donated") : String(localized: "Not donated") } ?? String(localized: "Unknown"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

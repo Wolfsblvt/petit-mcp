@@ -149,7 +149,7 @@ struct RecipeBagView: View {
                         DisclosureGroup(bringing.isEmpty ? String(localized: "Pack gifts too") : String(localized: "Also bringing · \(bringing.count)", locale: PlayerLanguage.locale)) {
                             ForEach(gifts) { goal in
                                 if let gift = goal.giftVisit {
-                                    Toggle(gameNames.name(gift.giftID, fallback: gift.giftName) + " for " + gameNames.neighbor(gift),
+                                    Toggle(String(localized: "\(gameNames.name(gift.giftID, fallback: gift.giftName)) for \(gameNames.neighbor(gift))"),
                                            isOn: Binding(get: { extras[goal.id] != nil },
                                                          set: { extras[goal.id] = $0 ? "1" : nil }))
                                 }
