@@ -12,7 +12,7 @@ from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field, StringCon
 from . import catalogue
 from .collection import Name, Note
 from .ingredients import ItemId
-from .reference_tables import regular_price, shop_offers
+from .reference_tables import read_shops, regular_price, shop_offers
 
 Place = Literal["room", "garden"]
 Colour = Literal["brown", "white", "green", "yellow", "blue", "multicolor", "orange", "red", "black", "gray", "pink",
@@ -500,8 +500,9 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     furniture = await _read("/furniture", language)
     if furniture["status"] != "ok":
         return furniture
-    shops, sets_table = await _read("/datasets/shops", language), await _read("/datasets/furniture-sets", language)
-    offers = shop_offers(shops.get("data") or {}, language) if shops["status"] == "ok" else {}
+    shops, listings = await read_shops(language)
+    sets_table = await _read("/datasets/furniture-sets", language)
+    offers = shop_offers(listings)
     set_names, set_keys = {}, {}
     sections = (sets_table.get("data") or {}).get("sections") if sets_table["status"] == "ok" else None
     for section in sections if isinstance(sections, list) else []:

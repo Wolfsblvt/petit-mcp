@@ -444,21 +444,19 @@ async def furniture_acquisition(item: str, units: int, language: str) -> dict:
               "acquisition_clues": details, "recipe_catalogue": options, "crafting_options": choices,
               "coverage": "Acquisition clues and prices come from the public catalogue. Check today's shelf, price and "
                           "recipe unlock in game. An empty recipe list leaves other sources unknown."}
-    if listed_value is not None:
-        # The entry's own value names no currency, and differs from the shop when that shop does not take Dough.
-        shops = await catalogue.fetch("/datasets/shops", langs=langs)
-        table = shops.get("data") if shops["status"] == "ok" else None
-        if prices := reference_tables.shop_offers(table, language).get(key) if isinstance(table, dict) else None:
-            result["shop_prices"] = prices
-            if standing := reference_tables.regular_price(prices):
-                result["shop_total"] = {"amount": units * standing["price"], "currency": standing["currency"]}
-        if "shop_total" not in result:
-            result["value_without_currency"] = listed_value
+    shops = await reference_tables.read_shops(language)
+    if prices := reference_tables.shop_offers(shops[1]).get(key):
+        result["shop_prices"] = prices
+        if standing := reference_tables.regular_price(prices):
+            result["shop_total"] = {"amount": units * standing["price"], "currency": standing["currency"]}
+    if listed_value is not None and "shop_total" not in result:
+        # A catalogue value alone names no currency.
+        result["value_without_currency"] = listed_value
     if len(choices) == 1 and (crafts := choices[0].get("crafts_for_quantity")):
         result["materials"] = await plan(choices[0]["slug"], crafts, language)
     if at_giftarium and (offer := (await giftarium.offers({key}, language)).get(key)):
         result["giftarium_offer"] = {**offer, "total_omni_vouchers": units * offer["unit_omni_vouchers"]}
-    if at_glenns and (offer := (await reference_tables.glenn_offers({key})).get(key)):
+    if at_glenns and (offer := (await reference_tables.glenn_offers({key}, shops)).get(key)):
         limit = offer["limit_per_purchase"]
         result["glenn_temporary_offer"] = {
             **offer, "total_dough_if_available": units * offer["unit_dough"],
