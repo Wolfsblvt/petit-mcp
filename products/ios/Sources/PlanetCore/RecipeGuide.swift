@@ -44,14 +44,7 @@ public actor RecipeGuide {
         var sourceType: String? { dish?.sourceType }
         var chefLevel: Int? { dish?.sourceChefLevel }
         var sourceText: String? { dish?.sourceText }
-        public var cookwareMemo: String? {
-            // These Memos name an appliance explicitly. Recipe discovery levels are separate.
-            switch station?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            case "oven": "Try Out New Kitchen Appliances"
-            case "blender": "More New Kitchen Appliances"
-            default: nil
-            }
-        }
+        public var cookwareMemo: String? { MemoGuide.applianceMemo(for: station) }
         public var quality: String? { fact("Quality") }
         public var isMaterialCraft: Bool { dish == nil && materials?.isEmpty == false }
         public var materialRequirements: [RecipeRequirement] {

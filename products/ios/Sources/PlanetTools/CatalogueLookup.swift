@@ -363,6 +363,8 @@ enum CatalogueLookup {
               case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
+        let clues = MemoGuide.applianceClues(in: query)
+        if !clues.isEmpty { return clues.joined(separator: "\n\n") }
         let passages = try await reader.searchGuides(query, limit: limit)
         guard !passages.isEmpty else { return "Miracle Parade returned no matching guide passages." }
         let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }

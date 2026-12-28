@@ -46,7 +46,10 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
 
     public var instructions: [String] {
         var lines = [title]
-        if let station { lines.append("Cooked in: " + station) }
+        if let station {
+            lines.append("Cooked in: " + station)
+            if source != nil { lines += MemoGuide.applianceClues(in: station) }
+        }
         if let quality { lines.append("Quality: " + quality) }
         lines += ingredients.isEmpty ? ["No ingredient list was supplied."] : ingredients
         lines.append(source.map { "Community recipe reference: " + $0.absoluteString } ?? "Synthetic recipe for the sample planet.")

@@ -495,8 +495,9 @@ public struct LocalPlanetSession: Sendable {
         let sighting = name == CreatureOutingTool.sighting.name ? try CreatureOutingTool.clues(arguments ?? [:]) : savedSighting
         let check = try nextPriceChange.map { date in
             var inputs = arguments ?? [:]
-            // Reprice a saved recipe without repeating an optional online gathering search.
+            // Reprice without repeating optional public gathering or calendar lookups.
             if name == RecipeLookup.tool.name { inputs.removeValue(forKey: "find_stops") }
+            inputs.removeValue(forKey: "include_weeks")
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
             return PriceCheck(date: date, scope: scope, operation: name,
@@ -704,7 +705,7 @@ public struct LocalPlanetSession: Sendable {
         let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, BeforeResetLookup.tool,
                       SnowfallLookup.keepsake, SnowfallLookup.invitation, VoyageLookup.tool, MemoLookup.tool, NeighborGiftRoundLookup.wardrobe,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, CropBreedingLookup.tool, FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
-                      CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress,
+                      CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool]
         let accountTools: [Tool] = checkIn == nil ? [] : [
@@ -765,13 +766,13 @@ public struct LocalPlanetSession: Sendable {
                                    "limit": ["type": "integer", "minimum": 1, "maximum": 100]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read home and board bids from this device’s saved Starmigo display, which has no planet ID. Supply harvest with crop names or grade IDs and quantities to compare home and up to one buyer. With harvest, set target_dough to raise an amount with the fewest units, home_only to stay home or skip_buyer_codes to exclude unavailable buyers. Alternatively use crop_units to estimate each crop separately.",
+                 description: "Read home and board bids from this device’s saved Starmigo display, which has no planet ID. Supply harvest with crop names or grade IDs and quantities to compare home and up to one buyer. With harvest, set target_dough to raise an amount with the fewest units, home_only to stay home or skip_buyer_codes to exclude unavailable buyers. Set include_weeks to also check the public Greenmarket calendar for this harvest. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                     "crop_units": ["type": "integer", "minimum": 1],
                     "target_dough": ["type": "integer", "minimum": 1],
                     "home_only": CropBagTools.homeOnly, "skip_buyer_codes": CropBagTools.skipBuyers,
-                    "harvest": CropBagTools.harvestSchema
-                 ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
+                    "harvest": CropBagTools.harvestSchema, "include_weeks": ["type": "boolean"]
+                 ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
         ] : []
         let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, BagChangeTools.change, BagChangeTools.undo, CropBagTools.normalPrices, PantryLookup.tool, PantryLookup.discover]
             + (canReadShop ? [CropBagTools.sale] : [])
@@ -920,6 +921,14 @@ public struct LocalPlanetSession: Sendable {
                 SnowfallLookup.journalTools.contains(where: { $0.name == request.name }) {
                 let report = try await SnowfallLookup.run(request.name, request.arguments ?? [:], reader: gradeReader,
                                                            journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == ShoppingLookup.tool.name {
+                let report = try await ShoppingLookup.report(request.arguments ?? [:], reader: gradeReader, journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == ShoppingLookup.weeks.name {
+                let report = try await ShoppingLookup.weekReport(request.arguments ?? [:], reader: gradeReader, role: scope.role)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == MemoLookup.tool.name {
@@ -1409,13 +1418,20 @@ public struct LocalPlanetSession: Sendable {
                 priceChange = nextChange()
                 if arguments.isEmpty { answer = prefix + homeShop.report(at: priceTime) }
                 else if let harvest = arguments["harvest"] {
-                    guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough", "home_only", "skip_buyer_codes"]) else {
+                    guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough", "home_only", "skip_buyer_codes", "include_weeks"]),
+                          case .bool(let includeWeeks) = arguments["include_weeks"] ?? .bool(false) else {
                         throw MCPError.invalidParams("Supply 1 to 100 harvest stacks and an optional Dough target.")
                     }
                     let target = try Self.doughTarget(arguments["target_dough"])
                     let stacks = try CropBagTools.harvestStacks(harvest)
                     answer = prefix + homeShop.harvestReport(stacks, at: priceTime, targetDough: target,
                                                             travel: try CropBagTools.travel(arguments))
+                    if includeWeeks && !samplePrices {
+                        let crops = stacks.map { stack in
+                            homeShop.bids.first { $0.itemID == stack.crop }?.name ?? stack.crop
+                        }
+                        answer += try await ShoppingLookup.saleWeeks(crops, reader: gradeReader, role: scope.role)
+                    }
                 }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {
