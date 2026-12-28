@@ -32,6 +32,12 @@ Starting an outing saves nothing. To keep a memory afterwards, the assistant pas
 
 Ask “How has my river bench changed?” `revisit_journal_place` lists the corners of the planet the player has named, or tells one corner’s story from its oldest page to its newest. With pictures on two pages it names the first and the latest, so the assistant can open both and compare what is visible. Open goals that mention the place come along. A correction replaces the words it corrects. Private pages are left out and not counted.
 
+## What can I catch, and who would like this?
+
+Ask “What can I fish in winter, and where?” `find_what_to_catch` lists the creatures by kind, season, in-game hour, weather, region or habitat, with where each can be found and its catch notes. With your planet it separates what you have discovered or donated from what is new to you. A creature you never marked stays unknown. The answer never includes catalogue descriptions, and a creature you saw and want a hint about goes to `narrow_creature_sighting` instead.
+
+Ask “Who should I give my strawberries to?” `find_who_likes_item` shows who loves, likes or dislikes the item and why. Your planet's Neighbors come first with their dated Favor, and a game server or reset time adds the gifts already reported today. Your bag, roster and marks stay on this server.
+
 ## Share an invitation
 
 `make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.

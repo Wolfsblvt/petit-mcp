@@ -7,6 +7,8 @@ total. Otherwise the answer says that more ingredients may fit.
 """
 
 import asyncio
+import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -150,3 +152,45 @@ def complete_slot(slot: dict, groups: Groups | None, language: str, listed: List
     if hidden := len(fits) - len(chosen):
         result["other_fits"] = hidden
     return result
+
+
+# The ingredient lines call any swimmer with a fish class "Fish", and every other sea creature "Seafood".
+FISH = {"Freshwater Fish", "Saltwater Fish"}
+FOOD_TABLES = ("forage", "crop", "critter")
+GRADED_LABEL = re.compile(r"(.+?) \((Rare|Stellar)\)")
+
+
+def _food_labels(item: dict) -> set[str]:
+    labels = {catalogue.localized(group.get("name"), "eng") for group in item.get("countsAs") or [] if isinstance(group, dict)}
+    if creature := item.get("creatureClass"):
+        creature = catalogue.localized(creature, "eng")
+        labels |= {creature, "Fish" if creature in FISH else "Seafood"}
+    return labels - {None}
+
+
+def dishes_to_try(items: dict[str, dict], quantities: dict[str, int], recipes: list[dict]) -> dict[str, int]:
+    """Give each dish that these items can go into the number of its ingredients they leave open.
+
+    The item tables link most foods to their dishes but no dish at all to milk, eggs or meat, so the short
+    ingredient line on each public recipe fills those in. It is a hint for ordering. The recipe card still decides."""
+    linked = {link["id"] for item in items.values() for link in item.get("cooksInto") or []
+              if isinstance(link, dict) and isinstance(link.get("id"), str)}
+    foods = [(_food_labels(item), _grade(item, item_id.split(".")[0]), quantities.get(item_id, 0))
+             for item_id, item in items.items()]
+    missing = {}
+    for recipe in recipes:
+        if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str):
+            continue
+        line = next((catalogue.localized(row.get("value"), "eng") for row in recipe.get("extra") or []
+                     if isinstance(row, dict) and catalogue.localized(row.get("label"), "eng") == "Ingredients"), None)
+        parts = Counter(line.split(" + ")) if line else Counter()
+        open_parts = 0
+        for part, needed in parts.items():
+            graded = GRADED_LABEL.fullmatch(part)
+            names = set((graded[1] if graded else part).split(" / "))
+            wanted = GRADES[graded[2].casefold()] if graded else None
+            held = sum(count for labels, grade, count in foods if labels & names and wanted in (None, grade))
+            open_parts += max(0, needed - held)
+        if recipe["id"] in linked or parts and open_parts < parts.total():
+            missing[recipe["id"]] = open_parts
+    return {**dict.fromkeys(linked, max(missing.values(), default=0)), **missing}

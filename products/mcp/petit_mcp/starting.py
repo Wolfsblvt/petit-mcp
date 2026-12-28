@@ -9,11 +9,11 @@ always say that today's shop or a buyer may pay differently.
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from . import bag_names, catalogue, ingredient_groups, recipe_book, recipes
 from .collection import Name
-from .ingredients import PlanetUid, plan_from_records
+from .ingredients import PlanetRole, PlanetUid, plan_from_records
 from .planning import is_open_goal, known_planets
 
 TOLD = "told by the player"
@@ -42,6 +42,17 @@ class ToldPlanet(BaseModel):
     @property
     def server(self) -> str:
         return REGIONS[self.game_server]
+
+
+class SavedPlanetName(PlanetRole):
+    """A named planet as a full player backup carries it, with the date the player told it."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Name | None = None
+    told_at: AwareDatetime
+
+    def values(self) -> tuple:
+        return self.uid, self.server, self.name, self.told_at.astimezone(UTC).isoformat()
 
 
 def told_row(uid: str, server: str, name: str | None) -> dict:
@@ -85,7 +96,7 @@ def _singular(name: str) -> str | None:
 
 async def said_counts(readings: bag_names.Readings, language: str) -> dict:
     """Resolve the names a player says in chat against the public index. Nothing is saved or sent as player text."""
-    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True)
+    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)
     if reference["status"] != "ok":
         return reference
     matched = dict(reference["matched"])
