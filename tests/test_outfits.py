@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import server
+from petit_mcp import outfits, server
 from test_shopping import PLANET, listing, shelf
 
 
@@ -70,6 +70,10 @@ class Outfits(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(boots["catalogue"]["styles"], ["youthful"])
         self.assertTrue(any("Winter" in reason for reason in boots["suggested_because"]))
         self.assertEqual(boots["shop_prices"][0]["shop_level"], 2)
+
+    def test_shorts_without_a_listed_kind_are_no_winter_pick(self):
+        piece = outfits._piece(clothing(7, "Cuffed Lake Shorts", "bottoms", "blue"), "eng", [])
+        self.assertLessEqual(outfits._fit(piece, {"winter", "blue"}, [])[0], 0)
 
     async def test_anchors_and_budget_keep_temporary_and_neighbor_prices_out(self):
         answer = await self.ask(wearing=["Lake Jeans"], budget={"currency": "Dough", "amount": 350})

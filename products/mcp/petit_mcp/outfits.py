@@ -137,7 +137,7 @@ def _fit(piece: Piece, words: set[str], anchors: list[Piece]) -> tuple[int, list
         elif piece.kind in {"outerwear", "knitwear", "boots", "long-socks", "tights"}:
             why.append("For a winter look, try " + piece.kind)
             score += 2
-        elif piece.kind in {"shorts", "sandals", "t-shirt", "short-skirt"}:
+        elif piece.kind in {"shorts", "sandals", "t-shirt", "short-skirt"} or re.search(r"\b(shorts|sandals)\b", piece.english, re.I):
             score -= 4
     if piece in anchors:
         return score, ["Your starting piece", *why]
