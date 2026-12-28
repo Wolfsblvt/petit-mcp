@@ -738,6 +738,8 @@ final class NativeToolParityTests: XCTestCase {
             let answer = try await tools.perform(tool, argumentsJSON: #"{"query":"What does the Mixer Memo need?"}"#)
             XCTAssertTrue(answer.contains("Mobai") && answer.contains("Visit the workshop"), answer)
         }
+        let house = try await tools.perform("search_catalogue", argumentsJSON: #"{"query":"What does the Cozy Villa cost?"}"#)
+        XCTAssertTrue(house.contains("Cozy Villa · Home Rating 1000") && house.contains("150000 Dough"), house)
         // An oven also bakes: the Memo joins the dishes the player may have meant.
         let dishes = try await tools.perform("search_catalogue", argumentsJSON: #"{"query":"oven"}"#)
         XCTAssertTrue(dishes.contains("Mobai") && dishes.contains("Oven-Baked Potato"), dishes)
