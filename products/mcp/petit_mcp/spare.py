@@ -62,7 +62,7 @@ def _dish_slots(card: dict, groups: ingredient_groups.Groups, pantry: ingredient
 
 def _requirements(card: dict, groups: ingredient_groups.Groups, pantry: ingredient_groups.Pantry,
                   language: str, held: set[str]) -> tuple[list[dict], str]:
-    if materials := crafting.material_requirements(card):
+    if materials := recipes.material_requirements(card):
         return [{"label": key, "quantity": amount, "alternatives": [{"id": key}]}
                 for key, amount in materials.items()], "materials"
     return _dish_slots(card, groups, pantry, language, held)
