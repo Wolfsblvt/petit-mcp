@@ -985,7 +985,10 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
             continue
         entry, parsed = matches[0]
         planned["catalogue_neighbor"] = catalogue.item_summary(entry, language)
-        planned["neighbor_profile"] = neighbor_profile(entry, language)
+        # These stops come from the player's own roster. Where a Neighbor was first met would send them off the planet.
+        planned["neighbor_profile"] = {key: value for key, value in neighbor_profile(entry, language).items()
+                                       if key not in ("encounter", "galaxy")}
+        planned["where"] = "Already lives on this planet, by the saved roster. No voyage is needed to meet them."
         if parsed is None:
             planned["gift_status"] = "source_schema_changed"
             continue

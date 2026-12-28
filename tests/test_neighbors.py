@@ -1135,7 +1135,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         rows = [("Juniper", 1, 2), ("Birch", 1, 1), ("Willow", 12, 31), ("February", 2, 29),
                 ("Busted", 2, 31), ("Twin", 1, 1), ("Twin", 12, 31)]
         table = [{"id": f"neighbor.{i}", "kind": "neighbor", "name": {"eng": name},
-                  "birthday": {"value": {"month": month, "day": day}}, "lovedGifts": [{"id": "item.1"}]}
+                  "birthday": {"value": {"month": month, "day": day}}, "lovedGifts": [{"id": "item.1"}],
+                  "unlock": {"value": {"eng": "Meet on a sample islet"}}}
                  for i, (name, month, day) in enumerate(rows)]
         stamp = "2026-12-30T12:00:00+00:00"
         with patch("petit_mcp.server.datetime", wraps=datetime) as planner_time, \
@@ -1150,6 +1151,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             result = await server.plan_resident_birthdays("42", "one", date(2026, 12, 31), 2)
             self.assertEqual([(r["name"], r["days_until"]) for r in result["suggestions"]], [("Willow", 0), ("Birch", 1)])
             self.assertEqual(result["suggestions"][1]["birthday_on"], "2027-01-01")
+            self.assertNotIn("sample islet", str(result))
+            self.assertIn("Already lives on this planet", result["suggestions"][0]["where"])
             self.assertEqual(result["packing_list"][0]["pack_quantity"], 1)
             self.assertEqual(result["unnamed_roster_rows"], 1)
             self.assertEqual({r["name"]: r["reason"] for r in result["unresolved"]},
