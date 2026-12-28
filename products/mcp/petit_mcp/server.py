@@ -76,7 +76,7 @@ PLAYER_QUESTIONS = (
     "a Neighbor's day, plan_neighbor_visit; "
     "what to plant, compare_crops_to_plant; "
     "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
-    "before reset, plan_before_reset and plan_neighbor_chats; "
+    "before bed, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
     "decorating \"my house\", plan_decorating, feel in their words; "
     "crafting, find_crafts_from_my_bag with said_counts; "

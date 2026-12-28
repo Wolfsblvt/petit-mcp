@@ -37,6 +37,7 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
             english = await server.mcp.call_tool("plan_harvest_sale", {"harvest": [{"crop": "Wheat", "quantity": 2}]})
         names = {"Dough": "Moneten", "Omni-Voucher": "Omni-Gutschein"}
         self.assertEqual(json.loads(german[0].text), {**plan, "money_names": names})
+        self.assertEqual(next(iter(json.loads(german[0].text))), "money_names")
         self.assertNotIn("money_names", json.loads(english[0].text))
 
     async def test_structured_answers_carry_the_same_names_as_their_text(self):
@@ -50,6 +51,7 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(money_names({"currency": "Moneten", "price_dough": 5}, "deu"), {})
         self.assertEqual(money_names({"note": "Sourdough and doughnuts"}, "deu"), {})
         self.assertEqual(money_names({"price_dough": 5}, "eng"), {})
+        self.assertEqual(money_names({"creatures": [{"sell_price": 220}]}, "fra"), {"Dough": "Sous"})
         self.assertEqual(money_names([{"price_dough": 5}], "deu"), {})
 
     def test_an_unknown_id_says_nothing_was_set_aside(self):
