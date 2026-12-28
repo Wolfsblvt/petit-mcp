@@ -617,7 +617,7 @@ extension GuideSection where Footer == EmptyView {
 enum GuideLook {
     /// `false` gives the journal, the play plan, the Market and the other working rooms their plain lists back.
     /// The guide pages keep their look.
-    static let rooms = true
+    static let rooms = false
     /// `false` leaves a room's slips, ink and tint and takes the ground away from behind them. Inside the book the
     /// slips then stand on the book's own blue panel, and elsewhere on the system's background.
     static let roomGround = true
