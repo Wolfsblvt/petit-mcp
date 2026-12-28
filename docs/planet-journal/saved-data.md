@@ -82,6 +82,14 @@ Open the matching planet’s plan or **My play plan** for device goals. Choose *
 
 Development builds that support personal steps include those steps and their checkmarks in the play-plan file. Look for **Your steps in this file** before restoring. An older file without the steps replaces the current plan with an empty list of personal steps.
 
+### Find your exported files
+
+When exporting separately, check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in the app’s folder. Open the same private folder for both files so you can find them together.
+
+If you copy an export into the app’s folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
+
+### Transfer to the desktop companion
+
 In a planet’s **Transfer play plan** screen, **Desktop companion transfer** previews the portable player records this build can move between the phone and the Python companion. It supports player-reported Omnidex counts, dated recipe book and museum donation marks, catalogue ingredient counts, categorized collection notes, visit marks, reported gifts, cooking progress, Neighbor chats and requests, Snowfall and Crown-bed reports. See [remembering a gift](tasks-and-neighbors.md#plan-a-neighbor-visit) for how a gift differs from a visit mark. Import a `petit-player-v1` through `petit-player-v32` file, review the new records and skipped rows, then confirm. Conflicting records stay on the device and rows from other planets stay in the source file. The export selects a format version based on the records it includes. Day-only visits stay in the native file because a portable visit requires an exact time.
 
 Version 31 carries goals with the original and later pages from the selected planet’s journal. The pages travel with their words, corrections and original pictures. Open the goal to see its pages again. Other books, private pages and unlinked pages stay in their own backups. If a local page differs from the incoming one, the phone keeps the local copy and skips the linked goal. If the plan changes while the phone is saving pages, review the file again to finish importing the goals.
@@ -91,9 +99,5 @@ Version 29 carries goals with a decorating look, a finish date or both. Choose t
 Use a matching Python restore version with `petit-data restore` and a fresh player directory. Keep the original file and your native plan, progress-reading and journal backups. The preview identifies journal take-back decisions by scope and page ID. The original archive retains those decisions, journal pages with pictures and visit-only notes. Use the existing backups for other goals, preferences, market and reading history, and task boards.
 
 The portable file uses the latest dated count for each confirmed catalogue item, including crops in the market bag with an unambiguous catalogue link. Market-grade details and crops without that link stay in the native plan backup. When you import, the preview shows both dated counts if the file conflicts with a saved ingredient count or with an equally recent or newer linked market count. Counts that may need checking after a later gift or completed recipe remain with their original evidence. The preview names the count and why it needs a recount. A named gift may need an available public catalogue name to identify the affected stack. When the catalogue is unavailable, the preview explains the uncertainty and leaves potentially affected counts in the source. A legacy Dishes note can carry a canonical recipe association when the public dish guide identifies one exact recipe. Unresolved notes retain their own identity, and the preview explains that their exact recipe planning association stays unresolved. These catalogue requests use public lists and keep the player's notes and bag contents local.
-
-When exporting separately, check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in the app’s folder. Open the same private folder for both files so you can find them together.
-
-If you copy an export into the app’s folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
 
 [Dear Little Planet guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)
