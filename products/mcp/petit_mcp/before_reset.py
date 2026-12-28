@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, StrictBool, field_validator
 
-from . import catalogue, daily_tasks, snowfall, visits
+from . import bag_names, catalogue, daily_tasks, snowfall, visits
 from .harvest import (ConflictingHarvest, HarvestStack, harvest_sale, harvest_suggestion, include_recorded_harvest,
                       include_visit_crafts, planet_bag_sale, visit_crafts)
 from .ingredients import BagCounts, BagSource, ItemCount, PlanetRole
@@ -21,6 +21,8 @@ SNOWMAN_CLEANUP_GUIDE = "https://allthings.how/petit-planet-snowman/"
 REFERENCE_CHECKED_ON = "2026-12-26"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo", "heart_of_luca"]
 SERVER_OFFSETS = {"america": -5, "europe": 1, "asia": 8, "tw_hk_mo": 8, "heart_of_luca": 8}
+# HoYoLAB region IDs, as collector readings record them for each game server.
+REGIONS: dict[str, str] = {"america": "os_usa", "europe": "os_euro", "asia": "os_asia", "tw_hk_mo": "os_cht"}
 RESET_HOUR = 6
 PRICE_UPDATE_HOURS = (6, 12, 20)
 DAILY_SNOWMEN = 3
@@ -93,7 +95,17 @@ class VisitClock:
         return {"game_server": report.game_server, "basis": self.reset_basis, "reference": RESET_GUIDE,
                 "reference_checked_on": REFERENCE_CHECKED_ON, "next_local": self.local(self.reset),
                 "game_day_started_local": self.local(self.day_start), "reported_next_reset_at": report.next_reset_at,
-                "reported_reset_used": self.reset_basis == "player_report" if report.next_reset_at else None}
+                "reported_reset_used": self.reset_basis == "player_report" if report.next_reset_at else None,
+                "now_local": self.local(self.now), **({"in_words": words} if (words := self.game_day_in_words()) else {})}
+
+    def game_day_in_words(self) -> str | None:
+        """Say where the current moment falls, so an answer never guesses whether today's reset has passed."""
+        if self.reset is None:
+            return None
+        now, start, end = (instant.astimezone(self.local_zone) for instant in (self.now, self.day_start, self.reset))
+        hours, minutes = divmod(int((self.reset - self.now).total_seconds()) // 60, 60)
+        return (f"It is {now:%a %d %b %H:%M} ({self.local_zone.key}). This game day began {start:%a %d %b %H:%M} and the next reset is "
+                f"{end:%a %d %b %H:%M}, in {hours} h {minutes} min. Gifts, cooks and daily caps reported since it began still count for today.")
 
 
 def gift_round_timing(report: ClockReport | None, gifted_since: datetime | None,
@@ -210,7 +222,8 @@ async def footprints_opportunity(checklist: daily_tasks.Checklist, clock: VisitC
         if not season_active:
             tasks = [without_snowfall_rewards(task) for task in tasks]
         if tasks:
-            activities.append({"action": tasks[0]["action"], "tasks": tasks})
+            activities.append({"action": tasks[0]["action"], "tasks": tasks,
+                               **({"any_dish_counts": True} if group.get("any_dish_counts") else {})})
     # A dated checklist needs a game-day boundary to establish it still belongs to this reset.
     clock_needed = clock.day_start is None and (
         checklist.source == "screenshot" or checklist.observed_at is not None
@@ -278,6 +291,7 @@ async def saved_harvest(planet: PlanetRole, records: list[dict], goals: list[dic
                         home_only: bool, language: str, now: datetime) -> tuple[dict, dict]:
     """Produce one reserve calculation and its deadline-ready quote from a selected planet's records."""
     role = planet.model_dump()
+    records, names = await bag_names.labelled(records, language)
     active = goals_for_planet(goals, planet.uid, planet.server, [role])
     linked = {goal["id"]: goal["crafts"] for goal in active if goal.get("crafts")}
     try:
@@ -289,6 +303,8 @@ async def saved_harvest(planet: PlanetRole, records: list[dict], goals: list[dic
     bag = await planet_bag_sale(records, role, shop, board, keep, batches, language, 1, travel=travel,
                                gift_times=reports, stock_as_of=now, gift_reserves=gift_reserves)
     include_visit_crafts(bag, choices, None)
+    if names:
+        bag["bag_names"] = names
     return bag, recorded_market(bag, limitation)
 
 
@@ -340,8 +356,11 @@ def neighbor_visits(route: dict, clock: VisitClock) -> tuple[dict, str | None]:
 
 async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport | None, checklist: daily_tasks.Checklist | None,
                comparison: dict | None, language: str, *, now: datetime | None = None, recorded_harvest: dict | None = None,
-               neighbor_route: dict | None = None) -> dict:
-    """Build one short action order and retain the evidence behind each kind of deadline."""
+               neighbor_route: dict | None = None, kitchen: dict | None = None) -> dict:
+    """Build one short action order and retain the evidence behind each kind of deadline.
+
+    A kitchen (role, recipe states, cooking reports, records and gift reports) lets an open cooking Footprint
+    name a learned dish from the stock left after the saved plan's reserves."""
     clock = VisitClock.from_report(clock_report, now or datetime.now(UTC))
     if checklist is None:
         calendar, footprints = await rotation(clock, clock_report, language), None
@@ -370,12 +389,21 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
             answer["daily_footprints"] = footprints
         season_end = min(clock.reset or snowfall.END, snowfall.END) if seasonal else clock.reset
         if footprints["activities"]:
+            cooking = next((group for group in footprints["activities"] if group.get("any_dish_counts")), None)
+            if cooking is not None and kitchen is not None:
+                # Imported here because the cooking planner reads this module's clock.
+                from .cooking_progress import footprint_dish
+                cooking["dish_to_cook"] = await footprint_dish(kitchen["role"], kitchen["states"], kitchen["cooking_reports"],
+                                                               kitchen["records"], kitchen["gift_reports"], recorded_harvest,
+                                                               clock, language)
             # A seasonal reward can expire before an ordinary task on the same board.
             rewarded = next((group for group in footprints["activities"]
                              if any(task.get("snowfall_archiboos", 0) > 0 for task in group["tasks"])), None)
             activity = rewarded or footprints["activities"][0]
             end = season_end if rewarded else clock.reset
             step = f"Do this confirmed open Footprint: {activity['action']}"
+            if dish := activity.get("dish_to_cook"):
+                step += f". {dish['action']}"
             if rewarded and end == snowfall.END:
                 step += " The Snowfall reward closes at this deadline."
             actions.append(("footprints", step, end, False))

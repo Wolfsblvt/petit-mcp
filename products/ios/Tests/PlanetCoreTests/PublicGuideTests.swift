@@ -269,6 +269,10 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(answer.contains("Midnight Moonbean"), answer)
         XCTAssertTrue(answer.contains("Water this plot."), answer)
         XCTAssertTrue(answer.contains("Remove the pests."), answer)
+        let start = try await catalogue.perform("plan_crop_breeding", argumentsJSON: #"{"crop":"Sunbean"}"#)
+        XCTAssertTrue(start.contains("First grow both parents from the same crop."), start)
+        XCTAssertTrue(start.contains("Leave one ripe Plump and one ripe Strange plant standing."), start)
+        XCTAssertTrue(start.contains("Dreamcrown"), start)
         await session.close()
     }
 
