@@ -411,36 +411,63 @@ BOOK_META = {"ui": {"resourceUri": BOOK_VIEW}}
 MAKE_FILE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 # Made books wait here for the card. The stdio companion also writes them beside the journal.
 books = book.Shelf()
+making_books = book.Making()
 book_folder: Path | None = None
 
 
 @mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.BOOK_DESCRIPTION)
-def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
-                      before: AwareDatetime | None = None, voice: pages.Voice = "all",
-                      pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                      leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                      opening_words: book.Words = "", assistant_words: book.Words = "",
-                      assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
-    began = books.begin()
-    # The pages and their size are decided before any picture is read.
-    selection = book.select_book(pages.book_rows(journal(), planet), voice, since=since, before=before,
-                                 order=pages_in_order, leave_out=leave_out, time_zone_name=time_zone)
-    originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    made = book.make_book(selection, originals, books, "local", title=title, voice=voice, opening_words=opening_words,
-                          assistant_words=assistant_words, assistant_name=assistant_name, folder=book_folder, since=began)
-    return books.result("local", made)
+async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
+                            before: AwareDatetime | None = None, voice: pages.Voice = "all",
+                            pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            first_page: UUID | None = None, last_page: UUID | None = None,
+                            opening_words: book.Words = "", assistant_words: book.Words = "",
+                            assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
+    def make():
+        began = books.begin()
+        source = journal()
+        selection = book.select_book(pages.book_rows(source, planet), voice, since=since, before=before,
+                                     order=pages_in_order, leave_out=leave_out,
+                                     first_page=first_page, last_page=last_page, time_zone_name=time_zone)
+        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name)
+        mode = draft.picture_mode()
+        if mode == "volumes":
+            return draft.volumes(books, "local", began)
+        if mode == "originals":
+            pictures = pages.book_pictures(source, planet, selection.picture_ids)
+        else:
+            with source.open() as db:
+                for page in selection.pages:
+                    if page.get("image_size"):
+                        entry = page["entry_id"]
+                        data = pages.book_picture(db, planet, entry)
+                        if not draft.add_copy(page, data):
+                            return draft.volumes(books, "local", began)
+                        del data
+            pictures = draft.copies
+        made = book.make_book(selection, pictures, books, "local", title=title, voice=voice, folder=book_folder,
+                              since=began, print_copies=mode == "copies", **draft.render_options)
+        return books.result("local", made)
+
+    async with making_books.turn():
+        return await making_books.run(make)
 
 
 @mcp.tool(title="Make a postcard or greeting card", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
-def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
-                          caption: book.Caption = "", reply_caption: book.Caption = "",
-                          planet: PlanetRole | None = None) -> CallToolResult:
-    began = books.begin()
-    selection = book.select_postcard(pages.book_rows(journal(), planet), picture_pages or [])
-    originals = pages.book_pictures(journal(), planet, selection.picture_ids)
-    made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
-                              folder=book_folder, since=began)
-    return books.result("local", made)
+async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
+                                 caption: book.Caption = "", reply_caption: book.Caption = "",
+                                 planet: PlanetRole | None = None) -> CallToolResult:
+    def make():
+        began = books.begin()
+        source = journal()
+        selection = book.select_postcard(pages.book_rows(source, planet), picture_pages or [])
+        originals = pages.book_pictures(source, planet, selection.picture_ids)
+        made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
+                                  folder=book_folder, since=began)
+        return books.result("local", made)
+
+    async with making_books.turn():
+        return await making_books.run(make)
 
 
 @mcp.tool(meta=pages.APP_ACTION_META, annotations=READ_LOCAL, description=book.FILE_TOOL_DOC)
