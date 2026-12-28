@@ -7,7 +7,7 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PastDatetime
 
-from . import catalogue, farming, reference_tables, snowfall, visits
+from . import catalogue, farming, neighbor_reports, reference_tables, snowfall, visits
 from .galaxy import Galaxy, Home
 from .collection import Name
 from .ingredients import ItemCount
@@ -150,7 +150,7 @@ def _suggest(candidates: list, favorite: str | None, perk: str | None, galaxy: s
 
 
 async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | None, perk: str | None,
-               progress: list[Progress] | None) -> dict:
+               progress: list[Progress] | None, *, saved: list[dict] = ()) -> dict:
     """Read fixed public tables, then compare names and progress entirely on the server."""
     langs = language if language == "eng" else f"{language},eng"
     paths = ("/neighbor", "/datasets/friendship", "/datasets/bond-levels")
@@ -191,7 +191,7 @@ async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | 
             continue
         key = row["id"]
         english = catalogue.localized(row["name"], "eng")
-        aliases = catalogue.title_keys(row["name"], language)
+        aliases = catalogue.title_keys(row["name"], language) | {catalogue.name_key(key)}
         if isinstance(row.get("slug"), str):
             aliases.add(catalogue.name_key(row["slug"]))
         shown = [name for name in names if catalogue.name_key(name) in aliases]
@@ -201,7 +201,9 @@ async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | 
         report = reports[0] if reports else None
         if report:
             used.add(report.neighbor)
-        level = report.bond_level if report else None
+        bond_reading = neighbor_reports.bond_reading(aliases, saved, now,
+            level=report.bond_level if report else None, observed_at=report.observed_at if report else None)
+        level = bond_reading.pop("bond_level")
         map_name = catalogue.field_value(row, "galaxy")
         route = catalogue.localized(catalogue.field_value(row, "unlock"), language)
         benefits = _benefits(row, perks[key], gifts[key], language)
@@ -210,7 +212,7 @@ async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | 
                      "residency": "seen_on_card" if shown else "not_seen" if "entries" in roster else "unknown",
                      "card_favor": favor.get(shown[0]) if len(shown) == 1 else None,
                      "reported_bond": level, "bond_levels_missing": max(0, MOVE_IN_BOND - level) if level is not None else None,
-                     "house": _house(row, costs[key], shops, language), "brings": benefits}
+                     "house": _house(row, costs[key], shops, language), "brings": benefits, **bond_reading}
         if english in STARTERS:
             candidate["reported_starter"] = STARTERS[english]
         if "PuffPost" in (catalogue.localized(catalogue.field_value(row, "unlock"), "eng") or ""):
@@ -218,6 +220,14 @@ async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | 
         if report:
             candidate["report"] = report.model_dump(mode="json", exclude_none=True)
         if english in get_args(snowfall.Neighbor):
+            # The seasonal deadline needs evidence captured together. Keep the ordinary Bond reading independent.
+            season = [row for row in saved if row["type"] == "snowfall" and row["neighbor"] == english
+                      and row.get("starsea_encounters") is not None and row.get("observed_at")
+                      and datetime.fromisoformat(row["observed_at"]) <= now]
+            if report is None and season:
+                latest = max(season, key=lambda row: datetime.fromisoformat(row["observed_at"]))
+                report = Progress(neighbor=english, bond_level=latest["bond_level"],
+                                  starsea_encounters=latest["starsea_encounters"], observed_at=latest["observed_at"])
             candidate["seasonal_gate"] = _season(report, english, now)
         if level is None or level < MOVE_IN_BOND:
             candidate["bond_memos"] = {str(memo["level"]): catalogue.localized(memo.get("memo"), language)
@@ -256,6 +266,6 @@ async def plan(roster: dict, language: str, galaxy: str | None, favorite: str | 
             answer["other_galaxy"] = home.elsewhere(away)
         # Keep a favorite, perk match or reported contact even on the other map.
         answer["neighbors"] = [row for row in candidates if row["galaxy"] != home.other
-                               or row.get("favorite") or row.get("perk_matches") or row.get("report")
+                               or row.get("favorite") or row.get("perk_matches") or row.get("report") or row.get("bond_source")
                                or row["residency"] == "seen_on_card"]
     return answer

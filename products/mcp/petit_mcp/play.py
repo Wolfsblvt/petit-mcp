@@ -2660,6 +2660,13 @@ def gift_hints(stops: list[dict]) -> dict[str, str]:
             hint = "Your last counts for these favorites were zero."
         else:
             hint = "Check preferences in game. No confirmed favorite."
+        if reading := stop.get("reported_bond"):
+            if (level := reading["bond_level"]) is not None:
+                date = reading.get("bond_observed_at")
+                age = f"seen {observation_time(date)}" if date else "observation time unknown"
+                hint += f" Bond {level} · {age}."
+            else:
+                hint += " " + reading["bond_source"]
         bond = stop.get("next_bond", {})
         if bond.get("status") == "listed" and (requirements := bond.get("requirements")):
             memos = " / ".join(plain(memo) for memo in requirements)

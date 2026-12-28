@@ -25,6 +25,14 @@ MONEY = {
 class CompactMCP(FastMCP):
     """The SDK indents the text copy of every structured answer. Players' clients read it as data, not as a page."""
 
+    async def list_tools(self):
+        """Many clients put every tool in front of the model in each conversation, so the list says each thing once."""
+        tools = await super().list_tools()
+        for tool in tools:
+            tool.inputSchema = plain_schema(tool.inputSchema)
+            tool.outputSchema = tool.outputSchema and plain_schema(tool.outputSchema, answer=True)
+        return tools
+
     async def call_tool(self, name, arguments):
         answer = await super().call_tool(name, arguments)
         if isinstance(answer, CallToolResult):
@@ -38,6 +46,29 @@ class CompactMCP(FastMCP):
                 content = [TextContent(type="text", text=_plain(structured))]
             return [_without_indentation(block) for block in content], structured
         return [_without_indentation(block, language) for block in answer]
+
+
+def plain_schema(schema, *, answer=False):
+    """Drop what the SDK adds for every field and a model doesn't need: a title repeating the field's name,
+    and "or null" where leaving the field out already means that. A call that sends null anyway still works.
+    An answer does contain null, and clients check it against its schema, so there only the titles go."""
+    if isinstance(schema, list):
+        return [plain_schema(part, answer=answer) for part in schema]
+    if not isinstance(schema, dict):
+        return schema
+    # Inside these two, the keys are the player's fields. One of them may be called title or default.
+    kept = {key: {name: plain_schema(field, answer=answer) for name, field in value.items()} if key in ("properties", "$defs")
+            else value if key in ("default", "enum", "const", "examples") else plain_schema(value, answer=answer)
+            for key, value in schema.items() if key != "title"}
+    choices = kept.get("anyOf")
+    if not answer and choices and {"type": "null"} in choices and "default" in kept and kept["default"] is None:
+        del kept["default"]
+        choices = [choice for choice in choices if choice != {"type": "null"}]
+        if len(choices) > 1:
+            return {**kept, "anyOf": choices}
+        del kept["anyOf"]
+        return {**choices[0], **kept}
+    return kept
 
 
 def money_names(answer, language):

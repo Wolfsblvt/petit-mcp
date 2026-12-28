@@ -26,7 +26,7 @@ Ask “What can I cook that’s sweet?” or “Which dishes use strawberries? S
 
 On a planet, choose **Recipe guide for this planet → What can I make?** to try each saved dish against the same bag offline, including dishes from completed goals. With three Wheat counted in **Try two recipes together**, the crackers fit and the loaf is one short. Tap a dish to review the dated counts or update a stack.
 
-For new ideas, **Check the menu** compares five public dishes at a time. Enter an optional Chef Level and choose cookware. Missing requirements stay unconfirmed. The phone requests Miracle Parade’s cooking table, recipe index, the selected page of recipe details and applicable crop grades. Bag quantities stay on the phone. The native `find_dishes_from_my_bag` tool uses saved recipes by default. For the public menu set `browse` to true and optionally pass `chef_level`, `cookware` and the previous page’s next `offset`.
+For new ideas, **Check the menu** compares five public dishes at a time. Enter an optional Chef Level and choose cookware. Missing requirements stay unconfirmed. The phone requests Miracle Parade’s cooking table, recipe index, the selected page of recipe details and applicable crop grades. Bag quantities stay on the phone. On the phone, the `find_dishes_from_my_bag` tool uses saved recipes by default. For the public menu set `browse` to true and optionally pass `chef_level`, `cookware` and the previous page’s next `offset`.
 
 If you’re deciding what to pick up, look below the menu for **One ingredient away**. The first group opens the most dishes in one purchase or pickup. Tap a group, then tap a dish to open its recipe. Dishes above your saved Chef Level are shown separately. You can also ask Sprout “Which recipes am I one ingredient away from?” or “What one thing should I get to open the most dishes?” Both compare the whole public menu with your recorded Bag on the phone and can use previously saved public tables offline. If you haven’t counted any cooking ingredients yet, record one you have in **Bag**. An ingredient you haven’t counted may already fill a gap.
 
@@ -72,6 +72,14 @@ Sprout answers from your own records before it asks you anything. These apply in
 - **A dish for the cooking Footprint.** When a saved checklist has an open “Cook a dish” Footprint, the before-reset plan names a learned dish that your counted bag covers after the stock set aside for gifts, goals and your minimums. If no dish is covered, it says what to check first: a count to redo, a locked appliance, a dish reported at its daily cap or missing recipe-book marks.
 - **Which game day it is.** Gift, cooking and before-reset plans say the time now, when the game day began and how long remains until the next reset. A dish reported at its daily cap says to cook it again after the reset that follows that report.
 - **Starting from a conversation.** Say “I have 5 potatoes and some wheat” and Sprout compares dishes for the counts that have a number, without saving them. They replace saved counts for the same items in that answer only. A name that matches no item, or two items, is listed so you can say which one you meant. Ask Sprout to record them in your bag when you want to keep them.
+
+## Crafts worth selling
+
+Open **Recipe guide for this planet → Crafts worth selling** after recording some material counts. Compare the listed Dough for a craft with what its materials would sell for. **Worth crafting** puts the biggest total gain from your free stock first. **Check counts or materials** shows promising designs that still need a count or more stock. **Sell the materials instead** shows designs that would pay less. Open a row to check counts, reservations and the Inspo Card.
+
+Each design gets the same bag separately. Open recipes, planned gifts and selected setup supplies hold back materials. Uncounted stacks stay unknown. These are Miracle Parade’s listed prices. The guide downloads whole public tables and compares them on your phone. No public guide confirms that Glenn buys furniture, so try selling one piece before making a batch.
+
+Ask Sprout “What can I craft from my bag that sells best?” for the same comparison. Sprout can also set aside extra quantities for that answer without changing the saved bag.
 
 ## Save a recipe or a craft
 

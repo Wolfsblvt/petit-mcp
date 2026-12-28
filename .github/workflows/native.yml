@@ -84,11 +84,11 @@ jobs:
         with:
           name: swift-test-failure
           path: ${{ runner.temp }}/planet-swift.log
-      # The package tests don't compile the app's screens. Runs that open a simulator build them there.
-      - name: Build the app for the simulator
+      # The package tests don't compile the app's screens or its journeys. Runs that open a simulator build them there.
+      - name: Build the app and its journeys for the simulator
         if: ${{ !cancelled() && (inputs.swift_only || github.event.pull_request.draft) }}
         run: >
-          xcodebuild build -quiet -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache
+          xcodebuild build-for-testing -quiet -project PlanetJournal.xcodeproj -scheme PlanetJournal -disablePackageRepositoryCache
           -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
